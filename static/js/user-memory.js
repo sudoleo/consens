@@ -37,6 +37,9 @@
     itemsRevision: null,
     itemsBusy: false,
     editingId: null,
+    // What is typed into the open edit: the list is drawn anew whenever it is
+    // read back (an Agent run, a 409), and that must not undo the typing.
+    editText: null,
     confirmClear: false,
     maxItems: 100,
     lastReview: null    // letzte taegliche Aufraeum-Runde (memory_review.py), nur Zahlen
@@ -550,14 +553,14 @@
         row.classList.add("is-editing");
         const input = document.createElement("input");
         input.type = "text";
-        input.value = item.text;
+        input.value = state.editText ?? item.text;
         input.maxLength = itemInput?.maxLength > 0 ? itemInput.maxLength : 300;
         input.setAttribute("aria-label", "Edit memory");
         // An emptied field is not a way to delete: Save waits for words,
         // Delete is its own button with its own Undo.
         const save = itemButton("Save", () => saveEdit(item, input.value));
         const syncSave = () => { save.disabled = !input.value.trim() || state.itemsBusy; };
-        input.addEventListener("input", syncSave);
+        input.addEventListener("input", () => { state.editText = input.value; syncSave(); });
         input.addEventListener("keydown", event => {
           if (event.key === "Enter" && !window.App.isComposingKey?.(event)) {
             event.preventDefault();
@@ -583,7 +586,7 @@
         .filter(Boolean).join(" · ");
       body.append(text, meta);
       row.append(body,
-        itemButton("Edit", () => { state.editingId = item.id; renderItems(); }, `Edit memory: ${item.text}`),
+        itemButton("Edit", () => { state.editingId = item.id; state.editText = null; renderItems(); }, `Edit memory: ${item.text}`),
         itemButton("Delete", () => deleteItem(item), `Delete memory: ${item.text}`));
       return row;
     }));
@@ -620,7 +623,8 @@
     syncItemControls();
     try {
       const result = await api("POST", { changes, expected_revision: state.itemsRevision ?? 0 }, "/api/my/memory/items");
-      state.editingId = null;
+      // Adding or deleting another memory leaves an open edit open.
+      if (changes.some(change => change.op === "update" && change.id === state.editingId)) state.editingId = null;
       await acceptItems(result);
       setItemsStatus(successMessage, successMessage ? "ok" : "");
       return result || true;

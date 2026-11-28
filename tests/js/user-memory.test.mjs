@@ -362,3 +362,135 @@ describe("daily tidy-up line", () => {
     }
   });
 });
+
+/**
+ * A saved memory being edited in Settings: the list is drawn anew whenever
+ * it is read back (an Agent run remembering something, a 409 because one
+ * did, another memory added). What the person typed into the open edit is
+ * theirs until they save or cancel it.
+ */
+describe("editing a saved memory", () => {
+  const ITEMS = `
+    <p id="memoryReviewLine" hidden></p>
+    <ul id="memoryItemsList"></ul>
+    <p id="memoryItemsEmpty"></p>
+    <span id="memoryItemsCount"></span>
+    <form id="memoryItemAddForm"><input id="memoryItemInput" maxlength="300"><button id="memoryItemAddBtn">Add</button></form>
+    <span id="memoryItemsStatus"></span>
+  `;
+
+  function bootWithItems() {
+    const server = {
+      itemsRevision: 2,
+      items: [
+        { id: "m000001", text: "Lives in Hannover.", origin: "agent", created_at: null, updated_at: null },
+        { id: "m000002", text: "Prefers short answers.", origin: "user", created_at: null, updated_at: null },
+      ],
+      posts: [],
+    };
+    const listing = () => ({
+      memory: storedProfile(true), revision: 4, limits: { notes_chars: 800, items: 100, item_chars: 300 },
+      items: server.items.map(item => ({ ...item })), items_revision: server.itemsRevision, last_review: null,
+    });
+    const { window, document } = loadScripts(["static/js/user-memory.js"], {
+      body: SETTINGS + ITEMS,
+      before(win) {
+        win.auth = { currentUser: { uid: "uid-1", getIdToken: async () => "token" } };
+        win.fetch = async (url, options = {}) => {
+          if (String(url).endsWith("/api/my/memory/items") && options.method === "POST") {
+            const body = JSON.parse(options.body);
+            server.posts.push(body);
+            if (body.expected_revision !== server.itemsRevision) {
+              return {
+                ok: false, status: 409,
+                json: async () => ({ error: "Memory changed in the meantime.", code: "revision_conflict",
+                                     error_code: "revision_conflict" })
+              };
+            }
+            for (const change of body.changes) {
+              if (change.op === "add") server.items.push({ id: `m00000${server.items.length + 1}`, text: change.text, origin: "user" });
+              if (change.op === "update") server.items = server.items.map(item => item.id === change.id ? { ...item, text: change.text } : item);
+            }
+            server.itemsRevision += 1;
+            return { ok: true, status: 200, json: async () => listing() };
+          }
+          return { ok: true, status: 200, json: async () => listing() };
+        };
+      }
+    });
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+    return { window, document, server };
+  }
+
+  async function startEditing(ctx, id, text) {
+    ctx.document.getElementById("editSystemPromptBtn").click();
+    await settle();
+    ctx.document.querySelector(`[data-item-id="${id}"] button`).click();
+    const input = editInput(ctx);
+    input.value = text;
+    input.dispatchEvent(new ctx.window.Event("input"));
+  }
+
+  const editInput = ctx => ctx.document.querySelector(".settings-memory-item.is-editing input");
+
+  // A save that meets a conflict reads the list again before it settles.
+  async function drain() {
+    for (let i = 0; i < 5; i += 1) {
+      await settle();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+
+  it("keeps what was typed when an Agent run changes the list meanwhile", async () => {
+    const ctx = bootWithItems();
+    await startEditing(ctx, "m000001", "Lives in Berlin.");
+    ctx.server.items.push({ id: "m000003", text: "Has a dog.", origin: "agent" });
+    ctx.server.itemsRevision = 3;
+
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await drain();
+
+    expect(ctx.document.querySelectorAll(".settings-memory-item")).toHaveLength(3);
+    expect(editInput(ctx).value).toBe("Lives in Berlin.");
+  });
+
+  it("keeps what was typed for the next try after a conflict on Save", async () => {
+    const ctx = bootWithItems();
+    await startEditing(ctx, "m000001", "Lives in Berlin.");
+    ctx.server.itemsRevision = 3; // an Agent run wrote in between
+
+    editInput(ctx).nextElementSibling.click(); // Save
+    await drain();
+
+    expect(ctx.document.getElementById("memoryItemsStatus").textContent).toMatch(/changed in the meantime/);
+    expect(editInput(ctx).value).toBe("Lives in Berlin.");
+    editInput(ctx).nextElementSibling.click();
+    await drain();
+    expect(ctx.server.posts.at(-1)).toEqual({
+      changes: [{ op: "update", id: "m000001", text: "Lives in Berlin." }], expected_revision: 3
+    });
+    expect(ctx.server.items[0].text).toBe("Lives in Berlin.");
+    expect(editInput(ctx)).toBeNull();
+  });
+
+  it("leaves an open edit alone when another memory is added", async () => {
+    const ctx = bootWithItems();
+    await startEditing(ctx, "m000001", "Lives in Berlin.");
+    ctx.document.getElementById("memoryItemInput").value = "Has a dog.";
+
+    ctx.document.getElementById("memoryItemAddForm").dispatchEvent(new ctx.window.Event("submit", { cancelable: true }));
+    await drain();
+
+    expect(ctx.server.items.map(item => item.text)).toContain("Has a dog.");
+    expect(editInput(ctx).value).toBe("Lives in Berlin.");
+  });
+
+  it("opens a new edit with the saved text, not an earlier abandoned one", async () => {
+    const ctx = bootWithItems();
+    await startEditing(ctx, "m000001", "Lives in Berlin.");
+    editInput(ctx).parentElement.querySelectorAll("button")[1].click(); // Cancel
+
+    ctx.document.querySelector('[data-item-id="m000001"] button').click();
+    expect(editInput(ctx).value).toBe("Lives in Hannover.");
+  });
+});
