@@ -10,14 +10,13 @@ import time
 
 import httpx
 import pytest
-from starlette.websockets import WebSocketDisconnect
 
 from app.api.routers import agent_workspace as workspace_router
 from app.services import agent_vm, agent_workspace, workspace_guard
 from app.services.workspace_guard import GIB, Rule
 from test_agent_runs import AUTH, UID, pending, store  # noqa: F401  (fixtures)
 from test_agent_vm import ANSWER, Agent, _admin_allowance, fake_vm, results, vm_loop  # noqa: F401
-from test_agent_workspace_view import open_view, terminal_api, view_api  # noqa: F401
+from test_agent_workspace_view import closed_with, open_view, terminal_api, view_api  # noqa: F401
 from test_chat_history import FakeDocumentRef, FakeTransaction
 
 # The guard's real close: the autouse fixture replaces it for every test.
@@ -525,14 +524,13 @@ def test_a_closed_workspace_refuses_the_view_the_terminal_and_the_takeover(view_
     client, store, gateway, _ = view_api
     workspace_guard.use_db(store.db)
     try:
-        for state, code in (("closed", workspace_router.CLOSE_GUARDED), ("locked", workspace_router.CLOSE_LOCKED)):
+        for state, reason, code in (("closed", "guarded", workspace_router.CLOSE_GUARDED),
+                                    ("locked", "locked", workspace_router.CLOSE_LOCKED)):
             close(store, state)
             for path in ("/agent/workspace/view", "/agent/workspace/terminal"):
                 with client.websocket_connect(path) as ws:
                     ws.send_text(json.dumps({"id_token": "verified"}))
-                    with pytest.raises(WebSocketDisconnect) as closed:
-                        ws.receive_text()
-                assert closed.value.code == code
+                    assert closed_with(ws) == (reason, code)
             assert fake_vm.calls == [] and gateway.url is None
             refused = client.post("/agent/workspace/control", json={"holder": "user"}, headers=AUTH)
             assert refused.status_code == 403
@@ -568,9 +566,7 @@ def test_an_open_view_counts_its_bytes_and_hosts_and_ends_once_the_rules_close(v
         assert ("net", {"rx": 1, "tx": 2, "boot": "b"}) in noted
         assert sum(count for kind, count, *_ in noted if kind == "bytes") >= len(b"12345RFB 003.008\n")
         close(store)
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_bytes()
-        assert closed.value.code == workspace_router.CLOSE_GUARDED
+        assert closed_with(ws) == ("guarded", workspace_router.CLOSE_GUARDED)
     finally:
         workspace_guard.use_db(None)
 
@@ -590,9 +586,8 @@ def test_an_open_terminal_ends_once_the_rules_close_and_its_bytes_never_count(vi
             assert [json.loads(ws.receive_text())["state"] for _ in range(2)] == ["connecting", "ready"]
             assert ws.receive_bytes() == b"agent@workbench:~$ "
             close(store, "locked")
-            with pytest.raises(WebSocketDisconnect) as closed:
-                ws.receive_bytes()
-        assert closed.value.code == workspace_router.CLOSE_LOCKED and shell.closed and counted == []
+            assert closed_with(ws) == ("locked", workspace_router.CLOSE_LOCKED)
+        assert shell.closed and counted == []
     finally:
         workspace_guard.use_db(None)
 

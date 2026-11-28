@@ -1576,8 +1576,20 @@ Anfrage). Der Ablauf:
   gesperrt, der Arbeitsplatz blieb tot). Seither versucht `heal` ihn
   `HEAL_TRIES` = 3 Mal mit `HEAL_RETRY_SECONDS` = 10 s Pause, und eine
   Heilung ohne Restore darf nach `HEAL_AGAIN_SECONDS` = 5 min neu beginnen.
-- Verloren geht, was sich nach dem Checkpoint änderte, also höchstens die
-  Arbeit der letzten Nachricht in der VM. Geteilte Dateien bleiben im Chat.
+- Verloren geht, was sich nach dem Checkpoint änderte. Geteilte Dateien
+  bleiben im Chat.
+- **Sicherungspunkt ohne Nachricht** (`keep_heal_point`): Nur eine
+  Nachricht in der Werkbank nahm einen Checkpoint. Löscht der Nutzer danach
+  einen Chat, hebt das `restore_floor` über jeden vorhandenen, und bis zur
+  nächsten Werkbank-Nachricht gab es nichts, wohin die Heilung zurück
+  durfte (Prod 2026-11-24 bis 11-28: sieben Heilungen an einem Tag endeten
+  mit `stuck without a checkpoint it may go back to`). Das Vorwärmen
+  (`_warm`) nimmt deshalb einen Checkpoint, sobald der Datensatz keinen
+  nennt, den `restorable` gelten lässt: an der wachen, untätigen VM, nie
+  unter einer Nachricht, mit dem Beginn als Zeitstempel. Im Log: `Agent
+  workspace heal point taken seconds=…`. Konten, die die Ansicht nie
+  geöffnet haben, wärmt die App nicht vor; für sie bleibt die Lücke bis zur
+  nächsten Werkbank-Nachricht.
 - Die nächste Nachricht jedes Chats, der den Arbeitsplatz benutzt hat, liest
   `HEALED_NOTE` (`restored_by: "heal"` im Datensatz).
 
@@ -1719,6 +1731,17 @@ geändert hat:
   sind `REPAIR_WAIT_SECONDS` = 7 min um, sagt sie `stuck` und schließt mit
   4503. Von dort kann der Nutzer es später noch einmal versuchen oder einen
   neuen Rechner starten (seit 2026-11-22, „Neuer Rechner“ oben).
+- **Grund des Endes als letzte Nachricht** (`_end`, `workspace-view.js`
+  `told`): In Prod kam am 2026-11-28 kein Close-Code im Browser an. Die
+  Proxys vor dem Server reichen ein Schließen ohne Code weiter (gemessen:
+  1005 statt 4403), lokal ohne Proxy kommt er an. Die Ansicht hielt `stuck`
+  deshalb für einen Verbindungsabbruch, verband nach 1, 2, 5 und 10 s neu
+  und endete mit „Reconnect“; „Start a new computer“ erschien nie. Seither
+  sagt der Server jeden Grund (`CLOSE_REASONS`) als letzten Zustand vor dem
+  Schließen, auch über dem Bild und im Terminal, und der Browser liest ihn
+  dort. Die Ansicht hört dafür mit einem eigenen Listener mit, der vor
+  noVNCs `onmessage` steht, und hält Text von noVNC fern. Der Code bleibt
+  für das Log und für Verbindungen ohne Proxy.
 - **Chrome nach dem Kaltstart** (`display.sh`, `relay.py`): Am 2026-11-15
   antwortete Chrome nach einem Kaltstart nicht in 15 s, die Ansicht meldete
   einen Fehler, der zweite Versuch fand ihn laufend. Ein Chrome, der jünger

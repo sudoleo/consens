@@ -27,6 +27,13 @@ its place (replace_workspace), and the view waits for that with "replacing"
 (_replaced). Before any of it the app may ask for the workspace
 (warm_workspace), so the view finds it awake with its Chrome running.
 
+Why the server ends a view or terminal is its last message, the reason as a
+state (_end, CLOSE_REASONS; "error" before a close with 1011), and the close
+code after it. The message is what the browser reads: the proxies in front
+of this server pass a close on without its code (prod 2026-11-28: a browser
+got 1005 for 4403 and for 4503, took "stuck" for a dropped connection and
+tried again instead of offering the new computer).
+
 How a view or terminal ended goes to the log with its close code, who ended
 it (the browser, the relay, the provider's socket) and the numbers they gave,
 never an account; the relay's "error" state and a failed carry too. Per UTC
@@ -601,9 +608,10 @@ def _charge(uid, seconds):
     agent_vm_time.charge(_store(), uid, seconds)
 
 
-# Why the server closed a view (workspace-view.js CLOSED, FINAL): once noVNC
-# has the socket, text states would reach it as VNC bytes, so the reason is
-# the code. The view tries again by itself only after a close without one.
+# Why the server closed a view or terminal (workspace-view.js CLOSED, FINAL):
+# the code it closes with, and the state it says right before (_end), which
+# is the one that arrives. The view tries again by itself only after a close
+# without a reason.
 CLOSE_ENDED, CLOSE_REPLACED, CLOSE_NO_TIME, CLOSE_TOO_MANY = 4410, 4409, 4402, 4429
 CLOSE_FORBIDDEN = 4403
 # The server's safety rules closed the workspace: until the next UTC day, or until consens.io looked at it.
@@ -620,6 +628,13 @@ def _guard_code(guard):
 
 
 async def _end(websocket, code):
+    """Closes a view or terminal with ``code``, its reason (CLOSE_REASONS)
+    said first as the last state: the code alone does not reach the browser.
+    Text among the VNC bytes is the view's to pick out (workspace-view.js
+    connect)."""
+    reason = CLOSE_REASONS.get(code)
+    if reason is not None:
+        await _state(websocket, reason)
     try:
         await websocket.close(code=code)
     except Exception:
@@ -798,7 +813,6 @@ async def workspace_view(websocket: WebSocket):
         start.end()
         logging.warning("Agent workspace view unavailable category=stuck")
         await asyncio.to_thread(_count, "view", "failed_stuck")
-        await _state(websocket, "stuck")
         await _end(websocket, CLOSE_STUCK)
         return
     except Exception as exc:

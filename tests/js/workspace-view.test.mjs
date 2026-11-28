@@ -11,19 +11,32 @@ class FakeSocket {
     this.url = url;
     this.sent = [];
     this.closed = false;
-    this.closeListeners = [];
+    this.listeners = { close: [], message: [] };
     // Open (WebSocket.OPEN) from the start: the tests call onopen themselves.
     this.readyState = 1;
     FakeSocket.last = this;
   }
   send(data) { this.sent.push(data); }
-  addEventListener(name, handler) { if (name === "close") this.closeListeners.push(handler); }
+  addEventListener(name, handler) { this.listeners[name]?.push(handler); }
   close() { this.closed = true; this.onclose?.({ code: 1000 }); }
   // The server closes it: the handler first (noVNC's once it has the socket), then the listeners.
-  closedBy(code) { this.onclose?.({ code }); for (const handler of this.closeListeners) handler({ code }); }
-  // A message from the server.
-  deliver(data) { this.onmessage?.({ data }); }
+  closedBy(code) { this.onclose?.({ code }); for (const handler of this.listeners.close) handler({ code }); }
+  // A message from the server, as a browser hands it out: the view's
+  // listener was there before noVNC set onmessage, so it comes first and
+  // may keep the message from it.
+  deliver(data) {
+    let stopped = false;
+    const event = { data, stopImmediatePropagation() { stopped = true; } };
+    for (const handler of this.listeners.message) {
+      if (!stopped) handler(event);
+    }
+    if (!stopped) this.onmessage?.(event);
+  }
 }
+
+// How a close reaches the browser in production: the proxies in front of the
+// server pass it on without the server's code.
+const NO_CODE = 1005;
 
 class FakeRFB {
   static made = [];
@@ -578,6 +591,40 @@ describe("the workspace view", () => {
     refused.closedBy(4402);
     expect(again.document.querySelector(".workspace-view-status").textContent)
       .toBe("The workspace’s time for today is used up. It is back tomorrow.");
+  });
+
+  it("reads why the server closed from its last message when the close comes without a code", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // Over the picture: the reason comes as text among the VNC bytes, and noVNC never sees it.
+      const env = setup();
+      const socket = await opened(env);
+      socket.deliver(JSON.stringify({ state: "ready" }));
+      const rfb = FakeRFB.made[0];
+      socket.deliver(new ArrayBuffer(4));
+      const picture = rfb.received;
+      socket.deliver(JSON.stringify({ state: "replaced" }));
+      expect(rfb.received).toBe(picture);
+      const status = env.document.querySelector(".workspace-view-status");
+      expect(status.textContent).not.toBe("The workspace opened in another window, so this view closed.");
+      socket.closedBy(NO_CODE);
+      expect(status.textContent).toBe("The workspace opened in another window, so this view closed.");
+      // No try by itself after a reason.
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(FakeSocket.last).toBe(socket);
+      // Refused before it opened: nothing to try again.
+      const again = setup();
+      const refused = await opened(again);
+      refused.deliver(JSON.stringify({ state: "no_time" }));
+      refused.closedBy(NO_CODE);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(FakeSocket.last).toBe(refused);
+      expect(again.document.querySelector(".workspace-view-status").textContent)
+        .toBe("The workspace’s time for today is used up. It is back tomorrow.");
+      expect(again.document.querySelector(".workspace-view-reconnect").hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says the server's safety rules closed the workspace, with nothing to try again", async () => {
@@ -1250,11 +1297,14 @@ describe("the workspace before it is opened, and one that does not start", () =>
     }
   });
 
-  // A view the server ended with "stuck" (4503): the heal gave up.
+  // A view the server ended with "stuck": the heal gave up. Its reason is
+  // its last message; the close arrives without the server's 4503 (prod
+  // 2026-11-28: the view took it for a dropped connection, tried again
+  // after 1, 2, 5 and 10 s and never offered the new computer).
   async function stuck(env) {
     const socket = await opened(env);
     socket.deliver(JSON.stringify({ state: "stuck" }));
-    socket.closedBy(4503);
+    socket.closedBy(NO_CODE);
     return socket;
   }
   const offer = env => env.document.querySelector(".workspace-view-replace");
@@ -1364,6 +1414,10 @@ describe("the workspace before it is opened, and one that does not start", () =>
     expect(status(env).textContent).toBe("Your workspace is getting a new computer…");
     terminal.deliver(JSON.stringify({ state: "ready" }));
     expect(status(env).textContent).toBe("Your terminal in the workspace, with the agent’s rights.");
+    // Why the server closes it is its last message; the close comes without the code.
+    terminal.deliver(JSON.stringify({ state: "replaced" }));
+    terminal.closedBy(NO_CODE);
+    expect(status(env).textContent).toBe("The terminal opened in another window, so this one closed.");
   });
 
   // Prod 2026-11-15: Chrome did not answer within its limit after the VM's
@@ -1380,8 +1434,9 @@ describe("the workspace before it is opened, and one that does not start", () =>
       const second = FakeSocket.last;
       expect(second).not.toBe(first);
       await second.onopen();
+      // The same without the server's code, as the close arrives in production.
       second.deliver(JSON.stringify({ state: "error" }));
-      second.closedBy(1011);
+      second.closedBy(NO_CODE);
       await vi.advanceTimersByTimeAsync(20_000);
       expect(FakeSocket.last).toBe(second);
       expect(status(env).textContent).toBe("The workspace is not reachable right now. Try again in a moment.");

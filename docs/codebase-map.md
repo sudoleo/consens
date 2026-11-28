@@ -202,7 +202,7 @@ workspace, never into the chat (`agent_secrets.py`). Since 2026-11-23 `POST
 /agent/workspace/app` (`{process, port, path}`) answers the address that opens
 an app the agent serves there in the user's own browser, on the service's
 host for apps (`AGENT_APP_HOST`; "App im eigenen Browser" below).
-One view and one terminal per account (the newest wins, `agent_workspace.claim_view`), its open time counted as VM time, 6 opens a minute, the reason of its end as close code (4410/4409/4402/4429; since 2026-10-30 the first state carries `left_seconds`, the day's VM time left, and every end is logged with its code and side and counted anonymously in `ops_metrics/workspace-view-{day}`); all need Agent access and the VM (`routers/agent.py::vm_allowed`: admins only
+One view and one terminal per account (the newest wins, `agent_workspace.claim_view`), its open time counted as VM time, 6 opens a minute, the reason of its end as its last state and as close code (`_end`: `ended`/`replaced`/`no_time`/`too_many`, 4410/4409/4402/4429; the browser reads the state, because the proxies in front of the server pass a close on without its code; since 2026-10-30 the first state carries `left_seconds`, the day's VM time left, and every end is logged with its code and side and counted anonymously in `ops_metrics/workspace-view-{day}`); all need Agent access and the VM (`routers/agent.py::vm_allowed`: admins only
 since 2026-10-27, `AGENT_VM_ACCESS=all` (or the older `pro`) for every account
 since 2026-10-31) on a server with a VM provider.
 `workspace-view.js` (bundle after `agent-github.js`, `window.App.workspaceView`:
@@ -8070,7 +8070,10 @@ vorher eine Minute) wieder so antwortet, gilt als
 festgefahren und setzt sich selbst zurück (`agent_workspace.heal_later`/`heal`).
 Ziel ist der neueste Checkpoint aus dem Datensatz (`checkpoint`, geschrieben
 von `VMSession._take_checkpoint` über `record_checkpoint`; nach einem Restore
-des Nutzers, `restore_agent_vm`, der zurückgeholte). Es gelten
+des Nutzers, `restore_agent_vm`, der zurückgeholte). Nennt der Datensatz
+keinen, zu dem eine Heilung zurück darf (eine Chat-Löschung hob
+`restore_floor` darüber, neue VM), nimmt das Vorwärmen einen
+(`_warm` → `keep_heal_point`, nie unter einer Nachricht). Es gelten
 `restorable` und `in_use`; nach einem Restore frühestens eine Stunde später
 wieder. Seit 2026-11-20 versucht `heal` einen Restore, den das Gateway
 ablehnt, dreimal (`HEAL_TRIES`), und eine Heilung ohne Restore darf nach
@@ -8111,7 +8114,7 @@ den letzten `WAKE_AFTER_SECONDS` erreicht hat (`_ready`,
 das auf). Die Live-Ansicht wartet auf eine festgefahrene VM mit dem Zustand
 `repairing` (`routers/agent_workspace.py::_repairing`, solange
 `agent_vm.checking` oder `agent_workspace.healing`) und endet sonst mit
-`stuck` und Close-Code 4503, von wo der Nutzer einen neuen Rechner starten
+`stuck` (als letzter Zustand vor dem Schließen, dazu Close-Code 4503), von wo der Nutzer einen neuen Rechner starten
 kann; Details `docs/agent-mode.md`, „Sofort da“ und „Neuer Rechner“. Eine
 Nachricht, deren Start die festgefahrene VM trifft, wartet seit 2026-11-24
 ebenso auf die Reparatur und öffnet die VM danach ein zweites Mal

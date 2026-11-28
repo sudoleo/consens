@@ -137,9 +137,9 @@ VM_BUSY = ("Your workspace is in use by another chat of this account right now (
 RESTORED_NOTE = ("The user restored the workspace to how it was before an earlier message since this chat last used "
                  "it: whatever later commands changed there is gone, in every chat's folder. Check the files before "
                  "you rely on them.")
-HEALED_NOTE = ("The workspace's provider could not start it, so consens.io restored it to how it was before an "
-               "earlier message since this chat last used it: whatever later commands changed there is gone, in "
-               "every chat's folder. Check the files before you rely on them.")
+HEALED_NOTE = ("The workspace's provider could not start it, so consens.io restored it to an earlier state since "
+               "this chat last used it: whatever later commands changed there is gone, in every chat's folder. "
+               "Check the files before you rely on them.")
 REPLACED_NOTE = ("The workspace's provider could not start its computer any more, so the user started a new one since "
                  "this chat last used it. It is empty: every file from before is gone, in every chat's folder, with "
                  "the notes, the keys the user gave you, installed packages, background processes and the browser's "
@@ -944,6 +944,7 @@ def _warm(store, uid, intent, factory):
         if not in_use(store, uid):
             agent_browser.helper(vm, name, {"action": "rest", "for": "view"}, agent_browser.REST_SECONDS,
                                  ProviderCancellation())
+            keep_heal_point(store.db, uid, vm, name, current)
         logging.info("Agent workspace warmed seconds=%.1f intent=%s", time.monotonic() - began, bool(intent))
     except Exception as exc:
         logging.info("Agent workspace warm-up failed category=%s", safe_exception(exc))
@@ -1550,11 +1551,44 @@ def record_checkpoint(db, uid, checkpoint, taken):
         logging.warning("Agent workspace checkpoint not recorded category=%s", safe_exception(exc))
 
 
+# A heal needs a checkpoint it may go back to (restorable), and only a
+# message in the workbench takes one. A deleted chat or signing the browser
+# out everywhere raises the floor past every one there is, a temporary
+# chat's gap may cover the newest, and a new computer starts without any:
+# until the next such message a stuck workspace has nowhere to go back to
+# (prod 2026-11-24 to 11-28: the floor rose 19 s after the newest
+# checkpoint, the workspace was used through its browser only, and seven
+# heals in a day ended with "stuck without a checkpoint"). So the warm-up,
+# which has the VM awake and idle, takes one whenever the record names none
+# a heal may use (_warm). Stamped when it began, like a message's
+# (VMSession._take_checkpoint): a chat deleted meanwhile voids it.
+HEAL_POINT_COMMENT = "consens.io idle"
+
+
+def keep_heal_point(db, uid, vm, name, current):
+    """Takes a checkpoint of the account's idle workspace ``name`` when its
+    record ``current`` names none a heal may go back to. Whether it took
+    one; a provider that fails leaves the workspace only without it."""
+    latest = current.get("checkpoint") if isinstance(current.get("checkpoint"), dict) else {}
+    if restorable(current, {"checkpoint": latest.get("id"), "checkpoint_at": latest.get("at"), "name": name}):
+        return False
+    taken, began = _now(), time.monotonic()
+    try:
+        checkpoint = vm.checkpoint(name, HEAL_POINT_COMMENT)
+    except agent_vm.VMUnavailable as exc:
+        logging.info("Agent workspace heal point not taken category=%s", safe_exception(exc))
+        return False
+    record_checkpoint(db, uid, checkpoint, taken)
+    logging.info("Agent workspace heal point taken seconds=%.1f", time.monotonic() - began)
+    return True
+
+
 # A stuck workspace (the gateway answered 502, 503 or 504 twice in a row,
 # agent_vm.watch) goes back to its newest checkpoint
 # by itself instead of staying so until a restore by hand. It loses what changed
-# after that checkpoint, which a message takes before its own commands, so
-# at most that message's changes; the files it shared stay in the chat.
+# after that checkpoint: a message takes one before its own commands, the
+# warm-up one where there was none (keep_heal_point). The files a message
+# shared stay in the chat.
 # Only a checkpoint that may still bring the workspace back (restorable),
 # never under a message (in_use: waited for, at most HEAL_WAIT_SECONDS; one
 # that waits for this repair itself does not count, await_repair),

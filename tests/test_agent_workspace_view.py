@@ -228,15 +228,24 @@ def test_the_terminal_needs_the_vm_and_counts_against_the_rate_limit(view_api, f
     allowed.clear()
     with client.websocket_connect("/agent/workspace/terminal") as ws:
         ws.send_text(json.dumps({"id_token": "verified", "cols": 80, "rows": 24}))
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_text()
-    assert closed.value.code == 4403 and shell.url is None and fake_vm.calls == []
+        assert closed_with(ws) == ("forbidden", 4403)
+    assert shell.url is None and fake_vm.calls == []
 
 
 def test_the_view_connects_to_the_providers_api_only(monkeypatch):
     import asyncio
     with pytest.raises(ValueError):
         asyncio.run(workspace_router.connect_upstream(f"wss://{NAME}-x1.sprites.app/vnc"))
+
+
+def closed_with(ws):
+    """``(reason, code)`` of a view or terminal the server ends: the reason
+    as its last state, which is what a browser behind the proxies gets, and
+    the code it then closes with."""
+    reason = json.loads(ws.receive_text())["state"]
+    with pytest.raises(WebSocketDisconnect) as closed:
+        ws.receive_text()
+    return reason, closed.value.code
 
 
 def open_view(client):
@@ -256,9 +265,8 @@ def test_an_account_has_one_view_and_its_time_counts_as_vm_time(view_api, fake_v
     ws = open_view(client)
     # Another window opens the workspace: this view is no longer the account's.
     agent_workspace.claim_view(store, UID, 60)
-    with pytest.raises(WebSocketDisconnect) as closed:
-        ws.receive_bytes()
-    assert closed.value.code == workspace_router.CLOSE_REPLACED
+    # Said as text among the VNC bytes: the code alone does not reach a browser.
+    assert closed_with(ws) == ("replaced", workspace_router.CLOSE_REPLACED)
     assert agent_vm_time.used(store.db, UID) > 0
 
 
@@ -268,15 +276,12 @@ def test_a_view_never_runs_past_the_days_vm_time(view_api, fake_vm, monkeypatch)
     agent_vm_time.charge(store, UID, 100)
     with client.websocket_connect("/agent/workspace/view") as ws:
         ws.send_text(json.dumps({"id_token": "verified"}))
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_text()
-    assert closed.value.code == workspace_router.CLOSE_NO_TIME and fake_vm.calls == [] and gateway.url is None
+        assert closed_with(ws) == ("no_time", workspace_router.CLOSE_NO_TIME)
+    assert fake_vm.calls == [] and gateway.url is None
     # With a little left, the view ends when it is used up.
     monkeypatch.setattr(agent_vm_time, "daily_limit", lambda uid: 101.5)
     ws = open_view(client)
-    with pytest.raises(WebSocketDisconnect) as closed:
-        ws.receive_bytes()
-    assert closed.value.code == workspace_router.CLOSE_NO_TIME
+    assert closed_with(ws) == ("no_time", workspace_router.CLOSE_NO_TIME)
 
 
 def test_opening_the_view_is_rate_limited(view_api, fake_vm, monkeypatch):
@@ -286,9 +291,7 @@ def test_opening_the_view_is_rate_limited(view_api, fake_vm, monkeypatch):
     ws.__exit__(None, None, None)
     with client.websocket_connect("/agent/workspace/view") as again:
         again.send_text(json.dumps({"id_token": "verified"}))
-        with pytest.raises(WebSocketDisconnect) as closed:
-            again.receive_text()
-    assert closed.value.code == workspace_router.CLOSE_TOO_MANY
+        assert closed_with(again) == ("too_many", workspace_router.CLOSE_TOO_MANY)
 
 
 @pytest.mark.parametrize("first", ["", "not json", json.dumps({"id_token": "someone-else"}), json.dumps({})])
@@ -296,9 +299,8 @@ def test_a_view_without_an_allowed_sign_in_is_closed_before_the_vm(view_api, fak
     client, _, gateway, _ = view_api
     with client.websocket_connect("/agent/workspace/view") as ws:
         ws.send_text(first)
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_text()
-    assert closed.value.code == 4403 and fake_vm.calls == [] and gateway.url is None
+        assert closed_with(ws) == ("forbidden", 4403)
+    assert fake_vm.calls == [] and gateway.url is None
 
 
 def test_the_view_says_so_when_the_vm_is_not_reachable(view_api, fake_vm):
@@ -351,16 +353,17 @@ def test_the_view_waits_while_a_vm_that_did_not_start_is_brought_back(view_api, 
 
 def test_a_vm_that_nothing_brings_back_ends_the_view_with_its_reason(view_api, fake_vm, monkeypatch):
     """No probe asks the VM and no restore runs (none it may go back to, or
-    the provider refused them all): the view says so with a close code of
-    its own, since "Reconnect" may help later, not now."""
+    the provider refused them all): the view says so with a reason of its
+    own, since "Reconnect" may help later, not now. Said once, as the last
+    state before the close (prod 2026-11-28: the code alone never reached the
+    browser, which then tried again instead of offering a new computer)."""
     client, _, gateway, _ = view_api
     _never_starts(monkeypatch)
     with client.websocket_connect("/agent/workspace/view") as ws:
         ws.send_text(json.dumps({"id_token": "verified"}))
-        assert [json.loads(ws.receive_text())["state"] for _ in range(2)] == ["connecting", "stuck"]
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_text()
-    assert closed.value.code == workspace_router.CLOSE_STUCK and gateway.url is None
+        assert json.loads(ws.receive_text())["state"] == "connecting"
+        assert closed_with(ws) == ("stuck", workspace_router.CLOSE_STUCK)
+    assert gateway.url is None
     # A VM still stuck after its restore ended ends the same way.
     monkeypatch.setattr(workspace_router, "REPAIR_LOOK_SECONDS", .02)
     healing = [True]
@@ -369,10 +372,7 @@ def test_a_vm_that_nothing_brings_back_ends_the_view_with_its_reason(view_api, f
         ws.send_text(json.dumps({"id_token": "verified"}))
         assert [json.loads(ws.receive_text())["state"] for _ in range(2)] == ["connecting", "repairing"]
         healing[0] = False
-        assert json.loads(ws.receive_text())["state"] == "stuck"
-        with pytest.raises(WebSocketDisconnect) as closed:
-            ws.receive_text()
-    assert closed.value.code == workspace_router.CLOSE_STUCK
+        assert closed_with(ws) == ("stuck", workspace_router.CLOSE_STUCK)
 
 
 def _stuck_with_a_file(store, fake_vm):
@@ -629,6 +629,46 @@ def test_a_warm_up_that_waited_for_the_account_does_not_hold_up_the_users_reach(
     assert agent_workspace.warm_later(store, UID, intent=True) is None
 
 
+def test_the_warm_up_takes_a_checkpoint_where_a_heal_would_have_none(store, fake_vm, monkeypatch):
+    """Prod 2026-11-28: a chat's deletion had raised the restore floor past
+    the newest checkpoint, no message used the workbench after it, and every
+    heal of the stuck VM ended with "without a checkpoint it may go back
+    to". The warm-up, with the VM awake and idle, takes one whenever the
+    record names none a heal may use, and only then."""
+    monkeypatch.setattr(agent_workspace, "WARM_EVERY_SECONDS", 0)
+    agent_workspace.record_for_view(store, UID, provider="fake")
+
+    def warmed():
+        agent_workspace.warm_later(store, UID, intent=True).join(10)
+        record = agent_workspace.record(store.db, UID)
+        latest = record.get("checkpoint") or {}
+        point = {"checkpoint": latest.get("id"), "checkpoint_at": latest.get("at"), "name": NAME}
+        return latest.get("id"), agent_workspace.restorable(record, point)
+    # A workspace no message used yet has none.
+    assert warmed() == ("v1", True)
+    assert fake_vm.vms[NAME]["checkpoints"] == [agent_workspace.HEAL_POINT_COMMENT]
+    # One it may go back to stays the one.
+    assert warmed() == ("v1", True)
+    # A chat's deletion voids it: the next warm-up takes another.
+    agent_workspace.raise_restore_floor(store, UID)
+    record = agent_workspace.record(store.db, UID)
+    assert not agent_workspace.restorable(record, {"checkpoint": "v1", "checkpoint_at": record["checkpoint"]["at"],
+                                                   "name": NAME})
+    assert warmed() == ("v2", True)
+    # The stuck workspace goes back to it.
+    assert agent_workspace.heal(store.db, UID, factory=fake_vm.backend) is True
+    assert [call[2] for call in fake_vm.calls if call[0] == "restore"] == ["v2"]
+    # Never under a message: its own checkpoint is the newer one.
+    agent_workspace.raise_restore_floor(store, UID)
+    chat, _ = pending(store)
+    agent_workspace.claim(store, UID, chat, "turn", provider="fake")
+    assert warmed()[1] is False and len(fake_vm.vms[NAME]["checkpoints"]) == 2
+    agent_workspace.release(store, UID, "turn")
+    # A provider that takes none leaves the warm-up as it is.
+    fake_vm.fail.add("checkpoint")
+    assert warmed()[1] is False and fake_vm.warmed[-1] == NAME
+
+
 def test_taking_over_and_handing_back_write_the_vms_control_files(view_api, fake_vm, monkeypatch):
     client, store, _, allowed = view_api
     assert client.post("/agent/workspace/control", json={"holder": "user"}, headers=AUTH).status_code == 404
@@ -780,8 +820,7 @@ def test_a_views_end_is_logged_with_its_code_and_counted_without_the_account(vie
     allowed.clear()
     with client.websocket_connect("/agent/workspace/view") as refused:
         refused.send_text(json.dumps({"id_token": "verified"}))
-        with pytest.raises(WebSocketDisconnect):
-            refused.receive_text()
+        assert closed_with(refused) == ("forbidden", 4403)
     # Counted before the close (_refuse): once the client has its close, the count is there.
     assert ("view", "refused_forbidden", False) in counted
     assert any("Agent workspace view refused code=4403" in record.getMessage() for record in caplog.records)

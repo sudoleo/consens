@@ -169,16 +169,30 @@
   // A workspace nothing brought back: what a new computer costs, said before
   // the button and once more when it is pressed (startNew).
   const REPLACE_OFFER = 'You can try again in a few minutes or start a new computer. A new one starts empty: the files and browser sign-ins of the old one are lost.';
-  // Why the server closed the view, by close code: noVNC owns the socket's
-  // messages once it is ready, so these come as codes, not states.
+  // Why the server closed the view or the terminal. It says so in its last
+  // message, the reason as a state (routers/agent_workspace.py _end), and
+  // that is what counts (told): the proxies in front of the server pass a
+  // close on without its code (prod 2026-11-28: 1005 here for the server's
+  // 4503, so "stuck" was tried again like a dropped connection and the new
+  // computer never offered). The code names it where one does arrive.
   const CLOSED = { 4410: 'ended', 4409: 'replaced', 4402: 'no_time', 4429: 'too_many', 4423: 'guarded',
-    4424: 'locked', 4503: 'stuck' };
+    4424: 'locked', 4503: 'stuck', 4403: 'forbidden' };
   // The workspace is asked for before it is opened (warm) at most this often;
   // the server holds the same pace (agent_workspace.WARM_EVERY_SECONDS).
   const WARM_MS = 240_000;
   // Closes the view does not try again by itself: the server said why
-  // (4403 before it opened, 1011 after "error").
-  const FINAL = { ...CLOSED, 4403: 'forbidden', 1011: 'error' };
+  // (1011 after "error").
+  const FINAL = { ...CLOSED, 1011: 'error' };
+  const REASONS = new Set(Object.values(FINAL));
+  // Each socket's reason as the server's last message named it.
+  const told = new WeakMap();
+  // The state of a text message, noted when it is a reason to close.
+  function stateOf(socket, data) {
+    let message = null;
+    try { message = JSON.parse(data); } catch (error) { return null; }
+    if (REASONS.has(message?.state)) told.set(socket, message.state);
+    return message;
+  }
   // Nothing to try again: "Reconnect" would only hear the same.
   const NO_RETRY = new Set(['no_time', 'forbidden', 'guarded', 'locked']);
   const TERMINAL = {
@@ -1036,12 +1050,19 @@
         socket.close();
       }
     };
-    socket.onmessage = (event) => {
-      if (typeof event.data !== 'string' || !view || view.socket !== socket) return;
-      let message = null;
-      try { message = JSON.parse(event.data); } catch (error) { return; }
-      const state = message?.state;
-      if (message?.until) view.progress?.set(message.until);
+    // A listener, not onmessage: noVNC sets that one at "ready", behind this
+    // one in the socket's order. So the server's text is read here for the
+    // socket's whole life (its reason to close comes among the VNC bytes)
+    // and never reaches noVNC.
+    socket.addEventListener('message', (event) => {
+      if (typeof event.data !== 'string') return;
+      event.stopImmediatePropagation?.();
+      if (!view || view.socket !== socket) return;
+      const message = stateOf(socket, event.data);
+      // Under the picture only the reason counts, once the socket closes (ended).
+      if (!message || view.rfb) return;
+      const state = message.state;
+      if (message.until) view.progress?.set(message.until);
       if (STEPS[state]) view.progress?.steps?.(STEPS[state]);
       if (state !== 'ready') {
         if (state === 'connecting') {
@@ -1062,8 +1083,8 @@
       view.triedAgain = false;
       view.readyAt = Date.now();
       wayBack(null);
-      // Synchronously, inside this event: noVNC takes over the socket's
-      // handlers, so the VNC bytes that follow "ready" all reach it.
+      // Synchronously, inside this event: noVNC sets the socket's handlers,
+      // so the VNC bytes that follow "ready" all reach it.
       const rfb = new view.RFB(view.screen, socket, { shared: true });
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
@@ -1083,7 +1104,7 @@
       showHolder();
       // Opened to take over (the agent's card asked for it): as soon as there is a picture.
       if (view.wantControl) takeOver();
-    };
+    });
     // Before "ready" and after it (noVNC takes over onclose): once per socket.
     socket.onclose = (event) => ended(socket, event.code);
     socket.addEventListener('close', (event) => ended(socket, event.code));
@@ -1103,17 +1124,18 @@
     }
     if (view.readyAt && Date.now() - view.readyAt >= STABLE_MS) view.retries = 0;
     view.readyAt = 0;
+    const reason = FINAL[code] || told.get(socket);
     if (view.pausing === socket) {
       // Let go on purpose while the tab was hidden (pause): back with the tab.
       view.pausing = null;
       letGo();
-    } else if (code === 1011 && !view.triedAgain) {
+    } else if (reason === 'error' && !view.triedAgain) {
       // "error" once: a start that gave up (a slow Chrome after the VM's
       // cold start) usually finds it running on the next try.
       view.triedAgain = true;
       retryLater();
-    } else if (FINAL[code]) {
-      stop(FINAL[code]);
+    } else if (reason) {
+      stop(reason);
     } else {
       retryLater();
     }
@@ -1324,8 +1346,7 @@
         term.write(new Uint8Array(event.data));
         return;
       }
-      let state = '';
-      try { state = JSON.parse(event.data).state; } catch (error) { return; }
+      const state = stateOf(socket, event.data)?.state;
       if (state === 'ready') {
         view.termReady = true;
         loading('terminal', false);
@@ -1340,10 +1361,9 @@
     };
     socket.onclose = (event) => {
       if (!view || view.termSocket !== socket) return;
-      const reason = CLOSED[event.code];
-      endTerminal(event.code === 4403 ? STATES.forbidden
-        : reason === 'replaced' ? TERMINAL.replaced : reason ? STATES[reason]
-          : event.code === 1000 ? TERMINAL.ended : view.termReady ? TERMINAL.lost : TERMINAL.error);
+      const reason = CLOSED[event.code] || told.get(socket);
+      endTerminal(reason === 'replaced' ? TERMINAL.replaced : reason ? STATES[reason]
+        : event.code === 1000 ? TERMINAL.ended : view.termReady ? TERMINAL.lost : TERMINAL.error);
     };
   }
 
