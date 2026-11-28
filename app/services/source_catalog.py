@@ -15,6 +15,7 @@ from typing import Mapping
 from urllib.parse import urlsplit, urlunsplit
 
 import app.core.config as cfg
+from app.core.math_assets import formula_spans
 
 _ID = re.compile(r"S?([0-9]{1,6})", re.I)
 _TAG = re.compile(r"(?<!\\)\[(S?\d{1,6}(?:\s*,\s*S?\d{1,6})*)\]", re.I)
@@ -39,8 +40,18 @@ def _id(value: object) -> str:
     return "S" + str(int(match[1])) if match and int(match[1]) else ""
 
 
+def _outside_formulas(text: str):
+    cursor = 0
+    for start, end in formula_spans(text):
+        yield True, text[cursor:start]
+        yield False, text[start:end]
+        cursor = end
+    yield True, text[cursor:]
+
+
 def _prose_parts(text: str):
-    """Yield (is_prose, text) while preserving fenced, indented and inline code."""
+    """Yield (is_prose, text) while preserving fenced, indented and inline
+    code and formulas: "$x \\in [0, 1]$" holds an interval, not two citations."""
     fence = None
     prose = []
 
@@ -49,10 +60,10 @@ def _prose_parts(text: str):
         prose.clear()
         cursor = 0
         for match in _INLINE.finditer(block):
-            yield True, block[cursor:match.start()]
+            yield from _outside_formulas(block[cursor:match.start()])
             yield False, match[0]
             cursor = match.end()
-        yield True, block[cursor:]
+        yield from _outside_formulas(block[cursor:])
 
     for line in text.splitlines(keepends=True):
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))

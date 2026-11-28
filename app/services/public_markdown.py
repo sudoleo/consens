@@ -23,6 +23,7 @@ import nh3
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from app.core.math_assets import formula_spans, math_spans as _math_spans
 from app.core.svg import is_svg
 from app.services.source_catalog import canonical_source_url
 
@@ -55,18 +56,7 @@ _CODE_SEGMENT_RE = re.compile(r"(```.*?(?:```|$)|~~~.*?(?:~~~|$)|`[^`\n]*`)", re
 # Markdown interpretiert die LaTeX-Delimiter \[, \], \( und \) als Escapes.
 # Verdoppeln erhaelt sie im HTML, damit KaTeX sie auf Share-Seiten findet.
 _MATH_DELIMITER_RE = re.compile(r"\\([\[\]()])")
-# Same complete spans and CommonMark punctuation protection as math-render.js.
-# Opener and closer are looked up apart: one pattern with ".*?" between them
-# reads to the end of the text again from every opener that is never closed,
-# and an answer of many unclosed "\[" kept a share page busy for seconds.
-_MATH_OPEN_RE = re.compile(
-    r"\$\$|\\\[|\\\(|\\begin\{(equation|align|alignat|gather|CD)\*?\}"
-)
-_MATH_CLOSE = {"$$": "$$", "\\[": "\\]", "\\(": "\\)"}
-_MATH_END_RES = {
-    name: re.compile(r"\\end\{" + name + r"\*?\}")
-    for name in ("equation", "align", "alignat", "gather", "CD")
-}
+# Same CommonMark punctuation protection as math-render.js.
 _MARKDOWN_PUNCTUATION_RE = re.compile(r"[!-/:-@\x5b-\x60{-~]")
 # "[ P(\text{a}) = \frac12 ]" without the backslashes of \[ \] (some models
 # write it so): same guards as bareBracketsToDisplay in math-render.js.
@@ -164,9 +154,20 @@ def _link_source_tags(md_text, labels, dropped=frozenset()):
             else replace_run(match), segment,
         )
 
+    # "[0, 1]" in a formula is notation, never a citation.
+    def replace_outside_formulas(segment):
+        pieces = []
+        cursor = 0
+        for start, end in formula_spans(segment):
+            pieces.append(replace_outside_code(segment[cursor:start]))
+            pieces.append(segment[start:end])
+            cursor = end
+        pieces.append(replace_outside_code(segment[cursor:]))
+        return "".join(pieces)
+
     parts = _CODE_SEGMENT_RE.split(md_text)
     return "".join(
-        part if index % 2 else replace_outside_code(part)
+        part if index % 2 else replace_outside_formulas(part)
         for index, part in enumerate(parts)
     )
 
@@ -179,33 +180,6 @@ def _bare_brackets_to_display(text):
         return before + "\\[" + opening + body + closing + "\\]"
 
     return _BARE_DISPLAY_RE.sub(wrap, text)
-
-
-def _math_spans(text):
-    """Yield (start, end) of each complete formula, left to right."""
-    unclosed = set()
-    position = 0
-    while True:
-        opening = _MATH_OPEN_RE.search(text, position)
-        if opening is None:
-            return
-        kind = opening[1] or opening[0]
-        end = -1
-        if kind not in unclosed:
-            if opening[1]:
-                closing = _MATH_END_RES[kind].search(text, opening.end())
-                end = closing.end() if closing else -1
-            else:
-                closer = _MATH_CLOSE[kind]
-                found = text.find(closer, opening.end())
-                end = found + len(closer) if found >= 0 else -1
-        if end < 0:
-            # No closer from here on means none for any later opener either.
-            unclosed.add(kind)
-            position = opening.start() + 1
-            continue
-        yield opening.start(), end
-        position = end
 
 
 def _preserve_math_delimiters(md_text):

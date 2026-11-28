@@ -217,3 +217,18 @@ def test_stored_model_answer_and_turn_normalization_roundtrip_entire_source_cata
     assert restored["sources"] == stored["sources"]
     assert normalize_turn_sources(sources) == stored["sources"]
     assert restored["sources"][-1]["id"] == "S100"
+
+
+def test_formulas_keep_their_brackets_while_the_citations_around_them_are_renumbered():
+    text = (r"For $x \in [0, 1]$ and $$f([1, 2])$$ and \( a_{[2]} \) see [1]. "
+            "It costs $5 [2] and $10.")
+    assert rewrite_source_tags(text, {"S1": "S7", "S2": "S8"}) == (
+        r"For $x \in [0, 1]$ and $$f([1, 2])$$ and \( a_{[2]} \) see [S7]. "
+        "It costs $5 [S8] and $10.")
+    # A number in a formula is no reference: [1, 3] reserves no S1.
+    normalized, _, catalog = normalize_source_catalog({
+        "openai": answer("OpenAI", r"Between $x \in [1, 3]$ it holds [3] and [4].",
+                         [source("S3", "https://three.test"), source("S4", "https://four.test")]),
+    })
+    assert normalized["openai"].response == r"Between $x \in [1, 3]$ it holds [S3] and [S4]."
+    assert [row["id"] for row in catalog] == ["S3", "S4"]

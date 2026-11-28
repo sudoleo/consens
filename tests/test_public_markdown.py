@@ -267,3 +267,11 @@ def test_unclosed_brackets_and_formulas_cost_no_more_than_their_length():
     html = render_public_markdown("So [ " + backslash + "frac12 ] and [ plain ] and [  ]")
     assert backslash + "[ " + backslash + "frac12 " + backslash + "]" in html
     assert "[ plain ]" in html
+
+
+def test_a_citation_number_in_a_formula_stays_notation_on_a_share_page():
+    from app.services.public_markdown import render_public_markdown
+    sources = [{"id": "S1", "url": "https://a.example"}, {"id": "S2", "url": "https://b.example"}]
+    html = render_public_markdown(r"For $x \in [1, 2]$ it holds [1].", sources=sources)
+    assert r"$x \in [1, 2]$" in html
+    assert html.count("#src-") == 1

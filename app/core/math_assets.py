@@ -10,6 +10,10 @@ The check is a deliberate superset of what ``static/js/math-render.js``
 renders: a false positive only loads KaTeX needlessly. A miss is not fatal
 either -- the partial always names the asset URLs, and math-render.js loads
 KaTeX itself when it finds a formula on a page without it.
+
+``formula_spans`` is the exact opposite: where a text holds a formula the
+page will set, so that what rewrites the text around it (source numbers)
+leaves the notation inside alone.
 """
 
 from __future__ import annotations
@@ -20,6 +24,26 @@ from jinja2 import pass_context
 
 # Delimiters KaTeX's auto-render knows (see ``delimiters`` in math-render.js).
 _DELIMITER = re.compile(r"\$\$|\\\(|\\\[|\\begin\{")
+# Same complete spans as withMathSegments in math-render.js. Opener and
+# closer are looked up apart: one pattern with ".*?" between them reads to
+# the end of the text again from every opener that is never closed, and an
+# answer of many unclosed "\[" kept a share page busy for seconds.
+_MATH_OPEN_RE = re.compile(
+    r"\$\$|\\\[|\\\(|\\begin\{(equation|align|alignat|gather|CD)\*?\}"
+)
+_MATH_CLOSE = {"$$": "$$", "\\[": "\\]", "\\(": "\\)"}
+_MATH_END_RES = {
+    name: re.compile(r"\\end\{" + name + r"\*?\}")
+    for name in ("equation", "align", "alignat", "gather", "CD")
+}
+# An inline formula as math-render.js sets one (DOLLAR_INLINE_RE,
+# LATEX_SIGNAL_RE, MAX_INLINE_MATH_CHARS): a "$" pair whose content touches
+# both signs, stays on its line, is short and holds a LaTeX signal. Every
+# other "$" is text, a price above all. ASCII, as JavaScript's \w is.
+_INLINE_FORMULA = re.compile(
+    r"(^|[^\\$\w])\$(?!\s)((?:[^$\n\\]|\\[^\n])*?(?:[^$\s\\]|\\[^\s\\]))\$(?![\w$])", re.ASCII
+)
+_MAX_INLINE_FORMULA_CHARS = 200
 # "$...$" on one line, at most 200 characters, with a LaTeX signal inside --
 # the form math-render.js converts to "\(...\)". The lookahead finds
 # overlapping pairs, so "$5 and $x^2$" is still seen.
@@ -30,6 +54,48 @@ _LATEX_SIGNAL = re.compile(r"\\[A-Za-z]|[\^_{}]")
 _BARE_SCRIPT = re.compile(r"[\w)][\^_]\{")
 
 _MAX_DEPTH = 8
+
+
+def math_spans(text):
+    """Yield (start, end) of each complete delimited formula, left to right."""
+    unclosed = set()
+    position = 0
+    while True:
+        opening = _MATH_OPEN_RE.search(text, position)
+        if opening is None:
+            return
+        kind = opening[1] or opening[0]
+        end = -1
+        if kind not in unclosed:
+            if opening[1]:
+                closing = _MATH_END_RES[kind].search(text, opening.end())
+                end = closing.end() if closing else -1
+            else:
+                closer = _MATH_CLOSE[kind]
+                found = text.find(closer, opening.end())
+                end = found + len(closer) if found >= 0 else -1
+        if end < 0:
+            # No closer from here on means none for any later opener either.
+            unclosed.add(kind)
+            position = opening.start() + 1
+            continue
+        yield opening.start(), end
+        position = end
+
+
+def formula_spans(text):
+    """Yield (start, end) of each formula, left to right: the delimited ones
+    and, between them, each inline "$...$" (math-render.js outsideMath reads
+    the same). "[0, 1]" in "$x \\in [0, 1]$" is an interval, not a citation."""
+    cursor = 0
+    for start, end in [*math_spans(text), (len(text), len(text))]:
+        for match in _INLINE_FORMULA.finditer(text[cursor:start]):
+            body = match[2]
+            if len(body) <= _MAX_INLINE_FORMULA_CHARS and _LATEX_SIGNAL.search(body):
+                yield cursor + match.start(2) - 1, cursor + match.end()
+        if start < end:
+            yield start, end
+        cursor = end
 
 
 def contains_math(value, _depth: int = 0) -> bool:

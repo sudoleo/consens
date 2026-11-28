@@ -73,3 +73,11 @@ def test_json_ld_escapes_do_not_count_as_latex():
     assert contains_math(escaped)  # what the unfiltered scan would have said
     assert page.render(jsonld=escaped, answer_html="<p>Kostet $5 für Kinder.</p>") == "none"
     assert page.render(jsonld=escaped, answer_html=r"<p>\(x\)</p>") == "katex"
+
+
+def test_formula_spans_are_the_formulas_math_render_sets():
+    from app.core.math_assets import formula_spans
+
+    text = r"It costs $5 and $10, $x \in [0, 1]$ and $$f([1])$$ and \( y_{[2]} \) and $plain$."
+    assert [text[start:end] for start, end in formula_spans(text)] == [
+        r"$x \in [0, 1]$", "$$f([1])$$", r"\( y_{[2]} \)"]
