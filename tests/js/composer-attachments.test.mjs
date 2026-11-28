@@ -412,6 +412,48 @@ describe("composer attachment tray", () => {
     expect(window.pwned).toBeUndefined();
   });
 
+  // The stage says how large a picture may become; the card around one
+  // picture is the picture's size, not the window's.
+  it("gives one picture a card of its own size and leaves a gallery the stage", async () => {
+    const { window, document } = boot();
+    const body = document.getElementById("attachmentViewerBody");
+    const card = body.parentElement;
+    // The room a window of 1895 x 912 px leaves the stage (jsdom lays nothing out).
+    const sized = (node, sizes) => Object.entries(sizes).forEach(([name, value]) =>
+      Object.defineProperty(node, name, { configurable: true, get: () => value }));
+    sized(body, { clientWidth: 1829, clientHeight: 789 });
+    sized(card, { offsetWidth: 1831, clientWidth: 1829 });
+    const fit = () => [card.classList.contains("is-fitted"), card.style.getPropertyValue("--viewer-fit-width"),
+      card.style.getPropertyValue("--viewer-fit-height")];
+    const image = () => body.querySelector(".attachment-viewer-image");
+    const drawing = { name: "pelican.svg", title: "Pelican", mime: "image/svg+xml",
+      data: window.btoa('<svg xmlns="http://www.w3.org/2000/svg"/>'), drawing: true, width: 546, height: 364 };
+    window.App.attachments.openStored(drawing);
+    // Until it is placed the card waits small, never at the window's size.
+    expect(fit()).toEqual([true, "", ""]);
+    await Promise.resolve();
+    // Twice its own size fits: the card is that wide, with its border.
+    expect([image().style.width, image().style.height]).toEqual(["1092px", "728px"]);
+    expect(fit()).toEqual([true, "1094px", "728px"]);
+    // A small one keeps a card wide enough for its title and its actions.
+    window.App.attachments.openStored({ ...drawing, width: 24, height: 24 });
+    await Promise.resolve();
+    expect([image().style.width, fit()]).toEqual(["48px", [true, "322px", "48px"]]);
+    // One that starts enlarged, to stay readable, keeps the room it pans in.
+    window.App.attachments.openStored({ ...drawing, width: 4200, height: 600 });
+    await Promise.resolve();
+    expect([image().style.width, fit()]).toEqual(["1829px", [true, "1831px", "450px"]]);
+    // A gallery keeps the stage, so its arrows stay where they are while it
+    // pages; one stored picture waits small for its bytes.
+    const shot = id => ({ fileId: id.repeat(32), name: `${id}.webp`, mime: "image/webp", size: 9, title: id });
+    window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob(["RIFF"], { type: "image/webp" }), mime: "image/webp" })) };
+    window.App.attachments.openStored({ ...shot("a"), gallery: [shot("a"), shot("b")], index: 0 });
+    expect(fit()).toEqual([false, "", ""]);
+    window.App.attachments.openStored(shot("a"));
+    expect(fit()).toEqual([true, "", ""]);
+    await vi.waitFor(() => expect(image()).not.toBeNull());
+  });
+
   // A picture in the viewer zooms (image-zoom.js).
   it("zooms into a picture, starts each picture fitted and pages by swipe only when it is fitted", async () => {
     const { window, document } = boot();

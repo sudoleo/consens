@@ -1752,6 +1752,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wachsen; ein Diagramm, das eingepasst unter 0,75 seiner Größe fiele, und
   ein sehr schmales oder flaches Foto starten vergrößert an ihrem Anfang
   (`image-zoom.js` `startAt`). Ein neues Fenstermaß passt es neu ein.
+  Ein einzelnes Bild bekommt eine Karte in seiner eigenen Größe statt in
+  Fenstergröße (`hug()`, Klasse `.is-fitted` an der Karte, Breite und Höhe
+  als `--viewer-fit-width`/`--viewer-fit-height`, mindestens 320 px breit):
+  Die Bühne sagt nur noch, wie groß es werden darf, und `fitPicture()` misst
+  ihren Platz mit abgenommener Klasse. Bis die Größe bekannt ist, wartet die
+  Karte klein; eine Zeichnung aus der Seite reicht ihre Größe mit
+  (`width`/`height`) und steht sofort richtig. Eine Galerie behält die
+  Bühne, damit ihre Pfeile beim Blättern stehen bleiben; PDF und Seite
+  füllen sie ohnehin.
   Entfernen (×) ist an beiden Stellen derselbe neutrale Knopf, nie rot: es ist
   kein Alarm. Der einzige Farbträger ist die DeepSeek-Notiz in der
   Ampel-Gelbstufe `--partial-bg` (vorher ein eigenes Amber `#f59e0b`).
@@ -2922,7 +2931,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     selbst nicht an (Netz), versucht es ein späterer Blick nach `RETRY_MS`.
   - **Vergrößern:** Ein Klick (oder Enter auf `.md-diagram-open`) öffnet die
     Zeichnung in `/app` im Bildbetrachter (`App.attachments.openStored` mit
-    `drawing: true`: Bühne in Fenstergröße, Zoom über `image-zoom.js`), auf
+    `drawing: true` und ihrer Größe: so groß, wie das Fenster erlaubt, die
+    Karte in der Größe der Zeichnung, Zoom über `image-zoom.js`), auf
     Seiten ohne ihn (Share, Watch) in einem eigenen `<dialog
     class="md-diagram-viewer">` (`enlarge()`): so groß, wie das Fenster
     erlaubt, höchstens doppelt so groß wie gezeichnet; ein Diagramm, das

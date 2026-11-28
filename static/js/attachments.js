@@ -271,6 +271,25 @@
       if (viewerOverlay) viewerOverlay.classList.toggle("is-stage", Boolean(on));
     }
 
+    // One picture gets a card of its own size, not the stage's
+    // (components-attachment-viewer.css .is-fitted): the stage only says how
+    // large it may become. A window-wide card around a picture that fills a
+    // third of it looks odd. A gallery keeps the stage, so
+    // its arrows stay where they are while it pages; a PDF and a page fill
+    // it anyway. hug("wait"): the picture's size is not known yet, the card
+    // waits small; hug(null): the stage's own size, also to measure its room.
+    const viewerCard = viewerBody ? viewerBody.parentElement : null;
+    // The narrowest such card: its title and its actions keep their line.
+    const FITTED_MIN = 320;
+    function hug(width, height) {
+      if (!viewerCard) return;
+      viewerCard.classList.toggle("is-fitted", width != null);
+      for (const [name, value] of [["--viewer-fit-width", width], ["--viewer-fit-height", height]]) {
+        if (typeof value === "number") viewerCard.style.setProperty(name, Math.ceil(value) + "px");
+        else viewerCard.style.removeProperty(name);
+      }
+    }
+
     // A picture as large as the window allows: fitted into the body, beside
     // the source and actions under it, and grown up to PICTURE_GROWS times
     // its own size (a drawing is drawn anew at any size; a small photo grows
@@ -286,37 +305,60 @@
     const STRIP = 3;
     const THIN_SHARE = 0.45;
     let viewerPicture = null;
-    function fitPicture(img, drawing) {
-      viewerPicture = { img: img, drawing: Boolean(drawing) };
+    // ``known``: the picture's own size where the caller has it ({ width,
+    // height }, a drawing made in the page): it is placed before its bytes
+    // are decoded, so the card never shows at its waiting size first.
+    function fitPicture(img, drawing, known) {
+      const size = known && known.width > 0 && known.height > 0 ? { width: known.width, height: known.height } : null;
+      viewerPicture = { img: img, drawing: Boolean(drawing), known: size };
       img.classList.toggle("is-drawing", Boolean(drawing));
       const place = function () {
         if (!viewerPicture || viewerPicture.img !== img || !img.isConnected) return;
-        const width = img.naturalWidth, height = img.naturalHeight;
+        const width = img.naturalWidth || size?.width || 0, height = img.naturalHeight || size?.height || 0;
         if (!(width > 0 && height > 0)) { zoomable(img); return; }
+        // The room is the stage's, whatever the card hugged before.
+        const fitted = Boolean(viewerCard?.classList.contains("is-fitted"));
+        if (fitted) hug(null);
         const style = getComputedStyle(viewerBody);
         const gap = parseFloat(style.rowGap) || 0;
-        const roomWidth = viewerBody.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-        let roomHeight = viewerBody.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
-        for (const child of viewerBody.children) if (child !== img) roomHeight -= child.offsetHeight + gap;
-        if (!(roomWidth > 0 && roomHeight > 0)) { zoomable(img); return; }
-        const scale = Math.min(roomWidth / width, roomHeight / height, PICTURE_GROWS);
-        img.style.width = Math.max(1, Math.floor(width * scale)) + "px";
-        img.style.height = Math.max(1, Math.floor(height * scale)) + "px";
-        const zoom = zoomable(img);
-        if (!zoom) return;
-        if (drawing && scale < DRAWING_READABLE) zoom.startAt(DRAWING_READABLE / scale);
-        else if (!drawing && height > STRIP * width && width * scale < THIN_SHARE * roomWidth) {
-          zoom.startAt(Math.min(roomWidth / (width * scale), 1 / scale));
-        } else if (!drawing && width > STRIP * height && height * scale < THIN_SHARE * roomHeight) {
-          zoom.startAt(Math.min(roomHeight / (height * scale), 1 / scale));
+        const across = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+        const down = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+        let beside = 0;
+        for (const child of viewerBody.children) if (child !== img) beside += child.offsetHeight + gap;
+        const roomWidth = viewerBody.clientWidth - across;
+        const roomHeight = viewerBody.clientHeight - down - beside;
+        if (!(roomWidth > 0 && roomHeight > 0)) {
+          if (fitted) hug("wait");
+          zoomable(img);
+          return;
         }
+        const scale = Math.min(roomWidth / width, roomHeight / height, PICTURE_GROWS);
+        const shown = [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale))];
+        img.style.width = shown[0] + "px";
+        img.style.height = shown[1] + "px";
+        let start = 1;
+        if (drawing && scale < DRAWING_READABLE) start = DRAWING_READABLE / scale;
+        else if (!drawing && height > STRIP * width && width * scale < THIN_SHARE * roomWidth) {
+          start = Math.min(roomWidth / (width * scale), 1 / scale);
+        } else if (!drawing && width > STRIP * height && height * scale < THIN_SHARE * roomHeight) {
+          start = Math.min(roomHeight / (height * scale), 1 / scale);
+        }
+        // The card around the picture as it starts: one that starts enlarged
+        // keeps the room it pans in.
+        if (fitted && viewerCard) {
+          const frame = [Math.min(roomWidth, Math.max(shown[0] * start, FITTED_MIN)), Math.min(roomHeight, shown[1] * start)];
+          hug(frame[0] + across + viewerCard.offsetWidth - viewerCard.clientWidth, frame[1] + down + beside);
+        }
+        const zoom = zoomable(img);
+        if (zoom && start > 1) zoom.startAt(start);
       };
       // It zooms at once; it is sized after the source and the actions under
       // it are in (they follow in the same task), and once its own size is
       // known, before it is painted at the size it loaded with.
       zoomable(img);
-      if (img.complete && img.naturalWidth) Promise.resolve().then(place);
-      else img.addEventListener("load", place, { once: true });
+      const loaded = img.complete && img.naturalWidth > 0;
+      if (loaded || size) Promise.resolve().then(place);
+      if (!loaded) img.addEventListener("load", place, { once: true });
     }
     // A new size of the window fits the picture again.
     let refitFrame = 0;
@@ -324,7 +366,7 @@
       if (!viewerPicture || !viewerOverlay?.hasAttribute("open")) return;
       window.cancelAnimationFrame(refitFrame);
       refitFrame = window.requestAnimationFrame(function () {
-        if (viewerPicture) fitPicture(viewerPicture.img, viewerPicture.drawing);
+        if (viewerPicture) fitPicture(viewerPicture.img, viewerPicture.drawing, viewerPicture.known);
       });
     });
 
@@ -737,8 +779,10 @@
       viewerTitle.textContent = att.title || att.name;
       showGalleryPlace(att);
       const mime = String(att.mime || "");
-      setStage(written || (Boolean(att.fileId || att.data) && !att.previewOnly
-        && (mime.indexOf("image/") === 0 || mime === "application/pdf" || att.picture === "svg" || runs)));
+      const shown = Boolean(att.fileId || att.data) && !att.previewOnly;
+      const picture = shown && !runs && (mime.indexOf("image/") === 0 || att.picture === "svg");
+      setStage(written || (shown && (picture || mime === "application/pdf" || runs)));
+      hug(picture && !viewerGallery ? "wait" : null);
 
       if (written) {
         showWrittenPage(att);
@@ -776,7 +820,7 @@
         img.src = "data:" + att.mime + ";base64," + att.data;
         viewerBody.appendChild(img);
         if (att.actions?.length) viewerBody.appendChild(pictureActions(att.actions));
-        fitPicture(img, att.drawing);
+        fitPicture(img, att.drawing, att);
       } else if (att.mime.indexOf("text/") === 0 && att.data.length * 3 / 4 <= TEXT_PREVIEW_BYTES) {
         try {
           viewerBody.appendChild(textPreview(base64Text(att.data), att.name));

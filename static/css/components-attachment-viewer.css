@@ -56,6 +56,26 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   overflow: hidden;
 }
 
+/* One picture (attachments.js hug): the card is as large as the picture,
+   which is as large as the stage allows, so no window-wide ground stands
+   around a picture that fills part of it. The script measures the stage's
+   room and names the card's width and the body's height; until the
+   picture's size is known the card waits small. */
+dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewer.is-fitted {
+  box-sizing: border-box;
+  width: var(--viewer-fit-width, min(100%, 22.5rem));
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* border-box: the script's height counts the body's padding. */
+.attachment-viewer-dialog.is-stage .attachment-viewer.is-fitted > .attachment-viewer-body {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  min-height: var(--viewer-fit-height, 7.5rem);
+}
+
 .attachment-viewer-dialog.is-stage .attachment-viewer-image {
   flex: none;
   max-width: none;

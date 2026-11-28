@@ -1024,7 +1024,8 @@
       const viewer = window.App && window.App.attachments && window.App.attachments.openStored;
       if (viewer) {
         viewer({ name: fileName(shown), title: shown.title || say(shown.kind === "svg" ? "Picture" : "Diagram"),
-          mime: "image/svg+xml", data: shown.data, drawing: true, trigger: open, actions: viewerActions(place, shown) });
+          mime: "image/svg+xml", data: shown.data, drawing: true, width: shown.width, height: shown.height,
+          trigger: open, actions: viewerActions(place, shown) });
       } else if (typeof HTMLDialogElement === "function") {
         enlarge(shown, open);
       }
