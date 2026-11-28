@@ -7,6 +7,8 @@ import anyio
 from google.api_core.datetime_helpers import DatetimeWithNanoseconds
 
 from app.services.llm.citations import make_llm_result
+import app.core.config as cfg
+from app.services.llm.engines import REASONING_HEADROOM, build_provider_payload
 from app.services.llm.streaming import (
     _iter_openrouter_chunks,
     _stream_openrouter_chat_completion,
@@ -468,6 +470,76 @@ class OpenRouterStreamTests(unittest.TestCase):
         # [DONE] alone (no finish_reason) also confirms a normal end.
         events, _, _ = self._run([{"choices": [{"delta": {"content": "Done."}}]}])
         self.assertEqual(events[-1]["result"]["completion"], "complete")
+
+
+THOUGHT_ONLY = [
+    {"choices": [{"delta": {"reasoning": "thinking"}}]},
+    {"choices": [{"delta": {}, "finish_reason": "length"}]},
+]
+
+
+class ReasoningRoomTests(unittest.TestCase):
+    """A model that reasons by default must not spend the answer's tokens on it.
+
+    Recorded case: DeepSeek V4.1 Flash, no effort pin, so the model's own
+    "high", spent all 8,192 tokens of a Pro answer thinking about an SVG."""
+
+    def _payload(self, model, max_tokens=8192, **kwargs):
+        provider = cfg.get_model_config(model).provider
+        return build_provider_payload(provider, question="q", system_prompt="s", model_override=model,
+                                      max_output_tokens=max_tokens, **kwargs)["payload"]
+
+    def test_a_reasoning_model_gets_room_on_top_of_the_answer(self):
+        payload = self._payload(cfg.DEEPSEEK_FLASH_MODEL)
+        self.assertNotIn("reasoning", payload)
+        self.assertEqual(payload["max_tokens"], 8192 + REASONING_HEADROOM)
+        # Reasoning off in the registry (Kimi K2.6, MiMo): the answer's cap.
+        for model in (cfg.KIMI_BASE_MODEL, cfg.MIMO_BASE_MODEL):
+            self.assertEqual(self._payload(model)["max_tokens"], 8192)
+        # A benchmark keeps the fixed cap its results are compared at.
+        self.assertEqual(self._payload(cfg.DEEPSEEK_FLASH_MODEL, benchmark_mode=True)["max_tokens"], 8192)
+
+    def test_the_room_never_exceeds_the_models_own_completion_limit(self):
+        with mock.patch("app.services.llm.agent_model_metadata.snapshot", return_value={
+            "deepseek/deepseek-v4.1-flash": {"reasoning": {"default_enabled": True},
+                                             "top_provider": {"max_completion_tokens": 10_000}},
+        }):
+            self.assertEqual(self._payload(cfg.DEEPSEEK_FLASH_MODEL)["max_tokens"], 10_000)
+            self.assertEqual(self._payload(cfg.DEEPSEEK_FLASH_MODEL, max_tokens=12_000)["max_tokens"], 12_000)
+
+    def _query(self, *responses, model=cfg.DEEPSEEK_FLASH_MODEL):
+        fakes = [FakeOpenRouterHTTP(events) for events in responses]
+        with mock.patch("app.services.llm.streaming.requests.post", side_effect=fakes) as post:
+            events = list(stream_model_query(cfg.get_model_config(model).provider, "Draw a pelican as SVG", "key",
+                                             model_override=model, max_output_tokens=8192))
+        return events, [call.kwargs["json"] for call in post.call_args_list]
+
+    def test_an_answer_that_only_reasoned_is_asked_once_more_at_a_lighter_level(self):
+        events, payloads = self._query(
+            THOUGHT_ONLY,
+            [{"choices": [{"delta": {"content": "<svg/>"}, "finish_reason": "stop"}]}],
+        )
+        self.assertEqual(len(payloads), 2)
+        self.assertNotIn("reasoning", payloads[0])
+        self.assertEqual(payloads[1]["reasoning"], {"effort": "low"})
+        self.assertEqual(payloads[1]["max_tokens"], payloads[0]["max_tokens"])
+        self.assertEqual(events[-1]["result"]["text"], "<svg/>")
+        self.assertNotIn("error", events[-1]["result"])
+        # The first request's empty final never reaches the card.
+        self.assertEqual([event["type"] for event in events].count("final"), 1)
+
+    def test_only_one_retry_and_none_for_other_endings_or_without_a_lighter_level(self):
+        events, payloads = self._query(THOUGHT_ONLY, THOUGHT_ONLY)
+        self.assertEqual(len(payloads), 2)
+        self.assertEqual(events[-1]["result"]["error_code"], "empty_reasoning_response")
+        # Ended normally without text: no output limit, no retry.
+        events, payloads = self._query([{"choices": [{"delta": {"reasoning": "x"}, "finish_reason": "stop"}]}])
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(events[-1]["result"]["error"], "The model returned no answer. Please try again.")
+        # GLM already runs at "low" and must reason: nothing lighter to try.
+        events, payloads = self._query(THOUGHT_ONLY, model=cfg.GLM_BASE_MODEL)
+        self.assertEqual(len(payloads), 1)
+        self.assertIn("ran out of output tokens", events[-1]["result"]["error"])
 
 
 class ConsensusErrorTextTests(unittest.TestCase):

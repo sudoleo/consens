@@ -18,7 +18,7 @@ from app.api.routers.chat import (
 )
 from app.services.llm.base import validate_model
 from app.services.llm.citations import source_response
-from app.services.llm.engines import build_provider_payload
+from app.services.llm.engines import REASONING_HEADROOM, build_provider_payload
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -368,7 +368,8 @@ class ModelConfigurationTests(unittest.TestCase):
                 self.assertEqual(request["internal_model"], model_id)
                 self.assertEqual(request["api_model"], cfg.openrouter_model_id(model_id, "gemini"))
                 payload = request["payload"]
-                self.assertEqual(payload["max_tokens"], 123)
+                # Gemini reasons by default: room for it on top of the answer.
+                self.assertEqual(payload["max_tokens"], 123 + REASONING_HEADROOM)
                 self.assertNotIn("temperature", payload)
                 self.assertEqual(payload["provider"], {"sort": "throughput", "data_collection": "deny"})
                 self.assertEqual(payload["tools"][0]["type"], "openrouter:web_search")
@@ -655,12 +656,13 @@ class ModelConfigurationTests(unittest.TestCase):
         )
 
     def test_kimi_search_keeps_moonshot_route_and_model_reasoning(self):
-        for model, deep, reasoning in (
-            (cfg.KIMI_BASE_MODEL, False, {"enabled": False}),
-            (cfg.KIMI_PRO_MODEL, False, {"effort": "low"}),
+        thinking = 4096 + REASONING_HEADROOM
+        for model, deep, reasoning, max_tokens in (
+            (cfg.KIMI_BASE_MODEL, False, {"enabled": False}, 4096),
+            (cfg.KIMI_PRO_MODEL, False, {"effort": "low"}, thinking),
             # Reasoning keeps Kimi's explicit model policy (no model swap).
-            (cfg.KIMI_BASE_MODEL, True, {"enabled": False}),
-            (cfg.KIMI_PRO_MODEL, True, {"effort": "low"}),
+            (cfg.KIMI_BASE_MODEL, True, {"enabled": False}, 4096),
+            (cfg.KIMI_PRO_MODEL, True, {"effort": "low"}, thinking),
         ):
             with self.subTest(model=model, deep=deep):
                 payload = build_provider_payload(
@@ -672,7 +674,7 @@ class ModelConfigurationTests(unittest.TestCase):
                     "only": ["moonshotai"], "allow_fallbacks": False,
                 })
                 self.assertEqual(payload["reasoning"], reasoning)
-                self.assertEqual(payload["max_tokens"], 4096)
+                self.assertEqual(payload["max_tokens"], max_tokens)
                 self.assertEqual(payload["tools"][0]["type"], "openrouter:web_search")
                 self.assertEqual(payload["tools"][0]["parameters"]["max_uses"], 1)
 

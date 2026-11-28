@@ -132,11 +132,7 @@ ANSWER_REASONING_HEADROOM = 32_768
 # while a routing reservation (multiplied per search round) stays well below
 # the answer allowance of 65,536.
 ROUTING_REASONING_HEADROOM = 12_288
-# Reasoning for the one retry after a thought-only step, in this order. "low"
-# comes first on purpose, not the lightest level: live 2026-10-08 a forced
-# retry of Sonnet 5.5 at "low" answered in 15 s with the answer's quality
-# intact. "minimal"/"none" only where a model offers nothing in between.
-RETRY_EFFORTS = ("low", "minimal", "none")
+RETRY_EFFORTS = agent_model_metadata.RETRY_EFFORTS
 # Characters of visible reasoning one step keeps in its stored activity.
 # Beyond that, deltas still stream for live progress but are not stored.
 REASONING_STORAGE_CHARS = 32_000
@@ -221,21 +217,9 @@ def _metadata(model):
 
 
 def reasoning_active(model, metadata=None):
-    """Whether a request of this model really reasons (and needs headroom).
-
-    Off when the catalog knows no reasoning, the effort is "none", the
-    registry switches it off (Kimi K2.6: ``enabled: false``), or the model
-    reasons only on request and none is made."""
+    """Whether a request of this model really reasons (and needs headroom)."""
     metadata = _metadata(model) if metadata is None else metadata
-    catalog = metadata.get("reasoning")
-    if not catalog:
-        return False
-    reasoning = model.request_config.get("reasoning") or {}
-    if reasoning.get("effort") == "none" or reasoning.get("enabled") is False:
-        return False
-    if reasoning.get("effort") or reasoning.get("enabled") is True or reasoning.get("max_tokens"):
-        return True
-    return catalog.get("default_enabled") is not False
+    return agent_model_metadata.reasoning_active(metadata, model.request_config.get("reasoning"))
 
 
 def answer_output_limit(model):
@@ -280,7 +264,7 @@ def lighter_reasoning(model):
     if effort is None:
         return None
     return _resolve_effort(model, metadata, effort)
-_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+_EFFORTS = agent_model_metadata.REASONING_LEVELS
 # The levels, lightest first (agent_settings.py steps through them).
 REASONING_LEVELS = _EFFORTS
 # What a request or a saved account setting may name: "default" (the model's

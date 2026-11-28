@@ -166,3 +166,47 @@ def pricing(model_id):
             entry = _cache._live.get(model_id) or BASELINE['models'].get(model_id)
     pricing = (entry or {}).get('pricing')
     return dict(pricing) if isinstance(pricing, dict) else None
+
+
+# The levels, lightest first.
+REASONING_LEVELS = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
+# Reasoning for the one retry after an answer that only reasoned, in this
+# order. "low" comes first on purpose, not the lightest level: live 2026-10-08
+# a forced retry of Sonnet 5.5 at "low" answered in 15 s with the answer's
+# quality intact. "minimal"/"none" only where a model offers nothing between.
+RETRY_EFFORTS = ('low', 'minimal', 'none')
+
+
+def reasoning_active(entry, reasoning):
+    """Whether a request of this model really reasons (and needs room for it).
+
+    ``entry`` is the model's catalog entry, ``reasoning`` the request's
+    reasoning config. Off when the catalog knows no reasoning, the effort is
+    "none", the config switches it off (Kimi K2.6: ``enabled: false``), or
+    the model reasons only on request and none is made."""
+    catalog = (entry or {}).get('reasoning')
+    if not catalog:
+        return False
+    reasoning = reasoning or {}
+    if reasoning.get('effort') == 'none' or reasoning.get('enabled') is False:
+        return False
+    if reasoning.get('effort') or reasoning.get('enabled') is True or reasoning.get('max_tokens'):
+        return True
+    return catalog.get('default_enabled') is not False
+
+
+def lighter_effort(entry, reasoning):
+    """The level for a retry after an answer that only reasoned, or None.
+
+    The first RETRY_EFFORTS level the model offers below the one the request
+    ran at: its explicit effort, else the catalog's default."""
+    if not reasoning_active(entry, reasoning):
+        return None
+    catalog = entry['reasoning']
+    current = (reasoning or {}).get('effort') or catalog.get('default_effort')
+    ceiling = REASONING_LEVELS.index(current) if current in REASONING_LEVELS else len(REASONING_LEVELS)
+    offered = catalog.get('supported_efforts', [])
+    offered = REASONING_LEVELS if offered is None else offered
+    return next((effort for effort in RETRY_EFFORTS
+                 if effort in offered and REASONING_LEVELS.index(effort) < ceiling
+                 and not (effort == 'none' and catalog.get('mandatory'))), None)

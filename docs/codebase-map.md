@@ -10315,7 +10315,13 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Normalisierung weg (`pro_deep_search_max_tokens` wird einmalig zu
   `reasoning_max_tokens`, solange das neue Feld fehlt). Mit Reasoning gilt
   `get_output_token_limit(tier, True) = max(Stufenlimit, reasoning_max_tokens)`;
-  `get_word_limit` ignoriert den Schalter. Das Tageskonto
+  `get_word_limit` ignoriert den Schalter. Reasoning zählt im selben
+  `max_tokens`: Denkt das Modell (Katalog, `agent_model_metadata.reasoning_active`),
+  legt `build_provider_payload` `REASONING_HEADROOM` (16 384) auf dieses Limit,
+  höchstens bis zum Ausgabelimit des Modells (nicht im Benchmark-Modus). Endet
+  eine gestreamte Antwort am Limit ohne Text, fragt `stream_model_query` einmal
+  neu auf der nächstleichteren Stufe (`lighter_reasoning_payload`,
+  `agent_model_metadata.RETRY_EFFORTS`). Das Tageskonto
   lebt getrennt in `app_config/agent_budget`.
 - Die Antwortmodell-Picker wenden bei einem Tier-Wechsel die Free-/Pro-
   Defaults erneut an, solange der Nutzer für den jeweiligen Provider keine

@@ -35,6 +35,7 @@ from app.services.llm.engines import (
     _log_model_selection,
     _raise_provider_http_status,
     build_provider_payload,
+    lighter_reasoning_payload,
     openrouter_headers,
 )
 from app.services.llm.provider_runtime import (
@@ -413,6 +414,12 @@ def _stream_openrouter_chat_completion(
     yield {"type": "final", "result": result}
 
 
+def _reasoned_to_the_limit(event: StreamEvent) -> bool:
+    result = event.get("result") if event.get("type") == "final" else None
+    return (isinstance(result, dict) and result.get("error_code") == "empty_reasoning_response"
+            and result.get("completion") == completion.TOKEN_LIMIT)
+
+
 def stream_model_query(
     provider: str,
     question: str,
@@ -435,11 +442,18 @@ def stream_model_query(
             attachments=attachments,
         )
         _log_model_selection(label, request_data["api_model"], deep_search, model_override)
-        yield from _stream_openrouter_chat_completion(
-            api_key=api_key,
-            payload=request_data["payload"],
-            provider=provider,
-        )
+        payload = request_data["payload"]
+        retry = lighter_reasoning_payload(payload)
+        for event in _stream_openrouter_chat_completion(api_key=api_key, payload=payload, provider=provider):
+            if retry and _reasoned_to_the_limit(event):
+                # The thinking is paid for either way; a second request at a
+                # lighter level still gets the user an answer.
+                logger.info("Answer only reasoned to max_tokens, one retry model=%s effort=%s",
+                            payload.get("model"), retry["reasoning"]["effort"])
+                record_metric("reasoning_retry", str(payload.get("model") or provider))
+                yield from _stream_openrouter_chat_completion(api_key=api_key, payload=retry, provider=provider)
+                return
+            yield event
     except ProviderCancelled:
         raise
     except Exception as exc:

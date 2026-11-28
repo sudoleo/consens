@@ -28,7 +28,7 @@ from app.services.llm.attachments import (
 )
 from app.services.llm.base import get_system_prompt
 from app.services.llm.citations import coerce_text, parse_openrouter_response, result_text
-from app.services.llm import completion, usage_meter
+from app.services.llm import agent_model_metadata, completion, usage_meter
 from app.services.llm.provider_dispatch import never_reached_provider
 from app.services.llm.provider_runtime import PROVIDER_HTTP_TIMEOUT, managed_provider_resource
 
@@ -54,6 +54,12 @@ _DEFAULT_MODEL_BY_PROVIDER = {
 # Sechstel der Kosten. Fuer die anderen Familien bleibt "auto" richtig: bei
 # Gemini schaltet ein erzwungenes "native" die Grounding-Suche ganz ab.
 _SEARCH_ENGINE_BY_PROVIDER = {"grok": "exa"}
+
+# Reasoning counts against max_tokens. On 2026-11-28 DeepSeek V4.1 Flash, at
+# its own default "high", spent all 8,192 tokens of a Pro answer thinking
+# about an SVG drawing and wrote nothing. So a request that reasons gets this
+# much on top of the answer's allowance; it costs only what the model uses.
+REASONING_HEADROOM = 16_384
 
 
 def web_search_tool(provider: str, *, max_uses: int, **limits) -> dict:
@@ -193,6 +199,29 @@ def _openrouter_user_content(question: str, attachments: list[dict]) -> str | li
     return content
 
 
+def _catalog_entry(api_model: str) -> dict:
+    return agent_model_metadata.snapshot().get(api_model) or {}
+
+
+def _with_reasoning_headroom(api_model: str, reasoning, max_tokens: int) -> int:
+    entry = _catalog_entry(api_model)
+    if not agent_model_metadata.reasoning_active(entry, reasoning):
+        return max_tokens
+    allowance = max_tokens + REASONING_HEADROOM
+    limit = int((entry.get("top_provider") or {}).get("max_completion_tokens") or allowance)
+    return max(max_tokens, min(limit, allowance))
+
+
+def lighter_reasoning_payload(payload: dict) -> dict | None:
+    """The same request at a lighter reasoning level, or None.
+
+    For the one retry after an answer that only reasoned until max_tokens."""
+    effort = agent_model_metadata.lighter_effort(_catalog_entry(payload.get("model")), payload.get("reasoning"))
+    if effort is None:
+        return None
+    return {**payload, "reasoning": {"effort": effort}}
+
+
 def build_provider_payload(
     provider: str,
     *,
@@ -258,6 +287,9 @@ def build_provider_payload(
     if reasoning_config is not None:
         request_config["reasoning"] = reasoning_config
     _merge_nested_config(payload, request_config)
+    # A benchmark run keeps its fixed cap: results are compared across runs.
+    if not benchmark_mode:
+        payload["max_tokens"] = _with_reasoning_headroom(api_model, payload.get("reasoning"), max_tokens)
 
     return {
         "provider": provider_key,
