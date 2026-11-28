@@ -257,7 +257,7 @@
     const id = 'wc' + (++serial);
     const options = { mode: 'inline', chatId: '', source: '', onStarted: null, onSettle: null, ...config };
     const state = { schedule: normalizeSchedule(config.schedule), goal: '', editingGoal: false, busy: false,
-      intervals: null, limitReached: false, loaded: false, popover: false, errorKind: '', starter: '' };
+      intervals: null, limitReached: false, loaded: false, popover: false, errorKind: '', starter: '', pressing: false };
 
     const form = node('form', 'wc');
     form.noValidate = true;
@@ -354,7 +354,7 @@
 
     function collapsed() {
       return options.mode === 'inline' && isEmpty() && !form.contains(document.activeElement) && !state.popover
-        && !state.busy && error.hidden;
+        && !state.pressing && !state.busy && error.hidden;
     }
 
     function previewText() {
@@ -474,11 +474,14 @@
     }
 
     App.popover?.register?.(popover, { close: () => closePopover() });
-    // Tab out of it (or of its chip) and it closes, as a menu does.
-    const leave = () => setTimeout(() => {
-      const active = document.activeElement;
-      if (state.popover && !popover.contains(active) && active !== when) closePopover();
-    }, 0);
+    // Tab out of it (or of its chip) and it closes, as a menu does. Only a
+    // focus that goes somewhere else counts: Safari and Firefox on macOS
+    // focus no button that is pressed, the press clears the focus to <body>
+    // before its click lands (model-picker.js). A press outside is outside().
+    const leave = event => {
+      const next = event.relatedTarget;
+      if (state.popover && next && !popover.contains(next) && next !== when) closePopover();
+    };
     popover.addEventListener('focusout', leave);
     when.addEventListener('focusout', leave);
     when.addEventListener('click', () => (state.popover ? closePopover({ focus: true }) : openPopover()));
@@ -546,16 +549,30 @@
       sync();
       if (state.limitReached) showLimit();
     });
-    form.addEventListener('focusout', () => {
-      // After the focus has moved: still inside (a chip, the popover) keeps it open.
-      setTimeout(() => {
-        if (!form.contains(document.activeElement) && !state.popover) {
-          if (state.errorKind === 'limit' && isEmpty()) showError('');
-          sync();
-          options.onSettle?.();
-        }
-      }, 0);
-    });
+    // After the focus has moved: still inside (a chip, the popover) keeps it
+    // open. So does a press inside, which in Safari and Firefox on macOS
+    // clears the focus to <body> before its click lands; whether the field
+    // was left is asked again once the press and its click are over.
+    function settleIfLeft() {
+      if (form.contains(document.activeElement) || state.popover || state.pressing) return;
+      if (state.errorKind === 'limit' && isEmpty()) showError('');
+      sync();
+      options.onSettle?.();
+    }
+    form.addEventListener('focusout', () => setTimeout(settleIfLeft, 0));
+    form.addEventListener('pointerdown', () => {
+      state.pressing = true;
+      const released = () => {
+        document.removeEventListener('pointerup', released, true);
+        document.removeEventListener('pointercancel', released, true);
+        setTimeout(() => {
+          state.pressing = false;
+          settleIfLeft();
+        }, 0);
+      };
+      document.addEventListener('pointerup', released, true);
+      document.addEventListener('pointercancel', released, true);
+    }, true);
     form.addEventListener('pointerdown', event => {
       // A click anywhere on the slim field goes into it.
       if (form.classList.contains('is-collapsed') && !event.target.closest('button, input, textarea')) {

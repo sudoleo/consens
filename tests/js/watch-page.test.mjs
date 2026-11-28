@@ -757,6 +757,55 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(form.querySelector(".wc-popover").hidden).toBe(true);
   });
 
+  // Safari and Firefox on macOS focus no button that is pressed: the press
+  // clears the focus to <body> before its click lands.
+  const press = (window, target) => target.dispatchEvent(new window.Event("pointerdown", { bubbles: true }));
+  const release = (window, document) => document.dispatchEvent(new window.Event("pointerup", { bubbles: true }));
+
+  it("keeps How often open while a press in it clears the focus, as Safari's does", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    const form = field(document);
+    form.querySelector(".wc-task").focus();
+    form.querySelector(".wc-when").click();
+    const weekly = form.querySelector('.wc-segment[data-interval="weekly"]');
+    press(window, weekly);
+    document.activeElement.blur();
+    await settle();
+    expect(form.querySelector(".wc-popover").hidden).toBe(false);
+    release(window, document);
+    weekly.click();
+    await settle();
+    expect(form.querySelector(".wc-when").textContent).toMatch(/^Weekly on /);
+    // The weekday is still to pick.
+    expect(form.querySelector(".wc-popover").hidden).toBe(false);
+  });
+
+  it("keeps the empty slim field open while a press on its chip clears the focus, as Safari's does", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    const form = field(document);
+    const task = form.querySelector(".wc-task");
+    task.focus();
+    const when = form.querySelector(".wc-when");
+    press(window, when);
+    task.blur();
+    await settle();
+    expect(form.classList.contains("is-collapsed")).toBe(false);
+    release(window, document);
+    when.click();
+    await settle();
+    expect(form.querySelector(".wc-popover").hidden).toBe(false);
+    // A press elsewhere still leaves it, and the empty field closes.
+    press(window, document.body);
+    document.activeElement.blur();
+    await settle();
+    release(window, document);
+    await settle();
+    expect(form.querySelector(".wc-popover").hidden).toBe(true);
+    expect(form.classList.contains("is-collapsed")).toBe(true);
+  });
+
   it("asks for a sentence before it sends anything, and says a full plan at once", async () => {
     const { window, document, server } = boot({ watches: [watch(), watch({ id: "w2" })], limit: 2 });
     await window.App.watchDashboard.render();
