@@ -521,8 +521,36 @@
       error: "Failed", skipped: "Skipped", canceled: "Stopped", idle: "Waiting",
       incomplete: "Incomplete" })[answer.status] || "Waiting";
   }
+  // An answer still being written is drawn like the Agent's
+  // (markdown-stream.js renderMarkdownStream): only its growing last block is
+  // parsed again, an SVG or diagram not yet closed stands as its quiet field
+  // and the text after a finished one waits until it is drawn. A full render
+  // of each chunk would show the drawing's code growing.
+  function streams(answer) {
+    return answer.status === "streaming" && !answer.html && answer.sourceReferences !== 'agent'
+      && typeof window.renderMarkdownStream === "function";
+  }
+  function paintStream(body, answer) {
+    const sources = answer.sources || [];
+    // A streamed block is decorated outside the page: with the body's class
+    // its source tags take the body's numbered form (sources.js wantsNumberedRefs).
+    const decorate = sources.length && window.linkifySourceTags
+      ? holder => { holder.className = body.className; window.linkifySourceTags(holder, sources); }
+      : undefined;
+    window.renderMarkdownStream(body, answer.text, { decorate });
+  }
+  // The next chunk grows the pane on screen instead of a new one: the field
+  // keeps its passing light and a selection in the text stays.
+  function grow(article, answer) {
+    const body = article?.querySelector(":scope > .answer-reader-body");
+    if (!body?._markdownStream || !streams(answer)) return false;
+    article._answer = answer;
+    paintStream(body, answer);
+    return true;
+  }
   function pane(answer, side) {
     const article = document.createElement("article");
+    article._answer = answer;
     article.dataset.side = side;
     article.className = "answer-reader-answer";
     article.setAttribute("aria-label", `${answer.label} answer`);
@@ -556,7 +584,8 @@
     } else if (answer.text && (!answer.error || answer.status === "incomplete")) {
       // An incomplete answer (R06) keeps its partial text; the header state
       // and the title attribute say why it did not enter the consensus.
-      if (window.injectMarkdown) window.injectMarkdown(body, answer.html || answer.text, answer.sourceReferences === 'agent' ? [] : answer.sources);
+      if (streams(answer)) paintStream(body, answer);
+      else if (window.injectMarkdown) window.injectMarkdown(body, answer.html || answer.text, answer.sourceReferences === 'agent' ? [] : answer.sources);
       else body.textContent = answer.text;
       if (answer.status === "incomplete" && answer.error) status.title = String(answer.error);
       // Why the text is partial or marked, visible without hovering.
@@ -586,7 +615,7 @@
     copy.setAttribute("aria-live", "polite");
     copy.disabled = !answer.text || (Boolean(answer.error) && answer.status !== "incomplete");
     copy.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(answer.text); control(copy, "copy", "Copied"); }
+      try { await navigator.clipboard.writeText(article._answer.text); control(copy, "copy", "Copied"); }
       catch (_) { control(copy, "copy", "Copy unavailable"); }
     });
     actions.append(copy);
@@ -594,7 +623,7 @@
     if (!direct) article.append(actions);
     const readable = Boolean(answer.text) && (!answer.error || answer.status === "incomplete");
     if (direct && readable) {
-      article.append(...directFooter(answer));
+      article.append(...directFooter(answer, article));
     } else if (answer.sources?.length) {
       const details = document.createElement("details");
       details.className = "answer-reader-sources";
@@ -637,7 +666,7 @@
     }
     return button;
   }
-  function directFooter(answer) {
+  function directFooter(answer, article) {
     const row = document.createElement("div");
     row.className = "agent-review answer-reader-evidence";
     const nav = document.createElement("nav");
@@ -676,7 +705,7 @@
     copy.querySelector(".consensus-tab-label").setAttribute("aria-live", "polite");
     copy.addEventListener("click", async () => {
       const word = copy.querySelector(".consensus-tab-label");
-      try { await navigator.clipboard.writeText(answer.text); word.textContent = "Copied"; }
+      try { await navigator.clipboard.writeText(article._answer.text); word.textContent = "Copied"; }
       catch (_) { word.textContent = "Copy unavailable"; }
     });
     nav.append(copy);
@@ -803,8 +832,15 @@
           const signature = JSON.stringify([selected.key, direct, index, answer]);
           const current = columns.children[index];
           if (current?.dataset.answerKey === signature) return;
+          // Everything but the text as before: the text only grew.
+          const growth = JSON.stringify([selected.key, direct, index, { ...answer, text: "" }]);
+          if (current?._growth === growth && grow(current, answer)) {
+            current.dataset.answerKey = signature;
+            return;
+          }
           const next = pane(answer, index === 0 ? "a" : "b");
           next.dataset.answerKey = signature;
+          next._growth = growth;
           if (current) current.replaceWith(next); else columns.append(next);
         });
         while (columns.children.length > visibleAnswers.length) columns.lastElementChild.remove();

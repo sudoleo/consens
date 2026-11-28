@@ -9548,7 +9548,14 @@ beim Direktvergleich, sonst in einem nativen `dialog` ausserhalb `.container`.
 Der Direktvergleich zeigt alle Modelle ohne Auswahl-Tabs und ohne aeusseren Rahmen;
 jede Antwort liest sich in der Typografie der Agent-Antwort (17 px/1.7) und endet in
 deren Leiste (`directFooter`: Sources mit Anzahl klappt die Quellenliste auf, Copy;
-UX-Audit 2026-10-29, B12). Ein Kontext ohne Modellantworten (Notes und Sources
+UX-Audit 2026-10-29, B12). Eine Antwort, die noch geschrieben wird, zeichnet
+`paintStream` wie die Agent-Antwort mit `renderMarkdownStream` (Quellen-Tags über
+`linkifySourceTags` als `decorate`), und jeder weitere Chunk lässt dieselbe Spalte
+wachsen (`grow`, solange sich ausser dem Text nichts änderte): Ein SVG oder
+Diagramm im Entstehen steht so als leises Feld mit laufendem Licht statt als
+wachsender Code. Die fertige Antwort rendert `injectMarkdown` neu. Die alten
+`.response-box`-Elemente (`run-view.js`) sind dabei verborgen
+(`body.answer-reader-ready`). Ein Kontext ohne Modellantworten (Notes und Sources
 einer Agent-Antwort) oeffnet von 1100 bis 1399 px (darunter fuellt der Leser den
 Schirm, darueber dockt er an) als Blatt nach Inhalt (`.is-compact`,
 hoechstens 720 px breit und 80 % hoch), mit der Frage als Titel (D6); Quellenzeilen
@@ -14918,7 +14925,8 @@ zurück – vorher ersetzte jede Prüf-Aktualisierung die ganze Antwort (A6).
 Optional `renderMarkdownStream(el, md, { decorate })`: `decorate(holder)`
 gibt jedem Block vor dem Einhängen seine endgültige Inline-Form; Agent nutzt das
 für Quellen-Pills (`agent-chat.js::streamSourcePills` → `linkifyAgentSources`
-mit den Links des Blocks). Pills zeigen den Host, ihre Breite hängt also nicht
+mit den Links des Blocks), Compare (`model-answer-reader.js::paintStream`) für
+`linkifySourceTags` mit den Quellen der Antwort. Pills zeigen den Host, ihre Breite hängt also nicht
 an der finalen Quellennummerierung; der Review-Pass baut dieselbe Geometrie.
 
 **Keine Verschiebung (2026-10-09, `docs/layout-shift-audit-2026-10-09.md`).**

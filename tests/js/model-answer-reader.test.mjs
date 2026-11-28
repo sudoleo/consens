@@ -3,9 +3,17 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 import { ENGLISH_QUESTION, GERMAN_SCRIPTS, settleGerman, useGerman } from "./helpers/german.mjs";
 
 const contexts = [];
-function boot({ desktop = true, german = false } = {}) {
+// `markdown`: the real renderer (markdown-stream.js) with a stand-in for
+// diagram-render.js, as in tests/js/markdown-svg.test.mjs.
+const MARKDOWN_SCRIPTS = [
+  "static/vendor/marked/12.0.2/marked.min.js",
+  "static/vendor/dompurify/3.4.17/dist/purify.min.js",
+  "static/js/markdown-stream.js"
+];
+function boot({ desktop = true, german = false, markdown = false } = {}) {
   let visible = null;
-  const ctx = loadScripts([...(german ? GERMAN_SCRIPTS : []), "static/js/model-answer-reader.js"], {
+  const ctx = loadScripts([...(german ? GERMAN_SCRIPTS : []), ...(markdown ? MARKDOWN_SCRIPTS : []),
+    "static/js/model-answer-reader.js"], {
     body: `<button id="agentModeAnswersToggle"><span class="consensus-tab-label">Compare answers</span></button>
       <div id="threadHistory"></div><div class="response-section"><div class="response-box" id="openaiResponse"><div class="collapsible-content"></div></div></div>`,
     before(window) {
@@ -16,9 +24,14 @@ function boot({ desktop = true, german = false } = {}) {
       window.HTMLDialogElement.prototype.close = function () { this.open = false; };
       window.HTMLElement.prototype.scrollIntoView = vi.fn();
       window.scrollTo = vi.fn();
-      window.injectMarkdown = vi.fn((el, markdown) => {
-        const p = window.document.createElement("p"); p.textContent = markdown; el.replaceChildren(p);
-      });
+      if (markdown) {
+        window.ConsensusDiagram = { key: source => `k${source.length}`, isSvg: source => /^\s*<svg[\s>]/.test(source),
+          settled: () => false, warm: vi.fn(), render: vi.fn() };
+      } else {
+        window.injectMarkdown = vi.fn((el, text) => {
+          const p = window.document.createElement("p"); p.textContent = text; el.replaceChildren(p);
+        });
+      }
       window.App = {
         modelPrefs: [{ key: "OpenAI", responseId: "openaiResponse", textId: "openaiLabel" }],
         runRegistry: { visible: () => visible },
@@ -342,6 +355,37 @@ describe("model answer reader", () => {
     expect(ctx.document.querySelector('.answer-reader-answer')).toBe(first);
     expect(first.querySelector('.answer-reader-sources.is-listed').hidden).toBe(false);
     expect(ctx.document.querySelector('.answer-reader-body[data-provider="Anthropic"]').textContent).toContain('continued');
+  });
+
+  it("shows an SVG a model is still writing as its quiet field and grows it in place", async () => {
+    const ctx = boot({ markdown: true });
+    const writes = [];
+    Object.defineProperty(ctx.window.navigator, "clipboard", { value: { writeText: async text => { writes.push(text); } } });
+    const opened = 'Here it is:\n\n```svg\n<svg viewBox="0 0 400 200">\n  <rect width="4"/>';
+    const state = run();
+    state.config.agentMode = false;
+    state.modelResults.Anthropic = { text: opened, status: "streaming" };
+    ctx.project(state);
+    const body = () => ctx.document.querySelector('.answer-reader-body[data-provider="Anthropic"]');
+    const article = body().closest(".answer-reader-answer");
+    const field = body().querySelector(".md-diagram[data-open]");
+    // diagram.css hides the code of a pending place and draws the field.
+    expect(field?.classList.contains("is-pending")).toBe(true);
+
+    state.modelResults.Anthropic.text += '\n  <circle r="2"/>'; ctx.project(state);
+    // The same pane and field grow: the light keeps passing instead of starting over.
+    expect(body().closest(".answer-reader-answer")).toBe(article);
+    expect(body().querySelector(".md-diagram[data-open]")).toBe(field);
+    expect(field.classList.contains("is-pending")).toBe(true);
+    article.querySelector('[data-section="copy"]').click();
+    await Promise.resolve();
+    expect(writes).toEqual([state.modelResults.Anthropic.text]);
+
+    const answer = `${state.modelResults.Anthropic.text}\n</svg>\n\`\`\`\n\nAfter the picture.`;
+    state.modelResults.Anthropic = { text: answer, status: "complete", sources: [] }; ctx.project(state);
+    expect(body().querySelector(".md-diagram[data-open], .is-pending")).toBeNull();
+    expect(body().querySelector(".md-diagram[data-diagram]")).not.toBeNull();
+    expect(body().textContent).toContain("After the picture.");
   });
 
   it("keeps the first pane of \"Compare two\" while the second model streams", () => {
