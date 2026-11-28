@@ -253,6 +253,25 @@ describe("incremental streamed Markdown", () => {
     expect(el.querySelector(".md-facing")).toBe(firstFacing);
   });
 
+  // marked reads an indenting tab as four blanks: the held heading stood
+  // where the text marked read it, not in the answer.
+  it("holds the pair in the right place after code indented with tabs", () => {
+    const { window, document } = boot();
+    const code = "```go\nfunc main() {\n\tif ok {\n\t\tfmt.Println(1)\n\t}\n}\n```\n\n";
+    const text = code + PAIR;
+    const el = document.createElement("div");
+    let firstFacing = null, halfHeading = false;
+    for (let end = code.length; end <= text.length; end += 3) {
+      window.renderMarkdownStream(el, text.slice(0, end));
+      const facing = el.querySelector(".md-facing");
+      if (!firstFacing && facing) firstFacing = facing;
+      if (!firstFacing && [...el.querySelectorAll("h2")].some(h => h.textContent.startsWith("For"))) halfHeading = true;
+    }
+    expect(halfHeading).toBe(false);
+    expect(firstFacing?.querySelectorAll(".md-facing-side")).toHaveLength(2);
+    expect(el.querySelector(".md-facing")).toBe(firstFacing);
+  });
+
   it("stands two sections side by side as soon as the rule below them has its line", () => {
     const { window, document } = boot();
     const el = document.createElement("div");

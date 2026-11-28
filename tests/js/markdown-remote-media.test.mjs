@@ -70,6 +70,20 @@ describe("untrusted model markup cannot load remote resources on render", () => 
     expect(output.querySelector('img[src="/static/own.png"]')).not.toBeNull();
   });
 
+  // Of this site only its files: another path is an endpoint, a VM path a note.
+  it("loads a picture of this site only from its files", () => {
+    const output = render([
+      "![icon](/api/topics/favicon?d=x.evil.example)",
+      '<img src="/static/../api/topics/favicon?d=y.evil.example">',
+      '<img src="/static/%2e%2e/api/topics/favicon?d=z.evil.example">',
+      "![plot](/home/sprite/plot.png)",
+      "![logo](/static/brand/logo.svg)",
+    ].join("\n\n"));
+    expect(output.innerHTML).not.toContain("evil.example");
+    expect([...output.querySelectorAll("img")].map(img => img.getAttribute("src"))).toEqual(["/static/brand/logo.svg"]);
+    expect(output.querySelectorAll(".blocked-remote-image.is-local-ref")).toHaveLength(4);
+  });
+
   // DOMPurify keeps SVG's url(...) references.
   it("drops SVG paint, mask and filter references outside the answer, keeps its own", () => {
     const output = render([
@@ -80,6 +94,20 @@ describe("untrusted model markup cannot load remote resources on render", () => 
     expect(output.innerHTML).not.toContain("evil.example");
     expect(output.querySelector('rect[stroke="url(#own)"]')).not.toBeNull();
     expect(output.querySelector('path[clip-path="url(#clip)"]')).not.toBeNull();
+  });
+
+  // Presentation attributes are CSS: an escape spells url( without its
+  // letters, and an image function takes a plain string.
+  it("drops SVG references spelled with a CSS escape or an image function", () => {
+    const output = render([
+      String.raw`<svg><rect mask="\75 rl(https://evil.example/m)" fill="#0a0"></rect></svg>`,
+      `<svg><circle mask='image-set("https://evil.example/i" 1x)' stroke="url(#own)"></circle></svg>`,
+      `<svg><path mask='-webkit-image-set("//evil.example/w" 1x)' d="M0 0L1 1" transform="rotate(45)"></path></svg>`,
+    ].join("\n\n"));
+    expect(output.innerHTML).not.toContain("evil.example");
+    expect(output.querySelector('rect[fill="#0a0"]')).not.toBeNull();
+    expect(output.querySelector('circle[stroke="url(#own)"]')).not.toBeNull();
+    expect(output.querySelector('path[transform="rotate(45)"]')).not.toBeNull();
   });
 
   it("blocks a remote image before its node reaches the page document", () => {

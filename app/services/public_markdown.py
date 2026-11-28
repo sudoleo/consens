@@ -354,10 +354,29 @@ _PICTURE_REF = re.compile(r"^picture:[A-Za-z0-9_-]{1,64}$")
 
 
 def _same_origin_image(src) -> bool:
-    """A path on this site, like isInlineImageSource in markdown-stream.js;
-    "//host" and "/\\host" name another host."""
+    """A path on this site, the page's own favicons included; "//host" and
+    "/\\host" name another host."""
     value = str(src or "").strip()
     return value.startswith("/") and not value.startswith(("//", "/\\"))
+
+
+def _answer_image(src) -> bool:
+    """A picture an answer may load, like isInlineImageSource in
+    markdown-stream.js: a file of this site, its path read as the browser
+    will (tabs and newlines dropped, "\\" as "/", "." and ".." resolved, also
+    as %2e). Every other path is an endpoint that acts on the request."""
+    value = re.sub(r"[\t\n\r]", "", str(src or "").strip()).replace("\\", "/")
+    if not value.startswith("/") or value.startswith("//"):
+        return False
+    segments = []
+    for segment in re.split(r"[?#]", value, maxsplit=1)[0].split("/")[1:]:
+        dots = re.sub(r"%2e", ".", segment, flags=re.IGNORECASE)
+        if dots == "..":
+            if segments:
+                segments.pop()
+        elif dots != ".":
+            segments.append(segment)
+    return len(segments) > 1 and segments[0] == "static"
 
 
 def _neutralize_remote_images(tokens):
@@ -382,7 +401,7 @@ def _neutralize_remote_images(tokens):
                         and tokens[position - 1].type in {"paragraph_open", "heading_open"}):
                     tokens[position - 1].hidden = tokens[position + 1].hidden = True
         for index, child in enumerate(token.children):
-            if child.type != "image" or _same_origin_image(child.attrGet("src")):
+            if child.type != "image" or _answer_image(child.attrGet("src")):
                 continue
             src = str(child.attrGet("src") or "").strip()
             alt = " ".join(str(child.content or "").split())

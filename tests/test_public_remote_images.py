@@ -31,9 +31,28 @@ def test_an_answers_remote_image_is_a_note(markdown, note):
 
 
 def test_a_file_name_of_the_agent_is_a_local_note_and_own_images_stay():
-    html = render_public_markdown("![chart](chart.png) ![figure](/api/topics/t1/image/abc)")
+    html = render_public_markdown("![chart](chart.png) ![figure](/static/brand/figure.png)")
     assert '<span class="blocked-remote-image is-local-ref">[Image not loaded: chart]</span>' in html
-    assert '<img src="/api/topics/t1/image/abc" alt="figure">' in html
+    assert '<img src="/static/brand/figure.png" alt="figure">' in html
+
+
+@pytest.mark.parametrize("src", [
+    "/api/topics/favicon?d=x.tracker.example",
+    "/static/../api/topics/favicon?d=x.tracker.example",
+    "/static/%2E%2e/api/topics/favicon?d=x.tracker.example",
+    "/home/sprite/plot.png",
+])
+def test_an_answer_loads_of_this_site_only_its_files(src):
+    # Every other path is an endpoint; a VM path is a note like a file name.
+    html = render_public_markdown(f"![x]({src})")
+    assert "<img" not in html
+    assert "[Image not loaded: x]" in html
+
+
+def test_an_answer_image_path_is_read_as_the_browser_reads_it():
+    assert public_markdown._answer_image("/static/a/../b.png")
+    for src in ("/static/\t/../../api/x", "/static\\..\\api\\x", "/static", "/static/..", "//static/x"):
+        assert not public_markdown._answer_image(src), src
 
 
 def test_a_picture_the_agent_placed_leaves_nothing_on_a_public_page():

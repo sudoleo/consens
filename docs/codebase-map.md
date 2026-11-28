@@ -434,7 +434,11 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   „[Image not loaded: …]“ (`neutralizeRemoteMedia`, serverseitig
   `_neutralize_remote_images` plus nh3-`attribute_filter`, der jede
   fremde `img src` entfernt; vor 2026-10-28 luden Share-, Topic-, Watch- und
-  Check-Seiten sie). Eine Antwort ist nie ein Teil der App (seit 2026-11-11,
+  Check-Seiten sie). Von der eigenen Site lädt eine Antwort nur Dateien unter
+  `/static/` (`isInlineImageSource`, serverseitig `_answer_image`, beide lesen
+  den Pfad wie der Browser samt `..`); jeder andere Pfad ist ein Endpunkt, ein
+  VM-Pfad wie `/home/sprite/plot.png` ein Hinweis wie ein Dateiname. Eine
+  Antwort ist nie ein Teil der App (seit 2026-11-11,
   `MODEL_HTML_CONFIG` in `markdown-stream.js`): Die App findet ihre Elemente
   per id und `window.<name>`, und eine Antwort steht im selben Dokument, im
   Verlauf sogar vor dem Composer. Deshalb bekommt jede `id` und jeder `name`

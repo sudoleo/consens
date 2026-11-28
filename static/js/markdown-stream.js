@@ -74,12 +74,16 @@ function keepAnswerStyle(el) {
 }
 
 // The browser's own URL parser decides: it drops tabs and newlines and reads
-// "\" as "/", so "/<tab>/host" or "/\host" would leave the site.
+// "\" as "/", so "/<tab>/host" or "/\host" would leave the site, and it
+// resolves "..", so "/static/../api/x" is no file. Of this site only its
+// files load: every other path is an endpoint that acts on the request, and
+// a VM path ("/home/sprite/plot.png") is a note like a file name.
 function isInlineImageSource(src) {
   if (/^data:image\//i.test(src)) return true;
   if (!src.startsWith("/")) return false;
   try {
-    return new URL(src, window.location.href).origin === window.location.origin;
+    const url = new URL(src, window.location.href);
+    return url.origin === window.location.origin && url.pathname.startsWith("/static/");
   } catch (error) {
     return false;
   }
@@ -114,11 +118,14 @@ function neutralizeRemoteMedia(root) {
   });
   // SVG's fill, stroke, mask, filter, clip-path and markers take url(...):
   // one that points outside the answer (not "#id") goes, like a remote
-  // image.
+  // image. They are CSS values: an escape ("\75 rl(") spells url( without
+  // the letters, and mask takes image-set("…") too, so an attribute with a
+  // backslash or an image function goes as well, as in style.
   root.querySelectorAll("svg, svg *").forEach(el => {
     for (const { name, value } of [...el.attributes]) {
-      if (/url\(/i.test(value) && [...value.matchAll(/url\(\s*['"]?\s*([^)'"]*)/gi)]
-        .some(match => !match[1].trim().startsWith("#"))) el.removeAttribute(name);
+      if (/\\|(?:image|image-set|cross-fade|element|src)\s*\(/i.test(value)
+        || (/url\(/i.test(value) && [...value.matchAll(/url\(\s*['"]?\s*([^)'"]*)/gi)]
+          .some(match => !match[1].trim().startsWith("#")))) el.removeAttribute(name);
     }
   });
 }
@@ -1204,14 +1211,52 @@ function renderStreamTail(text, decorate) {
 function streamHold(text, from) {
   const diagrams = window.ConsensusDiagram;
   if (!diagrams?.settled || typeof window.marked?.lexer !== "function" || !/mermaid|<svg/i.test(text.slice(from))) return text.length;
-  let end = from;
   try {
-    for (const token of window.marked.lexer(text.slice(from))) {
-      end += token.raw.length;
+    for (const { token, end } of lexedBlocks(text.slice(from), from)) {
       if (diagramToken(token) && drawingClosed(token) && !diagrams.settled(token.text)) return Math.min(end, text.length);
     }
   } catch (_) { /* A text marked cannot read holds nothing back. */ }
   return text.length;
+}
+
+// marked's tokens with where they stand in `text` (from `base` on). Their
+// raw is not that text: marked reads "\r\n" and "\r" as "\n" and a tab that
+// indents a line as four blanks (Lexer.lex, blockTokens), so lengths summed
+// from raw ran ahead after Go or Makefile code, and a held heading showed
+// half.
+function lexedBlocks(text, base = 0) {
+  const at = markedPositions(text);
+  const blocks = [];
+  let position = 0;
+  for (const token of window.marked.lexer(text)) {
+    const end = position + token.raw.length;
+    blocks.push({ token, start: base + at(position), end: base + at(end) });
+    position = end;
+  }
+  return blocks;
+}
+
+// Position in `text` of each position in the text marked reads.
+function markedPositions(text) {
+  if (!/[\r\t]/.test(text)) return position => position;
+  const origin = [];
+  // "start": the blanks a line begins with, "tabs": the tabs after them.
+  let indent = "start";
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === "\r" || char === "\n") {
+      origin.push(i);
+      if (char === "\r" && text[i + 1] === "\n") i += 1;
+      indent = "start";
+    } else if (char === "\t" && indent !== "none") {
+      origin.push(i, i, i, i);
+      indent = "tabs";
+    } else {
+      origin.push(i);
+      if (char !== " " || indent === "tabs") indent = "none";
+    }
+  }
+  return position => (position < origin.length ? origin[position] : text.length);
 }
 
 // Two sections side by side (answer-shapes.js facingSections) arrive one
@@ -1230,14 +1275,8 @@ function sectionsAhead(text, from, back = from, decided = new Map(), { pairs = t
   const shapes = window.AnswerShapes;
   if (!shapes?.facingSections || typeof window.marked?.lexer !== "function"
       || !/(^|\n) {0,3}#{1,6}(\s|$)/.test(text.slice(from))) return none;
-  let tokens;
-  try { tokens = window.marked.lexer(text.slice(back)); } catch (_) { return none; }
-  const blocks = [];
-  let position = back;
-  for (const token of tokens) {
-    if (token.type !== "space") blocks.push({ token, start: position, end: position + token.raw.length });
-    position += token.raw.length;
-  }
+  let blocks;
+  try { blocks = lexedBlocks(text.slice(back), back).filter(block => block.token.type !== "space"); } catch (_) { return none; }
   // A token is complete once another one follows it; the last may still grow,
   // so its kind is read from how it begins: "## " is a heading of level 2,
   // "- word" a bullet list, a lone "#" or "-" may still become anything. A
