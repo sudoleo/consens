@@ -806,6 +806,36 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(form.classList.contains("is-collapsed")).toBe(true);
   });
 
+  // A field measures its height only where it is drawn: in a closed dialog
+  // or outside the page a textarea's scrollHeight is 0 (here: 120 px of text).
+  function measureDrawn(window) {
+    Object.defineProperty(window.HTMLTextAreaElement.prototype, "scrollHeight", { configurable: true,
+      get() { return this.isConnected && !this.closest("dialog:not([open])") ? 120 : 0; } });
+  }
+
+  it("shows the whole question the sheet under an answer opens with", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    measureDrawn(window);
+    window.App.watchSheet.open({ chatId: "c".repeat(32), task: "Tell me when the price of the new phone drops. ".repeat(5) });
+    await settle();
+    const task = document.querySelector(".watch-sheet .wc-task");
+    expect(document.querySelector(".watch-sheet").open).toBe(true);
+    expect(task.style.height).toBe("120px");
+  });
+
+  it("keeps the height of a long text on the empty page when the page is drawn again", async () => {
+    const { window, document } = boot();
+    measureDrawn(window);
+    await window.App.watchDashboard.render();
+    const task = field(document).querySelector(".wc-task");
+    task.focus();
+    type(window, task, "Tell me when the price of the new phone drops. ".repeat(5));
+    expect(task.style.height).toBe("120px");
+    await window.App.watchDashboard.render();
+    expect(task.isConnected).toBe(true);
+    expect(task.style.height).toBe("120px");
+  });
+
   it("asks for a sentence before it sends anything, and says a full plan at once", async () => {
     const { window, document, server } = boot({ watches: [watch(), watch({ id: "w2" })], limit: 2 });
     await window.App.watchDashboard.render();

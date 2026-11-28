@@ -640,6 +640,9 @@
     }
 
     function focus({ end = true } = {}) {
+      // A text set while the field was not drawn (the sheet's dialog still
+      // closed) was measured at no height at all.
+      grow();
       task.focus({ preventScroll: options.mode !== 'inline' });
       if (end) task.setSelectionRange(task.value.length, task.value.length);
       sync();

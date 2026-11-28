@@ -429,8 +429,10 @@
   function placeComposer(host, mode, typed = null) {
     const field = composer();
     if (!field || !host) return;
-    field.setMode(mode);
+    // In the page first: setMode measures the text's height, and a field
+    // outside the page has none.
     if (field.element.parentElement !== host) host.append(field.element);
+    field.setMode(mode);
     if (typed?.node.isConnected && document.activeElement !== typed.node) {
       typed.node.focus({ preventScroll: true });
       if (typed.selection) typed.node.setSelectionRange(...typed.selection);
