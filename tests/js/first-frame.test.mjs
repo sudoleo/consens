@@ -242,4 +242,12 @@ describe("Raw HTML from the first frame", () => {
     window.App.userSettings.set("raw_display", true);
     expect(document.documentElement.classList.contains("raw-display")).toBe(true);
   });
+
+  it("draws a comparison at the width this browser chose, not widened after the first paint", () => {
+    expect(paint().document.body.classList.contains("compare-wide")).toBe(false);
+    const { window, document } = paint({ storage: { "consensio.compareWide.v1": "1" } });
+    expect(window.App.COMPARE_WIDE_KEY).toBe("consensio.compareWide.v1");
+    expect(document.body.classList.contains("compare-wide")).toBe(true);
+    expect(paint({ storage: { "consensio.compareWide.v1": "0" } }).document.body.classList.contains("compare-wide")).toBe(false);
+  });
 });

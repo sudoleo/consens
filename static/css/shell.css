@@ -3877,6 +3877,33 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The comparison's width (layout.css): a quiet mark after its status, in
+   the status's grey, only where a wider column fits (from 1100px). Its
+   arrows say what a click does: apart to widen, together to narrow. */
+.composer-width-toggle {
+  display: none;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin: 0 -8px 0 -6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+@media (min-width: 1100px) {
+  .composer-width-toggle { display: grid; }
+}
+.composer-width-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.composer-width-toggle[aria-pressed="false"] .width-narrow,
+.composer-width-toggle[aria-pressed="true"] .width-wide { display: none; }
+.composer-width-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .composer-width-toggle:hover { background: var(--hover); color: var(--ink); }
+}
 /* The start screen's tools and marks rise in when they come back
    (agent-mode.js revealBar: a new chat, the Compare start); on the first
    paint they are simply there. */

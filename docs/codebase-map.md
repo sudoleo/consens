@@ -2042,7 +2042,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   jede Größe des Startblocks ist ihr Grundwert plus ein Anteil davon (Spalte
   704 → 845 px, Begrüßung 32 → 44 px, Frage 16 → 18 px; Regeln in
   `layout.css`, `components-input.css`, `composer.css`). Ein Laptop behält
-  seine Maße, ein Chat überall die Lesebreite. Bei offener
+  seine Maße, ein Chat überall die Lesebreite. Ausnahme auf Wunsch: Ein
+  Vergleich auf dem Schirm darf ab 1100px breiter werden. Der Schalter
+  `#compareWidthToggle` (Pfeile hinter dem Stand unter dem Feld,
+  `#composerModeBar`, also nur bei einem Vergleich zu sehen) setzt
+  `body.compare-wide`, und `layout.css` hebt `--app-container-width` dann auf
+  1240px (Frage, Antworten und Feld weiter auf einer Kante; je Antwort rund
+  600 statt 332px). Die Wahl gilt je Gerät (localStorage
+  `App.COMPARE_WIDE_KEY`), `app-bootstrap.js` setzt sie vor dem ersten Bild;
+  `model-answer-reader.js` schaltet ohne Gleiten und hält die gelesene Zeile
+  an ihrem Platz (`holdReadingLine`, wie beim Andocken des Lesers). Bei offener
   Desktop-Sidebar ab 1100px zentriert `--app-sidebar-offset: var(--sidebar-width)` die Spalte
   und den Startseiten-View-Switch im verbleibenden Bereich rechts der Navigation;
   eingeklappt und im mobilen Overlay-Modus gilt die Viewport-Mitte. Der mobile

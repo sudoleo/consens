@@ -617,9 +617,13 @@
         </div>
       </div>
       <!-- Unter dem Feld nur noch der Stand eines Direktvergleichs auf dem
-           Schirm ("6 of 6 ready", agent-mode.js); die Werkzeuge stehen im Feld. -->
+           Schirm ("6 of 6 ready", agent-mode.js) und der Schalter für seine
+           Breite (model-answer-reader.js); die Werkzeuge stehen im Feld. -->
       <div id="composerModeBar" class="composer-mode-bar" hidden>
         <p id="composerComparisonStatus" class="composer-comparison-status" role="status" aria-live="polite" hidden></p>
+        <button type="button" id="compareWidthToggle" class="composer-width-toggle" aria-pressed="false" aria-label="Wider answers" title="Wider answers">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="width-wide" d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"></path><path class="width-narrow" d="M2 12h7M6 8l4 4-4 4M22 12h-7m3-4-4 4 4 4"></path></svg>
+        </button>
       </div>
       <div id="agentComposerNotice" class="agent-composer-notice" hidden>
         <span id="agentComposerMessage" role="status" aria-live="polite"></span>

@@ -15,6 +15,7 @@ function boot({ desktop = true, german = false, markdown = false } = {}) {
   const ctx = loadScripts([...(german ? GERMAN_SCRIPTS : []), ...(markdown ? MARKDOWN_SCRIPTS : []),
     "static/js/model-answer-reader.js"], {
     body: `<button id="agentModeAnswersToggle"><span class="consensus-tab-label">Compare answers</span></button>
+      <button type="button" id="compareWidthToggle" aria-pressed="false"></button>
       <div id="threadHistory"></div><div class="response-section"><div class="response-box" id="openaiResponse"><div class="collapsible-content"></div></div></div>`,
     before(window) {
       if (german) useGerman(window);
@@ -34,6 +35,7 @@ function boot({ desktop = true, german = false, markdown = false } = {}) {
       }
       window.App = {
         modelPrefs: [{ key: "OpenAI", responseId: "openaiResponse", textId: "openaiLabel" }],
+        COMPARE_WIDE_KEY: "consensio.compareWide.v1",
         runRegistry: { visible: () => visible },
       };
     }
@@ -84,6 +86,36 @@ describe("model answer reader docking", () => {
     expect(document.body.classList.contains("answer-reader-docked")).toBe(true);
     expect(window.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1140, behavior: "instant" }));
     expect(trigger.getBoundingClientRect().top).toBe(300);
+  });
+});
+
+describe("comparison width", () => {
+  it("widens on request, keeps the choice on this device and holds the line being read", () => {
+    const ctx = boot();
+    const { document, window } = ctx;
+    let scrollY = 1000;
+    Object.defineProperty(window, "scrollY", { get: () => scrollY, configurable: true });
+    window.scrollTo = vi.fn(({ top }) => { scrollY = top; });
+    const column = document.createElement("div"); column.className = "container";
+    const answer = document.createElement("div"); answer.className = "consensus-answer-body";
+    const line = document.createElement("p"); answer.append(line); column.append(answer); document.body.append(column);
+    // Wider, the lines above hold more words: the paragraph rises 180 px.
+    line.getBoundingClientRect = () => {
+      const top = (document.body.classList.contains("compare-wide") ? 120 : 300) - (scrollY - 1000);
+      return { top, bottom: top + 20, height: 20 };
+    };
+    const toggle = document.getElementById("compareWidthToggle");
+    toggle.click();
+    expect(document.body.classList.contains("compare-wide")).toBe(true);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(window.localStorage.getItem("consensio.compareWide.v1")).toBe("1");
+    expect(window.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 820, behavior: "instant" }));
+    expect(line.getBoundingClientRect().top).toBe(300);
+    toggle.click();
+    expect(document.body.classList.contains("compare-wide")).toBe(false);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(window.localStorage.getItem("consensio.compareWide.v1")).toBe("0");
+    expect(line.getBoundingClientRect().top).toBe(300);
   });
 });
 

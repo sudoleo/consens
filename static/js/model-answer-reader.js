@@ -476,10 +476,7 @@
     // Undocking holds it the same way.
     const keep = docked !== document.body.classList.contains("answer-reader-docked") ? readingAnchor() : null;
     document.body.classList.toggle("answer-reader-docked", docked);
-    if (keep) {
-      const shift = keep.element.getBoundingClientRect().top - keep.top;
-      if (Math.abs(shift) > .5) window.scrollTo({ top: Math.max(0, window.scrollY + shift), left: window.scrollX, behavior: "instant" });
-    }
+    holdReadingLine(keep);
     document.body.classList.toggle("answer-reader-modal", modal);
     // An answer's notes or sources (a context without model answers) open as
     // a sheet as large as its content, not as the whole window.
@@ -927,6 +924,11 @@
     }
     return null;
   }
+  function holdReadingLine(keep) {
+    if (!keep) return;
+    const shift = keep.element.getBoundingClientRect().top - keep.top;
+    if (Math.abs(shift) > .5) window.scrollTo({ top: Math.max(0, window.scrollY + shift), left: window.scrollX, behavior: "instant" });
+  }
   function rememberOpener(trigger) {
     const target = trigger || document.activeElement;
     if (!open || !root.contains(target)) opener = target;
@@ -1055,6 +1057,23 @@
   ["a", "b"].forEach(side => get(side === "a" ? "SideA" : "SideB").addEventListener("click", () => {
     savePosition(); mobileSide = side; render(); restorePosition();
   }));
+  // The comparison's width (layout.css), the reader's choice on this device;
+  // app-bootstrap.js sets the stored one before the first paint.
+  const widthToggle = document.getElementById("compareWidthToggle");
+  widthToggle?.setAttribute("aria-pressed", String(document.body.classList.contains("compare-wide")));
+  widthToggle?.addEventListener("click", () => {
+    const wide = !document.body.classList.contains("compare-wide");
+    const keep = readingAnchor();
+    document.body.classList.add("compare-width-changing");
+    document.body.classList.toggle("compare-wide", wide);
+    widthToggle.setAttribute("aria-pressed", String(wide));
+    // Lay out the new width now, while the column may not glide: else the
+    // class leaving in the next frame would start the width's transition.
+    document.querySelector(".container")?.getBoundingClientRect();
+    holdReadingLine(keep);
+    window.requestAnimationFrame(() => document.body.classList.remove("compare-width-changing"));
+    try { window.localStorage.setItem(App.COMPARE_WIDE_KEY, wide ? "1" : "0"); } catch (_) { /* private mode: this page only */ }
+  });
   const resize = () => { const scroll = get("Scroll").scrollTop; render(); get("Scroll").scrollTop = scroll; };
   wideScreen.addEventListener("change", resize); pairScreen.addEventListener("change", resize);
   if (window.ResizeObserver) {

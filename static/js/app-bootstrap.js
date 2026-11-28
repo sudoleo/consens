@@ -44,6 +44,9 @@
   // The words of an empty new chat, for every account and for guests.
   window.App = window.App || {};
   window.App.askPlaceholder = () => "Ask anything";
+  // The comparison's width, kept on this device: seeded before the first
+  // paint (seed) and switched in model-answer-reader.js.
+  window.App.COMPARE_WIDE_KEY = "consensio.compareWide.v1";
 
   // ---- A sign-in link from the mail ----------------------------------------
   // /app#signin=<code> (app/services/sign_in_links.py). The code leaves the
@@ -464,6 +467,9 @@
       if (guestExpected()) document.body.classList.add("is-guest");
       // Agent's composer and sidebar (agent-chat.js keeps the class).
       if (agentLook) document.body.classList.add("single-agent-active");
+      // A comparison opened on reload is drawn at the reader's width, not
+      // widened after it (model-answer-reader.js owns the choice).
+      if (read(window.App.COMPARE_WIDE_KEY) === "1") document.body.classList.add("compare-wide");
     }
     const sidebar = once("sidebar", document.getElementById("appSidebar"));
     if (sidebar) {

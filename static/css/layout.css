@@ -63,6 +63,19 @@ body.is-hero:not(.direct-comparison-active) {
     transition: width var(--dur-layer) var(--ease-standard), left var(--dur-layer) var(--ease-standard);
   }
 
+  /* A comparison on screen may take more of a wide window, on the reader's
+     choice (#compareWidthToggle, model-answer-reader.js): its two answers
+     side by side got 332px each in the reading measure, at 1240px about
+     600px, a measure of their own. The question and the field keep one edge
+     with them. From 1100px only, where the switch shows (shell.css): a
+     narrower window has little room to give beside the column. */
+  body.compare-wide.direct-comparison-active:not(.direct-comparison-preview, .is-hero) {
+    --app-container-width: 1240px;
+  }
+  /* The switch is instant: the reader holds the line being read in place in
+     the same frame, which a gliding width would carry away. */
+  body.compare-width-changing .container { transition: none !important; }
+
   /* Between the start screen and a chat the column changes its width at
      once: the field glides and takes the new width with it (app-core.js
      glideComposer), and a column narrowing on its own would wrap the first
