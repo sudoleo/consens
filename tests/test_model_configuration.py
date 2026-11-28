@@ -565,6 +565,36 @@ class ModelConfigurationTests(unittest.TestCase):
             if arriving in view["openai"]:
                 self.assertIn(arriving, view["premium"])
 
+    def test_deepseek_1017_stays_free_whatever_the_stored_premium_list_says(self):
+        payload = self._valid_admin_payload()
+        payload["premium"] = [*payload["premium"], cfg.DEEPSEEK_PRO_MODEL]
+        self.assertIn(cfg.DEEPSEEK_PRO_MODEL, payload["deepseek"])
+        self.assertNotIn(cfg.DEEPSEEK_PRO_MODEL, normalize_models_document(payload)["premium"])
+
+        class Snapshot:
+            exists = True
+
+            def to_dict(self):
+                return payload
+
+        database = mock.Mock()
+        document = database.collection.return_value.document.return_value
+        document.get.return_value = Snapshot()
+        state = cfg._capture_runtime_config()
+        revision = cfg.ACTIVE_MODEL_CONFIG_REVISION
+        try:
+            with mock.patch("app.core.security.db_firestore", database):
+                self.assertTrue(cfg.load_models_from_db(strict=True))
+            self.assertNotIn(cfg.DEEPSEEK_PRO_MODEL, cfg.PREMIUM_MODELS)
+            self.assertEqual(cfg.get_model_badge(cfg.DEEPSEEK_PRO_MODEL), "")
+            # The stored list loses it too, so the admin shows it as free.
+            stored = [call.args[0]["premium"] for call in document.set.call_args_list if "premium" in call.args[0]]
+            self.assertEqual(len(stored), 1)
+            self.assertNotIn(cfg.DEEPSEEK_PRO_MODEL, stored[0])
+        finally:
+            cfg._restore_runtime_config(state)
+            cfg.ACTIVE_MODEL_CONFIG_REVISION = revision
+
     def test_gemini_models_are_available_to_admin(self):
         enforced = _server_enforced_models()["gemini"]
         self.assertEqual(enforced, [])
@@ -748,15 +778,8 @@ class ModelConfigurationTests(unittest.TestCase):
         self.assertEqual(denied.exception.status_code, 403)
         validate_model(cfg.OPENAI_PRO_MODEL, cfg.PROVIDERS["openai"].models, "OpenAI", is_pro=True)
 
-        # Auch DeepSeek Pro kommt ohne Pro nicht am Backend-Gate vorbei.
-        with self.assertRaises(HTTPException) as deepseek_denied:
-            validate_model(
-                cfg.DEEPSEEK_PRO_MODEL,
-                cfg.PROVIDERS["deepseek"].models,
-                "DeepSeek",
-                is_pro=False,
-            )
-        self.assertEqual(deepseek_denied.exception.status_code, 403)
+        # DeepSeek's Pro slot is open to every tier.
+        validate_model(cfg.DEEPSEEK_PRO_MODEL, cfg.PROVIDERS["deepseek"].models, "DeepSeek", is_pro=False)
 
     def test_presets_are_complete_and_free_presets_stay_free(self):
         presets = {preset["id"]: preset for preset in cfg.get_consensus_presets()}

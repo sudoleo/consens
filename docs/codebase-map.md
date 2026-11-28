@@ -12610,7 +12610,11 @@ liegt 1017 klar vor V4 Pro, über die schnellste Route kostet es 0,30/1,20 $ je
 Mio. Token. In einer Live-Probe mit dem echten Vergleichsaufruf gegen V4.1 Flash
 stand es blind 8:8, 1017 dachte aber etwa doppelt so lang. Deshalb steht es nur im
 Pro-Slot, Daily und Open Models bleiben bei V4.1 Flash. 1017 läuft mit dem
-Standard-Denkaufwand des Anbieters (`high`, keine `MODEL_REQUEST_CONFIG`).
+Standard-Denkaufwand des Anbieters (`high`, keine `MODEL_REQUEST_CONFIG`). Wählbar
+ist es für jede Stufe (`FREE_PRO_MODELS`, Max): Der Code-Default nimmt es nicht
+in `PREMIUM_MODELS` auf, Laden (`load_models_from_db`) und Admin-Speichern
+(`normalize_models_document`) streichen es aus der gespeicherten Premium-Liste.
+Pro-Judge, Alias „DeepSeek-Pro“ und High Quality bleiben bei ihm.
   Presets dürfen ausschließlich bereits konfigurierte Provider-Modelle
   referenzieren; sie fügen selbst keine Providerzeilen hinzu.
   `cfg.virtual_model_ids()` listet alle internen IDs, deren API-Modell

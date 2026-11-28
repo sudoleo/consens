@@ -744,6 +744,7 @@ def normalize_models_document(data: dict) -> dict:
         for provider in PROVIDER_KEYS
         if cfg.PROVIDERS[provider].pro_model in set(normalized.get(provider) or [])
     )
+    premium.difference_update(cfg.FREE_PRO_MODELS)
     normalized["premium"] = sorted(premium)
 
     # Free-Default je Provider: nur gueltig, wenn das Modell im Provider gelistet

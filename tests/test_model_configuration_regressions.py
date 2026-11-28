@@ -170,7 +170,8 @@ class ExistingModelFlowTests(unittest.TestCase):
         self.assertEqual(cfg.canonical_model_id(legacy), current)
         self.assertNotIn(legacy, cfg.PROVIDERS["deepseek"].models)
         self.assertIn(current, cfg.PROVIDERS["deepseek"].models)
-        self.assertIn(current, cfg.PREMIUM_MODELS)
+        # DeepSeek's Pro slot is open to every tier (FREE_PRO_MODELS).
+        self.assertNotIn(current, cfg.PREMIUM_MODELS)
         self.assertNotIn(legacy, cfg.PREMIUM_MODELS)
         self.assertEqual(cfg.CONSENSUS_ENGINE_ALIASES["DeepSeek-Pro"], ("deepseek", current))
         self.assertEqual(cfg.get_model_label(current), "DeepSeek V4.1 Flash 1017")
@@ -187,7 +188,7 @@ class ExistingModelFlowTests(unittest.TestCase):
             "defaults": {"deepseek": cfg.DEEPSEEK_FLASH_MODEL},
         })
         self.assertEqual(normalized["deepseek"], [cfg.DEEPSEEK_FLASH_MODEL, current])
-        self.assertIn(current, normalized["premium"])
+        self.assertNotIn(current, normalized["premium"])
         self.assertNotIn(legacy, normalized["premium"])
         stored = {"glm": cfg.GLM_PRO_MODEL, "anthropic": cfg.ANTHROPIC_PRO_MODEL, "grok": cfg.GROK_PRO_MODEL,
                   "gemini": cfg.GEMINI_PRO_MODEL, "deepseek": legacy, "openai": cfg.OPENAI_SOL_MODEL}

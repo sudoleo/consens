@@ -82,7 +82,10 @@ class RegistryCoverageTests(unittest.TestCase):
                     )
                     continue
                 self.assertIn(provider.pro_model, provider.models)
-                self.assertIn(provider.pro_model, cfg.PREMIUM_MODELS)
+                if provider.pro_model in cfg.FREE_PRO_MODELS:
+                    self.assertNotIn(provider.pro_model, cfg.PREMIUM_MODELS)
+                else:
+                    self.assertIn(provider.pro_model, cfg.PREMIUM_MODELS)
 
     def test_model_configs_resolve_every_allowed_model(self):
         for model_id in cfg.ALL_ALLOWED_MODELS:

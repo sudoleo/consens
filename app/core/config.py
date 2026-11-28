@@ -846,16 +846,23 @@ def ensure_default_models_allowed():
 
 ensure_default_models_allowed()
 
+# Pro-Slot ihrer Familie (Pro-Judge, Alias "<Familie>-Pro", High Quality),
+# aber fuer jede Stufe waehlbar (Max): 1017 kostet je Token so viel wie V4.1
+# Flash. Weder der Code-Default noch die Premium-Liste aus app_config/models
+# macht sie zu Premium.
+FREE_PRO_MODELS = frozenset({DEEPSEEK_PRO_MODEL})
+
 PREMIUM_MODELS = {
     OPENAI_TERRA_MODEL, OPENAI_SOL_MODEL, OPENAI_ASTRA_MODEL,
     ANTHROPIC_SONNET_MODEL, ANTHROPIC_PRO_MODEL,
     MISTRAL_PRO_MODEL,
     GEMINI_38_FLASH_MODEL, GEMINI_HYDROGEN_MODEL, GEMINI_PRO_MODEL, GEMINI_NEON_MODEL,
-    DEEPSEEK_PRO_MODEL,
     GROK_PRO_MODEL,
 }
-# Die Pro-Modelle der Registry sind per Definition Premium.
+# Die Pro-Modelle der Registry sind per Definition Premium, bis auf
+# FREE_PRO_MODELS.
 PREMIUM_MODELS.update(provider.pro_model for provider in PROVIDERS.values())
+PREMIUM_MODELS.difference_update(FREE_PRO_MODELS)
 PREMIUM_MODELS.difference_update(REMOVED_MODEL_IDS)
 PREMIUM_MODELS.difference_update(DEPRECATED_MISTRAL_MODELS)
 PREMIUM_MODELS.difference_update(DEPRECATED_DEEPSEEK_MODELS)
@@ -2218,6 +2225,7 @@ def load_models_from_db(*, strict: bool = False, persist_backfill: bool = True) 
                     provider.pro_model for provider in PROVIDERS.values()
                     if provider.pro_model in models_by_provider[provider.key]
                 )
+            premium.difference_update(FREE_PRO_MODELS)
             # Premium zuerst ergaenzen, dann die Modelle tauschen, dann erst
             # Premium kuerzen: ein neues Pro-Modell ist nie kurz Free, und
             # das Pro-Gate (z. B. agent.require_model_access) steht immer.
