@@ -3,7 +3,7 @@
 // Gemeinsame LaTeX-Darstellung fuer App- und Share-Seiten.
 // KaTeX + auto-render werden davor aus static/vendor geladen; auf
 // oeffentlichen Seiten nur bei einer Formel, sonst bei Bedarf von hier.
-// Export: window.ConsensusMath.{prepareMarkdown,render}.
+// Export: window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,wrapBareLatex,render}.
 // =====================================================================
 
 (function initConsensusMath() {
@@ -274,6 +274,30 @@
     return out + onPlain(text.slice(cursor));
   }
 
+  // Wo ein Text eine Formel traegt, fuer alles, was den Text darum herum
+  // umschreibt: "[0, 1]" in "$x \in [0, 1]$" ist ein Intervall, keine Quelle
+  // (sources.js). Erst die begrenzten Formeln, dazwischen die "$...$"-Paare,
+  // wie formula_spans in app/core/math_assets.py sie liest. Der Text wird
+  // dabei nicht auf die KaTeX-Form gebracht: was beide Rueckrufe
+  // zurueckgeben, steht an der Stelle ihres Stuecks.
+  function outsideMath(text, onPlain, onMath) {
+    const math = onMath || keepMath;
+    return withMathSegments(String(text || ""), math, function (plain) {
+      let out = "";
+      let cursor = 0;
+      let match;
+      DOLLAR_INLINE_RE.lastIndex = 0;
+      while ((match = DOLLAR_INLINE_RE.exec(plain)) !== null) {
+        if (match[2].length > MAX_INLINE_MATH_CHARS || !LATEX_SIGNAL_RE.test(match[2])) continue;
+        const start = match.index + match[1].length;
+        const end = match.index + match[0].length;
+        out += onPlain(plain.slice(cursor, start)) + math(plain.slice(start, end));
+        cursor = end;
+      }
+      return out + onPlain(plain.slice(cursor));
+    });
+  }
+
   // Eine gerenderte Formel ist im DOM ein .katex-Block und damit fuer jede
   // Textsuche unsichtbar. Der gespeicherte Anker traegt dagegen den
   // LaTeX-QUELLTEXT - ein Satz mit Formel fand seine Stelle im Konsens
@@ -394,6 +418,7 @@
 
   window.ConsensusMath = {
     prepareMarkdown: prepareMarkdown,
+    outsideMath: outsideMath,
     stripMath: stripMath,
     wrapBareLatex: wrapBareLatex,
     render: render

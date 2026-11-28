@@ -100,7 +100,9 @@ function createSourceChip(src, fallbackLabel) {
 
 function getSourceRefs(sourceText, sources) {
   const refs = [];
-  const sourceTagRegex = /\[((?:S?\d+)(?:,\s*S?\d+)*)\]/g;
+  // "[s1]" as well: linkifySourceTags finds it, and a tag without refs
+  // would leave its place empty.
+  const sourceTagRegex = /\[((?:S?\d+)(?:,\s*S?\d+)*)\]/gi;
   const sourceList = Array.isArray(sources) ? sources : [];
   const normalizeId = value => {
     const match = String(value ?? '').trim().match(/^S?(\d+)$/i);
@@ -498,18 +500,26 @@ function linkifySourceTags(containerEl, sources) {
   const ignoredParents = new Set(["A", "CODE", "PRE", "SCRIPT", "STYLE", "TEXTAREA"]);
   const sourceRunRegex = /(?:\[((?:S?\d+)(?:,\s*S?\d+)*)\](?:[\s,;:]*(?=\[S?\d))?)+/gi;
   const sourceGroupThreshold = 6;
+  // The text of a node with its formulas blanked out, same length: a pill
+  // in "\(x \in [0, 1]\)" would split the formula, and KaTeX sets none of it.
+  const searchable = new Map();
+  const hasRun = text => {
+    const found = sourceRunRegex.test(text);
+    sourceRunRegex.lastIndex = 0;
+    return found;
+  };
   const walker = document.createTreeWalker(containerEl, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
-      if (!sourceRunRegex.test(node.nodeValue || "")) {
-        sourceRunRegex.lastIndex = 0;
-        return NodeFilter.FILTER_REJECT;
-      }
-      sourceRunRegex.lastIndex = 0;
+      const value = node.nodeValue || "";
+      if (!hasRun(value)) return NodeFilter.FILTER_REJECT;
       let parent = node.parentElement;
       while (parent && parent !== containerEl) {
         if (ignoredParents.has(parent.tagName) || parent.classList.contains("md-picture")) return NodeFilter.FILTER_REJECT;
         parent = parent.parentElement;
       }
+      const blanked = outsideMath(value, plain => plain, math => FORMULA_BLANK.repeat(math.length));
+      if (!hasRun(blanked)) return NodeFilter.FILTER_REJECT;
+      searchable.set(node, blanked);
       return NodeFilter.FILTER_ACCEPT;
     }
   });
@@ -522,7 +532,7 @@ function linkifySourceTags(containerEl, sources) {
     const fragment = document.createDocumentFragment();
     let lastIndex = 0;
 
-    text.replace(sourceRunRegex, (match, innerContent, offset) => {
+    searchable.get(node).replace(sourceRunRegex, (match, innerContent, offset) => {
       if (offset > lastIndex) {
         fragment.appendChild(document.createTextNode(text.slice(lastIndex, offset)));
       }
@@ -829,6 +839,10 @@ function mergeEvidenceSourcesInto(existingSources, incomingSources) {
     ? existingSources.map(source => ({ ...source }))
     : [];
   const idMap = {};
+  // A source's own ID names it, also in a sparse list ([S2, S3] without S1,
+  // like getSourceRefs): its place in the list does not. Only a source
+  // without one is called by its place, and never over another's own ID.
+  const byPlace = {};
   (incomingSources || []).forEach((src, idx) => {
     const localId = String(src.id || `S${idx + 1}`);
     const key = normalizeEvidenceUrl(src.url) || String(src.title || "").trim().toLowerCase();
@@ -846,10 +860,14 @@ function mergeEvidenceSourcesInto(existingSources, incomingSources) {
     }
 
     const globalNumber = existingIndex + 1;
-    idMap[localId] = globalNumber;
-    idMap[localId.replace(/^S/i, "")] = globalNumber;
-    idMap[`S${idx + 1}`] = globalNumber;
-    idMap[String(idx + 1)] = globalNumber;
+    const names = src.id ? idMap : byPlace;
+    const numeric = localId.replace(/^S/i, "");
+    names[localId] = globalNumber;
+    names[numeric] = globalNumber;
+    if (/^\d+$/.test(numeric)) names[`S${numeric}`] = globalNumber;
+  });
+  Object.keys(byPlace).forEach(name => {
+    if (!(name in idMap)) idMap[name] = byPlace[name];
   });
 
   return { evidenceSources, idMap };
@@ -899,18 +917,30 @@ function outsideCode(markdown, rewrite) {
     .map((part, index) => index % 2 ? part : rewrite(part)).join("");
 }
 
+// Formulas as math-render.js sets them: "[0, 1]" in "$x \in [0, 1]$" is an
+// interval, never a citation, and "$$x \in [0, 1].$$" keeps its point
+// where it is (source_catalog.py leaves formulas alone the same way).
+const FORMULA_BLANK = "\u0000";
+function outsideMath(text, rewrite, onMath) {
+  const math = window.ConsensusMath;
+  return typeof math?.outsideMath === "function"
+    ? math.outsideMath(text, rewrite, onMath)
+    : rewrite(String(text || ""));
+}
+
 function rewriteSourceTags(markdown, idMap) {
   const rewritten = markdown && idMap && Object.keys(idMap).length
-    ? outsideCode(markdown, prose => prose.replace(/\[((?:S?\d+)(?:,\s*S?\d+)*)\]/g, (match, inner) => {
+    ? outsideCode(markdown, prose => outsideMath(prose, plain => plain.replace(/\[((?:S?\d+)(?:,\s*S?\d+)*)\]/gi, (match, inner) => {
       const mapped = inner.split(",").map(part => {
         const token = part.trim();
         const numeric = token.replace(/^S/i, "");
         return idMap[token] || idMap[numeric] || null;
       }).filter(Boolean);
       return mapped.length ? `[${mapped.join(", ")}]` : match;
-    }))
+    })))
     : markdown;
-  return outsideCode(normalizeLeadingModelSourceTags(rewritten), normalizeTerminalSourceTagOrder);
+  return outsideCode(normalizeLeadingModelSourceTags(rewritten),
+    prose => outsideMath(prose, normalizeTerminalSourceTagOrder));
 }
 
 function registerResponseSources(markdown, incomingSources) {

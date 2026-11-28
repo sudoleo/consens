@@ -2703,7 +2703,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `MOCK_LLM`: „Settings: claim_counts=on, reasoning=low“ bereitet das vor.
 - **`math-render.js`** — gemeinsame KaTeX-Brücke für App und öffentliche
   Share-/Watch-Seiten. Bewahrt `\[...\]`/`\(...\)` durch den Markdown-Pass und
-  exponiert `window.ConsensusMath.{prepareMarkdown,stripMath,render}`.
+  exponiert `window.ConsensusMath.{prepareMarkdown,outsideMath,stripMath,render}`;
+  `outsideMath(text, onPlain, onMath)` trennt Formeln vom Text drumherum,
+  ohne ihn umzuformen (`sources.js` nummeriert und verlinkt nur außerhalb).
   **KaTeX nur bei Formel (seit 2026-10-18):** Share-, Watch- und Topic-Seiten
   binden `templates/partials/katex.html` ein. Das Stylesheet und die beiden
   KaTeX-Skripte stehen nur dann im HTML, wenn der Jinja-Global
@@ -8768,7 +8770,11 @@ Code-Span oder eine offene Formel endet wie in CommonMark mit dem Absatz
 Quelleninformationen der Modellantworten. Bestehende Antworten werden beim
 Laden nicht umgeschrieben. `source_catalog.py` vereinheitlicht weiterhin lokale
 Modell-IDs, dedupliziert URLs mit Modellprovenienz und erhält unbekannte oder
-mehrdeutige Referenzen ohne erfundenen Link; Browser-`turn_sources` nummerieren
+mehrdeutige Referenzen ohne erfundenen Link; Code und Formeln
+(`math_assets.formula_spans`: begrenzte Formeln und `$…$` wie in
+`math-render.js`) sind keine Verweise, `$x \in [0, 1]$` bleibt ein Intervall
+(ebenso `_link_source_tags` der Share-Seite und `rewriteSourceTags`/
+`linkifySourceTags` im Browser über `ConsensusMath.outsideMath`); Browser-`turn_sources` nummerieren
 nur Dokumente, die ein Modell geliefert hat (Audit S3). Alle Modellquellen bleiben zugänglich.
 Chat-/Bookmark-/Share-Normalizer behalten vollständige Quellenlisten; vorhandene
 Request- und Dokument-Bytebudgets (750.000 Bytes für Turn/Modellantwort) gelten
