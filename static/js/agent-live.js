@@ -276,6 +276,8 @@
         const outcome = await savedState();
         if (stopped || !polling) return;
         if (outcome?.data?.turn) { finish(outcome); return; }
+        // reconnect() came meanwhile and left the next poll to this one.
+        if (persistent) { schedule(); return; }
         idle();
         return;
       }

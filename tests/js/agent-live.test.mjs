@@ -165,6 +165,24 @@ describe("agent live fallback", () => {
     dom.window.close();
   });
 
+  it("keeps following when the stream breaks while the saved answer is asked for", async () => {
+    // Buffering mode found the run done and waits for recover(); reconnect()
+    // meanwhile cannot poll (one at a time) and leaves the next one to it.
+    const { window: w, dom } = boot();
+    const saved = { ok: true, status: 200, streamed: false, data: { turn: { id: "t" }, response: "Saved" } };
+    w.fetch = vi.fn(async () => reply({ known: true, done: true, last_seq: 1, events: [{ seq: 1, type: "accepted", data: {} }] }));
+    let release;
+    const answers = [new Promise(resolve => { release = resolve; }), saved];
+    const { live, options } = watcher(w, { recover: vi.fn(() => answers.shift()) });
+    await vi.waitFor(() => expect(options.recover).toHaveBeenCalledTimes(1));
+    live.reconnect();
+    release("running");
+    const late = new Promise(resolve => setTimeout(() => resolve("still waiting"), 1000));
+    await expect(Promise.race([live.finished, late])).resolves.toBe(saved);
+    expect(options.recover).toHaveBeenCalledTimes(2);
+    dom.window.close();
+  });
+
   it("gives up on a process without the run and stops on abort", async () => {
     const { window: w, dom } = boot();
     w.fetch = vi.fn(async () => reply({ known: false, done: false, last_seq: 0, events: [] }));
