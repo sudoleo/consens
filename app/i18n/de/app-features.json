@@ -683,5 +683,8 @@
   "{selectedLabel} writes the answer, 1 AI checks its work in the workspace.": "{selectedLabel} schreibt die Antwort, 1 KI prüft seine Arbeit am Arbeitsplatz.",
   "{selectedLabel} writes the answer, {count} AIs check its work in the workspace.": "{selectedLabel} schreibt die Antwort, {count} KIs prüfen seine Arbeit am Arbeitsplatz.",
   "{linked}: {model} writes the answer, 1 AI checks its work in the workspace": "{linked}: {model} schreibt die Antwort, 1 KI prüft seine Arbeit am Arbeitsplatz",
-  "{linked}: {model} writes the answer, {count} AIs check its work in the workspace": "{linked}: {model} schreibt die Antwort, {count} KIs prüfen seine Arbeit am Arbeitsplatz"
+  "{linked}: {model} writes the answer, {count} AIs check its work in the workspace": "{linked}: {model} schreibt die Antwort, {count} KIs prüfen seine Arbeit am Arbeitsplatz",
+  "Authentication changed.": "Die Anmeldung hat sich geändert.",
+  "This view is no longer active.": "Diese Ansicht ist nicht mehr aktiv.",
+  "This answer isn’t finished yet. Share it once it is.": "Diese Antwort ist noch nicht fertig. Teile sie, sobald sie fertig ist."
 }

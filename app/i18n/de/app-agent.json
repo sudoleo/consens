@@ -1459,5 +1459,21 @@
   "The workspace is out of reach": "Der Arbeitsplatz ist nicht erreichbar",
   "Your workspace cannot be reached right now. Try again in a moment.": "Dein Arbeitsplatz ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
   "The request could not be passed on to the app.": "Die Anfrage ließ sich nicht an die App weitergeben.",
-  "The app closed the connection without an answer. Reload in a moment.": "Die App hat die Verbindung ohne Antwort beendet. Lade die Seite gleich neu."
+  "The app closed the connection without an answer. Reload in a moment.": "Die App hat die Verbindung ohne Antwort beendet. Lade die Seite gleich neu.",
+  "Connection lost before the response was completed.": "Die Verbindung ist abgebrochen, bevor die Antwort fertig war.",
+  "This response could not be followed. Check its saved answer.": "Die Antwort ließ sich nicht weiterverfolgen. Sieh dir die gespeicherte Antwort an.",
+  "File uploads are unavailable. Reload and retry.": "Dateien lassen sich gerade nicht hochladen. Lade die Seite neu und versuch es noch einmal.",
+  "Google Drive could not be loaded. Check your connection and try again.": "Google Drive konnte nicht geladen werden. Prüf deine Verbindung und versuch es noch einmal.",
+  "Google Drive could not be loaded. Please try again.": "Google Drive konnte nicht geladen werden. Versuch es noch einmal.",
+  "'{name}' is larger than {megabytes} MB, the limit per file.": "„{name}“ ist größer als {megabytes} MB, mehr geht pro Datei nicht.",
+  "Google Drive access expired. Add the file again.": "Der Zugriff auf Google Drive ist abgelaufen. Füge die Datei noch einmal hinzu.",
+  "'{name}' is too large to export from Google Drive. Split it or save a smaller copy.": "„{name}“ ist zu groß für den Export aus Google Drive. Teile die Datei auf oder speichere eine kleinere Kopie.",
+  "Google Drive did not allow reading '{name}'.": "Google Drive hat das Lesen von „{name}“ nicht erlaubt.",
+  "'{name}' could not be loaded from Google Drive. Please try again.": "„{name}“ konnte nicht aus Google Drive geladen werden. Versuch es noch einmal.",
+  "Log in to use Google data.": "Melde dich an, um Google-Daten zu nutzen.",
+  "Account changed.": "Das Konto wurde gewechselt.",
+  "Google authorization was not completed. No permissions were added.": "Die Freigabe bei Google wurde nicht abgeschlossen. Es wurden keine Berechtigungen hinzugefügt.",
+  "Log in to open files.": "Melde dich an, um Dateien zu öffnen.",
+  "Open this chat to remove the file.": "Öffne diesen Chat, um die Datei zu entfernen.",
+  "The file couldn’t load.": "Die Datei konnte nicht geladen werden."
 }

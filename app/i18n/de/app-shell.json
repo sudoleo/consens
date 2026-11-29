@@ -597,5 +597,17 @@
   "This project couldn’t be renamed. Try again.": "Dieses Projekt konnte nicht umbenannt werden. Versuch es noch einmal.",
   "This project couldn’t be deleted. Try again.": "Dieses Projekt konnte nicht gelöscht werden. Versuch es noch einmal.",
   "This project’s chats couldn’t be loaded. Try again.": "Die Chats dieses Projekts konnten nicht geladen werden. Versuch es noch einmal.",
-  "That project no longer exists.": "Dieses Projekt gibt es nicht mehr."
+  "That project no longer exists.": "Dieses Projekt gibt es nicht mehr.",
+  "The response could not be read.": "Die Antwort konnte nicht gelesen werden.",
+  "The file could not be read.": "Die Datei konnte nicht gelesen werden.",
+  "Log in to send feedback.": "Melde dich an, um Feedback zu senden.",
+  "Stream rendering failed.": "Die Antwort konnte nicht angezeigt werden.",
+  "The request failed.": "Die Anfrage ist fehlgeschlagen.",
+  "The account changed.": "Das Konto wurde gewechselt.",
+  "The account changed while this chat was loading.": "Während der Chat lud, wurde das Konto gewechselt.",
+  "This chat couldn’t be loaded.": "Dieser Chat konnte nicht geladen werden.",
+  "This chat didn’t match its saved conversation.": "Dieser Chat passte nicht zu seinem gespeicherten Verlauf.",
+  "This chat’s conversation was incomplete.": "Der Verlauf dieses Chats war unvollständig.",
+  "This chat’s conversation repeated a page.": "Der Verlauf dieses Chats hat eine Seite doppelt geliefert.",
+  "Your chats couldn’t be loaded ({status}).": "Deine Chats konnten nicht geladen werden ({status})."
 }

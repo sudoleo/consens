@@ -662,6 +662,20 @@ def _t_context(tokens: list[Token], index: int, callee: str) -> str:
     return ""
 
 
+_ERROR_CALL = re.compile(r"(^|\.)Error$")
+_SENTENCE_END = re.compile(r"[.!?…]$")
+
+
+def _shown_error(callee: str, token: Token) -> bool:
+    """``new Error("Log in to send feedback.")``: App.userError shows a
+    sentence of ours as it is (kind "message"), so a German reader reads it.
+    A label for the log ("HTTP 500", "Upload failed: ") is no sentence."""
+    if not _ERROR_CALL.search(callee):
+        return False
+    text = normalize_space(token.value if token.kind == "string" else _template_text(token))
+    return " " in text and bool(_SENTENCE_END.search(text))
+
+
 def script_keys(relative: str, source: str | None = None) -> list[Found]:
     source = source if source is not None else (ROOT / relative).read_text(encoding="utf-8")
     # A line marked "i18n-ignore" holds words that are no English text (the
@@ -685,7 +699,7 @@ def script_keys(relative: str, source: str | None = None) -> list[Found]:
             for expression in token.parts[1]:
                 found.extend(Found(item.key, relative, token.line + item.line - 1) for item in script_keys(relative, expression))
         context = calls[-1] if calls else ""
-        if context and CODE_CALLS.search(context):
+        if context and CODE_CALLS.search(context) and not _shown_error(context, token):
             continue
         following = tokens[index + 1] if index + 1 < len(tokens) else None
         previous = tokens[index - 1] if index else None

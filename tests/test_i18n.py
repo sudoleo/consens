@@ -453,6 +453,21 @@ def test_a_progress_line_of_the_run_is_found():
     assert "app/services/agent_delegation.py" in i18n_tool.server_files()
 
 
+def test_a_sentence_a_script_throws_is_found():
+    """App.userError shows a sentence of ours as it is: "Log in to send
+    feedback." stood in English on a German page. A label for the log is no
+    sentence."""
+    source = """
+      if (!user) throw new Error("Log in to send feedback.");
+      throw Object.assign(new Error(`Your chats couldn't be loaded (${response.status}).`), { stale: true });
+      throw new Error("HTTP " + status);
+      throw new Error("Upload failed: ");
+      throw new TypeError("This is not an error of ours.");
+    """
+    keys = {item.key for item in i18n_tool.script_keys("static/js/example.js", source)}
+    assert keys == {"Log in to send feedback.", "Your chats couldn't be loaded ({status})."}
+
+
 def test_a_sentence_composed_from_chosen_words_is_found():
     """"Difference: ${text}" with the word picked inside ${…} has no entry of
     its own; whole sentences or App.t for each part do (docs/i18n.md)."""
