@@ -183,6 +183,10 @@
     let pendingWindow = null;
     let stopped = false;
     let timer = null;
+    // One ask at a time: a return to the page while one is under way starts
+    // no second chain of asks. A throttle's wait holds for that return too.
+    let asking = false;
+    let quietUntil = 0;
     const startedAt = Date.now();
     const pairing = {
       state: "waiting",
@@ -202,7 +206,9 @@
       emitTelegram(state, detail);
     }
     async function check() {
-      if (stopped) return;
+      if (stopped || asking) return;
+      asking = true;
+      let wait = 0;
       try {
         const state = await loadTelegramState(true);
         if (stopped) return;
@@ -211,20 +217,29 @@
           onConnected?.(state);
           return;
         }
-      } catch (_) { /* the next try decides */ }
+      } catch (error) {
+        // Throttled: asking sooner would only be refused again.
+        if (Number(error?.status) === 429) wait = Math.max(5, Number(error.retryAfter) || 0) * 1000;
+      } finally {
+        asking = false;
+      }
       if (stopped) return;
+      quietUntil = wait ? Date.now() + wait : 0;
+      clearTimeout(timer);
       const waited = Date.now() - startedAt;
       if (waited >= TELEGRAM_LINK_MS) {
         finish("expired");
         return;
       }
-      // Quick at first (the reader is in Telegram right now), then calmer.
-      timer = setTimeout(check, waited < 40000 ? 2000 : waited < 120000 ? 5000 : 15000);
+      // Quick at first (the reader is in Telegram right now), then calmer;
+      // coming back to the page asks at once (checkSoon). The steps stay
+      // well under the limit of GET /api/my/telegram (20 a minute).
+      timer = setTimeout(check, Math.max(wait, waited < 40000 ? 4000 : waited < 120000 ? 5000 : 15000));
     }
     function checkSoon() {
-      if (stopped) return;
+      if (stopped || asking) return;
       clearTimeout(timer);
-      timer = setTimeout(check, 250);
+      timer = setTimeout(check, Math.max(250, quietUntil - Date.now()));
     }
     function onVisible() {
       if (document.visibilityState === "visible") checkSoon();
@@ -241,7 +256,7 @@
       else window.location.href = data.url;
       window.addEventListener("focus", checkSoon);
       document.addEventListener("visibilitychange", onVisible);
-      timer = setTimeout(check, 2000);
+      timer = setTimeout(check, 4000);
     } catch (error) {
       try { pendingWindow?.close(); } catch (_) { /* ignored */ }
       finish("failed", error);

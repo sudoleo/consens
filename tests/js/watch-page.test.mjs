@@ -325,6 +325,18 @@ describe("The page: what wants the reader first, then what runs", () => {
     expect(window.openBookmark).toHaveBeenCalledWith("agent_b1");
   });
 
+  // A Watch from the pill in a chat an earlier page Watch opened: the chat's
+  // entry keeps that Watch's "agent_watch_…" name, and it is in the sidebar.
+  it("opens the chat of a Watch started in an earlier page Watch's chat", async () => {
+    const tomorrow = new Date(Date.now() + 86400000).toISOString();
+    const { window, document } = boot({ watches: [watch({ bookmark_id: "agent_watch_b1", own_chat: false, last_run: null,
+      runs: 1, looking: true, next_run_at: tomorrow })] });
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-open").click();
+    [...detail(document).querySelectorAll(".wd-detail-actions button")].find(button => button.textContent === "Open chat").click();
+    expect(window.openBookmark).toHaveBeenCalledWith("agent_watch_b1");
+  });
+
   it("opens no chat of a page-made Watch before a run of it answered", async () => {
     const soon = new Date(Date.now() + 600000).toISOString();
     const { window, document } = boot({ watches: [
@@ -419,6 +431,63 @@ describe("The page: what wants the reader first, then what runs", () => {
     window.open = vi.fn(() => ({ closed: false, location: { href: "" }, close() {} }));
     [...sheet.querySelectorAll(".aw-channel button")].find(button => button.textContent === "Connect Telegram").click();
     await vi.waitFor(() => expect(server.calls.some(([method, url]) => method === "POST" && url === "/api/my/telegram/link")).toBe(true));
+  });
+
+  // The button back on "Connect Telegram" alone looked as if nothing had
+  // happened.
+  it("says why a Telegram pairing ended without a connection", async () => {
+    const { window, document } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-foot-change").click();
+    const sheet = document.querySelector("dialog.wd-notify");
+    window.open = vi.fn(() => null);
+    const fetch = window.fetch;
+    window.fetch = vi.fn(async (input, options = {}) => (String(input) === "/api/my/telegram/link"
+      ? { ok: false, status: 503, json: async () => ({ error: "Telegram is not available right now." }), headers: { get: () => null } }
+      : fetch(input, options)));
+    [...sheet.querySelectorAll(".aw-channel button")].find(button => button.textContent === "Connect Telegram").click();
+    await vi.waitFor(() => expect([...sheet.querySelectorAll(".aw-channel-note")].map(node => node.textContent))
+      .toContain("Telegram is not available right now."));
+    expect([...sheet.querySelectorAll(".aw-channel button")].some(button => button.textContent === "Connect Telegram")).toBe(true);
+  });
+
+  it("asks Telegram again only after the wait a throttle names", async () => {
+    vi.useFakeTimers();
+    try {
+      const { window, document, server } = boot({ watches: [watch()] });
+      await window.App.watchDashboard.render();
+      document.querySelector(".aw-foot-change").click();
+      const sheet = document.querySelector("dialog.wd-notify");
+      window.open = vi.fn(() => ({ closed: false, location: { href: "" }, close() {} }));
+      const fetch = window.fetch;
+      let throttled = false;
+      window.fetch = vi.fn(async (input, options = {}) => {
+        if (String(input) === "/api/my/telegram" && throttled) {
+          server.calls.push(["GET", "/api/my/telegram", null]);
+          throttled = false;
+          return { ok: false, status: 429, json: async () => ({ error: "Too many requests.", code: "rate_limited", retry_after: 30 }),
+            headers: { get: () => null } };
+        }
+        return fetch(input, options);
+      });
+      const reads = () => server.calls.filter(([method, url]) => method === "GET" && url === "/api/my/telegram").length;
+      [...sheet.querySelectorAll(".aw-channel button")].find(button => button.textContent === "Connect Telegram").click();
+      // The page reads its channels once on its own; the pairing's first ask is throttled.
+      await vi.advanceTimersByTimeAsync(1000);
+      throttled = true;
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(throttled).toBe(false);
+      const first = reads();
+      // Coming back to the page waits as well.
+      window.dispatchEvent(new window.Event("focus"));
+      await vi.advanceTimersByTimeAsync(25000);
+      expect(reads()).toBe(first);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(reads()).toBe(first + 1);
+      window.App.watchUi.cancelTelegramPairing();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the reason and offers another try when the list cannot load", async () => {

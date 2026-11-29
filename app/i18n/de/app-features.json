@@ -690,5 +690,7 @@
   "This Memory change is still being made. Try again in a moment.": "Diese Änderung am Gedächtnis läuft noch. Versuch es gleich noch einmal.",
   "Memory couldn’t be loaded.": "Das Gedächtnis konnte nicht geladen werden.",
   "memory count|{count} of {max} saved": "{count} von {max} gespeichert",
-  "memory count|{count} saved": "{count} gespeichert"
+  "memory count|{count} saved": "{count} gespeichert",
+  "Telegram did not confirm in time. Connect again to get a new link.": "Telegram hat nicht rechtzeitig bestätigt. Verbinde Telegram noch einmal, um einen neuen Link zu bekommen.",
+  "Telegram couldn’t be connected. Try again.": "Telegram konnte nicht verbunden werden. Versuch es noch einmal."
 }

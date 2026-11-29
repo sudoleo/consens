@@ -912,6 +912,10 @@ def test_the_users_own_task_starts_in_its_chat_and_a_new_chat_runs_at_once(store
     chat = store.db.chats(UID)[fresh["chat_id"]]
     assert chat["execution_mode"] == "agent" and chat["title"] == "Tell me when the IRONMAN Hamburg 2027 registration opens"
     assert fresh["next_run_at"] == NOW.isoformat() and fresh["bookmark_id"].startswith("agent_watch_") and woken
+    # Only the page's own chat waits for its first answer to be listed; a
+    # Watch in a listed chat is not, whatever its entry is called.
+    assert fresh["own_chat"] is True and own["own_chat"] is False
+    assert agent_watches.serialize("old", {"bookmark_id": "agent_watch_x"})["own_chat"] is None
     # Full: no empty chat is left behind.
     chats = len(store.db.chats(UID))
     with pytest.raises(agent_watches.AgentWatchError) as error:

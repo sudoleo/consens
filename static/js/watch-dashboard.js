@@ -125,17 +125,19 @@
       && (watch.looking === true || Date.parse(watch.next_run_at || '') <= Date.now() + 60000);
   }
 
-  // A chat the page opened for its Watch (agent_watches.create names its
-  // sidebar entry "agent_watch_…") is in the sidebar once a run of it
-  // answered, a failed one too (routers/agent.py _save_interrupted); a run
-  // that did not start (a busy chat's retry, a refusal) wrote none. A Watch
-  // started in a chat (the agent's proposal, the pill's sheet) has its chat
-  // already. Its sidebar name, not a missing turn_id, tells the page's own
-  // chat: the sheet's Watch has no turn_id either.
+  // A chat the page opened for its Watch (agent_watches.create, own_chat) is
+  // in the sidebar once a run of it answered, a failed one too
+  // (routers/agent.py _save_interrupted); a run that did not start (a busy
+  // chat's retry, a refusal) wrote none. A Watch started in a chat (the
+  // agent's proposal, the pill's sheet) has its chat already, also one whose
+  // entry an earlier page Watch named "agent_watch_…". A Watch from before
+  // own_chat is told by that name.
   const ANSWERED = ['finding', 'needs_you', 'done', 'quiet', 'failed'];
   function chatPending(watch) {
     if (!watch.bookmark_id) return true;
-    if (!String(watch.bookmark_id).startsWith('agent_watch_')) return false;
+    const own = typeof watch.own_chat === 'boolean' ? watch.own_chat
+      : String(watch.bookmark_id).startsWith('agent_watch_');
+    if (!own) return false;
     const runs = [...(Array.isArray(watch.looks) ? watch.looks : []), watch.last_run];
     return !runs.some(run => ANSWERED.includes(run?.outcome));
   }
@@ -583,16 +585,21 @@
       });
     });
     const cancel = add(App.t('Cancel'), () => ui().cancelTelegramPairing(), 'text-link');
-    const sync = status => {
+    // A pairing that ends without a connection says why under the button;
+    // the button alone looked as if nothing had happened.
+    const sync = (status, detail) => {
       const waiting = status === 'waiting';
       connect.disabled = waiting;
       connect.textContent = App.t(waiting ? 'Waiting for Telegram…' : 'Connect Telegram');
       cancel.hidden = !waiting;
-      note.textContent = waiting ? App.t('Press Start in Telegram. This updates by itself.') : idle;
+      note.textContent = waiting ? App.t('Press Start in Telegram. This updates by itself.')
+        : status === 'expired' ? App.t('Telegram did not confirm in time. Connect again to get a new link.')
+          : status === 'failed' ? App.userError(detail, { fallback: App.t('Telegram couldn’t be connected. Try again.') })
+            : idle;
     };
-    const unsubscribe = ui().onTelegramStatus?.(status => {
+    const unsubscribe = ui().onTelegramStatus?.((status, detail) => {
       if (!item.isConnected) { unsubscribe?.(); return; }
-      sync(status);
+      sync(status, detail);
     });
     sync(ui().telegramStatus?.());
     return item;

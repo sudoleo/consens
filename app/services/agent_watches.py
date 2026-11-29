@@ -210,7 +210,10 @@ def serialize(watch_id: str, data: dict) -> dict:
     created = data.get("created_at")
     return {
         "id": watch_id, "chat_id": data.get("chat_id") or "", "turn_id": data.get("turn_id") or "",
-        "bookmark_id": data.get("bookmark_id") or "", "task": data.get("task") or "",
+        "bookmark_id": data.get("bookmark_id") or "",
+        # None for a Watch from before the field (watch-dashboard.js, chatPending).
+        "own_chat": data["own_chat"] if isinstance(data.get("own_chat"), bool) else None,
+        "task": data.get("task") or "",
         "goal": data.get("goal") or "", "status": data.get("status") or STATUS_DONE,
         "interval": data.get("interval") or "", "run_time": data.get("run_time") or "",
         "run_weekday": data.get("run_weekday") or "", "timezone": data.get("timezone") or "",
@@ -339,7 +342,10 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
         raise AgentWatchError("no_proposal", "This answer has no Watch to start.", status=404)
     limit = active_limit(tier)
     allowed = allowed_intervals(tier)
-    if own and not chat_id:
+    # The page opens a chat of its own, listed once a run answers; any other
+    # Watch starts in a chat the sidebar has already, whatever its entry's id.
+    own_chat = own and not chat_id
+    if own_chat:
         # Checked before the chat exists: a refused Watch leaves no empty chat behind.
         schedule = validate_schedule(interval or "daily", run_time or "", weekday or "", timezone_name)
         if schedule["interval"] not in allowed:
@@ -389,7 +395,7 @@ def create(uid: str, *, tier, chat_id: str = "", turn_id: str = "", task: str | 
             raise AgentWatchError("already_watched", "This chat already has a Watch.", status=409)
         if len(active) >= limit:
             raise AgentWatchError("limit_reached", "All your Watches are in use. End one first.", status=429)
-        data = {"uid": uid, "chat_id": chat_id, "turn_id": turn_id, "bookmark_id": bookmark_id,
+        data = {"uid": uid, "chat_id": chat_id, "turn_id": turn_id, "bookmark_id": bookmark_id, "own_chat": own_chat,
                 "task": watch_task, "goal": _line(proposal.get("goal"), GOAL_MAX_CHARS), **schedule,
                 "status": STATUS_ACTIVE, "next_run_at": first_run or next_run(schedule, now=now),
                 "runs": 0, "last_run": None, "running": None, "unread": False,

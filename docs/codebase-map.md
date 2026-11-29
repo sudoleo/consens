@@ -4104,8 +4104,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `watch-composer.js`; die Zeitzone ist die der Watch, die des Browsers nur
   für eine ohne), Email/Telegram als Schalter, Open chat (bleibt beim
   Scrollen stehen; der Chat einer Watch, die die Seite mit eigenem Chat
-  anlegte, Seitenleisten-Eintrag `agent_watch_…`, öffnet erst nach ihrem
-  ersten beantworteten Lauf, davor ein Hinweis, seit 2026-11-06),
+  anlegte (`own_chat`, Seitenleisten-Eintrag `agent_watch_…`), öffnet erst
+  nach ihrem ersten beantworteten Lauf, davor ein Hinweis; eine Watch aus
+  der Pille in so einem Chat hat `own_chat: false` und öffnet ihn sofort),
   Pause/Resume, End Watch (`App.confirm`). Ist ihre Zeile
   beim Schließen weg (beendet in die zugeklappte „Ended“-Lade, mit dem Chat
   gelöscht), geht der Fokus auf „Ended“, die erste Watch oder das Feld, nie
@@ -12056,7 +12057,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   wird beim Lesen sequenziell gegen den realen Vorgänger neu bewertet.
 - `agent_watches/{id}` — Watches, die den Agenten laufen lassen (seit
   2026-11-03, `agent_watches.py`): `uid`, `chat_id`, `turn_id` (der Turn mit
-  dem Vorschlag), `bookmark_id`, `task`, `goal`, `interval`, `run_time`,
+  dem Vorschlag), `bookmark_id`, `own_chat` (die Watches-Seite legte den
+  Chat für sie an; fehlt bei älteren), `task`, `goal`, `interval`, `run_time`,
   `run_weekday`, `timezone`, `status` (`active|paused|done`, `ended`:
   `user|goal|chat_gone`), `next_run_at` (nur aktiv, sonst `null`: die
   Fälligkeitsabfrage ist ein Bereich auf diesem einen Feld, kein
