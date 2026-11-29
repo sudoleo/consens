@@ -277,7 +277,9 @@
     // Dokumentreihenfolge mit ihren Offsets im zusammengesetzten Text.
     // Inline-Code steht mit im Text, aber ohne Slice: gesucht wird darin,
     // umwickelt nie. `breaks` haelt fest, wo eine Auszeichnung beginnt.
-    function collectTextSlices(block) {
+    // Nur der eigene Text: der eines Blocks darin (ein <p> im <li>, die
+    // Unterliste) ist dessen Sicht, sonst zaehlte jeder Satz darin doppelt.
+    function collectTextSlices(block, container) {
       const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
       const slices = [];
       const breaks = new Set();
@@ -286,7 +288,7 @@
       let node;
       while ((node = walker.nextNode())) {
         const raw = node.nodeValue || "";
-        if (!raw) continue;
+        if (!raw || blockOf(node, container) !== block) continue;
         const parent = node.parentElement;
         if (parent?.closest(UI_SKIP_SELECTOR)) continue;
         const element = parent?.closest(MARKUP_SELECTOR);
@@ -323,7 +325,9 @@
       const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode())) {
-        if (!node.nodeValue || node.parentElement?.closest(MARK_SKIP_SELECTOR)) continue;
+        // marked setzt "\n" zwischen die Bloecke: das macht die Antwort selbst
+        // (oder ein <li> um sein <p>) zu keinem Block mit eigenem Text.
+        if (!/\S/.test(node.nodeValue || "") || node.parentElement?.closest(MARK_SKIP_SELECTOR)) continue;
         const block = blockOf(node, container);
         if (!seenBlocks.has(block)) {
           seenBlocks.add(block);
@@ -334,7 +338,7 @@
       for (const needle of searchVariants(anchor)) {
         const hits = [];
         blocks.forEach(function (block) {
-          const view = collectTextSlices(block);
+          const view = collectTextSlices(block, container);
           if (!view.slices.length) return;
           findRangesInText(view.flat, needle).forEach(function (range) {
             hits.push({

@@ -252,6 +252,27 @@ describe("consensusAnchor.locateAnchor", () => {
     expect(hit.start).toBe(hit.flat.lastIndexOf("The tower"));
   });
 
+  // marked writes "\n" between blocks, also inside a list item or a quote
+  // around its paragraph, and a list item holds its sublist. A block around
+  // other blocks counts only its own text: else every sentence inside was
+  // found twice and anchor_occurrence 1 named the first one again.
+  it.each([
+    ["paragraphs", '<p id="first">The tower is 330 m tall.</p>\n<p>Paris is the capital.</p>\n<p id="second">The tower is 330 m tall.</p>\n'],
+    ["a quote", '<blockquote>\n<p id="first">The tower is 330 m tall.</p>\n</blockquote>\n<p id="second">The tower is 330 m tall.</p>\n'],
+    ["a sublist", '<ul>\n<li id="first">The tower is 330 m tall.\n<ul>\n<li id="second">The tower is 330 m tall.</li>\n</ul>\n</li>\n</ul>\n'],
+    ["a loose list", '<ul>\n<li>\n<p id="first">The tower is 330 m tall.</p>\n</li>\n<li>\n<p id="second">The tower is 330 m tall.</p>\n</li>\n</ul>\n'],
+  ])("finds each of two equal sentences in its own block across %s", (_kind, html) => {
+    const { root, anchor } = answer(html);
+
+    for (const [occurrence, id] of [[0, "first"], [1, "second"]]) {
+      const hit = anchor.locateAnchor(root, "The tower is 330 m tall.", occurrence);
+      const block = root.querySelector(`#${id}`);
+      expect(hit.block).toBe(block);
+      expect(hit.slices.every((slice) => block.contains(slice.node))).toBe(true);
+      expect(hit.flat.slice(hit.start, hit.end)).toBe("The tower is 330 m tall.");
+    }
+  });
+
   it("keeps the first hit for an old anchor without a sentence reference", () => {
     const { root, anchor } = answer(
       "<p>In short, the tower is 330 m tall. The tower is 330 m tall.</p>"
