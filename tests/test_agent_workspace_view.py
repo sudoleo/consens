@@ -654,6 +654,11 @@ def test_the_warm_up_takes_a_checkpoint_where_a_heal_would_have_none(store, fake
     record = agent_workspace.record(store.db, UID)
     assert not agent_workspace.restorable(record, {"checkpoint": "v1", "checkpoint_at": record["checkpoint"]["at"],
                                                    "name": NAME})
+    # The warm-up comes after the deletion. Windows' clock moves in steps of
+    # about 16 ms, and a checkpoint stamped in the floor's own step is not
+    # after it (it failed so under a loaded run).
+    while agent_workspace._now() <= record["restore_floor"]:
+        time.sleep(0.001)
     assert warmed() == ("v2", True)
     # The stuck workspace goes back to it.
     assert agent_workspace.heal(store.db, UID, factory=fake_vm.backend) is True
