@@ -4439,6 +4439,79 @@ describe('one Agent chip for the chat model and its comparison models', () => {
     dom.window.close();
   });
 
+  it('switches the reviewers off and on in their own levels, keeping the preset', async () => {
+    const { window: w, document: d, dom } = bootLinked();
+    // agent-mode.js's App.switchReviewers writes the account setting and
+    // brings every picker along (its own cases: agent-mode-projection).
+    w.App.switchReviewers = vi.fn(on => {
+      w.App.userSettings.set('reviewers', on ? 'always' : 'off');
+      w.syncCustomModelPickers();
+    });
+    await selectAgent(w);
+    const trigger = d.querySelector('.agent-model-picker .model-picker-display');
+    const menu = d.querySelector('.agent-model-picker .model-picker-menu');
+    const control = () => menu.querySelector('.model-picker-switch');
+
+    // The reviewers' level: the switch ends the line that names them, a
+    // switch by role and name, on while the account's setting is.
+    w.App.openModelPicker(d.getElementById('consensusModelDropdown'));
+    expect(menu.querySelector('.model-picker-head > .model-picker-back-option').textContent).toBe('Reviewers');
+    expect(menu.querySelector('.model-picker-head > .model-picker-switch')).toBe(control());
+    expect(control().getAttribute('role')).toBe('switch');
+    expect(control().getAttribute('aria-label')).toBe('Reviewers');
+    expect(control().getAttribute('aria-checked')).toBe('true');
+    expect(control().title).toBe('Switch the reviewers off');
+
+    // Reached with the arrows like every row; a press keeps the focus on it.
+    menu.querySelector('.model-picker-back-option').focus();
+    key(w, d.activeElement, 'ArrowDown');
+    expect(d.activeElement).toBe(control());
+    control().click();
+    expect(w.App.switchReviewers).toHaveBeenLastCalledWith(false);
+    expect(w.App.userSettings.get('reviewers')).toBe('off');
+    expect(menu.classList.contains('is-open')).toBe(true);
+    expect(d.activeElement).toBe(control());
+    expect(control().getAttribute('aria-checked')).toBe('false');
+    expect(control().title).toBe('Switch the reviewers on');
+    expect(trigger.title).toBe('DeepSeek V4.1 Flash writes the answer, without reviewers.');
+    // The preset stays chosen for on again.
+    expect(menu.querySelector('[data-preset="daily"]').getAttribute('aria-selected')).toBe('true');
+    expect(w.localStorage.getItem('pref_consensus_preset')).not.toBe('custom');
+    // The overview says it as the field does.
+    key(w, d.activeElement, 'ArrowLeft');
+    expect(menu.querySelector('[data-picker-level="companion"]').textContent).toContain('Reviewers off');
+
+    // Custom's "Reviewers" line carries it too, beside the count.
+    menu.querySelector('[data-picker-level="companion"]').click();
+    menu.querySelector('.model-picker-custom-option').click();
+    const line = menu.querySelector('.model-picker-section-label');
+    expect([...line.children].map(el => el.className)).toEqual(['', 'model-picker-requirement', 'model-picker-switch']);
+    expect(control().getAttribute('aria-checked')).toBe('false');
+    control().click();
+    expect(w.App.switchReviewers).toHaveBeenLastCalledWith(true);
+    expect(control().getAttribute('aria-checked')).toBe('true');
+    expect(trigger.title).toBe('DeepSeek V4.1 Flash writes the answer, 2 AIs cross-check it.');
+
+    // A change from Settings or another tab reaches the open menu.
+    w.App.userSettings.set('reviewers', 'off');
+    w.syncCustomModelPickers();
+    expect(control().getAttribute('aria-checked')).toBe('false');
+    dom.window.close();
+  });
+
+  it('draws no reviewers switch outside Agent', async () => {
+    const { window: w, document: d, dom } = bootLinked();
+    w.App.switchReviewers = vi.fn();
+    await selectAgent(w);
+    w.App.runMode.set('compare');
+    const consensus = d.getElementById('consensusModelDropdown');
+    w.App.openModelPicker(consensus);
+    const own = d.querySelector('.consensus-model .model-picker-menu');
+    expect(own.classList.contains('is-open')).toBe(true);
+    expect(own.querySelector('.model-picker-switch')).toBeNull();
+    dom.window.close();
+  });
+
   it('links once the comparison picker exists, whichever picker comes first', async () => {
     const { window: w, document: d, dom } = bootLinked({ initComparison: false });
     await selectAgent(w);

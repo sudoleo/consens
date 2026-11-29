@@ -17,6 +17,8 @@
 //   4) Verknuepfte Picker (linkModelPicker): ein Chip, ein Menue fuer zwei
 //      Selects. Agent nutzt es fuer Chatmodell + Pruefer: Uebersicht
 //      mit Abschnitten, jede Zeile fuehrt in die Ebenen ihres eigenen Pickers.
+//      In den Ebenen der Pruefer steht ihr Schalter: die Kontoeinstellung
+//      reviewers ueber window.App.switchReviewers (agent-mode.js).
 // Exporte:
 //   window.restoreModelSelections, window.syncCustomModelPickers,
 //   window.App.{applyTierDefaultModels, setModelSelectionState,
@@ -25,7 +27,8 @@
 // Gespeichert wird die Wahl als Kontoeinstellung (compare_models,
 // consensus_model, consensus_preset) ueber window.App.userSettings.
 // Abhaengigkeiten: window.App.{modelPrefs, getModelOptionLabel,
-//   getSelectedModelCount, trackAppEvent, userSettings}, window.updateAgentModeUI,
+//   getSelectedModelCount, trackAppEvent, userSettings, words, switchReviewers},
+//   window.updateAgentModeUI,
 //   window.PRO_DEFAULT_MODELS, window.FREE_DEFAULT_MODELS.
 // Das Wiring (Event-Listener, Init-Aufrufe) lebt weiterhin in initApp und
 // nutzt diese Exporte ueber lokale Aliase (Uebergangsbus, siehe app-core.js).
@@ -605,6 +608,9 @@
     }
 
     if (!state.displayButton) state.host.setAttribute("aria-label", `Choose model: ${displayLabel}`);
+    // The setting is the account's: a change from Settings or another tab
+    // reaches an open menu too.
+    state.menu.querySelectorAll(".model-picker-switch").forEach(syncReviewersSwitch);
     // A shared menu shows one picker's level at a time; only that picker may
     // mark its options.
     if (state.menu.dataset.owner && state.menu.dataset.owner !== select.id) return;
@@ -639,11 +645,50 @@
     return stack;
   }
 
+  // The reviewers' switch, the account setting reviewers (agent-mode.js
+  // App.switchReviewers), not a state of this menu: off is what the field
+  // says with "Reviewers off", and the chosen preset stays for on again. It
+  // stands at the end of the line that names them in their own levels (the
+  // presets' way back, Custom's section); linked pickers are Agent's.
+  function createReviewersSwitch(select) {
+    if (typeof window.App.switchReviewers !== "function") return null;
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "model-picker-switch";
+    control.dataset.focusKey = "reviewers-switch";
+    control.setAttribute("role", "switch");
+    control.setAttribute("aria-label", "Reviewers");
+    syncReviewersSwitch(control);
+    control.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.App.switchReviewers(control.getAttribute("aria-checked") !== "true");
+      renderCustomModelPicker(select);
+    });
+    return control;
+  }
+
+  function syncReviewersSwitch(control) {
+    const on = window.App.words?.reviewerSetting?.() !== "off";
+    if (control.getAttribute("aria-checked") !== String(on)) control.setAttribute("aria-checked", String(on));
+    // Only a change: i18n.js translates the title it is given.
+    const title = on ? "Switch the reviewers off" : "Switch the reviewers on";
+    if (control.title !== (window.App.t?.(title) ?? title)) control.title = title;
+  }
+
   function renderConsensusPresetMenu(select, state) {
     const activePresetId = getActiveConsensusPresetId();
     // Inside a linked menu the presets are one level below the overview.
     if (state.parent) {
-      renderBackRow(select, state, getModelPickerState(state.parent).companionLabel, "overview", state.parent);
+      const back = renderBackRow(select, state, getModelPickerState(state.parent).companionLabel, "overview", state.parent);
+      const control = createReviewersSwitch(select);
+      if (control) {
+        // One line, one hairline under both (components-model-picker.css).
+        const head = document.createElement("div");
+        head.className = "model-picker-head";
+        back.replaceWith(head);
+        head.append(back, control);
+      }
     }
 
     getConsensusPresets().forEach(preset => {
@@ -773,16 +818,18 @@
     });
 
     state.menu.appendChild(back);
+    return back;
   }
 
-  function appendSectionLabel(menu, text, aside = null) {
+  function appendSectionLabel(menu, text, ...asides) {
     const label = document.createElement("div");
     label.className = "model-picker-section-label";
-    if (aside) {
-      // Two entries for the German page, not one run with markup.
+    const present = asides.filter(Boolean);
+    if (present.length) {
+      // Separate entries for the German page, not one run with markup.
       const name = document.createElement("span");
       name.textContent = text;
-      label.append(name, aside);
+      label.append(name, ...present);
     } else {
       label.textContent = text;
     }
@@ -975,9 +1022,11 @@
       .filter(pref => document.getElementById(pref.checkId)?.checked)
       .map(pref => pref.label || pref.key);
     const models = count === 1 ? "1 model" : `${count} models`;
+    // Off, it says so as the field does; the models stay chosen for on again.
+    const off = window.App.words?.reviewerSetting?.() === "off";
     renderLevelRow(state, {
       name: `${window.App.t(models)} · ${window.App.t(preset ? preset.label : "Custom")}`,
-      hint: count < 1 ? "No cross-check" : families.join(", "),
+      hint: off ? "Reviewers off" : count < 1 ? "No cross-check" : families.join(", "),
       level: "companion",
       disabled: state.companion.disabled,
       onEnter: () => enterCompanion(state)
@@ -1091,7 +1140,8 @@
     requirement.textContent = selectedCount < minimum ? `At least 2 · ${selectedCount} selected`
       : selectedCount < 1 ? "No cross-check"
         : selectedCount === 1 ? "1 model selected" : `${selectedCount} models selected`;
-    appendSectionLabel(state.menu, comparisonOnly ? "Reviewers" : "Answering models", requirement);
+    appendSectionLabel(state.menu, comparisonOnly ? "Reviewers" : "Answering models", requirement,
+      state.parent ? createReviewersSwitch(select) : null);
     window.App.modelPrefs.forEach(pref => renderProviderRow(select, state, pref));
   }
 

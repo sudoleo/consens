@@ -272,6 +272,67 @@ describe("agent mode panel projection", () => {
     dom.window.close();
   });
 
+  it("switches the reviewers setting from the menu and brings back what was on", () => {
+    const load = (reviewers) => loadScripts(["static/js/app-text.js", "static/js/user-settings.js",
+      "static/js/run-mode.js", "static/js/agent-mode.js"], {
+      body: BODY + `<button id="composerReviewers" hidden><span id="composerReviewerIcons"></span><span id="composerReviewersLabel"></span></button>
+        <select id="reviewersSetting"><option value="always">Always</option><option value="workspace">Only in the workspace</option><option value="off">Off</option></select>`,
+      before(window) {
+        window.App = { modelPrefs: [{ key: "OpenAI", label: "OpenAI", provider: "openai", checkId: "openaiCheck",
+          selectId: "openaiModelSelect", textId: "openaiModelText", responseId: "openaiResponse" }],
+          getModelOptionLabel: option => option?.textContent || "", getSelectedModelCount: () => 1,
+          initCustomModelPicker: vi.fn(), trackAppEvent: vi.fn() };
+        window.localStorage.setItem("runMode", "agent");
+        window.localStorage.setItem("consensio.settingsReset", "2026-10-12");
+        window.localStorage.setItem("pref_consensus_preset", "open");
+        if (reviewers) window.localStorage.setItem("consensio.reviewers.v1", reviewers);
+      }
+    });
+    const { window, document, dom } = load();
+    window.App.agentChat = { isSelected: () => true, looksAgent: () => true,
+      modeState: () => ({ family: "agent", canUse: true, pending: false }) };
+    window.syncCustomModelPickers = vi.fn();
+    const caption = document.getElementById("composerReviewersLabel");
+    const select = document.getElementById("reviewersSetting");
+    window.App.userSettings.set("reviewers", "workspace");
+    window.App.renderComposerMode();
+    expect(caption.textContent).toBe("1 AI checks the workspace");
+
+    // Off is the setting's own "off": the field, Settings and the menus
+    // follow at once, and the choice is the account's to keep.
+    window.App.switchReviewers(false);
+    expect(window.App.userSettings.get("reviewers")).toBe("off");
+    expect(caption.textContent).toBe("Reviewers off");
+    expect(document.getElementById("composerReviewers").classList.contains("reviewers-off")).toBe(true);
+    expect(document.getElementById("composerReviewers").title)
+      .toBe("Reviewers are off: nobody checks the agent’s work. Switch them on here.");
+    expect(select.value).toBe("off");
+    expect(window.syncCustomModelPickers).toHaveBeenCalled();
+    expect(window.App.trackAppEvent).toHaveBeenLastCalledWith("app_reviewers_changed", { setting: "off", source: "menu" });
+
+    // On again is what was on, "Only in the workspace" included; the
+    // preset was never part of it.
+    window.App.switchReviewers(true);
+    expect(window.App.userSettings.get("reviewers")).toBe("workspace");
+    expect(caption.textContent).toBe("1 AI checks the workspace");
+    expect(select.value).toBe("workspace");
+    expect(window.localStorage.getItem("pref_consensus_preset")).toBe("open");
+    // A press that changes nothing is not counted.
+    const events = window.App.trackAppEvent.mock.calls.length;
+    window.App.switchReviewers(true);
+    expect(window.App.trackAppEvent.mock.calls.length).toBe(events);
+    dom.window.close();
+
+    // A page that never saw them on switches them on as "Always".
+    const fresh = load("off");
+    fresh.window.App.agentChat = { isSelected: () => true, looksAgent: () => true,
+      modeState: () => ({ family: "agent", canUse: true, pending: false }) };
+    expect(fresh.window.App.userSettings.get("reviewers")).toBe("off");
+    fresh.window.App.switchReviewers(true);
+    expect(fresh.window.App.userSettings.get("reviewers")).toBe("always");
+    fresh.dom.window.close();
+  });
+
   it("previews the chosen models and marks the view by the run on screen", () => {
     const { window, document, dom } = boot();
     const syncPreview = vi.fn();

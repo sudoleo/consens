@@ -426,7 +426,7 @@
     // phone. An attribute is not translated by i18n.js.
     const short = reviewing ? window.App.words.reviewingShort(count, setting) : "";
     const title = setting === "off"
-      ? "Reviewers are off: nobody checks the agent’s work. Switch them on in Settings › Agent."
+      ? "Reviewers are off: nobody checks the agent’s work. Switch them on here."
       : count < 1
         ? "No reviewer chosen: nobody checks the agent’s work. Choose them here."
       : setting === "workspace"
@@ -659,8 +659,19 @@
     workspace: "Answers without the workspace are not reviewed. The reviewers start with the Agent’s first step in its workspace and follow the rest of that message. Uses less of your allowance.",
     off: "Nobody checks the Agent’s work: mistakes in its answers stay unmarked, and nothing pauses it when a step goes against your goal or a page tries to steer it. What remains are the model’s own safeguards, consens.io’s fixed limits and your Stop button. Uses less of your allowance.",
   };
+  // The switch in the Reviewers menu (model-picker.js) is this setting, not
+  // a second one: off is "off", and on again is what it was before ("Only in
+  // the workspace" stays), "always" where this page never saw it on. The
+  // chosen preset is not part of it and stays as it was.
+  let reviewersOn = "always";
+  function switchReviewers(on) {
+    const value = on ? reviewersOn : "off";
+    if (!window.App.userSettings.set("reviewers", value)) return;
+    window.App?.trackAppEvent?.("app_reviewers_changed", { setting: value, source: "menu" });
+  }
   function renderReviewerSetting() {
     const setting = window.App.words.reviewerSetting();
+    if (setting !== "off") reviewersOn = setting;
     const select = document.getElementById("reviewersSetting");
     if (select && select.value !== setting) select.value = setting;
     const note = document.getElementById("reviewersNote");
@@ -707,6 +718,7 @@
     updateAgentModeUI();
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   window.App.renderComposerMode = renderComposerMode;
+  window.App.switchReviewers = switchReviewers;
 
   window.setAgentModeStatus = setAgentModeStatus;
   window.projectAgentModeRun = projectAgentModeRun;

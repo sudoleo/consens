@@ -8,7 +8,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from test_phase4_frontend import phase4_server, _real_firebase_page, _json
+from test_phase4_frontend import phase4_server, _real_firebase_page, _json, _route_account_settings
 from test_agent_chat_frontend import CATALOG, _choose_mode, _open_agent_level, _snapshot
 
 # Where an element stands once what moves it only for a moment has ended:
@@ -50,6 +50,53 @@ def test_without_a_reviewer_the_message_still_sends_unchecked(browser, phase4_se
         # The message goes: its chat is asked for (and refused here).
         with page.expect_request('**/chats'):
             page.locator('#sendButton').click()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_reviewers_switch_in_their_menu_is_the_account_setting(browser, phase4_server, dark):
+    """The reviewers' level carries their switch: the account's reviewers
+    setting, by keyboard, at once in the field's words and saved; on again
+    keeps the preset that was chosen."""
+    context, page = _real_firebase_page(browser, phase4_server)
+    account = _route_account_settings(page)
+    saved = """() => App.userSettings.flush().then(() => !App.userSettings.status().pending.length)"""
+    try:
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.route('**/user_status', lambda r: _json(r, {"tier": "pro", "is_pro": True, "agent_access": True}))
+        page.route('**/agent/models', lambda r: _json(r, CATALOG))
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        if dark:
+            page.evaluate("() => document.body.classList.add('dark-mode')")
+        _choose_mode(page, 'agent')
+        words = page.locator('#composerModelLabel')
+        expect(words).to_have_text(re.compile('cross-check'))
+        preset = page.evaluate("() => App.activeConsensusPresetId()")
+        page.locator('#composerModelPicker').click()
+        menu = page.locator('.agent-model-picker .model-picker-menu')
+        control = menu.get_by_role('switch', name='Reviewers')
+        expect(control).to_be_visible()
+        expect(control).to_have_attribute('aria-checked', 'true')
+
+        control.focus()
+        page.keyboard.press('Space')
+        expect(control).to_have_attribute('aria-checked', 'false')
+        expect(control).to_be_focused()
+        expect(menu).to_be_visible()
+        expect(words).to_have_text('Reviewers off')
+        _snapshot(page, f"reviewers-switch-off{'-dark' if dark else ''}")
+        page.wait_for_function(saved)
+        assert account['settings'].get('reviewers') == 'off'
+
+        page.keyboard.press('Enter')
+        expect(control).to_have_attribute('aria-checked', 'true')
+        expect(words).to_have_text(re.compile('cross-check'))
+        _snapshot(page, f"reviewers-switch-on{'-dark' if dark else ''}")
+        assert page.evaluate("() => App.activeConsensusPresetId()") == preset
+        page.wait_for_function(saved)
+        assert account['settings'].get('reviewers') == 'always'
+        assert not account['rejected']
     finally:
         context.close()
 

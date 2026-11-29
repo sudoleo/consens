@@ -366,6 +366,13 @@
   transition: filter var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
 }
 
+/* Reviewers off (their switch, model-picker.js): the marks step back as the
+   marks under the field do (composer.css .reviewers-off). Pointed at, they
+   still show who: the focus and hover rules below weigh the same and win. */
+.model-picker-menu:has(.model-picker-switch[aria-checked="false"]) .model-picker-preset-mark {
+  opacity: .4;
+}
+
 /* Dark mode: the ground is far darker than the menu; step up instead. */
 .dark-mode .model-picker-preset-mark {
   background: color-mix(in srgb, var(--app-surface, var(--raise)) 86%, var(--ink));
@@ -499,6 +506,78 @@
   border-color: color-mix(in srgb, var(--sidebar-border) 80%, transparent);
 }
 
+/* The reviewers' way back carries their switch at its end (model-picker.js
+   createReviewersSwitch): one line, one hairline under both. */
+.model-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 5px;
+  padding-right: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sidebar-border) 55%, transparent);
+}
+.dark-mode .model-picker-head {
+  border-color: color-mix(in srgb, var(--sidebar-border) 80%, transparent);
+}
+.model-picker-head > .model-picker-back-option {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The account setting reviewers, small as the menu's own text: the button
+   is the hit area, the track and knob are drawn inside it, so the track's
+   right edge meets the labels' 10px inset. On takes the house green, as
+   the Watch switch does (components-watch.css .wd-switch). */
+.model-picker-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+.model-picker-switch::before,
+.model-picker-switch::after {
+  content: "";
+  position: absolute;
+  border-radius: var(--radius-pill);
+}
+.model-picker-switch::before {
+  top: 7px;
+  left: 6px;
+  width: 28px;
+  height: 16px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  transition: background-color var(--dur-state) var(--ease-standard);
+}
+.model-picker-switch::after {
+  top: 9px;
+  left: 8px;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+  transition: transform var(--dur-state) var(--ease-out);
+}
+.model-picker-switch[aria-checked="true"]::before { background: var(--agree); }
+.model-picker-switch[aria-checked="true"]::after { transform: translateX(12px); }
+.model-picker-switch:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+/* Forced colours drop the drawn backgrounds: track and knob keep a shape. */
+@media (forced-colors: active) {
+  .model-picker-switch::before { border: 1px solid ButtonText; background: Canvas; }
+  .model-picker-switch::after { background: ButtonText; box-shadow: none; }
+  .model-picker-switch[aria-checked="true"]::before { background: Highlight; }
+  .model-picker-switch[aria-checked="true"]::after { background: HighlightText; }
+}
+
 /* --- Custom: die Aufstellung eines Laufs --------------------------------
    Eine Zeile je Provider: links der Ein-/Ausschluss, rechts der Weg in
    dessen Modell-Liste. Zwei Ziele in einer Zeile, weil es zwei getrennte
@@ -519,6 +598,18 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+}
+/* Custom's "Reviewers" line ends in their switch, the count beside it. The
+   hit area reaches over the label's padding, so the line keeps its height. */
+.model-picker-section-label:has(> .model-picker-switch) {
+  align-items: center;
+  padding-right: 4px;
+}
+.model-picker-section-label > .model-picker-requirement + .model-picker-switch {
+  margin: -8px 0 -6px -4px;
+}
+.model-picker-section-label:has(> .model-picker-switch) > .model-picker-requirement {
+  margin-left: auto;
 }
 /* A quiet line at the menu's end (model-picker.js): what a change does now. */
 .model-picker-note { margin: 6px 10px 4px; color: var(--ink-3); font-size: var(--font-size-micro); line-height: var(--line-height-ui); }

@@ -1618,6 +1618,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ebene behält den Fokus im Menü (`data-focus-key`: dieselbe Zeile, sonst die
   gewählte/erste). Rechts betritt Gruppen-, Abschnitts-, Custom-,
   Provider- und Reasoning-Zeilen, Links nimmt die Rückweg-Zeile.
+  Verknüpft (Agent) tragen die Ebenen der Prüfer ihren Schalter
+  (`createReviewersSwitch`, `.model-picker-switch`, `role="switch"`,
+  `aria-checked`): am Ende der Rückweg-Zeile „Reviewers“ der Presets
+  (`.model-picker-head`) und der Zeile „Reviewers“ in Custom. Er ist die
+  Kontoeinstellung `reviewers` über `App.switchReviewers` (`agent-mode.js`),
+  kein eigener Zustand; `syncCustomModelPicker` gleicht ihn bei jeder Änderung
+  nach, die Übersicht sagt dann „Reviewers off“, und die Marken der Presets
+  treten zurück wie unter dem Feld.
 - **Rahmenlose Shell (seit 2026-07-27)** — `static/css/shell.css` wird als
   **letztes** `@import` in `static/style.css` geladen und gewinnt damit bei
   gleicher Spezifität. Es trägt die Material-Ebene des Redesigns: Elevation
@@ -7538,8 +7546,13 @@ Browser: Composer-Marken `.reviewers-off` und Worte „Reviewers off“ /
 (`model-picker.js`), unter der Antwort „Not reviewed · reviewers off“ bzw.
 „… · no work in the workspace“ (`agent-review.js` `unreviewed`, `off` in
 `AUDIT_ENDED`), in den Einstellungen die Folgen in ganzen Sätzen
-(`#reviewersNote`). Tests: `tests/test_agent_reviewer_setting.py`,
-`tests/js/agent-review.test.mjs`.
+(`#reviewersNote`). Ein- und ausschalten geht auch im Menü der Prüfer
+(Schalter neben „Reviewers“, `model-picker.js` `createReviewersSwitch` →
+`agent-mode.js` `App.switchReviewers`): aus = `off`, an = der Wert vor dem
+Ausschalten (`workspace` bleibt), `always`, wenn die Seite sie seit dem Laden nur aus kannte; das
+gewählte Preset bleibt unberührt. Tests: `tests/test_agent_reviewer_setting.py`,
+`tests/js/agent-review.test.mjs`, `tests/js/agent-mode-projection.test.mjs`,
+`tests/e2e/test_agent_comparison_frontend.py`.
 Anzeige siehe `agent-review.js` `renderAudit` (§4 Agent · Beta) und
 `window.renderStoredAuditMarks`; seit 2026-10-27 nennt Notes den Schritt
 eines Befunds zur Arbeit über `App.agentActivity.toolName` („Command“,
@@ -10400,7 +10413,8 @@ die ruhige Zeile; `app-ui.js` bindet `#detailedProgressSwitch` über
 „Ruhige Live-Zeile“ in §4),
 `reviewers` (Runs → Reviewers, seit 2026-11-01: `always` | `workspace` | `off`,
 fehlt = `always`; `agent-mode.js` bindet `#reviewersSetting` samt der Folgen
-unter der Zeile `#reviewersNote`, `App.words.reviewerSetting()` liest sie, der
+unter der Zeile `#reviewersNote` und den Schalter im Menü der Prüfer
+(`App.switchReviewers`), `App.words.reviewerSetting()` liest sie, der
 Browser schickt sie mit jeder Nachricht, siehe „Prüfer nach Einstellung“ in §4;
 der Agent kann sie weder lesen noch ändern, `agent_settings.ELSEWHERE`),
 `findings_to_agent` (seit 2026-11-13, Settings → Agent neben den Prüfern,
