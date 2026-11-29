@@ -17,7 +17,8 @@ collect   every turn of an external account since the last saved run (the
           agent handled it (phases, wait for the answer's first token,
           models, failures, tool calls and refused ones, answer check and
           each reviewer's part in it), its Watch (proposed, started, or a
-          scheduled run with its earlier looks), answer excerpt, cost;
+          scheduled run with its earlier looks), a Stop (which control,
+          how soon, and what the user sent next), answer excerpt, cost;
           per account the share of its daily allowance it spent; plus counted
           server warnings of the same window.
           Users appear as pseudonyms (U + hash), never with e-mail or ID.
@@ -28,6 +29,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from difflib import SequenceMatcher
 import hashlib
 import json
 import os
@@ -310,6 +312,38 @@ def watch_summary(turn_id: str, turn: dict, started: dict, record: dict | None =
     return out
 
 
+def stop_summary(turn: dict) -> dict:
+    """A stopped turn: which control stopped it and how soon after the send
+    (agent_sessions.note_stop). ``unrecorded``: no Stop came from a control,
+    or the turn is older than the record."""
+    if turn.get("error_code") != "cancelled":
+        return {}
+    out = {"by": turn.get("stop_source") or "unrecorded"}
+    after = seconds(turn.get("created_at"), turn.get("stop_requested_at"))
+    if after is not None:
+        out["after_seconds"] = after
+    return out
+
+
+def next_after_stop(stopped: dict, turn: dict) -> dict:
+    """What the user sent next in the chat after a Stop: the ``same``
+    message, an ``edited`` one (the Stop puts the words back into the
+    field) or a ``new`` one, and how long after the stopped turn ended."""
+    before, now = str(stopped.get("question") or ""), str(turn.get("question") or "")
+    if before == now:
+        relation = "same"
+    elif (now and now in before) or (before and before in now) \
+            or SequenceMatcher(None, before[:2000], now[:2000]).ratio() >= 0.5:
+        relation = "edited"
+    else:
+        relation = "new"
+    out = {"next_message": relation}
+    after = seconds(stopped.get("failed_at") or stopped.get("updated_at"), turn.get("created_at"))
+    if after is not None:
+        out["next_after_seconds"] = after
+    return out
+
+
 def allowance_used(db, uid: str, days, config: dict, tier: str) -> list:
     """The share of its daily allowance the account spent on each UTC day in
     ``days`` (agent_quota ledger, also its temporary chats), content-free.
@@ -385,7 +419,7 @@ def cmd_collect(args) -> int:
             if chat_data.get("temporary"):
                 # A temporary chat is the user's alone while it lasts.
                 continue
-            previous = None
+            previous = previous_entry = None
             for doc in sorted(chat.reference.collection("turns").where("created_at", ">", since).stream(),
                               key=lambda d: (d.to_dict() or {}).get("created_at")):
                 turn = doc.to_dict() or {}
@@ -425,7 +459,12 @@ def cmd_collect(args) -> int:
                 if (previous and previous.get("question") == turn.get("question")
                         and "scheduled_run" not in watch):
                     entry["repeated_question_after_seconds"] = seconds(previous.get("created_at"), created_at)
-                previous = turn
+                stop = stop_summary(turn)
+                if stop:
+                    entry["stop"] = stop
+                if previous_entry and "stop" in previous_entry:
+                    previous_entry["stop"].update(next_after_stop(previous, turn))
+                previous, previous_entry = turn, entry
                 turns.append((created_at, entry))
     turns.sort(key=lambda item: item[0])
     shown = [entry for _, entry in turns][-MAX_TURNS:]

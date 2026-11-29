@@ -1032,6 +1032,14 @@ def agent_live_events(request: Request, chat_id: str,
                         headers={"Cache-Control": "private, no-store"})
 
 
+def _note_stop(store, uid, chat_id, turn_id, source):
+    """After the Stop went through: which control it came from (note_stop)."""
+    try:
+        store.note_stop(uid, chat_id, turn_id, source)
+    except Exception as exc:
+        logging.warning("Agent stop source not saved category=%s", safe_exception(exc))
+
+
 @router.post("/agent/chats/{chat_id}/turns/{turn_id}/stop")
 @limiter.limit("30/minute")
 def stop_agent_run(request: Request, chat_id: str, turn_id: str):
@@ -1041,7 +1049,9 @@ def stop_agent_run(request: Request, chat_id: str, turn_id: str):
         # This process runs it: cancel at once. Otherwise (or as well) the
         # saved flag stops it wherever it runs, at the watcher's next look.
         agent_background.stop(uid, chat_id, turn_id=turn_id)
-        AgentRunStore(db_firestore).stop_delegation(uid, chat_id, turn_id)
+        store = AgentRunStore(db_firestore)
+        store.stop_delegation(uid, chat_id, turn_id)
+        _note_stop(store, uid, chat_id, turn_id, "agents_sidebar")
         return JSONResponse({"status": "stopping"}, headers={"Cache-Control": "private, no-store"})
     except Exception as exc:
         _raise_store_error(exc, operation="stop agent sessions", uid=uid)
@@ -1306,8 +1316,10 @@ def decide_agent_hold(request: Request, chat_id: str, request_id: str, payload: 
             return JSONResponse({"error": str(exc), "code": "invalid_action"}, status_code=422)
         except TurnStatusConflict as exc:
             return JSONResponse({"error": str(exc), "code": "hold_over"}, status_code=409)
-        if payload.action == "stop" and not agent_background.stop(uid, chat_id, request_id=request_id):
-            store.stop_delegation(uid, chat_id, turn_id)
+        if payload.action == "stop":
+            if not agent_background.stop(uid, chat_id, request_id=request_id):
+                store.stop_delegation(uid, chat_id, turn_id)
+            _note_stop(store, uid, chat_id, turn_id, "pause_card")
         return JSONResponse({"status": "decided"}, headers={"Cache-Control": "private, no-store"})
     except HTTPException:
         raise
@@ -1389,17 +1401,19 @@ def stop_agent_request(request: Request, chat_id: str, request_id: str):
     require_agent_access(uid)
     if not re.fullmatch(r"[0-9a-f]{32}", chat_id) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", request_id):
         raise HTTPException(status_code=404, detail="Request not found")
+    turn_id = _idempotent_turn_id(chat_id, request_id)
     if agent_background.stop(uid, chat_id, request_id=request_id):
+        _note_stop(AgentRunStore(db_firestore), uid, chat_id, turn_id, "stop_button")
         return JSONResponse({"status": "stopping"}, headers={"Cache-Control": "private, no-store"})
     try:
         store = AgentRunStore(db_firestore)
-        turn_id = _idempotent_turn_id(chat_id, request_id)
         try:
             turn = store.get_turn(uid, chat_id, turn_id)
         except ChatNotFound:
             turn = None
         if turn and turn.get("status") == "pending":
             store.stop_delegation(uid, chat_id, turn_id)
+            _note_stop(store, uid, chat_id, turn_id, "stop_button")
         return JSONResponse({"status": "stopping" if turn and turn.get("status") == "pending" else "not_running"},
                             headers={"Cache-Control": "private, no-store"})
     except Exception as exc:

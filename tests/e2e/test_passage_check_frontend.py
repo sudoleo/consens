@@ -247,3 +247,30 @@ def test_overlong_agent_message_is_stopped_with_a_clear_reason(browser, phase4_s
         expect(page.locator("#questionInput")).to_have_value("x" * 8001)
     finally:
         context.close()
+
+
+def test_a_paste_over_the_agent_limit_goes_along_as_a_text_file(browser, phase4_server):
+    """A phone user pasted 8,678 characters and Send refused them: the paste
+    itself becomes a text file, the words typed before it stay."""
+    context, page = _real_firebase_page(browser, phase4_server)
+    requests = []
+    try:
+        _setup(page, requests)
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        _choose_mode(page, "agent")
+        page.locator("#questionInput").fill("Build this app:")
+        page.evaluate("""() => {
+          const field = document.getElementById('questionInput');
+          field.setSelectionRange(field.value.length, field.value.length);
+          const data = new DataTransfer();
+          data.setData('text/plain', 'Spec line. '.repeat(790));
+          field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+        }""")
+        expect(page.locator("#attachmentBar .attachment-chip-name")).to_have_text("Pasted text.txt")
+        expect(page.locator("#composerInputNotice")).to_contain_text(
+            "would be over 8,000 characters, so it is attached as a text file")
+        expect(page.locator("#questionInput")).to_have_value("Build this app:")
+        assert page.evaluate("validateInputText()") is True
+        assert requests == []
+    finally:
+        context.close()

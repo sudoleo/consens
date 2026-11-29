@@ -2189,6 +2189,7 @@ def test_the_route_takes_the_users_decision_on_an_open_hold(api, monkeypatch):
     monkeypatch.setattr(agent_router.agent_background, "stop", lambda *a, **k: stopped.append(k) or True)
     assert client.post(url, json={"id": "a1b2c3d4e5f6", "action": "stop"}, headers=AUTH).status_code == 200
     assert ref.get().to_dict()["hold_decision"] == {"id": "a1b2c3d4e5f6", "action": "stop"} and stopped
+    assert store._turn_ref(UID, chat_id, turn["id"]).get().to_dict()["stop_source"] == "pause_card"
     # Decided once: a second click finds the pause over.
     again = client.post(url, json={"id": "a1b2c3d4e5f6", "action": "continue"}, headers=AUTH)
     assert again.status_code == 409

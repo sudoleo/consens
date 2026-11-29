@@ -154,9 +154,28 @@ def test_stop_by_request_cancels_the_run_and_tells_every_follower(api, runs, liv
     root = store.receipt_ref(UID, chat_id, _turn(store, chat_id)["id"]).get().to_dict()
     assert root["run_status"] == "cancelled" and "running" not in root["step_states"].values()
     assert gate.calls == 1
+    # The turn says which control stopped it (daily_chat_review.py reads it).
+    stored = _stored_turn(store, chat_id)
+    assert stored["stop_source"] == "stop_button" and stored["stop_requested_at"]
     # Stopping again is harmless.
     again = client.post(f"/agent/chats/{chat_id}/requests/stop-me/stop", headers=AUTH)
     assert again.status_code == 200 and again.json() == {"status": "not_running"}
+
+
+def _stored_turn(store, chat_id):
+    return store._turn_ref(UID, chat_id, _turn(store, chat_id)["id"]).get().to_dict()
+
+
+def test_a_stop_after_the_answer_leaves_no_stop_mark(api, runs, live):
+    client, store, _ = api
+    chat_id, _response = _start(client, "done")
+    _idle(runs)
+    assert client.post(f"/agent/chats/{chat_id}/requests/done/stop", headers=AUTH).json() == {"status": "not_running"}
+    # The answer had finished before the Stop came: no Stop of the turn.
+    store.note_stop(UID, chat_id, _turn(store, chat_id)["id"], "stop_button")
+    assert "stop_source" not in _stored_turn(store, chat_id)
+    with pytest.raises(ValueError):
+        store.note_stop(UID, chat_id, _turn(store, chat_id)["id"], "reload")
 
 
 def test_deleting_the_chat_ends_its_running_response_at_once(api, runs, live, monkeypatch):
@@ -241,6 +260,9 @@ def test_turn_stop_cancels_a_run_of_this_process_at_once(api, runs, live, monkey
     assert client.post(f"/agent/chats/{chat_id}/turns/{turn_id}/stop", headers=AUTH).status_code == 200
     _idle(runs, timeout=2)
     assert _turn(store, chat_id)["status"] == "failed"
+    # The sidebar also stops the request right after: its own Stop counts.
+    client.post(f"/agent/chats/{chat_id}/requests/sidebar/stop", headers=AUTH)
+    assert _stored_turn(store, chat_id)["stop_source"] == "agents_sidebar"
 
 
 def test_shutdown_refuses_new_turns_and_saves_interrupted_ones(api, runs, live, monkeypatch):

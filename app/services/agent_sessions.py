@@ -54,6 +54,9 @@ def review_tail(turn):
     return turn.get("status") == "pending" and turn.get("agent_answer_fixed_at") is not None
 
 USER_NOTE_CHARS = 4000
+# The composer's Stop (POST .../requests/{id}/stop), the agents sidebar's
+# Stop run (POST .../turns/{id}/stop) and Stop on a pause card (.../hold).
+STOP_SOURCES = frozenset({"stop_button", "agents_sidebar", "pause_card"})
 HOLD_NOT_DENIABLE = "This pause cannot be declined. Let it continue, write to the agent or stop it."
 HOLD_CHOOSE = "Choose one of the answers, write to the agent or stop it."
 HOLD_NO_CHOICES = "This pause has no answers to choose from. Let it continue, write to the agent or stop it."
@@ -768,6 +771,28 @@ class AgentSessionStore:
                 if chat.get("agent_turn_id") == turn_id:
                     tx.update(chat_ref, {"agent_lock_until": datetime.now(timezone.utc)})
         self._agent_transaction(uid, operation)
+
+    def note_stop(self, uid, chat_id, turn_id, source):
+        """Which control stopped the turn (``STOP_SOURCES``), on the turn.
+
+        A stopped turn only says "cancelled"; the daily chat review
+        (scripts/daily_chat_review.py) reads this to tell a person's Stop
+        from a turn that ended without one. The first Stop counts: the agents
+        sidebar's also stops the request a moment later. A turn that had
+        finished before the Stop came keeps no mark."""
+        if source not in STOP_SOURCES:
+            raise ValueError(f"unknown stop source {source!r}")
+        turn_ref = self._turn_ref(uid, chat_id, turn_id)
+
+        def operation(tx):
+            persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx)
+            turn = turn_ref.get(transaction=tx).to_dict() or {}
+            if not turn or turn.get("stop_source"):
+                return
+            if turn.get("status") != "pending" and turn.get("error_code") != "cancelled":
+                return
+            tx.update(turn_ref, {"stop_source": source, "stop_requested_at": firestore.SERVER_TIMESTAMP})
+        self._transaction(operation)
 
     def delegation_view(self, uid, chat_id, turn_id, *, agent_id=None, after=0, limit=50):
         turn = self.get_turn(uid, chat_id, turn_id)

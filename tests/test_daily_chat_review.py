@@ -199,3 +199,23 @@ def test_the_allowance_an_account_spent_on_each_day_of_the_window():
         {"day": "2026-11-15", "tier": "free", "used_percent": 104},
     ]
     assert allowance_used(db, "uid", days, config, "plus")[1]["used_percent"] == 42
+
+
+def test_a_stopped_turn_says_which_control_stopped_it_and_what_came_next():
+    from datetime import datetime, timedelta, timezone
+    from scripts.daily_chat_review import next_after_stop, stop_summary
+    sent = datetime(2026, 11, 29, 4, 1, 19, tzinfo=timezone.utc)
+    stopped = {"error_code": "cancelled", "created_at": sent, "stop_source": "stop_button",
+               "stop_requested_at": sent + timedelta(seconds=9), "failed_at": sent + timedelta(seconds=11),
+               "question": "Build the app from A to Z, reliable and working, compile this application"}
+    assert stop_summary(stopped) == {"by": "stop_button", "after_seconds": 9}
+    # A turn stopped without a control's Stop, or older than the record.
+    assert stop_summary({"error_code": "cancelled", "created_at": sent}) == {"by": "unrecorded"}
+    assert stop_summary({"status": "failed", "error_code": "agent_failed"}) == {}
+    later = sent + timedelta(seconds=15)
+    # The Stop puts the words back into the field: shortened, they are edited.
+    assert next_after_stop(stopped, {"question": "compile this application", "created_at": later}) == {
+        "next_message": "edited", "next_after_seconds": 4}
+    assert next_after_stop(stopped, {"question": stopped["question"], "created_at": later})["next_message"] == "same"
+    assert next_after_stop(stopped, {"question": "What is the weather in Lyon?", "created_at": later})[
+        "next_message"] == "new"

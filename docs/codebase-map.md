@@ -6437,7 +6437,14 @@ Turn `failed`, kein Modellaufruf; Registrierung und Marke unter demselben Lock).
 Ein Stop vor dem ersten Modellaufruf speichert den Turn mit `cancelled`
 (`DelegationLoop.run` setzt `completion.failure` für `release_unclaimed`).
 `POST …/turns/{turn}/stop` bricht zusätzlich einen Turn dieses Prozesses sofort
-ab. Ein gestoppter Turn sendet jetzt ein Terminal-Frame `error` mit
+ab. Nach dem Stop schreibt jeder der drei Wege an den Turn, woher er kam
+(`AgentRunStore.note_stop`, `STOP_SOURCES`): `stop_source` `stop_button`
+(`…/requests/{id}/stop`, der Stop im Composer), `agents_sidebar`
+(`…/turns/{turn}/stop`, „Stop run“ der Agenten-Leiste, die gleich danach auch
+die Request stoppt; der erste zählt) oder `pause_card` (`…/hold` mit `stop`),
+dazu `stop_requested_at`. Nur an einem laufenden oder schon `cancelled`
+beendeten Turn; ein Fehler beim Schreiben bricht den Stop nicht ab. Der
+tägliche Chat-Report liest es (`scripts/daily_chat_review.py`, `stop`). Ein gestoppter Turn sendet jetzt ein Terminal-Frame `error` mit
 `code: cancelled` (für andere Tabs und wiederverbindende Browser). Zwei
 gleichzeitige POSTs derselben Identität: der zweite bekommt 409
 `request_running` (schon vor der Vorbereitung, wenn der Prozess die Identität
@@ -9791,7 +9798,12 @@ Metadaten (Name/Typ/Größe) — siehe `bookmarks.py::sanitize_attachment_meta`.
 Bilder können zusätzlich zum Dateiauswahldialog per Paste im `#questionInput`
 angehängt werden; Text aus Excel, Word oder LibreOffice (nicht leeres
 `text/plain` plus `text/rtf` oder Office-HTML) bleibt Text, obwohl diese
-Programme ein Bild daneben legen (`isOfficeText`). Drag-and-drop auf `.chat-input-container` akzeptiert wie der
+Programme ein Bild daneben legen (`isOfficeText`). Eingefügter Text, der eine
+Agent-Nachricht über ihre Grenze brächte (`consensus_max_question_chars`,
+gezählt wie in `validateInputText`), wird zur Textdatei „Pasted text.txt“
+(deutsch „Eingefügter Text.txt“, dann „… 2.txt“) mit Hinweis am Composer
+(`pasteLongText`): nur im Agent-Modus, mit Konto, mit freiem Platz und ab einem
+Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop auf `.chat-input-container` akzeptiert wie der
 Dateiauswahldialog die vollständige PDF/DOCX/TXT/MD/CSV/PNG/JPEG/WebP-Whitelist;
 alle Wege nutzen dasselbe Gate sowie dieselben Anzahl-/Größenlimits. Seit
 2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
@@ -12590,7 +12602,10 @@ aus `agent_watches`, `watch.scheduled_run` für einen geplanten Lauf laut
 `agent_settings.watch_run`, mit `watch_since`, `watch_status` und
 `earlier_looks` aus dem Watch-Datensatz, damit eine schon beim ersten Blick
 gestellte Rückfrage nicht als verspätet gilt; dessen gleiche Frage zählt nicht als
-`repeated_question_after_seconds`) und Prüfstatus, dazu
+`repeated_question_after_seconds`), an einem gestoppten Turn `stop` (`by` aus
+`stop_source`, ohne ihn `unrecorded`; `after_seconds` bis zum Stop;
+`next_message` `same`/`edited`/`new` für die nächste Nachricht im Chat, denn
+der Stop legt die Worte zurück ins Feld, und `next_after_seconds`) und Prüfstatus, dazu
 gezählte Warnungen aus dem Render-Log (alle Konten, auch eigene; das Log kennt
 kein Konto, `server_warnings_scope` sagt das im JSON). `collect` gibt JSON aus und merkt sich
 den Stand in `pending.json`, `save` übernimmt ihn nach `state.json` (beides

@@ -1646,11 +1646,47 @@
       return /urn:schemas-microsoft-com:office|ProgId|LibreOffice/i.test(String(clipboard.getData("text/html") || ""));
     }
 
+    // Counted as Send counts an Agent message (validateInputText, app-init.js).
+    function messageLength(text) {
+      return [...String(text).normalize("NFKC").trim()].length;
+    }
+
+    function pastedTextName() {
+      const base = window.App?.t?.("Pasted text") || "Pasted text";
+      const taken = new Set((window.pendingAttachments || []).map(function (att) { return att.name; }));
+      let name = base + ".txt";
+      for (let n = 2; taken.has(name); n++) name = base + " " + n + ".txt";
+      return name;
+    }
+
+    // Text that would take an Agent message over its limit goes along as a
+    // text file: Send would refuse the message, and attaching a file by hand
+    // is a detour on a phone. Only Agent reads a text file whole; a guest,
+    // a draft with no free slot, or a short paste (a sentence into a long
+    // draft) keeps the text in the field, where Send says what is wrong.
+    function pasteLongText(event) {
+      if (window.App?.runMode?.effective?.() !== "agent" || !canAttach()) return;
+      if (window.pendingAttachments.length + pendingFileReads >= ATTACH_MAX_FILES) return;
+      const text = String(event.clipboardData?.getData?.("text/plain") || "");
+      const maxChars = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
+      if (!text.trim() || messageLength(text) <= maxChars / 8) return;
+      const value = questionInput.value;
+      const start = questionInput.selectionStart ?? value.length;
+      const end = questionInput.selectionEnd ?? start;
+      if (messageLength(value.slice(0, start) + text + value.slice(end)) <= maxChars) return;
+      event.preventDefault();
+      addFiles([new File([text], pastedTextName(), { type: "text/plain" })], { source: "paste_text" });
+      const limit = window.App?.format?.number?.(maxChars) || String(maxChars);
+      window.App?.composerNotice?.show(`With the pasted text your message would be over ${limit} characters, so it is attached as a text file.`, { tone: "info" });
+    }
+
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {
-        if (isOfficeText(event.clipboardData)) return;
-        const files = transferFiles(event.clipboardData).filter(isImageLike);
-        if (!files.length) return;
+        const files = isOfficeText(event.clipboardData) ? [] : transferFiles(event.clipboardData).filter(isImageLike);
+        if (!files.length) {
+          pasteLongText(event);
+          return;
+        }
         event.preventDefault();
         addFiles(files, { source: "paste", imagesOnly: true });
       });

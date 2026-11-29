@@ -25,6 +25,8 @@
   ". The limit is": ". Das Limit liegt bei",
   "MB per file.": "MB pro Datei.",
   "Only PNG, JPG, and WebP images can be pasted here.": "Hier lassen sich nur PNG-, JPG- und WebP-Bilder einfügen.",
+  "Pasted text": "Eingefügter Text",
+  "With the pasted text your message would be over {limit} characters, so it is attached as a text file.": "Mit dem eingefügten Text hätte deine Nachricht mehr als {limit} Zeichen, deshalb ist er als Textdatei angehängt.",
   "This file": "Diese Datei",
   "' is not supported. Allowed:": "“ wird nicht unterstützt. Erlaubt:",
   "The file could not be read. Please try again.": "Die Datei konnte nicht gelesen werden. Versuch es noch einmal.",

@@ -140,6 +140,55 @@ describe("composer attachment tray", () => {
     expect(paste({ "text/html": '<img src="https://example.com/a.png">' })).toBe(true);
   });
 
+  // A phone user pasted 8,678 characters into Agent, and Send refused the
+  // message: past the limit the paste goes along as a text file instead.
+  it("attaches a paste that would take an Agent message over its limit as a text file", async () => {
+    const { window, document } = boot();
+    window.pendingAttachments = [];
+    window.APP_LIMITS = { consensus_max_question_chars: 8000 };
+    window.App.composerNotice = { show: vi.fn(), clear: vi.fn() };
+    window.App.agentChat = { modeState: () => ({ canUse: true }) };
+    window.auth = { currentUser: { uid: "u1" } };
+    const field = document.getElementById("questionInput");
+    const paste = text => {
+      const event = new window.Event("paste", { bubbles: true, cancelable: true });
+      event.clipboardData = { types: ["text/plain"], files: [], items: [], getData: type => type === "text/plain" ? text : "" };
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const long = "Spec line. ".repeat(800);
+    // Compare keeps every paste as text.
+    window.App.runMode.set("compare");
+    expect(paste(long)).toBe(false);
+    window.App.runMode.set("agent");
+    expect(paste("A short question")).toBe(false);
+    // A sentence into a long draft stays a sentence; Send says the limit.
+    field.value = "x".repeat(7990);
+    field.setSelectionRange(7990, 7990);
+    expect(paste("Thanks a lot, this is the rest of it.")).toBe(false);
+    field.value = "Build this app:";
+    field.setSelectionRange(field.value.length, field.value.length);
+    expect(paste(long)).toBe(true);
+    await vi.waitFor(() => expect(window.pendingAttachments).toHaveLength(1));
+    const [file] = window.pendingAttachments;
+    expect(file).toMatchObject({ name: "Pasted text.txt", mime: "text/plain" });
+    expect(window.atob(file.data)).toBe(long);
+    expect(field.value).toBe("Build this app:");
+    expect(window.App.composerNotice.show).toHaveBeenCalledWith(
+      "With the pasted text your message would be over 8,000 characters, so it is attached as a text file.", { tone: "info" });
+    // Together with the draft: 7,000 typed and 2,000 pasted are over too.
+    field.value = "y".repeat(7000);
+    field.setSelectionRange(7000, 7000);
+    expect(paste("z".repeat(2000))).toBe(true);
+    await vi.waitFor(() => expect(window.pendingAttachments).toHaveLength(2));
+    expect(window.pendingAttachments[1].name).toBe("Pasted text 2.txt");
+    // No free slot, or no account: the text stays in the field.
+    expect(paste(long)).toBe(false);
+    window.pendingAttachments = [];
+    window.auth = { currentUser: null };
+    expect(paste(long)).toBe(false);
+  });
+
   it("ends the (+) menu above the bottom edge of a short phone, where it scrolls", () => {
     const { window, document } = boot();
     const menu = document.getElementById("attachMenu");
