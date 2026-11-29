@@ -366,13 +366,6 @@
   transition: filter var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
 }
 
-/* Reviewers off (their switch, model-picker.js): the marks step back as the
-   marks under the field do (composer.css .reviewers-off). Pointed at, they
-   still show who: the focus and hover rules below weigh the same and win. */
-.model-picker-menu:has(.model-picker-switch[aria-checked="false"]) .model-picker-preset-mark {
-  opacity: .4;
-}
-
 /* Dark mode: the ground is far darker than the menu; step up instead. */
 .dark-mode .model-picker-preset-mark {
   background: color-mix(in srgb, var(--app-surface, var(--raise)) 86%, var(--ink));

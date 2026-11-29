@@ -178,7 +178,11 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 /* The account's reviewers are off (Settings > Agent, agent-mode.js): the
    marks step back, the words say it. The models still answer when the agent
    asks them (compare_models), so the control stays. */
-:is(.composer-reviewers, .composer-mode-models).reviewers-off .composer-model-icon { opacity: .4; filter: grayscale(1); }
+/* Only the logo fades: the marks overlap, and each disc's ring in the
+   field's colour cuts out the one before it. A see-through disc let the
+   first logo show through the second. */
+:is(.composer-reviewers, .composer-mode-models).reviewers-off .composer-model-icon { color: var(--ink-3); }
+:is(.composer-reviewers, .composer-mode-models).reviewers-off .composer-model-icon img { opacity: .4; filter: grayscale(1); }
 :is(.composer-reviewers, .composer-mode-models).reviewers-off :is(.composer-reviewers-label, .composer-tool-label) { color: var(--ink-3); }
 .composer-reviewers[aria-expanded="true"] { background: var(--hover); }
 @media (hover: hover) and (pointer: fine) {

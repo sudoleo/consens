@@ -1624,8 +1624,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`.model-picker-head`) und der Zeile „Reviewers“ in Custom. Er ist die
   Kontoeinstellung `reviewers` über `App.switchReviewers` (`agent-mode.js`),
   kein eigener Zustand; `syncCustomModelPicker` gleicht ihn bei jeder Änderung
-  nach, die Übersicht sagt dann „Reviewers off“, und die Marken der Presets
-  treten zurück wie unter dem Feld.
+  nach, und die Übersicht sagt dann „Reviewers off“.
 - **Rahmenlose Shell (seit 2026-07-27)** — `static/css/shell.css` wird als
   **letztes** `@import` in `static/style.css` geladen und gewinnt damit bei
   gleicher Spezifität. Es trägt die Material-Ebene des Redesigns: Elevation
@@ -7540,7 +7539,8 @@ von `update_plan` (`PlanTools(reviewed=…)`). Ändern kann er sie nicht
 (`agent_settings.ELSEWHERE`). Zähler: `agent_audit_metrics` `review_setting`
 (`marks_s` ohne `off`); `scripts/audit_report.py` zählt `off`-Turns weder als
 Prüfer-Turns (Freigabe-Tor) noch in Z1/Z2 (`unreviewed` getrennt).
-Browser: Composer-Marken `.reviewers-off` und Worte „Reviewers off“ /
+Browser: Composer-Marken `.reviewers-off` (nur das Logo blasst ab, die
+überlappenden Scheiben bleiben deckend; `composer.css`) und Worte „Reviewers off“ /
 „2 AIs check the workspace“ (`App.words.reviewing`, `agent-mode.js`
 `renderReviewers`, erster Frame in `app-bootstrap.js`), Chip-Titel
 (`model-picker.js`), unter der Antwort „Not reviewed · reviewers off“ bzw.

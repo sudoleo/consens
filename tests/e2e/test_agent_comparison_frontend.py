@@ -85,6 +85,11 @@ def test_reviewers_switch_in_their_menu_is_the_account_setting(browser, phase4_s
         expect(control).to_be_focused()
         expect(menu).to_be_visible()
         expect(words).to_have_text('Reviewers off')
+        # Off, only the logos fade: a see-through disc showed the mark it
+        # overlaps through its cut-out ring.
+        marks = page.locator('#composerModelPicker .composer-model-icon')
+        expect(marks.first).to_have_css('opacity', '1')
+        expect(marks.first.locator('img')).to_have_css('opacity', '0.4')
         _snapshot(page, f"reviewers-switch-off{'-dark' if dark else ''}")
         page.wait_for_function(saved)
         assert account['settings'].get('reviewers') == 'off'
