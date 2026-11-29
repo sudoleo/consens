@@ -21,7 +21,7 @@ function slice(start, end) {
 }
 
 function harness(views, { fetch = null } = {}) {
-  const win = { App: { chatScroll: {}, watch: {}, runRegistry: { findByBookmarkId: () => null } } };
+  const win = { App: { chatScroll: {}, watch: {}, runRegistry: { findByBookmarkId: () => null }, usageLimit: { hide: vi.fn() } } };
   const document = { body: { classList: { contains: () => false } }, querySelector: () => null };
   const drawn = vi.fn();
   const cache = new Map();
@@ -39,7 +39,7 @@ function harness(views, { fetch = null } = {}) {
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
     id => { active = id ?? active; }, () => true, () => {}, () => ({}), drawn, cache, 10, details, () => active,
     () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} }, fetch);
-  return { open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView };
+  return { open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win };
 }
 
 const turns = [
@@ -52,6 +52,16 @@ const other = { bookmark: { id: "b", chat_id: "d".repeat(32), title: "B" }, turn
 const failed = { ...full, turns: [], conversationLoadFailed: true };
 
 describe("a chat back from the view cache", () => {
+  // The allowance card (usage-limit.js) is about a question not sent in the
+  // view it was refused in; the next chat drawn in its place takes it away.
+  it("takes the refusal of an unsent question away with the view it was in", async () => {
+    const { open, win } = harness({ a: [full, full], b: [other] });
+    await open("a");
+    expect(win.App.usageLimit.hide).toHaveBeenCalledTimes(1);
+    await open("b");
+    expect(win.App.usageLimit.hide).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps its full view when the background check's transcript fails", async () => {
     const { open, drawn, cache } = harness({ a: [full, failed], b: [other] });
     await open("a");

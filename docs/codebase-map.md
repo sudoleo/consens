@@ -9922,7 +9922,9 @@ Agent.
   of today"). Die Absage-Karte (`usage-limit.js`, `#runBlocked`) nennt den
   Rest in Prozent, den Bedarf des Modus und die Reset-Zeit; reicht nur der
   Reasoning-Lauf nicht, bietet sie „Send without reasoning" an
-  (`data-bucket="reasoning"`, Warnton statt Absage).
+  (`data-bucket="reasoning"`, Warnton statt Absage). Sie geht mit dem
+  nächsten Senden (auch an Agent), „New chat“ oder einem anderen Chat, der
+  an ihrer Stelle erscheint (`firebase.js openBookmark`).
 
 **Seit 2026-10-31 in Euro** (Max: „Ja, so umbauen"). Das Konto zählt ganze
 Mikro-Euro (`agent_budget_config.MICRO_EUR`): jeder Call, was er gekostet hat
@@ -10935,7 +10937,9 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   macht daraus einen unveränderlichen Share-Snapshot (`shares`-Collection) mit
   Slug. Pending-Backlink, Tagesquote und Share-Anlage bilden eine einzige
   Firestore-Transaktion; parallele Retries liefern denselben aktiven Share und
-  verbrauchen die Quote nur einmal. Dasselbe gilt für die deterministische
+  verbrauchen die Quote nur einmal. Ist die Tagesquote erschöpft, antwortet
+  er 429 mit `code: "quota_exceeded"` (kein `rate_limited`), und der Dialog
+  bietet kein „Try again“ an. Dasselbe gilt für die deterministische
   Publikation erfolgreicher API-Runs. Besucher-Reports aktualisieren
   Gesamtzähler und Grundaggregat transaktional, sodass parallele Meldungen keine
   Increments verlieren; ab `REPORT_REVIEW_THRESHOLD` (5) setzen sie nur

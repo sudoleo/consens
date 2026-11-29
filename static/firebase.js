@@ -3568,6 +3568,7 @@ window.openBookmark = async function (bookmarkId) {
   const requestEpoch = ++bookmarkViewEpoch;
   const liveContext = window.App.runRegistry?.findByBookmarkId?.(bookmarkId);
   if (liveContext) {
+    window.App.usageLimit?.hide?.();
     window.App.runRegistry.show(liveContext.runId);
     window.App.chatScroll?.opened?.();
     trackAppEvent("app_bookmark_opened", { source: "run_registry" });
@@ -3578,7 +3579,10 @@ window.openBookmark = async function (bookmarkId) {
   const viewIsCurrent = () => requestEpoch === bookmarkViewEpoch
     && isCurrentAuthenticatedUser(requestUid, requestGeneration)
     && bookmarkWriteAllowed(requestUid, bookmarkId);
+  // The refusal of an unsent question (usage-limit.js) belongs to the view
+  // it was refused in, not to the chat drawn in its place.
   const show = view => {
+    window.App.usageLimit?.hide?.();
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running });

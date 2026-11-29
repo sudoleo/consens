@@ -138,6 +138,19 @@ describe("a refused preparation in the Share dialog", () => {
     expect(document.getElementById("shareDialogError").textContent).toBe(REASON);
     expect(document.getElementById("shareConfirmBtn").hidden).toBe(true);
   });
+
+  // 429 like a throttle, but no try works before tomorrow.
+  it("offers no Try again when the day's shares are used up", async () => {
+    const { window, document } = dialogs();
+    const LIMIT = "Daily share limit reached. Please try again tomorrow.";
+    window.currentBookmarkShareResultContext.error = Object.assign(new Error(LIMIT),
+      { name: "HttpError", status: 429, code: "quota_exceeded", serverMessage: LIMIT });
+    window.openShareDialog();
+    await vi.waitFor(() => expect(document.getElementById("shareDialogError").hidden).toBe(false));
+
+    expect(document.getElementById("shareDialogError").textContent).toBe(LIMIT);
+    expect(document.getElementById("shareConfirmBtn").hidden).toBe(true);
+  });
 });
 
 // The undo of a deleted chat runs out while another chat is open: its

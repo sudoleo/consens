@@ -276,7 +276,10 @@ def _require_uid(request, data):
 
 
 def _raise_share_error(exc):
-    raise HTTPException(status_code=_SHARE_ERROR_STATUS.get(exc.code, 400), detail=exc.message)
+    # The day's limit names its code: a bare 429 reads as a throttle
+    # (main.error_body, rate_limited), and the dialog offered "Try again".
+    detail = {"error": exc.message, "code": exc.code} if exc.code == "quota_exceeded" else exc.message
+    raise HTTPException(status_code=_SHARE_ERROR_STATUS.get(exc.code, 400), detail=detail)
 
 
 @router.post("/api/share")

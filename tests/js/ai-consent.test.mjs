@@ -114,7 +114,7 @@ describe("a refusal from the server", () => {
 
 describe("window.sendQuestion", () => {
   function sender({ agent = true, agreed = true } = {}) {
-    const calls = { agentSends: 0, asked: 0, prepared: 0 };
+    const calls = { agentSends: 0, asked: 0, prepared: 0, hidden: 0 };
     const ctx = loadScripts(["static/js/query-send.js"], {
       body: '<textarea id="questionInput">Is it safe?</textarea><button id="sendButton"></button>',
       before(window) {
@@ -124,7 +124,7 @@ describe("window.sendQuestion", () => {
           agentChat: { isSelected: () => agent, send: async () => { calls.agentSends += 1; } },
           aiConsent: { ensure: async () => { calls.asked += 1; return agreed; } },
           getSelectedModelCount: () => 2,
-          usageLimit: { blockIfExhausted: () => false, hide: () => {} },
+          usageLimit: { blockIfExhausted: () => false, hide: () => { calls.hidden += 1; } },
         };
         window.updateQuestionInputAccess = () => true;
         window.validateInputText = () => true;
@@ -142,6 +142,17 @@ describe("window.sendQuestion", () => {
     const yes = sender();
     await yes.window.sendQuestion();
     expect(yes.calls).toMatchObject({ asked: 1, agentSends: 1 });
+  });
+
+  // The card says the question is still in the box; once it went as an
+  // Agent message, that is no longer true.
+  it("takes a Compare refusal away when the question goes to Agent", async () => {
+    const no = sender({ agreed: false });
+    await no.window.sendQuestion();
+    expect(no.calls.hidden).toBe(0);
+    const yes = sender();
+    await yes.window.sendQuestion();
+    expect(yes.calls).toMatchObject({ hidden: 1, agentSends: 1 });
   });
 
   it("starts no Compare run without it", async () => {

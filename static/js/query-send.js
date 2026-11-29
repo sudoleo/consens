@@ -665,6 +665,9 @@
       if (window.validateInputText && !window.validateInputText()) return;
       // The account's first question asks once where it goes (ai-consent.js).
       if (window.App.aiConsent && !(await window.App.aiConsent.ensure())) return;
+      // A Compare refusal still on screen was about the question that goes
+      // now; an Agent run says its own refusal in its answer.
+      window.App.usageLimit?.hide?.();
       await window.App.agentChat.send();
       return;
     }

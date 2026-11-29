@@ -192,6 +192,8 @@
   // with Google data), so the dialog offers no button that cannot work.
   function retryable(error) {
     if (error?.retryable === false) return false;
+    // The day's shares are used up (429 like a throttle): tomorrow, not now.
+    if (error?.code === "quota_exceeded") return false;
     const status = Number(error?.status) || 0;
     return !status || status === 408 || status === 429 || status >= 500;
   }

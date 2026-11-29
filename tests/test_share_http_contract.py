@@ -101,6 +101,9 @@ def test_app_share_expiry_quota_and_transaction_failure_never_publish(share_http
         "/api/share", json={"result_id": h.result_id}, headers=login("owner")
     )
     assert response.status_code == 429, response.text
+    # Its own code, not a throttle's rate_limited: no "Try again" works today.
+    assert response.json()["code"] == "quota_exceeded"
+    assert response.json()["error"] == "Daily share limit reached. Please try again tomorrow."
     assert not h.share_db.stores[snapshots.SHARES_COLLECTION]
     quota.delete()
     h.share_db.fail_transaction_after_staged_writes = 1
