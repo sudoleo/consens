@@ -130,6 +130,62 @@ describe("memory switch", () => {
   });
 });
 
+// The first read failed: what the reader types could only be refused (the
+// server takes no Save without the revision it was written on), and the
+// reload that message asked for threw the typing away.
+describe("a Memory that could not be read", () => {
+  function bootFailing() {
+    const state = { fail: true, calls: [] };
+    const { window, document } = loadScripts(["static/js/user-memory.js"], {
+      body: SETTINGS,
+      before(win) {
+        win.auth = { currentUser: { uid: "uid-1", getIdToken: async () => "token" } };
+        win.fetch = async (url, options = {}) => {
+          state.calls.push(options.method || "GET");
+          if (state.fail) {
+            return { ok: false, status: 503, json: async () => ({ error: "Memory is temporarily unavailable." }) };
+          }
+          return { ok: true, status: 200, json: async () => ({ memory: storedProfile(true), revision: 4, limits: { notes_chars: 800 } }) };
+        };
+      }
+    });
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+    return { window, document, state };
+  }
+
+  it("keeps the fields and switches closed and offers another read", async () => {
+    const ctx = bootFailing();
+    ctx.document.getElementById("editSystemPromptBtn").click();
+    await settle();
+
+    const status = ctx.document.getElementById("memoryStatus");
+    expect(status.textContent).toContain("Memory is temporarily unavailable.");
+    expect(ctx.document.getElementById("memoryRoleInput").disabled).toBe(true);
+    expect(ctx.document.getElementById("saveMemoryBtn").disabled).toBe(true);
+    expect(ctx.document.getElementById("memoryEnabledSwitch").disabled).toBe(true);
+
+    ctx.state.fail = false;
+    status.querySelector('[data-memory-retry="load"]').click();
+    await settle();
+
+    expect(ctx.document.getElementById("memoryRoleInput").disabled).toBe(false);
+    expect(ctx.document.getElementById("memoryRoleInput").value).toBe("Anaesthetist");
+    expect(status.textContent).toBe("");
+    expect(ctx.state.calls).not.toContain("PUT");
+  });
+
+  it("leaves the switch as it was when its read fails", async () => {
+    const ctx = bootFailing();
+    const box = ctx.document.getElementById("memoryEnabledSwitch");
+    box.checked = false;
+    box.dispatchEvent(new ctx.window.Event("change"));
+    for (let i = 0; i < 5; i += 1) await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(ctx.state.calls).toEqual(["GET"]);
+    expect(box.checked).toBe(true);
+  });
+});
+
 /**
  * A stale editor (second tab, or Memory changed by Remember/Correct)
  * gets 409 from the server. The draft must survive, and the user chooses
@@ -379,7 +435,9 @@ describe("editing a saved memory", () => {
     <span id="memoryItemsStatus"></span>
   `;
 
-  function bootWithItems() {
+  // frames: a frame comes after the script's turn, as in a browser (the
+  // helper runs requestAnimationFrame at once, before a new field is placed).
+  function bootWithItems({ frames = false } = {}) {
     const server = {
       itemsRevision: 2,
       items: [
@@ -396,6 +454,7 @@ describe("editing a saved memory", () => {
       body: SETTINGS + ITEMS,
       before(win) {
         win.auth = { currentUser: { uid: "uid-1", getIdToken: async () => "token" } };
+        if (frames) win.requestAnimationFrame = fn => setTimeout(() => fn(0), 0);
         win.fetch = async (url, options = {}) => {
           if (String(url).endsWith("/api/my/memory/items") && options.method === "POST") {
             const body = JSON.parse(options.body);
@@ -483,6 +542,79 @@ describe("editing a saved memory", () => {
 
     expect(ctx.server.items.map(item => item.text)).toContain("Has a dog.");
     expect(editInput(ctx).value).toBe("Lives in Berlin.");
+  });
+
+  const frame = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  it("keeps the focus where the reader types when the list is drawn anew", async () => {
+    const ctx = bootWithItems({ frames: true });
+    await startEditing(ctx, "m000001", "Lives in Berlin.");
+    await frame(ctx);
+    expect(ctx.document.activeElement).toBe(editInput(ctx));
+    const role = ctx.document.getElementById("memoryRoleInput");
+    role.focus();
+
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await drain();
+    await frame(ctx);
+    expect(ctx.document.activeElement).toBe(role);
+
+    // Typing in the edit itself: the field drawn in its place takes over,
+    // caret and all.
+    editInput(ctx).focus();
+    editInput(ctx).setSelectionRange(5, 5);
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await drain();
+    await frame(ctx);
+    expect(ctx.document.activeElement).toBe(editInput(ctx));
+    expect(editInput(ctx).selectionStart).toBe(5);
+  });
+
+  it("gives a save the server refused its focus back once, never on a later redraw", async () => {
+    const ctx = bootWithItems({ frames: true });
+    await startEditing(ctx, "m000001", "Lives in Berlin.");
+    await frame(ctx);
+    const fetch = ctx.window.fetch;
+    ctx.window.fetch = async (url, options = {}) => (options.method === "POST"
+      ? { ok: false, status: 503, json: async () => ({ error: "Memory is temporarily unavailable." }) }
+      : fetch(url, options));
+    ctx.document.activeElement.blur();
+
+    editInput(ctx).nextElementSibling.click(); // Save
+    await drain();
+    expect(ctx.document.getElementById("memoryItemsStatus").textContent).toBe("Memory is temporarily unavailable.");
+    expect(ctx.document.activeElement).toBe(editInput(ctx));
+
+    const role = ctx.document.getElementById("memoryRoleInput");
+    role.focus();
+    ctx.window.fetch = fetch;
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await drain();
+    await frame(ctx);
+    expect(ctx.document.activeElement).toBe(role);
+  });
+
+  it("keeps the newer list when an older read answers late", async () => {
+    const ctx = bootWithItems();
+    ctx.document.getElementById("editSystemPromptBtn").click();
+    await drain();
+    // Deleted in another tab.
+    ctx.server.items = ctx.server.items.slice(0, 1);
+    ctx.server.itemsRevision = 3;
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await drain();
+    expect(ctx.document.querySelectorAll(".settings-memory-item")).toHaveLength(1);
+
+    // A read sent before the delete, answering after it.
+    const late = {
+      memory: storedProfile(true), revision: 4, items_revision: 2, last_review: null,
+      items: [{ id: "m000001", text: "Lives in Hannover.", origin: "agent" }, { id: "m000002", text: "Prefers short answers.", origin: "user" }],
+    };
+    ctx.window.fetch = async () => ({ ok: true, status: 200, json: async () => late });
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await drain();
+
+    expect(ctx.document.querySelectorAll(".settings-memory-item")).toHaveLength(1);
   });
 
   it("opens a new edit with the saved text, not an earlier abandoned one", async () => {

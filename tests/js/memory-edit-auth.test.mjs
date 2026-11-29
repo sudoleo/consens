@@ -242,4 +242,23 @@ describe("memory edit retries", () => {
     expect(requestId(ctx.requests[1])).toBe(requestId(ctx.requests[0]));
     expect(requestId(ctx.requests[2])).toBe(requestId(ctx.requests[0]));
   });
+
+  // A proxy's page with 200 is no applied edit: nothing to undo, and a
+  // repeat with the same id gets the server's real answer.
+  it("takes a 2xx that is no JSON for no answer, not for an applied edit", async () => {
+    const ctx = boot();
+    selectAndOpen(ctx);
+    submit(ctx);
+    await settle();
+    ctx.requests[0].resolve({ ok: true, status: 200, text: async () => "<html>Sign in to the network</html>" });
+    await settle();
+
+    expect(ctx.document.getElementById("memoryEditBackdrop").hidden).toBe(false);
+    expect(ctx.document.getElementById("memoryEditStatus").dataset.kind).toBe("error");
+    expect(ctx.window.App.userMemory.load).not.toHaveBeenCalled();
+    expect(undoToast(ctx)).toBeNull();
+    submit(ctx);
+    await settle();
+    expect(requestId(ctx.requests[1])).toBe(requestId(ctx.requests[0]));
+  });
 });

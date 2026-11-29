@@ -686,5 +686,9 @@
   "{linked}: {model} writes the answer, {count} AIs check its work in the workspace": "{linked}: {model} schreibt die Antwort, {count} KIs prüfen seine Arbeit am Arbeitsplatz",
   "Authentication changed.": "Die Anmeldung hat sich geändert.",
   "This view is no longer active.": "Diese Ansicht ist nicht mehr aktiv.",
-  "This answer isn’t finished yet. Share it once it is.": "Diese Antwort ist noch nicht fertig. Teile sie, sobald sie fertig ist."
+  "This answer isn’t finished yet. Share it once it is.": "Diese Antwort ist noch nicht fertig. Teile sie, sobald sie fertig ist.",
+  "This Memory change is still being made. Try again in a moment.": "Diese Änderung am Gedächtnis läuft noch. Versuch es gleich noch einmal.",
+  "Memory couldn’t be loaded.": "Das Gedächtnis konnte nicht geladen werden.",
+  "memory count|{count} of {max} saved": "{count} von {max} gespeichert",
+  "memory count|{count} saved": "{count} gespeichert"
 }

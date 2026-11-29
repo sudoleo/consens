@@ -416,7 +416,9 @@
     } finally {
       if (state.controller === controller) state.controller = null;
     }
-    const data = await window.App.readJson(response).catch(() => ({}));
+    // A 2xx that is no JSON (a proxy's page) is no applied edit: readJson
+    // throws, and the request id stays for a repeat.
+    const data = await window.App.readJson(response);
     if (!bindingIsCurrent(binding)) throw staleError();
     if (!response.ok) throw window.App.httpError(response, data);
     return data;
@@ -492,7 +494,7 @@
         intent
       }, binding);
       if (epoch !== state.epoch) return;
-      if (result.status === "processing") throw new Error("This Memory action is already processing.");
+      if (result.status === "processing") throw new Error("This Memory change is still being made. Try again in a moment.");
       document.getElementById("memoryEditBackdrop").hidden = true;
       await window.App?.userMemory?.load?.(true, { keepDraft: true });
       if (epoch !== state.epoch || !bindingIsCurrent(binding)) return;
@@ -532,7 +534,8 @@
         : "Memory updated",
       tone: "success",
       duration: Math.max(3000, Math.min(left, UNDO_VISIBLE_MS)),
-      action: { label: "Undo", onAction: handle => undoEdit(result.revision_id, handle, binding, intent) },
+      action: result.revision_id
+        ? { label: "Undo", onAction: handle => undoEdit(result.revision_id, handle, binding, intent) } : null,
     }) || null;
   }
 

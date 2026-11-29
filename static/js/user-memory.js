@@ -30,6 +30,9 @@
     // ersetzte er den neueren Stand still durch den alten.
     draftRevision: null,
     loaded: false,
+    // The first read failed: nothing typed may be sent against a Memory this
+    // tab never saw (the server refuses a Save without its revision).
+    loadFailed: false,
     loading: false,
     saving: false,
     uid: null,
@@ -40,6 +43,9 @@
     // What is typed into the open edit: the list is drawn anew whenever it is
     // read back (an Agent run, a 409), and that must not undo the typing.
     editText: null,
+    // Edit was just pressed: the new field takes the focus once. A list drawn
+    // anew while the reader types elsewhere must not pull it away.
+    focusEdit: false,
     confirmClear: false,
     maxItems: 100,
     lastReview: null    // letzte taegliche Aufraeum-Runde (memory_review.py), nur Zahlen
@@ -119,6 +125,22 @@
       });
       status.append(" ", keep);
     }
+  }
+
+  // The retry repeats the read that failed: "Load latest" means dropping the
+  // draft, the opening of Settings keeps it.
+  function showLoadFailure(error, options) {
+    const { status } = els();
+    if (!status) return;
+    status.textContent = window.App.userError(error, { fallback: "Memory couldn’t be loaded." }) + " ";
+    status.dataset.tone = "error";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "settings-inline-btn";
+    retry.dataset.memoryRetry = "load";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => load(true, { ...(options || {}), quiet: false }));
+    status.append(retry);
   }
 
   async function api(method, body, path) {
@@ -231,7 +253,7 @@
     const signedIn = !!currentUser();
     section.dataset.signedIn = signedIn ? "true" : "false";
 
-    const disabled = !signedIn || state.loading || state.saving;
+    const disabled = !signedIn || state.loading || state.saving || (state.loadFailed && !state.loaded);
     if (enabled) enabled.disabled = disabled;
     const { auto } = els();
     // Ohne gelesenes Memory kann der Agent nichts abgleichen: einschalten geht
@@ -289,10 +311,13 @@
       state.loaded = true;
       writeForm(profile);
       receiveItems(result);
+      state.loadFailed = false;
       setStatus("", "");
       return true;
     } catch (error) {
-      setStatus(window.App.userError(error, { fallback: "Memory couldn’t be loaded. Try again." }), "error");
+      if (currentUser()?.uid !== user.uid) return false;
+      state.loadFailed = true;
+      showLoadFailure(error, options);
       return false;
     } finally {
       state.loading = false;
@@ -362,12 +387,16 @@
     }
     // Der Schalter schreibt den gespeicherten Textstand mit. Ist der (noch)
     // nicht geladen, erst nachladen -- sonst wuerde ein Klick auf den Schalter
-    // das vorhandene Profil mit lauter leeren Feldern ueberschreiben. load()
-    // schreibt das Formular neu, deshalb steht der Wunsch des Nutzers vorher
-    // fest und wird danach wieder gesetzt.
+    // das vorhandene Profil mit lauter leeren Feldern ueberschreiben; scheitert
+    // das Nachladen, bleibt der Schalter, wie er war. load() schreibt das
+    // Formular neu, deshalb steht der Wunsch des Nutzers vorher fest und wird
+    // danach wieder gesetzt.
     const wanted = enabled.checked;
     if (!state.loaded) {
-      await load();
+      if (!(await load())) {
+        enabled.checked = !wanted;
+        return;
+      }
       enabled.checked = wanted;
     }
     const next = { ...(state.saved || emptyProfile()), enabled: wanted };
@@ -390,7 +419,10 @@
     }
     const wanted = auto.checked;
     if (!state.loaded) {
-      await load();
+      if (!(await load())) {
+        auto.checked = !wanted;
+        return;
+      }
       auto.checked = wanted;
     }
     const next = { ...(state.saved || emptyProfile()), auto_memory: wanted };
@@ -462,6 +494,11 @@
 
   function receiveItems(result) {
     if (!Array.isArray(result?.items)) return;
+    // Every write raises the list's revision (agent_memory.py). A read that
+    // answers after a later one carries an older list: a deleted memory
+    // would come back.
+    if (Number.isInteger(result.items_revision) && Number.isInteger(state.itemsRevision)
+      && result.items_revision < state.itemsRevision) return;
     state.items = result.items;
     if (Number.isInteger(result.items_revision)) state.itemsRevision = result.items_revision;
     if (Number.isInteger(result.limits?.items)) state.maxItems = result.limits.items;
@@ -545,6 +582,13 @@
   function renderItems() {
     const { itemsList, itemsEmpty, itemsCount, itemInput } = els();
     if (!itemsList) return;
+    // Typing in the open edit while the list is drawn anew: the new field
+    // takes over the focus and the caret.
+    const typing = itemsList.querySelector(".is-editing")?.contains(document.activeElement)
+      ? itemsList.querySelector(".is-editing input") : null;
+    const caret = typing ? [typing.selectionStart, typing.selectionEnd] : null;
+    const focusEdit = state.focusEdit || Boolean(typing);
+    state.focusEdit = false;
     itemsList.replaceChildren(...state.items.map(item => {
       const row = document.createElement("li");
       row.className = "settings-memory-item";
@@ -571,7 +615,13 @@
         row.append(input, save,
           itemButton("Cancel", () => { state.editingId = null; renderItems(); }));
         requestAnimationFrame(syncSave);
-        requestAnimationFrame(() => input.focus());
+        if (focusEdit) {
+          requestAnimationFrame(() => {
+            if (!input.isConnected) return;
+            input.focus();
+            if (caret && caret[0] !== null) input.setSelectionRange(caret[0], caret[1]);
+          });
+        }
         return row;
       }
       const body = document.createElement("div");
@@ -586,16 +636,24 @@
         .filter(Boolean).join(" · ");
       body.append(text, meta);
       row.append(body,
-        itemButton("Edit", () => { state.editingId = item.id; state.editText = null; renderItems(); }, `Edit memory: ${item.text}`),
+        itemButton("Edit", () => {
+          state.editingId = item.id;
+          state.editText = null;
+          state.focusEdit = true;
+          renderItems();
+        }, `Edit memory: ${item.text}`),
         itemButton("Delete", () => deleteItem(item), `Delete memory: ${item.text}`));
       return row;
     }));
     if (itemsEmpty) itemsEmpty.hidden = state.items.length > 0;
     if (itemsCount) {
-      const near = state.items.length >= state.maxItems * 0.8;
-      itemsCount.textContent = state.items.length
-        ? `${state.items.length}${near ? ` of ${state.maxItems}` : ""} saved`
-        : "";
+      const count = state.items.length;
+      const max = state.maxItems;
+      // Translated here, skipped by the page (data-i18n-skip): an open pattern
+      // like "{count} saved" lives only under its context (docs/i18n.md).
+      itemsCount.textContent = !count ? ""
+        : count >= max * 0.8 ? window.App.t("{count} of {max} saved", { count, max }, "memory count")
+          : window.App.t("{count} saved", { count }, "memory count");
     }
     syncItemControls();
   }
@@ -639,6 +697,12 @@
     } finally {
       state.itemsBusy = false;
       syncItemControls();
+      // Refused without a redraw (a 5xx, the network), the open edit is
+      // enabled again but lost the focus while it was disabled. Nothing else
+      // took it meanwhile, so it gets it back; a later redraw must not.
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (state.focusEdit && lost) els().itemsList?.querySelector(".is-editing input")?.focus();
+      state.focusEdit = false;
     }
   }
 
@@ -676,6 +740,9 @@
       renderItems();
       return Promise.resolve(true);
     }
+    // Busy, the field is disabled and loses the focus; refused, the edit
+    // stays and gets it again (changeItems).
+    state.focusEdit = true;
     return changeItems([{ op: "update", id: item.id, text }], "Updated.");
   }
 
@@ -780,6 +847,7 @@
       state.itemsRevision = null;
       state.editingId = null;
       state.lastReview = null;
+      state.loadFailed = false;
       renderItems();
       renderReview();
       // Nur den Stand verwerfen, NICHT nachladen: dieses Ereignis feuert bei
