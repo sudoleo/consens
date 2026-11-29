@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 import { JSDOM } from "jsdom";
 import { onTestFinished } from "vitest";
@@ -28,6 +29,15 @@ const BLANK = "<!doctype html><html><head></head><body></body></html>";
 // and App.words are there before any module of /app runs, so they are here
 // too. `base: false` loads only the files a test names.
 const BASE = ["static/js/app-text.js"];
+
+// What each window's files were compiled to, kept as long as the window.
+// jsdom drops what it compiles for a <script>. Node before 18.20 finds a
+// script again by a number when one of its functions calls import(); once
+// the garbage collector has taken the script, the process ends there without
+// a word, and a module that imports its library late (diagram-render.js and
+// Mermaid) takes the test worker with it. Kept, the import is refused every
+// time it is asked, as jsdom loads no module.
+const compiled = new WeakMap();
 
 /**
  * @param {string[]} files      repo-relative paths, in load order
@@ -69,11 +79,21 @@ export function loadScripts(files, { body, before, virtualConsole, base = true }
   before?.(window);
 
   const scripts = base ? [...BASE.filter((file) => !files.includes(file)), ...files] : files;
+  const context = dom.getInternalVMContext();
+  const kept = [];
+  compiled.set(window, kept);
   for (const relative of scripts) {
     const code = readFileSync(path.join(ROOT, relative), "utf8");
+    // Named and run as jsdom names and runs the text of a <script>. The
+    // element starts it, so document.currentScript and the window's error
+    // event are what they are in a page.
+    const script = new vm.Script(code, { filename: window.document.URL });
+    kept.push(script);
     const element = window.document.createElement("script");
-    element.textContent = code;
+    element.run = () => script.runInContext(context, { displayErrors: false });
+    element.textContent = "document.currentScript.run()";
     window.document.head.appendChild(element);
+    delete element.run;
   }
 
   return { window, document: window.document, dom };

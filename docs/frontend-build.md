@@ -211,6 +211,15 @@ window.App.quote.set("…");
 Jeder Aufruf bekommt ein eigenes Fenster, damit ein Modul, das Listener bindet
 oder Globals einfriert, nicht ins nächste Testfile leckt.
 
+Der Helfer kompiliert jede Datei selbst und behält das Ergebnis, solange das
+Fenster lebt; das `<script>`-Element stößt es nur an. jsdom wirft sein Kompilat
+sofort weg, und Node vor 18.20 beendet den Prozess ohne Meldung, wenn ein
+solches Skript nach einer Speicherbereinigung `import()` aufruft („Worker
+exited unexpectedly“). Module, die ihre Bibliothek erst bei Bedarf importieren
+(`diagram-render.js`, `code-highlight.js`, `file-viewer.js`,
+`workspace-view.js`), bekommen den Import in jsdom so jedes Mal abgelehnt.
+`tests/js/app-window.test.mjs` prüft das mit erzwungener Speicherbereinigung.
+
 Für den ganzen Start von `/app` lädt `tests/js/app-init-storage.test.mjs` die
 Gruppen `head` + `app` direkt aus `bundles.json` (nur das Markup, das
 `initApp()` ohne `?.` anfasst, dazu Attrappen für `matchMedia`, `fetch` und das
