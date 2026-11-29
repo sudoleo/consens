@@ -5,6 +5,7 @@ order, long content in the object store; deleted with the chat and after its
 retention."""
 from datetime import datetime, timedelta, timezone
 import json
+import threading
 import time
 
 from firebase_admin import firestore
@@ -25,6 +26,7 @@ class LogStore:
 
     def __init__(self, fail=0, delay=0):
         self.batches, self.flags, self.fail, self.delay = [], [], fail, delay
+        self.saved = threading.Event()
 
     def save_work_log(self, uid, chat_id, turn_id, entries, *, expires_at, incomplete=False):
         if self.delay:
@@ -34,6 +36,7 @@ class LogStore:
             raise RuntimeError("database briefly unavailable")
         if entries:
             self.batches.append(entries)
+            self.saved.set()
         if incomplete:
             self.flags.append(True)
 
@@ -447,17 +450,21 @@ def test_retention_removes_logs_past_their_expiry_and_keeps_the_others(monkeypat
 def test_entries_within_the_flush_window_are_saved_together():
     """A step brings several entries one after another: they go out as one
     write, not one each (that made 687 writes on a day of 15 messages)."""
+    # The window runs on the log's own clock, which only the test moves: a
+    # loaded machine that is slow between two entries cannot close it early.
+    now = [100.0]
     store = LogStore()
-    log = work_log(store, flush_seconds=0.3)
+    log = work_log(store, flush_seconds=0.3, monotonic=lambda: now[0])
     for index in range(4):
         log.app(f"note-{index}", "x")
-    time.sleep(0.6)
+    assert store.batches == []
+    now[0] += 0.3
+    assert store.saved.wait(5)
     assert [len(batch) for batch in store.batches] == [4]
-    # The run's end does not wait for the window.
+    # The run's end does not wait for the window, which here never ends.
     log.app("last", "y")
-    started = time.monotonic()
-    log.close()
-    assert time.monotonic() - started < 0.25 and [len(batch) for batch in store.batches] == [4, 1]
+    log.close(timeout=5)
+    assert [len(batch) for batch in store.batches] == [4, 1]
 
 
 def test_a_chunk_stays_within_a_documents_size():

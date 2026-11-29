@@ -215,10 +215,10 @@ class WorkLog:
     at the run's end, at most CLOSE_SECONDS)."""
 
     def __init__(self, store, uid, chat_id, turn_id, *, ready=lambda: True, objects=None, clock=_now,
-                 sleep=time.sleep, flush_seconds=FLUSH_SECONDS):
+                 sleep=time.sleep, monotonic=time.monotonic, flush_seconds=FLUSH_SECONDS):
         self.store, self.uid, self.chat_id, self.turn_id = store, uid, chat_id, turn_id
-        self._flush_seconds = flush_seconds
-        # When the oldest unsaved entry came (time.monotonic), or None.
+        self._flush_seconds, self._monotonic = flush_seconds, monotonic
+        # When the oldest unsaved entry came (on ``monotonic``), or None.
         self._pending_since = None
         # Entries are saved once the run has started its first model step;
         # a run that never did keeps no log.
@@ -260,7 +260,7 @@ class WorkLog:
                     if key in ENTRY_FIELDS and _measure(value):
                         entry[key] = value
                 if not self._pending:
-                    self._pending_since = time.monotonic()
+                    self._pending_since = self._monotonic()
                 self._pending.append((entry, text))
                 self._entries.append((entry, text))
                 self._start()
@@ -423,7 +423,7 @@ class WorkLog:
             return None
         if len(self._pending) >= BATCH_LIMIT or self._pending_since is None:
             return 0
-        return max(0.0, self._pending_since + self._flush_seconds - time.monotonic())
+        return max(0.0, self._pending_since + self._flush_seconds - self._monotonic())
 
     def _run(self):
         while True:
@@ -439,7 +439,7 @@ class WorkLog:
                     self._pending.clear()
                     return
                 batch = [self._pending.popleft() for _ in range(min(BATCH_LIMIT, len(self._pending)))]
-                self._pending_since = time.monotonic() if self._pending else None
+                self._pending_since = self._monotonic() if self._pending else None
             if batch:
                 self._write(batch)
                 continue
