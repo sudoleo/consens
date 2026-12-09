@@ -6,7 +6,7 @@ import re
 
 from playwright.sync_api import expect
 
-from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
+from test_phase4_frontend import _json, _real_firebase_page, phase4_server  # noqa: F401
 from test_mobile_navigation import FAKE_VISUAL_VIEWPORT
 
 KEYBOARD = 420
@@ -48,6 +48,9 @@ def test_login_settings_and_memory_end_at_the_keyboard(browser, phase4_server):
         assert page.evaluate("document.getElementById('loginModal').style.getPropertyValue('--keyboard-height')") == ""
         page.keyboard.press("Escape")
 
+        # Memory locks its fields until it has been read (user-memory.js);
+        # the stub's token is no real one, so the read is answered here.
+        page.route("**/api/my/memory", lambda route: _json(route, {"memory": {"content": "", "revision": 0}}))
         page.evaluate("() => window.__switchE2EUser('account-a')")
         page.wait_for_function("() => window.__consensioAuthState?.uid === 'account-a'")
         page.evaluate("() => document.getElementById('editSystemPromptBtn').click()")
