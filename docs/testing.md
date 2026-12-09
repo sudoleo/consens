@@ -52,11 +52,16 @@ PowerShell 5.1 oder neuer, aus dem Projektverzeichnis:
 .\dev.ps1 check rules
 ```
 
+Unter macOS dieselben Ziele mit PowerShell 7: `pwsh ./dev.ps1 check changed`
+usw. Das Skript nimmt dort `venv/bin/python`, `npm` und `firebase` statt
+`venv\Scripts\python.exe` und der `.cmd`-Starter; Einrichtung unter
+[Python-Version und venv](#python-version-und-venv).
+
 | Ziel | Ablauf |
 |---|---|
 | `changed` | Die Prüfung vor dem Push: nur die Tests, die zu den geänderten Dateien gehören, mit denselben Befehlen wie `frontend` und `backend`. Die Auswahl und ihre Grenzen stehen unter [Vor dem Push](#vor-dem-push-nur-die-betroffenen-tests). |
 | `frontend` | `npm test`, danach `npm run build:check`. Ein veralteter Build führt zum Fehler; mit `npm run build` bewusst neu erzeugen. |
-| `backend` | `venv/Scripts/python.exe -m pytest tests -q` mit `UNIT_TEST_MODE=1`; geerbte E2E-Schalter werden für den Lauf entfernt. |
+| `backend` | `venv/Scripts/python.exe -m pytest tests -q` (macOS: `venv/bin/python`) mit `UNIT_TEST_MODE=1`; geerbte E2E-Schalter werden für den Lauf entfernt. |
 | `browser` | Voraussetzungen und Build prüfen, in die [Warteschlange](#warteschlange-für-browser--und-rules-läufe) einreihen, dann Firebase `emulators:exec` mit der Playwright-Suite. Die CLI startet und beendet ihren Emulator auch bei fehlgeschlagenen Tests; die Pytest-Fixtures verwalten den App-Server und Browser. |
 | `rules` | Derselbe sichere Emulator-Lebenszyklus, dann der separate Node-Clientrunner für `tests/rules/firestore.rules.test.mjs`; kein Admin-SDK als Zugriffsbeleg. |
 
@@ -113,8 +118,8 @@ Vendorassets geladen. Die Browserfixtures ersetzen das Firebase-SDK.
 
 Der Befehl führt die Tests aus, die zu den geänderten Dateien gehören, und ist
 die Prüfung vor jedem Push. Die vollständigen Suiten gehören der CI, die sie
-bei jedem Push ausführt. Lokal brauchen sie rund 17 min (Backend 13 min,
-Frontend knapp 4 min, seriell auf vier Kernen) und bremsen jede Session
+bei jedem Push ausführt. Lokal brauchen sie auf dem Mac rund 4 min (Backend
+3:37 min in einem einzigen Prozess, Frontend 24 s) und bremsen jede Session
 daneben.
 
 Verglichen wird mit `origin/main`, so wie der Checkout es zuletzt geholt hat:
@@ -230,8 +235,8 @@ die ganze Suite auslösen. Im Frontend wählt der Befehl im Median 14 von 165
 Dateien, und er nennt im Median 5 Browser-Dateien.
 
 **Laufzeit.** Fünf Commits vom 22. und 23.11.2026, jeweils die Auswahl für den
-Commit allein ausgeführt, seriell auf dem Entwicklungsrechner. Der volle Lauf
-braucht dort 17 min (Backend 13:12 min, Frontend 3:52 min, `build:check` 6 s).
+Commit allein ausgeführt, seriell auf dem damaligen Windows-Rechner (4 Kerne).
+Der volle Lauf brauchte dort 17 min (Backend 13:12 min, Frontend 3:52 min, `build:check` 6 s).
 
 | Commit | Backend | Frontend | Lauf |
 |---|---|---|---|
@@ -278,13 +283,16 @@ Emulatorport (`firebase.json`) und App-Testports 8031/8033 sind fest; mehrere
 Sessions auf demselben Rechner haben sich früher gegenseitig die Läufe
 abgebrochen („Port 8085 is not open“). `browser` und `rules` reihen sich deshalb
 vor dem Emulatorstart in eine rechnerweite Warteschlange ein: ein benannter
-Windows-Mutex je Emulatorport, den Windows auch nach Absturz oder Abbruch des
-haltenden Prozesses freigibt. Wartende Läufe melden etwa einmal pro Minute,
+Mutex je Emulatorport, den das System auch nach Absturz oder Abbruch des
+haltenden Prozesses freigibt. Unter macOS liegt er im Namensraum `Global\`,
+weil .NET ihn dort sonst nur innerhalb einer Unix-Sitzung (etwa eines
+Terminal-Tabs) teilt. Wartende Läufe melden etwa einmal pro Minute,
 hinter wem sie stehen (`[dev] Queued behind: browser tests/e2e/… in <Checkout>
 (PID …, since …)`), und starten dann von selbst; nach 120 Minuten geben sie mit
 Fehler auf. Zusätzlich wartet der Lauf, solange der Emulatorport von einem
 Prozess außerhalb der Warteschlange belegt ist (direktes `emulators:exec`,
-verwaister Emulator), und nennt dessen Namen und PID. Fremde Prozesse werden nie
+verwaister Emulator), und nennt dessen Namen und PID (Windows:
+`Get-NetTCPConnection`, macOS: `lsof`). Fremde Prozesse werden nie
 beendet. Die Wartezeit zählt zur Laufzeit: Agents starten Browser-Läufe im
 Hintergrund und warten auf das Ende, statt sie zu wiederholen. `backend` und
 `frontend` brauchen keine festen Ports und laufen ohne Warteschlange.
@@ -300,8 +308,9 @@ Dokumentation und gegebenenfalls `tests/e2e/README.md` nachziehen. Keine zweite
 Liste einzelner Tests im Skript pflegen.
 
 Die Regressionstests für Aufruf, Fehlercodes, Pfadauswahl, Warteschlange und
-Wiederherstellung der Shell laufen mit temporären CLI-Doubles auf den verfügbaren Windows-
-PowerShell-Versionen; sie ersetzen keinen echten Emulatorlauf:
+Wiederherstellung der Shell laufen mit temporären CLI-Doubles auf den verfügbaren
+PowerShell-Versionen unter Windows und mit `pwsh` unter macOS (unter Linux
+übersprungen); sie ersetzen keinen echten Emulatorlauf:
 
 ```powershell
 .\dev.ps1 check backend -TestPath tests/test_dev_cli.py
@@ -394,6 +403,25 @@ new <aufgabe>` einen Worktree samt `npm ci` und Junction an (etwa 45 s), und
 `scripts/task_worktree.py remove <pfad>` löst die Junction vor dem Entfernen.
 `new` räumt außerdem leere Task-Ordner ab, die Windows zurücklässt, wenn eine
 Session den Worktree entfernt, in dem sie noch steht.
+
+Unter macOS geht alles ohne Admin-Rechte: Python per [uv](https://docs.astral.sh/uv/),
+dazu Node.js LTS, PowerShell 7 (`pwsh`) und Java 21 (Temurin) im `PATH`.
+Die venv in Worktrees ist dort ein Symlink statt einer Junction. Im Haupt-Checkout:
+
+```bash
+uv python install 3.12
+uv venv venv --python 3.12 --seed
+uv pip install --python venv/bin/python -r requirements-e2e.txt pip-tools pip-audit
+venv/bin/python -m playwright install chromium
+npm ci
+npm install --global firebase-tools@13.35.1
+pwsh ./dev.ps1 check backend
+```
+
+Tests für Skripte, die nur in der Linux-VM des Agenten laufen (GNU `mv -T` und
+`timeout`, Unix-Socket für Chrome und Helfer), überspringt macOS; sie laufen in
+der Linux-CI. Die Datei-Sandbox setzt dort keine Adressraum-Grenze, weil macOS
+sie für einen laufenden Python-Prozess ablehnt; CPU-Grenze und Walltime gelten.
 
 ### Pakete ändern
 

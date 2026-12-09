@@ -2,8 +2,9 @@
 
 No npm installation, browser, emulator or external service is used here.
 The real script is run in a checkout path containing spaces, on each available
-Windows PowerShell version. Failure propagation and caller state are observable
-at the process boundary instead of being asserted from source strings.
+PowerShell version on Windows and with pwsh on macOS. Failure propagation and
+caller state are observable at the process boundary instead of being asserted
+from source strings.
 """
 
 import json
@@ -20,9 +21,13 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = os.name == "nt"
+# The Linux CI image ships pwsh too, but nobody runs dev.ps1 there.
 SHELLS = [shutil.which(name) for name in ("pwsh", "powershell")]
-SHELLS = [shell for shell in SHELLS if shell] if os.name == "nt" else []
-pytestmark = pytest.mark.skipif(not SHELLS, reason="Windows PowerShell entry point")
+SHELLS = [shell for shell in SHELLS if shell] if WINDOWS or sys.platform == "darwin" else []
+pytestmark = pytest.mark.skipif(not SHELLS, reason="PowerShell entry point on Windows or macOS")
+VENV_PYTHON = "venv\\Scripts\\python.exe" if WINDOWS else "venv/bin/python"
+QUEUE_MUTEX = "consensio-dev-emulator-9876" if WINDOWS else "Global\\consensio-dev-emulator-9876"
 
 
 @pytest.fixture(params=SHELLS or [None], ids=lambda value: Path(value).stem if value else "unavailable")
@@ -30,9 +35,13 @@ def cli(tmp_path, request):
     root = tmp_path / "checkout with spaces"
     root.mkdir()
     shutil.copy2(ROOT / "dev.ps1", root / "dev.ps1")
-    python_dir = root / "venv" / "Scripts"
+    python_dir = root / "venv" / ("Scripts" if WINDOWS else "bin")
     python_dir.mkdir(parents=True)
-    shutil.copy2(sys.executable, python_dir / "python.exe")
+    if WINDOWS:
+        shutil.copy2(sys.executable, python_dir / "python.exe")
+    else:
+        # A copied macOS interpreter no longer finds its libpython next to it.
+        (python_dir / "python").symlink_to(Path(sys.executable).resolve())
     config = Path(sys.prefix) / "pyvenv.cfg"
     if config.exists():
         shutil.copy2(config, python_dir.parent / "pyvenv.cfg")
@@ -114,10 +123,15 @@ with open(sys.argv[sys.argv.index('--plan') + 1], 'w', encoding='utf-8') as stre
     commands = root / "tools"
     commands.mkdir()
     for name in ("node", "npm", "java", "firebase"):
-        (commands / f"{name}.cmd").write_text(
-            f'@echo off\n"{sys.executable}" "{root / "fake_tools.py"}" {name} %*\nexit /b %errorlevel%\n',
-            encoding="utf-8",
-        )
+        if WINDOWS:
+            (commands / f"{name}.cmd").write_text(
+                f'@echo off\n"{sys.executable}" "{root / "fake_tools.py"}" {name} %*\nexit /b %errorlevel%\n',
+                encoding="utf-8",
+            )
+        else:
+            tool = commands / name
+            tool.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{root / "fake_tools.py"}" {name} "$@"\n', encoding="utf-8")
+            tool.chmod(0o755)
 
     def run(target, *, failure="", test_path="", command="check", inherited=True, queued=None, plan=None, base=""):
         env = os.environ.copy()
@@ -214,7 +228,7 @@ def test_several_test_paths_run_in_one_call(cli):
     # The call `check changed` prints for the browser tests it names.
     result, calls = run("browser", test_path="tests/e2e/test_example.py,tests/e2e/test_other.py")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert calls[-4]["args"][-1] == "venv\\Scripts\\python.exe -m pytest tests/e2e/test_example.py tests/e2e/test_other.py -q"
+    assert calls[-4]["args"][-1] == f"{VENV_PYTHON} -m pytest tests/e2e/test_example.py tests/e2e/test_other.py -q"
     result, calls = run("backend", test_path="tests/test_example.py,tests/e2e/test_other.py")
     assert result.returncode == 1 and "Use check browser" in result.stderr
 
@@ -305,7 +319,7 @@ def test_browser_delegates_lifecycle_and_failure_to_firebase(cli, failure):
     assert firebase["args"] == [
         "emulators:exec", "--only", "firestore", "--project", "demo-consensio-e2e",
         "--config", "firebase.json", "--non-interactive",
-        "venv\\Scripts\\python.exe -m pytest tests/e2e/test_example.py -q",
+        f"{VENV_PYTHON} -m pytest tests/e2e/test_example.py -q",
     ]
     assert calls[4]["env"] == {
         "RUN_E2E": "1", "UNIT_TEST_MODE": None, "E2E_TEST_MODE": "1",
@@ -383,7 +397,7 @@ def _hold_emulator_queue(shell, tmp_path, *, release):
     end = (f"Set-Content -LiteralPath '{released}' ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()); "
            "$m.ReleaseMutex()" if release else "exit 0")
     holder = subprocess.Popen([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-        "$m = New-Object System.Threading.Mutex($false, 'consensio-dev-emulator-9876'); $null = $m.WaitOne(); "
+        f"$m = New-Object System.Threading.Mutex($false, '{QUEUE_MUTEX}'); $null = $m.WaitOne(); "
         "$owner = Join-Path ([IO.Path]::GetTempPath()) 'consensio-dev-emulator-9876.txt'; "
         "[IO.File]::WriteAllText($owner, 'browser tests/e2e/test_other.py in another checkout'); "
         f"Set-Content -LiteralPath '{ready}' held; $until = (Get-Date).AddSeconds(40); "

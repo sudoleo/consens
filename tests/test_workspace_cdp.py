@@ -25,7 +25,7 @@ import pytest
 
 from test_agent_workspace import load
 
-POSIX = pytest.mark.skipif(sys.platform == "win32", reason="Chrome's pipe and the socket are the VM's (Linux)")
+POSIX = pytest.mark.skipif(sys.platform != "linux", reason="Chrome's pipe and the socket are the VM's (Linux)")
 
 
 class Pipe:

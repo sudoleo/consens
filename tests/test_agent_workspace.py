@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -1221,8 +1222,9 @@ def test_the_resident_helper_answers_over_its_socket(tmp_path, monkeypatch):
     starts, answers its own version and ends at another one."""
     import socket
     import threading
-    if not hasattr(socket, "AF_UNIX"):
-        pytest.skip("no unix sockets here")
+    if sys.platform != "linux":
+        # macOS caps socket paths at 104 bytes; its temp folder takes half of that.
+        pytest.skip("the VM's unix socket (Linux)")
     browser = load("browser")
     monkeypatch.setattr(browser, "STATE", str(tmp_path))
     monkeypatch.setattr(browser, "SERVE_SOCKET", str(tmp_path / "serve.sock"))
@@ -1842,7 +1844,7 @@ def test_a_chat_folder_moves_as_the_agent_and_never_over_another(monkeypatch, tm
     with pytest.raises(agent_vm.VMUnavailable):
         backend.move_path("consens-w-a", "/home/agent/chats/a", "/home/agent/chats/new")
     found = shutil.which("bash")
-    if not found:
+    if not found or sys.platform == "darwin":  # the VM's GNU mv -T; macOS has BSD mv
         return
     (tmp_path / "old").mkdir()
     (tmp_path / "old" / "f.txt").write_text("f")

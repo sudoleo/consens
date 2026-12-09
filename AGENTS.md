@@ -22,7 +22,7 @@
   Einschränkungen im jeweiligen Auftrag (z. B. „nur Entwurf“, „nicht mergen“)
   gehen vor.
 - **Geplante Aufgaben arbeiten pro Lauf in einem eigenen Worktree:** Läufe aus
-  `C:\Users\maxlp\.claude\scheduled-tasks` starten mehrmals am Tag und oft
+  `~/.claude/scheduled-tasks` starten mehrmals am Tag und oft
   gleichzeitig, auch dieselbe Aufgabe doppelt. Ein Lauf, der am Repo etwas
   ändert, legt zu Beginn im Hauptordner mit `venv/Scripts/python.exe
   scripts/task_worktree.py new <aufgabe>` einen frischen Worktree von
@@ -112,10 +112,12 @@ Ein falscher Kommentar ist schlimmer als keiner.
 - Der pre-commit-Hook („Prüfungen vor dem Commit“ in `docs/testing.md`) lehnt
   Commits ab, deren `static/dist` nicht zu den Quellen passt oder deren
   englischer Text kein Deutsch hat. Die Ursache beheben, nie `--no-verify`.
-- Windows-Einstieg für Tests: `.\dev.ps1 check changed` vor dem Push, für
+- Einstieg für Tests: `.\dev.ps1 check changed` vor dem Push, für
   einzelne Suiten `.\dev.ps1 check frontend|backend|browser`,
   optional `-TestPath <Datei oder Verzeichnis>[,<weitere>]`; direkte Runner-Befehle und Setup
-  stehen in `docs/testing.md`. Bei Änderungen an Test-/Build-Einstiegspunkten
+  stehen in `docs/testing.md`. Unter macOS gilt jeder `.\dev.ps1`-Aufruf hier
+  als `pwsh ./dev.ps1 …` und jedes `venv/Scripts/python.exe` als
+  `venv/bin/python`. Bei Änderungen an Test-/Build-Einstiegspunkten
   oder Voraussetzungen `dev.ps1` und die zugehörige Dokumentation im selben
   Auftrag mitpflegen. Prüfumfang nach betroffenem Verhalten und Risiko wählen;
   vollständige Suiten bei übergreifenden Änderungen oder vorgeschriebenen Checks.
@@ -127,16 +129,18 @@ Ein falscher Kommentar ist schlimmer als keiner.
   plus Arbeitsverzeichnis) die betroffenen Backend- und Frontend-Tests ab,
   führt nur diese aus und sagt, warum (Regeln und Messung unter „Vor dem
   Push“ in `docs/testing.md`). Die vollständigen Suiten gehören der CI, die
-  sie bei jedem Push ohnehin ausführt: Lokal dauern sie rund 17 min (Backend
-  13, Frontend 4), während andere Sessions arbeiten länger, und bremsen sie
-  alle (4 Kerne). Ganz laufen sie lokal nur, wenn `check changed` es bei
-  übergreifenden Änderungen selbst so entscheidet (Abhängigkeiten,
+  sie bei jedem Push ohnehin ausführt: Lokal dauern sie auf dem Mac rund 4 min
+  (Backend knapp 4 in einem einzigen Prozess, Frontend unter 1), während andere
+  Sessions arbeiten länger, und bremsen sie alle. Ganz laufen sie lokal nur,
+  wenn `check changed` es bei übergreifenden Änderungen selbst so entscheidet
+  (Abhängigkeiten,
   Python-Version, `conftest.py`, `dev.ps1`, eine Auswahl ab 40 % einer Suite).
   Browser-Tests startet der Befehl nicht: Er nennt die betroffenen Dateien
   und den fertigen Aufruf (`.\dev.ps1 check browser -TestPath
   <Datei>,<Datei>`). Davon die Dateien zum geänderten Verhalten starten, meist
-  1–3. Die vollständige Browser-Suite (`tests/e2e`, gemessen
-  ca. 6–12 s pro Fall, bei über 300 Fällen 1 Stunde und mehr) wird lokal
+  1–3. Die vollständige Browser-Suite (`tests/e2e`, unter Windows gemessen
+  ca. 6–12 s pro Fall, bei über 300 Fällen 1 Stunde und mehr; auf dem Mac in
+  einer Stichprobe gut 2 s pro Fall) wird lokal
   **nicht** nach einer Implementierung gestartet. Sie
   läuft in der CI (`workflow_dispatch` → `browser-and-rules`) und nur lokal,
   wenn der Nutzer sie ausdrücklich verlangt. Browser- und Rules-Läufe nur über

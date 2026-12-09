@@ -132,7 +132,10 @@ if __name__ == "__main__":
     try:
         import resource
         resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
-        resource.setrlimit(resource.RLIMIT_AS, (1024 * 1024 * 1024, 1024 * 1024 * 1024))
+        # macOS rejects any address-space limit below what Python has already
+        # reserved at start; there only CPU and the parent's timeout apply.
+        if sys.platform != "darwin":
+            resource.setrlimit(resource.RLIMIT_AS, (1024 * 1024 * 1024, 1024 * 1024 * 1024))
     except ImportError:  # Windows: the parent's wall-clock timeout still applies.
         pass
     # Lightweight import only: no Firestore, Firebase Admin or credentials here.

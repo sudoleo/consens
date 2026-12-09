@@ -237,6 +237,8 @@ def shell(tmp_path):
     """Runs a command like the VM would, in a folder of its own; on Windows
     with a stand-in for setsid (Git Bash has none)."""
     executable = bash()
+    if not shutil.which("timeout"):
+        pytest.skip("the VM's GNU timeout (macOS without coreutils has none)")
     env = dict(os.environ)
     if sys.platform == "win32" or not shutil.which("setsid"):
         shims = tmp_path / "shims"

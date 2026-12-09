@@ -46,6 +46,11 @@ $PSNativeCommandUseErrorActionPreference = $false
 $devExitCode = 0
 $savedEnvironment = @{}
 $locationPushed = $false
+# On Windows npm and Firebase start through .cmd shims and the venv keeps its
+# interpreter under Scripts; pwsh on macOS runs the plain executables.
+$onWindows = $env:OS -eq 'Windows_NT'
+$venvPython = if ($onWindows) { 'venv/Scripts/python.exe' } else { 'venv/bin/python' }
+$shim = if ($onWindows) { '.cmd' } else { '' }
 
 function Set-DevEnvironment([string]$Name, $Value) {
     if (-not $savedEnvironment.ContainsKey($Name)) {
@@ -81,7 +86,7 @@ function Assert-VenvPython([string]$Python, [string]$Expected) {
 
 function Find-Npm {
     $null = Find-DevCommand 'node' 'Install Node.js and add it to PATH.'
-    $found = Find-DevCommand 'npm.cmd' 'Install Node.js including npm.'
+    $found = Find-DevCommand "npm$shim" 'Install Node.js including npm.'
     if (-not (Test-Path -LiteralPath 'node_modules/vitest/vitest.mjs') -or -not (Test-Path -LiteralPath 'node_modules/esbuild/package.json')) {
         throw 'Frontend dependencies are missing. Run npm ci.'
     }
@@ -108,7 +113,7 @@ function Invoke-DevStep([string]$Label, [string]$Executable, [string[]]$Argument
 # Browser and rules runs share fixed ports (the emulator port from
 # firebase.json, the app test ports 8031/8033). So that sessions working in
 # parallel do not break each other's runs, a later run queues on a named mutex
-# per emulator port. Windows releases it when the holding process ends, also
+# per emulator port. The system releases it when the holding process ends, also
 # after a crash or kill. The port itself is checked too, because a direct
 # "firebase emulators:exec" or an orphaned emulator does not take the mutex.
 $queueMutex = $null
@@ -116,16 +121,33 @@ $queueOwnerFile = $null
 $queueMaxMinutes = 120
 
 function Get-PortListener([int]$Port) {
-    if (-not (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)) { return $null }
-    $listener = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $listener) { return $null }
-    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)" -ErrorAction SilentlyContinue
-    $name = if ($process) { $process.Name } else { 'a process' }
-    return "port $Port is held by $name (PID $($listener.OwningProcess)) outside dev.ps1"
+    if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
+        $listener = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $listener) { return $null }
+        $owner = $listener.OwningProcess
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId = $owner" -ErrorAction SilentlyContinue
+        $name = if ($process) { $process.Name } else { 'a process' }
+    }
+    else {
+        # macOS has no Get-NetTCPConnection; lsof names the listener ("+c 0": full command name).
+        $lsof = Get-Command lsof -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $lsof) { return $null }
+        $fields = @(& $lsof.Source '+c' '0' '-nP' "-iTCP:$Port" '-sTCP:LISTEN' '-Fpc' 2>$null)
+        $pidField = $fields | Where-Object { $_ -like 'p*' } | Select-Object -First 1
+        if (-not $pidField) { return $null }
+        $owner = $pidField.Substring(1)
+        $commandField = $fields | Where-Object { $_ -like 'c*' } | Select-Object -First 1
+        $name = if ($commandField) { $commandField.Substring(1) } else { 'a process' }
+    }
+    return "port $Port is held by $name (PID $owner) outside dev.ps1"
 }
 
 function Enter-EmulatorQueue([int]$Port, [string]$Description) {
-    $script:queueMutex = New-Object System.Threading.Mutex($false, "consensio-dev-emulator-$Port")
+    # Unprefixed names are session-scoped. On Windows that session is the whole
+    # desktop logon; .NET on macOS uses the Unix session, which each terminal or
+    # task run has of its own, so the queue needs Global\ there.
+    $mutexName = if ($onWindows) { "consensio-dev-emulator-$Port" } else { "Global\consensio-dev-emulator-$Port" }
+    $script:queueMutex = New-Object System.Threading.Mutex($false, $mutexName)
     $ownerFile = Join-Path ([IO.Path]::GetTempPath()) "consensio-dev-emulator-$Port.txt"
     $started = Get-Date
     $lastNotice = $null
@@ -192,8 +214,8 @@ function Update-DevCheckout {
     $changed = @(& $git diff --name-only $before $after)
 
     if ($changed -contains 'requirements.txt' -or $changed -contains '.python-version') {
-        $python = Join-Path $PSScriptRoot 'venv/Scripts/python.exe'
-        if (-not (Test-Path -LiteralPath $python)) { throw 'Missing venv/Scripts/python.exe. Create it with python -m venv venv; see docs/testing.md.' }
+        $python = Join-Path $PSScriptRoot $venvPython
+        if (-not (Test-Path -LiteralPath $python)) { throw "Missing $venvPython. Create it with python -m venv venv; see docs/testing.md." }
         # Checked against the incoming version, before anything is installed.
         $versionFile = "$(& $git ls-tree --name-only $after -- .python-version)".Trim()
         if ($versionFile) { Assert-VenvPython $python "$(& $git show "${after}:.python-version")" }
@@ -211,7 +233,7 @@ function Update-DevCheckout {
 
     if ($changed -contains 'package-lock.json') {
         if (Test-Path -LiteralPath 'node_modules') {
-            $npm = Find-DevCommand 'npm.cmd' 'Install Node.js including npm.'
+            $npm = Find-DevCommand "npm$shim" 'Install Node.js including npm.'
             Invoke-DevStep 'Frontend dependencies (npm ci)' $npm @('ci', '--no-audit', '--no-fund')
         }
         else {
@@ -219,7 +241,7 @@ function Update-DevCheckout {
         }
     }
     foreach ($file in @('requirements-test.txt', 'requirements-e2e.txt')) {
-        if ($changed -contains $file) { Write-Host "[dev] $file changed. For local tests run: venv\Scripts\python.exe -m pip install -r $file" }
+        if ($changed -contains $file) { Write-Host "[dev] $file changed. For local tests run: $venvPython -m pip install -r $file" }
     }
     Write-Host "[dev] Updated $($before.Substring(0, 7)) -> $($after.Substring(0, 7)):"
     & $git log --oneline --no-decorate "$before..$after"
@@ -266,7 +288,7 @@ try {
         $allowedRoot = (Resolve-Path -LiteralPath $testRoot).ProviderPath
         $selectedTests = @(foreach ($path in $TestPath) {
             $resolvedTest = (Resolve-Path -LiteralPath $path).ProviderPath
-            if ($resolvedTest -ne $allowedRoot -and -not $resolvedTest.StartsWith("$allowedRoot\", [StringComparison]::OrdinalIgnoreCase)) {
+            if ($resolvedTest -ne $allowedRoot -and -not $resolvedTest.StartsWith("$allowedRoot$([IO.Path]::DirectorySeparatorChar)", [StringComparison]::OrdinalIgnoreCase)) {
                 throw "TestPath must be inside $testRoot."
             }
             $relativeTest = $resolvedTest.Substring($PSScriptRoot.Length + 1).Replace('\', '/')
@@ -286,9 +308,9 @@ try {
     }
 
     if ($Target -in @('changed', 'backend', 'browser', 'rules')) {
-        $python = Join-Path $PSScriptRoot 'venv/Scripts/python.exe'
+        $python = Join-Path $PSScriptRoot $venvPython
         if (-not (Test-Path -LiteralPath $python)) {
-            throw 'Missing venv/Scripts/python.exe. Create it with python -m venv venv; see docs/testing.md.'
+            throw "Missing $venvPython. Create it with python -m venv venv; see docs/testing.md."
         }
         if (Test-Path -LiteralPath '.python-version') {
             Assert-VenvPython $python (Get-Content -LiteralPath '.python-version' -TotalCount 1)
@@ -333,8 +355,9 @@ try {
             Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $selectedTests + @('-q'))
         }
         { $_ -in @('browser', 'rules') } {
-            $firebase = Find-DevCommand 'firebase.cmd' 'Install the Firebase CLI as documented in tests/e2e/README.md.'
-            if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin/java.exe'))) {
+            $firebase = Find-DevCommand "firebase$shim" 'Install the Firebase CLI as documented in tests/e2e/README.md.'
+            $javaFile = if ($onWindows) { 'bin/java.exe' } else { 'bin/java' }
+            if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME $javaFile))) {
                 Set-DevEnvironment 'PATH' ((Join-Path $env:JAVA_HOME 'bin') + [IO.Path]::PathSeparator + $env:PATH)
             }
             $java = Find-DevCommand 'java' 'Install Java 21+ and set JAVA_HOME or PATH.'
@@ -346,7 +369,7 @@ from playwright.sync_api import sync_playwright
 import uvicorn
 with sync_playwright() as p:
     if not Path(p.chromium.executable_path).is_file():
-        raise SystemExit('Chromium is missing. Run venv/Scripts/python.exe -m playwright install chromium.')
+        raise SystemExit('Chromium is missing. Run python -m playwright install chromium with the venv interpreter.')
 '@
               Invoke-DevStep 'Browser dependencies (setup: requirements-e2e.txt)' $python @('-c', $browserCheck)
               Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check')
@@ -371,7 +394,8 @@ with sync_playwright() as p:
             Enter-EmulatorQueue ([int]$firestore.port) "$Target $selectedTests"
             # Firebase owns startup and shutdown, including a failing pytest
             # command. No background process or second terminal is needed.
-            $testCommand = if ($Target -eq 'rules') { "node --test $selectedTests" } else { "venv\Scripts\python.exe -m pytest $selectedTests -q" }
+            $pytestPython = $venvPython.Replace('/', [IO.Path]::DirectorySeparatorChar)
+            $testCommand = if ($Target -eq 'rules') { "node --test $selectedTests" } else { "$pytestPython -m pytest $selectedTests -q" }
             Invoke-DevStep "$Target tests with temporary Firestore emulator" $firebase @(
                 'emulators:exec', '--only', 'firestore', '--project', $project,
                 '--config', 'firebase.json', '--non-interactive', $testCommand

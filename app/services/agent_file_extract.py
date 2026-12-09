@@ -260,7 +260,10 @@ def main():
     try:
         import resource
         resource.setrlimit(resource.RLIMIT_CPU, (10, 10))
-        resource.setrlimit(resource.RLIMIT_AS, (768 * 1024 * 1024,) * 2)
+        # macOS rejects any address-space limit below what Python has already
+        # reserved at start; there only CPU and the parent's timeout apply.
+        if sys.platform != "darwin":
+            resource.setrlimit(resource.RLIMIT_AS, (768 * 1024 * 1024,) * 2)
     except ImportError:  # Windows still has the parent's hard wall timeout.
         pass
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
