@@ -155,6 +155,25 @@ function ensureTaskMarkers(marked) {
   } });
 }
 
+// Only "~~words~~" is struck through. marked also takes a single tilde,
+// which models write for "about": everything between "~80 Mrd." and
+// "~2,09 $" was struck through, and the bold around one of them fell apart
+// into stars. The share page (markdown-it) knows only the double tilde too.
+const strikeReadyParsers = new WeakSet();
+const STRIKE = /^~~(?=[^\s~])([\s\S]*?[^\s~])~~(?=[^~]|$)/;
+
+function ensureDoubleTildeStrike(marked) {
+  if (typeof marked?.use !== "function" || strikeReadyParsers.has(marked)) return;
+  strikeReadyParsers.add(marked);
+  marked.use({ tokenizer: {
+    // Undefined, not false: false hands the text on to marked's own rule.
+    del(src) {
+      const match = STRIKE.exec(src);
+      return match ? { type: "del", raw: match[0], text: match[1], tokens: this.lexer.inlineTokens(match[1]) } : undefined;
+    }
+  } });
+}
+
 // The item's own words, without the lists nested in it.
 function taskLabel(item) {
   const copy = item.cloneNode(true);
@@ -591,6 +610,7 @@ function renderMarkdownFragment(md, { growing = false } = {}) {
   }
   try {
     ensureTaskMarkers(window.marked);
+    ensureDoubleTildeStrike(window.marked);
     ensurePictureRefs(window.marked);
     ensureDiagramBlocks(window.marked);
     ensureFootnotes(window.marked);

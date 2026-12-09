@@ -597,10 +597,11 @@ _CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 _LINK_TARGET = re.compile(r"\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+\"[^\"]*\")?\)")
 _ESCAPED = re.compile(r"\\[!-/:-@\[-`{-~]")
 _EMPHASIS_RUN = re.compile(r"\*+|_+")
-# Strikethrough as the page's marked (12, GFM) reads it: one "~" as well as
-# two, before a non-space, closed by the same run after one, no "~" beside
-# either. "3~5 days, by air 1~2" strikes "5 days, by air 1"; "~~~" is text.
-_STRIKE = re.compile(r"(~~?)(?=[^\s~])[\s\S]*?[^\s~]\1(?=[^~]|$)")
+# Strikethrough as the page reads it (markdown-stream.js
+# ensureDoubleTildeStrike, the share page's markdown-it): two "~" before a
+# non-space, closed by two after one, no "~" beside either. One "~" for a
+# range or "about" ("3~5 days", "~36 euros") and "~~~" are text.
+_STRIKE = re.compile(r"~~(?=[^\s~])[\s\S]*?[^\s~]~~(?=[^~]|$)")
 _TILDES = re.compile(r"~+")
 # Query parameters that only say where a click came from: OpenAI's search
 # hands every page out with "utm_source=openai", a model copies it or not.
@@ -693,9 +694,8 @@ def _signs_only(text):
 
 def _strikes(text):
     """What ``text`` strikes through on its own (each struck run, its "~"
-    included), and how many of its runs of "~" are left that could still
-    strike with a "~" beside the place: all but one between two spaces or
-    longer than two."""
+    included), and how many of its runs of "~~" are left that could still
+    strike with a "~~" beside the place: all but one between two spaces."""
     text = _signs_only(text)
     struck, loose, at = [], 0, 0
     while run := _TILDES.search(text, at):
@@ -706,7 +706,7 @@ def _strikes(text):
             continue
         before = text[run.start() - 1] if run.start() else ""
         after = text[run.end()] if run.end() < len(text) else ""
-        loose += len(run.group()) <= 2 and not (before.isspace() and after.isspace())
+        loose += len(run.group()) == 2 and not (before.isspace() and after.isspace())
         at = run.end()
     return struck, loose
 
@@ -1051,8 +1051,8 @@ def shape_rule(before, after, sources=(), cell=False):
         return "pictures"
     if not _balanced(after):
         return "markdown"
-    # A "~" for a range or "about" ("3~5 days", "~36 euros") strikes text
-    # through on the page: only what ``before`` struck may stay struck.
+    # Only what ``before`` struck may stay struck: a correction says what is
+    # right, it does not show the wrong words struck through.
     struck, loose = _strikes(before)
     struck_after, loose_after = _strikes(after)
     if any(struck_after.count(run) > struck.count(run) for run in struck_after) or loose_after > loose:

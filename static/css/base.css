@@ -136,12 +136,11 @@ pre.has-copy { padding-right: 44px; }
 
 /* The quiet line under a table or an HTML block of an answer
    (markdown-stream.js addTableTools, pageLine): what the block offers, at
-   its right edge. Always there, for a pointer and for a finger alike. Its
-   words are drawn from the buttons' attributes, so the line adds no text to
-   the answer. The block above gives its own space below to the line, and
-   the line of an HTML block keeps its height while it is still empty (the
-   answer is being written): the button then comes into a place that is
-   there. */
+   its right edge. Its words are drawn from the buttons' attributes, so the
+   line adds no text to the answer. The block above gives its own space
+   below to the line, and the line of an HTML block keeps its height while
+   it is still empty (the answer is being written): the button then comes
+   into a place that is there. */
 :is(pre, .markdown-table-wrap, .md-figures, .md-facing):has(+ .md-block-tools) { margin-bottom: 2px; }
 .md-block-tools {
   display: flex; align-items: center; justify-content: flex-end; gap: 2px;
@@ -165,6 +164,14 @@ pre.has-copy { padding-right: 44px; }
 .md-table-tools.is-copied .md-tool-copied { display: inline; }
 @media (hover: hover) and (pointer: fine) {
   .md-block-tool:hover { background: var(--hover); color: var(--ink); }
+  /* "CSV Markdown" under every table was too loud for a reader who only
+     reads. With a pointer it comes while the pointer is on the table or the
+     line, or a key on a button. Its place stays, so nothing moves; empty,
+     that place is the table's margin, so little air follows it. A finger
+     has no hover and keeps it in view; so does the HTML block's one way to
+     run. */
+  .md-table-tools { margin-bottom: .4em; opacity: 0; transition: opacity var(--dur-press) var(--ease-standard); }
+  :hover + .md-table-tools, .md-table-tools:is(:hover, :focus-within, .is-copied) { opacity: 1; }
 }
 @media (pointer: coarse) {
   .md-block-tools, .md-block-tool { min-height: 36px; }

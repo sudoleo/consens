@@ -353,7 +353,12 @@
   // --- Steps ----------------------------------------------------------------
   // A numbered list whose every item opens with its title in bold is a way
   // to go: the numbers stand on a rail, each title on a line of its own,
-  // where the point or colon that closed it in running text has no work left.
+  // where the point, colon or dash that closed it in running text has no
+  // work left. A bold opening whose sentence goes on ("**Sie hilft, KI zu
+  // entwickeln**, etwa indem …") is no title: on a line of its own it cut
+  // the sentence in two, its comma at the head of the next line. One such
+  // item keeps the bold of every item in its line (md-steps-inline), so the
+  // items of a list read alike.
   // While an answer streams, its last item may still be only its title (or
   // nothing yet): `growing` lets it count, so a list of steps stands on its
   // rail from its first words instead of jumping there once text follows.
@@ -361,6 +366,20 @@
     const host = item.firstElementChild?.tagName === "P" ? item.firstElementChild : item;
     const first = meaningful(host)[0];
     return isBold(first) ? { host, first } : null;
+  }
+
+  // A title closes with a stop of its own ("**Ask.**", "**Why?**"), with a
+  // point, colon or dash after it, a line break (also one in the source,
+  // which marked keeps as "\n"), the end of its paragraph, or a new
+  // sentence. A comma or a word in lower case goes on with it.
+  const AFTER_TITLE = /^(?:[ \t]*\n|\s*(?:[.:](?!\.)|[\u2013\u2014]|-\s|\p{Lu}))/u;
+  function closesTitle(title) {
+    if (/[.:!?\u2026]$/.test(textOf(title.first))) return true;
+    let next = title.first.nextSibling;
+    while (next?.nodeType === 3 && !next.nodeValue.trim()) next = next.nextSibling;
+    if (!next) return true;
+    if (next.nodeType === 1) return /^(BR|P|UL|OL|DIV|PRE|TABLE|BLOCKQUOTE)$/.test(next.tagName);
+    return AFTER_TITLE.test(next.nodeValue);
   }
 
   function steps(root, { growing = false } = {}) {
@@ -384,18 +403,22 @@
       list.classList.add("md-steps");
       const start = Number(list.getAttribute("start"));
       if (start > 1) list.style.counterReset = `md-step ${start - 1}`;
+      count += 1;
+      if (!body.every(item => closesTitle(titleOf(item)))) {
+        list.classList.add("md-steps-inline");
+        return;
+      }
       items.forEach(item => {
         const title = titleOf(item);
         dropTitleStop(title);
         dropTitleBreak(title);
       });
-      count += 1;
     });
     return count;
   }
 
-  // "**Ask.** Three offers" and "**Ask**: three offers" both stand as "Ask".
-  // An ellipsis is part of the title and stays.
+  // "**Ask.** Three offers", "**Ask**: three offers" and "**Ask** – three
+  // offers" all stand as "Ask". An ellipsis is part of the title and stays.
   function dropTitleStop(title) {
     if (!title) return;
     const walker = docOf(title.first).createTreeWalker(title.first, 4);
@@ -406,7 +429,9 @@
       return;
     }
     const after = title.first.nextSibling;
-    if (after?.nodeType === 3 && /^[.:](?!\.)/.test(after.nodeValue)) after.nodeValue = after.nodeValue.slice(1);
+    if (after?.nodeType !== 3) return;
+    if (/^[.:](?!\.)/.test(after.nodeValue)) after.nodeValue = after.nodeValue.slice(1);
+    else after.nodeValue = after.nodeValue.replace(/^\s*(?:[\u2013\u2014]\s*|-\s+)/, " ");
   }
 
   // The title already stands on a line of its own; a line break the model

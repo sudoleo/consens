@@ -1405,6 +1405,57 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         context.close()
 
 
+# An answer without a link: no Sources cell before Copy, Watch and Share.
+PLAIN_ANSWER = "Rome's Colosseum opened in 80 AD under Emperor Titus."
+# No search: sources would take a cell of the row and push the state onto a line of its own.
+PLAIN_ACTIVITY = [step for step in ACTIVITY if not step.get("sources")]
+
+
+def unreviewed(stage):
+    """The review of an account whose reviewers are off: fixed, then "off"."""
+    digest = hashlib.sha256(PLAIN_ANSWER.encode()).hexdigest()
+    status = "required" if stage == "live" else "off"
+    return {"mode": "audit", "status": status, "answer_version": 1, "answer_hash": digest, "comparisons": [],
+            "checks": [], "versions": [{"id": 1, "text": PLAIN_ANSWER, "hash": digest, "status": status}],
+            "audit": {"reviewers": [], "setting": "off"}}
+
+
+def test_the_review_state_stands_on_the_line_of_the_words_on_a_phone(browser, phase4_server):
+    """No sources, reviewers off (Max' iPhone, 2026-12-09): Copy, Watch, Share
+    and the review's state share the line under the answer, and the state's
+    words sit on the line of theirs, not lower."""
+    handed = {"id": TURN, "question": QUESTION, "status": "pending", "execution_mode": "agent", "mode": "Agent",
+              "consensus": PLAIN_ANSWER, "sources": [], "model_answers": {}, "agent_review": unreviewed("live"),
+              "agent_activity": PLAIN_ACTIVITY, "agent_settings": {"model_id": "claude-haiku-4-5", "label": "Claude Haiku 4.5"}}
+    meta = {"id": "bm", "title": QUESTION, "query": QUESTION, "mode": "Agent", "has_consensus": True}
+    saved = {**handed, "status": "completed", "agent_review": unreviewed("off")}
+    events = [("started", {"chat_id": CHAT, "turn_id": TURN}), *[("activity", event) for event in PLAIN_ACTIVITY],
+              ("delta", {"text": PLAIN_ANSWER}), ("review", {"review": unreviewed("live")}),
+              ("handover", {"chat_id": CHAT, "turn_id": TURN, "response": PLAIN_ANSWER, "turn": handed,
+                            "bookmark_meta": meta}),
+              ("review", {"review": unreviewed("off")}),
+              ("final", {"chat_id": CHAT, "turn_id": TURN, "response": PLAIN_ANSWER, "turn": saved,
+                         "bookmark_meta": meta})]
+    context, page, errors = open_audit_page(browser, phase4_server, 390, False, events)
+    try:
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        row = page.locator("#agentAnswer .agent-review")
+        expect(row.locator(".agent-review-status")).to_have_text("Not reviewed · reviewers off")
+        expect(row.locator(":is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill)")).to_have_count(3)
+        expect(row.locator(".agent-evidence-link:visible")).to_have_count(0)
+        page.wait_for_timeout(800)
+        lines = page.evaluate("""() => [...document.querySelectorAll(WORDS), document.querySelector('#agentAnswer .agent-review-status')]
+            .map(el => { const range = document.createRange(); range.selectNodeContents(el);
+                const box = range.getBoundingClientRect(); return [el.textContent, box.top, box.bottom]; })""".replace(
+            "WORDS", ROW_WORDS))
+        assert len(lines) == 4, lines
+        assert all(abs(top - lines[0][1]) < 0.5 and abs(bottom - lines[0][2]) < 0.5 for _, top, bottom in lines), lines
+        _snapshot(page, "unreviewed-row-390")
+        assert errors == []
+    finally:
+        context.close()
+
+
 # The reviewers the head names, as a turn saves them: the default pair, and
 # a third (High Quality).
 HEAD_REVIEWERS = [("anthropic", "Anthropic", {"model": "anthropic/claude-haiku-4.5", "label": "Claude Haiku 4.5"}),

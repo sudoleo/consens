@@ -380,6 +380,51 @@ describe("Steps", () => {
       .querySelector(".md-steps")).toBeNull();
   });
 
+  it("drops the dash after a title as it drops the colon", () => {
+    const output = render("<ol><li><strong>Ask</strong> – three offers.</li><li><strong>Apply</strong>—before you sign.</li>"
+      + "<li><strong>Sign</strong> - then.</li></ol>");
+    expect(output.querySelector("ol").className).toBe("md-steps");
+    expect(Array.from(output.querySelectorAll("li"), item => item.textContent.replace(/\s+/g, " ")))
+      .toEqual(["Ask three offers.", "Apply before you sign.", "Sign then."]);
+  });
+
+  // Max' answer from 2026-12-09: "**Sie hilft, bessere KI zu entwickeln**, etwa
+  // indem …" put its comma at the head of the next line.
+  it("keeps every bold opening in its line when one of them goes on as a sentence", () => {
+    const html = "<ol><li><strong>Eine KI erreicht menschliches Niveau</strong> in vielen geistigen Aufgaben.</li>"
+      + "<li><strong>Sie hilft, bessere KI zu entwickeln</strong>, etwa indem sie forscht.</li>"
+      + "<li><strong>Die nächste KI entwickelt noch bessere KI.</strong> Dieser Kreislauf beschleunigt sich.</li>"
+      + "<li><strong>Es entsteht Superintelligenz:</strong> eine KI, die Menschen überlegen ist.</li></ol>";
+    const output = render(html);
+    const list = output.querySelector("ol");
+    expect(list.className).toBe("md-steps md-steps-inline");
+    // As the model wrote it: no stop dropped, no line break taken.
+    expect(list.innerHTML).toBe(html.slice(4, -5));
+    // A comma or a lower-case word goes on; a capital opens a new sentence.
+    expect(render("<ol><li><strong>Ask</strong>, then wait.</li><li><strong>Apply.</strong> Now.</li></ol>")
+      .querySelector("ol").className).toBe("md-steps md-steps-inline");
+    expect(render("<ol><li><strong>Research</strong> Gather the data.</li><li><strong>Write</strong> (short)</li></ol>")
+      .querySelector("ol").className).toBe("md-steps md-steps-inline");
+    expect(render("<ol><li><strong>Research</strong> Gather the data.</li><li><strong>Write</strong> Keep it short.</li></ol>")
+      .querySelector("ol").className).toBe("md-steps");
+    // A line break in the source after the title ends it too.
+    expect(render("<ol><li><strong>Heizlast</strong>\nder Berater rechnet.</li><li><strong>Angebote</strong>\ndrei einholen.</li></ol>")
+      .querySelector("ol").className).toBe("md-steps");
+  });
+
+  it("sets a title on a line of its own only in a list of titles", () => {
+    const { window, document } = load("<ol><li><strong>Ask.</strong> Three offers.</li><li><strong>Apply</strong>, before you sign.</li></ol>"
+      + "<ol><li><strong>Ask.</strong> Three offers.</li><li><strong>Apply.</strong> Before you sign.</li></ol>");
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = readFileSync(new URL("../../static/css/answer-shapes.css", import.meta.url), "utf8");
+    const output = document.body.appendChild(document.createElement("div"));
+    output.className = "consensus-answer-body";
+    output.append(window.renderMarkdownFragment("answer"));
+    const [inline, titled] = output.querySelectorAll("ol.md-steps");
+    expect(window.getComputedStyle(inline.querySelector("strong")).display).not.toBe("block");
+    expect(window.getComputedStyle(titled.querySelector("strong")).display).toBe("block");
+  });
+
   it("leaves plain, partly titled and all-bold lists and bullet lists alone", () => {
     expect(render("<ol><li>One</li><li>Two</li></ol>").querySelector(".md-steps")).toBeNull();
     expect(render("<ol><li><strong>One.</strong> Text</li><li>Two</li></ol>").querySelector(".md-steps")).toBeNull();

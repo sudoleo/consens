@@ -3029,7 +3029,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Quellen; ohne dritten Parameter gilt weiter `window.currentEvidenceSources`.
   **Die leise Zeile unter einem Block** (`.md-block-tools`, Optik in
   `base.css`): rechts unter einer Tabelle und unter einem fertigen
-  ```` ```html ````-Block, immer sichtbar (kein Hover), Glyph und Wort. Die
+  ```` ```html ````-Block, Glyph und Wort. Unter einem HTML-Block und auf
+  Touch-Geräten immer sichtbar; die Zeile einer Tabelle erscheint mit Maus
+  (`hover: hover` und `pointer: fine`) erst, wenn der Zeiger auf Tabelle
+  oder Zeile steht oder ein Knopf den Fokus hat (Deckkraft, ihr Platz
+  bleibt, nichts rückt), weil „CSV Markdown“ unter jeder Tabelle zu laut
+  war. Die
   Wörter stehen in `data-word` und werden per `::after` gezeichnet: Die Zeile
   enthält keinen Textknoten, der Text der Antwort (Marken, Auswahl,
   `textContent`, die kopierte Antwort) bleibt, wie er war;
@@ -3134,8 +3139,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Schritte** (`steps`): nummerierte Liste, deren Punkte alle mit fettem
     Titel beginnen (Text folgt im selben Absatz, oder der Titel ist ein
     eigener Absatz und der Punkt geht darunter weiter) → `ol.md-steps`; ein
-    Punkt oder Doppelpunkt am Titelende und ein harter Umbruch danach fallen
-    weg (Auslassungspunkte bleiben). Im wachsenden Teil eines Streams
+    Punkt, Doppelpunkt oder Gedankenstrich am Titelende und ein harter
+    Umbruch danach fallen weg (Auslassungspunkte bleiben). Der Titel steht
+    nur auf eigener Zeile, wenn jeder fette Anfang der Liste ein Titel ist
+    (`closesTitle`: eigenes Satzzeichen am Ende, danach Punkt, Doppelpunkt,
+    Strich, Umbruch, Absatzende oder ein Großbuchstabe). Geht bei einem
+    Punkt der Satz weiter (Komma, kleines Wort: „**Sie hilft, KI zu
+    entwickeln**, etwa …“), bleibt das Fett aller Punkte in der Zeile
+    (`md-steps-inline`, ohne Strich der Schiene, nichts fällt weg). Im wachsenden Teil eines Streams
     (`renderMarkdownFragment(md, { growing: true })`) darf der letzte Punkt
     noch nur Titel oder leer sein, damit die Liste nicht erst als normale
     Liste erscheint und dann auf die Schiene springt. Weil
@@ -3189,6 +3200,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und beendet einen Absatz auch ohne Leerzeile. Öffentlich dasselbe in
   `public_markdown.py` (`_footnote_definition`, `_footnote_ref`; im Klartext
   für Anrisse ohne Ziffern), Optik `base.css`, öffentlich `.share-md`.
+  **Durchstreichen nur mit `~~`:** marked 12 (GFM) streicht auch zwischen
+  zwei einzelnen `~` durch; Modelle schreiben `~` für „etwa“ („~80 Mrd. …
+  **~2,09 $**“), dann war alles dazwischen durchgestrichen und das Fett
+  zerfiel in Sternchen. `ensureDoubleTildeStrike` ersetzt den `del`-Tokenizer
+  (einmal je Instanz, per `marked.use`; gibt `undefined` statt `false`
+  zurück, sonst liefe marked' eigene Regel). Die Teilen-Seite (markdown-it)
+  und die Korrekturregel `strike` (`agent_review_feedback._strikes`) lesen
+  es genauso. Tests: `tests/js/markdown-tilde.test.mjs`.
   **Checklisten (seit 2026-10-21):** `- [ ] Punkt` / `- [x] Punkt` werden zu
   Kästchen. marked zeichnet das Kästchen als Formularfeld, das
   `MODEL_HTML_CONFIG` zu Recht verbietet (vorher verschwand es, der Punkt las
@@ -7622,8 +7641,9 @@ sichere Stellen gehen in den Durchgang (`safe_place`, auch eine Zelle im Rumpf e
 `read_reply`/`shape_rule`: höchstens ein Satz mehr, eine Zelle bleibt eine Zelle, Links nur auf
 die alte Adresse oder die geprüfte Quelle des Prüfers (Feld `source` oder Adresse im Notiztext,
 `_finding_sources`), statt eines Links oder dazu, höchstens so viele
-eigene Adressen weg wie Quellen dazu, kein roher HTML-Link, keine neue Durchstreichung auch mit
-einem `~` (`_strikes`, Regel `strike`); Links gelesen wie marked/GFM sie macht und
+eigene Adressen weg wie Quellen dazu, kein roher HTML-Link, keine neue Durchstreichung mit
+`~~` (`_strikes`, Regel `strike`; ein einzelnes `~` für „etwa“ oder eine Spanne ist Text,
+wie auf der Seite); Links gelesen wie marked/GFM sie macht und
 normalisiert, `_urls`/`_address`, verglichen als Seite (`_page`: http/https, Schrägstrich am Ende,
 Fragment, Prozent-Kodierung und `utm_…` zählen nicht); neue Adressen prüft `check_links` gemeinsam in der Frist des Durchgangs;
 nach dem Satzende zitierte Links beenden den Satz, ein Bild nicht); jeder

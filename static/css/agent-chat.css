@@ -845,8 +845,16 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   .agent-review > .agent-agreement { flex: 1 0 100%; }
   .agent-review > .agent-agreement::after { content: none; }
   .agent-review > .agent-evidence-grid { display: contents; }
-  .agent-review > .agent-review-status { flex: 0 1 auto; align-self: flex-end; max-width: 100%; padding: 0 0 6px; line-height: normal; }
-  .agent-review > .agent-review-reviewers { align-self: flex-end; min-height: 0; padding: 0 0 6px; }
+  /* The review's state and the reviewers' marks end where the cells' words
+     end: a cell is 56px high, its word starts 27px down (air, glyph row,
+     gap) and is one line high, the rest of the cell is air. 14px for a
+     browser without the lh unit. Alone on a line of their own they keep the
+     same air below. */
+  .agent-review > :is(.agent-review-status, .agent-review-reviewers) {
+    align-self: flex-end; padding: 0 0 14px; padding-bottom: max(6px, 29px - 1lh); line-height: normal;
+  }
+  .agent-review > .agent-review-status { flex: 0 1 auto; max-width: 100%; }
+  .agent-review > .agent-review-reviewers { min-height: 0; }
   /* width: Consensus' phone footer gives every .consensus-tab the row (shell.css). */
   .agent-evidence-grid > .agent-evidence-link { order: 2; flex: 1 1 0; width: auto; min-width: max-content; max-width: var(--cell); }
   /* All links keep one top and height. */

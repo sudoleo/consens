@@ -100,10 +100,20 @@ def test_a_table_is_copied_and_an_html_block_runs_as_a_page(browser, phase4_serv
           .map(button => getComputedStyle(button, '::after').content)""")
         assert words == ['"CSV"', '"Markdown"', '"CSV"', '"Markdown"', '"View as page"']
         assert 'CSV' not in body.inner_text() and 'View as page' not in body.inner_text()
-        # Always there, not only under a pointer.
         for tool in body.locator('.md-block-tool').all():
             expect(tool).to_be_visible()
-            assert tool.evaluate('button => getComputedStyle(button).opacity') == '1'
+        # The HTML block's way to run always stands. A table's line stands
+        # under a finger; under a pointer it comes with the pointer on its
+        # table, and the other table's line stays away.
+        expect(body.locator('.md-code-tools')).to_have_css('opacity', '1')
+        lines = body.locator('.md-table-tools')
+        touch = width < 700
+        for line in lines.all():
+            expect(line).to_have_css('opacity', '1' if touch else '0')
+        if not touch:
+            body.locator('.markdown-table-wrap').hover()
+            expect(lines.first).to_have_css('opacity', '1')
+            expect(lines.nth(1)).to_have_css('opacity', '0')
 
         # Windows hands text back with its own line ends.
         read = r"async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n')"

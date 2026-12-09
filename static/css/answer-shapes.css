@@ -170,8 +170,14 @@ ol.md-steps > li + li { margin-top: 0.9em; }
   background: var(--line);
 }
 
-.md-steps > li > :is(strong, b):first-child,
-.md-steps > li > p:first-child > :is(strong, b):first-child {
+/* A list whose bold openings go on as sentences keeps them in the line
+   (answer-shapes.js closesTitle). Its items are often one line high, where
+   the rail's line would be a stub under the number: the numbers stand
+   alone. */
+.md-steps.md-steps-inline > li:not(:last-child)::after { content: none; }
+
+.md-steps:not(.md-steps-inline) > li > :is(strong, b):first-child,
+.md-steps:not(.md-steps-inline) > li > p:first-child > :is(strong, b):first-child {
   display: block;
 }
 

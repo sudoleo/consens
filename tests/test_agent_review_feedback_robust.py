@@ -139,17 +139,26 @@ def test_a_list_item_alone_can_be_corrected_and_the_list_stands():
     "Tickets to the top cost *36.10 euros.",
     "Tickets to the top cost _36.10_ euros_.",
     "Tickets to the top cost ~~36.10 euros.",
-    "Tickets to the top cost 3~5 euros, by lift 1~2 more.",
-    "Tickets to the top cost ~36 euros.",
+    "Tickets to the top cost ~~14~~ 36.10 euros.",
     "Tickets to the top cost [36.10 euros.",
     "Tickets to the top cost 36.10] euros.",
     "Tickets to the top cost 36.10 euros\nand more.",
     "Tickets to the top cost 36.10 euros as of 2026 and the lift",
-], ids=["fragment", "new-link", "open-bold", "open-italic", "open-underscore", "open-strike", "single-tilde-strike",
-        "loose-tilde", "open-link", "closed-link", "new-line", "no-sentence"])
+], ids=["fragment", "new-link", "open-bold", "open-italic", "open-underscore", "open-strike", "new-strike",
+        "open-link", "closed-link", "new-line", "no-sentence"])
 def test_a_reply_that_is_no_safe_sentence_changes_nothing(after):
     items = {"s1": (0, 33, "Tickets to the top cost 14 euros.")}
     assert fb.read_corrections(json.dumps({"findings": [{"id": "s1", "sentence": after}]}), items) == {}
+
+
+@pytest.mark.parametrize("sentence", ["Tickets to the top cost ~36 euros.",
+                                      "Tickets to the top cost 3~5 euros, by lift 1~2 more."], ids=["about", "range"])
+def test_a_tilde_for_about_or_a_range_comes_with_a_correction(sentence):
+    """The page strikes through only between two "~" on each side
+    (markdown-stream.js ensureDoubleTildeStrike): one "~" is text."""
+    items = {"s1": (0, 33, "Tickets to the top cost 14 euros.")}
+    reply = json.dumps({"findings": [{"id": "s1", "sentence": sentence}]})
+    assert fb.read_corrections(reply, items) == {"s1": ("corrected", sentence)}
 
 
 @pytest.mark.parametrize("sentence", [
