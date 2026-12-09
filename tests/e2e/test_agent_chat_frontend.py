@@ -966,6 +966,8 @@ def test_quota_stream_and_failure_update_existing_percentage(browser, phase4_ser
         }""")
         page.locator('#questionInput').fill('Compare the options')
         page.locator('#sendButton').click()
+        # The send creates the chat before it opens the stream.
+        page.wait_for_function("() => typeof window.__quotaEvent === 'function'")
         expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
         page.evaluate("""() => window.__quotaEvent('error', {
           error:'The next model call needed a reservation of 50,000 tokens; 40,000 were available at that point. Completed calls release their reservations.',

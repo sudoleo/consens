@@ -351,6 +351,62 @@ function ensureDiagramBlocks(marked) {
   }] });
 }
 
+// --- Footnotes ----------------------------------------------------------------
+// Some models cite with footnotes ("… 18 %.[^1]" and "[^1]: Polymarket – …"
+// at the end); marked knows none, so the reader saw "[^1]" and the
+// definitions ran together in one paragraph. A reference becomes a raised
+// number where it stands, a definition its own quiet line, whose links become
+// source pills like any other (sources.js). The number is the model's label,
+// not a count of references: a block parsed while the answer streams never
+// sees the rest of the text, so a number must not depend on it. For the same
+// reason a reference is not turned into its source's pill: its definition
+// arrives last, and every paragraph above would wrap anew under the reader's
+// eyes. Without this, "[^1]: url" was a link definition and vanished.
+const footnoteReadyParsers = new WeakSet();
+const FOOTNOTE_LABEL = "[^\\]\\s]{1,64}";
+const FOOTNOTE_DEFINITION = new RegExp(`^ {0,3}\\[\\^(${FOOTNOTE_LABEL})\\]:[ \\t]*([^\\n]*)(?:\\n|$)((?:(?: {2,}|\\t)[^\\n]*\\S[^\\n]*(?:\\n|$))*)`);
+const FOOTNOTE_DEFINITION_START = new RegExp(`(^|\\n) {0,3}\\[\\^${FOOTNOTE_LABEL}\\]:`);
+const FOOTNOTE_REFERENCE = new RegExp(`^\\[\\^(${FOOTNOTE_LABEL})\\]`);
+
+function ensureFootnotes(marked) {
+  if (typeof marked?.use !== "function" || footnoteReadyParsers.has(marked)) return;
+  footnoteReadyParsers.add(marked);
+  marked.use({ extensions: [{
+    name: "footnoteDefinition",
+    level: "block",
+    start(src) {
+      const found = FOOTNOTE_DEFINITION_START.exec(src);
+      return found ? found.index + found[1].length : undefined;
+    },
+    tokenizer(src) {
+      const match = FOOTNOTE_DEFINITION.exec(src);
+      if (!match) return undefined;
+      const text = [match[2], ...match[3].split("\n").map(line => line.trim())].filter(Boolean).join("\n");
+      const token = { type: "footnoteDefinition", raw: match[0], label: match[1], tokens: [] };
+      this.lexer.inline(text, token.tokens);
+      return token;
+    },
+    renderer(token) {
+      return `<p class="md-footnote"><sup class="md-footnote-label">${escapeHtml(token.label)}</sup> `
+        + `${this.parser.parseInline(token.tokens)}</p>\n`;
+    }
+  }, {
+    name: "footnoteRef",
+    level: "inline",
+    start(src) {
+      const index = src.indexOf("[^");
+      return index === -1 ? undefined : index;
+    },
+    tokenizer(src) {
+      const match = FOOTNOTE_REFERENCE.exec(src);
+      return match ? { type: "footnoteRef", raw: match[0], label: match[1] } : undefined;
+    },
+    renderer(token) {
+      return `<sup class="md-footnote-ref">${escapeHtml(token.label)}</sup>`;
+    }
+  }] });
+}
+
 // --- Syntax tones -------------------------------------------------------------
 // A finished code block that names its language gets its tones from
 // code-highlight.js. Here it gets its name (data-code, from language and
@@ -537,6 +593,7 @@ function renderMarkdownFragment(md, { growing = false } = {}) {
     ensureTaskMarkers(window.marked);
     ensurePictureRefs(window.marked);
     ensureDiagramBlocks(window.marked);
+    ensureFootnotes(window.marked);
     let fragment = window.DOMPurify.sanitize(parseMarkdown(prepared, growing),
       { ...MODEL_HTML_CONFIG, RETURN_DOM_FRAGMENT: true });
     if (typeof fragment === "string") {

@@ -229,7 +229,7 @@ def render_public_markdown(md_text, sources=None, excluded_sources=None, site_li
         _link_site_mentions(tokens, site_links)
     html = _MD.renderer.render(tokens, _MD.options, {})
     return nh3.clean(html, url_schemes=_URL_SCHEMES, link_rel=_LINK_REL, attributes=_ALLOWED_ATTRIBUTES,
-                     tag_attribute_values=_CODE_CLASSES, attribute_filter=_same_origin_images_only)
+                     tag_attribute_values=_CLASS_VALUES, attribute_filter=_same_origin_images_only)
 
 
 # The classes a code block may keep. The page draws ```mermaid as a diagram
@@ -243,7 +243,12 @@ CODE_LANGUAGES = frozenset("""
     jsx kotlin kt less lua makefile markdown md objc objectivec patch perl php pl py python r rb rs ruby rust
     scss sh shell sql svg swift toml ts tsx typescript vb vbnet xml yaml yml zsh
 """.split())
-_CODE_CLASSES = {"code": {"class": {"language-mermaid"} | {f"language-{name}" for name in CODE_LANGUAGES}}}
+# The only other classes are the footnotes' (_footnote_definition).
+_CLASS_VALUES = {
+    "code": {"class": {"language-mermaid"} | {f"language-{name}" for name in CODE_LANGUAGES}},
+    "p": {"class": {"md-footnote"}},
+    "sup": {"class": {"md-footnote-ref", "md-footnote-label"}},
+}
 
 _SVG_ELEMENT_START = re.compile(r" {0,3}<svg[\s>]")
 # No "<" outside quotes: a line of "<svg <svg <svg …" was otherwise read from
@@ -327,6 +332,64 @@ def _svg_element(state, start_line, end_line, silent):
 
 
 _MD.block.ruler.before("paragraph", "svg_element", _svg_element, {"alt": ["paragraph"]})
+
+# Footnotes as in the app (markdown-stream.js ensureFootnotes): "[^1]" a
+# raised number with the model's label, "[^1]: …" a quiet line of its own.
+# Before "reference": there "[^1]: url" was a link definition and vanished.
+_FOOTNOTE_LABEL = r"[^\]\s]{1,64}"
+_FOOTNOTE_DEFINITION_RE = re.compile(rf"\[\^({_FOOTNOTE_LABEL})\]:[ \t]*")
+_FOOTNOTE_REFERENCE_RE = re.compile(rf"\[\^({_FOOTNOTE_LABEL})\]")
+
+
+def _footnote_definition(state, start_line, end_line, silent):
+    if state.sCount[start_line] - state.blkIndent >= 4:
+        return False
+    start = state.bMarks[start_line] + state.tShift[start_line]
+    match = _FOOTNOTE_DEFINITION_RE.match(state.src, start, state.eMarks[start_line])
+    if not match:
+        return False
+    if silent:
+        return True
+    texts = [state.src[match.end():state.eMarks[start_line]].strip()]
+    line = start_line + 1
+    while line < end_line and not state.isEmpty(line) and state.sCount[line] - state.blkIndent >= 2:
+        texts.append(state.src[state.bMarks[line] + state.tShift[line]:state.eMarks[line]].strip())
+        line += 1
+    opening = state.push("paragraph_open", "p", 1)
+    opening.attrSet("class", "md-footnote")
+    opening.map = [start_line, line]
+    state.push("footnote_label", "", 0).meta = {"label": match[1]}
+    inline = state.push("inline", "", 0)
+    inline.content, inline.map, inline.children = "\n".join(text for text in texts if text), [start_line, line], []
+    state.push("paragraph_close", "p", -1)
+    state.line = line
+    return True
+
+
+def _footnote_ref(state, silent):
+    match = _FOOTNOTE_REFERENCE_RE.match(state.src, state.pos, state.posMax)
+    if not match:
+        return False
+    if not silent:
+        state.push("footnote_ref", "", 0).meta = {"label": match[1]}
+    state.pos = match.end()
+    return True
+
+
+def _render_footnote(css_class, after=""):
+    # A plain-text render (markdown_to_plaintext) leaves the numbers out:
+    # "65 %.1" in a search snippet reads as a different figure.
+    def render(self, tokens, idx, options, env):
+        if env.get("plain"):
+            return ""
+        return f'<sup class="{css_class}">{escape(tokens[idx].meta["label"])}</sup>{after}'
+    return render
+
+
+_MD.block.ruler.before("reference", "footnote_definition", _footnote_definition, {"alt": ["paragraph", "reference"]})
+_MD.inline.ruler.before("link", "footnote_ref", _footnote_ref)
+_MD.add_render_rule("footnote_label", _render_footnote("md-footnote-label", " "))
+_MD.add_render_rule("footnote_ref", _render_footnote("md-footnote-ref"))
 
 
 def _mark_code_blocks(tokens, text):
@@ -777,7 +840,7 @@ def markdown_to_plaintext(md_text, limit=None, sources=None):
     text = SOURCE_RUN_RE.sub("", str(md_text or ""))
     tokens = _MD.parse(text)
     _normalize_citation_links(tokens, sources, strip=True)
-    html = _MD.renderer.render(tokens, _MD.options, {})
+    html = _MD.renderer.render(tokens, _MD.options, {"plain": True})
     # nh3 leaves the entities of the rendered HTML ("AT&amp;T"); the templates
     # escape the text themselves.
     text = unescape(nh3.clean(html, tags=set()))

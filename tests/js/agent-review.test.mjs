@@ -1422,20 +1422,35 @@ it('keeps the reviewers of a history turn shut while its review runs', () => {
   expect(w.App.answerReader.openContext.mock.calls.at(-1)[1].section).toBe('differences');
   dom.window.close();
 });
-it('says an answer nobody reviewed by the account\'s setting is not reviewed, never "Reviewing…"', () => {
+// Also at the hand-over, before the server's "off": the review of the fixed
+// answer is still "required" then (agent_comparison.capture), and no
+// reviewer starts any more.
+it.each(['off', 'required'])('says an answer nobody reviewed by the account\'s setting is not reviewed, never "Reviewing…" (%s)', status => {
   for (const [setting, words] of [['off', 'Not reviewed · reviewers off'], ['workspace', 'Not reviewed · no work in the workspace']]) {
     const {window: w, document: d, dom} = setup();
     const body = d.getElementById('answer'); body.dataset.markdown = 'Exact answer.';
-    const review = { ...auditReview('off'), audit: { reviewers: [], setting } };
+    const review = { ...auditReview(status), audit: { reviewers: [], setting } };
     w.App.agentReview.render(body, review, { sources: [{ url: 'https://example.org', title: 'Source' }], question: 'Q', key: 't1' });
-    const status = d.querySelector('.agent-review > .agent-review-status');
-    expect(status.textContent).toBe(words);
-    expect(status.dataset.state).toBe('off');
+    const row = d.querySelector('.agent-review > .agent-review-status');
+    expect(row.textContent).toBe(words);
+    expect(row.dataset.state).toBe('off');
     expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
-    // No Notes to read, the sources stay.
+    // No Notes to read or to wait for, the sources stay.
     expect([...d.querySelectorAll('.agent-evidence-link')].map(b => b.getAttribute('aria-label'))).toEqual(['Sources 1']);
+    expect(d.querySelector('.agent-review-reviewers').hidden).toBe(true);
+    expect(w.App.agentReview.unreviewedBySetting(review)).toBe(true);
     dom.window.close();
   }
+});
+
+it('waits for reviewers that follow the work or are set to review every answer', () => {
+  const {window: w} = setup();
+  const nobody = w.App.agentReview.unreviewedBySetting;
+  const review = audit => ({ ...auditReview('required'), audit });
+  expect(nobody(review({ reviewers: [] }))).toBe(false);
+  expect(nobody(review({ reviewers: [{ provider: 'openai', status: 'running' }], setting: 'workspace' }))).toBe(false);
+  // Before the answer is fixed, the workspace may still bring them.
+  expect(nobody({ ...review({ reviewers: [], setting: 'workspace' }), versions: [] })).toBe(false);
 });
 
 // An answer written at a limit of its message (agent_delegation.py

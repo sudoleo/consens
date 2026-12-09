@@ -336,3 +336,40 @@ it('replaces a failed favicon with the globe box instead of a broken image', () 
   expect(glyph.getAttribute('aria-hidden')).toBe('true');
   dom.window.close();
 });
+
+// Muse Ember cites with footnotes: "[^1]" stood raw in the text and the
+// definitions ran together in one paragraph.
+it('shows footnotes as raised numbers and each definition as its own line with its source pill', () => {
+  const {window: w, dom} = setup();
+  const markdown = 'Für morgen liegt es bei ca. **65 %**.[^1] Bestätigt ist nichts.[^2]\n\n'
+    + 'Kurz: Morgen ist der Favorit.\n\n'
+    + '[^1]: Polymarket – GPT Astra 6.3+ released on…? [polymarket.com](https://polymarket.com/event/astra)\n'
+    + '[^2]: [TestingCatalog – OpenAI routes some Codex users](https://www.testingcatalog.com/astra)\n'
+    + '[^note]: https://cellcog.com/astra\n'
+    + '  continues on an indented line.';
+  const body = render(w, markdown);
+  expect(body.textContent).not.toContain('[^');
+  expect([...body.querySelectorAll('.md-footnote-ref')].map(sup => sup.textContent)).toEqual(['1', '2']);
+  const notes = [...body.querySelectorAll('p.md-footnote')];
+  expect(notes.map(note => note.querySelector('.md-footnote-label').textContent)).toEqual(['1', '2', 'note']);
+  // The link that names its site becomes that site's pill, a named link keeps its words with the pill.
+  expect([...notes[0].querySelectorAll('.src-ref-label')].map(label => label.textContent)).toEqual(['polymarket.com']);
+  expect(notes[1].textContent).toContain('TestingCatalog – OpenAI routes some Codex users');
+  expect(notes[1].querySelector('.src-ref')).not.toBeNull();
+  // A bare address in a definition is a link, not a link definition that vanishes.
+  expect(notes[2].querySelector('a[href="https://cellcog.com/astra"], .src-ref')).not.toBeNull();
+  expect(notes[2].textContent).toContain('continues on an indented line.');
+  expect(sourcePanel(w).querySelectorAll('a')).toHaveLength(3);
+  expect(body.dataset.markdown).toBe(markdown);
+  dom.window.close();
+});
+
+it('leaves footnote syntax in code alone and lets a definition end a paragraph without a blank line', () => {
+  const {window: w, dom} = setup();
+  const body = render(w, 'Regex `[^a-z]` and:\n\n```\n[^1]: not a note\n```\n\nText.[^1]\n[^1]: The note.');
+  expect(body.querySelector('code').textContent).toBe('[^a-z]');
+  expect(body.querySelector('pre').textContent).toContain('[^1]: not a note');
+  expect(body.querySelector('p.md-footnote').textContent).toBe('1 The note.');
+  expect(body.querySelector('.md-footnote-ref').textContent).toBe('1');
+  dom.window.close();
+});

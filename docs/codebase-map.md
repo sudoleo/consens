@@ -3178,6 +3178,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tabelle), statt sie neu zu zeichnen.
   Agent-Prompt: `AGENT_AUDIT_ANSWER_SECTION` nennt die Formen als Fakt der
   App (welche Tabelle und Liste wie erscheint), ohne Aufforderung.
+  **Fußnoten:** `[^1]` im Text und `[^1]: …` am Ende (Muse Ember zitiert so)
+  kennt marked nicht; `ensureFootnotes` (zwei `marked`-Erweiterungen) macht
+  aus dem Verweis `sup.md-footnote-ref` mit dem Label des Modells und aus jeder
+  Definition ein eigenes `p.md-footnote` mit `sup.md-footnote-label`; ihre
+  Links werden wie sonst zu Quellen-Pills. Bewusst keine Pill am Verweis und
+  keine Zählung: Die Definitionen kommen zuletzt, ein im Stream fester Block
+  sieht sie nie, und die Absätze darüber brächen am Ende neu um. Die
+  Definition geht vor marked's Link-Definition (`[^1]: url` verschwand sonst)
+  und beendet einen Absatz auch ohne Leerzeile. Öffentlich dasselbe in
+  `public_markdown.py` (`_footnote_definition`, `_footnote_ref`; im Klartext
+  für Anrisse ohne Ziffern), Optik `base.css`, öffentlich `.share-md`.
   **Checklisten (seit 2026-10-21):** `- [ ] Punkt` / `- [x] Punkt` werden zu
   Kästchen. marked zeichnet das Kästchen als Formularfeld, das
   `MODEL_HTML_CONFIG` zu Recht verbietet (vorher verschwand es, der Punkt las
@@ -14901,7 +14912,14 @@ sind (`inView`), nicht im Frame des letzten Worts. Solange sie aussteht, ist
 `App.streamReveal.pending(body)` wahr, und `project()` lässt weg, was unter
 die fertige Antwort gehört (seit 2026-11-20: die Zeile von
 `agentReview.render`, Copy, Watch und Share, die Karten für Watch,
-Einstellungen und Pull-Request, der Memory-Hinweis). `agentReview.render`
+Einstellungen und Pull-Request, der Memory-Hinweis). Ebenso wartet sie unter
+einer Antwort, die nach der Kontoeinstellung niemand prüft
+(`agentReview.unreviewedBySetting`: Einstellung nicht „always“, keine Prüfer,
+Antwort fest), bis zum Laufende: Copy, Watch und Share brauchen den
+gespeicherten Turn, und die Zeile stand vorher in vier Stufen da (Notes grau,
+dann Sources, dann „Not reviewed“, dann rückten die Pills den Status nach
+rechts). `renderAudit` liest eine solche Review schon vor dem „off“ des Servers
+als `off`, nie als „Reviewing the answer…“. `agentReview.render`
 schreibt über `overText` den ganzen Text und setzte den Rest sonst auf einen
 Schlag; eine früh gesetzte Zeile schob jede weitere Textzeile nach unten.
 Mit dem letzten Wort endet auch `is-stream-revealing` (`stood`): Die Prüfung

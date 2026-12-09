@@ -993,7 +993,13 @@
     // since drops the announcement.
     if (context.metadata.answerCheckText && context.metadata.answerCheckText !== shownText) context.metadata.answerCheckText = null;
     const announced = running && !fixed && Boolean(shownText.trim()) && context.metadata.answerCheckText === shownText;
-    const checking = announced || (fixed && ['required', 'running'].includes(liveReview.status));
+    // An answer nobody reviews (the account's setting) has only its actions
+    // still to come under it, with the run's end seconds after the hand-over
+    // (Copy, Watch and Share need the saved turn): its row waits for them,
+    // so it stands once and as it stays.
+    const unreviewed = (running || context.metadata.reviewTail === true)
+      && App.agentReview?.unreviewedBySetting?.(answerReview) === true;
+    const checking = !unreviewed && (announced || (fixed && ['required', 'running'].includes(liveReview.status)));
     setAnswerChecking(answerBody, checking);
     if (checking) context.metadata.revealMarks = true;
     // What stands under a fixed answer waits for its last word: the paced
@@ -1002,7 +1008,8 @@
     // writing its marks, set the rest of the text at once. The view is
     // projected again once the text stands (renderAnswerBody).
     const arriving = App.streamReveal?.pending?.(answerBody) === true;
-    const stands = !running && !arriving;
+    const waiting = arriving || unreviewed;
+    const stands = !running && !waiting;
     // What stood there before this projection: the row, or the line whose
     // place it takes in the same frame (setAnswerChecking).
     const rowStood = Boolean(answerBody?._agentReview?.isConnected || answerBody?._checkStatus?.isConnected
@@ -1010,7 +1017,7 @@
     // The row under the fixed answer stands while the reviewers work, Notes
     // waiting and Sources already counted (agent-review.js renderAudit): the
     // end of the review changes a word, not the row.
-    if ((!running || framed || fixed) && !arriving) {
+    if ((!running || framed || fixed) && !waiting) {
       const live = running && !fixed;
       // `ended`: the run and the review that follows its hand-over are over.
       App.agentReview?.render(answerBody, live ? null : state.completedTurn?.agent_review || liveReview,
@@ -1061,14 +1068,14 @@
       key: context.metadata.chatId && state.completedTurn?.id ? `${context.metadata.chatId}:${state.completedTurn.id}` : context.runId,
       proposal: stands && state.completedTurn?.status === 'completed' ? state.completedTurn.agent_pull_request : null,
       chatId: context.metadata.chatId, turnId: state.completedTurn?.id || state.completedTurn?.turn_id });
-    // The row that waited for the answer's last word comes into view
-    // quietly, once; where a row or "Reviewing the answer…" stood, it takes
-    // that place without a fade.
+    // The row that waited (for the answer's last word, or for its actions)
+    // comes into view quietly, once; where a row or "Reviewing the answer…"
+    // stood, it takes that place without a fade.
     if (answerBody) {
-      const row = !arriving && answerBody._awaitedLastWord && !rowStood
+      const row = !waiting && answerBody._rowAwaited && !rowStood
         ? [answerBody._agentReview, answerBody._copyPill?.closest('.agent-watch-pill-row')].find(node => node?.isConnected) : null;
       if (row) App.agentActivity?.reveal(row, { lift: false });
-      answerBody._awaitedLastWord = arriving;
+      answerBody._rowAwaited = waiting;
     }
     App.syncSendButtonRunning?.();
     syncAskEdit(running);

@@ -275,3 +275,22 @@ def test_a_citation_number_in_a_formula_stays_notation_on_a_share_page():
     html = render_public_markdown(r"For $x \in [1, 2]$ it holds [1].", sources=sources)
     assert r"$x \in [1, 2]$" in html
     assert html.count("#src-") == 1
+
+
+def test_footnotes_show_as_raised_numbers_and_lines_of_their_own_as_in_the_app():
+    from app.services.public_markdown import markdown_to_plaintext, render_public_markdown
+    sources = [{"url": "https://polymarket.com/event/astra", "title": "Polymarket"}]
+    md = ("Bei ca. **65 %**.[^1]\n\n"
+          "[^1]: Polymarket – released on…? [polymarket.com](https://polymarket.com/event/astra)\n"
+          "[^note]: https://cellcog.com/astra\n  continues indented.\n\n"
+          "Text.[^1]\n[^2]: Ends the paragraph above.\n\n`[^a-z]`")
+    html = render_public_markdown(md, sources, source_pills=True)
+    assert "[^" not in html.replace("<code>[^a-z]</code>", "")
+    assert html.count('<sup class="md-footnote-ref">1</sup>') == 2
+    assert html.count('<p class="md-footnote">') == 3
+    # "[^note]: url" was a link definition and vanished.
+    assert '<sup class="md-footnote-label">note</sup> https://cellcog.com/astra\ncontinues indented.</p>' in html
+    assert '<span class="src-ref-label">polymarket.com</span>' in html
+    assert "<p>Text.<sup" in html and "Ends the paragraph above." in html
+    # A search snippet has no stray numbers.
+    assert markdown_to_plaintext("Bei ca. 65 %.[^1]\n\n[^1]: Polymarket") == "Bei ca. 65 %. Polymarket"

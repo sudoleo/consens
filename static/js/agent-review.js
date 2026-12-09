@@ -605,6 +605,15 @@
   // switched off, or only for work in the workspace, which it did not use.
   const AUDIT_DONE = new Set(['succeeded', 'partial', 'failed']);
   const AUDIT_ENDED = new Set([...AUDIT_DONE, 'cancelled', 'missing', 'off']);
+  // A fixed answer no reviewer followed by the account's setting gets none:
+  // once it is fixed, no reviewer starts any more (agent_audit.py
+  // `unreviewed`). The server says "off" only after the hand-over; the row
+  // says it from the start, never "Reviewing the answer…" first.
+  function unreviewedBySetting(review) {
+    const audit = review?.audit;
+    return isAudit(review) && Boolean(review.versions?.length) && Boolean(audit.setting) && audit.setting !== 'always'
+      && !(audit.reviewers || []).length;
+  }
   function unreviewed(review, long) {
     const workspace = review.audit?.setting === 'workspace';
     if (long) return workspace ? 'Not reviewed: the reviewers check only work in the workspace.'
@@ -1410,14 +1419,14 @@
   // Share will; a partial review is a quiet word, no line of its own; a
   // failed one says what it means. Stopped before the answer was written,
   // the notice above says it.
-  function rowStatus(review, { pending, empty }) {
+  function rowStatus(review, { pending, empty, status = review.status }) {
     if (pending) return 'Reviewing the answer…';
     const reviewers = review.audit.reviewers || [];
     const done = reviewers.filter(r => r.status === 'completed').length;
-    if (review.status === 'partial') return window.App.t('{done} of {total} reviewed', { done, total: reviewers.length });
-    if (review.status === 'cancelled') return empty ? '' : 'Review stopped';
-    if (review.status === 'off') return unreviewed(review, false);
-    return { failed: 'Not reviewed – the reviewers did not finish', missing: 'Not reviewed' }[review.status] || '';
+    if (status === 'partial') return window.App.t('{done} of {total} reviewed', { done, total: reviewers.length });
+    if (status === 'cancelled') return empty ? '' : 'Review stopped';
+    if (status === 'off') return unreviewed(review, false);
+    return { failed: 'Not reviewed – the reviewers did not finish', missing: 'Not reviewed' }[status] || '';
   }
   // A finished review is announced, never shown: the marks and the row say
   // it to the eye.
@@ -1520,9 +1529,10 @@
     // Stopped before an answer was fixed, without notes, after the models
     // the agent asked had answered: the row offers their answers.
     const adviceOnly = !review.versions?.length && !notesOnly && advised(review);
+    const state = AUDIT_ENDED.has(review.status) || !unreviewedBySetting(review) ? review.status : 'off';
     // The reviewers still work on the fixed answer: the row stands already
     // as it will, Notes waiting in grey.
-    const pending = exact && (!AUDIT_ENDED.has(review.status) || hold);
+    const pending = exact && (!AUDIT_ENDED.has(state) || hold);
     // Some of them are done and found something: their marks and notes show
     // now, the row keeps saying that the review goes on.
     const early = pending && !hold && auditCount(review.audit) > 0;
@@ -1553,8 +1563,8 @@
     // "Reviewing the answer…" to its result is announced.
     const status = host._auditStatus || node('span', 'agent-review-status');
     host._auditStatus = status;
-    status.setAttribute('role', 'status'); status.dataset.state = pending ? 'running' : review.status;
-    const shown = checking.length ? '' : exact || notesOnly ? rowStatus(review, { pending, empty }) : '';
+    status.setAttribute('role', 'status'); status.dataset.state = pending ? 'running' : state;
+    const shown = checking.length ? '' : exact || notesOnly ? rowStatus(review, { pending, empty, status: state }) : '';
     const said = shown || (checking.length ? checkingWords(checkingNotes(pass)) : exact && done ? rowAnnouncement(review) : '');
     if (status.textContent !== App.t(said)) status.textContent = said;
     status.classList.toggle('visually-hidden', !shown);
@@ -1888,5 +1898,5 @@
     return (review && activityContexts.get(review) || []).find(c => c.key === key) || contextsByKey.get(key) || null;
   }
   App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText,
-    correctionUnchecked, headNote };
+    correctionUnchecked, headNote, unreviewedBySetting };
 })();

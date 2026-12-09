@@ -1060,6 +1060,15 @@ canvas {
 .share-md h1, .share-md h2 { font-size: var(--font-size-lg); }
 .share-md h3, .share-md h4 { font-size: var(--font-size-base); }
 .share-md ul, .share-md ol { padding-left: 22px; }
+/* Footnotes as in the app (base.css .md-footnote): the reference a small
+   raised number, the definitions quiet lines at the end of the answer. */
+.share-md :is(.md-footnote-ref, .md-footnote-label) {
+  font-size: var(--font-size-xs); line-height: 0; vertical-align: super; color: var(--ink-3); font-variant-numeric: tabular-nums;
+}
+.share-md .md-footnote-ref { margin-left: 1px; }
+.share-md .md-footnote-label { margin-right: 3px; }
+.share-md p.md-footnote { margin: 0 0 5px; color: var(--ink-2); font-size: var(--font-size-sm); }
+.share-md :not(.md-footnote) + p.md-footnote { margin-top: 22px; }
 /* Checklists drawn as in the app (shell.css .md-task-box), without ticking:
    in a bulleted list the box takes the bullet's place, a numbered list keeps
    its numbers and the box leads the words. */
