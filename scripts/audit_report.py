@@ -129,7 +129,9 @@ def _turn(turn):
             reviewers.append({"model": model.get("model") if isinstance(model, dict) else model,
                               "status": item.get("status"), "rounds": item.get("rounds"),
                               "failure": (item.get("failure") or {}).get("code") if isinstance(item.get("failure"), dict)
-                              else None, "final_ms": item.get("final_ms"), "backlog": item.get("backlog")})
+                              else None, "final_ms": item.get("final_ms"), "backlog": item.get("backlog"),
+                              # The name its findings carry (feedback notes' "model").
+                              "label": item.get("provider_label"), "marks": item.get("marks")})
     saved_holds = turn.get("agent_holds")
     holds = ([{key: hold.get(key) for key in ("kind", "gate", "ask", "domain", "decision", "seconds")}
               for hold in saved_holds if isinstance(hold, dict)] if isinstance(saved_holds, list) else
@@ -143,9 +145,14 @@ def _turn(turn):
             "failed_at": turn.get("failed_at"), "updated_at": turn.get("updated_at"),
             "model": model.get("model") if isinstance(model, dict) else model,
             "preferences": settings.get("agent_preferences") or {},
-            # The correction pass of findings_to_agent: codes and counts, no text.
+            # The correction pass of findings_to_agent: codes and counts, no
+            # text; per finding how it ended and the reviewers that raised it.
             "feedback": {"skipped": feedback.get("skipped"), "counts": feedback.get("counts") or {},
-                         "pass": feedback.get("pass") if isinstance(feedback.get("pass"), dict) else None}
+                         "pass": feedback.get("pass") if isinstance(feedback.get("pass"), dict) else None,
+                         "findings": [{"state": finding.get("state"),
+                                       "by": sorted({note.get("model") for note in finding.get("notes") or []
+                                                     if isinstance(note, dict) and isinstance(note.get("model"), str)})}
+                                      for finding in feedback.get("findings") or [] if isinstance(finding, dict)]}
             if feedback else None,
             "comparison_models": len(settings.get("comparison_models") or {}),
             # The comparisons compare_models ran, by status, and how many
@@ -477,6 +484,49 @@ def corrections(rows, counters):
             "counters": counters.get("correction") or {}}
 
 
+def reviewer_yield(rows):
+    """What each reviewer model brought to the completed turns it reviewed:
+    final rounds completed, final marks and the turns with any, the
+    findings of findings_to_agent it raised (``alone``: no other reviewer
+    did), how the agent's correction pass ended them (corrected, disputed),
+    and what its calls cost, in all and per turn (median). Its final round's
+    time is in times.final_round_by_model. Whether a reviewer's marks were
+    right the data cannot say; this counts what it found, not its worth."""
+    items = defaultdict(lambda: {"turns": 0, "completed": 0, "marks": 0, "turns_with_marks": 0, "findings": 0,
+                                 "alone": 0, "corrected": 0, "disputed": 0, "costs": []})
+    for row in rows:
+        info = row["info"]
+        review = info.get("review") or {}
+        if info.get("status") != "completed" or review.get("status") in {None, "off"}:
+            continue
+        cost = Counter()
+        for role, receipt in row["calls"]:
+            if role.startswith("reviewer_") and isinstance(receipt.get("cost"), int):
+                cost[receipt["model"]] += receipt["cost"]
+        labels = {}
+        for reviewer in review.get("reviewers") or []:
+            model, item = reviewer["model"], items[reviewer["model"]]
+            labels[reviewer.get("label")] = model
+            marks = reviewer.get("marks") or 0
+            item["turns"] += 1
+            item["completed"] += reviewer.get("status") == "completed"
+            item["marks"] += marks
+            item["turns_with_marks"] += marks > 0
+            item["costs"].append(cost[model] / 1e9)
+        for finding in (info.get("feedback") or {}).get("findings") or []:
+            raisers = {labels[label] for label in finding["by"] if label in labels}
+            for model in raisers:
+                item = items[model]
+                item["findings"] += 1
+                item["alone"] += len(raisers) == 1
+                item["corrected"] += finding["state"] == "corrected"
+                item["disputed"] += finding["state"] == "disputed"
+    return {model: {**{key: value for key, value in item.items() if key != "costs"},
+                    "cost_usd": round(sum(item["costs"]), 3),
+                    "cost_per_turn_usd": round(statistics.median(item["costs"]), 4)}
+            for model, item in sorted(items.items())}
+
+
 def _target(target_id, metric, value, target, ok):
     return {"id": target_id, "metric": metric, "value": value, "target": target, "ok": ok}
 
@@ -607,6 +657,7 @@ def report(data):
         "counters": _counters(data.get("counters") or []),
         "workspace": workspace(_counters(data.get("counters") or [])),
         "correction": corrections(rows, _counters(data.get("counters") or [])),
+        "reviewer_yield": reviewer_yield(rows),
         "targets": targets,
         "release": {"turns": len(rows), "three_reviewers": reviewers.get(3, 0), "long_workspace_runs": long_runs,
                     "needed": RELEASE},
@@ -668,6 +719,16 @@ def render(result):
     add(f"  first request {correction['first'] or '-'}; second {correction['again'] or '-'}")
     add(f"  findings turned down {correction['rejected'] or '-'}")
     add(f"  daily counters {correction['counters'] or '-'}")
+    add("\nYield per reviewer (completed reviewed turns)")
+    for model, item in result["reviewer_yield"].items() or [("no turns", None)]:
+        if item is None:
+            add(f"  {model}")
+            continue
+        final = result["times"]["final_round_by_model"].get(model)
+        add(f"  {model:<30} turns={item['turns']} completed={item['completed']} marks={item['marks']} "
+            f"turns_with_marks={item['turns_with_marks']} findings={item['findings']} alone={item['alone']} "
+            f"corrected={item['corrected']} disputed={item['disputed']} cost=${item['cost_usd']} "
+            f"per_turn=${item['cost_per_turn_usd']} final_round {_q(final)}")
     counters = result["counters"]
     add(f"\nDaily counters (ops_metrics): {counters if counters.get('days') else 'none in the window'}")
     add("\nTargets")

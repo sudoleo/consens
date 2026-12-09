@@ -22,6 +22,7 @@ rounds while it is avoided, so its old ones run out.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import statistics
 import threading
@@ -45,6 +46,16 @@ MAX_AGE_SECONDS = 14 * 86400
 ENDPOINT_MIN_ROUNDS = 3
 SLOW_FACTOR = 1.75
 SLOW_MIN_SECONDS = 4.
+# A model's fastest endpoint takes most of its rounds, so another one seldom
+# reaches ENDPOINT_MIN_ROUNDS among the last ROUNDS and was never avoided
+# (Prod to 2026-12-09, DeepSeek V4.1 Flash: Together 44 rounds, median 7.2 s,
+# p90 13.2 s; Parasail 27 and 29 s, BaseTen 18 s). Such an endpoint is slow
+# from SPARSE_MIN_ROUNDS on when each of its rounds took longer than the p90
+# of the fastest endpoint, once that has BEST_MIN_ROUNDS, and SLOW_MIN_SECONDS
+# more than its median: an endpoint as fast lands there one round in ten, two
+# rounds in a row one in a hundred.
+SPARSE_MIN_ROUNDS = 2
+BEST_MIN_ROUNDS = 10
 # A reviewer stays away from at most this many endpoints of its model.
 MAX_AVOIDED = 3
 ENDPOINT_CHARS = 80
@@ -83,12 +94,20 @@ def _slow(entries):
             by_endpoint.setdefault(endpoint, []).append(seconds)
     medians = {endpoint: statistics.median(values) for endpoint, values in by_endpoint.items()
                if len(values) >= ENDPOINT_MIN_ROUNDS}
-    if len(medians) < 2:
+    if not medians:
         return ()
-    best = min(medians.values())
-    slow = [endpoint for endpoint, median in medians.items()
-            if median >= best * SLOW_FACTOR and median - best >= SLOW_MIN_SECONDS]
-    return tuple(sorted(slow, key=lambda endpoint: (-medians[endpoint], endpoint))[:MAX_AVOIDED])
+    fastest = min(medians, key=lambda endpoint: (medians[endpoint], endpoint))
+    best = medians[fastest]
+    slow = {endpoint: median for endpoint, median in medians.items()
+            if median >= best * SLOW_FACTOR and median - best >= SLOW_MIN_SECONDS}
+    known = sorted(by_endpoint[fastest])
+    if len(known) >= BEST_MIN_ROUNDS:
+        p90 = known[math.ceil(len(known) * .9) - 1]
+        for endpoint, values in by_endpoint.items():
+            if (endpoint not in medians and len(values) >= SPARSE_MIN_ROUNDS
+                    and min(values) > p90 and min(values) - best >= SLOW_MIN_SECONDS):
+                slow[endpoint] = statistics.median(values)
+    return tuple(sorted(slow, key=lambda endpoint: (-slow[endpoint], endpoint))[:MAX_AVOIDED])
 
 
 def slow_endpoints(model, *, now=None):

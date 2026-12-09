@@ -1929,20 +1929,28 @@ class ReviewerSession:
         message = fitted_round(self.live_rounds + 1, rest, self.budget - self.chars, answer=answer, **self._carry())
         if message is None and self.cursor:
             # The conversation is full: the final round starts over in a new
-            # one with the marks of the live rounds, else its complete list
-            # would lose them, and the whole log read shorter or, when that
-            # does not fit, the run's beginning and the rest.
-            self._fresh()
-            room = self.budget - self.chars
-            message = (fitted_round(1, log.entries_after(0), room, answer=answer, earlier=list(self.live_marks),
-                                    brief=self.audit.brief())
-                       or fitted_round(1, rest, room, answer=answer, **self._carry()))
+            # one.
+            message = self._final_afresh(answer, rest)
         self._set(status="running")
         started = time.monotonic()
         try:
             if message is None:
                 raise ReviewTooLong("The work and the answer do not fit the reviewer's context.")
-            value, marks = self._final_request(message, known)
+            try:
+                value, marks = self._final_request(message, known)
+            except Exception as exc:
+                if not self._start_over(exc):
+                    raise
+                # Refused as a continuation, the same round goes once more as
+                # a new conversation's only request. Prod 2026-12-09: Haiku's
+                # final round after a live round, with the user's picture in
+                # it, was refused three times in three turns (HTTP 400 within
+                # 3 s); with the picture in a first request it never was.
+                message = self._final_afresh(answer, rest)
+                if message is None:
+                    raise ReviewTooLong("The work and the answer do not fit the reviewer's context.") from None
+                self._set(afresh=True)
+                value, marks = self._final_request(message, known)
         except BaseException as exc:
             failure = review_failure(exc, self.cancellation)
             self._set(status="stopped" if failure["code"] == "stopped" else "failed", failure={"code": failure["code"]},
@@ -1959,6 +1967,42 @@ class ReviewerSession:
         self.loop._publish(self.worker, text=text[:self.loop.policy.result_chars], kind="result",
                            sender=self.worker.id, recipient="orchestrator",
                            patch={"result_truncated": len(text) > self.loop.policy.result_chars}, wait=False)
+
+    def _final_afresh(self, answer, rest):
+        """The final round's message in a new conversation: with the marks of
+        the live rounds, else its complete list would lose them, and the
+        whole log, read shorter where it must, or when that does not fit the
+        run's beginning and ``rest``. None when not even that fits."""
+        self._fresh()
+        room = self.budget - self.chars
+        return (fitted_round(1, self.audit.work_log.entries_after(0), room, answer=answer,
+                             earlier=list(self.live_marks), brief=self.audit.brief())
+                or fitted_round(1, rest, room, answer=answer, **self._carry()))
+
+    def _start_over(self, error):
+        """Whether a final round the provider refused (provider_rejected: HTTP
+        400, 413 or 422, no reply) goes once more in a new conversation: only
+        one that continued earlier rounds, which a new conversation leaves
+        out, and with time left for it. A refused first request would be
+        refused the same way again."""
+        from app.services.agent_provider_limits import agent_failure
+        if len(self.messages) < 2 or reply_shape(error) is not None:
+            return False
+        if agent_failure(error).get("code") != "provider_rejected":
+            return False
+        left = self.loop._hard_stop_left() if callable(getattr(self.loop, "_hard_stop_left", None)) else None
+        return left is None or left - REVIEW_TIME_MARGIN >= REVIEW_MIN_SECONDS
+
+    def _refused(self, error, label):
+        """A request the provider refused: its status and the provider's
+        reason as allowlisted tokens (provider_error_diagnostic), never the
+        request's words. Without them a refusal cannot be told from another."""
+        status = getattr(error, "status_code", None)
+        if status in {400, 413, 422}:
+            logging.warning("Agent reviewer request refused model=%s round=%s status=%s rounds=%s files=%s detail=%s",
+                            self.model.model, label, status,
+                            sum(1 for message in self.messages if message.get("role") == "user"),
+                            len(self.audit.file_ids or ()), getattr(error, "safe_diagnostic", None) or "-")
 
     def _request(self, message, *, known, parse=None, gate=None):
         """One paid live or gate round on the reviewer's session: (value,
@@ -2013,6 +2057,7 @@ class ReviewerSession:
                         # on, within the gate's time (gate_result cuts it).
                         self.messages[-1] = {"role": "user", "content": message + "\n\n" + REPAIR_NOTE}
                         continue
+                    self._refused(exc, "gate" if gate is not None else self.live_rounds + 1)
                     self.messages.pop()
                     worker, self.worker = self.worker, None
                     failure = review_failure(exc, self.cancellation)
@@ -2106,6 +2151,7 @@ class ReviewerSession:
                     self.worker = self._open()
                 running.append(self._ask(self.worker, self.messages, "repair", known, results))
                 continue
+            self._refused(done.error, done.kind)
             failure = review_failure(done.error, self.cancellation)
             self.loop._terminal(done.worker, "stopped" if isinstance(done.error, ProviderCancelled) else "failed",
                                 failure["error"], failure)

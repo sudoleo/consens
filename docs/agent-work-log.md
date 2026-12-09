@@ -300,7 +300,14 @@ Agent-Panel.
   `REPAIR_NOTE` noch einmal angefragt, das Panel zeigt keinen Fehlschlag;
   ein vorübergehender Anbieterfehler (`PASSING_FAILURES`) läuft in einer
   neuen Sitzung noch einmal („This attempt failed. The reviewer tries once
-  more in a new session.“). Eine leere Antwort hatte ihren zweiten Versuch
+  more in a new session.“). Lehnt der Anbieter eine Schlussrunde ab, die
+  frühere Runden fortsetzt (`provider_rejected`), läuft sie einmal als
+  einzige Anfrage eines neuen Gesprächs, mit dem ganzen Protokoll und den
+  Live-Befunden (`_start_over`, Prüferfeld `afresh`): In Prod lehnte der
+  Anbieter Haikus Schlussrunde nach einer Live-Runde mit dem Bild des
+  Nutzers dreimal in drei Turns ab, als erste Anfrage nie. Jede Ablehnung
+  eines Prüfers loggt Status und Grund des Anbieters (nur erlaubte Wörter,
+  „Agent reviewer request refused“). Eine leere Antwort hatte ihren zweiten Versuch
   schon (`worker_request`), eine am Ausgabelimit abgeschnittene bekommt
   keinen. Anlass: 2 von 87 Schlussrunden in Prod endeten `review_unreadable`.
 - Hedging und Frist der Schlussrunde (seit 2026-10-29, A-T2): Jede Anfrage
@@ -324,7 +331,13 @@ Agent-Panel.
   (`slow_endpoints`, `ReviewerSession.avoided`, als `provider.ignore` in
   jeder seiner Runden, damit sein Gespräch dort gecacht wird, wo es bleibt):
   In Prod lag der lange Schwanz am Endpunkt (DeepSeek V4.1 Flash im Median
-  8 s auf einem, 29 und 60 s auf zwei anderen). Runden auf einem gemiedenen
+  8 s auf einem, 29 und 60 s auf zwei anderen). Langsam ist ein Endpunkt ab 3
+  Runden am Median gemessen (`SLOW_FACTOR` und `SLOW_MIN_SECONDS` gegen den
+  schnellsten), ab 2 Runden, wenn jede über dem p90 des schnellsten lag und
+  dieser mindestens 10 Runden hat (`SPARSE_MIN_ROUNDS`, `BEST_MIN_ROUNDS`):
+  Der schnellste nimmt fast alle Runden, die anderen kamen unter den
+  letzten 50 nie auf 3 (DeepSeek: Together 44 Runden, Parasail 27 und 29 s,
+  nie gemieden). Runden auf einem gemiedenen
   Endpunkt zählen für die Hedge-Zeit nicht. Eine vom Hedge überholte Anfrage zählt mit der Zeit, die sie lief
   (eine untere Grenze über der Hedge-Zeit), damit das p90 nicht nach unten
   driftet. `FINAL_ROUND_SECONDS` (90 s) begrenzt die Schlussrunde samt

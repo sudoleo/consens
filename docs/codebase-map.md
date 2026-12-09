@@ -7418,7 +7418,11 @@ die Zellen einer einzigen Zeile (ohne die Beschriftung; Teile einer Zelle
 erst ab `CELL_PART_CHARS`); mehrdeutige oder zu lange Zitate ohne Eintrag
 bleiben `unplaced`); eine unlesbare Schlussrunde fragt seit 2026-10-27 einmal in
 derselben Sitzung nach (`REPAIR_NOTE`), ein vorübergehender Anbieterfehler
-läuft einmal in neuer Sitzung (`ReviewerSession._mendable`); scheitert sie
+läuft einmal in neuer Sitzung (`ReviewerSession._mendable`); eine als
+Fortsetzung abgelehnte (`provider_rejected`, HTTP 400/413/422) läuft einmal als
+einzige Anfrage eines neuen Gesprächs (`_start_over`, `_final_afresh`, Feld
+`afresh`; die Ablehnung loggt Status und Grund des Anbieters, „Agent reviewer
+request refused“, `_refused`); scheitert sie
 dann noch, gelten seine Live-Befunde (`live`). Seit 2026-10-29 läuft jede
 Anfrage der Schlussrunde als `FinalRequest` auf eigenem Thread
 (`_final_request`): nach `final_hedge_seconds` ein Hedge auf neuer Sitzung
@@ -7493,7 +7497,10 @@ unter `MOCK_LLM`), seit 2026-10-30 auch jeden Turn, der den Arbeitsplatz
 nutzte, in eigenen `ws_*`-Feldern (I6). Messen: `scripts/audit_report.py` (nur lesend, `--days`,
 `--exclude-own`, `--json`) liefert die Tabellen und Ziele Z1–Z8 der
 Spezifikation `docs/agent-audit-readiness-2026-10-29.md` aus Turns, Sitzungen,
-Arbeitsprotokoll (nur Zeiten und Arten), Belegen und diesen Zählern. Memory
+Arbeitsprotokoll (nur Zeiten und Arten), Belegen und diesen Zählern, dazu die
+Ausbeute je Prüfermodell (`reviewer_yield`: Marken, Befunde allein oder mit
+anderen, korrigiert/bestritten, Kosten je Turn; Befunde über das
+`provider_label` des Prüfers den Notizen zugeordnet). Memory
 wartet seit 2026-11-02 weder auf die Prüfer noch sperrt es nach Fremdinhalt
 (vorher `GATE_MEMORY_NOTE` bzw. `memory_locked`).
 Ohne Prüfer läuft eine Nachricht seit 2026-11-01 nur nach der Einstellung des
@@ -12586,8 +12593,11 @@ ersten Token `answer_started_seconds`, Schreibdauer `answer_seconds`;
 Recherche danach; Prüfdauer nach Antwortende über Prüfer (`audit`,
 `reviewer_calls`) und Judges, je Prüfer-Modell in `flow.reviewer_check`
 sein Teil daran: Ende nach Antwortende, Warten der Schlussrunde (`round`
-`final`/`hedge`, Reparatur nach Antwortende) auf eine laufende Live-Runde,
-ihre Dauer, ihr erstes Token, ihr Endpunkt und die Suchen des Prüfers;
+`final`/`hedge`, Reparatur nach Antwortende, auch gestoppte Anfragen, sonst
+las sich der Start eines Hedges als Warten) auf eine laufende Live-Runde,
+ihre Dauer, ihr erstes Token, ihr Endpunkt, der Start eines Hedges
+(`hedge_after_seconds`) und, wo er gewann, der Endpunkt der überholten
+Anfrage (`hedge_overtook`) und die Suchen des Prüfers;
 `flow.agent_searches` sind die Suchen des Agenten selbst (Exa-Belege
 `service:` und Chat-Schritte), der Rest von `web_searches` gehört den
 anderen Modellen; Judge-Timeouts, langsamster Judge-Call,

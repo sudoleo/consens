@@ -1078,6 +1078,54 @@ def test_an_unreadable_final_round_is_asked_once_more_on_its_session(store, capl
     assert script.prompts["openai"][-1]["content"].endswith(agent_audit.REPAIR_NOTE)
 
 
+def test_a_final_round_refused_as_a_continuation_goes_once_more_as_a_new_conversation(store, caplog):
+    """Prod: Haiku's final round after a live round, with the user's picture
+    in it, was refused (HTTP 400) in three turns of three; as a first request
+    it never was."""
+    from app.services.llm.engines import _ProviderHTTPStatusError
+    asked = []
+
+    def final(messages):
+        asked.append(list(messages))
+        if any(m["role"] == "assistant" for m in messages):
+            raise _ProviderHTTPStatusError(400, diagnostic="reason=invalid_request")
+        return REVIEWS["anthropic"]
+    script = Audit({"anthropic": final, "openai": REVIEWS["openai"]}, tool_steps=1)
+    loop = audit_loop(store, script)
+    with caplog.at_level(logging.WARNING):
+        list(loop.run())
+    review = saved(store, loop)["agent_review"]
+    assert review["status"] == "succeeded"
+    assert script.rounds["anthropic"] == ["live", "final", "final"]
+    reviewer = review["audit"]["reviewers"][0]
+    assert (reviewer["provider"], reviewer["status"], reviewer["marks"], reviewer["afresh"]) == (
+        "anthropic", "completed", 2, True)
+    # The second request is a new conversation's only one: the whole log and the answer.
+    assert not any(m["role"] == "assistant" for m in asked[-1])
+    [again] = [m for m in asked[-1] if m["role"] == "user" and isinstance(m["content"], str)
+               and m["content"].startswith("Final round.")]
+    entries, answer = round_entries(again)
+    assert answer == ANSWER and entries[0]["seq"] == 1
+    # The live round's session ended with the refusal; the new conversation has its own.
+    assert audit_sessions(store, loop, "anthropic") == [("failed", "provider_rejected"), ("completed", None)]
+    # The refusal names the provider's reason, never the request's words.
+    refused = [r.getMessage() for r in caplog.records if "Agent reviewer request refused" in r.getMessage()]
+    assert len(refused) == 1 and "status=400" in refused[0] and "rounds=2" in refused[0]
+    assert "detail=reason=invalid_request" in refused[0]
+
+
+def test_a_refused_first_request_is_not_asked_again(store):
+    from app.services.llm.engines import _ProviderHTTPStatusError
+    script = Audit({"anthropic": _ProviderHTTPStatusError(400), "openai": REVIEWS["openai"]})
+    loop = audit_loop(store, script)
+    list(loop.run())
+    review = saved(store, loop)["agent_review"]
+    assert review["status"] == "partial"
+    assert script.rounds["anthropic"] == ["final"]
+    assert [(r["status"], (r.get("failure") or {}).get("code")) for r in review["audit"]["reviewers"]] == [
+        ("failed", "provider_rejected"), ("completed", None)]
+
+
 def test_an_empty_or_cut_reply_is_described_without_its_words():
     from types import SimpleNamespace
     from app.services.agent_provider_limits import ModelEmptyAnswer, ModelOutputLimit

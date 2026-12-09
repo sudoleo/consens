@@ -37,6 +37,21 @@ def test_an_endpoint_a_little_slower_or_barely_seen_is_not():
     assert rounds.slow_endpoints("haiku", now=NOW) == ("Azure",)
 
 
+def test_an_endpoint_seen_twice_beyond_the_p90_of_a_well_known_fastest_one_is_slow():
+    """The fastest endpoint takes most rounds, so the others seldom reach
+    three (Prod: DeepSeek on Parasail 27 and 29 s beside 44 rounds on
+    Together with a p90 of 13 s, never avoided)."""
+    record("deepseek", "Together", 6, 7, 7, 8, 8, 9, 10, 12, 13, 31)
+    record("deepseek", "Parasail", 27, 29)
+    # Once: as likely a long answer as a slow endpoint.
+    record("deepseek", "BaseTen", 18)
+    # One of its two rounds within the fastest endpoint's spread.
+    record("deepseek", "CoreWeave", 12, 30)
+    assert rounds.slow_endpoints("deepseek", now=NOW) == ("Parasail",)
+    # The hedge time no longer rests on the endpoint the reviewers leave.
+    assert rounds.seconds("deepseek", now=NOW)[-2:] == [30, 31]
+
+
 def test_fast_rounds_far_apart_in_factor_but_not_in_seconds_condemn_no_endpoint():
     record("lite", "A", 1, 1, 1)
     record("lite", "B", 3, 3, 3)

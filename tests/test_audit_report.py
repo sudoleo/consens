@@ -172,6 +172,31 @@ def test_the_correction_pass_by_model_request_and_rule():
     assert "Correction pass" in text and "'unreadable': 1" in text and GUEST not in text
 
 
+def test_the_yield_of_each_reviewer_from_its_marks_findings_and_cost():
+    """Which reviewer finds what for its cost: its final marks, the findings
+    it raised alone or with another, how the agent took them."""
+    source = data()
+    reviewed = turn(reviewers=[LUNA, FLASH])
+    reviewed["review"]["reviewers"] = [
+        {"model": LUNA, "status": "completed", "failure": None, "label": "OpenAI", "marks": 3},
+        {"model": FLASH, "status": "failed", "failure": "provider_rejected", "label": "Xiaomi", "marks": None}]
+    reviewed["feedback"] = {"skipped": None, "counts": {}, "pass": None, "findings": [
+        {"state": "corrected", "by": ["OpenAI"]}, {"state": "disputed", "by": ["OpenAI", "Xiaomi"]},
+        # A name no reviewer of the turn carries counts for none.
+        {"state": "open", "by": ["Other"]}]}
+    source["turns"][(GUEST, "c1", "t4")] = reviewed
+    source["receipts"].append(receipt(GUEST, "t4", "agent:" + "e" * 32 + ":0", LUNA, 3, 9, agent_id="e" * 32,
+                                      session_kind="audit", cost=5_000_000))
+    result = report(source)
+    assert result["reviewer_yield"] == {
+        FLASH: {"turns": 2, "completed": 1, "marks": 0, "turns_with_marks": 0, "findings": 1, "alone": 0,
+                "corrected": 0, "disputed": 1, "cost_usd": .002, "cost_per_turn_usd": .001},
+        LUNA: {"turns": 2, "completed": 2, "marks": 3, "turns_with_marks": 1, "findings": 2, "alone": 1,
+               "corrected": 1, "disputed": 1, "cost_usd": .007, "cost_per_turn_usd": .0035}}
+    text = render(result)
+    assert "Yield per reviewer" in text and "findings=2 alone=1" in text and GUEST not in text
+
+
 def test_quantiles_by_nearest_rank():
     assert quantiles([]) == {"n": 0, "p50": None, "p90": None, "max": None}
     assert quantiles([5, 1, None, 3, 2, 4, 10, 9, 8, 7, 6]) == {"n": 10, "p50": 5.5, "p90": 9, "max": 10}

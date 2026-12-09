@@ -115,7 +115,7 @@ def test_each_reviewer_says_its_part_of_the_check_after_the_answer():
         receipt("agent:a1:0", 9, 36, agent="a1", model="deepseek/deepseek-v4.1-flash", round="live", searches=2),
         receipt("agent:a1:1", 36, 73, first=51, agent="a1", model="deepseek/deepseek-v4.1-flash", round="final",
                 endpoint="DeepInfra", searches=4),
-        # The hedge that lost is no part of the round.
+        # The hedge that lost started after 24 s; the round is the first request's.
         receipt("agent:a1:2", 60, 73, agent="a1", model="deepseek/deepseek-v4.1-flash", round="hedge",
                 status="cancelled"),
         receipt("agent:a2:0", 31, 38, first=33, agent="a2", model="anthropic/claude-haiku-5.5", round="final",
@@ -128,9 +128,30 @@ def test_each_reviewer_says_its_part_of_the_check_after_the_answer():
         "claude-haiku-5.5": {"after_answer_seconds": 8, "final_waited_seconds": 1, "final_seconds": 7,
                              "final_endpoint": "Anthropic", "final_first_token_seconds": 2, "searches": 0},
         "deepseek-v4.1-flash": {"after_answer_seconds": 43, "final_waited_seconds": 6, "final_seconds": 37,
-                                "final_endpoint": "DeepInfra", "final_first_token_seconds": 15, "searches": 6},
+                                "final_endpoint": "DeepInfra", "final_first_token_seconds": 15,
+                                "hedge_after_seconds": 24, "searches": 6},
     }
     assert flow["web_searches"] == 9 and flow["agent_searches"] == 3
+
+
+def test_a_hung_first_request_its_hedge_overtook_is_no_wait_before_the_round():
+    """Prod 2026-12-06: the first request hung without naming an endpoint,
+    the hedge started 24 s later and won; with the stopped request left out
+    the review read the 24 s as the round waiting for a live round."""
+    from scripts.daily_chat_review import turn_flow
+    agents = {"a1": {"kind": "audit"}}
+    steps = [
+        receipt("completion:0", 0, 52),
+        receipt("agent:a1:0", 53, 93, agent="a1", model="deepseek/deepseek-v4.1-flash", round="final",
+                status="cancelled"),
+        receipt("agent:a1:1", 77, 93, first=92, agent="a1", model="deepseek/deepseek-v4.1-flash", round="hedge",
+                endpoint="Together"),
+    ]
+    flow = turn_flow({"created_at": at(0), "completed_at": at(93)}, steps, agents)
+    assert flow["reviewer_calls"] == 1
+    assert flow["reviewer_check"] == {"deepseek-v4.1-flash": {
+        "after_answer_seconds": 41, "final_waited_seconds": 1, "final_seconds": 40, "final_endpoint": "Together",
+        "hedge_after_seconds": 24, "hedge_overtook": "none", "searches": 0}}
 
 
 def test_the_flow_tells_the_wait_for_the_answer_from_the_research_after_the_comparison():

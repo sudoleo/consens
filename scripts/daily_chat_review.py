@@ -128,27 +128,42 @@ def reviewer_check(reviewers: list, answer_end) -> dict:
     first token came, where it ran and how often the reviewer searched.
     The turn's ``check_after_answer_seconds`` names no model; this tells
     which one held the check up and whether it was the provider or the
-    reviewer's own research."""
+    reviewer's own research.
+
+    ``reviewers`` holds the stopped receipts too: the first request of a
+    final round its hedge overtook is "cancelled", and without it the
+    hedge's start read as the round's wait (a review took 25 s of a hung
+    first request for a wait before the round). ``hedge_after_seconds``: when the
+    hedge started; ``hedge_overtook``: the endpoint of the request it
+    overtook, "none" where that one never named one."""
     out = {}
     for name in sorted({model_name(s.get("model")) for s in reviewers}):
-        calls = [s for s in reviewers if model_name(s.get("model")) == name]
+        every = [s for s in reviewers if model_name(s.get("model")) == name]
+        calls = [s for s in every if s.get("status") != "cancelled"]
         entry = {}
         ended = [s["settled_at"] for s in calls if s.get("settled_at")]
         if answer_end and ended and max(ended) > answer_end:
             entry["after_answer_seconds"] = seconds(answer_end, max(ended))
-        final = [s for s in calls if s.get("round") in FINAL_ROUNDS or (
-            s.get("round") == "repair" and answer_end and s.get("created_at") and s["created_at"] >= answer_end)]
+        final = sorted((s for s in every if s.get("created_at") and (s.get("round") in FINAL_ROUNDS or (
+            s.get("round") == "repair" and answer_end and s["created_at"] >= answer_end))),
+            key=lambda s: s["created_at"])
         if final:
-            first = min(final, key=lambda s: s["created_at"])
+            first = final[0]
             if answer_end:
                 entry["final_waited_seconds"] = max(0, seconds(answer_end, first["created_at"]))
-            last = max((s for s in final if s.get("settled_at")), key=lambda s: s["settled_at"], default=None)
+            won = next((s for s in reversed(final) if s.get("status") != "cancelled" and s.get("settled_at")), None)
+            last = won or max((s for s in final if s.get("settled_at")), key=lambda s: s["settled_at"], default=None)
             if last:
                 entry["final_seconds"] = seconds(first["created_at"], last["settled_at"])
                 if last.get("endpoint"):
                     entry["final_endpoint"] = last["endpoint"]
             if first.get("first_token_at"):
                 entry["final_first_token_seconds"] = seconds(first["created_at"], first["first_token_at"])
+            hedge = next((s for s in final if s.get("round") == "hedge"), None)
+            if hedge is not None:
+                entry["hedge_after_seconds"] = seconds(first["created_at"], hedge["created_at"])
+                if won is hedge and first is not hedge:
+                    entry["hedge_overtook"] = first.get("endpoint") or "none"
         entry["searches"] = sum(searches(s) for s in calls)
         out[name] = entry
     return out
@@ -203,7 +218,7 @@ def turn_flow(turn: dict, steps: list, agents: dict) -> dict:
     if reviewers:
         flow["reviewer_calls"] = len(reviewers)
         flow["reviewer_models"] = dict(Counter(model_name(s.get("model")) for s in reviewers))
-        flow["reviewer_check"] = reviewer_check(reviewers, answer_end)
+        flow["reviewer_check"] = reviewer_check([s for s in steps if s["kind"] == "audit"], answer_end)
     if judges:
         flow["judge_calls"] = len(judges)
         flow["judge_timeouts"] = sum(1 for s in judges if s.get("settled_at") and s.get("status") != "succeeded"
