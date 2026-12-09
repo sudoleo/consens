@@ -2288,6 +2288,16 @@ function isDirectComparisonBookmark(bookmark) {
   return !consensus && bookmarkModelAnswerCount(bookmark) > 0;
 }
 
+// The day a saved answer is cited with. A bookmark carries only `timestamp`
+// (its save, in whatever form the server sends it: chat-list.js toTime);
+// without one, today.
+function bookmarkCitationDate(bookmark) {
+  const named = bookmark?.created_at || bookmark?.createdAt || bookmark?.created_at_iso;
+  if (named) return named;
+  const saved = window.App?.chatList?.toTime?.(bookmark?.timestamp);
+  return new Date(Number.isFinite(saved) ? saved : Date.now()).toISOString();
+}
+
 function bookmarkMeta(bookmark) {
   const responses = bookmark?.responses && typeof bookmark.responses === "object" ? bookmark.responses : {};
   // Older bookmarks may still carry a "source_verification" snapshot of the
@@ -2661,9 +2671,11 @@ function prepareBookmarkShareResult(bookmark, stored = bookmark) {
   // transcript turn the view shows: that turn's texts come NFKC-folded and its
   // differences without a Resolve result. The turn on screen stays bound, so a
   // view of another turn than the one the document names is refused.
+  const bound = { ...stored, turn_id: bookmark.turn_id };
   window.currentBookmarkShareResultContext = {
     bookmarkId,
-    versionParts: bookmarkShareVersionParts({ ...stored, turn_id: bookmark.turn_id })
+    stored: bound,
+    versionParts: bookmarkShareVersionParts(bound)
   };
   return window.currentBookmarkShareResultContext;
 }
@@ -2739,8 +2751,12 @@ async function requestBookmarkShareResult() {
         window.App.state.set("lastShareResultId", resultId, "share");
       }
       // The server noted the result on the chat: shared again after a
-      // detour, it is sent with the version it has now.
-      if (resultId && !agentTurn) patchCachedBookmark(bookmarkId, { share_result_id: resultId });
+      // detour, it is sent with the version it has now. So is the chat on
+      // screen once this result expires and it is prepared again.
+      if (resultId && !agentTurn) {
+        patchCachedBookmark(bookmarkId, { share_result_id: resultId });
+        context.versionParts = bookmarkShareVersionParts({ ...context.stored, share_result_id: resultId });
+      }
       return version === bookmarkShareResultVersion ? resultId : null;
     } catch (error) {
       if (version === bookmarkShareResultVersion) {
@@ -3214,11 +3230,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
             includedModels: includedModels,
             consensusModel: bookmark.consensus_model || "",
             url: window.location.href.split("#")[0],
-            dateISO:
-                bookmark.created_at ||
-                bookmark.createdAt ||
-                bookmark.created_at_iso ||
-                new Date().toISOString()
+            dateISO: bookmarkCitationDate(bookmark)
         }, "consensus");
     } catch (err) {
         console.warn("Could not rebuild consensusCitationMeta from bookmark:", err);
@@ -3371,9 +3383,11 @@ async function loadBookmarks({ append = false, loadAll = false } = {}) {
     console.error("Error in loadBookmarks:", error);
     // A page that came after another of this load (chats in closed
     // projects) failed: the rows of the first stay, and "Load more" asks
-    // for the rest again.
+    // for the rest again. The search (loadAll) says it looked through only
+    // some of the chats.
     if (loadedPages) {
       settle();
+      if (loadAll) window.App?.showPopup?.("More chats couldn’t be loaded.");
       return true;
     }
     if (!append || !window.bookmarksData?.length) renderBookmarksLoadError(container);

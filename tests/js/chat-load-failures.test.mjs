@@ -64,6 +64,20 @@ describe("the chat list", () => {
     expect(calls.cursor).toBe("page-2");
   });
 
+  // The search loads every page; a term found in none of the loaded chats
+  // reads as "no such chat" when some pages stayed out.
+  it("says so when the search could load only some of the chats", async () => {
+    const { load, calls, document } = list([
+      json(200, { bookmarks: [{ id: "a" }, { id: "b" }], next_cursor: "page-2" }),
+      json(503, { detail: "Service unavailable" }),
+    ]);
+    expect(await load({ append: true, loadAll: true })).toBe(true);
+    expect([...document.querySelectorAll(".bookmark")].map(row => row.textContent)).toEqual(["a", "b"]);
+    expect(calls.error).toBe(0);
+    expect(calls.popups).toEqual(["More chats couldn’t be loaded."]);
+    expect(calls.cursor).toBe("page-2");
+  });
+
   it("still says so when the first page fails", async () => {
     const { load, calls, document } = list([new TypeError("Failed to fetch")]);
     expect(await load()).toBe(false);

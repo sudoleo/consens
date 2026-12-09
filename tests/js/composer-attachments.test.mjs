@@ -117,6 +117,32 @@ describe("composer attachment tray", () => {
     expect(row.querySelector(".attachment-chip").classList.contains("is-uploading")).toBe(false);
   });
 
+  // A sent message's picture tile holds the whole picture as a data: URL.
+  // Kept for the whole session, a phone held every picture of every chat
+  // opened since the last reload; only the newest stay.
+  it("keeps the newest pictures of sent messages and loads an older one again", async () => {
+    const { window, document } = boot();
+    window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob(["RIFF"], { type: "image/webp" }), mime: "image/webp" })) };
+    const row = document.getElementById("threadAskAttachments");
+    const picture = n => ({ id: n.toString(16).padStart(32, "0"), name: `picture-${n}.webp`, mime: "image/webp", size: 9 });
+    const show = async n => {
+      window.App.attachments.renderMessageAttachments(row, [picture(n)]);
+      await vi.waitFor(() => expect(row.querySelector(".attachment-chip-thumb").getAttribute("src")).toMatch(/^data:image\/webp/));
+    };
+    for (let n = 1; n <= 25; n += 1) await show(n);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(25);
+    await show(25);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(25);
+    await show(1);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(26);
+    // A picture shown again counts as new: the one loaded once and never again goes first.
+    await show(3);
+    await show(2);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(27);
+    await show(3);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(27);
+  });
+
   // Excel, Word and LibreOffice put a picture of what was copied next to its
   // text; Chromium hands it over as image.png. Taking the picture dropped
   // the text.

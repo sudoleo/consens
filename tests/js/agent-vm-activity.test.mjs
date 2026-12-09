@@ -234,6 +234,28 @@ describe("VM calls in the activity", () => {
     expect(past.host.querySelector(".agent-activity-content .agent-vm-meta").textContent).toBe("Ended");
   });
 
+  it("says Ended once the time a background process runs until has passed, without a new event", () => {
+    vi.useFakeTimers();
+    try {
+      const { app, host, activity } = setup();
+      let now = Date.parse("2026-10-30T10:00:00Z");
+      app.window.Date.now = () => now;
+      const pass = ms => { now += ms; vi.advanceTimersByTime(ms); };
+      const events = [];
+      activity.receive(events, { version: 1, kind: "tool", id: "b:1/tool", name: "vm_start_process", status: "succeeded",
+        command: "npm run dev", process: "abcd1234", process_status: "running", ends_at: now + 60_000 });
+      activity.renderTurn(host, { status: "completed", agent_activity: events, assistant_response: "Done." });
+      const meta = host.querySelector(".agent-activity-content .agent-vm-meta");
+      expect(meta.textContent).toMatch(/^Running in the background until /);
+      pass(59_000);
+      expect(meta.textContent).toMatch(/^Running in the background until /);
+      pass(2_000);
+      expect(meta.textContent).toBe("Ended");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // A message the user sent into the running response.
   it("shows the user's message in their own words, in the turn and in the timeline", () => {
     const { host, activity } = setup();
@@ -418,6 +440,29 @@ describe("a step in the workspace's browser", () => {
     expect(saved.querySelector(".agent-page-shot img").getAttribute("src")).toBe(PREVIEW);
     // No step ends in a "Watch live" link.
     expect(host.querySelector(".agent-vm-watch")).toBeNull();
+  });
+
+  // A page of the workspace's own files is the user's only once the call has
+  // found it (agent_browser.py reports for_user during the call).
+  it("turns a page's step into its card when the call learns the page is for the user", () => {
+    const { host, activity } = setup();
+    const events = [];
+    activity.receive(events, step({ id: "completion:1:call_0/tool", status: "succeeded", action: "read", ref: "e1" }));
+    activity.receive(events, step({ status: "running", action: "open", url: "file:///home/sprite/report.html" }));
+    activity.render(host, { running: true, status: "running", events });
+    const timeline = host.querySelector(".agent-activity-content");
+    const [first, opening] = timeline.children;
+    expect(opening.classList.contains("agent-page-card")).toBe(false);
+    activity.receive(events, step({ status: "running", for_user: true }));
+    activity.receive(events, step({ status: "succeeded", title: "Report", preview: PREVIEW }));
+    activity.render(host, { running: true, status: "running", events });
+    expect(opening.isConnected).toBe(false);
+    const card = timeline.children[1];
+    expect(card.classList.contains("agent-page-card")).toBe(true);
+    expect(card.classList.contains("agent-activity-tool")).toBe(true);
+    expect(card.querySelector(".agent-page-title").textContent).toBe("Report");
+    expect(timeline.children[0]).toBe(first);
+    expect(timeline.querySelectorAll(".agent-page-card")).toHaveLength(1);
   });
 
   // The card folded away with the earlier steps while the

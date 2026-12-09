@@ -46,7 +46,8 @@ function harness() {
     "fetch", "console", "globalThis",
     `${slice("let bookmarkShareResultVersion = 0;", "function bookmarkModelPresentation(")}
     ${slice("function normalizeConversationTurn(turn) {", "async function loadBookmarkConversationOnce")}
-    return { prepareBookmarkShareResult, materializeConversationBookmark };`)(
+    return { prepareBookmarkShareResult, materializeConversationBookmark, bookmarkShareVersion,
+      bookmarkShareVersionParts };`)(
     win, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 },
     (_uid, _generation, _id, job) => job(), () => true, () => true, vi.fn(),
     bookmark => String(bookmark?.query || "").trim(), () => [], fetch, { error() {} },
@@ -100,5 +101,28 @@ describe("sharing a reopened Consensus chat", () => {
     expect(view.bookmark.responses.differences_data).toEqual(newer.differences_data);
     expect(await win.resolveCurrentShareResultId()).toBeNull();
     expect(win.currentBookmarkShareResultError).toBe(CHANGED);
+  });
+
+  // The server notes each result it prepares on the bookmark, which changes
+  // the version it expects. A result that expired (Share answered 404) was
+  // prepared again with the version from before the first share: 409 until
+  // the chat was reopened.
+  it("prepares the chat again after its result expired, with the version the server has now", async () => {
+    const { win, api, fetch } = harness();
+    const stored = structuredClone(FIXTURE.bookmark);
+    let prepared = 0;
+    fetch.mockImplementation(async (_url, init) => {
+      const { expectedVersion } = JSON.parse(init.body);
+      const ok = expectedVersion === await api.bookmarkShareVersion(api.bookmarkShareVersionParts(stored));
+      const body = ok ? { status: "success", result_id: String(++prepared).repeat(16), created: true } : { detail: CHANGED };
+      if (ok) stored.share_result_id = body.result_id;
+      return { ok, status: ok ? 200 : 409, headers: { get: () => null }, text: async () => JSON.stringify(body) };
+    });
+    open(api, [FIXTURE.turn]);
+
+    expect(await win.resolveCurrentShareResultId()).toBe("1".repeat(16));
+    expect(win.forgetPreparedShareResult()).toBe(true);
+    expect(await win.resolveCurrentShareResultId()).toBe("2".repeat(16));
+    expect(win.currentBookmarkShareResultError).toBe("");
   });
 });

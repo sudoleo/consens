@@ -1732,8 +1732,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kachel (`.is-image-tile`, 96 px hoch) statt als „IMG“-Plakette:
   `attachments.js` (`imageTile`) nimmt direkt nach dem Senden das Bild aus dem
   Composer (`sentImages`, Schlüssel Name|Größe|Typ, gefüllt in `messageMeta`),
-  später die gespeicherte Agent-Datei (`openFile`, einmal pro Datei,
-  `storedImages`, als `data:`-URL wie im Viewer: die CSP erlaubt für Bilder
+  später die gespeicherte Agent-Datei (`openFile`, `storedImages`; beide
+  Speicher halten nur die 24 zuletzt gezeigten Bilder, `KEPT_IMAGES`, ein
+  älteres lädt erneut; als `data:`-URL wie im Viewer: die CSP erlaubt für Bilder
   `data:`, aber kein `blob:`, eine Blob-URL fiel bis 2026-10-08 auf „IMG“
   zurück); fehlt beides, bleibt die Plakette. Solange die gespeicherte Datei
   lädt (`is-thumb-loading`), ist die Kachel ein ruhiger Platzhalter im

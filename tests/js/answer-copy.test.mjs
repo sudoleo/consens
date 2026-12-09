@@ -162,3 +162,23 @@ describe("Copy under an Agent answer", () => {
     expect(document.querySelector(".agent-copy-pill, .agent-watch-pill-row")).toBeNull();
   });
 });
+
+// Copy consensus copies the words as the page shows them (text). A formula
+// gave its letters twice there, its MathML and its drawing, one per line.
+describe("the words of an answer with formulas", () => {
+  it("copies each formula once, as its TeX", () => {
+    const app = loadScripts(["static/vendor/katex/0.19.0/dist/katex.min.js", "static/js/answer-copy.js"], {
+      before(window) { window.App = {}; },
+    });
+    const { window, document } = app;
+    // jsdom lays nothing out and has no innerText: the words of the nodes.
+    Object.defineProperty(window.HTMLElement.prototype, "innerText", {
+      configurable: true, get() { return this.textContent; } });
+    const body = document.createElement("div");
+    body.innerHTML = `<p>Energy is ${window.katex.renderToString("E = mc^2")}.</p>`
+      + window.katex.renderToString("\\frac{a}{b}", { displayMode: true });
+    expect(window.App.answerCopy.text(body)).toBe("Energy is $E = mc^2$.$$\\frac{a}{b}$$");
+    // The answer on the page keeps its formulas.
+    expect(body.querySelectorAll(".katex")).toHaveLength(2);
+  });
+});

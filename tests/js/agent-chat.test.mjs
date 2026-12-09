@@ -1183,6 +1183,42 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // A command's line is a <details>: a ghost in its tag was a closed one,
+  // which reads "Details" instead of the command.
+  it('fades a command that folds away from the live lines as its line, not as a closed details', () => {
+    const { window, document, dom } = boot();
+    window.Element.prototype.animate = function () {
+      return { playState: 'running', cancel() { this.playState = 'idle'; }, finish() {} };
+    };
+    window.App.userSettings = { get: name => (name === 'detailed_progress' ? true : undefined) };
+    const activity = window.App.agentActivity;
+    const host = document.getElementById('agentAnswerActivity');
+    const events = [];
+    activity.receive(events, {version:1, id:'c:1/tool', kind:'tool', name:'vm_exec', status:'succeeded',
+      command:'make lint', exit_code:0});
+    activity.receive(events, {version:1, id:'c:2/tool', kind:'tool', name:'vm_exec', status:'running',
+      command:'make test', output:'compiling…\n'});
+    activity.render(host, {events, running:true});
+    const preview = host.querySelector('.agent-progress');
+    const line = [...preview.querySelectorAll(':scope > details.agent-vm')]
+      .find(node => node.textContent.includes('make test'));
+    expect(line).toBeTruthy();
+    // Two earlier commands fold into one line when the next step begins.
+    activity.receive(events, {version:1, id:'c:2/tool', kind:'tool', name:'vm_exec', status:'succeeded', exit_code:0,
+      duration_ms:45000});
+    activity.receive(events, {version:1, id:'search', kind:'tool', name:'web_search', status:'running'});
+    activity.render(host, {events, running:true});
+    expect(line.parentNode).not.toBe(preview);
+    const ghost = [...preview.querySelectorAll(':scope > .agent-progress-ghost')]
+      .find(node => node.textContent.includes('make test'));
+    expect(ghost.tagName).toBe('DIV');
+    expect(ghost.querySelector('summary')).toBeNull();
+    // The line's words, apart as on screen; the output stays folded.
+    expect(ghost.textContent).toBe('make test 45s');
+    expect(ghost.textContent).not.toContain('compiling');
+    dom.window.close();
+  });
+
   // A thought that changes in place fades out and back in. When
   // the run stopped within that fade-out, its end settled the lines and so
   // cancelled their exit: "Thinking…" and the last thought stayed under the

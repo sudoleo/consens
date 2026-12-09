@@ -40,6 +40,16 @@
   function text(body) {
     if (!body) return "";
     const clone = clean(body);
+    // A formula goes as its TeX, as the answer's Markdown has it. Its MathML
+    // and its drawing would each give its letters, one per line.
+    clone.querySelectorAll(".katex").forEach(formula => {
+      const tex = formula.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
+      if (tex === undefined) { formula.querySelector(".katex-mathml")?.remove(); return; }
+      const display = formula.parentElement?.classList.contains("katex-display") ? formula.parentElement : null;
+      const source = document.createElement(display ? "div" : "span");
+      source.textContent = display ? `$$${tex}$$` : `$${tex}$`;
+      (display || formula).replaceWith(source);
+    });
     clone.style.position = "absolute";
     clone.style.left = "-99999px";
     clone.style.top = "0";

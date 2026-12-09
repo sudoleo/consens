@@ -945,10 +945,20 @@
     // Bilder einer gesendeten Nachricht zeigen sich als kleine Kachel statt
     // als "IMG"-Plakette. Die Nachricht traegt nur Metadaten: direkt nach dem
     // Senden kommt das Bild aus dem Composer (sentImages, Schluessel aus Name,
-    // Groesse und Typ), spaeter aus der gespeicherten Agent-Datei (einmal pro
-    // Datei geladen, storedImages). Fehlt beides, bleibt die Plakette.
+    // Groesse und Typ), spaeter aus der gespeicherten Agent-Datei (geladen
+    // und fuer die neuesten Bilder behalten, storedImages). Fehlt beides,
+    // bleibt die Plakette.
     const sentImages = new Map();
     const storedImages = new Map();
+    // Each holds whole pictures as data: URLs, a megabyte and more each, for
+    // the whole session: on a phone, every chat with pictures opened since
+    // the last reload. The newest are kept; an older stored one loads again.
+    const KEPT_IMAGES = 24;
+    function keepImage(images, key, value) {
+      images.delete(key);
+      images.set(key, value);
+      while (images.size > KEPT_IMAGES) images.delete(images.keys().next().value);
+    }
     function imageKey(att) {
       return [att.name, att.size || 0, att.mime].join("|");
     }
@@ -974,8 +984,9 @@
       });
     }
     function storedImage(fileId) {
-      if (!storedImages.has(fileId)) {
-        const load = window.App?.agentWorkspace?.openFile
+      let load = storedImages.get(fileId);
+      if (!load) {
+        load = window.App?.agentWorkspace?.openFile
           ? window.App.agentWorkspace.openFile(fileId).then(function (file) {
             if ((file.mime || file.blob.type || "").indexOf("image/") !== 0) throw new Error("Not an image");
             // A data: URL like the viewer: the CSP's img-src allows data:,
@@ -984,10 +995,10 @@
           })
           : Promise.reject(new Error("Files are not available"));
         // A failed load (chat changed, file removed) may be retried later.
-        load.catch(function () { storedImages.delete(fileId); });
-        storedImages.set(fileId, load);
+        load.catch(function () { if (storedImages.get(fileId) === load) storedImages.delete(fileId); });
       }
-      return storedImages.get(fileId);
+      keepImage(storedImages, fileId, load);
+      return load;
     }
     function imageTile(chip, att, icon) {
       const img = document.createElement("img");
@@ -1177,7 +1188,7 @@
         .filter(function (att) { return !att.previewOnly && att.data; })
         .map(function (att) {
           const meta = { name: att.name, mime: att.mime, size: att.size || 0 };
-          if (att.mime.indexOf("image/") === 0) sentImages.set(imageKey(meta), "data:" + att.mime + ";base64," + att.data);
+          if (att.mime.indexOf("image/") === 0) keepImage(sentImages, imageKey(meta), "data:" + att.mime + ";base64," + att.data);
           if (isDriveFile(att)) meta.origin = { source: "google_drive" };
           return meta;
         });

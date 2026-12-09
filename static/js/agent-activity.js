@@ -509,6 +509,15 @@
     }
     return text;
   }
+  // The words a line shows. A block that folds (a command, the plan) shows
+  // its summary, whose parts stand apart by a gap, not by a space. Its ghost
+  // is a plain block: a closed <details> of its own would read "Details".
+  function lineWords(node) {
+    const summary = node.tagName === 'DETAILS' ? node.querySelector(':scope > summary') : null;
+    if (!summary) return node.textContent;
+    return [...summary.children].map(part => part.textContent.trim()).filter(Boolean).join(' ')
+      || summary.textContent;
+  }
   function settle(view, change) {
     const preview = view.preview;
     // Lines on their way out keep their exit: settling them would cancel it.
@@ -536,18 +545,20 @@
         // type, without the class, role or state of a line, so nothing reads
         // it as one (a second "status" while it fades). Not the offer at the
         // end of a line: its ghost would stand at the start of one.
-        const ghost = node.cloneNode(false);
-        preview.append(ghost);
-        const look = getComputedStyle(ghost);
+        const probe = node.cloneNode(false);
+        preview.append(probe);
+        const look = getComputedStyle(probe);
         const type = { color: look.color, fontFamily: look.fontFamily, fontSize: look.fontSize,
           fontWeight: look.fontWeight, lineHeight: look.lineHeight, whiteSpace: look.whiteSpace,
           paddingLeft: look.paddingLeft };
-        for (const name of ghost.getAttributeNames()) ghost.removeAttribute(name);
+        probe.remove();
+        const ghost = document.createElement('div');
         ghost.className = 'agent-progress-ghost';
         ghost.setAttribute('aria-hidden', 'true');
         ghost.inert = true;
-        ghost.textContent = node.textContent;
+        ghost.textContent = lineWords(node);
         Object.assign(ghost.style, type, { top: `${top - now.top}px` });
+        preview.append(ghost);
         // Without motion the fade ends at once, and the ghost with it.
         motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
       }
@@ -1467,6 +1478,14 @@
     if (details.dataset.target === 'text' && item.url) target.title = String(item.url).slice(0, 500);
     else target.removeAttribute('title');
     keepTicking(details, writeMeta(meta, item));
+    // A background process's row says until when it runs: when that time
+    // passes, it says Ended without a new event, as the app card does.
+    clearTimeout(details._endTimer);
+    const endsIn = item.process_status === 'running' && item.status !== 'running'
+      && Number.isFinite(item.ends_at) ? item.ends_at - Date.now() : -1;
+    if (endsIn >= 0) {
+      details._endTimer = setTimeout(() => writeMeta(meta, item), Math.min(endsIn + 500, 0x7fffffff));
+    }
     const output = details.lastElementChild;
     // A browser step shows the page as it read it; a command its output.
     const text = String((item.name === 'browser' ? item.page : item.output) || '');
@@ -2180,6 +2199,15 @@
       && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item))) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
+      // A local page learns that it is the user's (for_user) only during its
+      // call (agent_browser.py): its step becomes the card then, in place.
+      if (node && item.kind === 'tool' && vmTools.has(item.name)
+          && node.classList.contains('agent-page-card') !== showsPage(item)) {
+        const card = stepView('agent-activity-tool agent-vm', item);
+        node.replaceWith(card);
+        view.nodes.set(item.id, card);
+        node = card;
+      }
       if (!node) {
         node = item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
