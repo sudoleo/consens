@@ -5309,14 +5309,12 @@ der Picker schreibt nur „Auto“. `agent-chat.js` `autoLevel`/`effortLabel`
 jede Stufe frei; `/agent/models` meldet es mit `premium: false` und
 `early_access: true`, der Picker zeigt „Early access“ als grauen Zusatztext
 (`.pro-badge.is-neutral`). Als Vergleichsmodell bleibt es Pro. Begründung und
-Blindtest in `docs/agent-mode.md`. **Standard neuer Konten:** `default_model_id`
-in `/agent/models` gilt je Konto (`agent_model_options(uid)`, ebenso die
-Einstellungskarte über `agent_settings._catalog`). Ein Konto, das Firebase ab
-`agent_client.NEW_ACCOUNTS_SINCE` angelegt hat (`security.account_created_at`,
-einen Tag gecacht, im E2E-Mock und bei Fehlern `None`), startet auf
-`NEW_ACCOUNT_MODEL` (Muse Ember 1.1), solange es gelistet, verfügbar und nicht
-Premium ist; ältere Konten behalten das Standardmodell. Eine eigene Wahl
-(`agent_model` in den Kontoeinstellungen) gewinnt immer. Der Lauf selbst, API-Aufrufe ohne Modell,
+Blindtest in `docs/agent-mode.md`. **Startmodell ohne eigene Wahl:**
+`default_model_id` in `/agent/models` (ebenso die Einstellungskarte über
+`agent_settings._catalog`) ist `agent_client.CHAT_DEFAULT_MODEL` (Muse Ember
+1.1), solange es gelistet, verfügbar und nicht Premium ist, sonst das
+Standardmodell. Eine eigene Wahl (`agent_model` in den Kontoeinstellungen)
+und das gespeicherte Modell eines Chats gewinnen immer. API-Aufrufe ohne Modell,
 Watches und Helfer nutzen weiter `default_agent_model_id()`. Uploads (`POST /agent/chats/{chat}/files`) folgen
 der Anhangregel ab Plus (`require_uploads`); Liste, Download und Löschen
 bleiben offen, weil Agent Dokumente für jedes Konto in denselben Speicher schreibt. Detail und Turn-Stop laufen owner- und
@@ -12466,7 +12464,7 @@ wählbare Muse Glimmer 30B nicht — die Familie bekommt deshalb den Text-Fallba
 
 **Meta ohne Spark:** Basis ist `meta/muse-ember` (0,10/0,50 $ je Mio., 1 Mio.
 Kontext, keine offenen Gewichte), `meta/muse-glimmer-30b` (offene Gewichte)
-bleibt wählbar. Embers Nachfolger `muse-ember-1.1` (Standard neuer Konten)
+bleibt wählbar. Embers Nachfolger `muse-ember-1.1` (Startmodell ohne eigene Wahl)
 gibt es bei OpenRouter bisher nur gratis als `meta/muse-ember-1.1:free`
 (`OPENROUTER_MODEL_ALIASES`); OpenRouter begrenzt Gratis-Varianten je Konto
 auf Anfragen pro Minute und Tag, für alle Nutzer zusammen. `meta/muse-spark-1.3` ist nicht wählbar. Sein einziger OpenRouter-Endpunkt („Meta“) steht nicht in

@@ -236,7 +236,8 @@ GLM_PRO_MODEL = "glm-5.3"
 # einfliessen, was der Zusage in Terms/Privacy widerspricht, dass kein
 # Anbieter Prompts sammelt (Routing data_collection=deny).
 MUSE_BASE_MODEL = "muse-ember"
-# Embers Nachfolger, Standard-Chatmodell neuer Konten (agent_client.NEW_ACCOUNT_MODEL).
+# Embers Nachfolger, Standard-Chatmodell jedes Kontos ohne eigene Wahl
+# (agent_client.CHAT_DEFAULT_MODEL).
 # OpenRouter fuehrt ihn bisher nur als Gratis-Variante ":free"
 # (OPENROUTER_MODEL_ALIASES); deren Endpunkte nehmen Anfragen mit
 # data_collection=deny an. OpenRouter begrenzt Gratis-Varianten je Konto, also

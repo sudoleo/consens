@@ -324,32 +324,6 @@ def _is_account_tombstoned(uid: str) -> bool:
         _auth_tombstone_cache[uid] = blocked
     return blocked
 
-_account_created_cache = TTLCache(maxsize=4096, ttl=24 * 3600)
-_account_created_cache_lock = threading.Lock()
-
-
-def account_created_at(uid: str) -> Optional[datetime]:
-    """When Firebase created the account; None when it cannot say.
-
-    Never changes, so a day in the cache costs nothing; a failed lookup is
-    not cached. Callers treat None as an older account."""
-    if not uid or _mock_auth_enabled():
-        return None
-    with _account_created_cache_lock:
-        cached = _account_created_cache.get(uid)
-    if cached is not None:
-        return cached
-    try:
-        created_ms = auth.get_user(uid).user_metadata.creation_timestamp
-        created = datetime.fromtimestamp(float(created_ms) / 1000, timezone.utc)
-    except Exception as exc:
-        logging.warning("Account creation lookup failed category=%s", safe_exception(exc))
-        return None
-    with _account_created_cache_lock:
-        _account_created_cache[uid] = created
-    return created
-
-
 def verify_user_token(
     token: str,
     allow_unverified: bool = False,

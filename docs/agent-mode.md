@@ -105,14 +105,18 @@ anderen Modelle (einmal in der Liste); die OpenRouter-ID wird für ältere Clien
 weiter aufgelöst. Er steht im eingebauten Katalog `agent_model_catalog.json`,
 damit der Agent auch ohne Live-Katalog startet.
 
-Konten, die ab `NEW_ACCOUNTS_SINCE` (`agent_client.py`) angelegt wurden,
-starten ohne eigene Wahl auf Muse Ember 1.1 (`NEW_ACCOUNT_MODEL`), solange es
-in der Meta-Liste steht, verfügbar und nicht Premium ist. Ältere Konten
-behalten den Standard oben, mit dem sie bisher chatten. Ember 1.1 gibt es bei
-OpenRouter bisher nur als Gratis-Variante. Live-Probe 2026-12-09 mit dem
-App-Routing: drei einfache Aufrufe ok, dazu drei Runden mit Suchwerkzeug
-(sucht, nutzt das Ergebnis, sucht bei der Folgefrage wieder, rund 2 s je
-Schritt).
+Neue Chats eines Kontos ohne eigene Wahl starten auf Muse Ember 1.1
+(`CHAT_DEFAULT_MODEL` in `agent_client.py`), solange es in der Meta-Liste
+steht, verfügbar und nicht Premium ist; sonst auf dem Standard oben. Ein
+gespeicherter Chat behält sein Modell. Der Standard oben bleibt das Modell für
+Läufe ohne Modellangabe, Watches und Helfer und bleibt im Picker als „Early
+access“ an erster Stelle. Ember 1.1 gibt es bei OpenRouter bisher nur als
+Gratis-Variante: 20 Anfragen pro Minute und 1000 pro Tag (mit gekauftem
+Guthaben), für alle Gratis-Modelle des Kontos und damit alle Nutzer zusammen;
+auch abgelehnte Anfragen zählen. Ein 429 fällt nicht auf ein anderes Modell
+zurück. Live-Probe 2026-12-09 mit dem App-Routing: drei einfache Aufrufe ok,
+dazu drei Runden mit Suchwerkzeug (sucht, nutzt das Ergebnis, sucht bei der
+Folgefrage wieder, rund 2 s je Schritt).
 
 **Auto zeigt seine Stufe.** Im Picker, im (+)-Menü und auf der
 Einstellungskarte steht bei „Auto“ die Stufe, mit der die Anfrage für dieses

@@ -234,9 +234,9 @@ def _premium_allowed(uid) -> bool:
     return is_user_pro(uid)
 
 
-def _catalog(uid):
+def _catalog():
     from app.services.llm.agent_client import agent_model_options
-    return agent_model_options(uid)
+    return agent_model_options()
 
 
 def _key(text) -> str:
@@ -372,7 +372,7 @@ class SettingsTools:
         # (google_connections.restricted_model); the card must not offer others.
         self.google_data = google_data
         self.premium = premium or _premium_allowed
-        self.catalog = catalog or (lambda: _catalog(loop.uid))
+        self.catalog = catalog or _catalog
         self.account = account or (lambda uid: user_settings.FirestoreUserSettingsRepository(loop.store.db).get(uid)[0])
         self._account_values = None
 

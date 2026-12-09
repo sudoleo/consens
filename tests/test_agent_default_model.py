@@ -40,7 +40,7 @@ def test_default_is_offered_as_early_access_not_pro(monkeypatch):
     monkeypatch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, default_id])
     options = agent_model_options()
     default = options["models"][0]
-    assert options["default_model_id"] == default["id"] == default_id
+    assert default["id"] == default_id
     assert default["premium"] is False and default["early_access"] is True
     assert all(item.get("early_access") is not True for item in options["models"][1:])
 
@@ -95,36 +95,30 @@ def test_catalog_maps_migrated_ids_to_listed_successors(monkeypatch):
     assert all(value in ids and key not in ids for key, value in aliases.items())
 
 
-def test_new_accounts_start_on_ember_1_1_older_ones_keep_the_default(monkeypatch):
-    from datetime import timedelta
+def test_accounts_without_a_pick_start_on_ember_1_1(monkeypatch):
     import app.core.config as cfg
-    import app.core.security as security
     from app.services.llm import agent_client
     monkeypatch.delenv("AGENT_MODEL", raising=False)
     monkeypatch.setattr(metadata, "snapshot", baseline)
-    since = agent_client.NEW_ACCOUNTS_SINCE
-    created = {"new": since, "old": since - timedelta(seconds=1), "unknown": None}
-    monkeypatch.setattr(security, "account_created_at", lambda uid: created[uid])
     operator_default = agent_model().selection_id
-    assert agent_client.NEW_ACCOUNT_MODEL == cfg.MUSE_EMBER_11_MODEL != operator_default
+    assert agent_client.CHAT_DEFAULT_MODEL == cfg.MUSE_EMBER_11_MODEL != operator_default
     # Only the free variant exists at OpenRouter so far.
     assert cfg.openrouter_model_id(cfg.MUSE_EMBER_11_MODEL, "meta") == "meta/muse-ember-1.1:free"
 
-    assert agent_model_options("new")["default_model_id"] == cfg.MUSE_EMBER_11_MODEL
-    for uid in ("old", "unknown", None):
-        assert agent_model_options(uid)["default_model_id"] == operator_default
-    # The operator default stays first and free for every tier.
-    options = agent_model_options("new")
+    options = agent_model_options()
+    assert options["default_model_id"] == cfg.MUSE_EMBER_11_MODEL
+    # Runs without a model keep the operator default, which stays first and free for every tier.
+    assert agent_client.default_agent_model_id() == operator_default
     assert options["models"][0]["id"] == operator_default and options["models"][0]["early_access"] is True
 
-    # Premium, or without catalog data: new accounts get the operator default as well.
+    # Premium, or without catalog data: accounts get the operator default instead.
     with monkeypatch.context() as patch:
         patch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, cfg.MUSE_EMBER_11_MODEL])
-        assert agent_model_options("new")["default_model_id"] == operator_default
+        assert agent_model_options()["default_model_id"] == operator_default
     with monkeypatch.context() as patch:
         patch.setattr(metadata, "snapshot", lambda: {key: value for key, value in baseline().items()
                                                      if key != "meta/muse-ember-1.1:free"})
-        assert agent_model_options("new")["default_model_id"] == operator_default
+        assert agent_model_options()["default_model_id"] == operator_default
 
 
 def test_ember_1_1_reasons_on_its_own_as_chat_model_and_low_elsewhere():

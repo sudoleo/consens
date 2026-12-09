@@ -59,12 +59,11 @@ class AgentModel:
                 "tools": list(tools_for_model(self))}
 
 
-# The chat model of accounts created from NEW_ACCOUNTS_SINCE on that never
-# picked one. Older accounts keep the operator default above: they have been
-# chatting with it, picked or not. While the model is not listed, not
-# available or premium, new accounts get that default too.
-NEW_ACCOUNT_MODEL = cfg.MUSE_EMBER_11_MODEL
-NEW_ACCOUNTS_SINCE = datetime(2026, 12, 9, tzinfo=timezone.utc)
+# The chat model of every account that never picked one. The operator
+# default above (AGENT_MODEL) stays what runs without a model, watches and
+# helpers use, and stays first and free in the picker. While this model is
+# not listed, not available or premium, accounts get that default instead.
+CHAT_DEFAULT_MODEL = cfg.MUSE_EMBER_11_MODEL
 
 
 def agent_model_label() -> str:
@@ -329,15 +328,9 @@ def _provider_options(model):
             "provider_label": provider.label if provider else "Other models"}
 
 
-def _new_account(uid) -> bool:
-    from app.core.security import account_created_at
-    created = account_created_at(uid) if uid else None
-    return created is not None and created >= NEW_ACCOUNTS_SINCE
-
-
-def agent_model_options(uid=None):
+def agent_model_options():
     """The picker's models; ``default_model_id`` is the chat model of an
-    account without a pick of its own (``uid``: whose)."""
+    account without a pick of its own."""
     from app.services.agent_policy import tools_for_model
     catalog = agent_model_metadata.snapshot()
     options = [
@@ -378,9 +371,9 @@ def agent_model_options(uid=None):
     aliases = {legacy: target for migrations in cfg.PROVIDER_MODEL_MIGRATIONS.values()
                for legacy, target in migrations.items() if target in ids and legacy not in ids}
     default_id = default['id']
-    if uid and any(model['id'] == NEW_ACCOUNT_MODEL and model.get('available') is not False
-                   and not model.get('premium') for model in models) and _new_account(uid):
-        default_id = NEW_ACCOUNT_MODEL
+    if any(model['id'] == CHAT_DEFAULT_MODEL and model.get('available') is not False
+           and not model.get('premium') for model in models):
+        default_id = CHAT_DEFAULT_MODEL
     return {'default_model_id': default_id, 'models': models, 'aliases': aliases}
 
 
