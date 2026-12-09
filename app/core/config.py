@@ -236,6 +236,12 @@ GLM_PRO_MODEL = "glm-5.3"
 # einfliessen, was der Zusage in Terms/Privacy widerspricht, dass kein
 # Anbieter Prompts sammelt (Routing data_collection=deny).
 MUSE_BASE_MODEL = "muse-ember"
+# Embers Nachfolger, Standard-Chatmodell neuer Konten (agent_client.NEW_ACCOUNT_MODEL).
+# OpenRouter fuehrt ihn bisher nur als Gratis-Variante ":free"
+# (OPENROUTER_MODEL_ALIASES); deren Endpunkte nehmen Anfragen mit
+# data_collection=deny an. OpenRouter begrenzt Gratis-Varianten je Konto, also
+# fuer alle Nutzer zusammen, auf Anfragen pro Minute und Tag.
+MUSE_EMBER_11_MODEL = "muse-ember-1.1"
 MUSE_GLIMMER_MODEL = "muse-glimmer-30b"
 MUSE_PRO_MODEL = "muse-spark-1.3"
 # Alibabas Qwen. Basis ist das offene, dichte
@@ -426,7 +432,7 @@ PROVIDERS: dict[str, ProviderConfig] = {
         ),
         _provider(
             "meta", "Meta", "meta/", MUSE_BASE_MODEL, MUSE_PRO_MODEL,
-            {MUSE_BASE_MODEL, MUSE_GLIMMER_MODEL, MUSE_PRO_MODEL},
+            {MUSE_BASE_MODEL, MUSE_EMBER_11_MODEL, MUSE_GLIMMER_MODEL, MUSE_PRO_MODEL},
             dom_key="muse", title="Muse", short_label="Muse",
             icon="meta.svg", icon_class="mono-logo", citation_label="Meta Muse",
         ),
@@ -910,6 +916,7 @@ MODEL_LABEL_OVERRIDES = {
     GLM_BASE_MODEL: "GLM 5.3 Flash",
     GLM_PRO_MODEL: "GLM 5.3",
     MUSE_BASE_MODEL: "Muse Ember",
+    MUSE_EMBER_11_MODEL: "Muse Ember 1.1",
     MUSE_GLIMMER_MODEL: "Muse Glimmer 30B",
     MUSE_PRO_MODEL: "Muse Spark 1.3",
     QWEN_BASE_MODEL: "Qwen3.8 27B",
@@ -943,9 +950,10 @@ MODEL_REQUEST_CONFIG: dict[str, dict[str, Any]] = {
     GLM_PRO_MODEL: {"reasoning": {"effort": "low"}},
     # Muse denkt zwingend (OpenRouter meldet reasoning.mandatory=true); die
     # Modelle kennen kein Abschalten, nur einen Aufwand. "low" haelt die als
-    # Output abgerechneten Reasoning-Tokens klein. Fuer Ember gilt das nur
-    # ausserhalb des Agent-Chats (CHAT_MODEL_OWN_REASONING).
+    # Output abgerechneten Reasoning-Tokens klein. Fuer Ember und Ember 1.1
+    # gilt das nur ausserhalb des Agent-Chats (CHAT_MODEL_OWN_REASONING).
     MUSE_BASE_MODEL: {"reasoning": {"effort": "low"}},
+    MUSE_EMBER_11_MODEL: {"reasoning": {"effort": "low"}},
     MUSE_GLIMMER_MODEL: {"reasoning": {"effort": "low"}},
     MUSE_PRO_MODEL: {"reasoning": {"effort": "low"}},
     # Ebenso zwingend denkend (OpenRouter: mandatory, Standard "medium").
@@ -972,7 +980,7 @@ MODEL_REQUEST_CONFIG: dict[str, dict[str, Any]] = {
 # complete at its default, about 10 s slower and 0.4 cents dearer than at
 # "low" (probe 2026-11-14); the reviewers' final round has a 90 s cap and
 # keeps "low".
-CHAT_MODEL_OWN_REASONING = frozenset({MUSE_BASE_MODEL})
+CHAT_MODEL_OWN_REASONING = frozenset({MUSE_BASE_MODEL, MUSE_EMBER_11_MODEL})
 
 
 def chat_request_config(entry) -> dict[str, Any]:
@@ -1000,6 +1008,9 @@ OPENROUTER_MODEL_ALIASES = {
     # DeepSeek V4 Flash und V4 Pro (migriert) ebenso.
     ("deepseek", DEEPSEEK_V4_FLASH_MODEL): DEEPSEEK_FLASH_MODEL,
     ("deepseek", DEEPSEEK_V4_PRO_MODEL): DEEPSEEK_PRO_MODEL,
+    # Only the free variant exists so far. Once a paid one does, this line
+    # goes: the registry ID and saved picks stay the same.
+    ("meta", MUSE_EMBER_11_MODEL): MUSE_EMBER_11_MODEL + ":free",
 }
 
 

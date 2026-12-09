@@ -59,6 +59,14 @@ class AgentModel:
                 "tools": list(tools_for_model(self))}
 
 
+# The chat model of accounts created from NEW_ACCOUNTS_SINCE on that never
+# picked one. Older accounts keep the operator default above: they have been
+# chatting with it, picked or not. While the model is not listed, not
+# available or premium, new accounts get that default too.
+NEW_ACCOUNT_MODEL = cfg.MUSE_EMBER_11_MODEL
+NEW_ACCOUNTS_SINCE = datetime(2026, 12, 9, tzinfo=timezone.utc)
+
+
 def agent_model_label() -> str:
     """The default agent model's display name, without the price catalog.
 
@@ -321,7 +329,15 @@ def _provider_options(model):
             "provider_label": provider.label if provider else "Other models"}
 
 
-def agent_model_options():
+def _new_account(uid) -> bool:
+    from app.core.security import account_created_at
+    created = account_created_at(uid) if uid else None
+    return created is not None and created >= NEW_ACCOUNTS_SINCE
+
+
+def agent_model_options(uid=None):
+    """The picker's models; ``default_model_id`` is the chat model of an
+    account without a pick of its own (``uid``: whose)."""
     from app.services.agent_policy import tools_for_model
     catalog = agent_model_metadata.snapshot()
     options = [
@@ -361,7 +377,11 @@ def agent_model_options():
     ids = {model['id'] for model in models}
     aliases = {legacy: target for migrations in cfg.PROVIDER_MODEL_MIGRATIONS.values()
                for legacy, target in migrations.items() if target in ids and legacy not in ids}
-    return {'default_model_id': default['id'], 'models': models, 'aliases': aliases}
+    default_id = default['id']
+    if uid and any(model['id'] == NEW_ACCOUNT_MODEL and model.get('available') is not False
+                   and not model.get('premium') for model in models) and _new_account(uid):
+        default_id = NEW_ACCOUNT_MODEL
+    return {'default_model_id': default_id, 'models': models, 'aliases': aliases}
 
 
 def metered_model(model_id, *, max_tokens=2048):

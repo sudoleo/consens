@@ -382,7 +382,7 @@ def available_agent_models(request: Request):
     from fastapi.responses import JSONResponse
     uid = _chat_uid(request)
     require_agent_access(uid)
-    return JSONResponse({**agent_model_options(), "token_budget": agent_quota.snapshot(db_firestore, uid)},
+    return JSONResponse({**agent_model_options(uid), "token_budget": agent_quota.snapshot(db_firestore, uid)},
                         headers={"Cache-Control": "private, no-store"})
 
 

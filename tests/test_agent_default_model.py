@@ -93,3 +93,43 @@ def test_catalog_maps_migrated_ids_to_listed_successors(monkeypatch):
     assert aliases["legacy-id"] == target
     assert "gone-id" not in aliases
     assert all(value in ids and key not in ids for key, value in aliases.items())
+
+
+def test_new_accounts_start_on_ember_1_1_older_ones_keep_the_default(monkeypatch):
+    from datetime import timedelta
+    import app.core.config as cfg
+    import app.core.security as security
+    from app.services.llm import agent_client
+    monkeypatch.delenv("AGENT_MODEL", raising=False)
+    monkeypatch.setattr(metadata, "snapshot", baseline)
+    since = agent_client.NEW_ACCOUNTS_SINCE
+    created = {"new": since, "old": since - timedelta(seconds=1), "unknown": None}
+    monkeypatch.setattr(security, "account_created_at", lambda uid: created[uid])
+    operator_default = agent_model().selection_id
+    assert agent_client.NEW_ACCOUNT_MODEL == cfg.MUSE_EMBER_11_MODEL != operator_default
+    # Only the free variant exists at OpenRouter so far.
+    assert cfg.openrouter_model_id(cfg.MUSE_EMBER_11_MODEL, "meta") == "meta/muse-ember-1.1:free"
+
+    assert agent_model_options("new")["default_model_id"] == cfg.MUSE_EMBER_11_MODEL
+    for uid in ("old", "unknown", None):
+        assert agent_model_options(uid)["default_model_id"] == operator_default
+    # The operator default stays first and free for every tier.
+    options = agent_model_options("new")
+    assert options["models"][0]["id"] == operator_default and options["models"][0]["early_access"] is True
+
+    # Premium, or without catalog data: new accounts get the operator default as well.
+    with monkeypatch.context() as patch:
+        patch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, cfg.MUSE_EMBER_11_MODEL])
+        assert agent_model_options("new")["default_model_id"] == operator_default
+    with monkeypatch.context() as patch:
+        patch.setattr(metadata, "snapshot", lambda: {key: value for key, value in baseline().items()
+                                                     if key != "meta/muse-ember-1.1:free"})
+        assert agent_model_options("new")["default_model_id"] == operator_default
+
+
+def test_ember_1_1_reasons_on_its_own_as_chat_model_and_low_elsewhere():
+    import app.core.config as cfg
+    entry = cfg.get_model_config(cfg.MUSE_EMBER_11_MODEL, "meta")
+    assert entry.label == "Muse Ember 1.1" and entry.internal_id not in cfg.PREMIUM_MODELS
+    assert entry.request_config["reasoning"] == {"effort": "low"}
+    assert "reasoning" not in cfg.chat_request_config(entry)

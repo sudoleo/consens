@@ -539,6 +539,30 @@
         "is_moderated": true
       }
     },
+    "meta/muse-ember-1.1:free": {
+      "pricing": {
+        "prompt": "0",
+        "completion": "0"
+      },
+      "reasoning": {
+        "mandatory": true,
+        "supported_efforts": [
+          "max",
+          "xhigh",
+          "high",
+          "medium",
+          "low",
+          "minimal"
+        ],
+        "default_effort": "max"
+      },
+      "context_length": 1048576,
+      "top_provider": {
+        "context_length": 1048576,
+        "max_completion_tokens": 524288,
+        "is_moderated": false
+      }
+    },
     "meta/muse-glimmer-30b": {
       "pricing": {
         "prompt": "0.00000035",

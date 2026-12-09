@@ -5305,11 +5305,19 @@ OpenRouter-Katalogs, „none“ ohne Reasoning; dieselbe Funktion bemisst
 `_answer_reserve`). Nennt der Katalog keine Vorgabe, ist der Wert `null` und
 der Picker schreibt nur „Auto“. `agent-chat.js` `autoLevel`/`effortLabel`
 (auch für die Einstellungskarte, `agent-settings.js`). Ausnahme seit 2026-10-07: das Standard-Chatmodell
-(`default_agent_model_id()`, derzeit Claude Sonnet 5.5) ist als Chatmodell für
+(`default_agent_model_id()`, Render-Env `AGENT_MODEL`, in Prod GPT-6.1 Terra) ist als Chatmodell für
 jede Stufe frei; `/agent/models` meldet es mit `premium: false` und
 `early_access: true`, der Picker zeigt „Early access“ als grauen Zusatztext
 (`.pro-badge.is-neutral`). Als Vergleichsmodell bleibt es Pro. Begründung und
-Blindtest in `docs/agent-mode.md`. Uploads (`POST /agent/chats/{chat}/files`) folgen
+Blindtest in `docs/agent-mode.md`. **Standard neuer Konten:** `default_model_id`
+in `/agent/models` gilt je Konto (`agent_model_options(uid)`, ebenso die
+Einstellungskarte über `agent_settings._catalog`). Ein Konto, das Firebase ab
+`agent_client.NEW_ACCOUNTS_SINCE` angelegt hat (`security.account_created_at`,
+einen Tag gecacht, im E2E-Mock und bei Fehlern `None`), startet auf
+`NEW_ACCOUNT_MODEL` (Muse Ember 1.1), solange es gelistet, verfügbar und nicht
+Premium ist; ältere Konten behalten das Standardmodell. Eine eigene Wahl
+(`agent_model` in den Kontoeinstellungen) gewinnt immer. Der Lauf selbst, API-Aufrufe ohne Modell,
+Watches und Helfer nutzen weiter `default_agent_model_id()`. Uploads (`POST /agent/chats/{chat}/files`) folgen
 der Anhangregel ab Plus (`require_uploads`); Liste, Download und Löschen
 bleiben offen, weil Agent Dokumente für jedes Konto in denselben Speicher schreibt. Detail und Turn-Stop laufen owner- und
 turngebunden über den echten Store. Beide Antworten sind `private, no-store`;
@@ -12458,14 +12466,17 @@ wählbare Muse Glimmer 30B nicht — die Familie bekommt deshalb den Text-Fallba
 
 **Meta ohne Spark:** Basis ist `meta/muse-ember` (0,10/0,50 $ je Mio., 1 Mio.
 Kontext, keine offenen Gewichte), `meta/muse-glimmer-30b` (offene Gewichte)
-bleibt wählbar. `meta/muse-spark-1.3` ist nicht wählbar. Sein einziger OpenRouter-Endpunkt („Meta“) steht nicht in
+bleibt wählbar. Embers Nachfolger `muse-ember-1.1` (Standard neuer Konten)
+gibt es bei OpenRouter bisher nur gratis als `meta/muse-ember-1.1:free`
+(`OPENROUTER_MODEL_ALIASES`); OpenRouter begrenzt Gratis-Varianten je Konto
+auf Anfragen pro Minute und Tag, für alle Nutzer zusammen. `meta/muse-spark-1.3` ist nicht wählbar. Sein einziger OpenRouter-Endpunkt („Meta“) steht nicht in
 `GET /api/v1/endpoints/zdr`, und ohne die 18+-Bestätigung des Kontos antwortet
 er vorher schon mit `403 … age_18plus`. Spark steht deshalb in
 `ZDR_UNAVAILABLE_MODEL_IDS`; die Familie hat kein wählbares Pro-Modell und
 keinen Alias `Meta-Pro`, der Pro-Judge fällt auf das Basis-Modell zurück
 (`_BASE_PRO_JUDGE_BY_PROVIDER`). `meta/muse-glimmer-30b` läuft unter ZDR
 (Phala/DeepInfra/Together). Muse denkt zwingend, deshalb steht `reasoning.effort`
-in `MODEL_REQUEST_CONFIG` fest auf `low`. Ausnahme: Ember als Chatmodell des
+in `MODEL_REQUEST_CONFIG` fest auf `low`. Ausnahme: Ember (auch 1.1) als Chatmodell des
 Agenten (`CHAT_MODEL_OWN_REASONING`, `chat_request_config` für `agent_model()`/
 `agent_models()`) schickt unter Auto keine Stufe und denkt auf seiner Vorgabe
 `max`; als Prüfer, in `compare_models` (`metered_model`), in der Consensus
