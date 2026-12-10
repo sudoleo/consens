@@ -1950,6 +1950,12 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       Ein Codeblock in der Antwort hat oben rechts einen Kopier-Knopf (Desktop
       beim Zeigen, Handy immer), der Klick kopiert den Code und zeigt kurz
       einen Haken.
+- [ ] Kopieren, Watch und Teilen unter einer Agent-Antwort erscheinen mit der
+      Maus erst, wenn der Zeiger auf dieser Antwort steht (per Tab auch mit
+      der Tastatur), und blenden danach wieder aus; Anmerkungen und Quellen
+      stehen immer da und rücken dabei nicht. Eine laufende Watch
+      („Watching“) bleibt sichtbar. Am Handy und Tablet ohne Maus stehen alle
+      drei immer da.
 - [ ] Stift links neben der neuesten eigenen Nachricht eines Agent-Chats,
       nur wenn kein Lauf läuft; mit der Maus erst, wenn der Zeiger auf der
       Nachricht steht (per Tab auch mit der Tastatur), am Handy immer

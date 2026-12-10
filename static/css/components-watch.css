@@ -1088,6 +1088,18 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   /* A watched question says "Watching" and fills the eye's pupil. */
   :is(.agent-review, .agent-watch-pill-row) > .agent-watch-pill.is-watching .share-pill-icon circle { fill: currentColor; }
 }
+/* With a mouse the actions show on their answer only: while it is hovered,
+   or while something in it has keyboard focus (a click's focus does not
+   hold them once the pointer has gone). They keep their place, so the
+   evidence links beside them never move. A running Watch ("Watching")
+   says something about the chat, not just what can be done, and stays.
+   Touch has no hover: there they always show. */
+@media (hover: hover) and (pointer: fine) {
+  .agent-answer :is(.agent-review, .agent-watch-pill-row) > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) { transition: opacity var(--dur-press) var(--ease-standard); }
+  .agent-answer :is(.agent-review, .agent-watch-pill-row) > :is(.agent-copy-pill, .agent-watch-pill:not(.is-watching), .agent-share-pill) { opacity: 0; }
+  .agent-answer:hover :is(.agent-review, .agent-watch-pill-row) > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill),
+  .agent-answer:has(:focus-visible) :is(.agent-review, .agent-watch-pill-row) > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) { opacity: 1; }
+}
 
 /* ==========================================================================
    Responsive + motion
