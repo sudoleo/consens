@@ -1146,19 +1146,25 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Gruppen hell mit „+ Add“. Light/Dark, 1440 und 390 px, 0 und 100
       Erinnerungen, eine 300-Zeichen-Erinnerung, Deutsch: nichts läuft über,
       Ziele auf dem Telefon ≥ 44 px.
-- [ ] Leeres Gedächtnis: ein Satz, „Let Agent update memory“, „Import from
-      another assistant“ und leise „Write one yourself“ (öffnet das Feld in
-      „Who you are“; Escape ohne Text führt zurück).
+- [ ] Leeres Gedächtnis: ein Satz und eine Karte mit drei Zeilen gleicher
+      Kante, „Let Agent update memory“, „Import from another assistant“ (›)
+      und „Write one yourself“ (+, öffnet das Feld in „Who you are“; Escape
+      ohne Text führt zurück). Die Schalterzeilen oben und unten gleich weit
+      vom Text, die Haarlinien beginnen an der Textkante.
 - [ ] Bearbeiten an Ort und Stelle: Text anklicken, Enter speichert, Escape
       bricht ab, ein geleerter Text löscht nicht; Fokus danach auf der Zeile.
       „···“ → „Move to…“ hängt um, Delete zeigt „Memory deleted · Undo“; beides
       per Tastatur (Escape gibt den Fokus an „···“ zurück) und mit VoiceOver.
       In einem zweiten Tab etwas ändern und hier speichern: Hinweis, Liste neu
-      geladen, der getippte Text bleibt.
+      geladen, der getippte Text bleibt. Bewegung: Löschen und Umhängen
+      gleiten (nichts springt, unter beiden Gruppen bleibt alles stehen), das
+      Menü kommt aus seinem „···“ und „Move to…“ wächst weich; mit „Bewegung
+      reduzieren“ nur Blenden oder sofort.
 - [ ] Ab 15 Erinnerungen die Suche: sofortige Treffer mit Markierung, ohne
       Akzente („muller“ findet „Müller“), leeres Ergebnis mit „Clear search“,
       Escape leert.
-- [ ] „Recently changed“ lädt erst beim Aufklappen: wer, wann, Vorher →
+- [ ] „Recently changed“ lädt erst beim Aufklappen (klappt weich auf, erst
+      das Skelett, dann die Liste, ohne Sprung): wer, wann, Vorher →
       Nachher als Wort-Diff; Undo nur, wo es noch geht; eine Änderung über
       Remember/Correct heißt „You, from a chat“.
 - [ ] Import: Text aus ChatGPT einfügen → Checkliste mit Gruppen, Hinweis auf

@@ -818,6 +818,16 @@
     const groups = [...GROUPS];
     if (all.some(entry => entry.group === null)) groups.push(null);
 
+    // Before anything is placed: a row that is gone, or goes to another
+    // group, closes where it stands. Placed first, the rows after it jumped
+    // up at once and it folded below them.
+    view.rows.forEach((li, key) => {
+      if (wanted.has(key)) return;
+      view.rows.delete(key);
+      if (animate) leaveRow(li);
+      else li.remove();
+    });
+
     // Sections in their fixed order; the unsorted one only while it has rows.
     groups.forEach((group, index) => {
       const key = group || "unsorted";
@@ -837,13 +847,32 @@
       else section.remove();
     });
 
+    // Moved to another group: a copy closes where it was (drawn open once,
+    // so the fold has a height to start from), the row opens there.
+    const moved = new Set();
+    if (animate) {
+      all.forEach(entry => {
+        const li = view.rows.get(entry.key);
+        const ul = view.sections.get(entry.group || "unsorted")?.querySelector(".memory-list");
+        if (!li?.parentNode || !ul || li.parentNode === ul) return;
+        const ghost = li.cloneNode(true);
+        ghost.removeAttribute("data-key");
+        ghost.classList.remove("is-new");
+        li.parentNode.insertBefore(ghost, li);
+        li.remove();
+        ghost.getBoundingClientRect();
+        leaveRow(ghost);
+        moved.add(entry.key);
+      });
+    }
+
     groups.forEach(group => {
       const section = view.sections.get(group || "unsorted");
       const ul = section.querySelector(".memory-list");
       const rows = ordered(all.filter(entry => entry.group === group));
       rows.forEach((entry, index) => {
         let li = view.rows.get(entry.key);
-        let arriving = false;
+        let arriving = moved.has(entry.key);
         if (!li) {
           li = document.createElement("li");
           buildRow(li, entry);
@@ -852,19 +881,12 @@
         } else if (li.dataset.signature !== signature(entry, state.editingKey === entry.key)) {
           buildRow(li, entry);
         }
-        if (li.parentNode !== ul && li.parentNode && animate) {
-          // Moved to another group: it closes where it was and opens here.
-          const ghost = li.cloneNode(true);
-          ghost.removeAttribute("data-key");
-          li.parentNode.insertBefore(ghost, li);
-          leaveRow(ghost);
-          arriving = true;
-        }
         const spot = liveChildren(ul)[index];
         if (spot !== li) ul.insertBefore(li, spot || null);
         if (arriving) {
           li.classList.add("is-new");
-          li.addEventListener("animationend", () => li.classList.remove("is-new"), { once: true });
+          li.classList.toggle("is-moved", moved.has(entry.key));
+          li.addEventListener("animationend", () => li.classList.remove("is-new", "is-moved"), { once: true });
         }
       });
       section.classList.toggle("is-empty", !rows.length);
@@ -877,14 +899,6 @@
           ? "Agent sorts these into a group in its next daily tidy-up."
           : "Use ··· to move each one into a group.";
       }
-    });
-
-    // Rows that are gone everywhere close where they stood.
-    view.rows.forEach((li, key) => {
-      if (wanted.has(key)) return;
-      view.rows.delete(key);
-      if (animate) leaveRow(li);
-      else li.remove();
     });
 
     placeAddForm();
@@ -1392,13 +1406,46 @@
     return item;
   }
 
-  function place(menu, anchor) {
+  // Below its "···" while it fits, else above; it comes out of that side
+  // (App.popover.aim only guesses the side from the half of the window).
+  // `size` is measured before the menu is first drawn, so its first frame
+  // (@starting-style, overlays.css) already starts from the right side.
+  function place(menu, anchor, [width, height] = [menu.offsetWidth, menu.offsetHeight]) {
     const bounds = anchor.getBoundingClientRect();
-    const width = menu.offsetWidth, height = menu.offsetHeight;
     const below = bounds.bottom + 4 + height <= window.innerHeight - 8;
     menu.style.left = `${Math.max(8, Math.min(bounds.right - width, window.innerWidth - width - 8))}px`;
     menu.style.top = `${below ? bounds.bottom + 4 : Math.max(8, bounds.top - 4 - height)}px`;
-    menu.classList.toggle("opens-up", !below);
+    menu.style.setProperty("--popover-shift", below ? "-4px" : "4px");
+    menu.style.setProperty("--popover-origin-y", below ? "0%" : "100%");
+  }
+
+  // The menu's size before it is in the page: a copy that never moves.
+  function measure(menu, host) {
+    const probe = menu.cloneNode(true);
+    Object.assign(probe.style, { visibility: "hidden", transition: "none", left: "0", top: "0" });
+    probe.setAttribute("aria-hidden", "true");
+    host.append(probe);
+    const size = [probe.offsetWidth, probe.offsetHeight];
+    probe.remove();
+    return size;
+  }
+
+  // "Move to" fills the open menu anew: it takes its new height from the
+  // side it hangs from and the groups fade in, instead of a jump.
+  function turnPage(menu, from) {
+    if ((App.motion?.reduced?.() ?? false) || typeof menu.animate !== "function") return;
+    const to = { height: menu.offsetHeight, top: parseFloat(menu.style.top) || 0 };
+    if (Math.abs(to.height - from.height) < 1 && Math.abs(to.top - from.top) < 1) return;
+    const timing = { duration: App.motion?.ms?.("state") ?? 200, easing: App.motion?.ease?.("standard") ?? "ease" };
+    menu.classList.add("is-turning");
+    const motion = menu.animate([
+      { height: `${from.height}px`, top: `${from.top}px` },
+      { height: `${to.height}px`, top: `${to.top}px` },
+    ], timing);
+    Array.from(menu.children).forEach(child => child.animate([{ opacity: 0 }, { opacity: 1 }], { ...timing, easing: App.motion?.ease?.("out") ?? "ease-out" }));
+    const done = () => menu.classList.remove("is-turning");
+    motion.onfinish = done;
+    motion.oncancel = done;
   }
 
   function closeMenu({ focus = false } = {}) {
@@ -1445,8 +1492,10 @@
     App.popover?.register(menu, { close: () => closeMenu() });
     App.popover?.opened(menu, { trigger });
     App.popover?.menuKeys?.(menu, { close: options => closeMenu(options), opener: trigger });
+    // Measured in the words it shows (the page translates only once it is in).
+    App.i18n?.translate?.(menu);
+    place(menu, trigger, measure(menu, host));
     host.append(menu);
-    place(menu, trigger);
     trigger.setAttribute("aria-expanded", "true");
     row?.classList.add("has-menu");
     openMenu = { menu, button: trigger, row };
@@ -1462,8 +1511,11 @@
         item.dataset.group = group;
         return item;
       });
+      const from = { height: menu.offsetHeight, top: parseFloat(menu.style.top) || 0 };
       menu.replaceChildren(label, ...choices);
+      App.i18n?.translate?.(menu);
       place(menu, trigger);
+      turnPage(menu, from);
       if (fromKeys || keyboard) choices[0]?.focus({ preventScroll: true });
       else menu.focus({ preventScroll: true });
     };

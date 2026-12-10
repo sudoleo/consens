@@ -641,5 +641,5 @@
   "Add this line to CLAUDE.md or AGENTS.md.": "Füge diese Zeile in CLAUDE.md oder AGENTS.md ein.",
   "Copy the line": "Zeile kopieren",
   "Create token": "Token erstellen",
-  "Write one yourself": "Selbst eine schreiben"
+  "<0>Write one yourself</0> <1>Start with a sentence about you or your work.</1>": "<0>Selbst eine schreiben</0> <1>Beginne mit einem Satz über dich oder deine Arbeit.</1>"
 }

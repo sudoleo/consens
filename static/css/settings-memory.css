@@ -15,21 +15,62 @@
   display: none !important;
 }
 
+/* Where the text of every card starts, the padding of a settings row
+   (.settings-group > .settings-section, components-modals.css): a memory,
+   a switch, a hairline and a note all stand on this one edge. */
+.memory-panel {
+  --memory-inset: 20px;
+}
+
+@media (max-width: 520px) {
+  .memory-panel {
+    --memory-inset: 14px;
+  }
+}
+
+/* Rows of a card part with the memories' inset hairline, not one across
+   the card; a row without a visible one above it has none. */
+#memorySettingsSection .settings-group > .settings-section {
+  position: relative;
+  border-top: 0;
+}
+
+#memorySettingsSection .settings-group > :not([hidden]) ~ .settings-section::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--memory-inset);
+  height: 1px;
+  background: var(--sidebar-border);
+  pointer-events: none;
+}
+
+/* The lead and the switch below it read as one paragraph. */
+#memorySettingsSection p.memory-lead:not([hidden]) + .settings-section::before,
+#memorySettingsSection p.memory-lead:not([hidden]) + [hidden] + .settings-section::before {
+  content: none;
+}
+
+/* Settings search hides rows without [hidden]: a line only between hits. */
+.settings-layout.is-searching #memorySettingsSection .settings-group > .settings-section::before {
+  content: none;
+}
+
+.settings-layout.is-searching #memorySettingsSection .settings-group > .settings-section:not(.is-search-miss, [hidden]) ~ .settings-section:not(.is-search-miss)::before {
+  content: "";
+}
+
 p.memory-lead {
   margin: 0;
-  padding: 18px 20px 4px;
+  padding: 18px var(--memory-inset) 4px;
   color: var(--text-color);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-ui);
 }
 
-/* The lead and the switch below it read as one paragraph. */
-p.memory-lead + .settings-section {
-  border-top: 0;
-}
-
 p.memory-status {
-  margin: 10px 2px 0;
+  margin: 10px 0 0;
   color: var(--sidebar-text-muted);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-ui);
@@ -46,7 +87,7 @@ p.memory-status[data-tone="error"] { color: var(--dispute); }
    sentence why. */
 p.memory-paused-note {
   margin: 24px 0 0;
-  padding: 10px 14px;
+  padding: 10px var(--memory-inset);
   border-radius: var(--radius-sm);
   background: var(--hover);
   color: var(--text-color);
@@ -73,12 +114,6 @@ p.memory-paused-note {
 .memory-panel[data-state="empty"] .memory-history,
 .memory-panel[data-state="empty"] .memory-transfer-title {
   display: none;
-}
-
-/* "Write one yourself": under the card, quieter than its two rows. */
-p.memory-start-write {
-  margin: 6px 0 0;
-  padding-left: 10px;
 }
 
 /* Connected apps stay reachable while one exists, so it can be removed. */
@@ -204,8 +239,23 @@ p.memory-start-write {
   line-height: var(--line-height-ui);
 }
 
-.memory-nav-row .chevron {
+.memory-nav-row .chevron,
+.memory-nav-row .memory-add-plus {
   color: var(--ink-3);
+}
+
+/* A row that adds in place ends in a plus, the chevron's size and right
+   edge. */
+.memory-nav-row .memory-add-plus {
+  width: 14px;
+  height: 14px;
+}
+
+.memory-nav-row .memory-add-plus::before,
+.memory-nav-row .memory-add-plus::after {
+  width: 10px;
+  height: 1.4px;
+  margin: -0.7px 0 0 -5px;
 }
 
 .memory-nav-row:disabled {
@@ -220,7 +270,7 @@ p.memory-start-write {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .memory-nav-row:hover:not(:disabled) .chevron {
+  .memory-nav-row:hover:not(:disabled) :is(.chevron, .memory-add-plus) {
     color: var(--text-color);
   }
 }
@@ -291,7 +341,7 @@ p.memory-start-write {
   align-items: center;
   gap: 4px 8px;
   margin: 28px 0 0;
-  padding: 18px 20px;
+  padding: 18px var(--memory-inset);
   border: 1px dashed var(--line);
   border-radius: var(--radius-sm);
 }
@@ -316,7 +366,7 @@ p.memory-start-write {
    Groups
    -------------------------------------------------------------------------- */
 .memory-group > .settings-group-title {
-  margin: 28px 0 8px 2px;
+  margin: 28px 0 8px;
 }
 
 .memory-card {
@@ -348,12 +398,13 @@ p.memory-start-write {
    Rows
    -------------------------------------------------------------------------- */
 /* A row folds its height away (0fr) to leave and unfolds to arrive; the
-   rows below glide instead of jumping. */
+   rows below glide instead of jumping, and settle softly: with --ease-in
+   they were fastest in the last frame before the row was removed. */
 .memory-row {
   display: grid;
   grid-template-rows: 1fr;
   transition:
-    grid-template-rows var(--dur-state) var(--ease-in),
+    grid-template-rows var(--dur-state) var(--ease-standard),
     opacity var(--dur-state) var(--ease-in);
 }
 
@@ -365,6 +416,13 @@ p.memory-start-write {
 
 .memory-row.is-new {
   animation: memory-row-in var(--dur-layer) var(--ease-out) both;
+}
+
+/* Moved to another group: it opens at the pace its copy closes at
+   (.is-leaving), so what stands below both groups keeps still. */
+.memory-row.is-new.is-moved {
+  animation-duration: var(--dur-state);
+  animation-timing-function: var(--ease-standard);
 }
 
 @keyframes memory-row-in {
@@ -388,7 +446,7 @@ p.memory-start-write {
   position: absolute;
   top: 0;
   right: 0;
-  left: 16px;
+  left: var(--memory-inset);
   height: 1px;
   background: var(--sidebar-border);
   pointer-events: none;
@@ -401,7 +459,7 @@ p.memory-start-write {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 11px 8px 11px 16px;
+  padding: 11px 8px 11px var(--memory-inset);
   transition: background-color var(--dur-press) var(--ease-standard);
 }
 
@@ -459,7 +517,9 @@ p.memory-row-meta span + span::before {
   font-style: italic;
 }
 
-/* "···": shown with the pointer on the row, kept for keyboard and touch. */
+/* "···": shown with the pointer on the row, kept for keyboard and touch.
+   Its icon ends on the card's inset, as the chevrons do (the 18 px icon
+   stands 7 px inside the 32 px circle). */
 .memory-row-more {
   position: relative;
   flex: 0 0 auto;
@@ -468,7 +528,7 @@ p.memory-row-meta span + span::before {
   justify-content: center;
   width: 32px;
   height: 32px;
-  margin: 0 8px 0 0;
+  margin: 0 calc(var(--memory-inset) - 7px) 0 0;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -527,12 +587,12 @@ p.memory-row-meta span + span::before {
 }
 
 /* --------------------------------------------------------------------------
-   Editing in place: the field takes the text's exact place (5 + 1 + 10 px
-   = the row's 16 px inset; 5 + 1 + 5 px = its 11 px top).
+   Editing in place: the field takes the text's exact place (its 1 px border
+   and 10 px padding end on the row's inset; 5 + 1 + 5 px = its 11 px top).
    -------------------------------------------------------------------------- */
 .memory-row.is-editing > .memory-row-inner {
   display: block;
-  padding: 5px 10px 10px 5px;
+  padding: 5px 10px 10px calc(var(--memory-inset) - 11px);
   overflow: visible;
 }
 
@@ -609,7 +669,7 @@ textarea.memory-edit-input:read-only,
   width: 100%;
   min-height: 44px;
   margin: 0;
-  padding: 0 16px;
+  padding: 0 var(--memory-inset);
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -675,7 +735,7 @@ textarea.memory-edit-input:read-only,
   position: relative;
   display: grid;
   gap: 6px;
-  padding: 5px 10px 10px 5px;
+  padding: 5px 10px 10px calc(var(--memory-inset) - 11px);
 }
 
 .memory-list:not(:empty) + .memory-add-form::before {
@@ -683,7 +743,7 @@ textarea.memory-edit-input:read-only,
   position: absolute;
   top: 0;
   right: 0;
-  left: 16px;
+  left: var(--memory-inset);
   height: 1px;
   background: var(--sidebar-border);
 }
@@ -695,7 +755,7 @@ textarea.memory-edit-input:read-only,
 p.memory-card-note {
   position: relative;
   margin: 0;
-  padding: 11px 16px 12px;
+  padding: 11px var(--memory-inset) 12px;
   color: var(--ink-3);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-ui);
@@ -707,7 +767,7 @@ p.memory-card-note {
 .memory-skeleton-title {
   width: 112px;
   height: 10px;
-  margin: 30px 0 10px 2px;
+  margin: 30px 0 10px;
 }
 
 .memory-skeleton .memory-card {
@@ -718,7 +778,7 @@ p.memory-card-note {
   position: relative;
   display: grid;
   gap: 8px;
-  padding: 15px 16px 14px;
+  padding: 15px var(--memory-inset) 14px;
 }
 
 .memory-skeleton-row + .memory-skeleton-row::before {
@@ -726,7 +786,7 @@ p.memory-card-note {
   position: absolute;
   top: 0;
   right: 0;
-  left: 16px;
+  left: var(--memory-inset);
   height: 1px;
   background: var(--sidebar-border);
 }
@@ -749,7 +809,7 @@ p.memory-card-note {
   justify-content: space-between;
   gap: 8px;
   min-height: 32px;
-  margin: 10px 2px 0;
+  margin: 10px 0 0;
 }
 
 .memory-count {
@@ -770,8 +830,10 @@ p.memory-card-note {
   min-width: 200px;
 }
 
-.memory-menu.opens-up {
-  --popover-origin-y: 100%;
+/* "Move to" changes its height: the items wait outside it, not over the
+   rows below (user-memory.js turnPage). */
+.memory-menu.is-turning {
+  overflow: hidden;
 }
 
 /* The groups of "Move to" stand under their label, without an icon column. */
@@ -868,6 +930,12 @@ p.memory-menu-label {
   margin-top: 14px;
 }
 
+/* Its height follows new content (memory-history.js render): nothing
+   paints outside it meanwhile, as while it opens (motion.css). */
+details.memory-changes.is-resizing {
+  overflow: hidden;
+}
+
 p.memory-changes-empty {
   margin: 0;
   color: var(--sidebar-text-muted);
@@ -943,9 +1011,13 @@ p.memory-change-who {
   color: var(--ink-2);
 }
 
+/* One line in every language ("Rückgängig machen"): the source and time
+   beside it wrap instead. */
 .memory-change-undo {
+  flex: 0 0 auto;
   min-height: 28px;
   padding: 0 10px;
+  white-space: nowrap;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
@@ -1070,7 +1142,7 @@ p.memory-change-error {
    The earlier note
    -------------------------------------------------------------------------- */
 .memory-note-body {
-  padding: 16px 20px 18px;
+  padding: 18px var(--memory-inset);
 }
 
 .memory-note-text {
@@ -1808,6 +1880,7 @@ p.memory-field-hint {
 }
 
 .memory-segmented [role="tab"] {
+  position: relative;
   min-height: 32px;
   padding: 0 10px;
   border: 0;
@@ -1837,8 +1910,14 @@ p.memory-field-hint {
   }
 }
 
+/* Touch: 40 px drawn, the track's 3 px above and below belong to the tap. */
 @media (pointer: coarse) {
   .memory-segmented [role="tab"] { min-height: 40px; }
+  .memory-segmented [role="tab"]::after {
+    content: "";
+    position: absolute;
+    inset: -3px 0;
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1846,40 +1925,34 @@ p.memory-field-hint {
    -------------------------------------------------------------------------- */
 @media (pointer: coarse) {
   .memory-quiet-btn,
+  .memory-note-actions .memory-quiet-btn,
   .memory-save-btn,
-  .memory-pill-btn {
+  .memory-pill-btn,
+  .memory-search input[type="search"],
+  .memory-proposal .settings-select select {
     min-height: 44px;
   }
   .memory-edit-foot .memory-quiet-btn,
   .memory-edit-foot .memory-save-btn {
     min-width: 64px;
   }
+  /* 36 + 2 × 4 px: the whole label row takes the tap. */
+  .memory-proposal-pick {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 520px) {
+  p.memory-lead,
+  .memory-note-body {
+    padding-top: 16px;
+  }
+  .memory-note-body {
+    padding-bottom: 16px;
+  }
 }
 
 @media (max-width: 699px) {
-  p.memory-lead {
-    padding: 16px 14px 4px;
-  }
-  /* Its text starts where the card's text does. */
-  p.memory-start-write {
-    padding-left: 5px;
-  }
-  .memory-row-main {
-    padding-left: 14px;
-  }
-  .memory-row + .memory-row > .memory-row-inner::before,
-  .memory-list:not(:empty) + .memory-add-slot::before,
-  .memory-list:not(:empty) ~ .memory-card-note::before,
-  .memory-list:not(:empty) + .memory-add-form::before {
-    left: 14px;
-  }
-  .memory-add {
-    padding: 0 14px;
-  }
-  .memory-row.is-editing > .memory-row-inner,
-  .memory-add-form {
-    padding-left: 3px;
-  }
   /* 16 px in a field keeps iOS from zooming; the text it replaces is as
      large, so editing does not jump. */
   .memory-row-text,
@@ -1891,9 +1964,6 @@ p.memory-field-hint {
   }
   .memory-export .settings-switch-row {
     flex-wrap: wrap;
-  }
-  .memory-note-body {
-    padding: 14px;
   }
   .memory-op {
     grid-template-columns: minmax(0, 1fr);
@@ -1928,8 +1998,10 @@ p.memory-field-hint {
   }
   .memory-sheet-head { padding: 16px 52px 14px 16px; }
   .memory-sheet-body { padding: 16px; }
-  .memory-sheet-actions { padding: 12px 16px 14px; }
-  .memory-sheet-actions > * { flex: 1; }
+  /* Two equal buttons while both labels fit; a longer one ("4 Erinnerungen
+     hinzufügen") puts each on a line of its own instead of being cut. */
+  .memory-sheet-actions { flex-wrap: wrap; padding: 12px 16px 14px; }
+  .memory-sheet-actions > * { flex: 1 1 0; min-width: fit-content; }
 }
 
 /* --------------------------------------------------------------------------

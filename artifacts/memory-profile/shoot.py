@@ -3,7 +3,7 @@ answered by tests/e2e/memory_double.py (writer-free server, like the
 Phase-4 browser tests: no Firestore, no model).
 
     npm run build
-    venv/bin/python artifacts/memory-profile/shoot.py --label after [--port 8047] [--only filled,menu]
+    venv/bin/python artifacts/memory-profile/shoot.py --label after [--port 8047] [--only filled,menu] [--lang de]
 
 Writes artifacts/memory-profile/<label>/<theme>-<device>-<state>.png for
 desktop light, desktop dark and mobile light. States the build does not
@@ -69,8 +69,12 @@ def start_server(port):
     raise SystemExit("server did not start")
 
 
-def open_memory(browser, base, double, *, width, height, dark, errors=None):
-    context, page = _real_firebase_page(browser, base, has_touch=width < 700)
+def open_memory(browser, base, double, *, width, height, dark, errors=None, lang=""):
+    # The page's language comes from the consens_lang cookie (docs/i18n.md).
+    def before_goto(page):
+        if lang:
+            page.context.add_cookies([{"name": "consens_lang", "value": lang, "url": base}])
+    context, page = _real_firebase_page(browser, base, has_touch=width < 700, before_goto=before_goto)
     if errors is not None:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -136,8 +140,7 @@ def history(page):
     page.locator("#memoryChanges > summary").click()
     page.wait_for_timeout(900)
     page.locator("#memoryChanges").scroll_into_view_if_needed()
-    page.locator(".settings-body").evaluate("el => { const d = document.getElementById('memoryChanges');"
-                                            " el.scrollTop = d.offsetTop - 40; }")
+    scroll_to(page, "#memoryChanges", 40)
     page.wait_for_timeout(200)
     return True
 
@@ -164,10 +167,13 @@ def token(page):
     return True
 
 
-def scroll_to(page, selector):
+def scroll_to(page, selector, gap=60):
+    # Measured against the scroll box: a positioned row in between makes
+    # offsetTop count from that row instead.
     page.locator(".settings-body").evaluate(
-        "(el, sel) => { const t = document.querySelector(sel); if (t) el.scrollTop = Math.max(0, t.offsetTop - 60); }",
-        selector)
+        "(el, [sel, gap]) => { const t = document.querySelector(sel); if (!t) return;"
+        " el.scrollTop = Math.max(0, el.scrollTop + t.getBoundingClientRect().top - el.getBoundingClientRect().top - gap); }",
+        [selector, gap])
 
 
 STATES = {
@@ -197,6 +203,7 @@ def main():
     parser.add_argument("--port", type=int, default=8047)
     parser.add_argument("--only", default="")
     parser.add_argument("--devices", default="")
+    parser.add_argument("--lang", default="", help="de: the German page")
     args = parser.parse_args()
     target = OUT / args.label
     target.mkdir(parents=True, exist_ok=True)
@@ -212,7 +219,8 @@ def main():
                     action, make = STATES[name]
                     errors = []
                     context, page = open_memory(browser, f"http://127.0.0.1:{args.port}", make(),
-                                                width=width, height=height, dark=theme == "dark", errors=errors)
+                                                width=width, height=height, dark=theme == "dark", errors=errors,
+                                                lang=args.lang)
                     try:
                         if not action(page):
                             skipped.append(f"{device}-{theme}-{name}")

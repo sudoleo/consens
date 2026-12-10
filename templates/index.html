@@ -1249,11 +1249,18 @@
                   <span class="chevron" aria-hidden="true"></span>
                 </button>
               </div>
+              {#- The third way in, last: type the first memory yourself. It
+                  opens the field in place, so it ends in a plus. -#}
+              <div class="settings-section memory-start-write" data-settings-keywords="schreiben write selbst yourself tippen type hinzufügen add" hidden>
+                <button type="button" class="memory-nav-row" id="memoryWriteStart">
+                  <span>
+                    <strong>Write one yourself</strong>
+                    <small>Start with a sentence about you or your work.</small>
+                  </span>
+                  <span class="memory-add-plus" aria-hidden="true"></span>
+                </button>
+              </div>
             </div>
-            {#- The third way in, quieter than the two above: type the first memory yourself. -#}
-            <p class="memory-start-write" hidden>
-              <button type="button" class="memory-quiet-btn" id="memoryWriteStart">Write one yourself</button>
-            </p>
             <p id="memoryStatus" class="memory-status" role="status" aria-live="polite"></p>
 
             <div id="memoryItemsSection" class="memory-profile">

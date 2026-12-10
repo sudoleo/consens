@@ -244,10 +244,54 @@
     return wrap;
   }
 
+  // While "Recently changed" is open, its height follows what it shows
+  // (the skeleton becomes the list, an Undo takes a change away) in one
+  // soft move instead of a jump. While disclosure.js still opens it to the
+  // height it measured, the new content waits for that to end; reversed,
+  // it goes in at once and folds with the rest.
+  let glide = null;
+  let waiting = false;
+
   function render() {
-    const { body } = nodes();
+    const { details, body } = nodes();
     renderHint();
     if (!body) return;
+    const opening = details?.dataset.disclosing === "open";
+    if (opening) {
+      if (waiting) return;
+      waiting = true;
+      const until = Date.now() + 1000;
+      const later = () => {
+        if (details.dataset.disclosing === "open" && Date.now() < until) { requestAnimationFrame(later); return; }
+        waiting = false;
+        render();
+      };
+      requestAnimationFrame(later);
+      return;
+    }
+    const soft = Boolean(details?.open) && !details.dataset.disclosing
+      && !(App.motion?.reduced?.() ?? false) && typeof details.animate === "function";
+    const from = soft ? details.getBoundingClientRect().height : 0;
+    if (glide) { glide.cancel(); glide = null; }
+    fill(body);
+    if (!soft) return;
+    const to = details.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    details.classList.add("is-resizing");
+    const motion = details.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+      duration: App.motion?.ms?.("state") ?? 200,
+      easing: App.motion?.ease?.("standard") ?? "ease",
+    });
+    glide = motion;
+    const end = () => {
+      if (glide === motion) glide = null;
+      details.classList.remove("is-resizing");
+    };
+    motion.onfinish = end;
+    motion.oncancel = end;
+  }
+
+  function fill(body) {
     body.setAttribute("aria-busy", state.loading ? "true" : "false");
     if (state.loading && !state.loaded) {
       body.replaceChildren(skeleton());
@@ -380,8 +424,15 @@
     const { details } = nodes();
     if (!details || details.dataset.bound) return;
     details.dataset.bound = "true";
+    // Ahead of disclosure.js (it listens on the document): the first open
+    // puts the skeleton in before the height it opens to is measured, so it
+    // opens softly instead of jumping when the skeleton arrives.
+    details.querySelector(":scope > summary")?.addEventListener("click", () => {
+      if (glide) { glide.cancel(); glide = null; }
+      if (!details.open && !state.loading && (state.stale || !state.loaded)) fetchChanges();
+    });
     details.addEventListener("toggle", () => {
-      if (details.open && (state.stale || !state.loaded)) fetchChanges();
+      if (details.open && !state.loading && (state.stale || !state.loaded)) fetchChanges();
     });
     renderHint();
   }

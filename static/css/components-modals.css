@@ -515,6 +515,16 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   font-weight: var(--font-weight-semibold);
 }
 
+/* The row is the whole label: the checkbox label's own gap below
+   (.custom-checkbox-label) made a switch row 10px deeper under its text than
+   above it, with the box off the row's middle, unlike a choice row beside it;
+   as an inline box it also stood on a line of the larger body text, 2px
+   lower than the padding says. */
+.settings-switch-row.custom-checkbox-label {
+  display: flex;
+  margin-bottom: 0;
+}
+
 .settings-switch-row > span {
   min-width: 0;
   display: flex;
@@ -548,11 +558,10 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
 
 /* What the browser allows for "Notify me when it's done" (run-notify.js):
    in the tone of its help and as close under it as the help under its
-   title (4px; the label keeps 10px under itself). A block of its own, so
-   the page translates it alone when it changes. Blocked by the browser, the
-   switch can do nothing and looks it. */
+   title (4px). A block of its own, so the page translates it alone when it
+   changes. Blocked by the browser, the switch can do nothing and looks it. */
 .settings-section .settings-run-notify-note {
-  margin: -6px 0 0;
+  margin: 4px 0 0;
 }
 #runNotifySetting input:disabled {
   opacity: 0.45;
