@@ -204,6 +204,29 @@ def _keep_generated_title(current: dict, patch: dict) -> dict:
     return patch
 
 
+# A settled chat (bookmarks.py settle_bookmark) leaves the sidebar list for
+# the archive; ``archived_at`` orders the archive.
+ARCHIVED_FIELD = "archived"
+ARCHIVED_AT_FIELD = "archived_at"
+
+
+def is_archived(data: dict) -> bool:
+    return data.get(ARCHIVED_FIELD) is True
+
+
+def _reopen_settled(current: dict, patch: dict) -> dict:
+    """New content brings a settled chat back into the list.
+
+    Only a save with an answer moves the chat's ``timestamp`` (the list's
+    order); a pin, a move or a name does not. A follow-up asked from the
+    archive, or an answer that lands after Settle, would otherwise go on in
+    a chat the list does not show. Checked inside the write, like the title.
+    """
+    if is_archived(current) and "timestamp" in patch and ARCHIVED_FIELD not in patch:
+        return {**patch, ARCHIVED_FIELD: False, ARCHIVED_AT_FIELD: None}
+    return patch
+
+
 # The sidebar list reads only these fields (bookmarks.py), never the up to
 # 750 kB of answers. ``list_summary`` carries the counts it would otherwise
 # derive from them and is rebuilt from the merged document on every write.
@@ -246,6 +269,10 @@ def _with_list_summary(current: dict, patch: dict) -> dict:
     return {**patch, BOOKMARK_LIST_SUMMARY_FIELD: bookmark_list_summary(merged)}
 
 
+def _effective_patch(current: dict, patch: dict) -> dict:
+    return _reopen_settled(current, _keep_generated_title(current, patch))
+
+
 def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, transaction_guard=None) -> dict:
     """Merge one bookmark while enforcing persistent count/byte quotas."""
     if not hasattr(db, "transaction") and not hasattr(db, "run_transaction"):
@@ -256,7 +283,7 @@ def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, tr
         current = current_snapshot.to_dict() or {} if current_snapshot.exists else {}
         if current_guard is not None and not current_guard(current):
             raise PersistenceConflictError("Bookmark changed during the operation.")
-        doc_ref.set(_with_list_summary(current, _keep_generated_title(current, patch)), merge=True)
+        doc_ref.set(_with_list_summary(current, _effective_patch(current, patch)), merge=True)
         return _get(doc_ref).to_dict() or {}
     bookmarks = db.collection("users").document(uid).collection("bookmarks")
     usage_ref = db.collection(USAGE_COLLECTION).document(_owner_key("bookmarks", uid))
@@ -271,7 +298,7 @@ def write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard=None, tr
         current = current_snapshot.to_dict() or {} if current_snapshot.exists else {}
         if current_guard is not None and not current_guard(current):
             raise PersistenceConflictError("Bookmark changed during the operation.")
-        effective = _with_list_summary(current, _keep_generated_title(current, patch))
+        effective = _with_list_summary(current, _effective_patch(current, patch))
         usage_snapshot = _get(usage_ref, tx)
         usage = usage_snapshot.to_dict() or {} if usage_snapshot.exists else {}
         count = int(usage.get("bookmark_count") or bootstrap[0])

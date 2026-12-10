@@ -1092,6 +1092,7 @@ def test_bookmark_list_is_compact_and_cursor_paginated():
     assert third == {
         "id": "third_id", "query": "Third", "title": "Third", "title_source": "", "mode": "",
         "pinned": False, "pinned_at": None, "project_id": None,
+        "archived": False, "archived_at": None,
         "has_consensus": False, "model_count": 1,
         "source_count": 0, "attachment_count": 0,
     }
@@ -1324,6 +1325,119 @@ def test_pinning_a_missing_chat_creates_nothing():
     assert response.status_code == 404
     assert invalid.status_code == 422
     assert ("users", "uid-1", "bookmarks", "gone_bookmark") not in database.documents
+
+
+def _settle(database, bookmark_id, archived, *, uid="uid-1"):
+    limiter._storage.reset()
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.include_router(bookmarks_router.router)
+    with patch.object(bookmarks_router, "verify_user_token", return_value=uid), \
+            patch.object(bookmarks_router, "db_firestore", database):
+        return TestClient(app).patch(f"/bookmarks/{bookmark_id}/archive", headers={"Authorization": "Bearer token"},
+                                     json={"archived": archived})
+
+
+def _archive_ids(database):
+    response = _list_bookmarks(database, "/bookmarks/archived")
+    return _ids(response)
+
+
+def test_a_settled_chat_leaves_the_list_for_the_archive_and_a_restore_brings_it_back():
+    """Settle in the row menu: the chat is done. It leaves the list, its
+    pinned block and its project, and waits in the archive, the latest
+    settled first; a restore puts it back where it was, pin and project
+    included."""
+    database = FakeChatDatabase()
+    project = "p_aaaaaaaaaaaa"
+    _seed_bookmarks(database, {
+        "b1": {"query": "Q1"}, "b2": {"query": "Q2"},
+        "b3": {"query": "Q3", "pinned": True, "pinned_at": LIST_START},
+        "b4": {"query": "Q4", "project_id": project},
+    })
+
+    settled = _settle(database, "b2", True)
+    _settle(database, "b3", True)
+    _settle(database, "b4", True)
+    listed = _list_bookmarks(database, "/bookmarks").json()
+    in_project = _list_bookmarks(database, f"/projects/{project}/bookmarks")
+    archive = _list_bookmarks(database, "/bookmarks/archived").json()["bookmarks"]
+
+    assert settled.status_code == 200, settled.text
+    assert settled.json()["bookmark"]["archived"] is True
+    assert settled.json()["bookmark"]["archived_at"]
+    assert [row["id"] for row in listed["bookmarks"]] == ["b1"]
+    assert listed["pinned"] == []
+    assert _ids(in_project) == []
+    assert [row["id"] for row in archive] == ["b4", "b3", "b2"]
+    assert archive[1]["pinned"] is True and archive[0]["project_id"] == project
+
+    restored = _settle(database, "b3", False)
+    _settle(database, "b4", False)
+    after = _list_bookmarks(database, "/bookmarks").json()
+
+    assert restored.json()["bookmark"]["archived"] is False
+    assert restored.json()["bookmark"]["archived_at"] is None
+    assert [row["id"] for row in after["bookmarks"]] == ["b1", "b3", "b4"]
+    assert [row["id"] for row in after["pinned"]] == ["b3"]
+    assert _ids(_list_bookmarks(database, f"/projects/{project}/bookmarks")) == ["b4"]
+    assert _archive_ids(database) == ["b2"]
+
+
+def test_a_page_of_settled_chats_still_leads_to_the_next_page():
+    """A page is read before settled chats are left out: it may come back
+    empty, yet its cursor goes on behind them instead of ending the list."""
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {f"b{index}": {"query": f"Q{index}"} for index in range(1, 5)})
+    _settle(database, "b1", True)
+    _settle(database, "b2", True)
+
+    first = _list_bookmarks(database, "/bookmarks?limit=2")
+    second = _list_bookmarks(database, "/bookmarks?limit=2&cursor=" + first.json()["next_cursor"])
+
+    assert _ids(first) == []
+    assert first.json()["has_more"] is True
+    assert _ids(second) == ["b3", "b4"]
+
+
+def test_new_content_brings_a_settled_chat_back_but_a_pin_or_a_name_does_not():
+    """A follow-up asked from the archive, or an answer that lands after
+    Settle, moves the chat's time: it is active again. Changing only how the
+    chat is listed keeps it settled."""
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q1"}, "b2": {"query": "Q2"}})
+    _settle(database, "b1", True)
+    _settle(database, "b2", True)
+
+    _pin(database, "b1", True)
+    _write_bookmark(database, "b1", {"title": "A name", "title_source": "user"})
+    _write_bookmark(database, "b2", {"timestamp": LIST_START + timedelta(hours=1),
+                                     "responses": {"consensus": "A later answer"}})
+    stored = database.documents[("users", "uid-1", "bookmarks", "b2")]
+
+    assert _archive_ids(database) == ["b1"]
+    assert _ids(_list_bookmarks(database, "/bookmarks")) == ["b2"]
+    assert stored["archived"] is False and stored["archived_at"] is None
+
+
+def test_settling_a_missing_chat_creates_nothing():
+    database = FakeChatDatabase()
+
+    response = _settle(database, "gone_bookmark", True)
+    invalid = _settle(database, "gone_bookmark", "yes")
+
+    assert response.status_code == 404
+    assert invalid.status_code == 422
+    assert ("users", "uid-1", "bookmarks", "gone_bookmark") not in database.documents
+
+
+def test_the_archive_is_owner_bound():
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q1"}}, uid="uid-2")
+    _settle(database, "b1", True, uid="uid-2")
+
+    assert _archive_ids(database) == []
+    assert _settle(database, "b1", False).status_code == 404
 
 
 def _cursor(payload):

@@ -336,6 +336,7 @@ function clearAuthenticatedUiState() {
   bookmarkViewCache.clear();
   window.bookmarksData = [];
   window.App?.chatProjects?.reset?.();
+  window.App?.chatArchive?.reset?.();
   window.App?.composerStarters?.clear?.();
   // The composer words remembered for the next first frame were this
   // account's (app-bootstrap.js), as is a status check still waiting.
@@ -721,6 +722,7 @@ onIdTokenChanged(auth, async (user) => {
               <span id="accountTierLabel" class="pro-badge account-tier-label" hidden></span>
             </span>
             <button type="button" id="sharedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1">Shared links</button>
+            <button type="button" id="archivedChatsButton" class="top-bar-about" role="menuitem" tabindex="-1">Archived chats</button>
             <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1">Watches</button>
             <!-- The landing page for someone signed in: opening consens.io
                  itself leads into the app (routers/pages.py), and the app
@@ -744,6 +746,7 @@ onIdTokenChanged(auth, async (user) => {
     const accountIdentity = document.getElementById("accountIdentity");
     const logoutButton = document.getElementById("logoutButton");
     const sharedLinksButton = document.getElementById("sharedLinksButton");
+    const archivedChatsButton = document.getElementById("archivedChatsButton");
     const watchedLinksButton = document.getElementById("watchedLinksButton");
     const accountMenuItems = () => Array.from(emailPopup.querySelectorAll('[role="menuitem"]'));
     // Wer das Menue geoeffnet hat, bekommt beim Schliessen per Escape den Fokus
@@ -842,6 +845,15 @@ onIdTokenChanged(auth, async (user) => {
         if (typeof window.openShareDialog === "function") {
           window.openShareDialog("list");
         }
+      });
+    }
+
+    // The settled chats (chat-archive.js): found, opened, unarchived there.
+    if (archivedChatsButton) {
+      archivedChatsButton.addEventListener("click", e => {
+        e.stopPropagation();
+        setAccountMenuOpen(false);
+        window.App?.chatArchive?.open?.({ opener: accountMenuOpener });
       });
     }
 
@@ -3822,10 +3834,11 @@ function updateBookmarkDOM(bookmark) {
 
 // ---- A chat row --------------------------------------------------------
 // The title is the row's control (role="button", Enter or Space opens it);
-// a pointer may press anywhere on the row. "…" opens a
-// small menu with Pin, Rename, Move to project, Share and Delete; a deleted chat can be
-// taken back for a few seconds. One delegated listener serves every row, so
-// a run row that turns into a saved one in place keeps working.
+// a pointer may press anywhere on the row. "…" opens a small menu with Pin,
+// Rename, Move to project, Share, Settle and Delete; a deleted chat can be
+// taken back for a few seconds, a settled one waits in the archive. One
+// delegated listener serves every row, so a run row that turns into a saved
+// one in place keeps working.
 const BOOKMARK_MENU_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
 const BOOKMARK_MENU_ITEMS = [
   ["pin", "Pin", "M12 16v5M8.5 3h7M10 3v5.5L6.5 13v3h11v-3L14 8.5V3"],
@@ -3835,6 +3848,8 @@ const BOOKMARK_MENU_ITEMS = [
   ["move", "Move to project", "move"],
   ["unproject", "Remove from project", "remove"],
   ["share", "Share", "M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"],
+  // Done with it: out of the list, into the archive (settleBookmark).
+  ["settle", "Settle", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9"],
   ["delete", "Delete", "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"],
 ];
 const BOOKMARK_UNDO_MS = 5000;
@@ -3935,6 +3950,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
     if (action === "share" && !bookmarkShareable(meta)) continue;
+    if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
     if ((action === "move" || action === "unproject") && (!projects || !meta)) continue;
     if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
     const path = projects?.icons?.[glyph] || glyph;
@@ -3991,11 +4007,14 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
         close: options => closeBookmarkMenu(options) });
       return;
     }
-    closeBookmarkMenu({ focus: item.dataset.action !== "rename" && item.dataset.action !== "delete" });
+    // Rename takes the focus into its field; Settle and Delete take the row
+    // away and hand it to their Undo.
+    closeBookmarkMenu({ focus: !["rename", "settle", "delete"].includes(item.dataset.action) });
     if (item.dataset.action === "rename") startBookmarkRename(row);
     else if (item.dataset.action === "pin") pinBookmark(bookmarkId, meta?.pinned !== true);
     else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
+    else if (item.dataset.action === "settle") settleBookmark(bookmarkId, { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
     else if (item.dataset.action === "delete") deleteBookmarkWithUndo(bookmarkId, { keyboard: event.detail === 0 });
   });
@@ -4127,6 +4146,110 @@ async function pinBookmark(bookmarkId, pinned) {
     window.App?.showPopup?.(pinned ? "This chat couldn’t be pinned. Try again." : "This chat couldn’t be unpinned. Try again.");
   }
   window.App.chatList?.sync?.();
+}
+
+// A chat whose run is still going is not done yet, and its answer would
+// bring it straight back (persistence_guard._reopen_settled): no Settle.
+function bookmarkRunExecuting(bookmarkId) {
+  const registry = window.App.runRegistry;
+  return (registry?.list?.() || []).some(context => context.bookmark?.id === bookmarkId
+    && registry.isExecuting?.(context.runId));
+}
+
+async function sendBookmarkArchived(bookmarkId, archived) {
+  const user = auth.currentUser;
+  if (!user) throw Object.assign(new Error("Authentication required"), { stale: true });
+  const requestUid = user.uid, generation = authState.generation;
+  const idToken = await user.getIdToken(false);
+  if (!isCurrentAuthenticatedUser(requestUid, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
+  const response = await fetch("/bookmarks/" + encodeURIComponent(bookmarkId) + "/archive", {
+    method: "PATCH",
+    headers: { "Authorization": "Bearer " + idToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ archived })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!isCurrentAuthenticatedUser(requestUid, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
+  if (!response.ok || !data.bookmark) {
+    throw Object.assign(new Error(data.detail || `Archive failed (${response.status})`), { status: response.status });
+  }
+  return data.bookmark;
+}
+
+// Settle: the chat is done. It leaves the list for the archive ("Archived
+// chats" in the account menu, chat-archive.js), where it can still be
+// found, opened and unarchived; "Chat settled · Undo" takes it back at
+// once. Unlike Delete nothing waits for the Undo: the archive keeps
+// everything. A chat on screen is left, as after Delete.
+const settlingBookmarks = new Set();
+async function settleBookmark(bookmarkId, { keyboard = false } = {}) {
+  const entry = (window.bookmarksData || []).find(item => item.id === bookmarkId);
+  if (!auth.currentUser || !entry || settlingBookmarks.has(bookmarkId)) return;
+  settlingBookmarks.add(bookmarkId);
+  const rows = [...document.querySelectorAll(`#bookmarksContainer .bookmark:not(.run-entry)[data-id="${bookmarkId}"]`)];
+  const loading = rows.some(row => row.classList.contains("is-loading"));
+  const wasOpen = loading || activeBookmarkId() === bookmarkId;
+  window.bookmarksData = window.bookmarksData.filter(item => item.id !== bookmarkId);
+  rows.forEach(row => {
+    collapseBookmarkRow(row);
+    if (row._collapse) row._collapse.addEventListener("finish", () => row.remove());
+    else row.remove();
+  });
+  if (loading) {
+    bookmarkViewEpoch += 1;
+    hideChatOpening();
+  }
+  if (wasOpen) leaveDeletedChat();
+  window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
+  let settled = null;
+  try {
+    settled = await sendBookmarkArchived(bookmarkId, true);
+  } catch (error) {
+    settlingBookmarks.delete(bookmarkId);
+    if (error.stale) return;
+    console.warn("Bookmark settle failed:", error);
+    // Gone meanwhile (deleted in another tab): nothing to put back.
+    if (error.status !== 404) returnSettledBookmark(entry, { reopen: wasOpen });
+    window.App?.showPopup?.(error.status === 404 ? "This chat no longer exists." : "This chat couldn’t be settled. Try again.");
+    return;
+  }
+  settlingBookmarks.delete(bookmarkId);
+  trackAppEvent("app_bookmark_settled");
+  const notice = window.App.toast?.({
+    message: "Chat settled",
+    action: {
+      label: "Undo",
+      onAction: () => unarchiveBookmark(bookmarkId, { reopen: wasOpen, keyboard }).catch(error => {
+        if (error?.stale) return;
+        console.warn("Bookmark unarchive failed:", error);
+        window.App?.showPopup?.("This chat couldn’t be unarchived. Try again.");
+      }),
+    },
+  });
+  if (keyboard) notice?.focusAction?.();
+}
+
+// The chat back in the list where its pin, project and date put it
+// (chat-list.js), and on screen again if Settle had left it.
+function returnSettledBookmark(meta, { reopen = false, keyboard = false } = {}) {
+  addListRows([meta]);
+  if (reopen && !window.App.runRegistry?.visible?.() && document.body.classList.contains("is-hero")) {
+    window.openBookmark(meta.id);
+  }
+  if (keyboard) {
+    document.querySelector(`#bookmarksContainer .bookmark[data-id="${meta.id}"] .bookmark-menu-button`)?.focus({ preventScroll: true });
+  }
+}
+
+// Unarchive (Undo after Settle, or the archive's Unarchive): resolves with
+// the chat's list entry, null for another account, and throws when the
+// server refused (status 404: the chat is gone).
+async function unarchiveBookmark(bookmarkId, { reopen = false, keyboard = false } = {}) {
+  const requestUid = auth.currentUser?.uid || null, generation = authState.generation;
+  const bookmark = await sendBookmarkArchived(bookmarkId, false);
+  if (!isCurrentAuthenticatedUser(requestUid, generation)) return null;
+  const meta = bookmarkMeta(bookmark);
+  returnSettledBookmark(meta, { reopen, keyboard });
+  return meta;
 }
 
 // Share works on the chat on screen: it opens first (at once when it was
@@ -4387,6 +4510,9 @@ window.App.bookmarkUi = Object.freeze({
   finalizeRun: finalizeRegistryRunBookmark,
   settleStopped: settleStoppedRunBookmark,
   addListRows,
+  // The archive (chat-archive.js).
+  unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
+  deleteChat: bookmarkId => deleteBookmark(bookmarkId),
   replacePendingBookmarkWithReady,
   insertSoftly: insertBookmarkRowSoftly,
   versionForParts: bookmarkShareVersion,

@@ -646,5 +646,19 @@
   "Add this line to CLAUDE.md or AGENTS.md.": "Füge diese Zeile in CLAUDE.md oder AGENTS.md ein.",
   "Copy the line": "Zeile kopieren",
   "Create token": "Token erstellen",
-  "<0>Write one yourself</0> <1>Start with a sentence about you or your work.</1>": "<0>Selbst eine schreiben</0> <1>Beginne mit einem Satz über dich oder deine Arbeit.</1>"
+  "<0>Write one yourself</0> <1>Start with a sentence about you or your work.</1>": "<0>Selbst eine schreiben</0> <1>Beginne mit einem Satz über dich oder deine Arbeit.</1>",
+  "Settle": "Erledigt",
+  "Chat settled": "Chat erledigt",
+  "This chat couldn’t be settled. Try again.": "Dieser Chat konnte nicht als erledigt markiert werden. Versuch es noch einmal.",
+  "Archived chats": "Archivierte Chats",
+  "Search archived chats": "Archivierte Chats durchsuchen",
+  "Settled {date}": "Erledigt am {date}",
+  "Unarchive": "Wiederherstellen",
+  "Your archived chats couldn’t be loaded. Try again.": "Deine archivierten Chats konnten nicht geladen werden. Versuch es noch einmal.",
+  "No archived chats. Settle a chat in its menu to keep it here.": "Keine archivierten Chats. Markiere einen Chat in seinem Menü als „Erledigt“, um ihn hier abzulegen.",
+  "No archived chats match “{shown}”": "Keine archivierten Chats zu „{shown}“",
+  "Chat unarchived. It’s back in your chats.": "Chat wiederhergestellt. Er steht wieder in deinen Chats.",
+  "This chat couldn’t be unarchived. Try again.": "Dieser Chat konnte nicht wiederhergestellt werden. Versuch es noch einmal.",
+  "Delete this chat?": "Diesen Chat löschen?",
+  "It will be deleted for good, with its answers.": "Er wird endgültig gelöscht, mit allen Antworten."
 }

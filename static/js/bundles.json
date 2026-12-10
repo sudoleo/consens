@@ -106,6 +106,10 @@
         {
           "file": "static/js/chat-projects.js",
           "note": "App.chatProjects: the account's projects (rows, menu, Move to project, New chat in a project). chat-list.js places its rows; before firebase.js, which hands it the first page's projects and opens its picker from the chat menu."
+        },
+        {
+          "file": "static/js/chat-archive.js",
+          "note": "App.chatArchive: the settled chats (Archived chats in the account menu: search, open, unarchive, delete). Built on App.modalDialog and App.confirm; uses App.bookmarkUi from firebase.js only when called, and firebase.js opens and resets it."
         }
       ]
     },

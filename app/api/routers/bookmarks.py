@@ -318,6 +318,7 @@ def _bookmark_uid(request: Request):
 # What the sidebar list projects; see persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD.
 _BOOKMARK_LIST_FIELDS = [
     "query", "title", "title_source", "mode", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
+    persistence_guard.ARCHIVED_FIELD, persistence_guard.ARCHIVED_AT_FIELD,
     persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD,
 ]
 
@@ -348,6 +349,9 @@ def _bookmark_meta(bookmark_id, data, summary=None):
         "pinned_at": data.get("pinned_at") if data.get("pinned") is True else None,
         # The project the chat sits in (move_bookmark_to_project), or None.
         "project_id": data.get(chat_projects.FIELD) if chat_projects.valid_id(data.get(chat_projects.FIELD)) else None,
+        # Settled (settle_bookmark): in the archive, not in the list.
+        "archived": persistence_guard.is_archived(data),
+        "archived_at": data.get(persistence_guard.ARCHIVED_AT_FIELD) if persistence_guard.is_archived(data) else None,
         **summary,
     }
 
@@ -374,6 +378,16 @@ def _bookmark_list_rows(bookmarks_ref, page):
     ]
 
 
+def _active(docs):
+    """The snapshots the sidebar list shows: a settled chat is in the archive.
+
+    Filtered here, not in the query: ``archived != true`` would also drop
+    every bookmark that never had the field, and ``== false`` next to the
+    list's order needs a composite index and a backfill.
+    """
+    return [doc for doc in docs if not persistence_guard.is_archived(doc.to_dict() or {})]
+
+
 def _pinned_bookmark_rows(bookmarks_ref):
     """The pinned chats, the latest pin first. An equality filter on one
     field: Firestore's automatic single-field index serves it. Ordering by
@@ -386,7 +400,7 @@ def _pinned_bookmark_rows(bookmarks_ref):
             .limit(MAX_PINNED_BOOKMARKS)
             .stream()
         )
-        rows = _bookmark_list_rows(bookmarks_ref, docs)
+        rows = _bookmark_list_rows(bookmarks_ref, _active(docs))
     except Exception as exc:
         # The list without its pinned chats on top beats no list at all;
         # they still come with their own page.
@@ -394,6 +408,21 @@ def _pinned_bookmark_rows(bookmarks_ref):
         return []
     earliest = datetime.min.replace(tzinfo=timezone.utc)
     return sorted(rows, key=lambda row: row.get("pinned_at") or earliest, reverse=True)
+
+
+_EARLIEST = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _sort_time(value):
+    """A stored time for a sort in Python; anything unreadable sorts last."""
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return _EARLIEST
+    if not isinstance(value, datetime):
+        return _EARLIEST
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def _account_projects(uid):
@@ -468,7 +497,11 @@ def load_bookmarks(
         docs = list(query_ref.limit(limit + 1).stream())
         has_more = len(docs) > limit
         page = docs[:limit]
-        bookmarks = _bookmark_list_rows(bookmarks_ref, page)
+        # A page may come back thinner than ``limit`` (or empty) where chats
+        # were settled; the cursor still names the page's last row, so the
+        # next page starts after them. The browser loads on (firebase.js
+        # BOOKMARK_MIN_NEW_ROWS).
+        bookmarks = _bookmark_list_rows(bookmarks_ref, _active(page))
         next_cursor = _encode_bookmark_cursor(page[-1]) if has_more and page else None
         return {
             "status": "success",
@@ -487,6 +520,35 @@ def load_bookmarks(
     except Exception as exc:
         logging.error("Error loading bookmarks category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="Error loading bookmarks")
+
+
+# Declared before /bookmarks/{bookmark_id}, which would take "archived" as an
+# ID. No real one is: the browser mints "b_…" IDs, and a legacy ID is the
+# base64 of a question, which never spells "archived" (not valid UTF-8).
+@router.get("/bookmarks/archived")
+@limiter.limit("20/minute")
+def load_archived_bookmarks(request: Request):
+    """Every settled chat, the latest settled first: the archive the account
+    menu opens (chat-archive.js). An equality filter on one field, served by
+    Firestore's automatic single-field index; ordering by ``archived_at``
+    would need a composite index, so it is sorted here, like the pins."""
+    uid = _bookmark_uid(request)
+    try:
+        bookmarks_ref = db_firestore.collection("users").document(uid).collection("bookmarks")
+        docs = list(
+            bookmarks_ref.select(_BOOKMARK_LIST_FIELDS)
+            .where(filter=FieldFilter(persistence_guard.ARCHIVED_FIELD, "==", True))
+            .limit(persistence_guard.MAX_BOOKMARKS_PER_USER)
+            .stream()
+        )
+        rows = _bookmark_list_rows(bookmarks_ref, docs)
+    except Exception as exc:
+        logging.error("Error loading archived bookmarks category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Error loading bookmarks") from exc
+    return {
+        "status": "success",
+        "bookmarks": sorted(rows, key=lambda row: _sort_time(row.get("archived_at")), reverse=True),
+    }
 
 
 @router.get("/bookmarks/{bookmark_id}")
@@ -717,6 +779,52 @@ def pin_bookmark(request: Request, bookmark_id: str, payload: BookmarkPinRequest
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
+class BookmarkArchiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    archived: StrictBool
+
+
+@router.patch("/bookmarks/{bookmark_id}/archive")
+@limiter.limit("30/minute")
+# Sync like the other bookmark routes: the Firestore writes block.
+def settle_bookmark(request: Request, bookmark_id: str, payload: BookmarkArchiveRequest):
+    """Settle a chat (``archived: true``): it leaves the sidebar list for the
+    archive, where it can still be opened and found. ``false`` restores it.
+
+    Nothing else about the chat changes: its pin, project and name stay, so
+    a restored chat comes back where it was. A merge like the pin, so the
+    next save with new content restores it by itself
+    (persistence_guard._reopen_settled).
+    """
+    uid = _bookmark_uid(request)
+    if not BOOKMARK_ID_RE.fullmatch(bookmark_id):
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+    doc_ref = (
+        db_firestore.collection("users").document(uid)
+        .collection("bookmarks").document(bookmark_id)
+    )
+    patch = {
+        persistence_guard.ARCHIVED_FIELD: payload.archived,
+        persistence_guard.ARCHIVED_AT_FIELD: persistence_guard.utcnow() if payload.archived else None,
+    }
+    try:
+        bookmark = persistence_guard.write_bookmark(
+            uid=uid, db=db_firestore, doc_ref=doc_ref,
+            # Never recreate a bookmark deleted meanwhile.
+            current_guard=lambda current: bool(current),
+            patch=patch,
+        )
+    except persistence_guard.PersistenceConflictError as exc:
+        raise HTTPException(status_code=404, detail="Bookmark not found") from exc
+    except Exception as exc:
+        logging.error("Bookmark archive failed category=%s", safe_exception(exc))
+        if payload.archived:
+            raise HTTPException(status_code=500, detail="The chat could not be settled.") from exc
+        raise HTTPException(status_code=500, detail="The chat could not be unarchived.") from exc
+    return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
+
+
 # ---- Projects (app/services/chat_projects.py) -------------------------------
 
 class ProjectNameRequest(BaseModel):
@@ -832,24 +940,13 @@ def load_project_bookmarks(request: Request, project_id: str):
             .limit(chat_projects.MAX_PROJECT_BOOKMARKS)
             .stream()
         )
-        rows = _bookmark_list_rows(bookmarks_ref, docs)
+        # A settled chat keeps its project for a restore; until then it is
+        # in the archive only.
+        rows = _bookmark_list_rows(bookmarks_ref, _active(docs))
     except Exception as exc:
         logging.error("Error loading project bookmarks category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="Error loading bookmarks") from exc
-    earliest = datetime.min.replace(tzinfo=timezone.utc)
-
-    def saved_at(row):
-        value = row.get("timestamp")
-        if isinstance(value, str):
-            try:
-                value = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            except ValueError:
-                return earliest
-        if not isinstance(value, datetime):
-            return earliest
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-
-    return {"status": "success", "bookmarks": sorted(rows, key=saved_at, reverse=True)}
+    return {"status": "success", "bookmarks": sorted(rows, key=lambda row: _sort_time(row.get("timestamp")), reverse=True)}
 
 
 @router.patch("/bookmarks/{bookmark_id}/project")

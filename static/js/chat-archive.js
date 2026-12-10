@@ -1,0 +1,266 @@
+// =====================================================================
+// chat-archive.js
+// App.chatArchive: the archive of settled chats, "Archived chats" in the
+// account menu. Settle in a chat's menu (firebase.js settleBookmark) moves
+// a chat out of the sidebar list and into here; the server keeps the mark
+// (bookmarks.py settle_bookmark). This dialog lists the archive, the
+// latest settled first, finds a chat by its name or question, opens it,
+// unarchives it into the list (where it was, pin and project included) or
+// deletes it.
+//
+// A settled chat that gets a new answer is active again by itself
+// (persistence_guard._reopen_settled): a follow-up asked in a chat opened
+// from here brings it back into the list.
+//
+// Exports: window.App.chatArchive
+//   open({opener})   the dialog, with the archive loaded afresh
+//   close()
+//   reset()          logout: closes it and forgets the list
+// Call-time dependencies: window.auth, App.modalDialog, App.confirm,
+// App.bookmarkUi (firebase.js: unarchive, deleteChat), window.openBookmark.
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+
+  let dialog = null;
+  let chats = [];      // as the server sent them: the latest settled first
+  let loaded = false;
+  let failed = false;
+  let epoch = 0;       // a newer load, a close or a logout ends an older one
+  let notice = "";     // what the last action did, under the list
+
+  function t(text, params) {
+    return App.t ? App.t(text, params) : text.replace(/\{(\w+)\}/g, (_, key) => params?.[key] ?? "");
+  }
+
+  function stale(user, generation) {
+    return window.auth?.currentUser !== user || App.authState?.generation !== generation;
+  }
+
+  async function call(method, path) {
+    const user = window.auth?.currentUser;
+    if (!user) throw Object.assign(new Error("Authentication required"), { stale: true });
+    const generation = App.authState?.generation;
+    const token = await user.getIdToken(false);
+    if (stale(user, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
+    const response = await fetch(path, { method, headers: { Authorization: "Bearer " + token } });
+    const data = await response.json().catch(() => ({}));
+    if (stale(user, generation)) throw Object.assign(new Error("Account changed"), { stale: true });
+    if (!response.ok) throw Object.assign(new Error(`Request failed (${response.status})`), { status: response.status });
+    return data;
+  }
+
+  function nameOf(chat) {
+    return String(chat?.title || chat?.query || "").replace(/\s+/g, " ").trim() || t("(untitled)");
+  }
+
+  // ---- The dialog ------------------------------------------------------------
+
+  function build() {
+    if (dialog?.isConnected) return dialog;
+    dialog = document.createElement("dialog");
+    dialog.id = "chatArchiveDialog";
+    dialog.className = "modal";
+    dialog.setAttribute("aria-labelledby", "chatArchiveTitle");
+    dialog.innerHTML = `
+      <div class="modal-content share-modal-content chat-archive-content">
+        <button type="button" class="close close-button chat-archive-close" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
+        <h2 id="chatArchiveTitle">Archived chats</h2>
+        <div class="chat-archive-body">
+          <input type="search" class="chat-archive-search" placeholder="Search archived chats"
+                 aria-label="Search archived chats" autocomplete="off" spellcheck="false" hidden>
+          <ul class="share-list chat-archive-list"></ul>
+          <p class="chat-archive-status" role="status"></p>
+        </div>
+      </div>`;
+    document.body.append(dialog);
+    App.modalDialog?.bind(dialog, { onClose: () => { epoch += 1; } });
+    dialog.querySelector(".chat-archive-close").addEventListener("click", close);
+    dialog.querySelector(".chat-archive-search").addEventListener("input", () => {
+      notice = "";
+      render();
+    });
+    dialog.querySelector(".chat-archive-list").addEventListener("click", event => {
+      const control = event.target.closest("[data-action]");
+      const row = control?.closest("li[data-id]");
+      if (!control || !row || control.disabled) return;
+      const id = row.dataset.id;
+      if (control.dataset.action === "open") openChat(id);
+      else if (control.dataset.action === "unarchive") unarchive(id, row);
+      else if (control.dataset.action === "delete") remove(id, row);
+    });
+    return dialog;
+  }
+
+  function query() {
+    return String(dialog?.querySelector(".chat-archive-search")?.value || "").replace(/\s+/g, " ").trim();
+  }
+
+  // Name and question, like the sidebar search (app-init.js filterBookmarks).
+  function matches(chat, words) {
+    if (!words.length) return true;
+    const text = `${nameOf(chat)} ${chat.query || ""}`.toLocaleLowerCase();
+    return words.every(word => text.includes(word));
+  }
+
+  function rowFor(chat) {
+    const item = document.createElement("li");
+    item.dataset.id = chat.id;
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "chat-archive-open";
+    open.dataset.action = "open";
+    const name = document.createElement("span");
+    name.className = "chat-archive-name";
+    // The chat's own words stay as they are.
+    name.setAttribute("data-i18n-skip", "");
+    name.textContent = nameOf(chat);
+    open.append(name);
+    const when = App.format?.date?.(chat.archived_at);
+    if (when) {
+      const line = document.createElement("span");
+      line.className = "chat-archive-when";
+      line.textContent = t("Settled {date}", { date: when });
+      open.append(line);
+    }
+    const actions = document.createElement("div");
+    actions.className = "share-list-actions";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "share-secondary-btn";
+    back.dataset.action = "unarchive";
+    back.textContent = "Unarchive";
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "share-danger-btn";
+    del.dataset.action = "delete";
+    del.textContent = "Delete";
+    actions.append(back, del);
+    item.append(open, actions);
+    return item;
+  }
+
+  function render() {
+    if (!dialog) return;
+    const list = dialog.querySelector(".chat-archive-list");
+    const search = dialog.querySelector(".chat-archive-search");
+    const status = dialog.querySelector(".chat-archive-status");
+    const shown = query();
+    const words = shown.toLocaleLowerCase().split(" ").filter(Boolean);
+    const found = loaded ? chats.filter(chat => matches(chat, words)) : [];
+    list.replaceChildren(...found.map(rowFor));
+    // A search field over an empty archive would only ask for nothing.
+    search.hidden = !loaded || (!chats.length && !shown);
+    let text = notice;
+    if (!loaded) text = failed ? "Your archived chats couldn’t be loaded. Try again." : "Loading…";
+    else if (!chats.length) text = notice || "No archived chats. Settle a chat in its menu to keep it here.";
+    else if (!found.length) text = t("No archived chats match “{shown}”", { shown });
+    status.textContent = text;
+    status.hidden = !text;
+  }
+
+  async function load() {
+    const mine = ++epoch;
+    loaded = false;
+    failed = false;
+    render();
+    try {
+      const data = await call("GET", "/bookmarks/archived");
+      if (mine !== epoch) return;
+      chats = (Array.isArray(data.bookmarks) ? data.bookmarks : []).filter(chat => chat && typeof chat.id === "string");
+      loaded = true;
+    } catch (error) {
+      if (error.stale || mine !== epoch) return;
+      console.warn("Archived chats unavailable:", error);
+      failed = true;
+    }
+    render();
+  }
+
+  function open({ opener } = {}) {
+    if (!window.auth?.currentUser) return;
+    const element = build();
+    const search = element.querySelector(".chat-archive-search");
+    search.value = "";
+    notice = "";
+    chats = [];
+    if (App.modalDialog) {
+      if (!App.modalDialog.isOpen(element)) App.modalDialog.open(element, { opener, focus: element.querySelector(".chat-archive-close") });
+    } else element.setAttribute("open", "");
+    load();
+  }
+
+  function close() {
+    if (!dialog) return;
+    epoch += 1;
+    if (App.modalDialog) App.modalDialog.close(dialog);
+    else dialog.removeAttribute("open");
+  }
+
+  function forget(id) {
+    chats = chats.filter(chat => chat.id !== id);
+  }
+
+  function busy(row, value) {
+    row.querySelectorAll("button").forEach(button => { button.disabled = value; });
+  }
+
+  // ---- What is done with a chat ----------------------------------------------
+
+  function openChat(id) {
+    close();
+    window.openBookmark?.(id);
+  }
+
+  async function unarchive(id, row) {
+    const chat = chats.find(item => item.id === id);
+    if (!chat || !App.bookmarkUi?.unarchive) return;
+    busy(row, true);
+    const mine = epoch;
+    try {
+      const restored = await App.bookmarkUi.unarchive(id);
+      if (mine !== epoch) return;
+      if (!restored) { busy(row, false); return; }
+      forget(id);
+      notice = "Chat unarchived. It’s back in your chats.";
+    } catch (error) {
+      if (error?.stale || mine !== epoch) return;
+      // Gone meanwhile (deleted in another tab): it is not in the archive either.
+      if (error?.status === 404) forget(id);
+      else busy(row, false);
+      notice = error?.status === 404 ? "This chat no longer exists." : "This chat couldn’t be unarchived. Try again.";
+    }
+    render();
+  }
+
+  async function remove(id, row) {
+    const chat = chats.find(item => item.id === id);
+    if (!chat || !App.bookmarkUi?.deleteChat) return;
+    const confirmed = App.confirm ? await App.confirm({
+      title: "Delete this chat?",
+      body: "It will be deleted for good, with its answers.",
+      confirmLabel: "Delete",
+      danger: true,
+    }) : true;
+    if (!confirmed || !row.isConnected) return;
+    busy(row, true);
+    await App.bookmarkUi.deleteChat(id);
+    // deleteBookmark says itself when it failed; the archive as the server
+    // keeps it shows whether the chat is gone.
+    if (dialog && App.modalDialog?.isOpen?.(dialog) !== false) {
+      notice = "";
+      await load();
+    }
+  }
+
+  function reset() {
+    close();
+    chats = [];
+    loaded = false;
+    failed = false;
+    notice = "";
+  }
+
+  App.chatArchive = Object.freeze({ open, close, reset });
+})();

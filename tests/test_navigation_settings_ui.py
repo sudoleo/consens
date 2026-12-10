@@ -316,7 +316,7 @@ def test_account_menu_is_keyboard_operable():
     firebase = read("static/firebase.js")
 
     assert '<button type="button" id="emailIcon" class="email-icon" aria-haspopup="menu"' in firebase
-    for item in ("sharedLinksButton", "watchedLinksButton", "logoutButton"):
+    for item in ("sharedLinksButton", "archivedChatsButton", "watchedLinksButton", "logoutButton"):
         assert f'<button type="button" id="{item}" class="top-bar-about" role="menuitem"' in firebase
     # The one way to the landing page for someone signed in: the app shows no
     # brand to click, and opening consens.io itself leads back into the app.

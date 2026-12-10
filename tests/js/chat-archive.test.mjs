@@ -1,0 +1,143 @@
+/**
+ * The archive of settled chats (static/js/chat-archive.js).
+ *
+ * "Archived chats" in the account menu lists what Settle moved out of the
+ * sidebar, as the server sends it (latest settled first); the search finds a
+ * chat by its name or question; Unarchive hands it to firebase.js and takes
+ * it off the list, a refusal keeps it; opening a chat closes the dialog.
+ */
+
+import { describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const ARCHIVE = [
+  { id: "b_newest", title: "Heat pump plan", query: "Which heat pump for an old house?", archived_at: "2026-12-09T10:00:00Z" },
+  { id: "b_older", title: "Running shoes", query: "Adidas or Asics?", archived_at: "2026-11-02T10:00:00Z" },
+];
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function boot({ archive = ARCHIVE, status = 200, unarchive } = {}) {
+  const { window, document } = loadScripts(["static/js/modal-dialog.js", "static/js/chat-archive.js"], {
+    before(win) {
+      win.auth = { currentUser: { uid: "uid-1", getIdToken: async () => "token" } };
+      win.App = { authState: { generation: 1 } };
+    },
+  });
+  const requests = [];
+  window.fetch = vi.fn(async (url, init) => {
+    requests.push([init?.method || "GET", String(url)]);
+    return { ok: status < 400, status, json: async () => ({ status: "success", bookmarks: archive }) };
+  });
+  const unarchived = [];
+  window.App.bookmarkUi = {
+    unarchive: vi.fn(unarchive || (async (id) => { unarchived.push(id); return { id }; })),
+    deleteChat: vi.fn(async () => {}),
+  };
+  window.openBookmark = vi.fn();
+  return { window, document, requests, unarchived };
+}
+
+async function open(harness) {
+  harness.window.App.chatArchive.open();
+  await flush();
+  await flush();
+  return harness.document.getElementById("chatArchiveDialog");
+}
+
+const names = (dialog) => [...dialog.querySelectorAll(".chat-archive-name")].map((node) => node.textContent);
+const status = (dialog) => dialog.querySelector(".chat-archive-status");
+
+describe("archived chats", () => {
+  it("lists the settled chats as the server orders them, each with when it was settled", async () => {
+    const harness = await boot();
+    const dialog = await open(harness);
+
+    expect(dialog.open).toBe(true);
+    expect(harness.requests).toEqual([["GET", "/bookmarks/archived"]]);
+    expect(names(dialog)).toEqual(["Heat pump plan", "Running shoes"]);
+    // The chat's own words are not the app's to translate.
+    expect(dialog.querySelector(".chat-archive-name").hasAttribute("data-i18n-skip")).toBe(true);
+    expect(dialog.querySelector(".chat-archive-when").textContent).toMatch(/^Settled /);
+    expect(dialog.querySelector(".chat-archive-search").hidden).toBe(false);
+    expect(status(dialog).hidden).toBe(true);
+  });
+
+  it("finds a chat by its name or its question and says when nothing matches", async () => {
+    const harness = await boot();
+    const dialog = await open(harness);
+    const search = dialog.querySelector(".chat-archive-search");
+
+    search.value = "old house";
+    search.dispatchEvent(new harness.window.Event("input"));
+    expect(names(dialog)).toEqual(["Heat pump plan"]);
+
+    search.value = "shoes";
+    search.dispatchEvent(new harness.window.Event("input"));
+    expect(names(dialog)).toEqual(["Running shoes"]);
+
+    search.value = "tax";
+    search.dispatchEvent(new harness.window.Event("input"));
+    expect(names(dialog)).toEqual([]);
+    expect(status(dialog).textContent).toBe("No archived chats match “tax”");
+  });
+
+  it("says what an empty archive is for and that a failed load can be tried again", async () => {
+    const empty = await open(await boot({ archive: [] }));
+    expect(names(empty)).toEqual([]);
+    expect(empty.querySelector(".chat-archive-search").hidden).toBe(true);
+    expect(status(empty).textContent).toBe("No archived chats. Settle a chat in its menu to keep it here.");
+
+    const failed = await open(await boot({ status: 500 }));
+    expect(status(failed).textContent).toBe("Your archived chats couldn’t be loaded. Try again.");
+  });
+
+  it("unarchives a chat into the list and keeps one the server refused", async () => {
+    const harness = await boot();
+    const dialog = await open(harness);
+
+    dialog.querySelector('li[data-id="b_older"] [data-action="unarchive"]').click();
+    await flush();
+    expect(harness.unarchived).toEqual(["b_older"]);
+    expect(names(dialog)).toEqual(["Heat pump plan"]);
+    expect(status(dialog).textContent).toBe("Chat unarchived. It’s back in your chats.");
+
+    harness.window.App.bookmarkUi.unarchive.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("Archive failed (500)"), { status: 500 });
+    });
+    dialog.querySelector('li[data-id="b_newest"] [data-action="unarchive"]').click();
+    await flush();
+    expect(names(dialog)).toEqual(["Heat pump plan"]);
+    expect(dialog.querySelector('li[data-id="b_newest"] [data-action="unarchive"]').disabled).toBe(false);
+    expect(status(dialog).textContent).toBe("This chat couldn’t be unarchived. Try again.");
+  });
+
+  it("opens a chat in place of the dialog", async () => {
+    const harness = await boot();
+    const dialog = await open(harness);
+
+    dialog.querySelector('li[data-id="b_newest"] .chat-archive-open').click();
+
+    expect(dialog.open).toBe(false);
+    expect(harness.window.openBookmark).toHaveBeenCalledWith("b_newest");
+  });
+
+  it("deletes a chat only after the question, then shows the archive as the server keeps it", async () => {
+    const harness = await boot();
+    const dialog = await open(harness);
+    harness.window.App.confirm = vi.fn(async () => false);
+
+    dialog.querySelector('li[data-id="b_older"] [data-action="delete"]').click();
+    await flush();
+    expect(harness.window.App.bookmarkUi.deleteChat).not.toHaveBeenCalled();
+
+    harness.window.App.confirm = vi.fn(async () => true);
+    dialog.querySelector('li[data-id="b_older"] [data-action="delete"]').click();
+    await flush();
+    await flush();
+    expect(harness.window.App.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true }));
+    expect(harness.window.App.bookmarkUi.deleteChat).toHaveBeenCalledWith("b_older");
+    expect(harness.requests).toEqual([["GET", "/bookmarks/archived"], ["GET", "/bookmarks/archived"]]);
+  });
+});

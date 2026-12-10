@@ -40,17 +40,17 @@ def test_delete_leaves_at_once_offers_undo_and_restores_on_failure(browser, phas
             page.locator('#toggleSidebarButton').click()
         # Agent answers are shared like Consensus ones.
         agent_menu = _open_row_menu(page, page.locator('.bookmark[data-id="second"]'))
-        expect(agent_menu.locator('.bookmark-menu-item')).to_have_text(['Pin', 'Rename', 'Move to project', 'Share', 'Delete'])
+        expect(agent_menu.locator('.bookmark-menu-item')).to_have_text(['Pin', 'Rename', 'Move to project', 'Share', 'Settle', 'Delete'])
         page.keyboard.press('Escape')
         expect(page.locator('.bookmark-menu')).to_have_count(0)
         # A chat without a saved answer has nothing to share: no Share that could only say so.
         direct_menu = _open_row_menu(page, page.locator('.bookmark[data-id="third"]'))
-        expect(direct_menu.locator('.bookmark-menu-item')).to_have_text(['Pin', 'Rename', 'Move to project', 'Delete'])
+        expect(direct_menu.locator('.bookmark-menu-item')).to_have_text(['Pin', 'Rename', 'Move to project', 'Settle', 'Delete'])
         page.keyboard.press('Escape')
         expect(page.locator('.bookmark-menu')).to_have_count(0)
         row = page.locator('.bookmark[data-id="first"]')
         menu = _open_row_menu(page, row)
-        expect(menu.locator('.bookmark-menu-item')).to_have_text(['Pin', 'Rename', 'Move to project', 'Share', 'Delete'])
+        expect(menu.locator('.bookmark-menu-item')).to_have_text(['Pin', 'Rename', 'Move to project', 'Share', 'Settle', 'Delete'])
         reader_screenshot(page, f'bookmark-menu-{width}')
         menu.get_by_role('menuitem', name='Delete').click()
         expect(row).to_be_hidden()
@@ -235,6 +235,72 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
         page.keyboard.type('old house')
         expect(page.locator('.bookmark[data-id="yesterday"]')).to_be_hidden()
         assert page.evaluate(order) == ['Today', 'today']
+        assert not errors
+    finally:
+        context.close()
+
+
+def test_settle_moves_a_chat_to_the_archive_and_unarchive_brings_it_back(browser, phase4_server):
+    """Settle in the row menu takes the chat out of the list at once and
+    offers Undo; "Archived chats" in the account menu finds it and
+    Unarchive puts it back under its date."""
+    context, page = _real_firebase_page(browser, phase4_server)
+    calls, errors = [], []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    try:
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        ago = page.evaluate('() => [0, 3].map(days => new Date(Date.now() - days * 864e5).toISOString())')
+        meta = {
+            'today': {'id': 'today', 'title': 'Heat pump plan', 'query': 'Which heat pump?', 'mode': 'Agent',
+                      'has_consensus': True, 'timestamp': ago[0]},
+            'week': {'id': 'week', 'title': 'Running shoes', 'query': 'Adidas or Asics?', 'mode': 'Agent',
+                     'has_consensus': True, 'timestamp': ago[1]},
+        }
+        settled = set()
+        page.route('**/bookmarks?*', lambda r: _json(r, {
+            'bookmarks': [row for key, row in meta.items() if key not in settled], 'pinned': [], 'next_cursor': None}))
+
+        def archive(route):
+            archived = route.request.post_data_json['archived']
+            bookmark_id = route.request.url.split('/bookmarks/')[1].split('/')[0]
+            calls.append((bookmark_id, archived))
+            (settled.add if archived else settled.discard)(bookmark_id)
+            _json(route, {'status': 'success', 'bookmark': {
+                **meta[bookmark_id], 'archived': archived,
+                'archived_at': datetime.now(timezone.utc).isoformat() if archived else None}})
+        page.route('**/bookmarks/*/archive', archive)
+        page.route('**/bookmarks/archived', lambda r: _json(r, {'status': 'success', 'bookmarks': [
+            {**meta[key], 'archived': True, 'archived_at': ago[0]} for key in settled]}))
+        page.evaluate('() => window.loadBookmarks()')
+        row = page.locator('.bookmark[data-id="week"]')
+        expect(row).to_be_visible()
+
+        # Settle: out of the list at once, Undo brings it back.
+        _open_row_menu(page, row).get_by_role('menuitem', name='Settle').click()
+        expect(row).to_have_count(0)
+        notice = page.locator('#appToasts .toast.is-shown')
+        expect(notice).to_contain_text('Chat settled')
+        notice.get_by_role('button', name='Undo').click()
+        expect(row).to_be_visible()
+        assert calls == [('week', True), ('week', False)]
+
+        # Settled again, it waits in the archive.
+        _open_row_menu(page, row).get_by_role('menuitem', name='Settle').click()
+        expect(row).to_have_count(0)
+        page.locator('#accountIdentity').click()
+        page.get_by_role('menuitem', name='Archived chats').click()
+        dialog = page.locator('#chatArchiveDialog')
+        expect(dialog).to_be_visible()
+        expect(dialog.locator('.chat-archive-name')).to_have_text(['Running shoes'])
+        reader_screenshot(page, 'chat-archive-1280')
+
+        dialog.get_by_role('button', name='Unarchive').click()
+        expect(dialog.locator('.chat-archive-name')).to_have_count(0)
+        expect(dialog.locator('.chat-archive-status')).to_contain_text('Chat unarchived')
+        page.keyboard.press('Escape')
+        expect(dialog).to_be_hidden()
+        expect(row).to_be_visible()
+        assert calls == [('week', True), ('week', False), ('week', True), ('week', False)]
         assert not errors
     finally:
         context.close()

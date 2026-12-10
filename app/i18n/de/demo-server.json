@@ -270,5 +270,7 @@
   "This connection no longer exists.": "Diese Verbindung gibt es nicht mehr.",
   "Connections are temporarily unavailable.": "Verbindungen sind vorübergehend nicht verfügbar.",
   "The connection could not be created.": "Die Verbindung konnte nicht erstellt werden.",
-  "The connection could not be removed.": "Die Verbindung konnte nicht entfernt werden."
+  "The connection could not be removed.": "Die Verbindung konnte nicht entfernt werden.",
+  "The chat could not be settled.": "Der Chat konnte nicht als erledigt markiert werden.",
+  "The chat could not be unarchived.": "Der Chat konnte nicht wiederhergestellt werden."
 }

@@ -88,6 +88,13 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Ctrl+K öffnet die Suche, ein Wort aus der Frage (nicht dem Titel) findet
       den Chat. Ein Bild im Chat öffnen und schließen → es blendet mittig aus,
       ohne in die linke obere Ecke zu springen.
+- [ ] Erledigt/Archiv (2026-12-10, echtes Firestore): einen angehefteten
+      Chat über ··· → Settle ablegen → er verschwindet sofort, „Chat settled ·
+      Undo“; nach Reload bleibt er weg (auch aus „Pinned“). Konto-Menü →
+      „Archived chats“ zeigt ihn mit Datum, die Suche findet ihn über ein Wort
+      der Frage; Name öffnet ihn, „Unarchive“ bringt ihn angeheftet zurück. Einen
+      erledigten Chat aus dem Archiv öffnen und eine Folgefrage stellen → er
+      steht danach (auch nach Reload) wieder in der Liste.
 - [ ] Agent-Memory (2026-10-04, echter Provider): Settings → Memory → „Let
       Agent update memory“ an. Im Agent „Ich bin Vegetarierin, merk dir das“ →
       kurze Bestätigung ohne `compare_models`, darunter „Memory updated · Saved: …“.

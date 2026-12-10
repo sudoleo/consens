@@ -1501,6 +1501,52 @@ dialog#shareModal[open] { display: flex; }
 .share-list-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .share-list-actions .share-secondary-btn, .share-list-actions .share-danger-btn { min-height: 30px; padding: 0 11px; font-size: var(--font-size-xs); }
 
+/* Archived chats (chat-archive.js): the share sheet's surface, header and
+   list, with a search over it. Anchored at its top edge like Share, so the
+   list grows and shrinks downward while one searches. */
+#chatArchiveDialog {
+  align-items: flex-start; justify-content: center; overflow: hidden;
+  box-sizing: border-box; padding: clamp(16px, 9vh, 88px) 16px 16px;
+}
+dialog#chatArchiveDialog[open] { display: flex; }
+#chatArchiveDialog .chat-archive-content { max-height: calc(100dvh - clamp(16px, 9vh, 88px) - 16px); }
+.chat-archive-body {
+  min-height: 0; padding: 14px 20px 18px; overflow-y: auto;
+  overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sidebar-text-muted) 34%, transparent) transparent;
+}
+.chat-archive-search {
+  display: block; width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 8px 11px;
+  border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--sidebar-border) 82%, transparent);
+  background: var(--input-bg); color: inherit; font: inherit; font-size: var(--font-size-sm); box-shadow: none;
+}
+.chat-archive-search:focus { outline: none; border-color: var(--field-focus-border); box-shadow: var(--field-focus-ring); }
+.chat-archive-search[hidden], .chat-archive-status[hidden] { display: none; }
+.chat-archive-open {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  margin: 0; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.chat-archive-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
+.chat-archive-when { color: var(--sidebar-text-muted); font-size: var(--font-size-xs); }
+@media (hover: hover) and (pointer: fine) {
+  .chat-archive-open:hover .chat-archive-name { text-decoration: underline; text-underline-offset: 2px; }
+}
+.chat-archive-list button:disabled { opacity: 0.55; cursor: default; }
+.share-modal-content p.chat-archive-status { margin: 8px 0 0; color: var(--sidebar-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-ui); }
+@media (max-width: 600px) {
+  #chatArchiveDialog {
+    height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  }
+  #chatArchiveDialog .chat-archive-content { width: 100%; max-width: none; max-height: 100%; border-radius: var(--radius-lg); }
+  .chat-archive-body { padding: 14px 16px 16px; }
+  .chat-archive-content h2 { padding: 17px 48px 14px 16px; }
+  /* Unarchive and Delete under the name, the name keeps the whole width. */
+  .chat-archive-list li { flex-wrap: wrap; }
+  .chat-archive-list .share-list-actions { width: 100%; }
+  body.keyboard-open #chatArchiveDialog { height: var(--keyboard-height, 100dvh); }
+}
+
 /* Share is a sheet anchored at its top edge: every step (confirm, link,
    list) starts there and grows or shrinks downward instead of being
    re-centred with every height. */
