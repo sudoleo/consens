@@ -124,7 +124,10 @@ DEFAULT_MEMORY_EDIT_CONFIG = {
     "memory_pro_ai_edits_daily": 30,
     "memory_ai_edits_per_minute": 5,
     "memory_edit_input_chars": 500,
-    "memory_edit_output_tokens": 150,
+    # The decision JSON with a memory of 300 characters (agent_memory.MAX_ITEM_CHARS):
+    # about 115 tokens in German, 165 in Greek, 280 in Japanese or Chinese. A
+    # reply cut off at the cap is no JSON and fails as invalid_model_patch.
+    "memory_edit_output_tokens": 300,
     "memory_edit_timeout_seconds": 10,
     "memory_global_calls_daily": 5_000,
 }

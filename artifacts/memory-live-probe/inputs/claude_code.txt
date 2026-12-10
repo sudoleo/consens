@@ -1,0 +1,145 @@
+# MEMORY.md
+# Memory index
+Notes for Claude Code in the tidepool repo. Open the linked file when it is relevant.
+## User
+- [Operator context](user-operator-context.md) — Priya, solo founder, Utrecht, English/Dutch
+- [Daily rhythm](user-daily-rhythm.md) — swims at 6:00, offline until 8:30
+## Feedback
+- [Direct commits](feedback-direct-commits.md) — commit to main, no PRs
+- [Report style](feedback-report-style.md) — short reports, no diff recap
+- [Recommendations](feedback-recommendations.md) — one clear recommendation, not a menu
+- [Real database in tests](feedback-real-db-tests.md) — no DB mocks
+## Project
+- [Billing migration](project-billing-migration.md) — Stripe to Paddle, until 2027-01-31
+- [Flaky signup e2e](project-flaky-signup-e2e.md) — fixed 2026-11-20
+## Reference
+- [Render deploy](reference-render-deploy.md) — service, env group, logs
+
+---
+# user-operator-context.md
+---
+name: Operator context
+description: Who runs tidepool and how decisions are made
+metadata:
+  node_type: memory
+  type: user
+---
+
+Priya Raman is the only developer of Tidepool, a habit tracker for competitive swimmers. She was a swim coach for ten years before teaching herself to code, works from Utrecht (Europe/Amsterdam), writes in English and switches to Dutch when she is in a hurry.
+
+**Why:** Solo project without reviewers; she decides product questions herself.
+**How to apply:** Address her as Priya. Do routine steps without asking; ask only on product decisions. See [[feedback-direct-commits]].
+
+---
+# user-daily-rhythm.md
+---
+name: Daily rhythm
+description: When Priya is reachable
+metadata:
+  node_type: memory
+  type: user
+---
+
+Priya trains with a masters swim squad at 6:00 on weekdays and is offline until about 8:30. Long-running jobs are best started the evening before.
+
+**Why:** She said on 2026-10-05 that she kept coming back to questions that had blocked a run for two hours.
+**How to apply:** Batch questions; when blocked before 8:30, continue with anything that does not need her.
+
+---
+# feedback-direct-commits.md
+---
+name: Direct commits
+description: Commits go straight to main
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Commits go straight to `main` and are pushed right away with `git push origin main`, no pull requests.
+
+**Why:** Solo project ([[user-operator-context]]). Priya 2026-08-14: "PRs for myself are theatre."
+**How to apply:** After `make check` passes: commit, push. Never force-push.
+
+---
+# feedback-report-style.md
+---
+name: Report style
+description: How final reports should look
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Keep final reports short: what changed, what was verified, what is still open. No recap of the diff and no tables unless she asks. She reads them on her phone between training sessions.
+
+**Why:** On 2026-09-02 she complained about a 40-line summary she had to scroll through at the pool.
+**How to apply:** At most about 8 lines; name file paths only when she has to open them.
+
+---
+# feedback-recommendations.md
+---
+name: Recommendations
+description: Give an opinion
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+When there are options, give one clear recommendation with the reason, and mention the alternatives in one line. She wants an opinion, not a menu.
+
+**Why:** 2026-10-12: "Don't make me choose between four options you obviously have a view on."
+**How to apply:** Lead with the recommendation; disagree with her when there is a good reason.
+
+---
+# feedback-real-db-tests.md
+---
+name: Real database in tests
+description: Tests use Postgres in Docker, not mocks
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Tests hit the real Postgres in Docker, never a mocked database.
+
+**Why:** A mocked test passed while the 2026-06 migration broke production.
+**How to apply:** Use the `pg` fixture in `tests/conftest.py`; run `docker compose up -d db` first.
+
+---
+# project-billing-migration.md
+---
+name: Billing migration
+description: Stripe to Paddle
+metadata:
+  node_type: memory
+  type: project
+---
+
+Billing moves from Stripe to Paddle. Webhooks live in `app/billing/paddle_webhooks.py`; the old Stripe code in `app/billing/legacy_stripe/` stays until 2027-01-31. Commit a3f9c21 added the customer mapping table. Still open: proration for annual plans.
+
+**Why:** Paddle is merchant of record and handles EU VAT.
+**How to apply:** Do not touch `legacy_stripe/`; new code goes under `app/billing/paddle_*`.
+
+---
+# project-flaky-signup-e2e.md
+---
+name: Flaky signup e2e
+description: test_magic_link flake
+metadata:
+  node_type: memory
+  type: project
+---
+
+`tests/e2e/test_signup_flow.py::test_magic_link` was flaky because of a 2 s mail poll; fixed in 4b1e0d7 on 2026-11-20 by waiting on the Mailpit API. If it flakes again, check `MAILPIT_URL` first.
+
+---
+# reference-render-deploy.md
+---
+name: Render deploy
+description: Where and how tidepool deploys
+metadata:
+  node_type: memory
+  type: reference
+---
+
+Render service `tidepool-api` (Frankfurt), auto-deploy off. The deploy hook URL is in the 1Password item "Render hook". Env group `tidepool-prod`. Logs: `render logs -s tidepool-api --tail`.

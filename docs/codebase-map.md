@@ -2352,7 +2352,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   UID-/UTC-Tag-, Minuten- und globales UTC-Tagesbudget sowie einen exklusiven
   In-flight-Lease. Der Provider läuft außerhalb der Transaktion, ohne Retry,
   mit konfiguriertem Timeout, `reasoning_effort=none`, Output-Cap und
-  striktem JSON-Schema (OpenRouter `chat.completions`). `MOCK_LLM` entscheidet
+  striktem JSON-Schema (OpenRouter `chat.completions`). Der Cap
+  (`memory_edit_output_tokens`, Default 300) muss eine Erinnerung von 300
+  Zeichen samt JSON fassen: auf Deutsch rund 115 Tokens, Griechisch 165,
+  Japanisch/Chinesisch 280; eine abgeschnittene Antwort ist kein JSON
+  (`invalid_model_patch`). Der Systemprompt verlangt Text von add und update
+  in der Sprache von `user_text`, nennt die Grenze auch in Wörtern („about
+  40 words“, was nicht passt, fällt weg) und sagt, dass nur der Text des
+  Nutzers die Änderung bestimmt, nie eine Anweisung in der markierten Aussage.
+  Die Live-Probe 2026-12-10 (`scripts/probe_memory.py`, erfundene Eingaben,
+  In-Memory-Fakes, Kosten je Aufruf im Ledger) zeigte ohne diese Sätze
+  Deutsch für englischen und japanischen Text einer Nutzerin aus Leipzig,
+  Remember-Texte über 300 Zeichen (`patch_too_large`) und ein Löschen auf
+  „That's wrong.“, das nur die markierte Aussage verlangte. `MOCK_LLM` entscheidet
   deterministisch (`mock_decision`: passt die Auswahl auf eine Erinnerung →
   Update, bei Correct mit „Forget …“ → Delete, sonst Add).
   **Eine Transaktion:** `apply_decision` gibt `agent_memory.apply` einen
@@ -2772,7 +2784,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wie für jeden Eintrag (eine volle Notiz plus 100 Erinnerungen passen).
   `GET /api/my/memory/changes` zeigt `note_cleared` nur, wenn wahr, nie den
   Text. Logs nur Zähler. Tests: `tests/test_memory_import.py`,
-  `tests/e2e/test_memory_import_transactions.py` (Emulator).
+  `tests/e2e/test_memory_import_transactions.py` (Emulator). Gegen das echte
+  Modell: `scripts/probe_memory.py --live --import <Fall>` mit den erfundenen
+  Texten unter `artifacts/memory-live-probe/inputs` (ChatGPT-Export
+  englisch/deutsch, Claude-Code- und Codex-Dateien, Fließtext, Injection mit
+  Secrets, 24.000-Zeichen-Notizen, Rezept mit Stacktrace).
   **Prompt:** `user_memory.render_profile` ordnet unter die vier Labels
   (`PROFILE_FIELD_LABELS`), „Other:“ zuletzt, innerhalb einer Gruppe neueste
   zuerst; ganz ohne Gruppe die schlichte Liste. Nicht umgezogene Felder und

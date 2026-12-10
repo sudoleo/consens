@@ -1,0 +1,27 @@
+Here is everything I currently remember about you:
+
+- Is a senior product manager at Ledgerly, a fintech startup in Toronto.
+- Leads a team of 6 (4 engineers, 1 designer, 1 analyst).
+- Is working on a B2B invoicing feature called "AutoPay Rules", launch planned for Q1 2027.
+- Prefers concise answers with bullet points and a one-line summary at the top.
+- Wants me to ask a clarifying question before writing long documents.
+- Writes PRDs in Notion and tracks work in Linear.
+- Asked for a lasagna recipe on 2024-11-03.
+- Was planning a trip to Lisbon in March 2024.
+- Has a golden retriever named Maple.
+- Is learning French (around A2 level) and wants occasional French phrases with translations.
+- Prefers Canadian spelling (colour, centre).
+- Uses a MacBook Pro with an M3 chip.
+- Is vegetarian.
+- Does not want me to use emojis.
+- Wants SQL examples in PostgreSQL syntax.
+- Likes the colour teal.
+- Is preparing a talk on pricing experiments for ProductCamp Toronto in February 2027.
+- Previously worked at Shopify for 4 years as a product analyst.
+- Prefers metric units, except feet and inches for height.
+- Wants honest pushback when an idea seems weak, instead of agreement.
+- Thought the movie Dune Part Two was too long.
+- Is considering an MBA at Rotman, part-time, starting fall 2027.
+- Asked how to convert a Word document to PDF.
+- Lives in the Leslieville neighbourhood.
+- Usually works 8:00-16:00 Eastern time and does not want meeting suggestions after 17:00.

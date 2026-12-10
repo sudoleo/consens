@@ -1,0 +1,27 @@
+# ~/.codex/AGENTS.md — global instructions
+
+## About me
+- I'm Tomasz, a staff engineer on the payments platform team of an e-commerce company in Warsaw.
+- Time zone Europe/Warsaw. I write in English; Polish is fine for casual messages.
+
+## How I like to work
+- For anything over ~50 lines, show a short plan first and wait for "go".
+- Small, reviewable diffs. Never reformat code you did not otherwise change.
+- Use `rg` instead of grep and `uv` for Python, never plain pip.
+- If you are unsure whether an API exists, say so instead of guessing.
+- Commit messages: Conventional Commits, imperative mood, in English.
+- Explain trade-offs in two or three sentences, then pick one.
+
+## Repo: payments-gateway
+- Run `make test-unit` before every commit; integration tests need `docker compose -f dev/compose.yml up`.
+- Kotlin services live in `services/`, Terraform in `infra/`.
+- Feature flags go through Unleash; names follow `pg.<team>.<feature>`.
+- Do not touch `services/ledger/` without Ania's review.
+- The `refund-retry` job is disabled in staging until the Adyen sandbox is fixed.
+
+## Memories
+- 2026-11-02: prefers Kotlin coroutines over RxJava in new code.
+- 2026-11-15: is on call every fourth week; during on-call weeks keep changes minimal and low-risk.
+- 2026-11-21: ran `./gradlew :services:checkout:test --tests '*Refund*'` to reproduce PAY-4412; root cause was a timezone bug in `RefundWindow.kt`.
+- 2026-12-01: is colour-blind (deuteranopia); avoid red/green-only distinctions in charts and terminal output.
+- 2026-12-03: wants benchmark numbers with p50 and p99, never only averages.

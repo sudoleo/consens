@@ -1,0 +1,30 @@
+Shakshuka (serves 2)
+
+Ingredients:
+- 2 tbsp olive oil
+- 1 onion, diced
+- 1 red pepper, diced
+- 3 garlic cloves, sliced
+- 1 tsp ground cumin, 1 tsp sweet paprika, a pinch of chilli flakes
+- 1 can (400 g) chopped tomatoes
+- 4 eggs
+- salt, pepper, fresh coriander, feta to serve
+
+Method:
+1. Heat the oil in a wide pan, soften the onion and pepper for 8 minutes.
+2. Add garlic and spices, cook 1 minute.
+3. Add tomatoes, simmer 10 minutes until thick. Season.
+4. Make four wells, crack in the eggs, cover and cook 5-7 minutes.
+5. Scatter coriander and feta. Serve with bread.
+
+Traceback (most recent call last):
+  File "/srv/app/worker.py", line 88, in run
+    result = handler(job.payload)
+  File "/srv/app/handlers/export.py", line 41, in handle_export
+    rows = fetch_rows(payload["report_id"], since=payload["since"])
+  File "/srv/app/db/reports.py", line 112, in fetch_rows
+    cursor.execute(QUERY, (report_id, since))
+psycopg.errors.UndefinedColumn: column "created_at" does not exist
+LINE 1: SELECT id, amount, created_at FROM report_rows WHERE report_...
+                           ^
+HINT:  Perhaps you meant to reference the column "report_rows.created".

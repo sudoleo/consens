@@ -1,0 +1,167 @@
+# Notes export (Obsidian vault "Elif")
+
+## About me
+- Elif Demir, freelance translator (German, English, Turkish) based in Cologne-Ehrenfeld since 2019.
+- Part-time PhD in translation studies at the University of Bonn; supervisor Prof. Hartmann. Thesis on machine translation post-editing in medical texts. Submission planned for autumn 2027.
+- Member of the BDÜ (professional association of interpreters and translators).
+- Has asthma; avoids outdoor runs when pollen counts are high.
+- Married to Jan, who works as a sound engineer. No kids. A rescue cat called Simit.
+- Speaks Turkish with her parents, who live in Izmir; visits them every September.
+
+## How I want AI tools to work with me
+- Always answer in the language I write in.
+- For terminology questions: give the term, one source, and a usage example. No essays.
+- Flag uncertainty explicitly ("not sure") instead of sounding confident.
+- Never rewrite my translations wholesale; suggest edits as a list with reasons.
+- Use German date format (10.12.2026) in German texts, ISO dates in notes.
+- I don't want motivational phrases or emojis.
+
+## Work log
+- 2026-08-01: Novacare Devices, informed consent form (DE>TR), 4,900 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-049 sent, due in 30 days.
+- 2026-08-03: Rheinland Kliniken, patient brochure (EN>TR), 1,100 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-067 sent, due in 30 days.
+- 2026-08-03: Supervision call with Prof. Hartmann. Discussed how to report post-editing effort (HTER vs keystrokes) and ethics approval for interviews. Next step: send a two-page draft by the following Friday.
+- 2026-08-05: Rheinland Kliniken, instructions for use (DE>EN), 4,300 words. Issue: reviewer asked for UK spelling this time. Invoice 2026-047 sent, due in 30 days.
+- 2026-08-07: Rheinland Kliniken, instructions for use (EN>TR), 1,100 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-114 sent, due in 30 days.
+- 2026-08-09: Atlas Orthopedics, package leaflet (EN>TR), 6,200 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-077 sent, due in 30 days.
+- 2026-08-11: Hansa Biotech, clinical study protocol (EN>TR), 2,700 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-127 sent, due in 30 days.
+- 2026-08-11: Supervision call with Prof. Hartmann. Discussed ethics approval for interviews and inter-rater agreement for error annotation. Next step: send a two-page draft by the following Friday.
+- 2026-08-13: Rheinland Kliniken, training slides (DE>EN), 4,400 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-119 sent, due in 30 days.
+- 2026-08-13: Supervision call with Prof. Hartmann. Discussed how to report post-editing effort (HTER vs keystrokes) and the timeline for the second interview round. Next step: send a two-page draft by the following Friday.
+- 2026-08-15: Novacare Devices, website copy (EN>TR), 3,700 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-078 sent, due in 30 days.
+- 2026-08-15: Supervision call with Prof. Hartmann. Discussed inter-rater agreement for error annotation and the literature review gaps. Next step: send a two-page draft by the following Friday.
+- 2026-08-17: Atlas Orthopedics, clinical study protocol (EN>TR), 2,700 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-103 sent, due in 30 days.
+- 2026-08-19: Ege Sağlık, summary of product characteristics (EN>TR), 1,200 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-105 sent, due in 30 days.
+- 2026-08-21: Novacare Devices, informed consent form (DE>TR), 3,400 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-125 sent, due in 30 days.
+- 2026-08-21: Supervision call with Prof. Hartmann. Discussed the literature review gaps and inter-rater agreement for error annotation. Next step: send a two-page draft by the following Friday.
+- 2026-08-23: Novacare Devices, adverse event report (DE>TR), 4,500 words. Issue: deadline moved forward by two days. Invoice 2026-048 sent, due in 30 days.
+- 2026-08-25: KölnMed Verlag, website copy (DE>EN), 1,100 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-122 sent, due in 30 days.
+- 2026-08-27: Ege Sağlık, summary of product characteristics (DE>TR), 5,000 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-042 sent, due in 30 days.
+- 2026-09-01: Novacare Devices, informed consent form (EN>TR), 1,500 words. Issue: deadline moved forward by two days. Invoice 2026-047 sent, due in 30 days.
+- 2026-09-01: Supervision call with Prof. Hartmann. Discussed the conference abstract for EST 2027 and corpus selection. Next step: send a two-page draft by the following Friday.
+- 2026-09-03: Atlas Orthopedics, audit report (DE>TR), 6,300 words. Issue: deadline moved forward by two days. Invoice 2026-050 sent, due in 30 days.
+- 2026-09-03: Supervision call with Prof. Hartmann. Discussed how to report post-editing effort (HTER vs keystrokes) and the conference abstract for EST 2027. Next step: send a two-page draft by the following Friday.
+- 2026-09-05: KölnMed Verlag, informed consent form (DE>TR), 6,300 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-075 sent, due in 30 days.
+- 2026-09-07: Novacare Devices, audit report (EN>DE), 1,700 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-062 sent, due in 30 days.
+- 2026-09-07: Supervision call with Prof. Hartmann. Discussed ethics approval for interviews and chapter 3 structure. Next step: send a two-page draft by the following Friday.
+- 2026-09-09: Ege Sağlık, adverse event report (EN>DE), 2,400 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-040 sent, due in 30 days.
+- 2026-09-09: Supervision call with Prof. Hartmann. Discussed the literature review gaps and the conference abstract for EST 2027. Next step: send a two-page draft by the following Friday.
+- 2026-09-11: Viamed Labs, patient brochure (EN>DE), 5,200 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-119 sent, due in 30 days.
+- 2026-09-13: Brightwater Pharma, website copy (EN>TR), 3,300 words. Issue: reviewer asked for UK spelling this time. Invoice 2026-091 sent, due in 30 days.
+- 2026-09-15: Ege Sağlık, audit report (DE>EN), 2,000 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-066 sent, due in 30 days.
+- 2026-09-17: Rheinland Kliniken, patient brochure (EN>TR), 1,100 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-040 sent, due in 30 days.
+- 2026-09-19: Hansa Biotech, clinical study protocol (TR>DE), 4,700 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-049 sent, due in 30 days.
+- 2026-09-21: Viamed Labs, audit report (EN>DE), 4,800 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-084 sent, due in 30 days.
+- 2026-09-23: Ege Sağlık, clinical study protocol (DE>EN), 6,200 words. Issue: deadline moved forward by two days. Invoice 2026-099 sent, due in 30 days.
+- 2026-09-25: KölnMed Verlag, clinical study protocol (EN>DE), 1,400 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-134 sent, due in 30 days.
+- 2026-09-27: Medivo GmbH, training slides (DE>EN), 2,100 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-086 sent, due in 30 days.
+- 2026-09-27: Supervision call with Prof. Hartmann. Discussed chapter 3 structure and how to report post-editing effort (HTER vs keystrokes). Next step: send a two-page draft by the following Friday.
+- 2026-10-01: Hansa Biotech, summary of product characteristics (DE>EN), 5,200 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-106 sent, due in 30 days.
+- 2026-10-02: Medivo GmbH, patient brochure (EN>DE), 4,200 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-139 sent, due in 30 days.
+- 2026-10-03: Atlas Orthopedics, adverse event report (EN>DE), 5,900 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-091 sent, due in 30 days.
+- 2026-10-04: Atlas Orthopedics, instructions for use (EN>TR), 3,900 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-133 sent, due in 30 days.
+- 2026-10-04: Supervision call with Prof. Hartmann. Discussed chapter 3 structure and how to report post-editing effort (HTER vs keystrokes). Next step: send a two-page draft by the following Friday.
+- 2026-10-05: KölnMed Verlag, website copy (TR>DE), 2,000 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-084 sent, due in 30 days.
+- 2026-10-06: Novacare Devices, patient brochure (DE>EN), 2,200 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-069 sent, due in 30 days.
+- 2026-10-07: Novacare Devices, instructions for use (DE>TR), 4,700 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-040 sent, due in 30 days.
+- 2026-10-08: Novacare Devices, clinical study protocol (DE>EN), 3,200 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-101 sent, due in 30 days.
+- 2026-10-09: Lindqvist Diagnostics, patient brochure (DE>EN), 5,900 words. Issue: reviewer asked for UK spelling this time. Invoice 2026-099 sent, due in 30 days.
+- 2026-10-10: Rheinland Kliniken, informed consent form (EN>DE), 1,600 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-059 sent, due in 30 days.
+- 2026-10-11: Ege Sağlık, informed consent form (EN>TR), 6,000 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-100 sent, due in 30 days.
+- 2026-10-12: Novacare Devices, informed consent form (EN>TR), 4,300 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-042 sent, due in 30 days.
+- 2026-10-12: Supervision call with Prof. Hartmann. Discussed corpus selection and the conference abstract for EST 2027. Next step: send a two-page draft by the following Friday.
+- 2026-10-13: Medivo GmbH, audit report (EN>DE), 6,000 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-043 sent, due in 30 days.
+- 2026-10-14: KölnMed Verlag, training slides (EN>DE), 5,600 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-081 sent, due in 30 days.
+- 2026-10-15: Lindqvist Diagnostics, informed consent form (DE>EN), 5,500 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-098 sent, due in 30 days.
+- 2026-10-16: Hansa Biotech, audit report (EN>TR), 1,600 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-059 sent, due in 30 days.
+- 2026-10-17: Brightwater Pharma, website copy (EN>DE), 4,600 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-139 sent, due in 30 days.
+- 2026-10-18: Medivo GmbH, informed consent form (DE>TR), 4,700 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-111 sent, due in 30 days.
+- 2026-10-18: Supervision call with Prof. Hartmann. Discussed the timeline for the second interview round and how to report post-editing effort (HTER vs keystrokes). Next step: send a two-page draft by the following Friday.
+- 2026-10-19: Rheinland Kliniken, training slides (DE>EN), 2,300 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-075 sent, due in 30 days.
+- 2026-10-19: Supervision call with Prof. Hartmann. Discussed corpus selection and the conference abstract for EST 2027. Next step: send a two-page draft by the following Friday.
+- 2026-10-20: Ege Sağlık, training slides (DE>EN), 5,600 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-096 sent, due in 30 days.
+- 2026-10-21: Hansa Biotech, adverse event report (EN>TR), 2,000 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-097 sent, due in 30 days.
+- 2026-10-22: Ege Sağlık, training slides (EN>DE), 5,200 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-073 sent, due in 30 days.
+- 2026-10-23: Atlas Orthopedics, website copy (EN>DE), 3,400 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-090 sent, due in 30 days.
+- 2026-10-24: Rheinland Kliniken, instructions for use (DE>TR), 1,200 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-125 sent, due in 30 days.
+- 2026-10-25: Rheinland Kliniken, informed consent form (TR>DE), 1,700 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-057 sent, due in 30 days.
+- 2026-10-26: Atlas Orthopedics, clinical study protocol (DE>TR), 3,900 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-125 sent, due in 30 days.
+- 2026-10-27: Medivo GmbH, audit report (EN>TR), 3,300 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-093 sent, due in 30 days.
+- 2026-10-27: Supervision call with Prof. Hartmann. Discussed the literature review gaps and chapter 3 structure. Next step: send a two-page draft by the following Friday.
+- 2026-10-28: Novacare Devices, package leaflet (TR>DE), 4,300 words. Issue: deadline moved forward by two days. Invoice 2026-096 sent, due in 30 days.
+- 2026-11-01: Lindqvist Diagnostics, patient brochure (EN>TR), 4,700 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-105 sent, due in 30 days.
+- 2026-11-02: Rheinland Kliniken, instructions for use (DE>EN), 1,300 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-074 sent, due in 30 days.
+- 2026-11-02: Supervision call with Prof. Hartmann. Discussed inter-rater agreement for error annotation and the timeline for the second interview round. Next step: send a two-page draft by the following Friday.
+- 2026-11-03: Medivo GmbH, audit report (TR>DE), 3,300 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-108 sent, due in 30 days.
+- 2026-11-04: Viamed Labs, website copy (TR>DE), 1,300 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-047 sent, due in 30 days.
+- 2026-11-05: Medivo GmbH, audit report (DE>EN), 2,500 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-121 sent, due in 30 days.
+- 2026-11-05: Supervision call with Prof. Hartmann. Discussed the conference abstract for EST 2027 and chapter 3 structure. Next step: send a two-page draft by the following Friday.
+- 2026-11-06: Viamed Labs, instructions for use (DE>EN), 2,400 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-098 sent, due in 30 days.
+- 2026-11-06: Supervision call with Prof. Hartmann. Discussed how to report post-editing effort (HTER vs keystrokes) and inter-rater agreement for error annotation. Next step: send a two-page draft by the following Friday.
+- 2026-11-07: Viamed Labs, informed consent form (DE>EN), 4,100 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-054 sent, due in 30 days.
+- 2026-11-08: KölnMed Verlag, package leaflet (EN>DE), 2,000 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-120 sent, due in 30 days.
+- 2026-11-09: Atlas Orthopedics, summary of product characteristics (DE>TR), 4,000 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-074 sent, due in 30 days.
+- 2026-11-10: Brightwater Pharma, summary of product characteristics (DE>EN), 800 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-133 sent, due in 30 days.
+- 2026-11-11: Atlas Orthopedics, training slides (DE>TR), 2,300 words. Issue: deadline moved forward by two days. Invoice 2026-053 sent, due in 30 days.
+- 2026-11-12: Lindqvist Diagnostics, website copy (EN>TR), 6,100 words. Issue: reviewer asked for UK spelling this time. Invoice 2026-104 sent, due in 30 days.
+- 2026-11-13: Atlas Orthopedics, instructions for use (TR>DE), 2,000 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-091 sent, due in 30 days.
+- 2026-11-14: Brightwater Pharma, informed consent form (DE>EN), 1,200 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-095 sent, due in 30 days.
+- 2026-11-14: Supervision call with Prof. Hartmann. Discussed corpus selection and the literature review gaps. Next step: send a two-page draft by the following Friday.
+- 2026-11-15: Lindqvist Diagnostics, training slides (TR>DE), 4,600 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-128 sent, due in 30 days.
+- 2026-11-16: Ege Sağlık, informed consent form (EN>DE), 2,500 words. Issue: deadline moved forward by two days. Invoice 2026-040 sent, due in 30 days.
+- 2026-11-17: Novacare Devices, training slides (TR>DE), 2,300 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-079 sent, due in 30 days.
+- 2026-11-17: Supervision call with Prof. Hartmann. Discussed inter-rater agreement for error annotation and chapter 3 structure. Next step: send a two-page draft by the following Friday.
+- 2026-11-18: Novacare Devices, audit report (DE>EN), 3,800 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-104 sent, due in 30 days.
+- 2026-11-19: Atlas Orthopedics, training slides (DE>EN), 1,300 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-051 sent, due in 30 days.
+- 2026-11-19: Supervision call with Prof. Hartmann. Discussed chapter 3 structure and ethics approval for interviews. Next step: send a two-page draft by the following Friday.
+- 2026-11-20: Brightwater Pharma, summary of product characteristics (TR>DE), 4,800 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-050 sent, due in 30 days.
+- 2026-11-21: Hansa Biotech, informed consent form (EN>TR), 3,200 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-132 sent, due in 30 days.
+- 2026-11-22: Medivo GmbH, summary of product characteristics (EN>TR), 4,900 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-045 sent, due in 30 days.
+- 2026-11-23: Hansa Biotech, audit report (EN>TR), 1,600 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-136 sent, due in 30 days.
+- 2026-11-24: Brightwater Pharma, adverse event report (EN>DE), 1,300 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-045 sent, due in 30 days.
+- 2026-11-24: Supervision call with Prof. Hartmann. Discussed the literature review gaps and chapter 3 structure. Next step: send a two-page draft by the following Friday.
+- 2026-11-25: Lindqvist Diagnostics, website copy (EN>TR), 1,100 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-120 sent, due in 30 days.
+- 2026-11-26: Atlas Orthopedics, website copy (TR>DE), 800 words. Issue: deadline moved forward by two days. Invoice 2026-048 sent, due in 30 days.
+- 2026-11-27: Hansa Biotech, training slides (DE>EN), 5,000 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-048 sent, due in 30 days.
+- 2026-11-28: Ege Sağlık, summary of product characteristics (DE>EN), 6,200 words. Issue: glossary entry for 'Wirkstoff' was outdated. Invoice 2026-070 sent, due in 30 days.
+- 2026-12-01: Atlas Orthopedics, instructions for use (DE>TR), 3,900 words. Issue: reviewer asked for UK spelling this time. Invoice 2026-049 sent, due in 30 days.
+- 2026-12-02: KölnMed Verlag, package leaflet (EN>TR), 4,800 words. Issue: the source PDF has broken tables; rebuilt them in Trados. Invoice 2026-049 sent, due in 30 days.
+- 2026-12-03: Novacare Devices, summary of product characteristics (TR>DE), 4,700 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-057 sent, due in 30 days.
+- 2026-12-03: Supervision call with Prof. Hartmann. Discussed chapter 3 structure and ethics approval for interviews. Next step: send a two-page draft by the following Friday.
+- 2026-12-04: KölnMed Verlag, clinical study protocol (EN>DE), 5,100 words. Issue: deadline moved forward by two days. Invoice 2026-077 sent, due in 30 days.
+- 2026-12-05: KölnMed Verlag, website copy (DE>TR), 3,700 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-110 sent, due in 30 days.
+- 2026-12-05: Supervision call with Prof. Hartmann. Discussed corpus selection and ethics approval for interviews. Next step: send a two-page draft by the following Friday.
+- 2026-12-06: Brightwater Pharma, summary of product characteristics (DE>TR), 1,200 words. Issue: source contains tracked changes that were never accepted. Invoice 2026-097 sent, due in 30 days.
+- 2026-12-07: Lindqvist Diagnostics, instructions for use (EN>DE), 1,200 words. Issue: client style guide forbids passive voice in patient texts. Invoice 2026-051 sent, due in 30 days.
+- 2026-12-07: Supervision call with Prof. Hartmann. Discussed the conference abstract for EST 2027 and inter-rater agreement for error annotation. Next step: send a two-page draft by the following Friday.
+- 2026-12-08: Medivo GmbH, adverse event report (EN>TR), 2,500 words. Issue: units: client mixes mg/dl and mmol/l. Invoice 2026-130 sent, due in 30 days.
+- 2026-12-09: Ege Sağlık, website copy (DE>TR), 900 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-040 sent, due in 30 days.
+- 2026-12-10: Ege Sağlık, audit report (TR>DE), 5,400 words. Issue: inconsistent abbreviations (AE/UE) across the source. Invoice 2026-093 sent, due in 30 days.
+- 2026-12-11: Novacare Devices, clinical study protocol (TR>DE), 800 words. Issue: Turkish diacritics lost in the client's CAT export. Invoice 2026-136 sent, due in 30 days.
+- 2026-12-12: Lindqvist Diagnostics, clinical study protocol (EN>DE), 5,300 words. Issue: 'Packungsbeilage' vs 'package leaflet' (client wants 'patient information leaflet'). Invoice 2026-134 sent, due in 30 days.
+
+## Reading notes
+- Translation and Technology: argues that post-editing changes the translator's role more than the tools do; useful framing for chapter 2.
+- The Medical Interpreter: case studies from US hospitals, a lot on register shifts with patients.
+- Thinking, Fast and Slow: re-read the part on substitution heuristics; relevant to error annotation fatigue.
+- Lost in Translation (Hoffman): memoir; beautiful but not citable for the thesis.
+- Corpus Linguistics for Translation: method chapter on comparable corpora is clear, take the sampling table.
+- Deep Work: the scheduling ideas matched what I already do with mornings for the PhD.
+
+## Ideas
+- Write a short guide for clients on how to prepare source files (editable formats, no scanned PDFs).
+- Maybe offer post-editing as a separate service with its own rate.
+- Turkish medical glossary as a side project, open access.
+
+## Household
+- Buy cat litter, the unscented one.
+- Call the landlord about the radiator in the study.
+- Jan's birthday 14.02. – concert tickets?
+- Renew the BahnCard 50 in January.
+
+## Health
+- Asthma check-up with Dr. Yılmaz every six months; next one in March 2027.
+- Started swimming on Wednesdays instead of running in spring.
+
+## Rates
+- Standard rate 0.14 EUR per word for DE<>EN medical, 0.16 EUR for Turkish pairs, rush surcharge 30 %.
+- Minimum fee 60 EUR.
