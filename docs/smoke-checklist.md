@@ -89,10 +89,14 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       den Chat. Ein Bild im Chat öffnen und schließen → es blendet mittig aus,
       ohne in die linke obere Ecke zu springen.
 - [ ] Erledigt/Archiv (2026-12-10, echtes Firestore): einen angehefteten
-      Chat über ··· → Settle ablegen → er verschwindet sofort, „Chat settled ·
-      Undo“; nach Reload bleibt er weg (auch aus „Pinned“). Konto-Menü →
-      „Archived chats“ zeigt ihn mit Datum, die Suche findet ihn über ein Wort
-      der Frage; Name öffnet ihn, „Unarchive“ bringt ihn angeheftet zurück. Einen
+      Chat über ··· → Settle ablegen → er verschwindet sofort, die Meldung sagt,
+      dass er unter „Archived chats“ im Kontomenü liegt, mit Undo; nach Reload
+      bleibt er weg (auch aus „Pinned“). Konto-Menü → „Archived chats“: oben ein
+      Satz, was dort liegt; die Zeile zeigt ihn mit Datum und leuchtet beim
+      Zeigen, ein langer Name steht ganz im Tooltip (am Handy zweizeilig), die
+      Suche findet ihn über ein Wort der Frage; ein Klick auf die Zeile öffnet
+      ihn, „Unarchive“ bringt ihn angeheftet zurück, der Papierkorb fragt vor dem
+      Löschen. Auf Deutsch heißt der Papierkorb und der Menüeintrag „Löschen“. Einen
       erledigten Chat aus dem Archiv öffnen und eine Folgefrage stellen → er
       steht danach (auch nach Reload) wieder in der Liste.
 - [ ] Agent-Memory (2026-10-04, echter Provider): Settings → Memory → „Let

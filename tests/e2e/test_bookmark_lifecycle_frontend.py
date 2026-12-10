@@ -144,7 +144,7 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         expect(first.locator('p')).to_have_text('Keep me even with a long title that runs to the edge')
         assert not renames
         _open_row_menu(page, first).get_by_role('menuitem', name='Rename').click()
-        page.keyboard.press('Control+A')
+        page.keyboard.press('ControlOrMeta+A')
         page.keyboard.type('Heat pump plan')
         page.keyboard.press('Enter')
         expect(first.locator('p')).to_have_text('Heat pump plan')
@@ -230,7 +230,7 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
 
         # Ctrl+K searches; the question counts too, empty groups say nothing.
         page.evaluate('() => document.activeElement.blur()')
-        page.keyboard.press('Control+k')
+        page.keyboard.press('ControlOrMeta+k')
         expect(page.locator('#chatSearch')).to_be_focused()
         page.keyboard.type('old house')
         expect(page.locator('.bookmark[data-id="yesterday"]')).to_be_hidden()

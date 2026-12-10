@@ -1509,27 +1509,54 @@ dialog#shareModal[open] { display: flex; }
   box-sizing: border-box; padding: clamp(16px, 9vh, 88px) 16px 16px;
 }
 dialog#chatArchiveDialog[open] { display: flex; }
-#chatArchiveDialog .chat-archive-content { max-height: calc(100dvh - clamp(16px, 9vh, 88px) - 16px); }
+/* Wider than Share: a row holds a chat's name beside its actions. */
+#chatArchiveDialog .chat-archive-content { width: min(100%, 560px); max-width: 560px; max-height: calc(100dvh - clamp(16px, 9vh, 88px) - 16px); }
 .chat-archive-body {
   min-height: 0; padding: 14px 20px 18px; overflow-y: auto;
   overscroll-behavior: contain; scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--sidebar-text-muted) 34%, transparent) transparent;
 }
+.share-modal-content p.chat-archive-lede { margin: 0 0 12px; color: var(--sidebar-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-ui); }
 .chat-archive-search {
-  display: block; width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 8px 11px;
+  display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 8px 11px;
   border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--sidebar-border) 82%, transparent);
   background: var(--input-bg); color: inherit; font: inherit; font-size: var(--font-size-sm); box-shadow: none;
 }
 .chat-archive-search:focus { outline: none; border-color: var(--field-focus-border); box-shadow: var(--field-focus-ring); }
-.chat-archive-search[hidden], .chat-archive-status[hidden] { display: none; }
+.chat-archive-search[hidden], .chat-archive-status[hidden], .chat-archive-lede[hidden] { display: none; }
+/* A row opens its chat wherever it is clicked, and the pointer lights the
+   whole row; its words keep the body's left edge, the light reaches 10px
+   past it. */
+.chat-archive-list { list-style: none; margin: 0 -10px; padding: 0; }
+.chat-archive-list li {
+  display: flex; align-items: center; gap: 4px; padding-right: 6px; border-radius: var(--radius-sm);
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
 .chat-archive-open {
   flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  margin: 0; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  margin: 0; padding: 9px 10px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.chat-archive-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
+.chat-archive-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
 .chat-archive-when { color: var(--sidebar-text-muted); font-size: var(--font-size-xs); }
+.chat-archive-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.chat-archive-restore, .chat-archive-delete {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 32px; margin: 0;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--sidebar-text-muted);
+  font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: var(--line-height-solid); cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+.chat-archive-restore { padding: 0 10px; }
+.chat-archive-delete { width: 32px; padding: 0; }
+:is(.chat-archive-restore, .chat-archive-delete) svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chat-archive-restore svg { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .chat-archive-open:hover .chat-archive-name { text-decoration: underline; text-underline-offset: 2px; }
+  .chat-archive-list li:hover { background: var(--raise-hover); }
+  .chat-archive-restore:hover:not(:disabled) { color: var(--text-color); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .chat-archive-delete:hover:not(:disabled) { color: var(--clear-button-text); background: color-mix(in srgb, var(--clear-button-bg) 64%, transparent); }
+}
+@media (pointer: coarse) {
+  .chat-archive-restore, .chat-archive-delete { min-height: 40px; }
+  .chat-archive-delete { width: 40px; }
 }
 .chat-archive-list button:disabled { opacity: 0.55; cursor: default; }
 .share-modal-content p.chat-archive-status { margin: 8px 0 0; color: var(--sidebar-text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-ui); }
@@ -1541,9 +1568,18 @@ dialog#chatArchiveDialog[open] { display: flex; }
   #chatArchiveDialog .chat-archive-content { width: 100%; max-width: none; max-height: 100%; border-radius: var(--radius-lg); }
   .chat-archive-body { padding: 14px 16px 16px; }
   .chat-archive-content h2 { padding: 17px 48px 14px 16px; }
-  /* Unarchive and Delete under the name, the name keeps the whole width. */
-  .chat-archive-list li { flex-wrap: wrap; }
-  .chat-archive-list .share-list-actions { width: 100%; }
+  /* Unarchive as its box, its word only for screen readers. */
+  .chat-archive-restore { width: 40px; padding: 0; }
+  .chat-archive-restore svg { display: block; }
+  .chat-archive-restore > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  /* Beside the actions a name takes two lines before it is cut. */
+  .chat-archive-name {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere;
+  }
   body.keyboard-open #chatArchiveDialog { height: var(--keyboard-height, 100dvh); }
 }
 

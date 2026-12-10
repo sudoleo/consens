@@ -8934,7 +8934,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Kreis) im Zeilenmenü vor Delete legt einen Chat ab, mit dem man fertig ist: `firebase.js settleBookmark`
   nimmt Zeile und Meta sofort aus der Liste (Zeile klappt wie beim Löschen zu), verlässt einen offenen
   Chat wie Delete (`leaveDeletedChat`), schickt `PATCH /bookmarks/{id}/archive` `{archived: true}` und
-  zeigt dann „Chat settled · Undo“ (`App.toast`); anders als Delete wartet nichts auf das Undo, das
+  zeigt dann „Chat settled. You’ll find it under Archived chats in the account menu.“ mit Undo
+  (`App.toast`; sonst zeigt nichts auf das Archiv); anders als Delete wartet nichts auf das Undo, das
   Archiv behält alles. Undo schickt `{archived: false}` und setzt die Zeile per `addListRows` an
   ihren Platz (Datum, Pin, Projekt; `chat-list.js` sortiert), ein vorher offener Chat öffnet wieder.
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
@@ -8942,12 +8943,15 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
   `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`), „Archived chats“ im Kontomenü
   (`#archivedChatsButton` zwischen Shared links und Watches): ein `<dialog id="chatArchiveDialog">`
-  über `App.modalDialog` mit Oberfläche und Liste des Share-Dialogs (`.share-modal-content`,
-  `.share-list`), oben verankert. Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sucht in Name
-  und Frage (Feld nur bei nicht leerem Archiv), zeigt je Chat Name (`data-i18n-skip`) und „Settled
-  {date}“; der Name öffnet den Chat (Dialog zu, `window.openBookmark`), „Unarchive“ (deutsch
+  über `App.modalDialog` mit der Oberfläche des Share-Dialogs (`.share-modal-content`, 560 px breit),
+  oben verankert. Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sagt über der Liste, was dort
+  liegt und wie ein Chat zurückkommt (`.chat-archive-lede`, nur bei nicht leerem Archiv), sucht in Name
+  und Frage (Feld nur bei nicht leerem Archiv), zeigt je Chat Name (`data-i18n-skip`, ganzer Name als
+  Tooltip) und „Settled {date}“; die ganze Zeile öffnet den Chat (Dialog zu, `window.openBookmark`)
+  und leuchtet beim Zeigen, „Unarchive“ als leiser Textknopf (deutsch
   „Wiederherstellen“; „Restore“ ist im Wörterbuch schon „Zurücksetzen“) ruft
-  `App.bookmarkUi.unarchive(id)` (PATCH, Zeile zurück in die Liste), „Delete“ fragt per
+  `App.bookmarkUi.unarchive(id)` (PATCH, Zeile zurück in die Liste), der Papierkorb („Delete“ als
+  Name und Tooltip) fragt per
   `App.confirm` und löscht über `App.bookmarkUi.deleteChat(id)` (das unveränderte `deleteBookmark`
   mit Fence), danach lädt das Archiv neu. Eine Folgefrage in einem aus dem Archiv geöffneten Chat
   holt ihn serverseitig in die Liste zurück (`_reopen_settled`). Logout ruft `reset()`.

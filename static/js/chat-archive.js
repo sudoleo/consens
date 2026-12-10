@@ -51,6 +51,9 @@
     return data;
   }
 
+  const BIN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"/></svg>';
+  const RESTORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h18v4H3zM5 8v11h14V8M12 17v-6m-3 3 3-3 3 3"/></svg>';
+
   function nameOf(chat) {
     return String(chat?.title || chat?.query || "").replace(/\s+/g, " ").trim() || t("(untitled)");
   }
@@ -68,9 +71,10 @@
         <button type="button" class="close close-button chat-archive-close" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
         <h2 id="chatArchiveTitle">Archived chats</h2>
         <div class="chat-archive-body">
+          <p class="chat-archive-lede" hidden>Chats you settled wait here. A new question in one of them brings it back to your chats.</p>
           <input type="search" class="chat-archive-search" placeholder="Search archived chats"
                  aria-label="Search archived chats" autocomplete="off" spellcheck="false" hidden>
-          <ul class="share-list chat-archive-list"></ul>
+          <ul class="chat-archive-list"></ul>
           <p class="chat-archive-status" role="status"></p>
         </div>
       </div>`;
@@ -111,9 +115,12 @@
     open.type = "button";
     open.className = "chat-archive-open";
     open.dataset.action = "open";
+    // The chat's own words stay as they are, in the row and in the tooltip
+    // that shows a name the row cuts off; the date is translated by t().
+    open.setAttribute("data-i18n-skip", "");
+    open.title = nameOf(chat);
     const name = document.createElement("span");
     name.className = "chat-archive-name";
-    // The chat's own words stay as they are.
     name.setAttribute("data-i18n-skip", "");
     name.textContent = nameOf(chat);
     open.append(name);
@@ -125,17 +132,26 @@
       open.append(line);
     }
     const actions = document.createElement("div");
-    actions.className = "share-list-actions";
+    actions.className = "chat-archive-actions";
     const back = document.createElement("button");
     back.type = "button";
-    back.className = "share-secondary-btn";
+    back.className = "chat-archive-restore";
     back.dataset.action = "unarchive";
-    back.textContent = "Unarchive";
+    // The word on a desktop, the lidded box on a phone (components-modals.css),
+    // where the word would leave the name two narrow lines.
+    back.innerHTML = RESTORE_ICON;
+    back.title = "Unarchive";
+    const word = document.createElement("span");
+    word.textContent = "Unarchive";
+    back.append(word);
+    // The chat menu's bin: a word in every row would leave the name no room.
     const del = document.createElement("button");
     del.type = "button";
-    del.className = "share-danger-btn";
+    del.className = "chat-archive-delete";
     del.dataset.action = "delete";
-    del.textContent = "Delete";
+    del.setAttribute("aria-label", "Delete");
+    del.title = "Delete";
+    del.innerHTML = BIN_ICON;
     actions.append(back, del);
     item.append(open, actions);
     return item;
@@ -150,11 +166,13 @@
     const words = shown.toLocaleLowerCase().split(" ").filter(Boolean);
     const found = loaded ? chats.filter(chat => matches(chat, words)) : [];
     list.replaceChildren(...found.map(rowFor));
-    // A search field over an empty archive would only ask for nothing.
+    // A search field over an empty archive would only ask for nothing; the
+    // empty archive says itself how a chat gets here.
     search.hidden = !loaded || (!chats.length && !shown);
+    dialog.querySelector(".chat-archive-lede").hidden = !loaded || !chats.length;
     let text = notice;
     if (!loaded) text = failed ? "Your archived chats couldn’t be loaded. Try again." : "Loading…";
-    else if (!chats.length) text = notice || "No archived chats. Settle a chat in its menu to keep it here.";
+    else if (!chats.length) text = notice || "No archived chats. Settle a chat from its menu in the sidebar to keep it here.";
     else if (!found.length) text = t("No archived chats match “{shown}”", { shown });
     status.textContent = text;
     status.hidden = !text;

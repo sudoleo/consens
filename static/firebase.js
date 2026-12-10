@@ -4214,8 +4214,9 @@ async function settleBookmark(bookmarkId, { keyboard = false } = {}) {
   }
   settlingBookmarks.delete(bookmarkId);
   trackAppEvent("app_bookmark_settled");
+  // Says where the chat went: nothing on screen points at the archive.
   const notice = window.App.toast?.({
-    message: "Chat settled",
+    message: "Chat settled. You’ll find it under Archived chats in the account menu.",
     action: {
       label: "Undo",
       onAction: () => unarchiveBookmark(bookmarkId, { reopen: wasOpen, keyboard }).catch(error => {

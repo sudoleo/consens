@@ -59,8 +59,15 @@ describe("archived chats", () => {
     expect(names(dialog)).toEqual(["Heat pump plan", "Running shoes"]);
     // The chat's own words are not the app's to translate.
     expect(dialog.querySelector(".chat-archive-name").hasAttribute("data-i18n-skip")).toBe(true);
+    // The whole name as the row's tooltip, also untranslated.
+    const row = dialog.querySelector(".chat-archive-open");
+    expect([row.title, row.hasAttribute("data-i18n-skip")]).toEqual(["Heat pump plan", true]);
     expect(dialog.querySelector(".chat-archive-when").textContent).toMatch(/^Settled /);
+    expect(dialog.querySelector(".chat-archive-lede").hidden).toBe(false);
     expect(dialog.querySelector(".chat-archive-search").hidden).toBe(false);
+    // The bin has no word on screen: its name is for screen readers and the tooltip.
+    const bin = dialog.querySelector('[data-action="delete"]');
+    expect([bin.getAttribute("aria-label"), bin.title, bin.textContent]).toEqual(["Delete", "Delete", ""]);
     expect(status(dialog).hidden).toBe(true);
   });
 
@@ -87,7 +94,8 @@ describe("archived chats", () => {
     const empty = await open(await boot({ archive: [] }));
     expect(names(empty)).toEqual([]);
     expect(empty.querySelector(".chat-archive-search").hidden).toBe(true);
-    expect(status(empty).textContent).toBe("No archived chats. Settle a chat in its menu to keep it here.");
+    expect(empty.querySelector(".chat-archive-lede").hidden).toBe(true);
+    expect(status(empty).textContent).toBe("No archived chats. Settle a chat from its menu in the sidebar to keep it here.");
 
     const failed = await open(await boot({ status: 500 }));
     expect(status(failed).textContent).toBe("Your archived chats couldn’t be loaded. Try again.");
