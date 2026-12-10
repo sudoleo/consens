@@ -50,7 +50,7 @@ def test_agent_memory_opt_in_note_undo_and_settings_list(browser, phase4_server,
         item_posts.append(body)
         for change in body["changes"]:
             if change["op"] == "add":
-                state["items"].append({"id": "m9f8e7d", "text": change["text"], "origin": "user",
+                state["items"].append({"id": "m9f8e7d", "text": change["text"], "group": change.get("group"), "origin": "user",
                                        "created_at": "2026-10-04T10:00:00+00:00", "updated_at": "2026-10-04T10:00:00+00:00"})
         state["items_revision"] += 1
         _json(route, {"status": "success", **listing()})
@@ -120,12 +120,15 @@ def test_agent_memory_opt_in_note_undo_and_settings_list(browser, phase4_server,
         page.evaluate("() => document.getElementById('editSystemPromptBtn').click()")
         expect(page.locator("#systemPromptModal")).to_be_visible()
         page.locator("#settingsTabMemory").click()
-        expect(page.locator("#memoryItemsList")).to_contain_text("I prefer metric units.")
+        # Agent's memory has no group yet: it waits under Not sorted yet.
+        expect(page.locator("#memoryItemsList .memory-group[data-group='unsorted']")).to_contain_text("I prefer metric units.")
+        page.locator("#memoryItemsList .memory-group[data-group='role'] .memory-add").click()
         page.locator("#memoryItemInput").fill("Works night shifts.")
         page.locator("#memoryItemAddBtn").click()
-        expect(page.locator("#memoryItemsList")).to_contain_text("Works night shifts.")
-        expect(page.locator("#memoryItemsList")).to_contain_text("Added by you")
-        assert item_posts[-1] == {"changes": [{"op": "add", "text": "Works night shifts."}],
+        role = page.locator("#memoryItemsList .memory-group[data-group='role']")
+        expect(role).to_contain_text("Works night shifts.")
+        expect(role).to_contain_text("Added by you")
+        assert item_posts[-1] == {"changes": [{"op": "add", "text": "Works night shifts.", "group": "role"}],
                                   "expected_revision": state["items_revision"] - 1}
         _shot(page, f"memory-list-{width}-{'dark' if dark else 'light'}")
         assert not errors

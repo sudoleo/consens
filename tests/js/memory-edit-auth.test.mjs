@@ -28,6 +28,9 @@ function boot() {
   });
   const { window } = ctx;
   window.App.userMemory = { load: vi.fn(async () => {}) };
+  // An edit changes only the list: Settings reads it again on this event.
+  ctx.memoryChanged = vi.fn();
+  window.addEventListener("consensio:memory-changed", ctx.memoryChanged);
   window.App.authState.setIdentity("A");
   window.App.authState.publish("A");
   window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
@@ -99,7 +102,7 @@ describe("memory edit dialog ownership", () => {
     });
     await settle();
 
-    expect(ctx.window.App.userMemory.load).not.toHaveBeenCalled();
+    expect(ctx.memoryChanged).not.toHaveBeenCalled();
     expect(undoToast(ctx)).toBeNull();
   });
 
@@ -141,7 +144,8 @@ describe("memory edit dialog ownership", () => {
     await settle();
 
     expect(JSON.parse(ctx.requests[0].options.body).selected_text).toBe("Account A preference");
-    expect(ctx.window.App.userMemory.load).toHaveBeenCalledWith(true, { keepDraft: true });
+    expect(ctx.memoryChanged).toHaveBeenCalledTimes(1);
+    expect(ctx.window.App.userMemory.load).not.toHaveBeenCalled();
     expect(undoToast(ctx).textContent).toContain("Added to Memory");
   });
 });
@@ -255,7 +259,7 @@ describe("memory edit retries", () => {
 
     expect(ctx.document.getElementById("memoryEditBackdrop").hidden).toBe(false);
     expect(ctx.document.getElementById("memoryEditStatus").dataset.kind).toBe("error");
-    expect(ctx.window.App.userMemory.load).not.toHaveBeenCalled();
+    expect(ctx.memoryChanged).not.toHaveBeenCalled();
     expect(undoToast(ctx)).toBeNull();
     submit(ctx);
     await settle();

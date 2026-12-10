@@ -616,6 +616,9 @@ def read_root(request: Request):
         # unbekannt: dann zeigt das Template gar nichts an.
         "app_commit": get_commit_short(),
         "repo_url": REPO_URL,
+        # Settings › Memory names the read-only MCP server of this site to
+        # the user's other AI tools (memory-connections.js).
+        "site_url": SITE_URL,
         **firebase_config
     })
     response.headers["X-Robots-Tag"] = "noindex, follow"

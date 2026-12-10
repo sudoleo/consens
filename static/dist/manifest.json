@@ -1,5 +1,5 @@
 {
-  "sources": "646ed8d216d3",
+  "sources": "fc943eff57ef",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -55,6 +55,7 @@
     "static/css/raw-display.css",
     "static/css/select.css",
     "static/css/send-glow.css",
+    "static/css/settings-memory.css",
     "static/css/shell.css",
     "static/css/skeleton.css",
     "static/css/source-pill.css",
@@ -122,7 +123,10 @@
     "static/js/letter-clouds.js",
     "static/js/markdown-stream.js",
     "static/js/math-render.js",
+    "static/js/memory-connections.js",
     "static/js/memory-edit.js",
+    "static/js/memory-history.js",
+    "static/js/memory-import.js",
     "static/js/mobile-header.js",
     "static/js/modal-dialog.js",
     "static/js/model-answer-reader.js",
@@ -590,7 +594,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.61e24434e4eb.js",
+      "src": "/static/dist/head.3ee637573980.js",
       "module": false,
       "defer": false
     },
@@ -614,20 +618,20 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d3d348c6644c.js",
+      "src": "/static/dist/app.ab60bf0a14a0.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.f553ecb78ec7.css",
+    "app": "/static/dist/app.22e0015cd82f.css",
     "landing": "/static/dist/landing.c4cf293124e5.css",
     "public": "/static/dist/public.6384f56ad36c.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "175a31fa2fec",
+      "hash": "fb9f0ce008e7",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -665,6 +669,7 @@
         "static/css/raw-display.css",
         "static/css/select.css",
         "static/css/send-glow.css",
+        "static/css/settings-memory.css",
         "static/css/shell.css",
         "static/css/skeleton.css",
         "static/css/source-pill.css",
@@ -710,18 +715,18 @@
     }
   },
   "previous_assets": [
-    "app.80aa10d4c40d.css",
-    "app.250da0e38d8e.css",
-    "app.850cd4b1e84b.js",
-    "app.a422aebdbadb.js",
+    "app.db822f5bb500.css",
+    "app.9d866875df05.css",
+    "app.6cf32a56ce77.js",
+    "app.d2a9aff40dfd.js",
     "auth.f43feb5d30b7.js",
     "auth.8772a54342ab.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
     "firebase.9b0af08b9d16.js",
     "firebase.66de9c2a3239.js",
+    "head.61e24434e4eb.js",
     "head.b216c3bc97c8.js",
-    "head.8e5c49586ace.js",
     "landing.66ea147c8f92.css",
     "landing.0015085c444f.css",
     "public.e0e0c1efcaf0.css",

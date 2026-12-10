@@ -2219,26 +2219,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ein **selbst geschriebener** Kontext aus Kurzprofil (`role`, `focus`, `style`,
   `constraints`), großer Freitext-Notiz `notes` und Schalter `enabled`, der
   jedem `/ask_*` vorangeht. Die Notiz ist eine nutzerkontrollierte Notebox für
-  importierte Erinnerungszusammenfassungen: sie ändert sich nur durch das
-  Settings-Formular. **Remember**/**Correct memory** lesen sie seit
-  2026-12-10 nur noch und schreiben in die gespeicherten Erinnerungen.
+  importierte Erinnerungszusammenfassungen: seit 2026-12-10 hat sie kein
+  Eingabefeld mehr; Settings zeigt sie nur noch lesend mit „Turn into
+  memories“ (Import mit `clear_note`) und „Delete note“.
+  **Remember**/**Correct memory** lesen sie seit 2026-12-10 nur noch und
+  schreiben in die gespeicherten Erinnerungen.
   Im interaktiven Fan-out teilt `load_profile_text(..., run_key=usage_run_key)`
   pro UID/Run/Repository/Zeichenlimit einen prozesslokalen Snapshot (120 s,
   höchstens 256 Einträge inklusive laufender Reads). Parallele Aufrufe teilen
   denselben Read; Fehler werden nicht gecacht. Neue Runs und Einstellungen
   lesen frisch; Profil-Edits verändern keinen noch gültigen Run-Snapshot.
   Profil-/Account-Löschung invalidiert lokale Snapshots samt laufenden Reads.
-  Erster Reiter der
-  Einstellungen (`#memorySettingsSection`) — Prominenz kommt aus der Position,
-  nicht aus Sondergestaltung; das Panel hat keine eigene Optik mehr.
-  Im Panel stehen eine Zeile Erklärung, der Schalter, die vier kurzen
-  „About you“-Felder, die große „Saved memories“-Textarea und die Aktionen;
-  die vollständige Begründung liegt zugeklappt in
-  `<details class="settings-note">` („How it works"). Die erste Fassung hatte
-  Absatz + vier Aufzählungspunkte vor den Eingabefeldern — eine Textwand vor
-  dem eigentlichen Formular. Die Zeichenzähler erscheinen erst ab 80 % der
-  Feldgrenze (`data-near`), vier dauerhafte „0/250" wären vier Zahlen ohne
-  Aussage. Ohne das Opt-in „Let Agent update memory“ (siehe „Agent-Memory“
+  Zweiter Reiter der
+  Einstellungen (`#memorySettingsSection`, nach Agent). Seit 2026-12-10 ein
+  gruppiertes Profil statt Formular, Aufbau unter „Gedächtnis als ein
+  Profil“, **Oberfläche**; die vollständige Begründung liegt zugeklappt in
+  `<details class="settings-note">` („How it works"). Die vier kurzen
+  „About you“-Felder, die große Notiz-Textarea, „Save memory“/„Clear“ und
+  ihre Zeichenzähler gibt es dort nicht mehr. Ohne das Opt-in „Let Agent update memory“ (siehe „Agent-Memory“
   unten) gibt es **keine automatische Ableitung** aus Antworten;
   Remember/Correct memory braucht eine markierte Aussage plus ausdrückliche
   Nutzereingabe. Den früheren Memory-Button neben **Senden** („Save to Memory
@@ -2291,22 +2289,27 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Transaktion wie der Tombstone-Check). Weicht die gespeicherte Revision ab
   (zweiter Tab, Umzug der Kurzfelder), antwortet der Server 409
   `{error_code: revision_conflict, revision}` ohne Inhalte; `user-memory.js`
-  behält den Entwurf und bietet „Load latest“ oder bewusst „Keep my draft“
-  (übernimmt die gemeldete Revision nur für den nächsten Save, `draftRevision`;
-  die Schalter schreiben weiter gegen die geladene Revision, seit 2026-11-01,
-  vorher ersetzte ein Schalter danach den neueren Stand still). Alte Clients ohne
+  liest seit 2026-12-10 neu (`load(true, {quiet: true})`), sagt „Memory
+  changed elsewhere. The latest version is loaded; please try again.“ und
+  lässt eine offene Bearbeitung mit ihrem Text stehen (vorher „Load latest“ /
+  „Keep my draft“ am Formular). `draftRevision` bleibt nur für eine offene
+  Bearbeitung eines nicht umgezogenen Kurzfelds, neben der „Turn on“ den
+  Schalter setzt (siehe „Agent-Memory“). Alte Clients ohne
   `expected_revision` erhalten 409 mit Reload-Hinweis statt still neuere Inhalte
   zu überschreiben; das Bewahren fehlender Legacy-`notes` bleibt für interne
   Aufrufer erhalten. Liegt die gespeicherte Notiz über dem aktuellen Limit
   (Pro → Free, Admin senkt `memory_*_chars`), zeigt `GET` nur die gekappte
   Ansicht; ein `PUT`, das genau diese Ansicht oder keine Notiz schickt
   (Schalter, anderes Feld), lässt den vollen Text gespeichert. Erst eine
-  geänderte Notiz ersetzt ihn. Ein Reload nach Remember/Correct/Undo
-  (`load(true, {keepDraft: true})`) überschreibt einen ungespeicherten
-  Settings-Entwurf nicht. Der Schalter speichert immer
-  den zuletzt **gespeicherten** Textstand und lässt den Entwurf in den Feldern
-  unberührt — sonst committet oder verwirft ein Klick nebenbei einen halb
-  getippten Satz. Kein `localStorage`-Spiegel: das Profil lebt am Konto.
+  geänderte Notiz ersetzt ihn. Nach Remember/Correct und ihrem Undo
+  schickt `memory-edit.js` seit 2026-12-10 `consensio:memory-changed`
+  (`{source: "edit"}`), und Settings liest nur die Liste neu
+  (`reloadItems`); eine offene Bearbeitung behält Text, Caret und Fokus.
+  Vorher `load(true, {keepDraft: true})`, das neben einem Entwurf den nicht
+  wahren Satz „Memory was updated elsewhere…“ zeigen konnte. Der Schalter
+  speichert immer den zuletzt **gespeicherten** Textstand und lässt eine
+  offene Bearbeitung unberührt — sonst committet oder verwirft ein Klick
+  nebenbei einen halb getippten Satz. Kein `localStorage`-Spiegel: das Profil lebt am Konto.
   Gelesen wird **erst beim Öffnen der Einstellungen**, nicht beim Login:
   `consensio:auth-state` feuert bei jedem Seitenaufruf eines eingeloggten
   Kontos und verwirft dort nur den gemerkten Stand (nachgeladen wird sofort,
@@ -2503,9 +2506,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sonst 409 `undo_conflict`; idempotent; markiert `turn.agent_memory` als
   `undone`). UI: `user-memory.js` zeigt Schalter `#memoryAutoSwitch` (bei pausiertem
   Memory nur noch ausschaltbar, nicht einschaltbar; speichert sofort nur sich
-  selbst), die Liste
-  `#memoryItemsSection` mit Bearbeiten/Löschen/Hinzufügen und zweistufigem
-  „Delete all“ (Löschen zeigt „Memory deleted · Undo“ über `App.toast` und
+  selbst) und die gruppierte Liste `#memoryItemsSection` (seit 2026-12-10,
+  siehe „Gedächtnis als ein Profil“, **Oberfläche**: Bearbeiten an Ort und
+  Stelle, „···“-Menü mit „Move to…“ und Delete, „Delete all“ über
+  `App.confirm`; Löschen zeigt „Memory deleted · Undo“ über `App.toast` und
   nimmt es über `/changes/{change_id}/undo` zurück; ein geleertes Feld löscht
   nicht, „Save“ wartet auf Text, Apple-Audit E9); `agent-memory.js` (`App.agentMemory.render/receive`) zeigt
   „Memory updated“ mit Undo und „Manage memory“ (öffnet Settings und wechselt
@@ -2522,9 +2526,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   traf auch bewusst pausierte Konten und Turns mit fehlgeschlagenem Read;
   ältere Turns ohne Marke zeigen nichts. „Turn on“ lädt über
   `App.userMemory.enableAgentMemory()` zuerst frisch (`load(true)`; neben
-  einem ungespeicherten Entwurf seit 2026-11-04 ein GET ohne das Formular
-  anzufassen, der Entwurf behält seine Revision für den Konflikt beim
-  Speichern) und setzt nur „Let Agent update memory“;
+  einer offenen Bearbeitung eines Kurzfelds seit 2026-11-04 ein GET ohne sie
+  anzufassen, sie behält ihre Revision für den Konflikt beim Speichern) und
+  setzt nur „Let Agent update memory“;
   ein pausiertes Memory schaltet es nie mehr still wieder ein (Profiltexte
   bleiben). Settings lädt beim Öffnen jedes Mal frisch (`load(true,
   {keepDraft})`), damit Schalter und Revision aus einem anderen Tab nicht
@@ -2635,9 +2639,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Settings › Memory: `GET /api/my/memory` (und jede Schreibantwort) liefert
   `last_review` (`get_with_review` → `memory_review.last_review`:
   `change_id`, `at`, `added`, `updated`, `deleted`, `undone`, keine Texte);
-  `user-memory.js` zeigt eine Woche lang eine Zeile `#memoryReviewLine`
-  („Last tidy-up from your chats: …“, Zahlen je Teil als eigener Span für die
-  Übersetzung) mit einem Undo über `/changes/{id}/undo`. Im Chat nie
+  seit 2026-12-10 steht die Pflege in „Recently changed“ als „Daily tidy-up“
+  mit ihren Änderungen und Undo (`memory-history.js`), und eine Woche lang
+  sagt `#memoryChangesHint` unter dem Titel, wann sie zuletzt lief. Die
+  Zeile `#memoryReviewLine` unter der Liste ist entfallen. Im Chat nie
   (feedback Balance). `memory_reviews/{uid}` geht mit dem Konto
   (account_deletion `memory_review`). Datenschutzerklärung (EN/DE) nennt den
   Durchgang; der Produktfakt `memory` in `agent_settings.py` auch.
@@ -2793,6 +2798,107 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`_undoable`), ist also genau dann wahr, wenn Undo jetzt gelänge.
   `GET /api/my/memory` und jede Schreibantwort tragen `groups` (die vier
   Schlüssel in Anzeigereihenfolge); alle bisherigen Felder bleiben.
+  **Oberfläche (Settings › Memory, seit 2026-12-10, Max: „sehr clean und
+  trotzdem fancy. Wie Apple.“):** ein ruhiges, gruppiertes Profil statt
+  Liste, vier Kurzfeldern und 12k-Notiz. Markup in `templates/index.html`
+  (`#memorySettingsSection.memory-panel`), Optik in
+  `static/css/settings-memory.css` (inset gruppierte Karten, Haarlinien ab
+  16 px Einzug, eine Akzentfarbe `--ink`, Bewegung nur über
+  `--dur-*`/`--ease-*`; Einfügen und Entfernen klappen über
+  `grid-template-rows` 0fr↔1fr auf bzw. zu, `prefers-reduced-motion` blendet
+  nur), Skripte in `bundles.json` vor `memory-edit.js`:
+  - `user-memory.js` (`App.userMemory`): Schalter, Gruppen, Zeilen, Suche,
+    Export, Reste des alten Profils. **Gruppen** in fester Reihenfolge, jede
+    `<section class="memory-group" data-group>` mit `<h4>` und `<ul
+    aria-labelledby>`, neueste zuerst; Erinnerungen ohne Gruppe zuletzt
+    unter „Not sorted yet“ (`data-group="unsorted"`, nur wenn es welche
+    gibt). Eine leere Gruppe bleibt sichtbar, hell, mit „+ Add“ und einem
+    Beispiel. Es gibt **ein** Eingabefeld (`#memoryItemAddForm`), das in der
+    Gruppe steht, deren Add gedrückt wurde (`state.addGroup`). **Zeile**
+    (`li.memory-row[data-item-id|data-key]`): Klick auf den Text
+    (`.memory-row-text`, ein Button) bearbeitet an Ort und Stelle (Enter
+    speichert, Shift+Enter nicht, Escape bricht ab und geht nicht weiter,
+    ein geleerter Text löscht nie, Fokus danach zurück auf die Zeile); eine
+    Meta-Zeile „Saved by Agent · Dec 8“; „···“ (`.memory-row-more`) öffnet
+    ein Menü über `App.popover` im Settings-Dialog (Top-Layer) mit „Move
+    to…“ (die anderen der vier Gruppen; zurück nach „Not sorted yet“ geht
+    es nicht) und Delete; Move
+    und Delete zeigen einen Toast mit Undo. Scrollt die Liste, folgt das Menü
+    seinem „···“ und schließt erst, wenn es aus dem Blick ist (ein Scrollen,
+    das beim Öffnen noch auslief, schloss es sonst sofort). Gezeichnet wird mit
+    Schlüssel-Abgleich (`view.rows`), damit Fokus, Caret und offenes Menü
+    ein Neuzeichnen überstehen (Agent-Lauf, 409). **Suche**
+    (`#memorySearchBox`, ab 15 Erinnerungen): sofort, ohne Groß-/Kleinschrift
+    und Akzente (ß = ss), `<mark>` je Wort, `#memorySearchResult` live,
+    leeres Ergebnis mit „Clear search“, Escape leert, ↓ springt zum ersten
+    Treffer; währenddessen `is-filtering` (kein Add, kein „Delete all“).
+    **Leer** (`data-state="empty"`): ein Satz, der Agent-Schalter als
+    Hauptweg, „Import from another assistant“ als zweiter, „Write one
+    yourself“ (`#memoryWriteStart`) leise darunter; „Use my memory“ nur,
+    wenn pausiert. **Pausiert**: `is-paused` am Panel, `#memoryPausedNote`,
+    Gruppen gedimmt, aber bedienbar. **Reste:** ein Kurzfeld, das nicht
+    umziehen konnte, ist eine Zeile seiner Gruppe (`data-key="field:<name>"`,
+    „From your earlier profile“, gespeichert per `PUT`, Löschen nach
+    `App.confirm`); die Notiz eine Karte `#memoryNoteCard` (nur lesend,
+    „Turn into memories“, „Delete note“). **Export** baut Markdown und JSON
+    im Browser (`exportFile(kind)`), ohne Request. **Fehler:** 409 liest
+    neu und sagt es an der offenen Bearbeitung, `memory_full` mit eigenem
+    Satz, offline/Server über `App.userError`; ein misslungenes erstes Lesen
+    bietet „Try again“ (`[data-memory-retry]`).
+    `window.App.userMemory` = `{load, save, isDirty, enableAgentMemory}` wie
+    bisher (`save` speichert nur noch eine offene Bearbeitung eines
+    Kurzfelds, `isDirty` ist nur sie) plus `request` (der Fetch mit Token,
+    `{signal}`), `accept(result)`, `reload()`, `snapshot()`,
+    `exportFile(kind)`, `copy(text, button)`, `groups`, `groupTitle(key)`.
+  - `memory-history.js` (`App.memoryHistory`: `listChanged`, `reset`,
+    `refresh`, `diff`): „Recently changed“ (`<details id="memoryChanges">`)
+    liest `GET /api/my/memory/changes` erst beim Aufklappen und nach jeder
+    Änderung nur, wenn offen. Je Änderung wer (Agent, You, „You, from a
+    chat“ für `edit`, Daily tidy-up, Import, „Moved from your profile
+    fields“), wann (`<time>`), je Op ein Verb und bei Textänderungen ein
+    Wort-Diff (LCS, Satzzeichen eigene Tokens; unter 40 % Gemeinsamem
+    durchgestrichen über neu), Umhängen als „von → nach“, für Screenreader
+    je ein ganzer Satz. Undo nur bei `undoable` und nicht `undone`, Fehler
+    inline an der Änderung, Fokus bleibt bei ihr.
+  - `memory-import.js` (`App.memoryImport.open({source: "text"|"note"})`):
+    Blatt `#memoryImportDialog` (Bottom-Sheet ≤ 560 px) mit drei Schritten
+    (einfügen, lesen mit Abbrechen über `AbortController`, auswählen):
+    Checkliste mit änderbarer Gruppe, angehakt nur so viele wie `room`, was
+    übersprungen wurde in Sätzen, dann **ein** `POST /import` gegen die
+    Revisionen der Vorschau, Toast „{n} memories imported“ mit einem Undo.
+    Fragt vorher `App.aiConsent.ensure()` (und nach einer
+    `ai_consent_required`-Absage einmal erneut); `revision_conflict` liest
+    die Liste neu und nimmt die neuen Revisionen, 422 mit `index` markiert
+    die Zeile. Nach einem Import mit `clear_note` (und dessen Undo, das kein
+    Profil liefert) liest es das Profil neu.
+  - `memory-connections.js` (`App.memoryConnections`): Liste der
+    Verbindungen (lädt, sobald das Panel sichtbar wird), Entfernen nach
+    `App.confirm`; „Connect an app“ öffnet `#memoryConnectDialog`: Name →
+    Token **einmal** (`#memoryConnectToken`) mit Copy → drei Schritte
+    (`export CONSENS_TOKEN=…`, Einrichtung für Claude Code / Codex / Cursor
+    als Segment-Tabs mit Pfeiltasten, die Zeile für CLAUDE.md/AGENTS.md),
+    je mit Copy. Die URL ist `window.APP_SITE_URL` + `/mcp` (`site_url` aus
+    `pages.py`, als `data-site-url` an der Config-Meta, von
+    `app-bootstrap.js` gesetzt; nicht `location.origin`, weil die Apex-Domain
+    den Authorization-Header beim Redirect verliert). Der Token steht nur im
+    DOM, solange das Blatt offen ist (beim Schließen geleert), nie in
+    Storage, Logs oder Analytics; Schließen ohne Kopieren fragt nach.
+  - `memory-edit.js` schickt nach Remember/Correct und ihrem Undo
+    `consensio:memory-changed`, das Settings die Liste neu lesen lässt.
+  Entfallen: `#memoryRoleInput`, `#memoryFocusInput`, `#memoryStyleInput`,
+  `#memoryConstraintsInput`, `#memoryNotesInput`, `#saveMemoryBtn`,
+  `#clearMemoryBtn`, `#memoryReviewLine` und die `.settings-memory-*`-Regeln
+  in `components-modals.css`. Tests: `tests/js/user-memory.test.mjs`,
+  `memory-history.test.mjs`, `memory-import.test.mjs`,
+  `memory-connections.test.mjs` (gegen das ausgelieferte Template,
+  `tests/js/helpers/memoryPanel.mjs` mit einem zustandsbehafteten
+  Server-Double), `agent-memory.test.mjs`; Browser:
+  `tests/e2e/test_memory_profile_frontend.py` (echter Server mit Emulator
+  und `MOCK_LLM`: Gruppen, Umhängen, Verlauf mit Undo, Import, ein Token,
+  den `/mcp` bis zum Entfernen kennt; das Lesen selbst fragt Firebase Auth,
+  die der E2E-Server nicht hat, dort also 503), `test_agent_memory_frontend.py`. Screenshots:
+  `artifacts/memory-profile/` (`shoot.py` mit
+  `tests/e2e/memory_double.py`).
 - **Agent-Watch (`app/services/agent_watch.py`, `agent_watches.py`,
   `agent-watch.js`; seit 2026-10-11 vorbereitet, seit 2026-11-03 läuft eine
   Watch den Agenten)**: Der Agent legt keine Watch an, er bereitet sie vor,
@@ -11057,7 +11163,9 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   des Kontos (Profil, Notiz, Einzel-Erinnerungen) über einen Remote-MCP-Server
   unter `/mcp`. **Nur lesend, als Produktentscheidung:** kein Tool, keine Route
   und kein Scope schreibt von außen ins Gedächtnis; der einzige Scope ist
-  `memory:read`. Eine Oberfläche in den Einstellungen gibt es noch nicht.
+  `memory:read`. Oberfläche: Settings › Memory › „Connected apps“
+  (`memory-connections.js`, seit 2026-12-10, siehe §3 „Gedächtnis als ein
+  Profil“, **Oberfläche**).
 - Verbindungen (`app/services/memory_connections.py`, Router
   `memory_connections.py`): `POST /api/my/memory/connections` `{name}` → 201
   `{connection: {id, name, created_at, last_used_at: null}, token}`; der Token

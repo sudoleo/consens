@@ -271,24 +271,24 @@
     if (intent === "add") {
       return {
         title: "Remember this",
-        description: "Save a lasting fact or preference and keep related Memory consistent.",
+        description: "Save a lasting fact or preference to your memory.",
         label: "What should consens.io remember?",
-        helper: "consens.io adds it, or updates the one saved passage it clearly matches. Nothing else changes.",
+        helper: "consens.io adds it as a new memory, or updates the one memory it clearly extends or contradicts. Nothing else changes.",
         placeholder: "For example: I live in Hanover.",
         submit: "Save to Memory",
         busy: "Saving…",
-        progress: "Looking for a related saved passage…"
+        progress: "Looking for a related memory…"
       };
     }
     return {
       title: "Correct memory",
-      description: "Update one outdated or incorrect passage in your Memory.",
+      description: "Fix one outdated or wrong memory.",
       label: "What should consens.io remember instead?",
-      helper: "consens.io changes the one passage it matches. If none does, your correction is added as a new one.",
+      helper: "consens.io updates or deletes the one memory this is about. If none matches, your correction is saved as a new memory.",
       placeholder: "For example: I now work in Hanover.",
       submit: "Update Memory",
       busy: "Updating…",
-      progress: "Looking for the matching passage…"
+      progress: "Looking for the matching memory…"
     };
   }
 
@@ -496,7 +496,7 @@
       if (epoch !== state.epoch) return;
       if (result.status === "processing") throw new Error("This Memory change is still being made. Try again in a moment.");
       document.getElementById("memoryEditBackdrop").hidden = true;
-      await window.App?.userMemory?.load?.(true, { keepDraft: true });
+      memoryChanged();
       if (epoch !== state.epoch || !bindingIsCurrent(binding)) return;
       showUndo(result, intent, binding);
       window.App?.trackAppEvent?.("app_memory_ai_edit", { intent, status: "updated" });
@@ -520,8 +520,14 @@
     }
   }
 
-  // The way back stays offered while the server keeps the revision, at
-  // most ten seconds on screen (hover and focus hold it longer).
+  // Only the saved memories changed: Settings reads its list again, an open
+  // edit there keeps its text.
+  function memoryChanged() {
+    window.dispatchEvent(new CustomEvent("consensio:memory-changed", { detail: { source: "edit" } }));
+  }
+
+  // Undo stays in Settings › Memory › Recently changed for 30 days; the
+  // notice offers it at most ten seconds (hover and focus hold it longer).
   const UNDO_VISIBLE_MS = 10000;
   function showUndo(result, intent, binding) {
     state.undoBinding = binding;
@@ -531,7 +537,7 @@
     state.toast = window.App?.toast?.({
       message: intent === "add"
         ? (result.operation === "append" ? "Added to Memory" : result.operation === "replace" ? "Memory updated" : "Saved to Memory")
-        : "Memory updated",
+        : result.operation === "delete" ? "Removed from Memory" : "Memory updated",
       tone: "success",
       duration: Math.max(3000, Math.min(left, UNDO_VISIBLE_MS)),
       action: result.revision_id
@@ -544,7 +550,7 @@
     try {
       await post("/api/my/memory/undo", { revision_id: revisionId }, binding);
       if (epoch !== state.epoch) return;
-      await window.App?.userMemory?.load?.(true, { keepDraft: true });
+      memoryChanged();
       if (epoch !== state.epoch || !bindingIsCurrent(binding)) return;
       handle.update({ message: "Previous Memory restored", action: null, duration: 2500 });
       window.App?.trackAppEvent?.("app_memory_ai_edit", { intent, status: "undone" });

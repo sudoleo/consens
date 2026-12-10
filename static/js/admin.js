@@ -1308,7 +1308,7 @@ function renderLimits() {
         ['memory_ai_edits_per_minute', 'Edits per minute'],
         ['memory_global_calls_daily', 'Calls per day, all accounts'],
         ['memory_edit_input_chars', 'Correction length (characters)'],
-        ['memory_edit_output_tokens', 'Patch output tokens'],
+        ['memory_edit_output_tokens', 'Output tokens per edit'],
         ['memory_edit_timeout_seconds', 'Timeout in seconds']
     ];
     fields.forEach(([key, labelText]) => {

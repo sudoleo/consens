@@ -47,7 +47,8 @@ details.is-disclosing {
    -------------------------------------------------------------------------- */
 .spinner,
 .bookmark-pending-spinner,
-.memory-edit-submit.is-busy::before {
+.memory-edit-submit.is-busy::before,
+.memory-sheet-primary.is-busy::before {
   box-sizing: border-box;
   border: 1.5px solid color-mix(in srgb, currentColor 22%, transparent);
   border-top-color: currentColor;

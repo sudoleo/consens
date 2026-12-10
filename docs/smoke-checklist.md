@@ -107,10 +107,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       mit `review_after` ≈ jetzt + 3 h; in einem temporären Chat nicht. Etwa
       3–3¼ h nach der letzten Nachricht: `GET /health/maintenance` →
       `memory-review` mit `changed`/`reviewed`, `memory_reviews/{uid}` trägt
-      `reviewed_at` und `last_result` (nur Zahlen). Settings › Memory zeigt
-      „Last tidy-up from your chats: …“ mit den Zahlen; Undo stellt den
-      vorigen Stand wieder her und blendet die Zeile aus. In keinem Chat
-      erscheint ein Hinweis darauf.
+      `reviewed_at` und `last_result` (nur Zahlen). Settings › Memory ›
+      „Recently changed“ nennt unter dem Titel die letzte Pflege und zeigt sie
+      als „Daily tidy-up“ mit ihren Änderungen; Undo stellt den vorigen Stand
+      wieder her und markiert sie „Undone“. In keinem Chat erscheint ein
+      Hinweis darauf.
 - [ ] Websuche des Agenten (2026-11-09, Prod, `EXA_API_KEY` gesetzt): eine
       Frage mit aktuellem Bezug („Wer trainiert gerade …? Mit Quelle.“) → die
       Zeile nennt, wonach gesucht wird („Searching the web · …“), danach
@@ -992,8 +993,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
 - [ ] Settings: Memory, Model behavior, Runs, Display, Connections und Account
       bleiben bei 320/390/700/768/1440 px Breite und geringer Höhe erreichbar.
       Kein horizontaler Inhaltsüberlauf; Kopf und Schließen bleiben beim Scrollen
-      sichtbar. Kurze Memory-Felder wechseln passend zur Inhaltsbreite zwischen
-      einer und zwei Spalten. Light/Dark, Tastaturnavigation und mobile
+      sichtbar. Die Memory-Gruppen laufen bei keiner Breite über. Light/Dark, Tastaturnavigation und mobile
       Eingabefokussierung prüfen; Schalter, API-Key-Feld und System Prompt
       funktionieren weiterhin. Account-Löschung nur im isolierten Testprofil.
 - [ ] Settings, Help und Feedback (native `<dialog>`, seit 2026-10-15): Öffnen
@@ -1140,13 +1140,42 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Fläche Farbe (Ampel-Gelb) und läuft nicht über den Rand hinaus.
 
 ## User Memory
-- [ ] Einstellungen → Memory zeigt vier kurze „About you“-Felder und darunter
-      „Saved memories“ als große, vertikal vergrößerbare Textarea mit sichtbarem,
-      serverseitig geliefertem Free-/Pro-Zeichenlimit.
-- [ ] Eine mehrabsätzige Erinnerungszusammenfassung einfügen, speichern,
-      Einstellungen schließen/neu öffnen: Absatz- und Listenstruktur bleiben
-      erhalten; nach Neuladen und auf einem zweiten Gerät erscheint derselbe
-      Kontostand.
+- [ ] Einstellungen → Memory (seit 2026-12-10 ein gruppiertes Profil): vier
+      Gruppen (Who you are · What you work on · How you want answers · Things
+      that always apply), neueste zuerst, „Not sorted yet“ zuletzt; leere
+      Gruppen hell mit „+ Add“. Light/Dark, 1440 und 390 px, 0 und 100
+      Erinnerungen, eine 300-Zeichen-Erinnerung, Deutsch: nichts läuft über,
+      Ziele auf dem Telefon ≥ 44 px.
+- [ ] Leeres Gedächtnis: ein Satz, „Let Agent update memory“, „Import from
+      another assistant“ und leise „Write one yourself“ (öffnet das Feld in
+      „Who you are“; Escape ohne Text führt zurück).
+- [ ] Bearbeiten an Ort und Stelle: Text anklicken, Enter speichert, Escape
+      bricht ab, ein geleerter Text löscht nicht; Fokus danach auf der Zeile.
+      „···“ → „Move to…“ hängt um, Delete zeigt „Memory deleted · Undo“; beides
+      per Tastatur (Escape gibt den Fokus an „···“ zurück) und mit VoiceOver.
+      In einem zweiten Tab etwas ändern und hier speichern: Hinweis, Liste neu
+      geladen, der getippte Text bleibt.
+- [ ] Ab 15 Erinnerungen die Suche: sofortige Treffer mit Markierung, ohne
+      Akzente („muller“ findet „Müller“), leeres Ergebnis mit „Clear search“,
+      Escape leert.
+- [ ] „Recently changed“ lädt erst beim Aufklappen: wer, wann, Vorher →
+      Nachher als Wort-Diff; Undo nur, wo es noch geht; eine Änderung über
+      Remember/Correct heißt „You, from a chat“.
+- [ ] Import: Text aus ChatGPT einfügen → Checkliste mit Gruppen, Hinweis auf
+      Doppelte und weggelassene Schlüssel → „Add n memories“ → ein Toast mit
+      Undo, das alle zurücknimmt. Bei 99 Erinnerungen ist nur eine wählbar.
+      Mit einer alten Notiz: Karte „Your earlier note“ → „Turn into memories“ leert
+      sie mit dem Import, Undo bringt sie zurück; „Delete note“ fragt erst.
+- [ ] Connected apps: „Connect an app“ → Name → Token genau einmal, Copy →
+      Einrichtung für Claude Code, Codex und Cursor, URL
+      `https://www.consens.io/mcp`; Schließen ohne Kopieren fragt nach, danach
+      steht der Token nirgends mehr auf der Seite. In Claude Code mit der
+      Zeile eingerichtet liest `get_memory` das Gedächtnis; Entfernen sperrt
+      den Token sofort.
+- [ ] Export Markdown und JSON: Datei mit allen Gruppen und der Notiz, ohne
+      Netzwerk-Request.
+- [ ] Pausiert („Use my memory“ aus): Hinweis über den Gruppen, Gruppen
+      gedimmt, aber bedienbar; Runs gehen ohne Gedächtnis raus.
 - [ ] Eine Aussage in Frage, Consensus und einer Modellantwort markieren: jeweils
       erscheint das kompakte Menü „Ask about this | Remember | Correct memory“
       (über der eigenen Frage nur die beiden Memory-Aktionen, ausgeloggt nur
@@ -1158,14 +1187,15 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Beide Ergebnisse zeigen den app-nativen Status-Toast mit „Undo“.
 - [ ] Memory-Aktionsmenü, Dialog, Fokusführung, Escape/Backdrop-Schließen und
       Undo-Toast in hellem/dunklem Theme sowie auf schmalem Viewport prüfen.
-- [ ] Undo innerhalb des sichtbaren Zeitfensters stellt den vorherigen Inhalt
-      exakt wieder her; nach einer zwischenzeitlichen manuellen Memory-Änderung
-      wird Undo verständlich und ohne Überschreiben abgewiesen.
+- [ ] Undo im Toast oder 30 Tage lang unter „Recently changed“ stellt den
+      vorherigen Inhalt exakt wieder her; nach einer zwischenzeitlichen
+      manuellen Memory-Änderung wird Undo verständlich und ohne Überschreiben
+      abgewiesen. Settings zeigt die Änderung von Remember/Correct sofort.
 - [ ] Mit aktivierter Memory enthält jeder ausgewählte `/ask_*`-Request den
       gespeicherten Text; der Schalter pausiert Kurzprofil und Notiz gemeinsam,
       ohne den Text zu löschen. Watch-Reruns verwenden beides weiterhin nicht.
-- [ ] „Clear all“ leert alle fünf Felder erst als Entwurf; dauerhaft gelöscht
-      wird erst nach „Save memory“.
+- [ ] „Delete all“ fragt im App-Dialog nach und leert dann die Liste; Reste
+      des alten Profils und die Notiz bleiben.
 
 ## Multi-Turn Chat (gespeicherte Consensus-Chats)
 Seit 2026-10-25 setzt der Browser keinen Consensus-Chat mehr fort; Folgefragen

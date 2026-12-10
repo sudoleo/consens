@@ -1,0 +1,1956 @@
+/* ==========================================================================
+   Settings › Memory — one profile (user-memory.js and its three neighbours,
+   memory-history.js, memory-import.js, memory-connections.js)
+
+   The settings card material (.settings-group) as an inset grouped list:
+   one card per group under a quiet title, rows split by an inset hairline,
+   text first and its origin small beneath. One accent, the ink; motion only
+   where something comes, goes or opens.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Panel
+   -------------------------------------------------------------------------- */
+.memory-panel [hidden] {
+  display: none !important;
+}
+
+p.memory-lead {
+  margin: 0;
+  padding: 18px 20px 4px;
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+}
+
+/* The lead and the switch below it read as one paragraph. */
+p.memory-lead + .settings-section {
+  border-top: 0;
+}
+
+p.memory-status {
+  margin: 10px 2px 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+p.memory-status:empty {
+  display: none;
+}
+
+p.memory-status[data-tone="ok"] { color: var(--agree); }
+p.memory-status[data-tone="error"] { color: var(--dispute); }
+
+/* Paused: the profile stays readable and editable, a step back, with one
+   sentence why. */
+p.memory-paused-note {
+  margin: 24px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--text-color);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+.memory-groups,
+.memory-search,
+.memory-profile-foot {
+  transition: opacity var(--dur-state) var(--ease-standard);
+}
+
+.memory-panel.is-paused .memory-groups {
+  opacity: 0.62;
+}
+
+.memory-panel.is-paused .memory-groups:focus-within {
+  opacity: 1;
+}
+
+/* Nothing saved yet: only the lead, Agent's switch and the import. */
+.memory-panel[data-state="empty"] .memory-profile,
+.memory-panel[data-state="empty"] .memory-history,
+.memory-panel[data-state="empty"] .memory-transfer-title {
+  display: none;
+}
+
+/* "Write one yourself": under the card, quieter than its two rows. */
+p.memory-start-write {
+  margin: 6px 0 0;
+  padding-left: 10px;
+}
+
+/* Connected apps stay reachable while one exists, so it can be removed. */
+.memory-panel[data-state="empty"] .memory-transfer {
+  margin-top: 24px;
+}
+
+.memory-panel[data-state="empty"] .memory-transfer:not(:has(.memory-connection)) {
+  display: none;
+}
+
+/* A quiet button inside a card or under it. */
+.memory-quiet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+
+.memory-quiet-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-quiet-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* The small filled button of an open field: the .btn material, row-sized. */
+.memory-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--button-bg);
+  color: var(--button-text);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), opacity var(--dur-press) var(--ease-standard);
+}
+
+.memory-save-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.memory-save-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-quiet-btn:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-color);
+  }
+  .memory-save-btn:hover:not(:disabled) {
+    background: var(--button-bg-hover);
+  }
+}
+
+/* A row that opens something: title and help on the left, the chevron
+   pointing on. */
+.memory-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  --chevron-turn: -90deg;
+  --chevron-size: 14px;
+}
+
+.memory-nav-row > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.memory-nav-row strong,
+.memory-section-head strong {
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
+}
+
+.memory-nav-row small,
+.memory-section-head small {
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-ui);
+}
+
+.memory-nav-row .chevron {
+  color: var(--ink-3);
+}
+
+.memory-nav-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-nav-row:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: var(--radius-2xs);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-nav-row:hover:not(:disabled) .chevron {
+    color: var(--text-color);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Search (from 15 memories on)
+   -------------------------------------------------------------------------- */
+.memory-search {
+  position: relative;
+  margin: 24px 0 0;
+}
+
+.memory-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+
+.memory-search input[type="search"] {
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 12px 0 34px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+  color: var(--text-color);
+  box-shadow: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  transition: background-color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard);
+}
+
+.memory-search input[type="search"]::placeholder {
+  color: var(--ink-3);
+}
+
+.memory-search input[type="search"]:focus {
+  outline: none;
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--field-focus-border), var(--field-focus-ring);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-search input[type="search"]:hover {
+    background: var(--selected);
+  }
+}
+
+.memory-mark {
+  padding: 0 1px;
+  margin: 0 -1px;
+  border-radius: 3px;
+  background: var(--selected);
+  color: inherit;
+  box-shadow: inset 0 -1px 0 var(--ink-3);
+}
+
+.memory-search-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 28px 0 0;
+  padding: 18px 20px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.memory-search-empty p {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+}
+
+/* While searching, a group without hits steps aside and the add rows wait. */
+.memory-panel.is-filtering #clearMemoryItemsBtn,
+.memory-panel.is-filtering .memory-add-slot,
+.memory-panel.is-filtering .memory-card-note,
+.memory-panel.is-filtering .memory-group.is-empty {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   Groups
+   -------------------------------------------------------------------------- */
+.memory-group > .settings-group-title {
+  margin: 28px 0 8px 2px;
+}
+
+.memory-card {
+  transition: background-color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard);
+}
+
+/* An empty group is a light outline with its one way in. */
+.memory-group.is-empty > .memory-card {
+  border-style: dashed;
+  border-color: var(--line);
+  background: transparent;
+}
+
+.memory-group.is-empty > .settings-group-title {
+  color: var(--ink-3);
+}
+
+.memory-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-list:empty {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   Rows
+   -------------------------------------------------------------------------- */
+/* A row folds its height away (0fr) to leave and unfolds to arrive; the
+   rows below glide instead of jumping. */
+.memory-row {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--dur-state) var(--ease-in),
+    opacity var(--dur-state) var(--ease-in);
+}
+
+.memory-row.is-leaving {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.memory-row.is-new {
+  animation: memory-row-in var(--dur-layer) var(--ease-out) both;
+}
+
+@keyframes memory-row-in {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+
+.memory-row-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The inset hairline, from the text's edge to the card's. */
+.memory-row + .memory-row > .memory-row-inner::before,
+.memory-list:not(:empty) + .memory-add-slot::before,
+.memory-list:not(:empty) ~ .memory-card-note::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--sidebar-border);
+  pointer-events: none;
+}
+
+.memory-row-main {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 8px 11px 16px;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+/* The text is the button: its click area is the whole row but the "···". */
+.memory-row-text {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.memory-row-text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* The ring goes round the whole row, on the ::after that spans it. */
+.memory-row-text:focus-visible {
+  outline: none;
+}
+
+.memory-row-text:focus-visible::after {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+  border-radius: var(--radius-xs);
+}
+
+p.memory-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+p.memory-row-meta span + span::before {
+  content: "·";
+  margin-right: 6px;
+}
+
+.memory-row.is-leftover .memory-row-meta {
+  font-style: italic;
+}
+
+/* "···": shown with the pointer on the row, kept for keyboard and touch. */
+.memory-row-more {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 8px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: opacity var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+
+.memory-row-more svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.memory-row-more:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.memory-row-more[aria-expanded="true"] {
+  background: var(--selected);
+  color: var(--text-color);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-row-more {
+    opacity: 0;
+  }
+  .memory-row:hover .memory-row-more,
+  .memory-row:focus-within .memory-row-more,
+  .memory-row.has-menu .memory-row-more {
+    opacity: 1;
+  }
+  .memory-row-main:hover {
+    background: var(--hover);
+  }
+  .memory-row-more:hover {
+    background: var(--hover);
+    color: var(--text-color);
+  }
+}
+
+/* Touch: a 44 px target around the drawn 32 px circle. */
+@media (pointer: coarse) {
+  .memory-row-more::after {
+    content: "";
+    position: absolute;
+    inset: var(--hit-slop);
+  }
+  .memory-row-main {
+    min-height: 44px;
+    box-sizing: border-box;
+    justify-content: center;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Editing in place: the field takes the text's exact place (5 + 1 + 10 px
+   = the row's 16 px inset; 5 + 1 + 5 px = its 11 px top).
+   -------------------------------------------------------------------------- */
+.memory-row.is-editing > .memory-row-inner {
+  display: block;
+  padding: 5px 10px 10px 5px;
+  overflow: visible;
+}
+
+.memory-edit {
+  display: grid;
+  gap: 6px;
+}
+
+textarea.memory-edit-input,
+.memory-add-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--well);
+  color: var(--text-color);
+  box-shadow: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  transition: border-color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard);
+}
+
+textarea.memory-edit-input:focus,
+.memory-add-form textarea:focus {
+  outline: none;
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-ring);
+}
+
+textarea.memory-edit-input:read-only,
+.memory-add-form textarea:read-only {
+  color: var(--ink-2);
+}
+
+.memory-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.memory-edit-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 6px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-edit-note[data-full="true"] { color: var(--text-color); }
+.memory-edit-note[data-tone="error"] { color: var(--dispute); }
+
+/* --------------------------------------------------------------------------
+   Adding: one row per group, the one form moves into the group asked for.
+   -------------------------------------------------------------------------- */
+.memory-add-slot {
+  position: relative;
+}
+
+.memory-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+
+.memory-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-add:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+/* A plus drawn of two strokes, in the text's colour. */
+.memory-add-plus {
+  position: relative;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.memory-add-plus::before,
+.memory-add-plus::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 1.6px;
+  margin: -0.8px 0 0 -6px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.memory-add-plus::after {
+  transform: rotate(90deg);
+}
+
+.memory-add-label {
+  min-width: 0;
+}
+
+.memory-group.is-empty .memory-add {
+  color: var(--ink-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-add:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text-color);
+  }
+}
+
+.memory-add-form {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 5px 10px 10px 5px;
+}
+
+.memory-list:not(:empty) + .memory-add-form::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--sidebar-border);
+}
+
+.memory-list:not(:empty) + .memory-add-form {
+  padding-top: 11px;
+}
+
+p.memory-card-note {
+  position: relative;
+  margin: 0;
+  padding: 11px 16px 12px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+/* --------------------------------------------------------------------------
+   Loading: the groups' shapes, no layout shift when they arrive.
+   -------------------------------------------------------------------------- */
+.memory-skeleton-title {
+  width: 112px;
+  height: 10px;
+  margin: 30px 0 10px 2px;
+}
+
+.memory-skeleton .memory-card {
+  border-style: solid;
+}
+
+.memory-skeleton-row {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 15px 16px 14px;
+}
+
+.memory-skeleton-row + .memory-skeleton-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--sidebar-border);
+}
+
+.memory-skeleton-row .skeleton {
+  height: 10px;
+}
+
+.memory-skeleton-row .skeleton.is-meta {
+  width: 88px;
+  height: 8px;
+}
+
+/* --------------------------------------------------------------------------
+   The count and Delete all
+   -------------------------------------------------------------------------- */
+.memory-profile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin: 10px 2px 0;
+}
+
+.memory-count {
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+#clearMemoryItemsBtn {
+  color: var(--dispute);
+}
+
+/* --------------------------------------------------------------------------
+   The "···" menu (.bookmark-menu, layout.css) and its "Move to" page
+   -------------------------------------------------------------------------- */
+.memory-menu {
+  min-width: 200px;
+}
+
+.memory-menu.opens-up {
+  --popover-origin-y: 100%;
+}
+
+/* The groups of "Move to" stand under their label, without an icon column. */
+.memory-menu .bookmark-menu-item[data-action="group"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.memory-menu .bookmark-menu-item[data-action="group"] svg {
+  display: none;
+}
+
+p.memory-menu-label {
+  margin: 0;
+  padding: 6px 10px 4px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-ui);
+}
+
+.memory-menu .bookmark-menu-divider {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--line-soft);
+}
+
+/* --------------------------------------------------------------------------
+   Recently changed
+   -------------------------------------------------------------------------- */
+.memory-history {
+  margin-top: 28px;
+}
+
+.memory-changes > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+  --chevron-turn: -90deg;
+  --chevron-size: 14px;
+}
+
+.memory-changes > summary::-webkit-details-marker {
+  display: none;
+}
+
+.memory-changes > summary > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.memory-changes > summary strong {
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
+}
+
+.memory-changes > summary small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-changes-part + .memory-changes-part::before {
+  content: "·";
+  margin-right: 6px;
+}
+
+.memory-changes > summary .chevron {
+  color: var(--ink-3);
+}
+
+.memory-changes[open] > summary {
+  --chevron-turn: 0deg;
+}
+
+.memory-changes > summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: var(--radius-2xs);
+}
+
+.memory-changes-body {
+  margin-top: 14px;
+}
+
+p.memory-changes-empty {
+  margin: 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+}
+
+.memory-changes-skeleton {
+  display: grid;
+  gap: 10px;
+}
+
+.memory-changes-skeleton .skeleton {
+  height: 9px;
+}
+
+.memory-changes-skeleton .skeleton.is-head {
+  height: 8px;
+  margin-top: 6px;
+}
+
+.memory-change-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-change {
+  padding: 12px 0;
+  transition: opacity var(--dur-state) var(--ease-standard);
+}
+
+.memory-change + .memory-change {
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.memory-change:first-child {
+  padding-top: 0;
+}
+
+.memory-change.is-undone {
+  opacity: 0.6;
+}
+
+.memory-change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+p.memory-change-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+.memory-change-source {
+  color: var(--text-color);
+  font-weight: var(--font-weight-semibold);
+}
+
+.memory-change-state {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--ink-2);
+}
+
+.memory-change-undo {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+.memory-change-undo:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-change-undo:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-change-undo:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .memory-change-undo { min-height: 44px; padding: 0 14px; }
+}
+
+.memory-change-ops {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-op {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 10px;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+}
+
+.memory-op-verb {
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: calc(var(--font-size-sm) * var(--line-height-ui));
+}
+
+.memory-op-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-color);
+  overflow-wrap: anywhere;
+}
+
+.memory-op-text {
+  text-decoration: none;
+}
+
+.memory-op[data-op="delete"] .memory-op-text {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--ink-3) 70%, transparent);
+}
+
+.memory-op-where {
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+}
+
+.memory-op-arrow {
+  margin: 0 6px;
+}
+
+/* A changed sentence: what went struck through and dim, what came
+   underlined in ink. No colour carries the meaning alone. */
+.memory-diff del {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--ink-3) 70%, transparent);
+}
+
+.memory-diff ins {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--selected);
+  color: var(--text-color);
+  text-decoration: none;
+}
+
+.memory-diff.is-rewrite > span[aria-hidden] {
+  display: grid;
+  gap: 2px;
+}
+
+.memory-diff.is-rewrite ins {
+  justify-self: start;
+}
+
+p.memory-change-note {
+  margin: 6px 0 0 82px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+p.memory-change-error {
+  margin: 6px 0 0;
+  color: var(--dispute);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+/* --------------------------------------------------------------------------
+   The earlier note
+   -------------------------------------------------------------------------- */
+.memory-note-body {
+  padding: 16px 20px 18px;
+}
+
+.memory-note-text {
+  max-height: 168px;
+  margin: 0;
+  padding: 0 0 0 12px;
+  overflow-y: auto;
+  border-left: 2px solid var(--line);
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-reading);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+p.memory-note-hint {
+  margin: 12px 0 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+.memory-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.memory-note-actions .memory-quiet-btn {
+  min-height: 36px;
+}
+
+/* --------------------------------------------------------------------------
+   Import & connect
+   -------------------------------------------------------------------------- */
+.memory-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.memory-connections-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.memory-connection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sidebar-border);
+}
+
+.memory-connection.is-skeleton .skeleton {
+  width: 46%;
+  height: 10px;
+}
+
+.memory-connection-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.memory-connection-name {
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.memory-connection-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-connection-meta span + span::before {
+  content: "·";
+  margin-right: 6px;
+}
+
+.memory-connection-remove {
+  color: var(--dispute);
+}
+
+p.memory-inline-status {
+  margin: 10px 0 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+p.memory-inline-status:empty {
+  display: none;
+}
+
+p.memory-inline-status[data-tone="error"] {
+  color: var(--dispute);
+}
+
+.memory-nav-row.is-compact {
+  margin-top: 6px;
+}
+
+/* An action under a title, not a second title. */
+.memory-nav-row.is-compact strong {
+  font-weight: var(--font-weight-medium);
+}
+
+.memory-connections-list:not([hidden]) ~ .memory-nav-row.is-compact {
+  margin-top: 2px;
+}
+
+.memory-export .settings-switch-row > .memory-export-buttons {
+  flex: 0 0 auto;
+  flex-direction: row;
+  gap: 6px;
+}
+
+.memory-pill-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+.memory-pill-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-pill-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-pill-btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+/* While Settings is searched, the profile and the history's list stay out:
+   the search finds rows, not memories. */
+.settings-layout.is-searching .memory-profile,
+.settings-layout.is-searching .memory-status,
+.settings-layout.is-searching .memory-note,
+.settings-layout.is-searching .memory-lead,
+.settings-layout.is-searching .memory-changes-body {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+   Sheets: import and connect, stacked over Settings
+   -------------------------------------------------------------------------- */
+dialog.modal.memory-sheet-dialog > .modal-content.memory-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(calc(100dvh - 48px), 720px);
+  margin: max(24px, calc((100dvh - 720px) / 2)) auto 24px;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text-color);
+  text-align: left;
+}
+
+.memory-sheet-head {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 20px 56px 16px 22px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.memory-sheet-head h2 {
+  margin: 0 0 4px;
+  text-align: left;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-heading);
+  letter-spacing: var(--tracking-tight);
+}
+
+.modal-content.memory-sheet .memory-sheet-head p {
+  margin: 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+.memory-sheet-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.memory-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 18px 22px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.memory-sheet-body p {
+  line-height: var(--line-height-ui);
+}
+
+.memory-sheet-actions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  padding: 13px 22px 15px;
+  border-top: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--raise) 48%, var(--ground));
+}
+
+.memory-sheet-secondary {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+.memory-sheet-secondary:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.memory-sheet-secondary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-sheet-secondary:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+.memory-sheet-primary {
+  min-width: 132px;
+}
+
+.memory-sheet-primary:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.memory-sheet-primary.is-busy::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  /* Look and turn: the one spinner (motion.css). */
+}
+
+/* Fields of a sheet */
+.memory-field-label {
+  display: block;
+  margin: 0 0 7px;
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-ui);
+}
+
+.memory-sheet textarea,
+.memory-sheet input[type="text"] {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--well);
+  color: var(--text-color);
+  box-shadow: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  transition: border-color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard);
+}
+
+.memory-sheet textarea {
+  min-height: 188px;
+  max-height: 46dvh;
+  resize: vertical;
+}
+
+.memory-sheet input[type="text"] {
+  min-height: 44px;
+}
+
+.memory-sheet textarea::placeholder,
+.memory-sheet input[type="text"]::placeholder {
+  color: var(--ink-3);
+}
+
+.memory-sheet textarea:focus,
+.memory-sheet input[type="text"]:focus {
+  outline: none;
+  border-color: var(--field-focus-border);
+  box-shadow: var(--field-focus-ring);
+}
+
+.memory-field-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 20px;
+  margin-top: 6px;
+}
+
+p.memory-field-error {
+  margin: 0;
+  color: var(--dispute);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+p.memory-field-error:empty {
+  display: none;
+}
+
+.memory-field-foot .memory-field-error:empty {
+  display: block;
+}
+
+.memory-field-count {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-field-count[data-full="true"] {
+  color: var(--dispute);
+}
+
+p.memory-field-hint {
+  margin: 7px 0 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+/* The question to ask the other assistant, ready to copy. */
+.memory-import-tip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--hover);
+}
+
+.modal-content.memory-sheet .memory-import-tip p {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+.memory-import-tip p > span {
+  color: var(--sidebar-text-muted);
+}
+
+.memory-import-tip q {
+  color: var(--text-color);
+  quotes: "“" "”";
+}
+
+.memory-copy-btn {
+  flex: 0 0 auto;
+  min-height: 30px;
+  min-width: 64px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+}
+
+.memory-copy-btn.is-strong {
+  border-color: transparent;
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+
+.memory-copy-btn.is-copied {
+  color: var(--agree);
+}
+
+.memory-copy-btn.is-strong.is-copied {
+  background: var(--agree);
+  color: var(--ground);
+}
+
+.memory-copy-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-copy-btn:hover:not(.is-strong) {
+    background: var(--raise-hover);
+  }
+  .memory-copy-btn.is-strong:hover:not(.is-copied) {
+    background: var(--button-bg-hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .memory-copy-btn { min-height: 44px; }
+}
+
+/* Reading */
+.memory-import-reading {
+  padding: 6px 0 4px;
+}
+
+.modal-content.memory-sheet .memory-import-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.modal-content.memory-sheet .memory-import-wait-hint {
+  margin: 4px 0 18px 26px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.memory-import-skeleton {
+  display: grid;
+  gap: 14px;
+}
+
+.memory-import-skeleton .skeleton {
+  height: 12px;
+}
+
+.memory-import-skeleton .skeleton:nth-child(1) { width: 82%; }
+.memory-import-skeleton .skeleton:nth-child(2) { width: 64%; }
+.memory-import-skeleton .skeleton:nth-child(3) { width: 74%; }
+.memory-import-skeleton .skeleton:nth-child(4) { width: 52%; }
+
+/* Choosing */
+.modal-content.memory-sheet .memory-import-summary {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 14px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.memory-import-summary > span:first-child {
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+}
+
+.memory-import-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--sidebar-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--response-bg) 82%, var(--container-bg));
+  overflow: hidden;
+}
+
+.memory-proposal {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px 8px 14px;
+  transition: opacity var(--dur-press) var(--ease-standard);
+}
+
+.memory-proposal + .memory-proposal::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 42px;
+  height: 1px;
+  background: var(--sidebar-border);
+}
+
+.memory-proposal-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.memory-proposal-pick input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.memory-proposal-pick input[type="checkbox"]:disabled {
+  cursor: default;
+}
+
+.memory-proposal-text {
+  min-width: 0;
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  overflow-wrap: anywhere;
+}
+
+.memory-proposal.is-off .memory-proposal-text {
+  color: var(--ink-3);
+}
+
+.memory-proposal .settings-select select {
+  min-height: 32px;
+  max-width: 190px;
+  padding: 3px 28px 3px 9px;
+  font-size: var(--font-size-xs);
+}
+
+.memory-proposal.is-off .settings-select {
+  opacity: 0.5;
+}
+
+.memory-proposal.is-invalid {
+  background: color-mix(in srgb, var(--dispute) 6%, transparent);
+}
+
+.memory-proposal-error {
+  grid-column: 1 / -1;
+  margin: 0 0 2px 28px;
+  color: var(--dispute);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+}
+
+.modal-content.memory-sheet .memory-import-note {
+  margin: 12px 0 0;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.modal-content.memory-sheet #memoryImportCommitError {
+  margin: 12px 0 0;
+}
+
+/* Connect: the token, once */
+.memory-token-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--well);
+}
+
+.modal-content.memory-sheet .memory-token-once {
+  margin: 0 0 12px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.memory-token-once strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.memory-token-row,
+.memory-snippet {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.memory-token,
+.memory-snippet code {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: var(--radius-xs);
+  background: var(--hover);
+  color: var(--text-color);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.memory-snippet code {
+  max-height: 168px;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.memory-token-row .memory-copy-btn,
+.memory-snippet .memory-copy-btn {
+  margin-top: 3px;
+}
+
+.memory-setup-steps {
+  display: grid;
+  gap: 18px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: memory-step;
+}
+
+.memory-setup-steps > li {
+  position: relative;
+  padding-left: 30px;
+  counter-increment: memory-step;
+}
+
+.memory-setup-steps > li::before {
+  content: counter(memory-step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--selected);
+  color: var(--text-color);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-content.memory-sheet .memory-setup-title {
+  margin: 0;
+  color: var(--text-color);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.modal-content.memory-sheet .memory-setup-hint {
+  margin: 2px 0 8px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* The app picker: the view switch's segmented material (components-watch.css). */
+.memory-segmented {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 8px 0 10px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--hover);
+  --segment: 0;
+}
+
+.memory-segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  z-index: -1;
+  width: calc((100% - 6px) / 3);
+  border-radius: 999px;
+  background: var(--well);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.08), 0 0 0 1px var(--line-soft);
+  transform: translateX(calc(var(--segment) * 100%));
+  transition: transform var(--dur-layer) var(--ease-out);
+  pointer-events: none;
+}
+
+.memory-segmented [role="tab"] {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-state) var(--ease-standard);
+}
+
+.memory-segmented [role="tab"][aria-selected="true"] {
+  color: var(--text-color);
+}
+
+.memory-segmented [role="tab"]:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .memory-segmented [role="tab"]:hover {
+    color: var(--text-color);
+  }
+}
+
+@media (pointer: coarse) {
+  .memory-segmented [role="tab"] { min-height: 40px; }
+}
+
+/* --------------------------------------------------------------------------
+   Phone and touch
+   -------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .memory-quiet-btn,
+  .memory-save-btn,
+  .memory-pill-btn {
+    min-height: 44px;
+  }
+  .memory-edit-foot .memory-quiet-btn,
+  .memory-edit-foot .memory-save-btn {
+    min-width: 64px;
+  }
+}
+
+@media (max-width: 699px) {
+  p.memory-lead {
+    padding: 16px 14px 4px;
+  }
+  /* Its text starts where the card's text does. */
+  p.memory-start-write {
+    padding-left: 5px;
+  }
+  .memory-row-main {
+    padding-left: 14px;
+  }
+  .memory-row + .memory-row > .memory-row-inner::before,
+  .memory-list:not(:empty) + .memory-add-slot::before,
+  .memory-list:not(:empty) ~ .memory-card-note::before,
+  .memory-list:not(:empty) + .memory-add-form::before {
+    left: 14px;
+  }
+  .memory-add {
+    padding: 0 14px;
+  }
+  .memory-row.is-editing > .memory-row-inner,
+  .memory-add-form {
+    padding-left: 3px;
+  }
+  /* 16 px in a field keeps iOS from zooming; the text it replaces is as
+     large, so editing does not jump. */
+  .memory-row-text,
+  textarea.memory-edit-input,
+  .memory-add-form textarea,
+  .memory-sheet textarea,
+  .memory-sheet input[type="text"] {
+    font-size: var(--font-size-base);
+  }
+  .memory-export .settings-switch-row {
+    flex-wrap: wrap;
+  }
+  .memory-note-body {
+    padding: 14px;
+  }
+  .memory-op {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  p.memory-change-note {
+    margin-left: 0;
+  }
+  .memory-proposal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .memory-proposal .settings-select {
+    margin-left: 28px;
+  }
+  /* At 16 px a group's name needs more than the desktop's width: one line. */
+  .memory-proposal .settings-select select {
+    max-width: 100%;
+    white-space: nowrap;
+  }
+}
+
+/* A sheet from the bottom edge on a phone, like the Memory dialog. */
+@media (max-width: 560px) {
+  dialog.modal.memory-sheet-dialog > .modal-content.memory-sheet {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    margin: auto 8px max(8px, env(safe-area-inset-bottom));
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+  }
+  .memory-sheet-head { padding: 16px 52px 14px 16px; }
+  .memory-sheet-body { padding: 16px; }
+  .memory-sheet-actions { padding: 12px 16px 14px; }
+  .memory-sheet-actions > * { flex: 1; }
+}
+
+/* --------------------------------------------------------------------------
+   Reduced motion: rows fade instead of folding.
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .memory-row {
+    transition: opacity var(--dur-state) var(--ease-in);
+  }
+  .memory-row.is-leaving {
+    grid-template-rows: 1fr;
+  }
+  .memory-row.is-new {
+    animation-name: memory-row-fade;
+  }
+  .memory-segmented-thumb {
+    transition: none;
+  }
+}
+
+@keyframes memory-row-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

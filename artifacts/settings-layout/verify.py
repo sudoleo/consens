@@ -56,7 +56,7 @@ with sync_playwright() as p:
                     const box = el => {const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
                     const modal=document.querySelector('.settings-modal-content'), body=document.querySelector('.settings-body'), nav=document.querySelector('.settings-nav');
                     const panel=document.querySelector('.settings-category:not([hidden])');
-                    return {modal:box(modal),close:box(document.querySelector('#closeSystemPromptModal')),body:box(body),overflow:body.scrollWidth-body.clientWidth,panelOverflow:panel.scrollWidth-panel.clientWidth, orientation:nav.getAttribute('aria-orientation'),columns:getComputedStyle(document.querySelector('.settings-memory-fields')).gridTemplateColumns};
+                    return {modal:box(modal),close:box(document.querySelector('#closeSystemPromptModal')),body:box(body),overflow:body.scrollWidth-body.clientWidth,panelOverflow:panel.scrollWidth-panel.clientWidth, orientation:nav.getAttribute('aria-orientation'),groups:document.querySelectorAll('#memoryItemsList .memory-group').length};
                 }''')
                 assert metrics['overflow'] <= 1, (theme,width,height,panel,metrics)
                 assert metrics['panelOverflow'] <= 1, (theme,width,height,panel,metrics)

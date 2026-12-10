@@ -514,21 +514,27 @@ def test_the_agent_is_the_first_settings_category_and_memory_the_second():
 
     for control_id in (
         "memoryEnabledSwitch",
-        "memoryRoleInput",
-        "memoryFocusInput",
-        "memoryStyleInput",
-        "memoryConstraintsInput",
-        "memoryNotesInput",
-        "saveMemoryBtn",
-        "clearMemoryBtn",
+        "memoryAutoSwitch",
         "memoryStatus",
+        "memoryItemsList",
+        "memoryItemAddForm",
+        "memorySearch",
+        "memoryChanges",
+        "memoryNoteCard",
+        "memoryImportButton",
+        "memoryConnectButton",
+        "clearMemoryItemsBtn",
     ):
         assert f'id="{control_id}"' in template
+    # The form of the old profile is gone: four short fields, the note box and
+    # the review line under the list (Settings › Memory as one profile).
+    for retired in ("memoryRoleInput", "memoryFocusInput", "memoryStyleInput", "memoryConstraintsInput",
+                    "memoryNotesInput", "saveMemoryBtn", "clearMemoryBtn", "memoryReviewLine"):
+        assert retired not in template, retired
 
     # Die Erklaerung gehoert in die UI, nicht nur in die Doku: ohne sie ist ein
     # unsichtbarer Vorspann vor jeder Frage genau der Vertrauensbruch, den das
-    # Produkt sonst vermeidet. Sie steht aber ZUGEKLAPPT unter dem Panel --
-    # sichtbar war sie eine Textwand vor vier Eingabefeldern.
+    # Produkt sonst vermeidet. Sie steht aber ZUGEKLAPPT unter dem Panel.
     memory_panel = template[
         template.index('id="memorySettingsSection"') : template.index(
             'id="connectionsSettingsSection"'
@@ -538,18 +544,19 @@ def test_the_agent_is_the_first_settings_category_and_memory_the_second():
     assert "<summary>How it works</summary>" in memory_panel
     assert "never <strong>what</strong> is true" in memory_panel
     assert "Nothing is collected" in memory_panel
+    # Connected apps only read; nothing claims Remember or Correct change a note.
+    assert "they can never change it" in memory_panel
+    assert "changes a passage only" not in memory_panel
 
-    # Vier kompakte About-you-Felder plus die grosse, nutzerkontrollierte Notebox.
-    # Automatische Ableitung nur nach Opt-in; die expliziten Add-/Correct-
-    # Aktionen werden direkt am Feld erklaert. Die einzige Liste ist die der
-    # gespeicherten Erinnerungen -- keine Aufzaehlungswand als Erklaerung.
-    assert memory_panel.count("<ul") == 1 and '<ul id="memoryItemsList"' in memory_panel
-    assert 'id="memoryAutoSwitch"' in memory_panel
-    assert memory_panel.count("<textarea") == 5
-    assert 'id="memoryNotesInput" rows="12" maxlength="12000"' in memory_panel
-    assert 'data-always-visible="true"' in memory_panel
-    assert "changes a passage only when you choose Remember or Correct memory" in memory_panel
-    assert "this note is sent with your question" in memory_panel
+    # One profile, filled by script: groups of memories, one place to type a
+    # new one, the old note read-only (no field to type into it).
+    assert '<div id="memoryItemsList" class="memory-groups"' in memory_panel
+    assert memory_panel.count("<textarea") == 1 and 'id="memoryItemInput" rows="1" maxlength="300"' in memory_panel
+    assert '<details id="memoryChanges"' in memory_panel
+    # The sheets for import and connecting an app sit outside Settings, as
+    # their own dialogs above it.
+    assert 'id="memoryImportDialog"' not in memory_panel and 'id="memoryImportDialog"' in template
+    assert 'id="memoryConnectDialog"' not in memory_panel and 'id="memoryConnectDialog"' in template
 
 
 def test_the_memory_profile_is_only_fetched_when_the_settings_open():
@@ -580,7 +587,8 @@ def test_memory_selection_has_explicit_add_and_correct_flows():
     assert 'data-memory-intent="correct"' in memory_edit
     assert "Remember this" in memory_edit
     assert "Correct memory" in memory_edit
-    assert "updates the one saved passage it clearly matches" in memory_edit
+    assert "updates the one memory it clearly extends or contradicts" in memory_edit
+    assert "updates or deletes the one memory this is about" in memory_edit
     # The request carries the dialog's intent, frozen at submit time so a
     # later dialog cannot change what an in-flight request claims.
     assert "const intent = state.intent;" in memory_edit

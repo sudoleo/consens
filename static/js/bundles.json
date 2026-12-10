@@ -222,7 +222,22 @@
           "note": "Moves the existing Share/Cite controls and the view switch after consensus-actions.js has built them."
         },
         "static/js/user-tier.js",
-        "static/js/user-memory.js",
+        {
+          "file": "static/js/user-memory.js",
+          "note": "App.userMemory: Settings › Memory as one grouped profile. Before its three neighbours, which use App.userMemory (request, accept, load, snapshot, copy) at runtime."
+        },
+        {
+          "file": "static/js/memory-history.js",
+          "note": "App.memoryHistory: Settings › Memory › Recently changed; user-memory.js calls listChanged and reset at runtime."
+        },
+        {
+          "file": "static/js/memory-import.js",
+          "note": "App.memoryImport: the import sheet (pasted text or the earlier note). Uses App.aiConsent, App.modalDialog and App.userMemory at runtime."
+        },
+        {
+          "file": "static/js/memory-connections.js",
+          "note": "App.memoryConnections: Connected apps and the connect sheet with the token shown once. user-memory.js calls panelLoaded and reset at runtime."
+        },
         "static/js/memory-edit.js",
         {
           "file": "static/js/composer-quote.js",

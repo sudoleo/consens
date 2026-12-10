@@ -56,7 +56,9 @@ def test_login_settings_and_memory_end_at_the_keyboard(browser, phase4_server):
         page.evaluate("() => document.getElementById('editSystemPromptBtn').click()")
         expect(page.locator("#systemPromptModal")).to_be_visible()
         page.locator("#settingsTabMemory").click()
-        field = page.locator("#systemPromptModal textarea:visible").first
+        # An empty memory has one field to type in: the first memory, by hand.
+        page.locator("#memoryWriteStart").click()
+        field = page.locator("#memoryItemInput")
         field.focus()
         page.evaluate(f"() => window.__keyboard({KEYBOARD})")
         page.wait_for_function(f"() => Math.abs(document.getElementById('systemPromptModal').getBoundingClientRect().bottom - {KEYBOARD}) <= 1")

@@ -42,6 +42,7 @@
         data-max-run-families="{{ max_run_families }}"
         data-agent-default-label="{{ agent_default_label | e }}"
         data-google-for-everyone="{{ google_for_everyone | tojson | forceescape }}"
+        data-site-url="{{ site_url | e }}"
         data-app-build="{{ app_commit | e }}">
   {#
     Scripts and stylesheet come from static/js/bundles.json via
@@ -1205,121 +1206,174 @@
             </div>
           </section>
 
-          <section id="memorySettingsSection" class="settings-category" role="tabpanel" data-settings-keywords="gedächtnis erinnerung erinnern merken remember personalisierung personalization"
+          {#- Memory as one profile (user-memory.js): the switches, the saved
+              memories in their four groups, what changed lately
+              (memory-history.js), import (memory-import.js) and the apps
+              that read it (memory-connections.js). The groups are drawn by
+              script into #memoryItemsList; Settings search finds the rows
+              of this panel by their keywords, never a saved memory. -#}
+          <section id="memorySettingsSection" class="settings-category memory-panel" role="tabpanel"
+            data-settings-keywords="gedächtnis erinnerung erinnerungen erinnern merken remember memories personalisierung personalization profil profile über mich about me"
             aria-labelledby="settingsMemoryTitle">
             <div class="settings-category-heading">
               <h3 id="settingsMemoryTitle">Memory</h3>
-              <p>What consens.io remembers about you across chats. You decide what goes in, and you can change or delete it any time.</p>
+              <p>What consens.io knows about you, so its answers fit you. You decide what’s in it.</p>
             </div>
-            <div class="settings-group">
-              <div class="settings-section" data-settings-keywords="pause pausieren an aus on off automatisch automatic speichern save lernen learn">
+            <div class="settings-group memory-start">
+              {#- Shown only while nothing is saved: what memory is for. -#}
+              <p id="memoryItemsEmpty" class="memory-lead" hidden>Memory lets consens.io answer with you in mind: what you do, what you work on and how you like your answers.</p>
+              <div class="settings-section memory-enabled-row" data-settings-keywords="pause pausieren an aus on off verwenden use">
                 <label for="memoryEnabledSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Use my memory</strong>
-                    <small>Pause it without deleting it.</small>
+                    <small>Pause it without deleting anything.</small>
                   </span>
                   <input type="checkbox" id="memoryEnabledSwitch">
                 </label>
+              </div>
+              <div class="settings-section" data-settings-keywords="automatisch automatic agent lernen learn speichern save aufräumen tidy">
                 <label for="memoryAutoSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Let Agent update memory</strong>
-                    <small>Agent saves, updates and forgets what’s worth keeping from your chats, also in a daily tidy-up. Review, edit or undo every change below.</small>
+                    <small>Agent keeps what’s worth remembering from your chats and tidies up once a day. You see every change and can undo it.</small>
                   </span>
                   <input type="checkbox" id="memoryAutoSwitch">
                 </label>
               </div>
+              <div class="settings-section memory-start-import" data-settings-keywords="import importieren chatgpt claude gemini einfügen paste übernehmen">
+                <button type="button" class="memory-nav-row" id="memoryImportStart" aria-haspopup="dialog">
+                  <span>
+                    <strong>Import from another assistant</strong>
+                    <small>Paste what ChatGPT, Claude or Gemini knows about you.</small>
+                  </span>
+                  <span class="chevron" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+            {#- The third way in, quieter than the two above: type the first memory yourself. -#}
+            <p class="memory-start-write" hidden>
+              <button type="button" class="memory-quiet-btn" id="memoryWriteStart">Write one yourself</button>
+            </p>
+            <p id="memoryStatus" class="memory-status" role="status" aria-live="polite"></p>
 
-              <div class="settings-section settings-memory-items" id="memoryItemsSection" data-settings-keywords="erinnerungen memories gespeichert saved fakten facts vorlieben preferences hinzufügen add löschen delete entfernen remove">
-                <div class="settings-memory-subheading">
-                  <h4>Saved memories</h4>
-                  <p>Short facts and preferences, saved by Agent or by you. They go with your questions while Memory is on.</p>
+            <div id="memoryItemsSection" class="memory-profile">
+              <p id="memoryPausedNote" class="memory-paused-note" hidden>Memory is paused. Nothing here goes with your questions until you turn it back on.</p>
+              <div class="memory-search" id="memorySearchBox" role="search" hidden>
+                <svg class="memory-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
+                </svg>
+                <input type="search" id="memorySearch" placeholder="Search memories" aria-label="Search memories"
+                  aria-controls="memoryItemsList" aria-describedby="memorySearchResult" autocomplete="off" spellcheck="false" enterkeyhint="search">
+              </div>
+              <p id="memorySearchResult" class="visually-hidden" role="status" aria-live="polite"></p>
+              <div id="memorySearchEmpty" class="memory-search-empty" hidden>
+                <p id="memorySearchEmptyText" data-i18n-skip></p>
+                <button type="button" class="memory-quiet-btn" id="memorySearchClear">Clear search</button>
+              </div>
+              <div id="memoryItemsList" class="memory-groups" aria-busy="false"></div>
+              {#- The one way to add: script moves this form into the group
+                  whose "Add" was pressed, so a memory is added where it
+                  belongs. -#}
+              <form id="memoryItemAddForm" class="memory-add-form" method="post" action="/app" novalidate hidden>
+                <label class="visually-hidden" for="memoryItemInput">Add a memory</label>
+                <textarea id="memoryItemInput" rows="1" maxlength="300" autocomplete="off" enterkeyhint="done"></textarea>
+                <div class="memory-edit-foot">
+                  <span class="memory-edit-note" data-i18n-skip></span>
+                  <button type="button" class="memory-quiet-btn" data-memory-add="cancel">Cancel</button>
+                  <button type="submit" id="memoryItemAddBtn" class="memory-save-btn">Add</button>
                 </div>
-                <p id="memoryReviewLine" class="settings-memory-review" hidden></p>
-                <ul id="memoryItemsList" class="settings-memory-items-list" aria-label="Saved memories"></ul>
-                <p id="memoryItemsEmpty" class="settings-memory-items-empty">Nothing saved yet.</p>
-                <form id="memoryItemAddForm" class="settings-memory-item-add" method="post" action="/app" novalidate>
-                  <label class="visually-hidden" for="memoryItemInput">Add a memory</label>
-                  <input type="text" id="memoryItemInput" maxlength="300" autocomplete="off"
-                    placeholder="Add a memory, e.g. Prefers metric units.">
-                  <button type="submit" id="memoryItemAddBtn" class="settings-inline-btn">Add</button>
-                </form>
-                <div class="settings-memory-items-footer">
-                  <span id="memoryItemsCount" class="settings-memory-items-count" data-i18n-skip></span>
-                  <button type="button" id="clearMemoryItemsBtn" class="settings-inline-btn">Delete all</button>
-                  <span id="memoryItemsStatus" class="settings-memory-status" role="status" aria-live="polite"></span>
+              </form>
+              <div class="memory-profile-foot">
+                <span id="memoryItemsCount" class="memory-count" data-i18n-skip></span>
+                <button type="button" id="clearMemoryItemsBtn" class="memory-quiet-btn" hidden>Delete all</button>
+              </div>
+              <p id="memoryItemsStatus" class="visually-hidden" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="settings-group memory-history">
+              <div class="settings-section" data-settings-keywords="verlauf history änderungen changes geändert changed rückgängig undo aufräumen tidy-up wiederherstellen restore">
+                <details id="memoryChanges" class="memory-changes">
+                  <summary class="memory-changes-summary">
+                    <span>
+                      <strong>Recently changed</strong>
+                      <small id="memoryChangesHint">Every change from the last 30 days, with Undo.</small>
+                    </span>
+                    <span class="chevron" aria-hidden="true"></span>
+                  </summary>
+                  <div id="memoryChangesBody" class="memory-changes-body" aria-live="polite" aria-busy="false"></div>
+                </details>
+              </div>
+            </div>
+
+            {#- Only for an account that still has the long note of the old
+                profile: it can become memories or go, never grow. -#}
+            <section id="memoryNoteCard" class="memory-note" aria-labelledby="memoryNoteTitle" hidden>
+              <h4 class="settings-group-title" id="memoryNoteTitle">Your earlier note</h4>
+              <div class="settings-group">
+                <div class="memory-note-body">
+                  <blockquote id="memoryNoteText" class="memory-note-text" data-i18n-skip></blockquote>
+                  <p class="memory-note-hint">It still goes with your questions. Turn it into memories to edit, sort and undo each one on its own.</p>
+                  <div class="memory-note-actions">
+                    <button type="button" class="btn" id="memoryNoteImport" aria-haspopup="dialog">Turn into memories</button>
+                    <button type="button" class="memory-quiet-btn" id="memoryNoteDelete">Delete note</button>
+                  </div>
                 </div>
               </div>
+            </section>
 
-              <div class="settings-section settings-memory-fields" data-settings-keywords="profil profile über mich about me rolle role beruf job arbeit work stil style antworten answers regeln rules notiz note chatgpt import einfügen paste">
-                <div class="settings-memory-subheading">
-                  <h4>About you</h4>
-                  <p>Short, reusable preferences for every question.</p>
+            <h4 class="settings-group-title memory-transfer-title">Import &amp; connect</h4>
+            <div class="settings-group memory-transfer">
+              <div class="settings-section memory-import-row" data-settings-keywords="import importieren chatgpt claude gemini einfügen paste übernehmen">
+                <button type="button" class="memory-nav-row" id="memoryImportButton" aria-haspopup="dialog">
+                  <span>
+                    <strong>Import memories</strong>
+                    <small>Paste what another assistant knows about you. You choose what to keep.</small>
+                  </span>
+                  <span class="chevron" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="settings-section memory-connections" id="memoryConnections"
+                data-settings-keywords="verbinden verbindung connect connection mcp claude code codex cursor token apps werkzeuge tools lesen read">
+                <div class="memory-section-head">
+                  <strong>Connected apps</strong>
+                  <small>Claude Code, Codex or Cursor can read your memory. They can never change it.</small>
                 </div>
-                <div class="settings-memory-field">
-                  <label class="settings-field-label" for="memoryRoleInput">Who you are</label>
-                  <textarea id="memoryRoleInput" rows="2" maxlength="250" data-memory-field="role"
-                    placeholder="Anaesthetist at a teaching hospital. Comfortable with primary literature."></textarea>
-                  <span class="settings-memory-count" data-memory-count-for="memoryRoleInput"></span>
-                </div>
-
-                <div class="settings-memory-field">
-                  <label class="settings-field-label" for="memoryFocusInput">What you work on</label>
-                  <textarea id="memoryFocusInput" rows="2" maxlength="250" data-memory-field="focus"
-                    placeholder="Clinical checklists. Mostly guideline conflicts across sources."></textarea>
-                  <span class="settings-memory-count" data-memory-count-for="memoryFocusInput"></span>
-                </div>
-
-                <div class="settings-memory-field">
-                  <label class="settings-field-label" for="memoryStyleInput">How you want answers</label>
-                  <textarea id="memoryStyleInput" rows="2" maxlength="250" data-memory-field="style"
-                    placeholder="In German. Conclusion first, then the reasoning. No bullet-point padding."></textarea>
-                  <span class="settings-memory-count" data-memory-count-for="memoryStyleInput"></span>
-                </div>
-
-                <div class="settings-memory-field">
-                  <label class="settings-field-label" for="memoryConstraintsInput">Things that always apply</label>
-                  <textarea id="memoryConstraintsInput" rows="2" maxlength="250" data-memory-field="constraints"
-                    placeholder="Name the uncertainty. Flag anything specific to German law."></textarea>
-                  <span class="settings-memory-count" data-memory-count-for="memoryConstraintsInput"></span>
-                </div>
-
-                <div class="settings-memory-subheading settings-memory-subheading--notes">
-                  <h4>Memory note</h4>
-                  <p>Paste a longer memory summary or keep your own background note here. It’s plain text;
-                    consens.io changes a passage only when you choose Remember or Correct memory.</p>
-                </div>
-                <div class="settings-memory-field settings-memory-field--notes">
-                  <label class="settings-field-label" for="memoryNotesInput">Note</label>
-                  <textarea id="memoryNotesInput" rows="12" maxlength="12000" data-memory-field="notes"
-                    placeholder="Paste your existing ChatGPT memory summary or write your own notes…"></textarea>
-                  <span class="settings-memory-count" data-memory-count-for="memoryNotesInput"
-                    data-always-visible="true"></span>
-                  <small class="settings-memory-help">When Memory is on, this note is sent with your question to
-                    every selected model. It is stored on your account and nowhere in this browser.</small>
-                </div>
-
-                <div class="settings-memory-actions">
-                  <button id="saveMemoryBtn" class="btn save-prompt-btn" type="button">Save memory</button>
-                  <button id="clearMemoryBtn" class="settings-inline-btn" type="button">Clear fields</button>
-                  <span id="memoryStatus" class="settings-memory-status" role="status" aria-live="polite"></span>
+                <ul id="memoryConnectionsList" class="memory-connections-list" aria-label="Connected apps" hidden></ul>
+                <p id="memoryConnectionsStatus" class="memory-inline-status" role="status" aria-live="polite"></p>
+                <button type="button" class="memory-nav-row is-compact" id="memoryConnectButton" aria-haspopup="dialog">
+                  <span><strong>Connect an app</strong></span>
+                  <span class="chevron" aria-hidden="true"></span>
+                </button>
+              </div>
+              <div class="settings-section memory-export" data-settings-keywords="export exportieren herunterladen download markdown json sichern backup kopie copy">
+                <div class="settings-switch-row">
+                  <span>
+                    <strong>Export</strong>
+                    <small>Everything in your memory, as a file.</small>
+                  </span>
+                  <span class="memory-export-buttons">
+                    <button type="button" class="memory-pill-btn" id="memoryExportMarkdown">Markdown</button>
+                    <button type="button" class="memory-pill-btn" id="memoryExportJson">JSON</button>
+                  </span>
                 </div>
               </div>
             </div>
 
             <details class="settings-note">
               <summary>How it works</summary>
-              <p>It shapes <strong>how</strong> you are answered, never <strong>what</strong> is true — where
-                your memory and the evidence disagree, the evidence wins. It is stored on your account, reaches every
-                device, and is deleted with your account. Watch reruns never use it.</p>
-              <p>Nothing is collected automatically unless you switch on <strong>Let Agent update memory</strong>.
-                Then Agent decides what is worth keeping from <strong>your own messages</strong> — never from web pages,
-                files or emails — shows each change while it works on the answer and lists every saved memory here,
-                where you can edit, delete or undo it. It does not store passwords, keys or
-                account numbers, and saves health, beliefs or similar sensitive details only when you explicitly ask.
-                Switch it off and nothing new is saved; what was saved stays until you delete it here.</p>
-              <p>The four About you fields are intentionally short. The server applies your plan’s limit (Free, Plus or Pro) to Saved memories,
-                but a long shared note can pull the Agent and every reviewer towards the same framing, so they object
-                less than they should. Leave out health details, beliefs or other people’s personal data.</p>
+              <p>Memory shapes <strong>how</strong> you are answered, never <strong>what</strong> is true: where your
+                memory and the evidence disagree, the evidence wins. It is stored on your account, reaches every device
+                and is deleted with your account. Watch reruns never use it.</p>
+              <p>Each memory is one short sentence, up to 100 in all. You add them here, by import, or with Remember this
+                and Correct memory on text you select in a chat. Nothing is collected automatically unless you switch on
+                <strong>Let Agent update memory</strong>. Agent then keeps what is worth remembering from <strong>your own
+                messages</strong>, never from web pages, files or emails, and tidies the list once a day. Every change
+                stays under Recently changed for 30 days, with Undo.</p>
+              <p>Memory never stores passwords, keys or account numbers, and saves health, beliefs or similar sensitive
+                details only when you explicitly ask. Leave out other people’s personal data.</p>
+              <p>Connected apps read your memory each time they ask; they can never change it. Remove a connection and its
+                token stops working at once.</p>
             </details>
           </section>
 
@@ -1555,6 +1609,120 @@
             footer; Settings shows no commit hash. -#}
       </div>
     </dialog>
+
+      <!-- Import memories (native <dialog>, App.modalDialog; memory-import.js).
+           Stacked over Settings like Help; a sheet from the bottom edge on a
+           phone. -->
+      <dialog id="memoryImportDialog" class="modal memory-sheet-dialog" aria-labelledby="memoryImportTitle" aria-describedby="memoryImportLead">
+        <div class="modal-content memory-sheet" data-step="paste">
+          <div class="memory-sheet-head">
+            <h2 id="memoryImportTitle">Import memories</h2>
+            <p id="memoryImportLead">Paste what another assistant remembers about you, or notes about yourself. consens.io suggests memories, and you choose which to keep.</p>
+            <button type="button" class="close close-button memory-sheet-close" id="memoryImportClose" aria-label="Close import"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          </div>
+          <div class="memory-sheet-body">
+            <div class="memory-import-paste" data-step-panel="paste">
+              <div class="memory-import-tip">
+                <p><span>Ask the other assistant:</span> <q id="memoryImportPrompt">List everything you remember about me, one fact per line.</q></p>
+                <button type="button" class="memory-copy-btn" id="memoryImportPromptCopy" aria-label="Copy the question">Copy</button>
+              </div>
+              <label class="visually-hidden" for="memoryImportText">Text to import</label>
+              <textarea id="memoryImportText" rows="8" spellcheck="false" placeholder="Paste here…"
+                aria-describedby="memoryImportError memoryImportCount"></textarea>
+              <div class="memory-field-foot">
+                <span id="memoryImportError" class="memory-field-error" role="alert"></span>
+                <span id="memoryImportCount" class="memory-field-count" data-i18n-skip></span>
+              </div>
+            </div>
+            <div class="memory-import-reading" id="memoryImportReading" data-step-panel="reading" role="status" hidden>
+              <p class="memory-import-wait"><span class="spinner" aria-hidden="true"></span><span>Reading and sorting…</span></p>
+              <p class="memory-import-wait-hint">This can take up to a minute. Nothing is saved until you choose.</p>
+              <div class="memory-import-skeleton skeleton-group" aria-hidden="true">
+                <span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span>
+              </div>
+            </div>
+            <div class="memory-import-choose" data-step-panel="choose" hidden>
+              <p id="memoryImportSummary" class="memory-import-summary" role="status"></p>
+              <ul id="memoryImportList" class="memory-import-list" aria-label="Suggested memories"></ul>
+              <p id="memoryImportNoteLine" class="memory-import-note" hidden>Your earlier note is removed once these are saved. Undo brings it back.</p>
+              <p id="memoryImportCommitError" class="memory-field-error" role="alert"></p>
+            </div>
+          </div>
+          <div class="memory-sheet-actions">
+            <button type="button" class="memory-sheet-secondary" id="memoryImportBack">Cancel</button>
+            <button type="button" class="btn memory-sheet-primary" id="memoryImportNext">Continue</button>
+          </div>
+        </div>
+      </dialog>
+
+      <!-- Connect an app (native <dialog>, App.modalDialog;
+           memory-connections.js): a name, then the token shown once and the
+           setup for Claude Code, Codex or Cursor. -->
+      <dialog id="memoryConnectDialog" class="modal memory-sheet-dialog" aria-labelledby="memoryConnectTitle" aria-describedby="memoryConnectLead">
+        <div class="modal-content memory-sheet" data-step="name">
+          <div class="memory-sheet-head">
+            <h2 id="memoryConnectTitle">Connect an app</h2>
+            <p id="memoryConnectLead">Claude Code, Codex, Cursor or another tool that speaks MCP can then read your memory. It can never change it.</p>
+            <button type="button" class="close close-button memory-sheet-close" id="memoryConnectClose" aria-label="Close"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          </div>
+          <div class="memory-sheet-body">
+            <form id="memoryConnectForm" class="memory-connect-name" data-step-panel="name" method="post" action="/app" novalidate>
+              <label class="memory-field-label" for="memoryConnectName">Name</label>
+              <input type="text" id="memoryConnectName" maxlength="60" autocomplete="off" spellcheck="false"
+                placeholder="Claude Code on my laptop" aria-describedby="memoryConnectNameHint memoryConnectError">
+              <p id="memoryConnectNameHint" class="memory-field-hint">So you know later which app this is.</p>
+              <p id="memoryConnectError" class="memory-field-error" role="alert"></p>
+            </form>
+            <div class="memory-connect-token" data-step-panel="token" hidden>
+              <div class="memory-token-card">
+                <p class="memory-token-once"><strong>This is the only time you’ll see this token.</strong> Copy it now. If you lose it, remove the connection and connect the app again.</p>
+                <div class="memory-token-row">
+                  <code id="memoryConnectToken" class="memory-token" translate="no" data-i18n-skip></code>
+                  <button type="button" class="memory-copy-btn is-strong" id="memoryConnectTokenCopy" aria-label="Copy token">Copy</button>
+                </div>
+              </div>
+              <ol class="memory-setup-steps">
+                <li>
+                  <p class="memory-setup-title">Keep the token in your shell</p>
+                  <p class="memory-setup-hint">For example in ~/.zshrc or ~/.bashrc.</p>
+                  <div class="memory-snippet">
+                    <code id="memorySetupExport" translate="no" data-i18n-skip></code>
+                    <button type="button" class="memory-copy-btn" data-copy-from="memorySetupExport" aria-label="Copy the command">Copy</button>
+                  </div>
+                </li>
+                <li>
+                  <p class="memory-setup-title">Add consens to your app</p>
+                  <div class="memory-segmented" id="memorySetupTabs" role="tablist" aria-label="App">
+                    <span class="memory-segmented-thumb" aria-hidden="true"></span>
+                    <button type="button" role="tab" id="memorySetupTabClaude" data-setup="claude" aria-selected="true" aria-controls="memorySetupPanel" data-i18n-skip>Claude Code</button>
+                    <button type="button" role="tab" id="memorySetupTabCodex" data-setup="codex" aria-selected="false" aria-controls="memorySetupPanel" tabindex="-1" data-i18n-skip>Codex</button>
+                    <button type="button" role="tab" id="memorySetupTabCursor" data-setup="cursor" aria-selected="false" aria-controls="memorySetupPanel" tabindex="-1" data-i18n-skip>Cursor</button>
+                  </div>
+                  <div id="memorySetupPanel" class="memory-setup-panel" role="tabpanel" aria-labelledby="memorySetupTabClaude">
+                    <p id="memorySetupWhere" class="memory-setup-hint">Run this in a terminal.</p>
+                    <div class="memory-snippet">
+                      <code id="memorySetupSnippet" translate="no" data-i18n-skip></code>
+                      <button type="button" class="memory-copy-btn" data-copy-from="memorySetupSnippet" aria-label="Copy the setup">Copy</button>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <p class="memory-setup-title">Tell it to use your memory</p>
+                  <p class="memory-setup-hint">Add this line to CLAUDE.md or AGENTS.md.</p>
+                  <div class="memory-snippet">
+                    <code id="memorySetupInstruction" translate="no" data-i18n-skip></code>
+                    <button type="button" class="memory-copy-btn" data-copy-from="memorySetupInstruction" aria-label="Copy the line">Copy</button>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div class="memory-sheet-actions">
+            <button type="button" class="memory-sheet-secondary" id="memoryConnectCancel">Cancel</button>
+            <button type="button" class="btn memory-sheet-primary" id="memoryConnectCreate">Create token</button>
+          </div>
+        </div>
+      </dialog>
 
       <!-- Help (native <dialog>). Opened from Settings and stacked over it by
            showModal(); a sibling, not a child, so closing one never takes

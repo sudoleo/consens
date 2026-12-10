@@ -21,6 +21,9 @@
   // Fortschritt lesen ausschliesslich hieraus (Server = cfg.PROVIDERS).
   window.MODEL_FAMILIES = parse("modelFamilies", []);
   window.MAX_RUN_FAMILIES = Number(config?.dataset.maxRunFamilies || 6);
+  // This site's public address (app/core/site.py), e.g. for the MCP server
+  // URL in Settings › Memory; the page's own origin where it is missing.
+  window.APP_SITE_URL = config?.dataset.siteUrl || window.location.origin;
   // Gmail & Calendar and Drive as every account has them (pages.py): only
   // then does a guest's (+) menu show them (agent-google.js, agent-drive.js).
   window.GOOGLE_FOR_EVERYONE = parse("googleForEveryone", {});
