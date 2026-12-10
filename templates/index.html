@@ -1124,6 +1124,24 @@
                 </label>
                 <p id="reviewersNote" class="settings-reviewers-note" hidden></p>
               </div>
+              {#- The user's own words to the reviewers (account setting
+                  reviewer_instructions, sent with each reviewed message by
+                  agent-chat.js). No Save button: reviewer-instructions.js
+                  keeps what the field holds once the typing rests and says
+                  so under it. agent-mode.js hides the row while the
+                  reviewers are off. -#}
+              <div class="settings-section settings-reviewer-instructions" id="reviewerInstructionsSetting"
+                data-settings-keywords="anweisung anweisungen instruction instructions prüfer reviewers prüfen review vorgabe vorgaben hinweis fokus focus schwerpunkt achten beachten immer always systemprompt system prompt prompt custom instructions eigene regeln rules">
+                <label class="settings-field-label" for="reviewerInstructionsInput">Instructions for the reviewers</label>
+                <p id="reviewerInstructionsHelp">What the reviewers should always look out for. They read this with every message; the Agent never sees it.</p>
+                <textarea id="reviewerInstructionsInput" rows="2" maxlength="1000" spellcheck="true"
+                  aria-describedby="reviewerInstructionsHelp reviewerInstructionsCount"
+                  placeholder="Check every figure against a primary source. I live in Germany: mark advice that only holds elsewhere."></textarea>
+                <div class="settings-field-foot">
+                  <span id="reviewerInstructionsState" class="settings-field-state" role="status" aria-live="polite"></span>
+                  <span id="reviewerInstructionsCount" class="settings-field-count" data-i18n-skip></span>
+                </div>
+              </div>
               {#- On unless switched off (account setting findings_to_agent,
                   sent with each message by agent-chat.js): app-ui.js binds
                   the switch, agent-mode.js hides the row while the reviewers

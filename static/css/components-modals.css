@@ -655,8 +655,10 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   font-size: var(--font-size-xs);
 }
 
-.settings-field-label + p {
-  margin-bottom: 10px;
+/* Under `.settings-section p` further down, which would take the gap to the
+   field away again. */
+.settings-section .settings-field-label + p {
+  margin: 4px 0 10px;
   font-size: var(--font-size-xs);
 }
 
@@ -893,6 +895,67 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
 .save-prompt-btn {
   width: 100%;
   margin: 10px 0 0;
+}
+
+/* A text field that keeps itself (reviewer-instructions.js): as tall as its
+   text from two lines on, then it scrolls. Its foot always has its line, so
+   "Saved" and the counter come and go without moving what stands below. */
+.settings-body .settings-reviewer-instructions textarea {
+  display: block;
+  min-height: calc(2 * 1.5em + 22px);
+  max-height: min(40dvh, 280px);
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: none;
+  overflow-y: auto;
+}
+
+/* On a phone the example wraps to three lines, and Safari does not count a
+   placeholder into the field's height. */
+@media (max-width: 699px) {
+  .settings-body .settings-reviewer-instructions textarea {
+    min-height: calc(3 * 1.5em + 22px);
+  }
+}
+
+.settings-body .settings-reviewer-instructions textarea::placeholder {
+  color: color-mix(in srgb, var(--sidebar-text-muted) 72%, transparent);
+}
+
+.settings-field-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 1.5em;
+  margin: 4px 0 -14px;
+  color: var(--sidebar-text-muted);
+  font-size: var(--font-size-micro);
+  line-height: 1.5;
+}
+
+.settings-field-state {
+  min-width: 0;
+  opacity: 0;
+  transition: opacity var(--dur-state) var(--ease-standard);
+}
+
+.settings-field-state:not(:empty) {
+  opacity: 1;
+}
+
+.settings-field-state[data-tone="error"] {
+  color: var(--dispute);
+}
+
+.settings-field-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.settings-field-count[data-full="true"] {
+  color: var(--text-color);
 }
 
 /* --------------------------------------------------------------------------

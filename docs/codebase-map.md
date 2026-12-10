@@ -1556,6 +1556,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bis zur Antwort gesperrt (ein Doppelklick ist eine Nachricht). FastAPI-
   Validierungslisten werden zu einem Satz. Ein getippter Text hält den Dialog
   bei Hintergrund-Klick offen.
+- **`reviewer-instructions.js`** (kein Export) — Settings › Agent ›
+  „Instructions for the reviewers“: hält `#reviewerInstructionsInput` in der
+  Kontoeinstellung `reviewer_instructions`, ohne Save-Knopf. Gespeichert wird,
+  wenn das Tippen 900 ms ruht, beim Verlassen des Felds, beim Schließen von
+  Settings (`close` des Dialogs) und bei `pagehide`; die Zeile darunter
+  (`#reviewerInstructionsState`) sagt „Saved“ oder „Removed“ und hat immer
+  ihre Höhe, damit nichts springt. Das Feld wächst mit dem Text
+  (`ResizeObserver`, weil es bei geschlossenem Dialog keine Höhe hat), der
+  Zähler erscheint 100 Zeichen vor der Grenze. Ein Stand vom Konto (Server,
+  anderer Tab) überschreibt nie eine ungespeicherte Eingabe, ein Abmelden
+  nimmt sie mit.
 - **`settings-search.js`** (`window.App.settingsSearch`, seit 2026-10-23) —
   die Suche in Settings (`#settingsSearch`): Wortteile, Tippfehler, englische
   und deutsche Schlüsselwörter; Ablauf unter „Settings … Suche“ im
@@ -7616,6 +7627,25 @@ Fixieren der Antwort wartet auf das Laufende (`agent-chat.js`
 Modell-Calls: `tests/test_agent_audit_tempo.py`. Details: `docs/agent-mode.md`,
 „Ein Modus: der Agent arbeitet, die gewählten Modelle prüfen“.
 
+**Anweisung an die Prüfer** (Kontoeinstellung `reviewer_instructions`,
+Details `docs/agent-mode.md` „Anweisung an die Prüfer“): Der Nutzer schreibt
+den Prüfern in eigenen Worten, worauf sie immer achten sollen. Weg des
+Textes: `reviewer-instructions.js` → Kontoeinstellung → `agent-chat.js`
+schickt ihn mit jeder geprüften Nachricht → `AgentRequest.reviewer_instructions`
+(`user_settings.reviewer_instructions` trimmt und prüft) → `DelegationLoop` →
+`ComparisonTools` → `AnswerAudit.instructions` → `review_system_prompt(…,
+instructions=)` setzt ihn als `REVIEW_PROMPT_INSTRUCTIONS` vor
+`REVIEW_PROMPT_REPLY`, das letzte Wort des Prompts. Ohne Anweisung ist der
+Prompt Byte für Byte der alte. Der Text steht nur im Prompt der Prüfer: nicht
+im Prompt des Agenten, nicht am Turn, nicht im Arbeitsprotokoll. Der Turn
+trägt nur `agent_review.audit.instructed: true`; die Prüfdetails sagen damit
+„The reviewers had your instructions.“ (`agent-review.js`
+`renderAuditActivity`), eine geteilte Antwort „The reviewers had custom
+instructions from the person who asked.“ (`share_snapshots`
+`review_notes.instructed` → `check_page.review_cards` → `share.html`, unter
+„Reviewed by“ und neben „noted nothing“). Zähler
+`reviewer_instructions.turns` in `agent_audit_metrics`.
+
 **Befunde an den Agenten** (seit 2026-11-13, Kontoeinstellung
 `findings_to_agent`, seit 2026-11-15 Standard an, der Haken schaltet aus; Details `docs/agent-mode.md` „Befunde an
 den Agenten“): Aus ist alles wie oben. An: `agent_review_feedback.py`
@@ -10484,7 +10514,16 @@ der Agent kann sie weder lesen noch ändern, `agent_settings.ELSEWHERE`),
 überspringt ausgeblendete Zeilen; die Seite schickt sie mit jeder Nachricht, nur wenn an
 (`AgentRequest.findings_to_agent`, wie `reviewers`);
 der Agent kennt sie aus `read_settings`, ändern kann er sie nicht; siehe
-„Befunde an den Agenten“ in §4).
+„Befunde an den Agenten“ in §4),
+`reviewer_instructions` (Settings → Agent unter den Prüfern, „Instructions
+for the reviewers“; Text bis `MAX_REVIEWER_INSTRUCTIONS_CHARS` = 1000 Zeichen,
+getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
+`#reviewerInstructionsInput` ohne Save-Knopf in der Einstellung,
+`agent-mode.js` blendet die Zeile `#reviewerInstructionsSetting` bei Prüfern
+`off` aus; die Seite schickt den Text mit jeder geprüften Nachricht
+(`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
+nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
+nie; siehe „Anweisung an die Prüfer“ in §4).
 **Ausgemustert (2026-10-31):** `agent_preferences` (Antworttiefe, Antwortstart,
 Agent-Freiheit, Antwortprüfung, Way of working, VM) mit dem Vergleichsmodus des
 Agenten: ein alter Tab, der sie noch schickt, bekommt sie einzeln in

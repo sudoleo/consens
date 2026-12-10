@@ -443,7 +443,7 @@ class DelegationLoop(AgentLoop):
                  file_context=None, google_selection=None, google_data_consent=False,
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
-                 findings_to_agent=False, **kwargs):
+                 findings_to_agent=False, reviewer_instructions=None, **kwargs):
         super().__init__(**kwargs)
         # A scheduled run of a Watch (agent_watches.py):
         # nobody is there to answer a card, so a hold ends at once
@@ -675,7 +675,8 @@ class DelegationLoop(AgentLoop):
             # compare_models and the reviewers (agent_audit.AnswerAudit); its
             # limit per message stands in the tool's description.
             self.comparison = ComparisonTools(self, comparison_models, preferences=agent_preferences,
-                                              reviewers=reviewers, findings=self.findings_to_agent)
+                                              reviewers=reviewers, findings=self.findings_to_agent,
+                                              reviewer_instructions=reviewer_instructions)
             self.registry = ToolRegistry(self.comparison.tools, argument_limit=24_000)
             # The review: run by the app once the answer is written, never
             # offered to the model.

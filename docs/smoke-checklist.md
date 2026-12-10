@@ -137,6 +137,19 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       `test_agent_settings.py`, `agent-settings.test.mjs`, `agent-chat.test.mjs`
       (applyPick, Aktivitätszeile), `tests/e2e/test_agent_settings_frontend.py`
       (ohne echtes Modell).
+- [ ] Anweisung an die Prüfer: Settings › Agent, unter „Reviewers“ das Feld
+      „Instructions for the reviewers“. Einen Satz tippen („Markiert jede
+      Zahl ohne Quelle.“) → nach einer knappen Sekunde steht „Saved“ darunter,
+      nichts springt; Settings mit Escape schließen und wieder öffnen → der
+      Satz steht da, auch nach Neuladen und auf einem zweiten Gerät. Feld
+      leeren → „Removed“. Reviewers auf „Off“ → die Zeile verschwindet, bei
+      „Always“ ist sie mit ihrem Text wieder da. Eine Frage mit Anweisung
+      (echter Provider) → die Marken folgen ihr; in den Prüfdetails („Thought
+      for …“ aufklappen) steht „The reviewers had your instructions.“; der
+      Agent kann auf Nachfrage nicht sagen, was darin steht. Antwort teilen →
+      die Seite sagt unter „Reviewed by“, dass die Prüfer eine eigene
+      Anweisung hatten, nie deren Wortlaut. Deutsch: „Anweisung an die
+      Prüfer“, „Gespeichert“.
 - [ ] Prüfer des Agenten (seit 2026-10-31 der eine Modus jedes Kontos, bis
       dahin „Audit statt Vergleich“ für Admins/Pro; echter Provider, einmal mit
       einem Free-Konto, sobald der Stand live ist): Settings › Agent steht

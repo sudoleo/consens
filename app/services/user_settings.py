@@ -36,6 +36,10 @@ READ_TIMEOUT_SECONDS = 5.0
 MAX_SYSTEM_PROMPT_CHARS = 12_000
 MAX_SYSTEM_PROMPT_BYTES = 32_000
 SYSTEM_PROMPT_DATE_LINE_RESERVE = 64
+# The user's own words to the Agent's reviewers. Every reviewer reads them in
+# its system prompt, and each of its rounds sends that prompt again
+# (agent_audit.review_system_prompt): a few sentences, not a document.
+MAX_REVIEWER_INSTRUCTIONS_CHARS = 1_000
 
 # Model IDs and family labels are checked by form, not against today's
 # catalog: a model that leaves the catalog must not make the whole settings
@@ -117,6 +121,13 @@ class UserSettings(_Strict):
     # message like ``reviewers`` (AgentRequest.findings_to_agent), the agent
     # never changes it (agent_settings.ELSEWHERE).
     findings_to_agent: Optional[bool] = None
+    # What the user tells the reviewers for every message, in their own
+    # words (agent_audit.REVIEW_PROMPT_INSTRUCTIONS). None is no instruction.
+    # Only the reviewers read it: the agent neither sees nor changes it
+    # (agent_settings.ELSEWHERE), so it cannot write to what checks it. The
+    # browser sends it with each message like ``reviewers``
+    # (AgentRequest.reviewer_instructions).
+    reviewer_instructions: Optional[str] = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)
 
     @field_validator("system_prompt")
     @classmethod
@@ -127,6 +138,26 @@ class UserSettings(_Strict):
             raise ValueError(f"System prompt exceeds {MAX_SYSTEM_PROMPT_BYTES} UTF-8 bytes.")
         # Empty is the app default, the same as never having written one.
         return value.strip() or None
+
+    @field_validator("reviewer_instructions")
+    @classmethod
+    def _reviewer_instructions(cls, value):
+        return reviewer_instructions(value)
+
+
+def reviewer_instructions(value) -> str | None:
+    """The user's words to the reviewers as a run takes them: trimmed, None
+    when there are none. Raises ValueError for text that is too long or that
+    cannot be sent as UTF-8 (a lone surrogate)."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Reviewer instructions must be text.")
+    text = value.strip()
+    text.encode("utf-8")
+    if len(text) > MAX_REVIEWER_INSTRUCTIONS_CHARS:
+        raise ValueError(f"Reviewer instructions exceed {MAX_REVIEWER_INSTRUCTIONS_CHARS} characters.")
+    return text or None
 
 
 SETTING_NAMES = tuple(UserSettings.model_fields)

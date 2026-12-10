@@ -519,6 +519,48 @@ def test_an_answer_nobody_objected_to_says_so_quietly(share_app):
     assert 'id="toggleDifferencesView"' not in body and 'id="diffTeaser"' not in body
 
 
+def test_a_review_with_the_askers_own_instructions_says_so_and_never_what_they_were(share_app):
+    """The account's reviewer_instructions may have told the reviewers to mark
+    less: a reader of "noted nothing" learns that the review was steered."""
+    client, database, store = share_app
+    review = _audit_review(claims=[])
+    review["audit"].update(unplaced=[], process=[], instructed=True)
+    chat_id, turn_id = _saved_turn(database, store, agent_review=review)
+
+    _, shared = _share(client, chat_id, turn_id)
+    body = client.get(shared["path"]).text
+
+    sentence = "The reviewers had custom instructions from the person who asked."
+    # Under "Reviewed by", and next to the line that calls the answer unobjected.
+    assert "2 AI models reviewed this answer and noted nothing." in body and body.count(sentence) == 2
+    share = database.documents[(share_snapshots.SHARES_COLLECTION, shared["share_id"])]
+    assert share["review_notes"]["instructed"] is True
+
+    # With notes it stands once, under "Reviewed by".
+    chat_id, turn_id = _saved_turn(database, store, assistant_response=ANSWER,
+                                   agent_review={**_audit_review(), "audit": {**_audit_review()["audit"], "instructed": True}})
+    _, shared = _share(client, chat_id, turn_id)
+    assert client.get(shared["path"]).text.count(sentence) == 1
+
+
+def test_a_review_without_instructions_names_none(share_app):
+    client, database, store = share_app
+    review = _audit_review(claims=[])
+    review["audit"].update(unplaced=[], process=[])
+    chat_id, turn_id = _saved_turn(database, store, agent_review=review)
+
+    _, shared = _share(client, chat_id, turn_id)
+
+    assert "custom instructions" not in client.get(shared["path"]).text
+    share = database.documents[(share_snapshots.SHARES_COLLECTION, shared["share_id"])]
+    assert "instructed" not in share["review_notes"]
+    # Only the app's own True counts: a stored document holds nothing else.
+    for value in ("yes", 1, "Check every figure."):
+        notes = share_snapshots.sanitize_review_notes({"reviewers": [{"provider": "OpenAI"}], "notes": [],
+                                                       "instructed": value})
+        assert "instructed" not in notes
+
+
 def test_notes_kept_in_the_chat_are_no_answer_nobody_objected_to(share_app):
     """A mark on the work or one the answer does not hold stays in the app;
     the page then must not say the reviewers noted nothing."""

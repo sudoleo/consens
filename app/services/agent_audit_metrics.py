@@ -34,6 +34,8 @@ turns and the findings that reached the agent, that it corrected or disputed
 and that its limits cut, and ``correction`` how its correction pass went
 (correction_counters): why it kept nothing, each request's outcome, each
 finding left with the rule it broke, by the agent's model.
+``reviewer_instructions`` counts the turns whose reviewers read the account's
+own instructions (user_settings.py), never their words.
 """
 from __future__ import annotations
 
@@ -118,6 +120,9 @@ def capture(loop):
              for item in loop.completion.activity or [] if item.get("kind") == "hold"]
     captured = {"entries": entries, "holds": holds, "reviewers": len(loop.comparison.auditor.reviewers),
                 "review_setting": loop.comparison.auditor.setting, "ended_at": datetime.now(timezone.utc)}
+    if loop.comparison.auditor.instructions:
+        # The account's reviewer_instructions were in the reviewers' prompt.
+        captured["instructed"] = True
     wrap_up = getattr(loop.completion, "wrap_up", None)
     if isinstance(wrap_up, dict):
         captured["wrap_up"] = wrap_up.get("reason")
@@ -246,6 +251,8 @@ def turn_counters(turn, captured):
     if captured.get("review_setting"):
         # The user's reviewers setting (always, workspace, off).
         _add(counters, "review_setting", label(captured["review_setting"]))
+    if captured.get("instructed"):
+        _add(counters, "reviewer_instructions", "turns")
     findings = captured.get("findings")
     if isinstance(findings, dict):
         _add(counters, "findings_to_agent", "turns")

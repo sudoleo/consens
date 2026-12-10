@@ -127,7 +127,9 @@ _ENTRIES = (
      "user message holds the new entries as JSON, up to two search rounds each) and reviews the fixed answer in a "
      "final round (the rest of the log and the answer, up to three search rounds); the message's files go along. "
      "The date line is filled in per request. Shown for an agent with the web_search tool; without it the "
-     "sentence on its searches is agent_audit.py:REVIEW_SEARCH_INSIDE.",
+     "sentence on its searches is agent_audit.py:REVIEW_SEARCH_INSIDE. An account's own instructions for the "
+     "reviewers (Settings > Agent) stand in front of the reply's shape, framed by "
+     "agent_audit.py:REVIEW_PROMPT_INSTRUCTIONS; without them the prompt is this text alone.",
      "agent_audit.py:review_system_prompt()", _reviewer),
     ("agent_vm", "Agent: Linux VM",
      "Appended to \"Agent: instructions\" before the memory instructions when the agent has its workspace "

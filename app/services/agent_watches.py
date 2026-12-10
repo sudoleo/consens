@@ -873,9 +873,10 @@ def run_context(watch: dict) -> str:
     return RUN_NOTE.format(goal=f" It ends once this goal is met: {goal}." if goal else "")
 
 
-def _review_settings(uid: str, db) -> tuple[str, bool]:
-    """Who checks a run's work and whether their findings reach the agent:
-    the account's settings, as the composer sends them (one read)."""
+def _review_settings(uid: str, db) -> tuple[str, bool, str | None]:
+    """Who checks a run's work, whether their findings reach the agent and
+    the user's own words to the reviewers: the account's settings, as the
+    composer sends them (one read)."""
     try:
         from app.services.user_settings import FirestoreUserSettingsRepository
         values, _, _ = FirestoreUserSettingsRepository(db).get(uid)
@@ -884,7 +885,7 @@ def _review_settings(uid: str, db) -> tuple[str, bool]:
         values = {}
     value = values.get("reviewers")
     return (value if value in {"always", "workspace", "off"} else "always",
-            values.get("findings_to_agent") is not False)
+            values.get("findings_to_agent") is not False, values.get("reviewer_instructions") or None)
 
 
 def _chosen_models(uid: str, run: dict, db) -> dict:
@@ -1054,11 +1055,11 @@ def start_run(run: dict, *, db=None, now: datetime | None = None) -> bool:
     with _running_lock:
         _running[watch_id] = uid
     try:
-        reviewers, findings = _review_settings(uid, db)
+        reviewers, findings, instructions = _review_settings(uid, db)
         payload = agent_router.AgentRequest(
             chat_id=run["chat_id"], client_request_id=run["request_id"], bookmark_id=run["bookmark_id"],
             question=run_question(run), timezone=run.get("timezone") or None, reviewers=reviewers,
-            findings_to_agent=findings, **run_models(uid, run, db))
+            findings_to_agent=findings, reviewer_instructions=instructions, **run_models(uid, run, db))
         response = agent_router.start_agent_turn(uid, payload, watch_run=watch_run)
     except HTTPException as exc:
         _forget(watch_id)

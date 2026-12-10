@@ -269,6 +269,8 @@ def test_patch_changes_named_settings_and_null_resets(settings_api):
     {"consensus_preset": "High Quality"},
     {"system_prompt": "x" * (user_settings.MAX_SYSTEM_PROMPT_CHARS + 1)},
     {"system_prompt": "ä" * (user_settings.MAX_SYSTEM_PROMPT_BYTES // 2 + 1)},
+    {"reviewer_instructions": "x" * (user_settings.MAX_REVIEWER_INSTRUCTIONS_CHARS + 1)},
+    {"reviewer_instructions": 7},
 ])
 def test_patch_refuses_a_value_outside_the_rules_and_keeps_the_others(settings_api, settings):
     client, stub = settings_api
@@ -374,6 +376,7 @@ def test_the_browser_keeps_and_checks_the_settings_the_server_stores():
     assert int(const("MAX_COMPARE_FAMILIES")) == user_settings.MAX_COMPARE_FAMILIES
     assert int(const("MAX_SYSTEM_PROMPT_CHARS")) == user_settings.MAX_SYSTEM_PROMPT_CHARS
     assert int(const("MAX_SYSTEM_PROMPT_BYTES")) == user_settings.MAX_SYSTEM_PROMPT_BYTES
+    assert int(const("MAX_REVIEWER_INSTRUCTIONS_CHARS")) == user_settings.MAX_REVIEWER_INSTRUCTIONS_CHARS
     assert sorted(json.loads(const("RUN_MODES"))) == choices(fields["run_mode"].annotation)
     assert sorted(json.loads(const("AGREEMENT_DISPLAY_MODES"))) == choices(fields["agreement_display"].annotation)
     assert sorted(json.loads(const("HIGHLIGHT_FILTERS")) + ["none"]) == choices(fields["consensus_highlights"].annotation)

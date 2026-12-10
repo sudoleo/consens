@@ -234,6 +234,7 @@
   "The reviewers noted {noted} passages of this answer. <0>See their notes →</0>": "Die Prüfer haben {noted} Stellen dieser Antwort angemerkt. <0>Anmerkungen ansehen →</0>",
   "1 AI model reviewed this answer and noted nothing. That means no objection, not that it is confirmed.": "1 KI-Modell hat diese Antwort geprüft und nichts angemerkt. Das heißt: kein Einwand, nicht bestätigt.",
   "{reviewers_count} AI models reviewed this answer and noted nothing. That means no objection, not that it is confirmed.": "{reviewers_count} KI-Modelle haben diese Antwort geprüft und nichts angemerkt. Das heißt: kein Einwand, nicht bestätigt.",
+  "The reviewers had custom instructions from the person who asked.": "Die Prüfer hatten eine eigene Anweisung von der Person, die gefragt hat.",
   "1 passage noted": "1 Stelle angemerkt",
   "{noted} passages noted": "{noted} Stellen angemerkt",
   "by 1 AI reviewer.": "von 1 KI-Prüfer.",

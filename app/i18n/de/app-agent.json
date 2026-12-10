@@ -695,6 +695,7 @@
   "1 passage marked in the text": "1 Stelle im Text markiert",
   "{passages} passages marked in the text": "{passages} Stellen im Text markiert",
   "No review: {0}": "Keine Prüfung: {0}",
+  "The reviewers had your instructions.": "Die Prüfer hatten deine Anweisung.",
   "Read the notes": "Anmerkungen lesen",
   "1 reviewer objects": "1 Prüfer hat einen Einwand",
   "{count} reviewers object": "{count} Prüfer haben einen Einwand",

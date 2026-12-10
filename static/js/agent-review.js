@@ -1327,7 +1327,7 @@
     const shown = JSON.stringify(comparisons, (key, value) => UNSHOWN_TEXT.has(key) && typeof value === 'string'
       ? value !== '' : key === 'sources' ? undefined : value);
     const signature = JSON.stringify(['audit', review.status, review.answer_hash, reviewers, total, passages, shown,
-      ...(audit.feedback ? [hold, fixed, checking, summary] : [])]);
+      audit.instructed === true, ...(audit.feedback ? [hold, fixed, checking, summary] : [])]);
     if (host._activitySignature === signature) return;
     host._activitySignature = signature;
     host.replaceChildren();
@@ -1349,6 +1349,10 @@
     // A failed review says so once, in the line below.
     const missing = review.status === 'failed' ? [] : reviewers.filter(r => done && r.status !== 'completed').map(r => reviewerName(r));
     if (missing.length) card.append(node('p', '', `No review: ${missing.join(', ')}`));
+    // The account's own instructions were in the reviewers' prompt for this
+    // message (Settings > Agent, agent_audit.py `instructed`): said where a
+    // reader asks why they marked what they marked.
+    if (audit.instructed === true) card.append(node('p', 'agent-activity-instructed', 'The reviewers had your instructions.'));
     const found = [total === 1 ? '1 note' : total ? `${total} notes` : '',
       passages === 1 ? '1 passage marked in the text' : passages ? `${passages} passages marked in the text` : '',
       summary?.head || ''].filter(Boolean);

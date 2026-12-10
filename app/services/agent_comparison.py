@@ -183,13 +183,15 @@ def comparison_selection(value=None):
 
 
 class ComparisonTools:
-    def __init__(self, loop, models, *, preferences=None, reviewers="always", findings=False):
+    def __init__(self, loop, models, *, preferences=None, reviewers="always", findings=False,
+                 reviewer_instructions=None):
         """The agent's compare_models and the review of its answer: the
         user's chosen models follow the agent's work log and review its
         fixed answer (agent_audit.AnswerAudit), as the user's ``reviewers``
         setting says. No judge runs, also not on the answers of
         compare_models: they advise the agent, and the reviewers read them.
-        ``findings``: the account's findings_to_agent (agent_review_feedback)."""
+        ``findings``: the account's findings_to_agent (agent_review_feedback).
+        ``reviewer_instructions``: the user's own words to the reviewers."""
         from app.services.agent_audit import AnswerAudit
         self.loop, self.models = loop, models
         self.preferences = preferences or AgentPreferences()
@@ -217,7 +219,7 @@ class ComparisonTools:
         # The fixed answer's links that lead nowhere (agent_answer_links.LinkCheck),
         # saved only when there are any.
         self.links = None
-        self.auditor = AnswerAudit(self, setting=reviewers, findings=findings)
+        self.auditor = AnswerAudit(self, setting=reviewers, findings=findings, instructions=reviewer_instructions)
         # Fields of the chat a review save writes while this turn is the
         # chat's newest (agent_review_feedback: agent_open_findings); empty
         # without findings.

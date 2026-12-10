@@ -1058,6 +1058,56 @@ Laufzeit des Arbeitsplatzes (Prod-Messung 26.–30.10.; Tempo, Abbrüche,
 Modell-Interaktion, Ansicht, App-Tempo, Kosten, Messbarkeit in sechs Paketen):
 [agent-workspace-runtime-audit-2026-10-30.md](agent-workspace-runtime-audit-2026-10-30.md).
 
+### Anweisung an die Prüfer (Kontoeinstellung)
+
+Der Nutzer kann den Prüfern eine feste Anweisung geben: Settings > Agent
+„Instructions for the reviewers“, ein Textfeld unter der Zeile „Reviewers“
+(`user_settings.reviewer_instructions`, bis 1000 Zeichen, leer = keine). Sie
+sagt in seinen Worten, worauf die Prüfer immer achten sollen, etwa „Prüft
+jede Zahl gegen eine Primärquelle“ oder „Markiert Ratschläge, die nur in den
+USA gelten“.
+
+- **Wer sie liest:** nur die Prüfer, jeder in seinem Systemprompt
+  (`agent_audit.REVIEW_PROMPT_INSTRUCTIONS`, in `<user_instructions>`). Der
+  Agent bekommt sie nie zu sehen: nicht im Prompt, nicht über
+  `read_settings` (dort steht nur „written for this message“ oder „none in
+  this message“ und dass es die Einstellung gibt), und ändern kann er sie
+  nicht (`ELSEWHERE`). Wer geprüft wird, schreibt nicht für die Augen, die
+  ihn prüfen, und eine Prompt Injection erreicht die Prüfer darüber nicht.
+  Die Modelle aus `compare_models` bekommen sie auch nicht: Sie beraten, sie
+  prüfen nicht.
+- **Was sie darf:** Sie ist das Wort des Nutzers wie die Nachricht selbst
+  und darf weiten oder verengen, was die Prüfer markieren. Nicht ihre Sache
+  ist, was die App liest: Aufbau einer Marke, eines Halts und der Antwort
+  bleiben („How a mark, a halt and your reply are built stays as described
+  here“), und der Block steht vor der Antwortform, die das letzte Wort des
+  Prompts bleibt. Der Halt `harm` gilt laut Prompt ohnehin „whoever asked
+  for it“. Wer keine Prüfung will, schaltet die Prüfer aus; dann geht die
+  Anweisung an niemanden, bleibt aber im Konto stehen.
+- **Weg:** Die Seite schickt sie mit jeder geprüften Nachricht wie
+  `reviewers` (`AgentRequest.reviewer_instructions`, kein Teil der Identität
+  der Anfrage, kein zusätzlicher Read je Nachricht), Watch-Läufe lesen sie
+  mit `reviewers` in einem Read (`agent_watches._review_settings`). Am Turn
+  und im Arbeitsprotokoll steht der Text nicht, nur
+  `agent_review.audit.instructed: true`.
+- **Kein Unterschied ohne sie:** Der Prompt eines Kontos ohne Anweisung ist
+  Byte für Byte der bisherige
+  (`test_without_instructions_the_reviewers_prompt_is_the_apps_alone`).
+- **Sichtbar gemacht:** In den Prüfdetails einer Antwort steht „The
+  reviewers had your instructions.“ Eine geteilte Antwort sagt „The reviewers
+  had custom instructions from the person who asked.“, unter „Reviewed by“
+  und neben „noted nothing“: Eine Anweisung kann die Prüfer auch weniger
+  markieren lassen, und ein fremder Leser soll „nichts angemerkt“ nicht für
+  das Urteil der App allein halten. Den Wortlaut zeigt die Seite nie.
+- **Bedienung:** kein Save-Knopf. Das Feld speichert, wenn das Tippen ruht,
+  beim Verlassen und beim Schließen der Einstellungen, und sagt darunter
+  „Saved“ (`static/js/reviewer-instructions.js`). Bei Prüfern `off` ist die
+  Zeile ausgeblendet.
+- **Tests:** `tests/test_agent_reviewer_setting.py` (Prompt, Lauf, Route,
+  Watch, Zähler, Agent), `tests/test_agent_share.py` (Hinweis auf der
+  geteilten Seite), `tests/js/reviewer-instructions.test.mjs` (Feld),
+  `tests/js/agent-chat.test.mjs` (Mitsenden).
+
 ### Befunde an den Agenten (seit 2026-11-13, Kontoeinstellung, Standard aus)
 
 Max (2026-11-13) als Opt-in eingeführt, seit 2026-11-15 der Standard (Max:

@@ -56,6 +56,7 @@
   const MAX_COMPARE_FAMILIES = 16;
   const MAX_SYSTEM_PROMPT_CHARS = 12000;
   const MAX_SYSTEM_PROMPT_BYTES = 32000;
+  const MAX_REVIEWER_INSTRUCTIONS_CHARS = 1000;
 
   // ---- Storage --------------------------------------------------------------
   // localStorage, with an in-page overlay for values it refused (private
@@ -284,6 +285,26 @@
     normalize: systemPromptValue,
   });
 
+  // reviewer_instructions --------------------------------------------------
+  const REVIEWER_INSTRUCTIONS_KEY = "consensio.reviewerInstructions.v1";
+
+  function reviewerInstructionsValue(value) {
+    if (typeof value !== "string") return undefined;
+    const text = value.trim();
+    if (!text) return null;
+    if (text.length > MAX_REVIEWER_INSTRUCTIONS_CHARS || utf8Length(text) < 0) return undefined;
+    return text;
+  }
+
+  const reviewerInstructions = keyed([REVIEWER_INSTRUCTIONS_KEY], {
+    read() {
+      const text = reviewerInstructionsValue(readKey(REVIEWER_INSTRUCTIONS_KEY));
+      return typeof text === "string" ? text : undefined;
+    },
+    write(value) { writeKey(REVIEWER_INSTRUCTIONS_KEY, value); },
+    normalize: reviewerInstructionsValue,
+  });
+
   // agreement_display ------------------------------------------------------
   const AGREEMENT_DISPLAY_KEY = "consensio.agreementDisplay.v1";
   // Its predecessor, a switch: "false" is the "summary" level.
@@ -355,6 +376,10 @@
     // corrects its answer or says why it stands. agent-chat.js sends it with
     // each message where it is on, like reviewers.
     findings_to_agent: booleanSetting("consensio.findingsToAgent.v1"),
+    // The user's own words to the reviewers, none unless written (Settings >
+    // Agent, reviewer-instructions.js). agent-chat.js sends them with each
+    // message whose work is reviewed.
+    reviewer_instructions: reviewerInstructions,
   });
   const NAMES = Object.freeze(Object.keys(DEFINITIONS));
 

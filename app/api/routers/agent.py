@@ -43,6 +43,7 @@ from app.services.llm.streaming import SSE_HEADERS, SSE_PADDING
 from app.services.agent_live import agent_live
 from app.services.llm.mock_llm import mock_llm_enabled
 from app.services.agent_calendar import GoogleSelection
+from app.services.user_settings import MAX_REVIEWER_INSTRUCTIONS_CHARS, reviewer_instructions
 
 router = APIRouter()
 # The highest frame or entry a reader can ask to follow on from: past it,
@@ -208,6 +209,12 @@ class AgentRequest(BaseModel):
     # so no message pays a read for it; older pages send none = off. No part
     # of the request's identity either.
     findings_to_agent: bool = False
+    # The user's own words to the reviewers (account setting
+    # ``reviewer_instructions``, agent_audit.REVIEW_PROMPT_INSTRUCTIONS): sent
+    # like ``reviewers``; older pages send none. Only the reviewers' prompt
+    # holds them, never the turn or the agent's. No part of the request's
+    # identity either.
+    reviewer_instructions: str | None = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)
     # The browser's IANA zone (Intl): the date in the message's app context.
     # A name the server does not know counts as none (the app's zone).
     timezone: str | None = Field(default=None, max_length=64)
@@ -225,6 +232,11 @@ class AgentRequest(BaseModel):
             return value if value and ZoneInfo(value) else None
         except Exception:
             return None
+
+    @field_validator("reviewer_instructions")
+    @classmethod
+    def valid_reviewer_instructions(cls, value):
+        return reviewer_instructions(value)
 
     @field_validator("file_ids")
     @classmethod
@@ -725,6 +737,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          comparison_models=comparisons, agent_preferences=preferences, memory=memory,
                          chat_sources=chat_sources, reviewers=reviewers, temporary=temporary,
                          findings_to_agent=findings_to_agent,
+                         reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None,
                          workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)

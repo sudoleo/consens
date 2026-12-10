@@ -169,7 +169,7 @@ def lookup(script):
     return ReadOnlyTool("lookup", "Look something up.", LookupArgs, run)
 
 
-def audit_loop(store, script, *, messages=None, memory=None, reviewers="always"):
+def audit_loop(store, script, *, messages=None, memory=None, reviewers="always", reviewer_instructions=None):
     chat, turn = pending(store)
     config = {**defaults(), "enabled": False, "max_searches": 0}
     loop = DelegationLoop(store=store, uid=UID, chat_id=chat, turn_id=turn["id"],
@@ -179,7 +179,8 @@ def audit_loop(store, script, *, messages=None, memory=None, reviewers="always")
         api_key="test", cancellation=ProviderCancellation(), policy=AgentPolicy.for_chat(config),
         delegation_config=config, completion_factory=script.factory,
         comparison_models=comparison_selection({"anthropic": "claude-haiku-4-5", "openai": "gpt-6-luna"}),
-        agent_preferences=AgentPreferences(), memory=memory, reviewers=reviewers)
+        agent_preferences=AgentPreferences(), memory=memory, reviewers=reviewers,
+        reviewer_instructions=reviewer_instructions)
     if script.tool_steps:
         loop.registry = ToolRegistry([*loop.registry.tools.values(), lookup(script)],
                                      argument_limit=loop.registry.argument_limit)

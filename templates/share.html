@@ -152,6 +152,10 @@
               </li>
               {% endfor %}
             </ul>
+            {#- The account's own instructions were in the reviewers' prompt
+                (agent_audit.AnswerAudit.instructions): a reader learns that
+                the review was not the app's alone, never their words. -#}
+            {% if review_view.instructed %}<p class="share-review-clean">The reviewers had custom instructions from the person who asked.</p>{% endif %}
           </div>
         </details>
         {% endif %}
@@ -189,6 +193,7 @@
             objections all the same: no "noted nothing" then. -#}
         {%- set reviewers_count = review_view.reviewers | length -%}
         <p class="share-review-clean">{% if reviewers_count == 1 %}1 AI model reviewed this answer and noted nothing. That means no objection, not that it is confirmed.{% else %}{{ reviewers_count }} AI models reviewed this answer and noted nothing. That means no objection, not that it is confirmed.{% endif %}</p>
+        {% if review_view.instructed %}<p class="share-review-clean">The reviewers had custom instructions from the person who asked.</p>{% endif %}
         {% elif has_differences_view and contradiction_count %}
         <button type="button" id="diffTeaser" class="share-diff-teaser" data-umami-event="share_diff_teaser_click">
           <span class="share-diff-teaser-icon" aria-hidden="true">&#9888;</span>

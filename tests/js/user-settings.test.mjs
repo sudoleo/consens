@@ -163,6 +163,9 @@ describe("the local copy", () => {
     ["consensus_preset", "High Quality"],
     ["system_prompt", "x".repeat(12001)],
     ["system_prompt", "ä".repeat(16001)],
+    ["reviewer_instructions", "x".repeat(1001)],
+    ["reviewer_instructions", "half an emoji \ud83d"],
+    ["reviewer_instructions", 7],
     ["agreement_display", "loud"],
     ["consensus_highlights", "some"],
   ])("refuses %s = %j and keeps the stored value", (name, value) => {
@@ -179,6 +182,15 @@ describe("the local copy", () => {
     expect(settings.accepts("system_prompt", null)).toBe(true);
     expect(settings.accepts("system_prompt", "ä".repeat(16001))).toBe(false);
     expect(settings.accepts("run_mode", "fast")).toBe(false);
+  });
+
+  it("keeps the instructions for the reviewers trimmed, and none when they are empty", () => {
+    const { settings } = open();
+    expect(settings.set("reviewer_instructions", "  Check every figure.\nMark US-only advice.  ")).toBe(true);
+    expect(settings.get("reviewer_instructions")).toBe("Check every figure.\nMark US-only advice.");
+    expect(settings.accepts("reviewer_instructions", "x".repeat(1000))).toBe(true);
+    expect(settings.set("reviewer_instructions", "   ")).toBe(true);
+    expect(settings.get("reviewer_instructions")).toBeUndefined();
   });
 
   it("throws for a setting it does not know", () => {

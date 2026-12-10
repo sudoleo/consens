@@ -988,6 +988,13 @@ it('shows the review in the duration disclosure and opens its notes', () => {
   // The row's number, and "marked" only for what is coloured in the text.
   expect(details.querySelector('.agent-activity-check').textContent).toBe('2 notes · 1 passage marked in the text');
   expect(details.querySelector('button .agent-evidence-icon')).not.toBeNull();
+  // The account's own instructions were in the reviewers' prompt: the
+  // details say so, and only then.
+  expect(details.querySelector('.agent-activity-instructed')).toBeNull();
+  const instructed = auditReview();
+  instructed.audit.instructed = true;
+  w.App.agentReview.renderActivity(details, instructed, 'Exact answer.');
+  expect(details.querySelector('.agent-activity-instructed').textContent).toBe('The reviewers had your instructions.');
   details.querySelector('button').click();
   const [context, options] = w.App.answerReader.openContext.mock.calls.at(-1);
   expect(context.key).toBe('agent-audit:audit-hash');

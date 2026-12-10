@@ -679,9 +679,12 @@
       note.hidden = !REVIEWER_NOTES[setting];
       note.textContent = REVIEWER_NOTES[setting] || "";
     }
-    // Without reviewers there are no findings to pass on.
-    const findings = document.getElementById("findingsToAgentSetting");
-    if (findings) findings.hidden = setting === "off";
+    // Without reviewers there are no findings to pass on and nobody to
+    // read the user's instructions; what is written there stays for on again.
+    for (const id of ["findingsToAgentSetting", "reviewerInstructionsSetting"]) {
+      const row = document.getElementById(id);
+      if (row) row.hidden = setting === "off";
+    }
   }
   document.getElementById("reviewersSetting")?.addEventListener("change", function () {
     const value = ["always", "workspace", "off"].includes(this.value) ? this.value : "always";

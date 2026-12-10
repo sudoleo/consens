@@ -402,6 +402,39 @@ describe("single-model agent chat", () => {
     expect('findings_to_agent' in w.streamSSERequest.mock.calls[0][1]).toBe(false);
     dom.window.close();
   });
+  it('sends the instructions for the reviewers with a reviewed message, and none without reviewers', async () => {
+    const {window:w,document:d,dom} = boot();
+    await selectAgent(w);
+    w.streamSSERequest.mockImplementation(() => new Promise(() => {}));
+    d.querySelector('#questionInput').value = 'Without instructions';
+    w.App.agentChat.send();
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+    expect('reviewer_instructions' in w.streamSSERequest.mock.calls[0][1]).toBe(false);
+    dom.window.close();
+
+    const written = boot();
+    await selectAgent(written.window);
+    written.window.App.userSettings.set('reviewer_instructions', 'Check every figure.');
+    written.window.streamSSERequest.mockImplementation(() => new Promise(() => {}));
+    written.document.querySelector('#questionInput').value = 'With instructions';
+    written.window.App.agentChat.send();
+    await vi.waitFor(() => expect(written.window.streamSSERequest).toHaveBeenCalledTimes(1));
+    expect(written.window.streamSSERequest.mock.calls[0][1].reviewer_instructions).toBe('Check every figure.');
+    written.dom.window.close();
+
+    // Reviewers off: nobody would read them, so they stay in the browser.
+    const off = boot();
+    await selectAgent(off.window);
+    off.window.App.userSettings.set('reviewer_instructions', 'Check every figure.');
+    off.window.App.userSettings.set('reviewers', 'off');
+    off.window.streamSSERequest.mockImplementation(() => new Promise(() => {}));
+    off.document.querySelector('#questionInput').value = 'Unreviewed';
+    off.window.App.agentChat.send();
+    await vi.waitFor(() => expect(off.window.streamSSERequest).toHaveBeenCalledTimes(1));
+    expect(off.window.streamSSERequest.mock.calls[0][1].reviewers).toBe('off');
+    expect('reviewer_instructions' in off.window.streamSSERequest.mock.calls[0][1]).toBe(false);
+    off.dom.window.close();
+  });
   it('keeps a silent stream open while the server reports the run still running and adopts its saved answer', async () => {
     const {window:w,document:d,dom} = boot();
     await selectAgent(w);

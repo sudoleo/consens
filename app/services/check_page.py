@@ -379,7 +379,7 @@ def review_cards(review_notes, providers, render_inline):
     reviewed, and per noted sentence, in the answer's order, the sentence
     in the colour of its most serious note and what each reviewer noted, in
     its words, with its source. ``counts``: the noted sentences by that
-    note."""
+    note. ``instructed``: the reviewers read the author's own instructions."""
     def model_view(provider, models):
         label = providers.get(provider)
         return {"name": models.get(provider) or provider, "icon": label.icon_url if label else "",
@@ -399,7 +399,8 @@ def review_cards(review_notes, providers, render_inline):
         cards.append({"kind": note["kind"], "classes": _NOTE_CLASSES[note["kind"]],
                       "answer_html": render_inline(_SOURCE_TAGS.sub("", note["sentence"]).strip()), "notes": items})
     return {"reviewers": [model_view(row["provider"], models) for row in review_notes["reviewers"]],
-            "cards": cards, "counts": counts, "withheld": review_notes.get("withheld", 0)}
+            "cards": cards, "counts": counts, "withheld": review_notes.get("withheld", 0),
+            "instructed": review_notes.get("instructed") is True}
 
 
 OPEN_CONTRADICTIONS = 3

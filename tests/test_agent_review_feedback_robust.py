@@ -451,16 +451,16 @@ def test_a_watch_run_reads_the_setting_with_the_reviewers_in_one_read(store):
     store.db.collection("users").document(UID).collection("settings").document("app").set(
         {"values": {"reviewers": "always", "findings_to_agent": True}, "revision": 1,
          "field_revisions": {"reviewers": 1, "findings_to_agent": 1}})
-    assert agent_watches._review_settings(UID, store.db) == ("always", True)
+    assert agent_watches._review_settings(UID, store.db) == ("always", True, None)
     assert agent_watches._reviewers(UID, store.db) == "always"
     # On unless the account switched it off.
     store.db.collection("users").document(UID).collection("settings").document("app").set(
         {"values": {"reviewers": "always"}, "revision": 2, "field_revisions": {"reviewers": 2}})
-    assert agent_watches._review_settings(UID, store.db) == ("always", True)
+    assert agent_watches._review_settings(UID, store.db) == ("always", True, None)
     store.db.collection("users").document(UID).collection("settings").document("app").set(
         {"values": {"reviewers": "always", "findings_to_agent": False}, "revision": 3,
          "field_revisions": {"reviewers": 3, "findings_to_agent": 3}})
-    assert agent_watches._review_settings(UID, store.db) == ("always", False)
+    assert agent_watches._review_settings(UID, store.db) == ("always", False, None)
 
 
 # --- What real models replied (live probe 2026-11-13, GPT-6.1 Terra and Claude Opus 5.5) -----------

@@ -746,6 +746,9 @@ def sanitize_review_notes(value):
     ``{"reviewers": [{"provider", "model"?}], "notes": [{"sentence", "kind",
     "items": [{"provider", "kind", "note", "source"?}]}]}``: who reviewed,
     and per marked sentence of the answer (in its order) what each noted.
+    ``instructed``: the reviewers read the author's own instructions
+    (agent_audit.AnswerAudit.instructions); the page says so, never what
+    they were.
     Built from the turn (build_agent_pending_result) and read back the
     same way, so a stored document can hold nothing else.
     """
@@ -784,7 +787,8 @@ def sanitize_review_notes(value):
     # call the answer unobjected then.
     withheld = value.get("withheld")
     withheld = min(withheld, MAX_WITHHELD_NOTES) if type(withheld) is int and withheld > 0 else 0
-    return {"reviewers": reviewers, "notes": notes, **({"withheld": withheld} if withheld else {})}
+    return {"reviewers": reviewers, "notes": notes, **({"withheld": withheld} if withheld else {}),
+            **({"instructed": True} if value.get("instructed") is True else {})}
 
 
 def _agent_review_notes(review, text):
@@ -821,7 +825,8 @@ def _agent_review_notes(review, text):
                   "model": (row.get("model") if isinstance(row.get("model"), dict) else {}).get("label")}
                  for row in audit.get("reviewers") or []
                  if isinstance(row, dict) and (row.get("status") == "completed" or row.get("provider_label") in noted)]
-    return sanitize_review_notes({"reviewers": reviewers, "notes": notes, "withheld": withheld})
+    return sanitize_review_notes({"reviewers": reviewers, "notes": notes, "withheld": withheld,
+                                  "instructed": audit.get("instructed")})
 
 
 def _agent_share_basis(review, text):

@@ -3393,6 +3393,10 @@
         // a message without it as off, as a page from before the default did.
         ...(App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {}),
       };
+      // The user's own words to the reviewers (Settings > Agent), with every
+      // message they review; the server gives them to nobody else.
+      const reviewerInstructions = body.reviewers !== "off" && App.userSettings?.get?.("reviewer_instructions");
+      if (reviewerInstructions) body.reviewer_instructions = reviewerInstructions;
       context.metadata.findingsToAgent = refinesAnswer(body);
       // A reload ends a temporary chat (temporary-chat.js): nothing to follow then.
       if (!context.config.temporary) rememberPending(context, body);

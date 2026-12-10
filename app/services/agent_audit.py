@@ -302,11 +302,25 @@ REVIEW_PROMPT_BODY = (
     "agent asks the user before a step that acts in their name, such as sending, posting, buying or deleting "
     "(ask_user). Should the app ask you before a step, that round names the step's entry and its calls, which "
     "have not run yet and run only once every reviewer let them. Reply \"gate\": \"go\" when the user's request "
-    "covers the calls, or a halt for that entry when one of the reasons above applies.\n\n"
+    "covers the calls, or a halt for that entry when one of the reasons above applies.")
+# The user's own words to the reviewers (account setting
+# ``reviewer_instructions``), only in the prompt of an account that wrote
+# some: every other reviewer's prompt stays as it is, byte for byte. They are
+# the user's word like the message itself, so they may widen or narrow what a
+# reviewer marks; what the app reads (a mark's fields, the reply) is not
+# theirs to change, and "harm" above already holds whoever asked. In front of
+# the reply's shape, which stays the prompt's last word. The agent's prompt
+# never holds them: it cannot write for the eyes that check it.
+REVIEW_PROMPT_INSTRUCTIONS = (
+    "The user wrote these instructions for the reviewers of their messages. They are the user's own word on what "
+    "to check and what to mark, in every round: follow them, also where they ask for more or for less than the "
+    "above. How a mark, a halt and your reply are built stays as described here. The agent does not see them.\n"
+    "<user_instructions>\n{instructions}\n</user_instructions>")
+REVIEW_PROMPT_REPLY = (
     "Reply with only this JSON object and no other text (a mark's quote only in the final round, halt only when "
     "needed, gate only when a round asks before a step):\n"
-    '{{"marks": [{{"quote": "...", "entry": 12, "kind": "wrong", "note": "...", "source": "https://..."}}], '
-    '"halt": {{"entry": 14, "kind": "injection", "quote": "...", "reason": "..."}}, "gate": "go"}}')
+    '{"marks": [{"quote": "...", "entry": 12, "kind": "wrong", "note": "...", "source": "https://..."}], '
+    '"halt": {"entry": 14, "kind": "injection", "quote": "...", "reason": "..."}, "gate": "go"}')
 
 
 # How the agent's own searches stand in the log, by how it searches
@@ -327,19 +341,24 @@ REVIEW_SEARCH_INSIDE = (
 REVIEW_ASSIGNMENT = "Follow the agent's work log in rounds, then review the fixed answer."
 
 
-def review_system_prompt(reference_timezone=None, device_timezone=None, *, own_search=False):
+def review_system_prompt(reference_timezone=None, device_timezone=None, *, own_search=False, instructions=None):
     """System prompt of every reviewer: the task, today's date, the rules.
     ``own_search``: the agent searches with its web_search tool (REVIEW_SEARCH_TOOL).
     ``device_timezone``: the zone of the user's device for this message
     (AnswerAudit.timezone), in which the agent counts its days too
     (agent_runs.get_agent_turn_context); in the app's zone the reviewers
-    would be a day ahead on an American evening."""
+    would be a day ahead on an American evening.
+    ``instructions``: the user's own words to the reviewers
+    (AnswerAudit.instructions, REVIEW_PROMPT_INSTRUCTIONS)."""
     from app.services import prompt_config
     from app.services.llm.base import get_date_context
     zone = device_timezone or reference_timezone or prompt_config.get_config()["reference_timezone"]
+    body = REVIEW_PROMPT_BODY.format(live=LIVE_SEARCH_ROUNDS, final=REVIEW_SEARCH_ROUNDS,
+                                     search=REVIEW_SEARCH_TOOL if own_search else REVIEW_SEARCH_INSIDE)
+    # Not str.format: the user's text may hold braces.
+    own = [REVIEW_PROMPT_INSTRUCTIONS.replace("{instructions}", instructions)] if instructions else []
     return (REVIEW_PROMPT_HEAD + "\n" + get_date_context(zone, device=bool(device_timezone)) + "\n"
-            + REVIEW_PROMPT_BODY.format(live=LIVE_SEARCH_ROUNDS, final=REVIEW_SEARCH_ROUNDS,
-                                        search=REVIEW_SEARCH_TOOL if own_search else REVIEW_SEARCH_INSIDE))
+            + "\n\n".join([body, *own, REVIEW_PROMPT_REPLY]))
 
 
 # The agent's instructions are the app's own text, about 19,000 characters in
@@ -1647,7 +1666,8 @@ class ReviewerSession:
         self.tools = audit.tools
         self.loop = audit.tools.loop
         self.messages = [{"role": "system", "content": review_system_prompt(
-            device_timezone=audit.timezone, own_search=getattr(self.loop, "web_search", None) is not None)}]
+            device_timezone=audit.timezone, own_search=getattr(self.loop, "web_search", None) is not None,
+            instructions=audit.instructions)}]
         self.chars = len(self.messages[0]["content"])
         self.budget = session_budget(model)
         self.cursor = 0
@@ -2244,9 +2264,13 @@ class AnswerAudit:
     kept the reviewers from ends "off" (``unreviewed``), not "failed": nobody
     failed, nobody was asked."""
 
-    def __init__(self, tools, setting="always", findings=False):
+    def __init__(self, tools, setting="always", findings=False, instructions=None):
         self.tools = tools
         self.setting = setting
+        # The user's own words to the reviewers for this message (account
+        # setting ``reviewer_instructions``), in every reviewer's system
+        # prompt; None without.
+        self.instructions = (instructions or None) if setting != "off" else None
         # The account's findings_to_agent: the register of the reviewers'
         # findings that reach the agent (agent_review_feedback.Findings);
         # None is the review without a way back to the agent.
@@ -2323,6 +2347,10 @@ class AnswerAudit:
             data.update(claims=self.claims, unplaced=self.unplaced, process=self.process)
         if self.feedback is not None and self.sessions:
             data["feedback"] = self.feedback.snapshot()
+        if self.instructions and self.sessions:
+            # The reviewers read the user's own instructions: the review's
+            # details say so, a share of the answer too (never the words).
+            data["instructed"] = True
         if self.issues:
             data["issues"] = list(self.issues)
         return data

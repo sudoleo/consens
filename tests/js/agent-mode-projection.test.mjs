@@ -276,7 +276,8 @@ describe("agent mode panel projection", () => {
     const load = (reviewers) => loadScripts(["static/js/app-text.js", "static/js/user-settings.js",
       "static/js/run-mode.js", "static/js/agent-mode.js"], {
       body: BODY + `<button id="composerReviewers" hidden><span id="composerReviewerIcons"></span><span id="composerReviewersLabel"></span></button>
-        <select id="reviewersSetting"><option value="always">Always</option><option value="workspace">Only in the workspace</option><option value="off">Off</option></select>`,
+        <select id="reviewersSetting"><option value="always">Always</option><option value="workspace">Only in the workspace</option><option value="off">Off</option></select>
+        <div id="findingsToAgentSetting"></div><div id="reviewerInstructionsSetting"></div>`,
       before(window) {
         window.App = { modelPrefs: [{ key: "OpenAI", label: "OpenAI", provider: "openai", checkId: "openaiCheck",
           selectId: "openaiModelSelect", textId: "openaiModelText", responseId: "openaiResponse" }],
@@ -307,6 +308,9 @@ describe("agent mode panel projection", () => {
     expect(document.getElementById("composerReviewers").title)
       .toBe("Reviewers are off: nobody checks the agent’s work. Switch them on here.");
     expect(select.value).toBe("off");
+    // Nobody reads the notes or the user's instructions then: their rows go.
+    const rows = ["findingsToAgentSetting", "reviewerInstructionsSetting"].map(id => document.getElementById(id));
+    expect(rows.map(row => row.hidden)).toEqual([true, true]);
     expect(window.syncCustomModelPickers).toHaveBeenCalled();
     expect(window.App.trackAppEvent).toHaveBeenLastCalledWith("app_reviewers_changed", { setting: "off", source: "menu" });
 
@@ -315,6 +319,7 @@ describe("agent mode panel projection", () => {
     window.App.switchReviewers(true);
     expect(window.App.userSettings.get("reviewers")).toBe("workspace");
     expect(caption.textContent).toBe("1 AI checks the workspace");
+    expect(rows.map(row => row.hidden)).toEqual([false, false]);
     expect(select.value).toBe("workspace");
     expect(window.localStorage.getItem("pref_consensus_preset")).toBe("open");
     // A press that changes nothing is not counted.
