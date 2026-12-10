@@ -194,7 +194,8 @@ def test_the_call_goes_to_the_import_model_once_within_its_timeout(api):
     call, budget = api.calls[0], api.budgets[0]
     assert (call["model"], call["effort"], call["max_tokens"], call["json_schema"]) == (
         memory_import.MODEL, memory_import.EFFORT, memory_import.MAX_TOKENS, memory_import.SCHEMA)
-    assert budget.max_calls == 1 and budget.deadline - budget.started == memory_import.TIMEOUT_SECONDS
+    # Clock floats: started + 90 - started is not always exactly 90.
+    assert budget.max_calls == 1 and budget.deadline - budget.started == pytest.approx(memory_import.TIMEOUT_SECONDS)
 
 
 def test_the_import_model_is_in_the_agent_catalog_with_its_effort():
