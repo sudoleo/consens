@@ -1,4 +1,4 @@
 {
-  "capabilities": ["appearance", "open-external", "save-file"],
+  "capabilities": ["appearance", "open-external", "save-file", "sign-in.google"],
   "version": 1
 }

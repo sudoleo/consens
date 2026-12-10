@@ -2,5 +2,7 @@
   "done": { "ok": true },
   "completed": { "completed": true, "ok": true },
   "dismissed": { "completed": false, "ok": true },
-  "refused": { "error": "too-large", "ok": false }
+  "refused": { "error": "too-large", "ok": false },
+  "signedIn": { "idToken": "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20ifQ.c2lnbmF0dXJl", "ok": true },
+  "cancelled": { "error": "cancelled", "ok": false }
 }

@@ -2,10 +2,10 @@
 
 Die App ist eine Swift-Hülle um `https://www.consens.io/app`. Web und Backend
 bleiben die eine Oberfläche, die gemeinsam deployt wird. Nativ ist nur, was
-das Web in einer WebView nicht kann: Dateien sichern, Dateien und Fotos
-auswählen, fremde Links in Safari öffnen und das Erscheinungsbild der App.
-Später kommen Google- und Apple-Login, Universal Links, Push und
-„Frag consens“ über Siri und Kurzbefehle dazu.
+das Web in einer WebView nicht kann: Mit Google anmelden, Dateien sichern,
+Dateien und Fotos auswählen, fremde Links in Safari öffnen und das
+Erscheinungsbild der App. Später kommen Apple-Login, Universal Links, Push
+und „Frag consens“ über Siri und Kurzbefehle dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
 Vertrag (SSE-Frames ohne Schema, Modelllisten nur im HTML von `/app`,
@@ -27,7 +27,7 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 
 ```
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
-ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist
+ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client)
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Offline-Bild, Texte, Assets
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js)
 ios/ConsensKit/           Swift-Package mit der Logik, ohne Simulator testbar (swift test)
@@ -42,12 +42,14 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `scripts/check_ios.py` fängt sie (unten).
 - **ConsensKit**: `AppConfig` (Herkunft prüfen: nur HTTPS, HTTP nur für
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
-  lesen und beantworten, Dateinamen säubern). Das App-Target bleibt dünn.
+  lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
+  Anmeldung mit PKCE, ohne Netz testbar). Das App-Target bleibt dünn.
 - **App**: `Shell` (die `WebPage`, ihr Zustand, Offline-Erkennung),
   `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
   (`alert`/`confirm`/`prompt` und `<input type="file">`), `FilePicker`,
-  `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `OfflineView`.
+  `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `GoogleLogin`
+  (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView`.
 - **Icon und Zeichen** erzeugt `scripts/render_brand_assets.py` aus
   `static/brand` mit (`AppIcon.png` 1024 px, `Mark.imageset/mark.svg`);
   nicht von Hand ändern ([brand.md](brand.md)).
@@ -100,18 +102,20 @@ App-Version**.
 - `static/js/native-bridge.js` (Head-Bundle, vor `app-bootstrap.js` und
   `firebase.js`) macht daraus `App.native`: `null` im Browser, sonst
   `{version, can(name), saveFile(blob, name), openExternal(url),
-  setAppearance('light'|'dark')}`. Jede Methode gibt ein Promise; eine
-  Absage wirft einen `Error` mit `.code`.
+  setAppearance('light'|'dark'), signInWithGoogle()}`. Jede Methode gibt ein
+  Promise; eine Absage wirft einen `Error` mit `.code`.
 - Anfrage `{v: 1, type, payload}`, Antwort `{ok: true, ...}` oder `{ok:
   false, error}` mit `invalid`, `unsupported` (unbekannte Version oder
   Fähigkeit), `too-large` (Datei über 64 MB), `failed`, `forbidden` (fremde
-  Herkunft oder Frame).
+  Herkunft oder Frame), `cancelled` (die Person hat Googles Seite
+  geschlossen).
 
 | Fähigkeit | Payload | Antwort | Im Web |
 |---|---|---|---|
 | `save-file` | `{name, mime, data}` (Base64) | `{completed}`: im Teilen-Sheet gesichert oder geteilt | `App.saveFile(blob, name)`; im Browser ein Download |
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
+| `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 
 Regeln:
 
@@ -129,6 +133,34 @@ Regeln:
   `universal-links` gilt der Weg der Home-Bildschirm-App (Passwort-Mail statt
   Anmeldelink, `HOME_SCREEN_APP` in `static/firebase.js`).
 
+## Mit Google anmelden
+
+Google sperrt seine Anmeldung in eingebetteten WebViews. In der App öffnet
+„Continue with Google“ deshalb Googles Seite in einem
+`ASWebAuthenticationSession`-Sheet (iOS fragt vorher „„consens“ möchte zum
+Anmelden „accounts.google.com“ verwenden“).
+
+- OAuth 2.0 für installierte Apps mit PKCE (S256), ohne Client-Secret,
+  Bereiche `openid email profile`, `prompt=select_account`. Google leitet auf
+  die umgekehrte Client-ID zurück (`com.googleusercontent.apps.…:/oauthredirect`);
+  die Session fängt dieses Schema selbst, die App meldet keinen URL-Typ an.
+- Die App tauscht den Code bei `oauth2.googleapis.com/token` gegen das
+  ID-Token und gibt es dem Web. `firebase.js` (`startAppGoogleSignIn`)
+  meldet sich damit per `signInWithCredential` an: Die Sitzung gehört wie im
+  Browser allein dem Firebase-Web-SDK, die App speichert nichts.
+- Der Client ist der iOS-OAuth-Client „consens iPhone“ (Bundle-ID
+  `io.consens.app`) im Google-Cloud-Projekt `consensai`, `ConsensGoogleClientID`
+  in `ios/Config/Info.plist`. Er muss im Projekt von consens' Firebase liegen:
+  Firebase nimmt nur ID-Tokens für Clients des eigenen Projekts an. Geheim ist er
+  nicht, ein iOS-Client hat kein Secret.
+- Schließt die Person Googles Seite, antwortet die Brücke `cancelled`, und
+  der Dialog sagt dasselbe wie beim geschlossenen Pop-up im Browser.
+- Tests: `GoogleSignInTests.swift` (Client-ID, PKCE, Adresse, Rückweg,
+  Token-Antwort), `tests/js/native-bridge.test.mjs` und
+  `tests/e2e/test_auth_dialog.py` (das Web meldet sich mit dem Token der App
+  an). Den echten Weg prüft nur eine Anmeldung von Hand
+  ([smoke-checklist.md](smoke-checklist.md)).
+
 ## Dateien auswählen
 
 Eine `WebPage` zeigt für `<input type="file">` **keine** Auswahl, auch ohne
@@ -143,7 +175,9 @@ prüft Typ und Größe selbst. Fotos kommen als JPEG oder PNG
 
 Jeder sichtbare Text hat Deutsch: `ios/Consens/Localizable.xcstrings`
 (Ansichten, Alerts) und `ios/Consens/InfoPlist.xcstrings` (was iOS für die
-App zeigt, etwa die Kamera-Frage). Xcode trägt einen Text aus dem Code nur
+App zeigt, etwa die Kamera-Frage, und `CFBundleName` „consens“, mit dem iOS
+die App in eigenen Fragen nennt; ohne ihn hieße sie dort wie das Modul
+„Consens“). Xcode trägt einen Text aus dem Code nur
 beim Öffnen in Xcode ein, nie in einer Build von der Kommandozeile:
 `tests/test_ios_strings.py` findet Texte ohne Eintrag und Einträge ohne
 Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
@@ -177,10 +211,8 @@ auf ausdrückliche Ansage, wie einen Deploy.
 
 Offen, in dieser Reihenfolge:
 
-1. Google-Login nativ (`ASWebAuthenticationSession` mit PKCE, Fähigkeit
-   `sign-in.google`); braucht einen iOS-OAuth-Client im Google-Cloud-Projekt.
-2. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
+1. Mit Apple anmelden (Pflicht neben Google-Login), Universal Links
    (`/.well-known/apple-app-site-association`, Fähigkeit `universal-links`),
    Push über APNs, TestFlight.
-3. App Intent „Frag consens“ (öffnet `/app#q=…`, sendet nie) und der
+2. App Intent „Frag consens“ (öffnet `/app#q=…`, sendet nie) und der
    App-Store-Eintrag.

@@ -46,6 +46,10 @@
       openExternal: url =>
         post("open-external", { url: String(url) }, "The link couldn’t be opened. Try again.").then(() => undefined),
       setAppearance: scheme => post("appearance", { scheme }, "").then(() => undefined),
+      // Google's ID token, for signInWithCredential. Google refuses its
+      // sign-in inside the app's web view, so the app shows it in Safari's
+      // sheet. Rejects with code "cancelled" when the person closed it.
+      signInWithGoogle: () => post("sign-in.google", {}, "").then(reply => reply.idToken),
     });
   }
 

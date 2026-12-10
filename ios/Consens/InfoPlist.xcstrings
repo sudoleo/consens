@@ -1,20 +1,38 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "CFBundleName" : {
+      "comment" : "How iOS names the app where it asks on its behalf (\"consens wants to use accounts.google.com to sign in\"). The build's own bundle name is the Swift module's, Consens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens"
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "comment" : "Shown when the app first asks for the camera.",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "consens uses the camera so you can add a photo to your question."
-          }
-        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "consens nutzt die Kamera, damit du deiner Frage ein Foto anhängen kannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens uses the camera so you can add a photo to your question."
           }
         }
       }

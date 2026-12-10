@@ -35,7 +35,7 @@ describe("native bridge", () => {
     const { window } = inApp();
     expect(window.App.native.version).toBe(manifest.version);
     for (const name of manifest.capabilities) expect(window.App.native.can(name)).toBe(true);
-    expect(window.App.native.can("sign-in.google")).toBe(false);
+    expect(window.App.native.can("no-such-capability")).toBe(false);
   });
 
   it("stays away from an app that speaks another version", () => {
@@ -65,6 +65,18 @@ describe("native bridge", () => {
     await window.App.native.openExternal(link.call.url);
     await window.App.native.setAppearance(theme.call.scheme);
     expect(postMessage.mock.calls.map(([message]) => message)).toEqual([link.request, theme.request]);
+  });
+
+  it("asks the app for Google's ID token", async () => {
+    const { request } = fixture("sign-in-google");
+    const { window, postMessage } = inApp(replies.signedIn);
+    await expect(window.App.native.signInWithGoogle()).resolves.toBe(replies.signedIn.idToken);
+    expect(postMessage).toHaveBeenCalledWith(request);
+  });
+
+  it("says when the person closed Google's page", async () => {
+    const { window } = inApp(replies.cancelled);
+    await expect(window.App.native.signInWithGoogle()).rejects.toMatchObject({ code: "cancelled" });
   });
 
   it("turns a refusal into an error with the app's reason", async () => {

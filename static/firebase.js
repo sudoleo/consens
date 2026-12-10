@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebas
 import { getAuth, signInWithEmailAndPassword, signInWithCustomToken, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification, onIdTokenChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
 import {
   GoogleAuthProvider,
+  signInWithCredential,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -1689,9 +1690,35 @@ function startGoogleRedirect() {
   });
 }
 
+// In the iPhone app Google's page opens in Safari's sheet (Google refuses
+// the app's web view), and the app hands back Google's ID token. Firebase
+// checks it as it would a pop-up's: the session stays the web SDK's.
+function startAppGoogleSignIn() {
+  trackAppEvent("auth_google_login_started", { flow: "app" });
+  setGooglePending(true);
+  window.App.native.signInWithGoogle()
+    .then(idToken => signInWithCredential(auth, GoogleAuthProvider.credential(idToken)))
+    .then(result => {
+      trackAppEvent("auth_google_login_result", { status: "success", flow: "app" });
+      trackGoogleSignIn(result);
+      setGooglePending(true, "Signing you in…");
+      continueSignedIn();
+    })
+    .catch(error => {
+      const code = error?.code === "cancelled" ? "auth/user-cancelled" : error?.code;
+      setGooglePending(false);
+      googleErr.textContent = mapGoogleSignInError({ code });
+      trackAppEvent("auth_google_login_result", { status: "error", flow: "app", code: code || "unknown" });
+    });
+}
+
 function handleGoogleSignIn() {
   if (googleBtn.disabled) return;
   clearAuthMessages();
+  if (window.App?.native?.can("sign-in.google")) {
+    startAppGoogleSignIn();
+    return;
+  }
   const inApp = inAppBrowserName();
   if (inApp) {
     syncInAppBrowserNotice(true);

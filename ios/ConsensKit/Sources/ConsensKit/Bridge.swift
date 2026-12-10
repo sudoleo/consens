@@ -22,6 +22,7 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
     case openExternal = "open-external"
     case saveFile = "save-file"
+    case signInGoogle = "sign-in.google"
 }
 
 /// What the page is told before its first script runs.
@@ -54,6 +55,8 @@ public enum BridgeCommand: Equatable, Sendable {
     case openExternal(URL)
     /// The page's theme, which the status bar and the native sheets follow.
     case appearance(Appearance)
+    /// Google's sign-in, which Google refuses inside the web view.
+    case signInWithGoogle
 }
 
 public enum Appearance: String, Codable, Sendable {
@@ -94,6 +97,8 @@ public enum BridgeFailure: String, Error, Codable, Sendable {
     case failed
     /// It did not come from consens itself: another frame or another origin.
     case forbidden
+    /// The person stopped it: closed Google's page or declined there.
+    case cancelled
 }
 
 public enum BridgeRequest {
@@ -118,6 +123,9 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return .success(.appearance(payload.scheme))
+        case Capability.signInGoogle.rawValue:
+            guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
+            return .success(.signInWithGoogle)
         default:
             return .failure(.unsupported)
         }
@@ -146,6 +154,8 @@ public enum BridgeRequest {
         }
     }
 
+    private struct Nothing: Decodable {}
+
     private struct AppearancePayload: Decodable {
         let scheme: Appearance
     }
@@ -164,18 +174,24 @@ public enum BridgeRequest {
 
 /// The answer to one request. `completed` says whether the person went
 /// through with it (a share sheet can be dismissed); it is absent where
-/// there is nothing to decide.
+/// there is nothing to decide. `idToken` is Google's, for the page to sign
+/// in to Firebase with.
 public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
+    public let idToken: String?
     public let error: BridgeFailure?
 
     public static func done(completed: Bool? = nil) -> BridgeReply {
-        BridgeReply(ok: true, completed: completed, error: nil)
+        BridgeReply(ok: true, completed: completed, idToken: nil, error: nil)
+    }
+
+    public static func signedIn(idToken: String) -> BridgeReply {
+        BridgeReply(ok: true, completed: nil, idToken: idToken, error: nil)
     }
 
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
-        BridgeReply(ok: false, completed: nil, error: failure)
+        BridgeReply(ok: false, completed: nil, idToken: nil, error: failure)
     }
 
     public func json() throws -> Data {

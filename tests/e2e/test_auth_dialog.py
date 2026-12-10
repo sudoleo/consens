@@ -4,6 +4,7 @@ Real static/firebase.js against a stubbed Firebase SDK that records every
 call. No request reaches Firebase, Google or Firestore.
 """
 import json
+from pathlib import Path
 import re
 
 from playwright.sync_api import expect
@@ -35,6 +36,16 @@ RECORDING_AUTH_STUB = (
 }""",
     )
     .replace(
+        "export async function signInWithCredential() { return { user: auth.currentUser }; }",
+        """export async function signInWithCredential(_auth, credential) {
+  window.__authCalls.push(["credential", credential.providerId, credential.idToken]);
+  sessionStorage.setItem("e2e.credential", credential.idToken);
+  sessionStorage.setItem("e2e.uid", "google-user");
+  await window.__switchE2EUser("google-user");
+  return { user: auth.currentUser };
+}""",
+    )
+    .replace(
         "export async function signInWithRedirect() {}",
         'export async function signInWithRedirect() { window.__authCalls.push(["redirect"]); }',
     )
@@ -61,9 +72,35 @@ RECORDING_AUTH_STUB = (
 """,
     )
 )
-assert RECORDING_AUTH_STUB.count("__authCalls.push") == 6
+assert RECORDING_AUTH_STUB.count("__authCalls.push") == 7
 LINK_PERSISTENCE = "window.__E2E_INITIAL_UID = sessionStorage.getItem('e2e.uid') || window.__E2E_INITIAL_UID;"
 LINK_CODE = "Ab3_" + "x" * 39
+# The iPhone app's side of the bridge, from the fixtures its Swift tests read
+# (docs/ios-app.md): what the app announces and how it answers.
+BRIDGE_FIXTURES = Path(__file__).resolve().parents[2] / "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge"
+
+
+def _in_the_app(sign_in_reply):
+    manifest = json.loads((BRIDGE_FIXTURES / "manifest.json").read_text(encoding="utf-8"))
+    reply = json.loads((BRIDGE_FIXTURES / "replies.json").read_text(encoding="utf-8"))[sign_in_reply]
+    # The requests outlive the reload that follows a sign-in.
+    return f"""
+      window.consensNative = Object.freeze({json.dumps(manifest)});
+      window.webkit = {{ messageHandlers: {{ consens: {{ postMessage: async message => {{
+        if (message.type !== "sign-in.google") return {{ ok: true }};
+        const asked = JSON.parse(sessionStorage.getItem("e2e.bridge") || "[]");
+        sessionStorage.setItem("e2e.bridge", JSON.stringify([...asked, message]));
+        return {json.dumps(reply)};
+      }} }} }} }};
+    """
+
+
+def _asked_the_app(page):
+    return page.evaluate("() => JSON.parse(sessionStorage.getItem('e2e.bridge') || '[]')")
+
+
+def _bridge_fixture(name):
+    return json.loads((BRIDGE_FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
 
 
 def _guest_page(browser, server, init_script=None, path="/app"):
@@ -448,6 +485,37 @@ def test_closed_google_window_is_explained_next_to_the_google_button(browser, ph
         expect(page.locator("#googleLoginButton")).to_be_enabled()
         expect(page.locator("#googleLoginLabel")).to_have_text("Continue with Google")
         assert _calls(page) == [["popup"]]
+    finally:
+        context.close()
+
+
+def test_the_iphone_app_signs_in_with_the_token_google_gave_the_app(browser, phase4_server):
+    token = _bridge_fixture("replies")["signedIn"]["idToken"]
+    context, page = _guest_page(browser, phase4_server, init_script=_in_the_app("signedIn") + LINK_PERSISTENCE)
+    try:
+        page.click("#authTopLoginBtn")
+        expect(page.locator("#oauthDivider")).to_be_visible()
+        with page.expect_navigation():
+            page.click("#googleLoginButton")
+        # The fresh page after the sign-in, with the account.
+        page.wait_for_function("() => window.__consensioAuthState?.uid === 'google-user'")
+        expect(page.locator("#loginModal")).to_be_hidden()
+        assert page.evaluate("() => sessionStorage.getItem('e2e.credential')") == token
+        assert _asked_the_app(page) == [_bridge_fixture("sign-in-google")["request"]]
+    finally:
+        context.close()
+
+
+def test_the_iphone_app_says_when_google_was_closed(browser, phase4_server):
+    context, page = _guest_page(browser, phase4_server, init_script=_in_the_app("cancelled"))
+    try:
+        page.click("#authTopLoginBtn")
+        page.click("#googleLoginButton")
+        expect(page.locator("#googleError")).to_contain_text("The Google window closed before you were logged in")
+        expect(page.locator("#googleLoginButton")).to_be_enabled()
+        assert _asked_the_app(page) == [_bridge_fixture("sign-in-google")["request"]]
+        # Neither Firebase's pop-up nor its redirect: Google refuses both in the app.
+        assert _calls(page) == []
     finally:
         context.close()
 

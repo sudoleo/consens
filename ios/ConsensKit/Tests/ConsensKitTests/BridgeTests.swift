@@ -15,7 +15,9 @@ import UniformTypeIdentifiers
 
     @Test func injectionScriptCarriesTheManifest() throws {
         let script = try BridgeManifest.current.injectionScript()
-        #expect(script.contains(#"{"capabilities":["appearance","open-external","save-file"],"version":1}"#))
+        #expect(
+            script.contains(
+                #"{"capabilities":["appearance","open-external","save-file","sign-in.google"],"version":1}"#))
         #expect(script.contains(#"Object.defineProperty(window, "consensNative""#))
     }
 
@@ -47,6 +49,12 @@ import UniformTypeIdentifiers
         #expect(try BridgeRequest.decode(request).get() == .appearance(scheme))
     }
 
+    @Test func signInWithGoogleDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("sign-in-google") as? [String: Any])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(try BridgeRequest.decode(request).get() == .signInWithGoogle)
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")
@@ -63,10 +71,12 @@ import UniformTypeIdentifiers
 
     @Test func repliesEncodeAsTheFixturesSay() throws {
         let fixture = try #require(try Fixture.json("replies") as? [String: NSDictionary])
-        let replies: [String: BridgeReply] = [
+        var replies: [String: BridgeReply] = [
             "done": .done(), "completed": .done(completed: true), "dismissed": .done(completed: false),
-            "refused": .refused(.tooLarge),
+            "refused": .refused(.tooLarge), "cancelled": .refused(.cancelled),
         ]
+        let token = try #require(fixture["signedIn"]?["idToken"] as? String)
+        replies["signedIn"] = .signedIn(idToken: token)
         #expect(Set(replies.keys) == Set(fixture.keys))
         for (name, reply) in replies {
             let encoded = try JSONSerialization.jsonObject(with: reply.json()) as? NSDictionary

@@ -14,6 +14,7 @@ final class Shell {
     }
 
     let config: AppConfig
+    let google: GoogleSignIn
     let page: WebPage
     private(set) var phase: Phase = .loading
     /// The page's theme once it has said it; until then the system's.
@@ -22,8 +23,9 @@ final class Shell {
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var watching: Task<Void, Never>?
 
-    init(config: AppConfig) throws {
+    init(config: AppConfig, google: GoogleSignIn) throws {
         self.config = config
+        self.google = google
         let relay = ShellRelay()
         let policy = HostPolicy(config: config)
         let content = WKUserContentController()
@@ -56,10 +58,13 @@ final class Shell {
         #else
             let override: String? = nil
         #endif
+        let clientID = Bundle.main.object(forInfoDictionaryKey: "ConsensGoogleClientID") as? String ?? ""
         do {
-            return try Shell(config: AppConfig.resolve(infoValue: info, override: override))
+            return try Shell(
+                config: AppConfig.resolve(infoValue: info, override: override),
+                google: GoogleSignIn(clientID: clientID))
         } catch {
-            fatalError("ConsensBaseURL (Config/Info.plist) is not a usable origin: \(error)")
+            fatalError("Config/Info.plist: ConsensBaseURL or ConsensGoogleClientID is not usable: \(error)")
         }
     }
 
@@ -118,6 +123,11 @@ final class Shell {
                 return .done(completed: try await Presenter.share(file))
             } catch {
                 return .refused(.failed)
+            }
+        case .signInWithGoogle:
+            switch await GoogleLogin.idToken(google) {
+            case .success(let token): return .signedIn(idToken: token)
+            case .failure(let failure): return .refused(failure)
             }
         }
     }

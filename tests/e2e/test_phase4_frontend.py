@@ -40,7 +40,10 @@ window.__switchE2EUser = async function (uid) {
   for (const callback of callbacks) await callback(auth.currentUser);
 };
 
-export class GoogleAuthProvider { setCustomParameters() {} }
+export class GoogleAuthProvider {
+  setCustomParameters() {}
+  static credential(idToken) { return { providerId: "google.com", idToken }; }
+}
 export const browserLocalPersistence = {};
 export const browserSessionPersistence = {};
 export function getAuth() { return auth; }
@@ -58,6 +61,7 @@ export async function signInWithCustomToken(_auth, token) {
   return { user: auth.currentUser };
 }
 export async function signInWithPopup() { return { user: auth.currentUser }; }
+export async function signInWithCredential() { return { user: auth.currentUser }; }
 export async function signInWithRedirect() {}
 export async function getRedirectResult() { return null; }
 export async function sendPasswordResetEmail() {}

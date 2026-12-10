@@ -1271,7 +1271,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `consensio:auth-unavailable` informiert insbesondere den Watch-Deep-Link.
 - **`native-bridge.js`** (seit 2026-12-10, `head`-Gruppe nach `app-text.js`)
   — `App.native`: `null` im Browser, in der iPhone-App die Brücke v1
-  (`can(name)`, `saveFile`, `openExternal`, `setAppearance`; Vertrag in §8
+  (`can(name)`, `saveFile`, `openExternal`, `setAppearance`,
+  `signInWithGoogle`; Vertrag in §8
   und [ios-app.md](ios-app.md)). `App.saveFile(blob, name)` ist **der eine
   Weg, eine Datei zu sichern**: in der App das Teilen-Sheet, im Browser ein
   Download über ein verstecktes `<a download>`. Downloads in
@@ -10699,7 +10700,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   `sign-in.google` blendet `firebase.js` dort auch den Google-Knopf und den
   Trenner aus (Google sperrt OAuth in eingebetteten WebViews), und die
   Absage beim Anmelden heißt nur „Email or password is not correct.“
-  (`GOOGLE_SIGN_IN_UNAVAILABLE`). Tests:
+  (`GOOGLE_SIGN_IN_UNAVAILABLE`). Mit der Fähigkeit holt die App Googles
+  ID-Token (`App.native.signInWithGoogle`), und `startAppGoogleSignIn` meldet
+  sich damit per `signInWithCredential` an (`flow: "app"`). Tests:
   `tests/test_sign_in_links.py` (die Transaktion läuft dort wie in Prod über
   `firestore.transactional`, die Attrappe liefert nur `db.transaction()`),
   `tests/e2e/test_auth_dialog.py`, `tests/e2e/test_composer_invite.py`.
@@ -12864,7 +12867,10 @@ alte Gemini-ADC-JSON ist entfernt.
   consens.io statt `consensai.firebaseapp.com`, Handys nutzen den Redirect).
   Voraussetzung: `https://www.consens.io/__/auth/handler` als autorisierte
   Redirect-URI im Google-OAuth-Client des Firebase-Projekts. Lokal bleibt
-  `<projekt>.firebaseapp.com`. `FIREBASE_AUTH_PROXY_UPSTREAM` überschreibt das
+  `<projekt>.firebaseapp.com`. Die iPhone-App hat einen eigenen
+  iOS-OAuth-Client im selben Projekt (`ConsensGoogleClientID`,
+  [ios-app.md](ios-app.md)); einer aus einem anderen Projekt würde Firebase
+  ablehnen. `FIREBASE_AUTH_PROXY_UPSTREAM` überschreibt das
   Proxy-Ziel (Default `https://<FIREBASE_PROJECT_ID>.firebaseapp.com`).
 - Kanonischer öffentlicher Origin: `PUBLIC_SITE_URL` (Default
   `https://www.consens.io`). `app/core/site.py` akzeptiert ausschließlich einen
@@ -14285,7 +14291,9 @@ zählen nicht):
   2026-12-10, [ios-app.md](ios-app.md)). Die App setzt beim Dokumentstart
   `window.consensNative = {version: 1, capabilities}` und den Handler
   `webkit.messageHandlers.consens`; `native-bridge.js` macht daraus
-  `App.native`. Das Web fragt `App.native?.can(name)`, **nie User-Agent
+  `App.native`. Fähigkeiten: `save-file`, `open-external`, `appearance`,
+  `sign-in.google` (Googles ID-Token aus einem nativen Sheet; die Sitzung
+  bleibt beim Firebase-Web-SDK). Das Web fragt `App.native?.can(name)`, **nie User-Agent
   oder App-Version** (der Zusatz `ConsensApp/<Version>` ist nur für Logs).
   Eine Fähigkeit verschwindet nie ohne Versionssprung, weil alte Apps im
   Umlauf bleiben. Die Beispiele unter

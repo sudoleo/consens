@@ -1632,8 +1632,13 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 „Gegen einen lokalen Server“); was nur am Gerät geht, ist markiert.
 - [ ] Start: `/app` lädt, der Kopf liegt unter der Statusleiste, nicht
       darunter versteckt; der Login-Dialog ebenso.
-- [ ] Login-Dialog ohne Google-Knopf und ohne „oder mit E-Mail“; Anmelden mit
-      E-Mail und Passwort, eine Frage senden, die Antwort streamt.
+- [ ] Login-Dialog: Anmelden mit E-Mail und Passwort, eine Frage senden,
+      die Antwort streamt.
+- [ ] Gegen `www.consens.io`, mit echtem Google-Konto: „Continue with
+      Google“ → iOS fragt „„consens“ möchte zum Anmelden
+      „accounts.google.com“ verwenden“ → Googles Seite nennt consens.io →
+      nach der Anmeldung ist die App angemeldet. Googles Seite schließen
+      zeigt „The Google window closed before you were logged in. …“.
 - [ ] Tastatur: der Composer bleibt über ihr sichtbar.
 - [ ] Ein Link zu einer fremden Seite (Seitenleiste → GitHub) öffnet ein
       Safari-Sheet, die App bleibt dahinter.

@@ -16,9 +16,12 @@ import WebKit
         let capabilities =
             try await shell.page.callJavaScript(
                 "return Object.fromEntries(names.map(name => [name, App.native.can(name)]))",
-                arguments: ["names": Capability.allCases.map(\.rawValue) + ["sign-in.google"]]) as? [String: Bool]
+                arguments: ["names": Capability.allCases.map(\.rawValue) + ["no-such-capability"]]) as? [String: Bool]
         #expect(
-            capabilities == ["appearance": true, "open-external": true, "save-file": true, "sign-in.google": false])
+            capabilities == [
+                "appearance": true, "open-external": true, "save-file": true, "sign-in.google": true,
+                "no-such-capability": false,
+            ])
 
         _ = try await shell.page.callJavaScript("await App.native.setAppearance('dark'); return true")
         #expect(shell.appearance == .dark)
@@ -50,7 +53,9 @@ import WebKit
     /// A shell whose page is consens' /app as far as WebKit can tell, holding
     /// only the bridge script.
     private func page(body: String = "") async throws -> Shell {
-        let shell = try Shell(config: AppConfig(origin: origin))
+        let shell = try Shell(
+            config: AppConfig(origin: origin),
+            google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"))
         let script = try String(
             contentsOf: Self.checkout.appending(path: "static/js/native-bridge.js"), encoding: .utf8)
         let html = "<!doctype html><html><body>\(body)<script>\(script)</script></body></html>"

@@ -6,6 +6,11 @@
 	     build may override it with the CONSENS_BASE_URL environment variable. -->
 	<key>ConsensBaseURL</key>
 	<string>https://www.consens.io</string>
+	<!-- Google's iOS client for signing in (ConsensKit GoogleSignIn). It must
+	     belong to the Google Cloud project of consens' Firebase, or Firebase
+	     refuses its ID tokens. Not a secret: an iOS client has none. -->
+	<key>ConsensGoogleClientID</key>
+	<string>891742860423-hpecbv0rpi1ktlvjb3leb6nmdsj6rnlh.apps.googleusercontent.com</string>
 	<!-- Only HTTPS through the system: no export compliance questions. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
