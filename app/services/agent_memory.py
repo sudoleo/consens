@@ -82,6 +82,9 @@ GROUPS = user_memory.SHORT_PROFILE_FIELDS
 MIGRATION_SOURCE = "migration"
 IMPORT_SOURCE = "import"
 EDIT_SOURCE = "edit"
+# Where an imported memory's text came from, as the user picked it
+# (memory_import.py). Only on origin "import"; an edit of the text ends it.
+IMPORTED_FROM = ("chat_assistant", "claude_code", "codex", "notes")
 ITEM_ID_RE = re.compile(r"^m[0-9a-f]{6}$")
 CHANGE_ID_RE = re.compile(r"^[0-9a-f]{16}$")
 
@@ -394,15 +397,23 @@ def _clean_items(raw) -> list[dict]:
         if not ITEM_ID_RE.fullmatch(item_id) or not text or item_id in seen:
             continue
         seen.add(item_id)
-        items.append({
+        item = {
             "id": item_id,
             "text": text[:MAX_ITEM_CHARS],
             "origin": entry.get("origin") if entry.get("origin") in ORIGINS else "user",
             "group": clean_group(entry.get("group")),
             "created_at": _as_utc(entry.get("created_at")),
             "updated_at": _as_utc(entry.get("updated_at")) or _as_utc(entry.get("created_at")),
-        })
+        }
+        _stamp_import(item, entry.get("imported_from"))
+        items.append(item)
     return items[:MAX_ITEMS]
+
+
+def _stamp_import(item: dict, imported_from) -> None:
+    item.pop("imported_from", None)
+    if item["origin"] == IMPORT_SOURCE and imported_from in IMPORTED_FROM:
+        item["imported_from"] = imported_from
 
 
 def _clean_changes(raw, now: datetime) -> list[dict]:
@@ -466,7 +477,8 @@ def public_item(item: dict) -> dict:
         value = _as_utc(value)
         return value.isoformat() if value else None
     return {"id": item["id"], "text": item["text"], "origin": item["origin"], "group": clean_group(item.get("group")),
-            "created_at": iso(item.get("created_at")), "updated_at": iso(item.get("updated_at"))}
+            "created_at": iso(item.get("created_at")), "updated_at": iso(item.get("updated_at")),
+            **({"imported_from": item["imported_from"]} if item.get("imported_from") else {})}
 
 
 def _public_side(value) -> dict | None:
@@ -491,6 +503,12 @@ def public_change(entry: dict, items: list[dict], *, note_blank: bool = True) ->
               "ops": ops}
     if source == "agent" and entry.get("chat_id"):
         result["chat_id"] = entry["chat_id"]
+    if source == IMPORT_SOURCE:
+        # An import's new memories all carry the source it was made with.
+        apps = {(op.get("after") or {}).get("imported_from") for op in entry.get("ops") or []
+                if isinstance(op, dict) and op.get("op") == "add"}
+        if len(apps) == 1 and (app := apps.pop()) in IMPORTED_FROM:
+            result["imported_from"] = app
     if entry.get("note_cleared"):
         result["note_cleared"] = True
     return result
@@ -634,7 +652,8 @@ class FirestoreAgentMemoryRepository:
         ``source``: who made it, beside ``origin`` in the change log
         (``change_source``): "review" for the daily review (memory_review.py,
         ``last_review`` in Settings), "import" for pasted text saved in
-        Settings. An add may carry its own ``origin`` ("import").
+        Settings. An add may carry its own ``origin`` ("import") and with it
+        ``imported_from``.
         ``clear_note`` (memory_import.py): the note was turned into these
         memories; it is emptied in the same transaction, against
         ``expected_profile_revision``, and its text stays with the change
@@ -755,6 +774,7 @@ class FirestoreAgentMemoryRepository:
                     new_id = "m" + secrets.token_hex(3)
                 item = {"id": new_id, "text": text, "origin": change.get("origin") or origin, "group": group,
                         "created_at": now, "updated_at": now}
+                _stamp_import(item, change.get("imported_from"))
                 items.append(item)
                 ops.append({"op": "add", "item_id": new_id, "before": None, "after": dict(item)})
                 applied.append({"op": "add", "item_id": new_id, "text": text, "group": group})
@@ -771,6 +791,7 @@ class FirestoreAgentMemoryRepository:
                 before = dict(item)
                 if new_text != item["text"]:
                     item.update(text=new_text, origin=origin, updated_at=now)
+                    _stamp_import(item, None)
                 item["group"] = new_group
                 ops.append({"op": "update", "item_id": item_id, "before": before, "after": dict(item)})
                 applied.append({"op": "update", "item_id": item_id, "text": new_text, "group": new_group})
@@ -873,6 +894,7 @@ class FirestoreAgentMemoryRepository:
                 current.update(text=before.get("text") or current["text"],
                                origin=before.get("origin") if before.get("origin") in ORIGINS else "user",
                                updated_at=_as_utc(before.get("updated_at")))
+                _stamp_import(current, before.get("imported_from"))
             if group_changed:
                 current["group"] = clean_group(before.get("group"))
         elif op.get("op") == "delete":

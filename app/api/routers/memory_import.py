@@ -51,15 +51,21 @@ _STATUS = {
 }
 
 
+# Where pasted text is from; an older browser sends none and gets the import as it was.
+ImportedFrom = Literal[agent_memory.IMPORTED_FROM]
+
+
 class ImportPreviewRequest(BaseModel):
-    """``text`` (pasted) or ``source: "note"`` (the stored note, which the
-    browser does not send back). The length of ``text`` is the service's to
-    refuse (``text_too_long``); the route's body cap bounds it."""
+    """``text`` (pasted, with ``imported_from``) or ``source: "note"`` (the
+    stored note, which the browser does not send back). The length of
+    ``text`` is the service's to refuse (``text_too_long``); the route's body
+    cap bounds it."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
     text: Optional[str] = None
     source: Optional[Literal["note"]] = None
+    imported_from: Optional[ImportedFrom] = None
 
 
 class ImportItem(BaseModel):
@@ -77,6 +83,7 @@ class ImportRequest(BaseModel):
     clear_note: bool = False
     # The memory profile's revision (GET /api/my/memory "revision"); needed with clear_note.
     expected_memory_revision: Optional[int] = Field(default=None, ge=0, le=_MAX_REVISION)
+    imported_from: Optional[ImportedFrom] = None
 
 
 def _account_uid(request: Request) -> str:
@@ -106,12 +113,14 @@ def _deleting():
 def preview_memory_import(request: Request, payload: ImportPreviewRequest):
     """Proposed memories for the pasted text or the stored note; nothing is saved."""
     uid = _account_uid(request)
-    if (payload.source == "note") == (payload.text is not None):
+    from_note = payload.source == "note"
+    # The note is its own source; imported_from describes pasted text.
+    if from_note == (payload.text is not None) or (from_note and payload.imported_from is not None):
         _refuse("invalid_request", "Send either the text to import or source \"note\".")
     # The text (or the note) goes to a model.
     require_ai_consent(uid)
     try:
-        result = service.preview(uid, text=payload.text, from_note=payload.source == "note")
+        result = service.preview(uid, text=payload.text, from_note=from_note, imported_from=payload.imported_from)
     except memory_import.MemoryImportError as exc:
         _refuse(exc.code, exc.message, retry_after=exc.retry_after)
     except persistence_guard.AccountDeletionInProgress:
@@ -138,7 +147,8 @@ def _conflict(uid: str, exc: agent_memory.AgentMemoryError):
 @limiter.limit("20/minute")
 def save_memory_import(request: Request, payload: ImportRequest):
     """Save the picked memories as one change, with ``clear_note`` emptying the
-    memory note in the same transaction (both undone by one Undo)."""
+    memory note in the same transaction (both undone by one Undo); each new
+    memory keeps ``imported_from``."""
     uid = _account_uid(request)
     try:
         tier = get_user_tier(uid)
@@ -147,7 +157,8 @@ def save_memory_import(request: Request, payload: ImportRequest):
     try:
         result = service.commit(uid, [item.model_dump() for item in payload.items],
                                 expected_revision=payload.expected_revision, clear_note=payload.clear_note,
-                                expected_memory_revision=payload.expected_memory_revision)
+                                expected_memory_revision=payload.expected_memory_revision,
+                                imported_from=payload.imported_from)
     except memory_import.MemoryImportError as exc:
         _refuse(exc.code, exc.message)
     except agent_memory.AgentMemoryError as exc:

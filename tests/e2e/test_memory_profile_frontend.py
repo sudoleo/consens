@@ -1,7 +1,8 @@
 """Settings › Memory against the real server (Firestore emulator, MOCK_AUTH,
 MOCK_LLM): the groups, moving and editing a memory, Recently changed with
 Undo, an import of pasted text read by the mock model (one memory per line,
-mock_llm.mock_import_memories), and Connected apps with a token that /mcp
+mock_llm.mock_import_memories; from a coding agent it leaves out the agent's
+own rules and marks coding habits), and Connected apps with a token that /mcp
 knows until the connection is removed and that is gone from the page once
 the sheet closes.
 
@@ -142,27 +143,41 @@ def test_import_of_pasted_text_saves_one_change_with_one_undo(app_page, get_cons
     page.locator("#memoryImportButton").click()
     dialog = page.locator("#memoryImportDialog")
     expect(dialog).to_be_visible()
+    # The text is from Claude Code: the choice says what happens to it.
+    expect(page.locator("#memoryImportFromChat")).to_have_attribute("aria-checked", "true")
+    page.locator("#memoryImportFromClaude").click()
+    expect(page.locator("#memoryImportFromClaude")).to_have_attribute("aria-checked", "true")
+    expect(page.locator("#memoryImportTip p:not([hidden])")).to_contain_text("Paste CLAUDE.md")
+    expect(page.locator("#memoryImportFrom")).to_have_attribute("data-measured", "true")
     page.locator("#memoryImportText").fill(
-        "- I am a nurse in Hamburg\n- Short answers, conclusion first\n- Has a cat called Miso")
+        "- I am a nurse in Hamburg\n- Short answers, conclusion first\n"
+        "- Write tests before refactoring code\n- Always push after every commit")
     page.locator("#memoryImportNext").click()
 
     proposals = page.locator("#memoryImportList .memory-proposal")
     expect(proposals).to_have_count(2)
+    expect(proposals.nth(1)).to_contain_text("When coding: write tests before refactoring code")
     expect(page.locator("#memoryImportSummary")).to_contain_text("1 was already in your memory.")
     expect(proposals.nth(0).locator("select")).to_have_value("role")
     expect(proposals.nth(1).locator("select")).to_have_value("")
-    # Put the cat where it belongs, then add both as one change.
-    proposals.nth(1).locator("select").select_option("constraints")
+    # Put the coding habit where it belongs, then add both as one change.
+    proposals.nth(1).locator("select").select_option("style")
     expect(page.locator("#memoryImportNext")).to_have_text("Add 2 memories")
     page.locator("#memoryImportNext").click()
 
     expect(dialog).to_be_hidden()
     expect(_group(page, "role")).to_contain_text("I am a nurse in Hamburg")
-    expect(_group(page, "constraints")).to_contain_text("Has a cat called Miso")
+    expect(_group(page, "style")).to_contain_text("When coding: write tests before refactoring code")
+    expect(_row(page, "I am a nurse in Hamburg").locator(".memory-row-meta")).to_contain_text(
+        "Imported from Claude Code")
     expect(_toast(page)).to_contain_text("2 memories imported")
+    stored = _api(page, "GET", "/api/my/memory")["body"]["items"]
+    assert {item["text"]: item.get("imported_from") for item in stored} == {
+        "Short answers, conclusion first": None, "I am a nurse in Hamburg": "claude_code",
+        "When coding: write tests before refactoring code": "claude_code"}
     _toast(page).locator(".toast-action").click()
     expect(_row(page, "I am a nurse in Hamburg")).to_have_count(0)
-    expect(_row(page, "Has a cat called Miso")).to_have_count(0)
+    expect(_row(page, "When coding")).to_have_count(0)
     expect(_group(page, "style")).to_contain_text("Short answers, conclusion first")
     stored = _api(page, "GET", "/api/my/memory")["body"]["items"]
     assert [item["text"] for item in stored] == ["Short answers, conclusion first"]

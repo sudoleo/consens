@@ -1879,7 +1879,8 @@ p.memory-field-hint {
   pointer-events: none;
 }
 
-.memory-segmented [role="tab"] {
+.memory-segmented [role="tab"],
+.memory-segmented [role="radio"] {
   position: relative;
   min-height: 32px;
   padding: 0 10px;
@@ -1895,29 +1896,55 @@ p.memory-field-hint {
   transition: color var(--dur-state) var(--ease-standard);
 }
 
-.memory-segmented [role="tab"][aria-selected="true"] {
+.memory-segmented [role="tab"][aria-selected="true"],
+.memory-segmented [role="radio"][aria-checked="true"] {
   color: var(--text-color);
 }
 
-.memory-segmented [role="tab"]:focus-visible {
+.memory-segmented [role="tab"]:focus-visible,
+.memory-segmented [role="radio"]:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 1px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .memory-segmented [role="tab"]:hover {
+  .memory-segmented [role="tab"]:hover,
+  .memory-segmented [role="radio"]:hover {
     color: var(--text-color);
   }
 }
 
 /* Touch: 40 px drawn, the track's 3 px above and below belong to the tap. */
 @media (pointer: coarse) {
-  .memory-segmented [role="tab"] { min-height: 40px; }
-  .memory-segmented [role="tab"]::after {
+  .memory-segmented [role="tab"],
+  .memory-segmented [role="radio"] { min-height: 40px; }
+  .memory-segmented [role="tab"]::after,
+  .memory-segmented [role="radio"]::after {
     content: "";
     position: absolute;
     inset: -3px 0;
   }
+}
+
+/* Where the text is from: four parts as wide as their names ("Claude Code"
+   needs more than a quarter of a phone's sheet), the free width shared out;
+   memory-import.js measures the thumb onto the picked one. Hidden until it
+   has been measured once, so it never shows at a guessed place. */
+.memory-import-from {
+  grid-template-columns: repeat(4, auto);
+  margin: 0 0 12px;
+}
+
+.memory-import-from .memory-segmented-thumb {
+  left: 0;
+  width: var(--thumb-width, 0);
+  opacity: 0;
+  transform: translateX(var(--thumb-x, 0));
+  transition: transform var(--dur-layer) var(--ease-out), width var(--dur-layer) var(--ease-out);
+}
+
+.memory-import-from[data-measured] .memory-segmented-thumb {
+  opacity: 1;
 }
 
 /* --------------------------------------------------------------------------
@@ -2017,7 +2044,8 @@ p.memory-field-hint {
   .memory-row.is-new {
     animation-name: memory-row-fade;
   }
-  .memory-segmented-thumb {
+  .memory-segmented-thumb,
+  .memory-import-from .memory-segmented-thumb {
     transition: none;
   }
 }

@@ -66,3 +66,17 @@ def test_native_undo_restores_the_note_and_refuses_over_a_newer_one(native_db):
     stored = repo.entries_ref(uid).get().to_dict()
     assert stored["items"] == [] and "note_before" not in stored["changes"][-1]
     assert repo.list_changes(uid)[0]["note_cleared"] is True
+
+
+def test_native_import_keeps_where_it_came_from_through_delete_and_undo(native_db):
+    uid, repo = owner_with_note(native_db, note="")
+    changes = [{**change, "imported_from": "claude_code"} for change in imported("When coding: plan first.")]
+    repo.apply(uid, changes, origin="user", expected_revision=0, source="import")
+    stored = repo.entries_ref(uid).get().to_dict()
+    item_id = stored["items"][0]["id"]
+    assert stored["items"][0]["imported_from"] == "claude_code"
+    assert repo.list_changes(uid)[0]["imported_from"] == "claude_code"
+    deleted = repo.apply(uid, [{"op": "delete", "id": item_id}], origin="user", expected_revision=1)
+    assert repo.undo(uid, deleted["change_id"])["status"] == "undone"
+    items, _ = repo.get(uid)
+    assert [(item["id"], item.get("imported_from")) for item in items] == [(item_id, "claude_code")]

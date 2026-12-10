@@ -3,13 +3,15 @@
  * profile, becomes a checklist of proposed memories; what the reader keeps
  * is saved as ONE change with one Undo.
  *
- *   paste    the text (or nothing: the note is read on the server)
+ *   paste    the text and where it is from (or nothing: the note is read
+ *            on the server and counts as the reader's own notes)
  *   reading  POST /api/my/memory/import/preview -- a model reads it, which
  *            takes a while; Cancel stops waiting
  *   choose   each proposal with a box and its group; what was left out
  *            (already saved, looked like a secret) and the room left
  *   save     POST /api/my/memory/import against the revisions the preview
- *            read, so a list or note changed since meets an honest 409
+ *            read, so a list or note changed since meets an honest 409;
+ *            each memory keeps where it came from (`imported_from`)
  *
  * App.memoryImport.open({ source: "text" | "note", opener }).
  */
@@ -18,9 +20,16 @@
   const App = window.App = window.App || {};
 
   const PROMPT = "List everything you remember about me, one fact per line.";
+  // Where pasted text is from (agent_memory.IMPORTED_FROM); the choice stays
+  // for the next import of this visit, which is likely from the same place.
+  const FROM = ["chat_assistant", "claude_code", "codex", "notes"];
+  // From this many suggestions on, the sheet says how full memory will be.
+  const LARGE_IMPORT = 10;
 
   const state = {
     source: "text",
+    from: FROM[0],
+    importedFrom: null, // what the preview was made with, sent again with the picks
     step: "paste",
     proposals: [],     // { text, group, keep, error }
     skipped: { duplicates: 0, secrets: 0 },
@@ -160,8 +169,9 @@
     setStep("reading");
     // Continue waits now; the focus goes to the way out.
     $("memoryImportBack")?.focus({ preventScroll: true });
+    state.importedFrom = state.source === "note" ? "notes" : state.from;
     try {
-      const body = state.source === "note" ? { source: "note" } : { text };
+      const body = state.source === "note" ? { source: "note" } : { text, imported_from: state.from };
       const result = await App.userMemory.request("POST", body, "/api/my/memory/import/preview",
         controller ? { signal: controller.signal } : {});
       if (state.controller !== controller) return;
@@ -320,6 +330,22 @@
     syncActions();
   }
 
+  // A large import says what it does to the whole: every memory goes along
+  // with every question. Shown for the import, not per tick, so the line
+  // does not come and go while the reader picks; its numbers follow the picks.
+  function syncTotal() {
+    const line = $("memoryImportTotal");
+    if (!line) return;
+    const count = selected().length;
+    const max = App.userMemory?.snapshot?.().limits?.items || 100;
+    line.hidden = state.proposals.length < LARGE_IMPORT || !count;
+    if (line.hidden) return;
+    const total = Math.min(max, max - state.room + count);
+    line.textContent = count === 1
+      ? App.t("After adding this one, you’ll have {total} of {max} memories. Each one goes along with every question.", { total, max })
+      : App.t("After adding these {count}, you’ll have {total} of {max} memories. Each one goes along with every question.", { count, total, max });
+  }
+
   // With less room than proposals, a box that is not ticked waits until
   // another one is unticked.
   function syncLimit() {
@@ -327,6 +353,7 @@
     $("memoryImportList")?.querySelectorAll("input[type='checkbox']").forEach((box, index) => {
       box.disabled = state.saving || (!state.proposals[index]?.keep && full);
     });
+    syncTotal();
   }
 
   // --- Saving -------------------------------------------------------------------
@@ -343,6 +370,7 @@
       items: picks.map(proposal => ({ text: proposal.text, group: proposal.group })),
       expected_revision: state.expectedRevision ?? 0,
       clear_note: note,
+      imported_from: state.importedFrom || (note ? "notes" : state.from),
     };
     if (note) body.expected_memory_revision = state.expectedMemoryRevision ?? 0;
     try {
@@ -417,7 +445,45 @@
         },
       },
     });
-    App.trackAppEvent?.("app_memory_imported", { count, source: state.source });
+    App.trackAppEvent?.("app_memory_imported", { count, source: state.source, from: state.importedFrom });
+  }
+
+  // --- Where the text is from --------------------------------------------------
+  // A segmented choice (the Connect sheet's material): one radio in the tab
+  // order, arrows move and pick. Its parts are as wide as their names, so
+  // the thumb is measured onto the picked one rather than a fixed share.
+
+  function fromButtons() {
+    return Array.from(document.querySelectorAll("#memoryImportFrom [role='radio']"));
+  }
+
+  function placeThumb() {
+    const group = $("memoryImportFrom");
+    const picked = group?.querySelector("[aria-checked='true']");
+    if (!group || !picked?.offsetWidth) return;
+    group.style.setProperty("--thumb-x", `${picked.offsetLeft}px`);
+    group.style.setProperty("--thumb-width", `${picked.offsetWidth}px`);
+    group.dataset.measured = "true";
+  }
+
+  function pickFrom(from) {
+    from = FROM.includes(from) ? from : FROM[0];
+    // Another tip may take another number of lines: the sheet glides to it.
+    if (from !== state.from) resizeSheet(dialog()?.querySelector(".memory-sheet"));
+    state.from = from;
+    fromButtons().forEach(button => {
+      const on = button.dataset.from === state.from;
+      button.setAttribute("aria-checked", on ? "true" : "false");
+      button.tabIndex = on ? 0 : -1;
+    });
+    const tip = $("memoryImportTip");
+    if (tip) {
+      tip.dataset.from = state.from;
+      tip.querySelectorAll("[data-tip]").forEach(line => { line.hidden = line.dataset.tip !== state.from; });
+    }
+    const copy = $("memoryImportPromptCopy");
+    if (copy) copy.hidden = state.from !== "chat_assistant";
+    placeThumb();
   }
 
   // --- The sheet ----------------------------------------------------------------
@@ -426,7 +492,7 @@
     state.controller?.abort();
     Object.assign(state, {
       source, proposals: [], skipped: { duplicates: 0, secrets: 0 }, room: 0,
-      expectedRevision: null, expectedMemoryRevision: null, controller: null, saving: false,
+      expectedRevision: null, expectedMemoryRevision: null, controller: null, saving: false, importedFrom: null,
     });
     const note = source === "note";
     const title = $("memoryImportTitle"), lead = $("memoryImportLead");
@@ -438,6 +504,9 @@
     }
     ["memoryImportError", "memoryImportCommitError", "memoryImportSummary"].forEach(id => setError(id, ""));
     $("memoryImportList")?.replaceChildren();
+    const total = $("memoryImportTotal");
+    if (total) total.hidden = true;
+    pickFrom(state.from);
   }
 
   function open({ source = "text", opener = null } = {}) {
@@ -455,6 +524,7 @@
       opener,
       focus: () => (state.source === "note" ? $("memoryImportBack") : $("memoryImportText")),
     });
+    placeThumb();
     if (state.source === "note") preview();
     return opened;
   }
@@ -493,6 +563,24 @@
     });
     $("memoryImportPromptCopy")?.addEventListener("click", event =>
       App.userMemory?.copy?.(App.t(PROMPT), event.currentTarget));
+    const buttons = fromButtons();
+    buttons.forEach((button, index) => {
+      button.addEventListener("click", () => pickFrom(button.dataset.from));
+      button.addEventListener("keydown", event => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -index, End: buttons.length - 1 - index }[event.key];
+        if (step === undefined) return;
+        event.preventDefault();
+        const next = buttons[(index + step + buttons.length) % buttons.length];
+        pickFrom(next.dataset.from);
+        next.focus();
+      });
+    });
+    // The parts change width with the sheet (a phone turned) and once the
+    // German names are in, which leaves the track as wide as it was.
+    if (typeof ResizeObserver === "function" && buttons.length) {
+      const watcher = new ResizeObserver(placeThumb);
+      buttons.forEach(button => watcher.observe(button));
+    }
     $("memoryImportNext")?.addEventListener("click", () => {
       if (state.step === "paste") preview();
       else if (state.step === "choose") {

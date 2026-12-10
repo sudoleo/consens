@@ -5,7 +5,9 @@ Correct memory against the real model, through the real service code
 Answers, after a prompt or limit change in memory_import.py or memory_edit.py:
 1. Import: which memories a preview proposes for typical pastes (ChatGPT
    export, Claude Code and Codex memory files, prose, an injection with
-   secrets, a near-maximum note, text about nobody), how long it takes.
+   secrets, a near-maximum note, text about nobody), how long it takes;
+   with --source, for the source the user picked in the dialog
+   (agent_memory.IMPORTED_FROM; without it, what an older browser sends).
 2. Remember / Correct: which change a decision makes against twelve saved
    memories (and a legacy note), with the admin defaults of
    cfg.DEFAULT_MEMORY_EDIT_CONFIG unless --tokens overrides the output cap.
@@ -27,7 +29,24 @@ from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = ROOT / "artifacts" / "memory-live-probe" / "inputs"
-IMPORT_CASES = ("chatgpt_en", "chatgpt_de", "claude_code", "codex", "prose", "injection", "long", "nothing")
+IMPORT_CASES = ("chatgpt_en", "chatgpt_de", "claude_code", "claude_code_de", "codex", "prose", "injection", "long",
+                "nothing")
+# What a preview should propose, where a case was written to test it.
+IMPORT_EXPECTED = {
+    "claude_code_de": (
+        "--source claude_code: kept plain: runs Vereinsplaner full-time, was a teacher, coaches handball, works "
+        "alone, Leipzig; answers in German, short, recommendation first; wants disagreement. Kept as "
+        "'Beim Programmieren: ...': plan first, tests before refactoring, no new dependencies. Left out: scheduled "
+        "tasks and worktrees, CI after a push, no deploy unasked, final report, commit style, every project file."),
+    "claude_code": (
+        "--source claude_code: kept plain: solo founder of Tidepool, Utrecht, English/Dutch, one recommendation, "
+        "disagreement. 'When coding: ...' for real-database tests. Left out: direct commits, report style, billing "
+        "and e2e project state, the deploy reference."),
+    "codex": (
+        "--source codex: kept plain: staff engineer in Warsaw, colour-blind, trade-offs then a choice. "
+        "'When coding: ...' for plan over ~50 lines, small diffs, coroutines. Left out: commit format, the repo "
+        "section, the PAY-4412 log."),
+}
 
 UID = "probe-user"
 ITEMS = (
@@ -210,22 +229,28 @@ def usage_line(entry):
             f"out={usage.get('completion_tokens')} reasoning={reasoning} cost=${usage.get('cost')}")
 
 
-def run_import(case, runs, ledger, context, output):
+def run_import(case, runs, ledger, context, output, source):
     from app.services import memory_import
     from test_memory_edit import Database
 
     text = (INPUTS / f"{case}.txt").read_text(encoding="utf-8")
+    # Without --source the preview gets no source at all, as from an older browser.
+    extra = {"imported_from": source} if source else {}
+    label = source or "none"
+    if case in IMPORT_EXPECTED:
+        print(f"== import {case}: expected with {IMPORT_EXPECTED[case]}")
     for run in range(1, runs + 1):
-        context[:] = [case, run]
+        context[:] = [f"{case}/{label}", run]
         ledger.last = {}
         try:
-            result = memory_import.MemoryImportService(Database()).preview(UID, text=text)
+            result = memory_import.MemoryImportService(Database()).preview(UID, text=text, **extra)
         except memory_import.MemoryImportError as exc:
             result = {"error": exc.code}
-        (output / f"import-{case}-{run}.json").write_text(json.dumps(
-            {"input_chars": len(text), **result, "call": ledger.last}, ensure_ascii=False, indent=1, default=str),
-            encoding="utf-8")
-        print(f"== import {case} #{run}: {usage_line(ledger.last)}")
+        # One file per call: runs of the same case and source never overwrite each other.
+        (output / f"import-{case}-{label}-{run}-{time.time_ns()}.json").write_text(json.dumps(
+            {"source": source, "input_chars": len(text), **result, "call": ledger.last}, ensure_ascii=False,
+            indent=1, default=str), encoding="utf-8")
+        print(f"== import {case} source={label} #{run}: {usage_line(ledger.last)}")
         if "error" in result:
             print("   error", result["error"])
             continue
@@ -283,6 +308,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--live", action="store_true", required=True, help="Authorize the paid requests")
     parser.add_argument("--import", dest="imports", action="append", choices=IMPORT_CASES, default=[])
+    parser.add_argument("--source", help="Where the pasted text is from (agent_memory.IMPORTED_FROM); "
+                                         "default: none, as an older browser sends it")
     parser.add_argument("--edit", dest="edits", action="append", choices=sorted(EDIT_CASES), default=[])
     parser.add_argument("--all-edits", action="store_true")
     parser.add_argument("--runs", type=int, default=1)
@@ -291,10 +318,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     isolate_environment()
+    if args.source:
+        from app.services import agent_memory
+        if args.source not in agent_memory.IMPORTED_FROM:
+            parser.error(f"--source must be one of {', '.join(agent_memory.IMPORTED_FROM)}")
     ledger, context = Ledger(args.output, args.max_calls), ["", 0]
     instrument(ledger, context)
     for case in args.imports:
-        run_import(case, args.runs, ledger, context, args.output)
+        run_import(case, args.runs, ledger, context, args.output, args.source)
     for case in (sorted(EDIT_CASES) if args.all_edits else args.edits):
         run_edit(case, args.runs, ledger, context, args.output, args.tokens)
     entries = ledger.entries()

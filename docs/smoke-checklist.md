@@ -1172,6 +1172,18 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Undo, das alle zurücknimmt. Bei 99 Erinnerungen ist nur eine wählbar.
       Mit einer alten Notiz: Karte „Your earlier note“ → „Turn into memories“ leert
       sie mit dem Import, Undo bringt sie zurück; „Delete note“ fragt erst.
+- [ ] Import mit Quelle: das Segment Chat · Claude Code · Codex · Notes passt
+      bei 390 px und auf Deutsch in eine Zeile, der Daumen sitzt auf dem
+      gewählten Teil (auch nach Drehen des Telefons), Pfeiltasten wechseln,
+      der Hinweis darunter folgt der Wahl (Copy nur bei Chat). Eine CLAUDE.md
+      oder Memory-Dateien von Claude Code einfügen: Arbeitsregeln des Agenten
+      (Worktrees, Commits, Deploy, CI, Berichte) und Projektnotizen fehlen,
+      Programmier-Vorlieben beginnen mit „When coding:“ bzw. „Beim
+      Programmieren:“, nichts nennt den eigenen Namen. Ab 10 Vorschlägen
+      steht unter der Liste „After adding these n, you’ll have m of 100
+      memories…“ und folgt den Häkchen. Gespeichert zeigt die Meta-Zeile
+      „Imported from Claude Code“, ebenso „Recently changed“; aus einem
+      Chat bleibt es „Imported“.
 - [ ] Connected apps: „Connect an app“ → Name → Token genau einmal, Copy →
       Einrichtung für Claude Code, Codex und Cursor, URL
       `https://www.consens.io/mcp`; Schließen ohne Kopieren fragt nach, danach

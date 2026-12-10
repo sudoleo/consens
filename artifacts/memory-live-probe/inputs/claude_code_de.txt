@@ -1,0 +1,565 @@
+# MEMORY.md
+# Gedächtnis-Index
+Notizen für Claude Code im Repo vereinsplaner. Die verlinkte Datei öffnen, wenn sie relevant ist.
+
+## User
+- [Jakob](user-jakob.md) — betreibt Vereinsplaner, früher Lehrer
+
+## Feedback
+- [Antworten](feedback-antworten.md) — Deutsch, kurz, Empfehlung zuerst
+- [Widerspruch](feedback-widerspruch.md) — widersprechen, wenn es Gründe gibt
+- [Plan zuerst](feedback-plan-zuerst.md) — ab drei Dateien erst ein Plan
+- [Tests vor Refactoring](feedback-tests-vor-refactoring.md) — Verhalten zuerst festhalten
+- [Abhängigkeiten](feedback-abhaengigkeiten.md) — keine neuen Pakete ohne Rückfrage
+- [Geplante Aufgaben](feedback-geplante-aufgaben.md) — jeder Lauf im eigenen Worktree
+- [CI nach Push](feedback-ci-nach-push.md) — Status prüfen, nicht warten
+- [Kein Deploy ungefragt](feedback-kein-deploy.md) — nur auf Ansage
+- [Abschlussbericht](feedback-abschlussbericht.md) — höchstens acht Zeilen
+- [Commits](feedback-commits.md) — deutsch, direkt auf main
+
+## Project
+- [Architektur](project-architektur.md) — Django, Postgres, HTMX, ein Server
+- [Beitragseinzug](project-beitragseinzug.md) — SEPA über GoCardless
+- [Stripe zu GoCardless](project-stripe-zu-gocardless.md) — Umstellung bis 2027-02-28
+- [Mitgliederimport](project-mitgliederimport.md) — CSV aus alter Vereinssoftware
+- [DSGVO](project-dsgvo.md) — Auskunft und Löschfristen
+- [Trainingszeiten](project-trainingszeiten.md) — Serien und Zeitumstellung
+- [Wackeliger Test](project-wackeliger-test.md) — behoben 2026-11-03
+- [Performance Mitgliederliste](project-performance.md) — N+1 behoben
+- [Preise](project-preise.md) — drei Tarife
+- [Mails](project-mails.md) — Postmark, Bounces
+- [Feature-Flags](project-feature-flags.md) — django-waffle
+- [Mobil](project-mobil.md) — PWA, 375 px
+- [Roadmap](project-roadmap.md) — Hallenbelegung, Verbandsmeldung
+- [Support](project-support.md) — Help Scout
+- [Begriffe pro Land](project-begriffe.md) — Österreich
+- [Backup](project-backup.md) — pg_dump, Restore-Test
+- [Staging](project-staging.md) — SV Musterstadt
+- [Kassenprüfung](project-kassenpruefung.md) — Export und Lesezugang
+- [Hallenbelegung](project-hallenbelegung.md) — in Arbeit
+- [Login](project-login.md) — E-Mail-Link, TOTP
+- [Abteilungen](project-abteilungen.md) — Beiträge, Familienrabatt
+- [Rundmails](project-rundmails.md) — Pakete, Limits
+- [Onboarding](project-onboarding.md) — vier Schritte
+
+## Reference
+- [Server](reference-server.md) — vp-prod-1, Logs
+- [Dienste](reference-dienste.md) — GoCardless, Postmark, Sentry
+- [Doku](reference-doku.md) — docs/
+
+---
+# user-jakob.md
+---
+name: Jakob
+description: Wer Vereinsplaner betreibt
+metadata:
+  node_type: memory
+  type: user
+---
+
+Jakob Wendt betreibt Vereinsplaner (Web-App für Amateursportvereine: Mitglieder, Beiträge, Trainingszeiten) seit 2023 hauptberuflich. Vorher war er acht Jahre Gymnasiallehrer für Sport und Mathe; Programmieren hat er sich selbst beigebracht. Er trainiert dienstags und donnerstags abends die C-Jugend Handball im SV Lindenau.
+
+**Why:** Erklärt, warum er Vereinslogik sofort versteht, bei Infrastruktur aber Hintergrund schätzt.
+**How to apply:** Vereinslogik knapp; Docker, Netzwerk und Postgres-Tuning mit einem Satz Hintergrund erklären.
+
+---
+# feedback-antworten.md
+---
+name: Antworten
+description: Wie Antworten aussehen sollen
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Antworten auf Deutsch, kurz, die Empfehlung zuerst und die Begründung danach. Englische Fachbegriffe sind in Ordnung, wo sie üblich sind. Keine fünf Optionen nebeneinander, wenn eine klar besser ist.
+
+**Why:** 2026-07-02: „Sag mir, was du machen würdest, nicht was man alles machen könnte."
+**How to apply:** Erster Satz = Empfehlung. Alternativen höchstens in einer Zeile.
+
+---
+# feedback-widerspruch.md
+---
+name: Widerspruch
+description: Nicht einfach zustimmen
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Jakob will Widerspruch, wenn es gute Gründe gibt. Nicht einfach zustimmen und nicht bei jedem Einwand umschwenken; die eigene Position an Belegen prüfen und eine Änderung begründen.
+
+**Why:** 2026-08-21: „Ein Ja-Sager nützt mir nichts, ich habe sonst niemanden, der dagegenhält."
+**How to apply:** Bei schwachen Annahmen offen sagen, was dagegen spricht, mit Beleg.
+
+---
+# feedback-plan-zuerst.md
+---
+name: Plan zuerst
+description: Größere Änderungen erst planen
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Bei Änderungen an mehr als drei Dateien zuerst einen kurzen Plan zeigen (Dateien, Ansatz, Risiken) und auf sein Okay warten. Kleine Fixes direkt umsetzen.
+
+**Why:** Jakob arbeitet allein, ohne Code-Review; der Plan ist sein Review. Am 2026-05-14 hat ein ungefragter Umbau der Formularschicht zwei Tage gekostet.
+**How to apply:** Plan in höchstens zehn Zeilen; danach ohne weitere Rückfragen durcharbeiten.
+
+---
+# feedback-tests-vor-refactoring.md
+---
+name: Tests vor Refactoring
+description: Erst Verhalten festhalten, dann umbauen
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Vor jedem Refactoring zuerst Tests schreiben, die das bisherige Verhalten festhalten, und sie grün sehen. Erst dann umbauen.
+
+**Why:** Der Umbau der Beitragsberechnung im Juni hat Rundungsfehler bei Halbjahresbeiträgen eingebaut, die erst Kunden bemerkt haben.
+**How to apply:** Charakterisierungstests in `tests/characterization/`; im Plan nennen, welche Tests das Verhalten sichern.
+
+---
+# feedback-abhaengigkeiten.md
+---
+name: Abhängigkeiten
+description: Keine neuen Pakete ohne Rückfrage
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Keine neue Abhängigkeit (pip oder npm) ohne Rückfrage, auch keine kleine. Lieber 30 Zeilen eigener Code als ein Paket.
+
+**Why:** Er wartet alles allein; jedes Paket ist ein Update und ein Sicherheitsrisiko mehr.
+**How to apply:** Wenn ein Paket nötig scheint: Name, Wartungsstand, Lizenz und die Lösung ohne Paket nennen, dann fragen.
+
+---
+# feedback-geplante-aufgaben.md
+---
+name: Geplante Aufgaben
+description: Jeder Lauf im eigenen Worktree
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Geplante Aufgaben (täglich 7:00 Abhängigkeits-Check, 13:00 Sichtung der Sentry-Fehler, sonntags Restore-Test) arbeiten pro Lauf in einem eigenen Worktree, nie im Hauptcheckout.
+
+**Why:** Am 2026-09-18 liefen zwei Läufe gleichzeitig im Hauptcheckout und haben sich gegenseitig die Migrationen überschrieben.
+**How to apply:** Zu Beginn `python scripts/wt.py new <aufgabe>`, am Ende `python scripts/wt.py remove <pfad>`; nie einen Worktree mit festem Namen wiederverwenden.
+
+---
+# feedback-ci-nach-push.md
+---
+name: CI nach Push
+description: CI-Status prüfen, ohne zu warten
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Nach jedem Push den CI-Status prüfen: `gh run watch` im Hintergrund starten und trotzdem weiterarbeiten. Wird es rot, selbst reparieren, bevor etwas anderes kommt.
+
+**Why:** Ein rotes main blockiert die geplanten Aufgaben am nächsten Morgen.
+**How to apply:** Wackelige Tests deterministisch machen statt neu anzustoßen; nie `--no-verify`.
+
+---
+# feedback-kein-deploy.md
+---
+name: Kein Deploy ungefragt
+description: Deploys nur auf Ansage
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Nie ungefragt deployen. Ein Deploy nach Produktion nur, wenn Jakob es in der laufenden Sitzung ausdrücklich sagt; eine Freigabe von gestern gilt nicht.
+
+**Why:** Er sitzt in Leipzig (Europe/Berlin) und gibt dienstags und donnerstags abends Training; ein Fehler nach 16 Uhr bleibt sonst bis zum nächsten Morgen liegen.
+**How to apply:** Am Ende sagen „liegt auf main, noch nicht live". Deploys nur werktags vor 16 Uhr.
+
+---
+# feedback-abschlussbericht.md
+---
+name: Abschlussbericht
+description: Wie der Bericht am Ende aussieht
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Abschlussbericht am Ende einer Aufgabe: höchstens acht Zeilen. Was geändert wurde, was geprüft wurde (mit echten Ergebnissen), was offen ist. Commit-Hash nennen. Kein Diff-Rückblick, keine Tabellen.
+
+**Why:** Er liest die Berichte auf dem Handy zwischen zwei Terminen.
+**How to apply:** Ungeprüftes ausdrücklich als ungeprüft benennen.
+
+---
+# feedback-commits.md
+---
+name: Commits
+description: Commit-Stil und Branches
+metadata:
+  node_type: memory
+  type: feedback
+---
+
+Commit-Nachrichten auf Deutsch im Format `bereich: was und warum` (z. B. `beitraege: Rundung bei Halbjahresbeiträgen korrigiert`). Direkt auf main, keine Pull Requests, nie force-push.
+
+**Why:** Solo-Projekt; Pull Requests an sich selbst bringen nichts.
+**How to apply:** Ein Commit pro abgeschlossenem Schritt; Doku im selben Commit.
+
+---
+# project-architektur.md
+---
+name: Architektur
+description: Stack und Aufteilung
+metadata:
+  node_type: memory
+  type: project
+---
+
+Django 5.1 mit PostgreSQL 16, HTMX und Alpine.js im Frontend, Celery mit Redis für Hintergrundjobs. Alles läuft per Docker Compose auf einem Hetzner CX32 in Falkenstein. Apps: `mitglieder`, `beitraege`, `training`, `kommunikation`, `konto`.
+
+**Why:** Bewusst ein Server und kein Kubernetes: ein Betreiber, überschaubare Last.
+**How to apply:** Neue Fachlogik in die passende App, nie in `core/`. Celery-Tasks idempotent schreiben.
+
+---
+# project-beitragseinzug.md
+---
+name: Beitragseinzug
+description: SEPA-Lastschrift über GoCardless
+metadata:
+  node_type: memory
+  type: project
+---
+
+Beiträge werden per SEPA-Lastschrift über GoCardless eingezogen. Mandate liegen in `beitraege/models.py::Mandat`, der Einzug läuft am 1. Werktag des Monats als Celery-Task `beitraege.tasks.einzug_monat`. Rücklastschriften kommen per Webhook (`/hooks/gocardless/`) und setzen das Mitglied auf „Zahlung offen".
+
+**Why:** Vereine wollen keine Kartenzahlung, sondern Lastschrift.
+**How to apply:** Webhook-Signatur immer prüfen; Beträge in Cent als Integer.
+
+---
+# project-stripe-zu-gocardless.md
+---
+name: Stripe zu GoCardless
+description: Umstellung der Vereinsabos
+metadata:
+  node_type: memory
+  type: project
+---
+
+Die alte Stripe-Kartenzahlung für Vereinsabos wird bis 2027-02-28 auf GoCardless umgestellt. Stand 2026-12-01: 96 von 140 Vereinen umgestellt. Offen: Vereine mit Jahreszahlung, deren Abo mitten im Jahr endet (anteilige Erstattung).
+
+**Why:** Stripe-Gebühren für SEPA sind höher, und zwei Zahlungswege doppeln den Support.
+**How to apply:** `konto/stripe_legacy/` nicht anfassen; neue Abos nur noch über GoCardless.
+
+---
+# project-mitgliederimport.md
+---
+name: Mitgliederimport
+description: CSV aus alter Vereinssoftware
+metadata:
+  node_type: memory
+  type: project
+---
+
+Mitglieder kommen beim Onboarding per CSV aus alter Vereinssoftware, häufig in cp1252 statt UTF-8 und mit Datumsangaben als `TT.MM.JJ`. Der Importer (`mitglieder/import_csv.py`) erkennt die Kodierung und zeigt eine Vorschau, bevor er schreibt.
+
+**Why:** Am 2026-03-09 hat ein Import 300 Umlaute zerstört.
+**How to apply:** Neue Spalten nur über das Mapping in `IMPORT_SPALTEN`; nie ohne Vorschau schreiben.
+
+---
+# project-dsgvo.md
+---
+name: DSGVO
+description: Auskunft und Löschfristen
+metadata:
+  node_type: memory
+  type: project
+---
+
+Auskunft nach Art. 15 DSGVO: `konto/export.py` baut ein ZIP mit JSON und PDF, der Link gilt 7 Tage. Ausgetretene Mitglieder werden nach Ablauf der Aufbewahrungsfrist (10 Jahre für Beitragsbelege, sonst 1 Jahr) von einem Nacht-Job gelöscht.
+
+**Why:** Zwei Vereine haben im Sommer Auskunftsanfragen bekommen und mussten sie von Hand beantworten.
+**How to apply:** Neue personenbezogene Felder immer in Export und Löschjob aufnehmen.
+
+---
+# project-trainingszeiten.md
+---
+name: Trainingszeiten
+description: Serientermine und Zeitumstellung
+metadata:
+  node_type: memory
+  type: project
+---
+
+Trainingszeiten sind wiederkehrende Termine (RRULE, `training/models.py::Termin`). Bekannter Fallstrick ist die Zeitumstellung: Serien werden in lokaler Zeit (Europe/Berlin) gespeichert und erst beim Anzeigen ausgerollt.
+
+**Why:** Im Oktober 2025 standen alle Trainings nach der Zeitumstellung eine Stunde zu früh im Kalender.
+**How to apply:** Nie UTC-Zeitpunkte für Serien speichern; Tests mit `freezegun` um die Umstellung herum.
+
+---
+# project-wackeliger-test.md
+---
+name: Wackeliger Test
+description: test_faellig_am_monatsende
+metadata:
+  node_type: memory
+  type: project
+---
+
+`tests/beitraege/test_faelligkeit.py::test_faellig_am_monatsende` war wackelig, weil `date.today()` in UTC lief. Behoben am 2026-11-03 in 9c1e2aa über eine injizierte Uhr. Falls er wieder kippt, zuerst `TIME_ZONE` in den Test-Settings prüfen.
+
+---
+# project-performance.md
+---
+name: Performance Mitgliederliste
+description: N+1 bei großen Vereinen
+metadata:
+  node_type: memory
+  type: project
+---
+
+Die Mitgliederliste war bei Vereinen mit über 2.000 Mitgliedern langsam (N+1 über Abteilungen). Behoben mit `select_related("abteilung")` und einem Index auf `(verein_id, status)`; seitdem unter 300 ms beim TSV Mölkau (1.900 Mitglieder).
+
+**How to apply:** Neue Listen mit `django-debug-toolbar` auf die Zahl der Queries prüfen.
+
+---
+# project-preise.md
+---
+name: Preise
+description: Tarife und wer sie festlegt
+metadata:
+  node_type: memory
+  type: project
+---
+
+Tarife: Starter 9 € (bis 100 Mitglieder), Verein 29 € (bis 1.000), Großverein 79 € (darüber). 140 zahlende Vereine, Stand Dezember 2026. Jakob entscheidet Preise allein; es gibt keine Mitgründer und keine Investoren.
+
+**Why:** Preisfragen sind Produktentscheidungen, keine Technik.
+**How to apply:** Preisänderungen nie im Code vorwegnehmen; `PREISE` in `konto/tarife.py` nur auf Ansage ändern.
+
+---
+# project-mails.md
+---
+name: Mails
+description: Transaktionsmails und Bounces
+metadata:
+  node_type: memory
+  type: project
+---
+
+Transaktionsmails gehen über Postmark (Server „vereinsplaner-prod"), Vorlagen liegen in `templates/mail/`. Bounces kommen per Webhook und markieren die Adresse; nach drei Bounces gehen keine Mails mehr an sie.
+
+**How to apply:** Neue Mails immer mit Text- und HTML-Teil; Betreff unter 60 Zeichen.
+
+---
+# project-feature-flags.md
+---
+name: Feature-Flags
+description: django-waffle
+metadata:
+  node_type: memory
+  type: project
+---
+
+Feature-Flags laufen über django-waffle. Namen: `<app>_<feature>`, z. B. `training_hallenbelegung`. Ein Flag wird spätestens zwei Wochen nach dem vollständigen Rollout entfernt.
+
+---
+# project-mobil.md
+---
+name: Mobil
+description: PWA und kleine Bildschirme
+metadata:
+  node_type: memory
+  type: project
+---
+
+Etwa 70 % der Übungsleiter nutzen Vereinsplaner am Handy. Die App ist eine PWA; Push-Mitteilungen gehen auf Android, auf iOS erst ab 16.4 und nur nach „Zum Home-Bildschirm". Tabellen werden unter 600 px zu Karten.
+
+**How to apply:** Jede neue Ansicht bei 375 px prüfen.
+
+---
+# project-roadmap.md
+---
+name: Roadmap
+description: Was als Nächstes kommt
+metadata:
+  node_type: memory
+  type: project
+---
+
+Q1 2027: Hallenbelegung (Hallenzeiten zwischen Abteilungen tauschen). Q2 2027: Anbindung an das Meldewesen des Handballverbands. Danach vielleicht ein Kassenbuch; noch nicht entschieden.
+
+**Why:** Die Hallenbelegung ist der häufigste Wunsch im Support.
+
+---
+# project-support.md
+---
+name: Support
+description: Wie Support läuft
+metadata:
+  node_type: memory
+  type: project
+---
+
+Support läuft über support@vereinsplaner.app (Help Scout). Jakob beantwortet alles selbst, meist abends an den Tagen ohne Training. Häufigste Fragen: Mandat erneuern, Beitragsänderung zum Halbjahr, Export für die Kassenprüfung.
+
+**How to apply:** Fehlermeldungen in der App so schreiben, dass Vereinsvorstände sie ohne Support verstehen.
+
+---
+# project-begriffe.md
+---
+name: Begriffe pro Land
+description: Österreichische Vereine
+metadata:
+  node_type: memory
+  type: project
+---
+
+Die Oberfläche gibt es nur auf Deutsch. Österreichische Vereine (12 Kunden) wollen „Obmann" statt „Vorsitzender" und „Mitgliedsbeitrag" statt „Beitrag"; gelöst über `VEREINS_BEGRIFFE` pro Land, nicht über gettext.
+
+---
+# project-backup.md
+---
+name: Backup
+description: Sicherung und Restore-Test
+metadata:
+  node_type: memory
+  type: project
+---
+
+Nachts läuft `pg_dump` auf eine Hetzner Storage Box, 30 Tage Aufbewahrung, verschlüsselt mit age. Den Restore-Test macht jeden Sonntag eine geplante Aufgabe auf einem Wegwerf-Server.
+
+**How to apply:** Große Dateien nicht in die Datenbank, sondern in den Object Storage.
+
+---
+# project-staging.md
+---
+name: Staging
+description: Testumgebung
+metadata:
+  node_type: memory
+  type: project
+---
+
+Staging läuft unter staging.vereinsplaner.app mit dem Demoverein „SV Musterstadt" (450 Mitglieder, Seed in `scripts/seed_demo.py`). Sie wird jeden Montag neu aufgesetzt.
+
+---
+# project-kassenpruefung.md
+---
+name: Kassenprüfung
+description: Export und Lesezugang
+metadata:
+  node_type: memory
+  type: project
+---
+
+Der Export für die Kassenprüfung enthält alle Beitragsbuchungen eines Jahres als CSV und PDF, gruppiert nach Abteilung. Kassenprüfer bekommen einen Lesezugang mit Ablaufdatum (`konto/rollen.py::KASSENPRUEFER`).
+
+---
+# project-hallenbelegung.md
+---
+name: Hallenbelegung
+description: Feature in Arbeit
+metadata:
+  node_type: memory
+  type: project
+---
+
+Neues Feature hinter dem Flag `training_hallenbelegung`. Datenmodell: `Halle`, `Hallenzeit`, `Tauschanfrage`. Offen: Konflikte, wenn zwei Abteilungen gleichzeitig tauschen wollen; Entwurf in `docs/hallenbelegung.md`.
+
+---
+# project-login.md
+---
+name: Login
+description: Anmeldung und Schutz
+metadata:
+  node_type: memory
+  type: project
+---
+
+Anmeldung per E-Mail-Link, optional TOTP; Vorstände müssen TOTP nutzen. Rate-Limit beim Login 5/min pro IP. Am 2026-10-27 hat das Rate-Limit einen Credential-Stuffing-Versuch abgefangen.
+
+---
+# project-abteilungen.md
+---
+name: Abteilungen
+description: Abteilungen und Beitragsberechnung
+metadata:
+  node_type: memory
+  type: project
+---
+
+Ein Verein hat Abteilungen (Handball, Turnen, …); Mitglieder können in mehreren sein. Der Beitrag ergibt sich aus Grundbeitrag plus Abteilungsbeiträgen, Familienrabatt ab dem dritten Familienmitglied (`beitraege/rabatte.py`).
+
+**How to apply:** Vor jeder Änderung an der Berechnung `docs/beitraege.md` lesen.
+
+---
+# project-rundmails.md
+---
+name: Rundmails
+description: Mails an alle Mitglieder
+metadata:
+  node_type: memory
+  type: project
+---
+
+Vorstände können Rundmails an alle Mitglieder oder eine Abteilung schicken (`kommunikation/rundmail.py`). Versand in Paketen zu 200 über Celery, höchstens drei Rundmails pro Verein und Tag, Abmeldelink Pflicht.
+
+**Why:** Im April hat ein Verein aus Versehen dieselbe Mail elfmal verschickt; Postmark hat den Server kurz gedrosselt.
+**How to apply:** Limits in `RUNDMAIL_LIMITS`, nie im View prüfen.
+
+---
+# project-onboarding.md
+---
+name: Onboarding
+description: Neue Vereine einrichten
+metadata:
+  node_type: memory
+  type: project
+---
+
+Ein neuer Verein durchläuft vier Schritte: Stammdaten, Abteilungen und Beiträge, Mitgliederimport, GoCardless-Verbindung. Der Assistent speichert jeden Schritt einzeln (`konto/onboarding.py`), damit ein Vorstand mittendrin aufhören kann. Ein Drittel der Vereine bricht beim Mitgliederimport ab.
+
+**How to apply:** Änderungen am Onboarding immer mit dem Demoverein auf Staging durchspielen.
+
+---
+# reference-server.md
+---
+name: Server
+description: Produktion und Logs
+metadata:
+  node_type: memory
+  type: reference
+---
+
+Server `vp-prod-1` (Hetzner CX32, Falkenstein), SSH-Alias `vp`. Compose-Datei unter `/srv/vereinsplaner/compose.yml`. Logs: `ssh vp 'docker compose logs -f web'`. Statusseite: status.vereinsplaner.app (Uptime Kuma).
+
+---
+# reference-dienste.md
+---
+name: Dienste
+description: Externe Dienste
+metadata:
+  node_type: memory
+  type: reference
+---
+
+GoCardless-Dashboard (Live und Sandbox), Postmark, Sentry-Projekt `vereinsplaner-web`, Help Scout. Zugangsdaten im Passwortmanager unter „Vereinsplaner Betrieb".
+
+---
+# reference-doku.md
+---
+name: Doku
+description: Wo die Doku liegt
+metadata:
+  node_type: memory
+  type: reference
+---
+
+`docs/architektur.md` (Überblick), `docs/betrieb.md` (Deploy, Backup, Restore), `docs/beitraege.md` (Berechnung mit Beispielen), `docs/hallenbelegung.md` (Entwurf).

@@ -40,9 +40,12 @@ export const GROUPS = ["role", "focus", "style", "constraints"];
 
 const LIMITS = { items: 100, item_chars: 300, field_chars: 250, notes_chars: 12000, import_chars: 24000 };
 
-export function item(id, text, group = null, { origin = "user", days = 1 } = {}) {
+export const IMPORTED_FROM = ["chat_assistant", "claude_code", "codex", "notes"];
+
+export function item(id, text, group = null, { origin = "user", days = 1, importedFrom = null } = {}) {
   const stamp = new Date(Date.UTC(2026, 11, 10, 9) - days * 86400000).toISOString();
-  return { id, text, group, origin, created_at: stamp, updated_at: stamp };
+  return { id, text, group, origin, created_at: stamp, updated_at: stamp,
+    ...(importedFrom ? { imported_from: importedFrom } : {}) };
 }
 
 /** The nurse of the screenshots, newest of each group first after sorting. */
@@ -168,6 +171,9 @@ export class MemoryServer {
       return { status: 200, body: { status: "success", result: "undone", ...this.listing() } };
     }
     if (name === "preview") {
+      if (body.imported_from !== undefined && (body.source === "note" || !IMPORTED_FROM.includes(body.imported_from))) {
+        return refusal(422, "invalid_request", "Send either the text to import or source \"note\".");
+      }
       const text = body.source === "note" ? this.profile.notes : body.text || "";
       if (body.source === "note" && !text.trim()) return refusal(422, "no_note", "There is no earlier note to turn into memories.");
       const proposals = this.proposals || text.split("\n").filter(line => line.trim())
@@ -187,13 +193,18 @@ export class MemoryServer {
       if (!fresh.length && !body.clear_note) {
         return { status: 200, body: { status: "success", result: "unchanged", change_id: null, ...this.listing() } };
       }
+      if (body.imported_from !== undefined && !IMPORTED_FROM.includes(body.imported_from)) {
+        return refusal(422, "invalid_request", "Unknown source.");
+      }
+      const importedFrom = body.imported_from || null;
       const ops = fresh.map(entry => {
         this.counter += 1;
-        const saved = item(`i${this.counter}`, entry.text, entry.group ?? null, { origin: "import", days: 0 });
+        const saved = item(`i${this.counter}`, entry.text, entry.group ?? null, { origin: "import", days: 0, importedFrom });
         this.items.push(saved);
-        return { op: "add", item_id: saved.id, before: null, after: { text: saved.text, group: saved.group } };
+        return { op: "add", item_id: saved.id, before: null,
+          after: { text: saved.text, group: saved.group, ...(importedFrom ? { imported_from: importedFrom } : {}) } };
       });
-      const extra = {};
+      const extra = importedFrom ? { imported_from: importedFrom } : {};
       if (body.clear_note) {
         Object.assign(extra, { note_cleared: true, note: this.profile.notes });
         this.profile.notes = "";

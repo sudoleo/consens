@@ -183,7 +183,8 @@
     head.className = "memory-change-head";
     const who = document.createElement("p");
     who.className = "memory-change-who";
-    who.append(span("memory-change-source", SOURCES[change.source] || SOURCES.user));
+    const named = change.source === "import" ? App.userMemory?.importedFrom?.(change.imported_from) : null;
+    who.append(span("memory-change-source", named || SOURCES[change.source] || SOURCES.user));
     const stamp = when(change.at);
     if (stamp) who.append(stamp);
     if (change.undone) who.append(span("memory-change-state", "Undone"));

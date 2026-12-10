@@ -2740,8 +2740,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   schreibt nie als Agent); die Änderung steht dann mit `source="import"` im
   Log. Eine bearbeitete importierte Erinnerung wird `user`.
   **Import aus Text (`memory_import.py`, Service und Router, seit
-  2026-12-10):** `POST /api/my/memory/import/preview` `{text}` oder
-  `{source: "note"}` (genau eins, sonst 422 `invalid_request`) schreibt
+  2026-12-10):** `POST /api/my/memory/import/preview` `{text,
+  imported_from?}` oder `{source: "note"}` (genau eins, sonst 422
+  `invalid_request`; die Notiz nimmt kein `imported_from`) schreibt
   nichts außer den Zählern. Text: leer → 422 `empty_text`, über
   `MAX_IMPORT_CHARS` (24.000, ≥ größtes Notizlimit; `GET /api/my/memory`
   nennt es als `limits.import_chars`) → 422 `text_too_long`, nie
@@ -2755,7 +2756,21 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `AnalysisBudget(90 s, 1 Call)`, striktes Schema `{memories: [{text,
   group}]}`); der Text steht nur zwischen `<PASTED_TEXT>`-Tags, Prompt und
   System sagen, dass nichts darin an das Modell gerichtet ist (eine
-  Anweisung zählt nur als Vorliebe des Nutzers, so formuliert). Jeder
+  Anweisung zählt nur als Vorliebe des Nutzers, so formuliert).
+  **Quelle (`imported_from`, seit 2026-12-10):** eine aus
+  `agent_memory.IMPORTED_FROM` = `chat_assistant`, `claude_code`, `codex`,
+  `notes` (sonst 422 vom Schema); fehlt sie, ist alles wie zuvor. Für
+  `claude_code`/`codex` sagt der Prompt, woher der Text kommt, und gibt
+  `CODING_RULES`: Fakten über die Person schlicht, Vorlieben nur fürs
+  Programmieren mit dem Bereich im Satz, in der Sprache des Textes („When
+  coding: …“ / „Beim Programmieren: …“), Regeln für die eigene Arbeit des
+  Agenten (geplante Aufgaben, Worktrees, Branches, Commits/Push/Deploy, CI,
+  Berichte, Werkzeuge und Repo-Abläufe) und Projektwissen gar nicht;
+  Chat-Assistent, Notizen und ohne Angabe ergeben denselben Prompt. Für
+  jede Quelle: nur was ändert, wie ein Assistent über Chats hinweg
+  antwortet oder arbeitet (keine Lieblingsfarbe, kein Gerät, keine
+  Besorgung, kein Stand einer Arbeit), und ohne den Namen der Person, außer
+  der Name ist die Angabe. Jeder
   Vorschlag läuft durch `normalize_change(origin="user")`: Secret →
   `skipped.secrets`, gleich einer gespeicherten oder früheren (`_normalize`)
   → `skipped.duplicates`, sonst abgelehnt oder mit `[…]` → still verworfen.
@@ -2770,10 +2785,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `Retry-After: 30`, ohne Wiederholung. Ohne OpenRouter-Key (und ohne
   `MOCK_LLM`) 503, ohne zu zählen. Unter `MOCK_LLM` liefert
   `mock_llm.mock_import_memories` eine Erinnerung je Zeile mit fester
-  Gruppe nach Stichwort. `POST /api/my/memory/import` `{items (1..100),
-  expected_revision, clear_note, expected_memory_revision}` speichert über
-  `agent_memory.apply(..., source="import", clear_note=…)` **eine**
-  Änderung: alles oder nichts (`memory_full`, `sensitive_secret` mit
+  Gruppe nach Stichwort; trägt der Prompt die `CODING_RULES`, fallen Zeilen
+  mit commit/push/deploy/worktree/CI weg und Zeilen über Code/Tests/Refactoring
+  beginnen mit „When coding: “. `POST /api/my/memory/import` `{items (1..100),
+  expected_revision, clear_note, expected_memory_revision, imported_from?}`
+  speichert über `agent_memory.apply(..., source="import", clear_note=…)`
+  **eine** Änderung: alles oder nichts (`memory_full`, `sensitive_secret` mit
   `index`, `invalid_group`, 409 `revision_conflict` für Liste oder Notiz,
   mit beiden aktuellen Revisionen). `clear_note` leert die Notiz in derselben
   Transaktion (CAS auf die Profil-`revision`, +1) und legt ihren Text als
@@ -2783,12 +2800,26 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und löscht `note_before`; 30-Tage-Retention und `CHANGE_LOG_BYTES` gelten
   wie für jeden Eintrag (eine volle Notiz plus 100 Erinnerungen passen).
   `GET /api/my/memory/changes` zeigt `note_cleared` nur, wenn wahr, nie den
-  Text. Logs nur Zähler. Tests: `tests/test_memory_import.py`,
+  Text. Jede neue Erinnerung trägt `imported_from` (nur bei `origin`
+  import, `_stamp_import`; `_clean_items` verwirft fremde Werte, alte Daten
+  haben keins); `public_item` liefert es in `GET /api/my/memory` und der
+  Import-Antwort, `public_change` am Import-Eintrag, wenn alle Adds eine
+  Quelle haben. Verschieben behält es, ein neuer Text beendet es, Undo
+  (Löschen oder Textänderung) bringt es zurück. MCP und Modell-Prompts
+  sehen es nicht. Logs nur Zähler und die Quelle. Tests: `tests/test_memory_import.py`,
   `tests/e2e/test_memory_import_transactions.py` (Emulator). Gegen das echte
-  Modell: `scripts/probe_memory.py --live --import <Fall>` mit den erfundenen
-  Texten unter `artifacts/memory-live-probe/inputs` (ChatGPT-Export
-  englisch/deutsch, Claude-Code- und Codex-Dateien, Fließtext, Injection mit
-  Secrets, 24.000-Zeichen-Notizen, Rezept mit Stacktrace).
+  Modell: `scripts/probe_memory.py --live --import <Fall> [--source
+  claude_code]` mit den erfundenen Texten unter
+  `artifacts/memory-live-probe/inputs` (ChatGPT-Export englisch/deutsch,
+  Claude-Code- und Codex-Dateien, ein deutsches Claude-Code-Gedächtnis von
+  20.000 Zeichen `claude_code_de` mit Arbeitsregeln, Programmier-Vorlieben,
+  allgemeinen Vorlieben, Personenfakten und 23 Projektdateien, Fließtext,
+  Injection mit Secrets, 24.000-Zeichen-Notizen, Rezept mit Stacktrace).
+  Die Probe 2026-12-10 (Terra): `claude_code_de` mit Quelle Claude Code in
+  fünf Läufen 15–16 Erinnerungen, alle Agenten-Arbeitsregeln und alles
+  Projektwissen draußen, die drei Programmier-Vorlieben jedes Mal mit
+  „Beim Programmieren:“, Rolle, Ort und „arbeitet allein“ jedes Mal drin;
+  mit Quelle Chat-Assistent 21, Deploy-/Commit-Regeln als „Was immer gilt“.
   **Prompt:** `user_memory.render_profile` ordnet unter die vier Labels
   (`PROFILE_FIELD_LABELS`), „Other:“ zuletzt, innerhalb einer Gruppe neueste
   zuerst; ganz ohne Gruppe die schlichte Liste. Nicht umgezogene Felder und
@@ -2838,7 +2869,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (`.memory-row-text`, ein Button) bearbeitet an Ort und Stelle (Enter
     speichert, Shift+Enter nicht, Escape bricht ab und geht nicht weiter,
     ein geleerter Text löscht nie, Fokus danach zurück auf die Zeile); eine
-    Meta-Zeile „Saved by Agent · Dec 8“; „···“ (`.memory-row-more`) öffnet
+    Meta-Zeile „Saved by Agent · Dec 8“ (Importiertes aus Claude Code oder
+    Codex: „Imported from Claude Code“, sonst „Imported“); „···“ (`.memory-row-more`) öffnet
     ein Menü über `App.popover` im Settings-Dialog (Top-Layer) mit „Move
     to…“ (die anderen der vier Gruppen; zurück nach „Not sorted yet“ geht
     es nicht) und Delete; Move
@@ -2877,13 +2909,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     bisher (`save` speichert nur noch eine offene Bearbeitung eines
     Kurzfelds, `isDirty` ist nur sie) plus `request` (der Fetch mit Token,
     `{signal}`), `accept(result)`, `reload()`, `snapshot()`,
-    `exportFile(kind)`, `copy(text, button)`, `groups`, `groupTitle(key)`.
+    `exportFile(kind)`, `copy(text, button)`, `groups`, `groupTitle(key)`,
+    `importedFrom(source)` (der Name für Liste und Verlauf oder `null`).
   - `memory-history.js` (`App.memoryHistory`: `listChanged`, `reset`,
     `refresh`, `diff`): „Recently changed“ (`<details id="memoryChanges">`)
     liest `GET /api/my/memory/changes` erst beim Aufklappen und nach jeder
     Änderung nur, wenn offen. Je Änderung wer (Agent, You, „You, from a
-    chat“ für `edit`, Daily tidy-up, Import, „Moved from your profile
-    fields“), wann (`<time>`), je Op ein Verb und bei Textänderungen ein
+    chat“ für `edit`, Daily tidy-up, Import bzw. „Imported from Claude
+    Code“/„Imported from Codex“ nach `imported_from`, „Moved from your
+    profile fields“), wann (`<time>`), je Op ein Verb und bei Textänderungen ein
     Wort-Diff (LCS, Satzzeichen eigene Tokens; unter 40 % Gemeinsamem
     durchgestrichen über neu), Umhängen als „von → nach“, für Screenreader
     je ein ganzer Satz. Undo nur bei `undoable` und nicht `undone`, Fehler
@@ -2894,9 +2928,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     noch aufklappt.
   - `memory-import.js` (`App.memoryImport.open({source: "text"|"note"})`):
     Blatt `#memoryImportDialog` (Bottom-Sheet ≤ 560 px) mit drei Schritten
-    (einfügen, lesen mit Abbrechen über `AbortController`, auswählen):
-    Checkliste mit änderbarer Gruppe, angehakt nur so viele wie `room`, was
-    übersprungen wurde in Sätzen, dann **ein** `POST /import` gegen die
+    (einfügen, lesen mit Abbrechen über `AbortController`, auswählen).
+    Beim Einfügen: woher der Text kommt, ein Segment `#memoryImportFrom`
+    (`role="radiogroup"`, Chat · Claude Code · Codex · Notes, Vorgabe Chat,
+    Pfeile/Home/End, eine Stelle in der Tab-Folge; die Teile so breit wie
+    ihre Namen, der Daumen auf den gewählten gemessen, `--thumb-x`/
+    `--thumb-width`, `ResizeObserver` an den Teilen); die Wahl bleibt für
+    den nächsten Import des Besuchs. Der Hinweis darunter folgt ihr
+    (`[data-tip]`; die Frage mit Copy nur für Chat). Vorschau und Import
+    senden `imported_from` (die Notiz: Vorschau `{source: "note"}`, Import
+    `notes`). Auswahl: Checkliste mit änderbarer Gruppe, angehakt nur so
+    viele wie `room`, was übersprungen wurde in Sätzen; ab 10 Vorschlägen
+    sagt `#memoryImportTotal`, wie viele es danach von 100 sind und dass
+    jede bei jeder Frage mitgeht (folgt den Häkchen, verschwindet bei
+    keinem). Dann **ein** `POST /import` gegen die
     Revisionen der Vorschau, Toast „{n} memories imported“ mit einem Undo.
     Ein Schritt anderer Höhe gleitet (`resizeSheet`, im nächsten Bild
     gemessen, damit die gleich danach gefüllte Auswahl zählt); ebenso
@@ -11947,7 +11992,7 @@ app/services/
   chat_projects.py           Projekte der Sidebar (seit 2026-11-19): Liste in chat_state/projects (create/rename/delete in einer Transaktion mit Löschsperre, MAX_PROJECTS 100), project_id am Bookmark, clear_bookmarks nach dem Löschen
   agent_memory.py            Agent-Memory: Einzel-Erinnerungen mit Gruppe (ein Dokument), Umzug der Kurzfelder (migrate_profile), Verlauf (list_changes), Opt-in-Fence, update_memory ohne Belegzitat (AuditMemoryChange; seit 2026-10-28 im Audit, seit 2026-10-31 überall, evidence_matches/user_words nur noch für Einstellungen und Links), Secret-Prüfung, Undo-Log, Prompt-Fakten AUDIT_MEMORY_*
   memory_connections.py      Zugangstokens für andere KI-Tools (seit 2026-12-10): cns_mem_, nur SHA-256, höchstens 10 je Konto über memory_connection_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
-  memory_import.py           Erinnerungen aus eingefügtem Text oder der Notiz (seit 2026-12-10): prepare (Secrets vor dem Senden raus, PASTED_TEXT-Rahmen), ein Terra-Aufruf, proposals (Duplikate/Secrets gezählt), FirestoreImportBudget (20/Konto/Tag, 2.000 global, ein Aufruf zugleich), commit als eine Änderung mit clear_note
+  memory_import.py           Erinnerungen aus eingefügtem Text oder der Notiz (seit 2026-12-10): prepare (Secrets vor dem Senden raus, PASTED_TEXT-Rahmen), Quelle imported_from (CODING_RULES für Claude Code/Codex), ein Terra-Aufruf, proposals (Duplikate/Secrets gezählt), FirestoreImportBudget (20/Konto/Tag, 2.000 global, ein Aufruf zugleich), commit als eine Änderung mit clear_note
   memory_mcp.py              Read-only MCP-Protokoll ohne I/O (seit 2026-12-10): 2026-07-28 und die 2025er-Revisionen, ein Tool get_memory, memory_view (ok/empty/paused)
   memory_review.py           Tägliche Gedächtnis-Pflege (seit 2026-11-06): memory_reviews/{uid} fällig per mark_due (Sortieren ohne Gruppe per mark_sort_due, ein Luna-Aufruf), Lifespan-Task memory-review, ein Terra-Aufruf (query_openrouter_json) über die Chats seit der letzten Pflege, eine Änderung mit source="review", last_review für Settings
   agent_watch.py             prepare_watch: Watch-Vorschlag am Turn (agent_watch), Prompt-Block AUDIT_PROMPT, Hinweise im Toolergebnis (INSTRUCTIONS); startet nie eine Watch. Im geplanten Lauf WatchRunTools: report_finding (nur mit Beleg aus diesem Lauf), finish_watch und pause_watch (Auftrag so nicht machbar, ohne Beleg), RUN_PROMPT/RUN_NOTE (seit 2026-11-03)

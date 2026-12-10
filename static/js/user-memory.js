@@ -537,7 +537,7 @@
   function entries() {
     const rows = state.items.map((item, index) => ({
       key: "item:" + item.id, kind: "item", id: item.id, text: item.text, origin: item.origin,
-      group: GROUPS.includes(item.group) ? item.group : null,
+      importedFrom: item.imported_from || null, group: GROUPS.includes(item.group) ? item.group : null,
       created: Date.parse(item.created_at || "") || 0, updated: Date.parse(item.updated_at || "") || 0, index,
     }));
     leftoverFields().forEach(field => rows.push({
@@ -556,11 +556,20 @@
     });
   }
 
+  // A coding agent's files are named: what came from there was written for
+  // that agent, and the reader may want to check it. A chat assistant's
+  // summary and the reader's own notes stay plain "Imported".
+  const IMPORTED_FROM = { claude_code: "Imported from Claude Code", codex: "Imported from Codex" };
+
+  function importedFrom(from) {
+    return Object.prototype.hasOwnProperty.call(IMPORTED_FROM, from || "") ? IMPORTED_FROM[from] : null;
+  }
+
   function metaParts(entry) {
     if (entry.kind === "field") return ["From your earlier profile", "It couldn’t become a memory"];
     const changed = entry.updated && entry.created && entry.updated - entry.created > 60000;
     const who = entry.origin === "agent" ? (changed ? "Updated by Agent" : "Saved by Agent")
-      : entry.origin === "import" ? "Imported"
+      : entry.origin === "import" ? (importedFrom(entry.importedFrom) || "Imported")
         : (changed ? "Edited by you" : "Added by you");
     const stamp = entry.updated || entry.created;
     return [who, stamp > 0 ? App.format.date(stamp) : ""];
@@ -1778,6 +1787,6 @@
     load, save, isDirty, enableAgentMemory,
     // For memory-history.js, memory-import.js and memory-connections.js.
     request: api, accept: acceptResult, reload: reloadItems, snapshot, exportFile, copy,
-    groups: GROUPS, groupTitle: group => sectionTitle(GROUPS.includes(group) ? group : null),
+    groups: GROUPS, groupTitle: group => sectionTitle(GROUPS.includes(group) ? group : null), importedFrom,
   };
 })();

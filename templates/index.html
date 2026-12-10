@@ -1629,8 +1629,21 @@
           </div>
           <div class="memory-sheet-body">
             <div class="memory-import-paste" data-step-panel="paste">
-              <div class="memory-import-tip">
-                <p><span>Ask the other assistant:</span> <q id="memoryImportPrompt">List everything you remember about me, one fact per line.</q></p>
+              {#- Where the text is from: a coding agent's files are read for
+                  what is about the reader (memory_import.CODING_RULES). The
+                  tip under it follows the choice. -#}
+              <div class="memory-segmented memory-import-from" id="memoryImportFrom" role="radiogroup" aria-label="Where the text is from" data-i18n-context="import source">
+                <span class="memory-segmented-thumb" aria-hidden="true"></span>
+                <button type="button" role="radio" id="memoryImportFromChat" data-from="chat_assistant" aria-checked="true">Chat</button>
+                <button type="button" role="radio" id="memoryImportFromClaude" data-from="claude_code" aria-checked="false" tabindex="-1" data-i18n-skip>Claude Code</button>
+                <button type="button" role="radio" id="memoryImportFromCodex" data-from="codex" aria-checked="false" tabindex="-1" data-i18n-skip>Codex</button>
+                <button type="button" role="radio" id="memoryImportFromNotes" data-from="notes" aria-checked="false" tabindex="-1">Notes</button>
+              </div>
+              <div class="memory-import-tip" id="memoryImportTip" data-from="chat_assistant">
+                <p data-tip="chat_assistant"><span>Ask ChatGPT, Claude or Gemini:</span> <q id="memoryImportPrompt">List everything you remember about me, one fact per line.</q></p>
+                <p data-tip="claude_code" hidden>Paste CLAUDE.md or Claude Code’s memory files. Project notes and rules for Claude Code itself are left out; preferences that only apply to coding start with “When coding”.</p>
+                <p data-tip="codex" hidden>Paste AGENTS.md, for example from ~/.codex. Project notes and rules for Codex itself are left out; preferences that only apply to coding start with “When coding”.</p>
+                <p data-tip="notes" hidden>Paste notes about yourself, as a list or as running text.</p>
                 <button type="button" class="memory-copy-btn" id="memoryImportPromptCopy" aria-label="Copy the question">Copy</button>
               </div>
               <label class="visually-hidden" for="memoryImportText">Text to import</label>
@@ -1651,6 +1664,7 @@
             <div class="memory-import-choose" data-step-panel="choose" hidden>
               <p id="memoryImportSummary" class="memory-import-summary" role="status"></p>
               <ul id="memoryImportList" class="memory-import-list" aria-label="Suggested memories"></ul>
+              <p id="memoryImportTotal" class="memory-import-note" hidden></p>
               <p id="memoryImportNoteLine" class="memory-import-note" hidden>Your earlier note is removed once these are saved. Undo brings it back.</p>
               <p id="memoryImportCommitError" class="memory-field-error" role="alert"></p>
             </div>

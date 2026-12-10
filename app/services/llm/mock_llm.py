@@ -209,16 +209,29 @@ _MOCK_IMPORT_GROUPS = (
 )
 
 
-def mock_import_memories(text: str) -> list[dict]:
+# Dateien eines Coding-Agenten (memory_import.CODING_RULES im Prompt): eine
+# Regel fuer die eigene Arbeit des Agenten faellt weg, eine Vorliebe nur
+# fuers Programmieren bekommt den Geltungsbereich vorne in den Satz.
+_MOCK_AGENT_JOB = re.compile(r"(?i:\b(?:commit|push|deploy|worktree)\w*)|\bCI\b")
+_MOCK_CODING_ONLY = re.compile(r"\b(?:code|coding|refactor\w*|tests?)\b", re.IGNORECASE)
+
+
+def mock_import_memories(text: str, *, coding: bool = False) -> list[dict]:
     """Eine Erinnerung je nicht leerer Zeile oder Aufzaehlung (ohne
     Markdown-Ueberschriften), hoechstens 100, Gruppe nach _MOCK_IMPORT_GROUPS:
-    ein Browser-Test spielt den Import damit ohne Modell durch."""
+    ein Browser-Test spielt den Import damit ohne Modell durch. ``coding``
+    (Quelle Claude Code oder Codex): ohne Zeilen zu Commit, Push, Deploy,
+    Worktree oder CI, Zeilen zu Code oder Tests mit "When coding: " davor."""
     memories = []
     for line in text.splitlines():
         line = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).strip()
         if not line or line.startswith("#"):
             continue
         group = next((name for name, pattern in _MOCK_IMPORT_GROUPS if pattern.search(line)), "")
+        if coding and _MOCK_AGENT_JOB.search(line):
+            continue
+        if coding and _MOCK_CODING_ONLY.search(line):
+            line = "When coding: " + line[:1].lower() + line[1:]
         memories.append({"text": line, "group": group})
     return memories[:100]
 
@@ -228,8 +241,9 @@ def _mock_engine_output(prompt: str, json_mode: bool) -> str:
         if "<PASTED_TEXT>" in prompt:
             # Erinnerungen aus eingefuegtem Text (memory_import.PROMPT); zuerst,
             # weil der eingefuegte Text die Marken der anderen Prompts tragen kann.
-            block = prompt.split("<PASTED_TEXT>", 1)[1].rsplit("</PASTED_TEXT>", 1)[0]
-            return json.dumps({"memories": mock_import_memories(block)})
+            task, block = prompt.split("<PASTED_TEXT>", 1)
+            block = block.rsplit("</PASTED_TEXT>", 1)[0]
+            return json.dumps({"memories": mock_import_memories(block, coding="When coding:" in task)})
         if "You compare the STANDING answer" in prompt:
             change = {
                 "changed": False, "severity": "minor", "cause": "none", "evidence": [],

@@ -249,6 +249,127 @@ def test_mock_runs_propose_one_memory_per_line_with_a_fixed_group(api, monkeypat
     assert history[0]["source"] == "import" and len(history[0]["ops"]) == 5
 
 
+# --- Where the text is from -------------------------------------------------------
+
+def items_of(api):
+    return api.client.get("/api/my/memory", headers=AUTH).json()["items"]
+
+
+def changes_of(api):
+    return api.client.get("/api/my/memory/changes", headers=AUTH).json()["changes"]
+
+
+def edit(api, *changes):
+    revision = api.client.get("/api/my/memory", headers=AUTH).json()["items_revision"]
+    response = api.client.post("/api/my/memory/items", headers=AUTH,
+                               json={"changes": list(changes), "expected_revision": revision})
+    assert response.status_code == 200, response.text
+    return response.json()["change_id"]
+
+
+def undo(api, change_id):
+    response = api.client.post(f"/api/my/memory/changes/{change_id}/undo", headers=AUTH)
+    assert response.status_code == 200 and response.json()["result"] == "undone", response.text
+
+
+@pytest.mark.parametrize("body", [
+    {"text": "Tea.", "imported_from": "chatgpt"},
+    {"text": "Tea.", "imported_from": ""},
+    {"text": "Tea.", "imported_from": 1},
+    {"source": "note", "imported_from": "notes"},
+])
+def test_a_preview_takes_only_a_known_source_and_none_for_the_note(api, body):
+    set_profile(api.db, notes="Lives in Hamburg.")
+    response = preview(api, **body)
+    assert response.status_code == 422 and api.calls == [] and usage(api.db) == {}
+    if "source" in body:
+        assert code(response) == "invalid_request"
+
+
+def test_an_import_takes_only_a_known_source(api):
+    response = save(api, [{"text": "Likes tea."}], 0, imported_from="cursor")
+    assert response.status_code == 422 and entries(api.db) == {}
+
+
+def test_only_a_coding_agents_text_gets_the_coding_rules(api):
+    prompts = {}
+    for source in (None, "chat_assistant", "notes", "claude_code", "codex"):
+        preview(api, text="I am a nurse.", **({"imported_from": source} if source else {}))
+        prompts[source] = " ".join(api.calls[-1]["prompt"].split("<PASTED_TEXT>", 1)[0].split())
+    # A chat assistant's summary and one's own notes are read as before.
+    assert prompts[None] == prompts["chat_assistant"] == prompts["notes"]
+    assert "coding agent" not in prompts[None] and "When coding:" not in prompts[None]
+    for source, agent in (("claude_code", "Claude Code"), ("codex", "Codex")):
+        task = prompts[source]
+        assert f"The user says it comes from {agent}, a coding agent." in task
+        assert '"When coding: wants a plan before changes of more than a few files."' in task
+        assert '"Beim Programmieren: will vor größeren Umbauten erst einen Plan."' in task
+        assert f"rules about how {agent} does its own job" in task and "knowledge about a project are no memories" in task
+    # What every source shares: worth knowing across chats, and no name.
+    for task in prompts.values():
+        assert "leave out incidental facts that would not (a favourite colour, a device they own, an errand)" in task
+        assert "speaks of the user without their name, unless the name is the fact" in task
+        assert "where a piece of work currently stands" in task
+
+
+def test_imported_memories_keep_their_source_in_the_list_and_the_change(api):
+    first = save(api, [{"text": "When coding: wants a plan first.", "group": "style"},
+                       {"text": "Works as a nurse.", "group": "role"}], 0, imported_from="claude_code").json()
+    assert [item.get("imported_from") for item in first["items"]] == ["claude_code", "claude_code"]
+    save(api, [{"text": "Likes tea."}], first["items_revision"])
+    listed = {item["text"]: item for item in items_of(api)}
+    assert listed["Works as a nurse."]["imported_from"] == "claude_code"
+    # An older browser sends nothing: the memory is as it always was.
+    assert "imported_from" not in listed["Likes tea."] and listed["Likes tea."]["origin"] == "import"
+    newest, older = changes_of(api)
+    assert newest["source"] == "import" and "imported_from" not in newest
+    assert older["imported_from"] == "claude_code"
+    assert "imported_from" not in older["ops"][0]["after"]
+
+
+def test_the_source_survives_undo_and_ends_with_a_new_text(api):
+    saved = save(api, [{"text": "When coding: small diffs.", "group": "style"}], 0, imported_from="codex").json()
+    item_id = saved["items"][0]["id"]
+    source = lambda: next(item for item in items_of(api) if item["id"] == item_id).get("imported_from")
+    # Moving it keeps where it came from.
+    edit(api, {"op": "update", "id": item_id, "group": "constraints"})
+    assert source() == "codex"
+    # Deleted and brought back, it is still from Codex.
+    undo(api, edit(api, {"op": "delete", "id": item_id}))
+    assert source() == "codex"
+    # Rewritten, it is no longer Codex's sentence; Undo brings both back.
+    edited = edit(api, {"op": "update", "id": item_id, "text": "When coding: very small diffs."})
+    assert source() is None
+    undo(api, edited)
+    assert source() == "codex"
+    # Undoing the import itself removes it.
+    undo(api, saved["change_id"])
+    assert all(item["id"] != item_id for item in items_of(api))
+
+
+def test_stored_sources_are_read_from_a_closed_list(api):
+    FirestoreAgentMemoryRepository(api.db).entries_ref(UID).set({"revision": 1, "items": [
+        {"id": "m000001", "text": "Old import.", "origin": "import"},
+        {"id": "m000002", "text": "Unknown source.", "origin": "import", "imported_from": "chatgpt"},
+        {"id": "m000003", "text": "Own memory.", "origin": "user", "imported_from": "codex"},
+        {"id": "m000004", "text": "From Claude Code.", "origin": "import", "imported_from": "claude_code"},
+    ]})
+    assert [item.get("imported_from") for item in items_of(api)] == [None, None, None, "claude_code"]
+
+
+def test_mock_runs_leave_out_a_coding_agents_own_rules(api, monkeypatch):
+    monkeypatch.setenv("MOCK_LLM", "1")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(import_router, "service", memory_import.MemoryImportService(api.db))
+    text = "- I am a nurse in Hamburg\n- Write tests before refactoring code\n- Always push after every commit\n- Check CI"
+    coding = preview(api, text=text, imported_from="claude_code").json()["proposals"]
+    assert coding == [{"text": "I am a nurse in Hamburg", "group": "role"},
+                      {"text": "When coding: write tests before refactoring code", "group": None}]
+    plain = preview(api, text=text, imported_from="chat_assistant").json()["proposals"]
+    assert [proposal["text"] for proposal in plain] == [
+        "I am a nurse in Hamburg", "Write tests before refactoring code", "Always push after every commit", "Check CI"]
+
+
 # --- Budgets ---------------------------------------------------------------------
 
 def test_an_account_has_a_daily_number_of_previews(api):

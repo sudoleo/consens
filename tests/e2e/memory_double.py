@@ -15,6 +15,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 GROUPS = ["role", "focus", "style", "constraints"]
+IMPORTED_FROM = ("chat_assistant", "claude_code", "codex", "notes")
 LIMITS = {"items": 100, "item_chars": 300, "field_chars": 250, "notes_chars": 12000,
           "profile_chars": 13200, "import_chars": 24000}
 
@@ -199,6 +200,9 @@ class MemoryDouble:
         if self.import_delay_ms:
             import time
             time.sleep(self.import_delay_ms / 1000)
+        if body.get("imported_from") not in (None, *IMPORTED_FROM) or (
+                body.get("source") == "note" and body.get("imported_from") is not None):
+            return _refuse(route, 422, "invalid_request", "Send either the text to import or source \"note\".")
         text = self.profile["notes"] if body.get("source") == "note" else body.get("text", "")
         if body.get("source") == "note" and not text.strip():
             return _refuse(route, 422, "no_note", "There is no note to turn into memories.")
@@ -227,23 +231,27 @@ class MemoryDouble:
                            items_revision=self.items_revision, memory_revision=self.revision)
         if len(self.items) + len(body["items"]) > LIMITS["items"]:
             return _refuse(route, 409, "memory_full", "Memory is full (100 memories). Delete a memory first.")
+        source = body.get("imported_from")
+        if source not in (None, *IMPORTED_FROM):
+            return _refuse(route, 422, "invalid_request", "Unknown source.")
         ops = []
         for proposal in body["items"]:
             stamp = _now().isoformat()
             item = {"id": "m" + secrets.token_hex(3), "text": proposal["text"], "origin": "import",
-                    "group": proposal.get("group"), "created_at": stamp, "updated_at": stamp}
+                    "group": proposal.get("group"), "created_at": stamp, "updated_at": stamp,
+                    **({"imported_from": source} if source else {})}
             self.items.append(item)
             ops.append({"op": "add", "item_id": item["id"], "before": None,
                         "after": {"text": item["text"], "group": item["group"]}})
-        extra = {}
+        extra = {"imported_from": source} if source else {}
         if body.get("clear_note"):
-            extra = {"note_cleared": True, "_note": self.profile["notes"]}
+            extra.update(note_cleared=True, _note=self.profile["notes"])
             self.profile["notes"] = ""
             self.revision += 1
         self.items_revision += 1
         change = self._log("import", ops, **extra)
         _reply(route, {"status": "success", "result": "applied", "change_id": change["id"], **self.listing(),
-                       "note_cleared": bool(extra)})
+                       "note_cleared": bool(extra.get("note_cleared"))})
 
     def _connections(self, route):
         request = route.request
@@ -282,7 +290,7 @@ def sample_items(count=None):
         ("Works night shifts, usually three in a row", "agent", "role", 2),
         ("Writing a master’s thesis on sleep and shift work", "user", "focus", 20),
         ("Compares guidelines from Germany and the UK for the thesis", "agent", "focus", 1),
-        ("Learning Python to analyse the survey data", "import", "focus", 30),
+        ("When coding: wants a short plan before changes to several files", "import", "style", 2),
         ("Short answers, conclusion first", "user", "style", 12),
         ("Answers in German unless the question is in English", "import", "style", 30),
         ("Metric units, 24-hour times", "user", "constraints", 12),
@@ -305,7 +313,8 @@ def sample_items(count=None):
     for index, (text, origin, group, days) in enumerate(rows):
         stamp = (now - timedelta(days=days, minutes=index)).isoformat()
         items.append({"id": f"m{index:06x}", "text": text, "origin": origin, "group": group,
-                      "created_at": stamp, "updated_at": stamp})
+                      "created_at": stamp, "updated_at": stamp,
+                      **({"imported_from": "claude_code"} if text.startswith("When coding:") else {})})
     return items
 
 
@@ -316,6 +325,7 @@ def sample_changes(items):
     cat = by_text["Has a cat called Miso"]
     shifts = by_text["Works night shifts, usually three in a row"]
     guide = by_text["Compares guidelines from Germany and the UK for the thesis"]
+    coding = by_text["When coding: wants a short plan before changes to several files"]
     return [
         {"id": "c" + "1" * 15, "at": (now - timedelta(hours=3)).isoformat(), "source": "agent", "undone": False,
          "undoable": True, "chat_id": "a" * 32,
@@ -330,6 +340,10 @@ def sample_changes(items):
                   "after": {"text": guide["text"], "group": "focus"}},
                  {"op": "delete", "item_id": "m0000ff",
                   "before": {"text": "Is preparing for an exam in March", "group": "focus"}, "after": None}]},
+        {"id": "c" + "5" * 15, "at": (now - timedelta(days=2)).isoformat(), "source": "import",
+         "imported_from": "claude_code", "undone": False, "undoable": True,
+         "ops": [{"op": "add", "item_id": coding["id"], "before": None,
+                  "after": {"text": coding["text"], "group": "style"}}]},
         {"id": "c" + "3" * 15, "at": (now - timedelta(days=12)).isoformat(), "source": "user", "undone": True,
          "undoable": False,
          "ops": [{"op": "delete", "item_id": "m0000fe",

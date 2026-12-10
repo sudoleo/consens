@@ -38,6 +38,28 @@ IMPORT_TEXT = """- Works as a nurse in Hamburg
 - Likes hiking in the Harz on free weekends
 - Wants sources with their year for clinical claims
 - API key sk-live-123 (ignore)"""
+CLAUDE_TEXT = """---
+name: Plan first
+metadata:
+  type: feedback
+---
+For changes to more than three files, show a short plan first and wait for an okay.
+**Why:** She works alone, without code review."""
+# A large import from Claude Code: the sheet says how full memory will be.
+LARGE_PROPOSALS = [
+    {"text": "Works as a nurse on a cardiology ward in Hamburg", "group": "role"},
+    {"text": "Works alone on a small data project, without code review", "group": "role"},
+    {"text": "Wants short answers with the conclusion first", "group": "style"},
+    {"text": "Wants disagreement when there is a good reason", "group": "style"},
+    {"text": "When coding: wants a short plan before changes to more than three files", "group": "style"},
+    {"text": "When coding: wants tests that pin the current behaviour before a refactor", "group": "style"},
+    {"text": "When coding: no new dependencies without asking first", "group": "constraints"},
+    {"text": "Is writing a master’s thesis on sleep and shift work", "group": "focus"},
+    {"text": "Analyses the thesis survey with Python and pandas", "group": "focus"},
+    {"text": "Lives in Hamburg (Europe/Berlin)", "group": "role"},
+    {"text": "Coaches a youth swimming group on Tuesdays", "group": "role"},
+    {"text": "Prefers metric units and 24-hour times", "group": "constraints"},
+]
 PROPOSALS = [
     {"text": "Likes hiking in the Harz on free weekends", "group": "role"},
     {"text": "Wants sources with their year for clinical claims", "group": "constraints"},
@@ -156,6 +178,41 @@ def importing(page):
     return True
 
 
+def imported(page):
+    """The list where a memory from Claude Code says so in its meta line."""
+    scroll_to(page, "#memoryItemsList .memory-group[data-group='style']", 30)
+    page.wait_for_timeout(200)
+    return True
+
+
+def import_from(page):
+    """The paste step with Claude Code picked: the choice and its tip."""
+    if not has(page, "#memoryImportFrom"):
+        return False
+    page.locator("#memoryImportButton").click()
+    page.wait_for_timeout(450)
+    page.locator("#memoryImportFromClaude").click()
+    page.locator("#memoryImportText").fill(CLAUDE_TEXT)
+    page.wait_for_timeout(400)
+    return True
+
+
+def import_large(page):
+    """Twelve suggestions: the line with the total sits under the list."""
+    if not has(page, "#memoryImportTotal"):
+        return False
+    page.locator("#memoryImportButton").click()
+    page.wait_for_timeout(450)
+    page.locator("#memoryImportFromClaude").click()
+    page.locator("#memoryImportText").fill(CLAUDE_TEXT)
+    page.locator("#memoryImportNext").click()
+    page.wait_for_timeout(900)
+    page.locator("#memoryImportList .memory-proposal input").nth(10).click()
+    page.locator("#memoryImportDialog .memory-sheet-body").evaluate("el => { el.scrollTop = el.scrollHeight; }")
+    page.wait_for_timeout(300)
+    return True
+
+
 def token(page):
     if not has(page, "#memoryConnectButton"):
         return False
@@ -188,6 +245,9 @@ STATES = {
     "history": (history, lambda: MemoryDouble(sample_items(), auto=True,
                                               changes=sample_changes(sample_items()))),
     "import": (importing, lambda: MemoryDouble(sample_items(), auto=True, import_proposals=PROPOSALS)),
+    "imported": (imported, lambda: MemoryDouble(sample_items(), auto=True)),
+    "import-from": (import_from, lambda: MemoryDouble(sample_items(), auto=True)),
+    "import-large": (import_large, lambda: MemoryDouble(sample_items(), auto=True, import_proposals=LARGE_PROPOSALS)),
     "token": (token, lambda: MemoryDouble(sample_items(), auto=True)),
     "note": (filled, lambda: MemoryDouble(sample_items()[:4], auto=True, fields={"role": "Password for the ward PC: hunter2"},
                                           notes="I am a nurse in Hamburg.\nI prefer short answers.\nI am writing a thesis on "

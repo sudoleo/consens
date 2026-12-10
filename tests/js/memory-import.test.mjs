@@ -1,11 +1,12 @@
 /**
  * Import memories (memory-import.js): pasted text, or the earlier note,
  * becomes a checklist; what is kept is saved as one change with one Undo,
- * against the revisions the preview read.
+ * against the revisions the preview read. Pasted text says where it is from
+ * (`imported_from`), and every memory it gives keeps that.
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { $, bootPanel, item, profileItems, rows, settle, textsOf, toast, type } from "./helpers/memoryPanel.mjs";
+import { $, bootPanel, item, key, manyItems, profileItems, rowOf, rows, settle, textsOf, toast, type } from "./helpers/memoryPanel.mjs";
 
 const PASTED = "- Works as a nurse in Hamburg\n- Prefers short answers\n- Likes hiking in the Harz";
 const PROPOSALS = [
@@ -44,7 +45,7 @@ describe("importing pasted text", () => {
   it("shows a checklist with groups to change, what was left out and nothing saved yet", async () => {
     const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
     await preview(ctx);
-    expect(ctx.server.last("preview").body).toEqual({ text: PASTED });
+    expect(ctx.server.last("preview").body).toEqual({ text: PASTED, imported_from: "chat_assistant" });
     expect(step(ctx)).toBe("choose");
     expect(proposals(ctx).map(row => row.querySelector(".memory-proposal-text").textContent))
       .toEqual(PROPOSALS.map(proposal => proposal.text));
@@ -70,7 +71,7 @@ describe("importing pasted text", () => {
     await settle();
     expect(ctx.server.last("import").body).toEqual({
       items: [{ text: "Works as a nurse in Hamburg", group: "role" }, { text: "Likes hiking in the Harz", group: "focus" }],
-      expected_revision: 7, clear_note: false,
+      expected_revision: 7, clear_note: false, imported_from: "chat_assistant",
     });
     expect(dialog(ctx).open).toBe(false);
     expect(textsOf(ctx, "focus")).toContain("Likes hiking in the Harz");
@@ -172,6 +173,110 @@ describe("importing pasted text", () => {
   });
 });
 
+describe("where the pasted text is from", () => {
+  const choice = ctx => [...ctx.document.querySelectorAll("#memoryImportFrom [role='radio']")];
+  const picked = ctx => choice(ctx).find(button => button.getAttribute("aria-checked") === "true");
+  const tip = ctx => [...ctx.document.querySelectorAll("#memoryImportTip [data-tip]")].filter(line => !line.hidden);
+
+  it("starts at a chat assistant, with the question to ask it", async () => {
+    const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
+    $(ctx, "memoryImportButton").click();
+    await settle();
+    expect(choice(ctx).map(button => button.textContent)).toEqual(["Chat", "Claude Code", "Codex", "Notes"]);
+    expect(picked(ctx).dataset.from).toBe("chat_assistant");
+    expect(choice(ctx).map(button => button.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(tip(ctx).map(line => line.dataset.tip)).toEqual(["chat_assistant"]);
+    expect($(ctx, "memoryImportPromptCopy").hidden).toBe(false);
+  });
+
+  it("says what is kept from Claude Code, sends the choice, and the memories keep it", async () => {
+    const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
+    $(ctx, "memoryImportButton").click();
+    await settle();
+    $(ctx, "memoryImportFromClaude").click();
+    expect(picked(ctx).id).toBe("memoryImportFromClaude");
+    expect(tip(ctx).map(line => line.textContent)).toEqual([
+      "Paste CLAUDE.md or Claude Code’s memory files. Project notes and rules for Claude Code itself are left out; preferences that only apply to coding start with “When coding”.",
+    ]);
+    expect($(ctx, "memoryImportPromptCopy").hidden).toBe(true);
+    type($(ctx, "memoryImportText"), PASTED);
+    $(ctx, "memoryImportNext").click();
+    await settle();
+    expect(ctx.server.last("preview").body).toEqual({ text: PASTED, imported_from: "claude_code" });
+    $(ctx, "memoryImportNext").click();
+    await settle();
+    expect(ctx.server.last("import").body.imported_from).toBe("claude_code");
+    const added = ctx.server.items.find(entry => entry.text === "Works as a nurse in Hamburg" && entry.origin === "import");
+    expect(rowOf(ctx, added.id).querySelector(".memory-row-meta").textContent).toContain("Imported from Claude Code");
+  });
+
+  it("moves with the arrows, one stop in the tab order, and stays for the next import", async () => {
+    const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
+    $(ctx, "memoryImportButton").click();
+    await settle();
+    const [chat, , codex, notes] = choice(ctx);
+    key(chat, "ArrowLeft");
+    expect(picked(ctx)).toBe(notes);
+    expect(ctx.document.activeElement).toBe(notes);
+    key(notes, "Home");
+    expect(picked(ctx)).toBe(chat);
+    key(chat, "ArrowRight");
+    key(choice(ctx)[1], "ArrowRight");
+    expect(picked(ctx)).toBe(codex);
+    expect(choice(ctx).map(button => button.tabIndex)).toEqual([-1, -1, 0, -1]);
+    expect(tip(ctx).map(line => line.dataset.tip)).toEqual(["codex"]);
+    $(ctx, "memoryImportClose").click();
+    await settle();
+    $(ctx, "memoryImportButton").click();
+    await settle();
+    expect(picked(ctx)).toBe(codex);
+  });
+
+  it("names a coding agent in the history, and keeps a chat import plain", async () => {
+    const ctx = await bootPanel({ items: [
+      item("a1", "When coding: wants a plan first", "style", { origin: "import", importedFrom: "codex" }),
+      item("a2", "Works as a nurse in Hamburg", "role", { origin: "import", importedFrom: "chat_assistant" }),
+      item("a3", "Short answers", "style", { origin: "import" }),
+    ], changes: [
+      { id: "c-codex", at: new Date().toISOString(), source: "import", imported_from: "codex", undone: false,
+        undoable: true, ops: [{ op: "add", item_id: "a1", before: null, after: { text: "When coding: wants a plan first", group: "style" } }] },
+      { id: "c-chat", at: new Date().toISOString(), source: "import", imported_from: "chat_assistant", undone: false,
+        undoable: true, ops: [{ op: "add", item_id: "a2", before: null, after: { text: "Works as a nurse in Hamburg", group: "role" } }] },
+    ] });
+    const meta = id => rowOf(ctx, id).querySelector(".memory-row-meta").textContent;
+    expect(meta("a1")).toContain("Imported from Codex");
+    expect(meta("a2")).toContain("Imported");
+    expect(meta("a2")).not.toContain("from");
+    expect(meta("a3")).toContain("Imported");
+    $(ctx, "memoryChanges").open = true;
+    await settle();
+    expect([...ctx.document.querySelectorAll(".memory-change-source")].map(node => node.textContent))
+      .toEqual(["Imported from Codex", "Import"]);
+  });
+});
+
+describe("a large import", () => {
+  const many = Array.from({ length: 12 }, (_, index) => ({ text: `Suggestion ${index}`, group: "role" }));
+
+  it("says how full memory will be, and follows the picks", async () => {
+    const ctx = await bootPanel({ items: manyItems(40), proposals: many });
+    await preview(ctx);
+    const total = $(ctx, "memoryImportTotal");
+    expect(total.hidden).toBe(false);
+    expect(total.textContent).toBe("After adding these 12, you’ll have 52 of 100 memories. Each one goes along with every question.");
+    proposals(ctx).slice(1).forEach(row => row.querySelector("input").click());
+    expect(total.textContent).toBe("After adding this one, you’ll have 41 of 100 memories. Each one goes along with every question.");
+    proposals(ctx)[0].querySelector("input").click();
+    expect(total.hidden).toBe(true);
+  });
+
+  it("stays quiet for a short import", async () => {
+    const ctx = await bootPanel({ items: profileItems(), proposals: PROPOSALS });
+    await preview(ctx);
+    expect($(ctx, "memoryImportTotal").hidden).toBe(true);
+  });
+});
+
 describe("turning the earlier note into memories", () => {
   it("reads the note on the server, clears it with the import and brings it back with Undo", async () => {
     const ctx = await bootPanel({ items: profileItems(), notes: "I am a nurse.\nShort answers." });
@@ -182,7 +287,8 @@ describe("turning the earlier note into memories", () => {
     expect($(ctx, "memoryImportNoteLine").hidden).toBe(false);
     $(ctx, "memoryImportNext").click();
     await settle();
-    expect(ctx.server.last("import").body).toMatchObject({ clear_note: true, expected_revision: 7, expected_memory_revision: 3 });
+    expect(ctx.server.last("import").body).toMatchObject({ clear_note: true, expected_revision: 7, expected_memory_revision: 3,
+      imported_from: "notes" });
     expect($(ctx, "memoryNoteCard").hidden).toBe(true);
     toast(ctx).querySelector(".toast-action").click();
     await settle();
