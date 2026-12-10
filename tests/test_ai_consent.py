@@ -4,7 +4,7 @@
 import pytest
 
 import app.core.config as cfg
-from app.api.routers import agent, agent_watches as watches_router, bookmarks, chat, users
+from app.api.routers import agent, agent_watches as watches_router, bookmarks, chat, memory_import, users
 from app.core import security
 from app.services.agent_runs import AgentRunStore
 from app.services.usage_repository import FirestoreUsageRepository
@@ -84,6 +84,7 @@ def test_no_question_leaves_without_the_consent(h, monkeypatch):
         self, transaction=transaction))
     monkeypatch.setattr(chat, "_run_ask", must_not_run)
     monkeypatch.setattr(users.memory_edit_service, "edit", must_not_run)
+    monkeypatch.setattr(memory_import.service, "preview", must_not_run)
     monkeypatch.setattr(watches_router.agent_watches, "create", must_not_run)
     chat_id = AgentRunStore(h.db).create_chat("owner", execution_mode="agent")["id"]
     question = {"chat_id": chat_id, "question": "Hello", "client_request_id": "request", "bookmark_id": "bookmark"}
@@ -101,6 +102,7 @@ def test_no_question_leaves_without_the_consent(h, monkeypatch):
                 "client_request_id": "request-1", "source_kind": "answer",
                 "selected_text": "Paris", "correction": "Lyon"}),
             h.client.post("/agent/watches", headers=login("owner"), json={"task": "Check the price daily."}),
+            h.client.post("/api/my/memory/import/preview", headers=login("owner"), json={"text": "I am a nurse."}),
         ]
 
     assert all(refused(response) for response in ask_all())

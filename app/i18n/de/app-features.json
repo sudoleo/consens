@@ -694,5 +694,16 @@
   "memory count|{count} of {max} saved": "{count} von {max} gespeichert",
   "memory count|{count} saved": "{count} gespeichert",
   "Telegram did not confirm in time. Connect again to get a new link.": "Telegram hat nicht rechtzeitig bestätigt. Verbinde Telegram noch einmal, um einen neuen Link zu bekommen.",
-  "Telegram couldn’t be connected. Try again.": "Telegram konnte nicht verbunden werden. Versuch es noch einmal."
+  "Telegram couldn’t be connected. Try again.": "Telegram konnte nicht verbunden werden. Versuch es noch einmal.",
+  "Send either the text to import or source \"note\".": "Sende entweder den Text, der importiert werden soll, oder source „note“.",
+  "An import is still being prepared. Wait for it to finish.": "Ein Import wird noch vorbereitet. Warte, bis er fertig ist.",
+  "You have prepared as many imports as a day allows. Try again tomorrow.": "Du hast heute so viele Importe vorbereitet, wie ein Tag erlaubt. Versuch es morgen wieder.",
+  "Importing memories is busy today. Try again tomorrow.": "Der Import von Erinnerungen ist heute ausgelastet. Versuch es morgen wieder.",
+  "There is no memory note to convert.": "Es gibt keine Gedächtnisnotiz zum Umwandeln.",
+  "Paste the text to import first.": "Füge zuerst den Text ein, der importiert werden soll.",
+  "Paste at most {limit} characters at a time.": "Füge höchstens {limit} Zeichen auf einmal ein.",
+  "Memories could not be prepared right now. Try again in a moment.": "Die Erinnerungen konnten gerade nicht vorbereitet werden. Versuch es gleich noch einmal.",
+  "Clearing the note needs the revision of the memory you loaded.": "Zum Leeren der Notiz braucht es die Revision des Gedächtnisses, das du geladen hast.",
+  "Your memory note changed in another tab. Reload to see the latest.": "Deine Gedächtnisnotiz wurde in einem anderen Tab geändert. Lade neu, um den neuesten Stand zu sehen.",
+  "You wrote a new memory note since, so the old note cannot come back here. Edit the imported memories in Settings instead.": "Du hast seitdem eine neue Gedächtnisnotiz geschrieben, deshalb kann die alte Notiz hier nicht zurückkommen. Bearbeite stattdessen die importierten Erinnerungen in den Einstellungen."
 }

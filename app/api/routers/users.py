@@ -317,6 +317,7 @@ def _memory_items(uid: str) -> dict:
 
 
 def _memory_response(profile: dict, *, tier, revision: int, items: Optional[dict] = None) -> dict:
+    from app.services.memory_import import MAX_IMPORT_CHARS
     notes_limit = cfg.get_memory_char_limit(tier)
     return {
         "status": "success",
@@ -332,6 +333,7 @@ def _memory_response(profile: dict, *, tier, revision: int, items: Optional[dict
             "profile_chars": notes_limit + (
                 user_memory.MAX_PROFILE_CHARS - user_memory.MAX_NOTES_CHARS
             ),
+            "import_chars": MAX_IMPORT_CHARS,
         },
     }
 

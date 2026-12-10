@@ -447,6 +447,13 @@ def count_ops(ops) -> dict:
     return counts
 
 
+def _stored_note(profile: dict) -> str:
+    """The memory note exactly as stored, beyond the plan's view: what an
+    import clears and what its Undo brings back."""
+    value = profile.get(user_memory.NOTES_FIELD)
+    return value if isinstance(value, str) else ""
+
+
 def _purge_at(changes: list[dict]):
     stamps = [_as_utc(entry.get("at")) for entry in changes]
     stamps = [stamp for stamp in stamps if stamp]
@@ -467,23 +474,31 @@ def _public_side(value) -> dict | None:
     return {"text": str(value.get("text") or ""), "group": clean_group(value.get("group"))}
 
 
-def public_change(entry: dict, items: list[dict]) -> dict:
+def public_change(entry: dict, items: list[dict], *, note_blank: bool = True) -> dict:
     """One logged change for Settings' history. ``undoable``: Undo would
-    succeed now (the same check Undo makes, on a copy of the items)."""
+    succeed now (the same check Undo makes, on a copy of the items).
+    ``note_cleared``: an import that also emptied the memory note; the
+    note's text never leaves the log. ``note_blank``: whether the stored
+    note is empty now (Undo brings an emptied note back only then)."""
     at = _as_utc(entry.get("at"))
     source = change_source(entry)
     ops = [{"op": op["op"], "item_id": op.get("item_id"), "before": _public_side(op.get("before")),
             "after": _public_side(op.get("after"))}
            for op in entry.get("ops") or [] if isinstance(op, dict) and op.get("op") in CHANGE_OPS]
     result = {"id": entry.get("id"), "at": at.isoformat() if at else None, "source": source,
-              "undone": bool(entry.get("undone_at")), "undoable": _undoable(entry, items), "ops": ops}
+              "undone": bool(entry.get("undone_at")), "undoable": _undoable(entry, items, note_blank=note_blank),
+              "ops": ops}
     if source == "agent" and entry.get("chat_id"):
         result["chat_id"] = entry["chat_id"]
+    if entry.get("note_cleared"):
+        result["note_cleared"] = True
     return result
 
 
-def _undoable(entry: dict, items: list[dict]) -> bool:
+def _undoable(entry: dict, items: list[dict], *, note_blank: bool = True) -> bool:
     if entry.get("undone_at") or entry.get("source") == MIGRATION_SOURCE:
+        return False
+    if entry.get("note_before") and not note_blank:
         return False
     trial = [dict(item) for item in items]
     try:
@@ -577,7 +592,12 @@ class FirestoreAgentMemoryRepository:
         snapshot = user_memory._bounded_get(self.entries_ref(uid))
         data = (snapshot.to_dict() or {}) if snapshot.exists else {}
         items = _clean_items(data.get("items"))
-        return [public_change(entry, items) for entry in reversed(_clean_changes(data.get("changes"), now))]
+        log = _clean_changes(data.get("changes"), now)
+        note_blank = True
+        if any(entry.get("note_before") for entry in log):
+            profile = user_memory._bounded_get(self.profile_ref(uid))
+            note_blank = not _stored_note((profile.to_dict() or {}) if profile.exists else {}).strip()
+        return [public_change(entry, items, note_blank=note_blank) for entry in reversed(log)]
 
     def snapshot(self, uid: str, *, max_notes_chars: int = user_memory.MAX_NOTES_CHARS) -> MemorySnapshot:
         """Profile, switches and entries in one batched read. Fail-open."""
@@ -603,7 +623,8 @@ class FirestoreAgentMemoryRepository:
     # Writes -----------------------------------------------------------------
     def apply(self, uid: str, changes: list[dict], *, origin: str, expected_revision: int | None = None,
               chat_ref=None, turn_ref=None, chat_id: str = "", turn_id: str = "",
-              source: str = "", now: datetime | None = None) -> dict:
+              source: str = "", now: datetime | None = None, clear_note: bool = False,
+              expected_profile_revision: int | None = None) -> dict:
         """Apply normalized changes atomically. All or nothing.
 
         ``origin="agent"`` requires the opt-in in the same transaction and,
@@ -613,6 +634,10 @@ class FirestoreAgentMemoryRepository:
         (``change_source``): "review" for the daily review (memory_review.py,
         ``last_review`` in Settings), "import" for pasted text saved in
         Settings. An add may carry its own ``origin`` ("import").
+        ``clear_note`` (memory_import.py): the note was turned into these
+        memories; it is emptied in the same transaction, against
+        ``expected_profile_revision``, and its text stays with the change
+        (``note_before``) so that Undo can bring it back.
         """
         if origin not in ORIGINS:
             raise ValueError("Invalid memory origin")
@@ -623,7 +648,7 @@ class FirestoreAgentMemoryRepository:
         def operation(tx):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, now=now)
             entries_snapshot = entries_ref.get(transaction=tx)
-            profile_snapshot = profile_ref.get(transaction=tx) if origin == "agent" else None
+            profile_snapshot = profile_ref.get(transaction=tx) if origin == "agent" or clear_note else None
             chat = chat_ref.get(transaction=tx) if chat_ref is not None else None
             turn = turn_ref.get(transaction=tx) if turn_ref is not None else None
             data = (entries_snapshot.to_dict() or {}) if entries_snapshot.exists else {}
@@ -632,8 +657,17 @@ class FirestoreAgentMemoryRepository:
                 raise AgentMemoryError("revision_conflict",
                                        "Memory changed in another tab or through Agent. Reload to see the latest.",
                                        revision=revision)
+            profile = ((profile_snapshot.to_dict() or {}) if profile_snapshot is not None and profile_snapshot.exists
+                       else {})
+            profile_revision = max(0, int(profile.get("revision") or 0))
+            if clear_note and expected_profile_revision is not None and int(expected_profile_revision) != profile_revision:
+                raise AgentMemoryError("revision_conflict",
+                                       "Your memory note changed in another tab. Reload to see the latest.",
+                                       revision=profile_revision)
+            note = _stored_note(profile) if clear_note else ""
+            note = note if note.strip() else ""
+            noted = {"note_cleared": bool(note), "profile_revision": profile_revision + bool(note)} if clear_note else {}
             if origin == "agent":
-                profile = (profile_snapshot.to_dict() or {}) if profile_snapshot.exists else {}
                 if profile.get("enabled") is False or profile.get("auto_memory") is not True:
                     raise AgentMemoryError("auto_memory_off",
                                            "Agent memory updates are switched off. Nothing was saved.")
@@ -644,21 +678,25 @@ class FirestoreAgentMemoryRepository:
                     raise AgentMemoryError("turn_finished", "This answer has already finished. Nothing was saved.")
             items = _clean_items(data.get("items"))
             ops, applied = self._apply_ops(items, changes, origin=origin, now=now)
-            if not ops:
+            if not ops and not note:
                 result.update(status="unchanged", revision=revision, change_id=None,
-                              changes=applied, count=len(items))
+                              changes=applied, count=len(items), **noted)
                 return
             change_id = secrets.token_hex(8)
             log = _clean_changes(data.get("changes"), now)
             log.append({"id": change_id, "at": now, "origin": origin, "chat_id": chat_id or None,
                         "turn_id": turn_id or None, "ops": ops, "undone_at": None,
-                        **({"source": source} if source else {})})
+                        **({"source": source} if source else {}),
+                        **({"note_cleared": True, "note_before": note} if note else {})})
             log = _bounded_log(log)
             next_revision = revision + 1
             tx.set(entries_ref, {
                 "schema_version": SCHEMA_VERSION, "revision": next_revision, "items": items,
                 "changes": log, "changes_purge_at": _purge_at(log), "updated_at": now,
             })
+            if note:
+                tx.update(profile_ref, {user_memory.NOTES_FIELD: "", "revision": profile_revision + 1,
+                                        "updated_at": now})
             # The turn keeps only which memory changed, never its text: a memory
             # the user deletes later must not live on in every chat it touched.
             # The live note gets the texts from the SSE event instead.
@@ -669,7 +707,7 @@ class FirestoreAgentMemoryRepository:
                 tx.update(turn_ref, {"agent_memory": (previous + summary)[-MAX_CHANGES_PER_TURN:]})
             result.update(status="applied", revision=next_revision, change_id=change_id,
                           changes=[{"change_id": change_id, **entry} for entry in applied], count=len(items),
-                          ops=ops)
+                          ops=ops, **noted)
 
         self._transaction(operation)
         return result
@@ -760,6 +798,11 @@ class FirestoreAgentMemoryRepository:
                 # the next read; each moved memory can be edited or deleted.
                 raise AgentMemoryError("not_undoable", "Moving your profile into saved memories cannot be undone. "
                                        "Edit or delete the memories instead.")
+            # An import that emptied the note brings it back, but never over
+            # a note written since.
+            note = change.get("note_before") or ""
+            profile_ref = self.profile_ref(uid)
+            profile_snapshot = profile_ref.get(transaction=tx) if note else None
             turn_ref = None
             if change.get("chat_id") and change.get("turn_id"):
                 try:
@@ -768,14 +811,23 @@ class FirestoreAgentMemoryRepository:
                     turn = turn_ref.get(transaction=tx)
                 except Exception:
                     turn_ref, turn = None, None
+            profile = (profile_snapshot.to_dict() or {}) if profile_snapshot is not None and profile_snapshot.exists else {}
+            if note and _stored_note(profile).strip():
+                raise AgentMemoryError("undo_conflict", "You wrote a new memory note since, so the old note cannot "
+                                       "come back here. Edit the imported memories in Settings instead.")
             items = _clean_items(data.get("items"))
             for op in reversed(change.get("ops") or []):
                 self._revert(items, op)
             change["undone_at"] = now
+            change.pop("note_before", None)
             tx.set(entries_ref, {
                 "schema_version": SCHEMA_VERSION, "revision": revision + 1, "items": items,
                 "changes": log, "changes_purge_at": _purge_at(log), "updated_at": now,
             })
+            if note:
+                tx.set(profile_ref, {user_memory.NOTES_FIELD: note,
+                                     "revision": max(0, int(profile.get("revision") or 0)) + 1,
+                                     "updated_at": now}, merge=True)
             if turn_ref is not None and turn is not None and turn.exists:
                 summary = [{**entry, "undone": True} if entry.get("change_id") == change_id else entry
                            for entry in ((turn.to_dict() or {}).get("agent_memory") or [])]

@@ -199,8 +199,37 @@ def _build_mock_differences_json(prompt: str) -> str:
     })
 
 
+# Feste Gruppenregel des Import-Mocks: das erste Stichwort entscheidet, in
+# dieser Reihenfolge; ohne Stichwort keine Gruppe ("").
+_MOCK_IMPORT_GROUPS = (
+    ("role", re.compile(r"\b(?:i am|i'm|i work as|ich bin|ich arbeite als)\b", re.IGNORECASE)),
+    ("style", re.compile(r"\b(?:prefers?|answers?|antworten?|bevorzugt?)\b", re.IGNORECASE)),
+    ("constraints", re.compile(r"\b(?:always|never|immer|nie)\b", re.IGNORECASE)),
+    ("focus", re.compile(r"\b(?:working on|building|project|plans?|arbeite an|projekt)\b", re.IGNORECASE)),
+)
+
+
+def mock_import_memories(text: str) -> list[dict]:
+    """Eine Erinnerung je nicht leerer Zeile oder Aufzaehlung (ohne
+    Markdown-Ueberschriften), hoechstens 100, Gruppe nach _MOCK_IMPORT_GROUPS:
+    ein Browser-Test spielt den Import damit ohne Modell durch."""
+    memories = []
+    for line in text.splitlines():
+        line = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).strip()
+        if not line or line.startswith("#"):
+            continue
+        group = next((name for name, pattern in _MOCK_IMPORT_GROUPS if pattern.search(line)), "")
+        memories.append({"text": line, "group": group})
+    return memories[:100]
+
+
 def _mock_engine_output(prompt: str, json_mode: bool) -> str:
     if json_mode:
+        if "<PASTED_TEXT>" in prompt:
+            # Erinnerungen aus eingefuegtem Text (memory_import.PROMPT); zuerst,
+            # weil der eingefuegte Text die Marken der anderen Prompts tragen kann.
+            block = prompt.split("<PASTED_TEXT>", 1)[1].rsplit("</PASTED_TEXT>", 1)[0]
+            return json.dumps({"memories": mock_import_memories(block)})
         if "You compare the STANDING answer" in prompt:
             change = {
                 "changed": False, "severity": "minor", "cause": "none", "evidence": [],
