@@ -1,0 +1,6 @@
+{
+  "done": { "ok": true },
+  "completed": { "completed": true, "ok": true },
+  "dismissed": { "completed": false, "ok": true },
+  "refused": { "error": "too-large", "ok": false }
+}

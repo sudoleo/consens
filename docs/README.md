@@ -11,6 +11,7 @@ Most documents are written in German (internal working notes). Start here.
 | [frontend-build.md](frontend-build.md) | esbuild bundles, content-hash cache busting |
 | [smoke-checklist.md](smoke-checklist.md) | Manual checks for behavior without automated tests |
 | [brand.md](brand.md) | The mark, the lockup, tones, and where every icon file comes from |
+| [ios-app.md](ios-app.md) | The iPhone app: Swift shell around `/app`, the web↔app bridge, checks, release |
 
 ## Product and design
 

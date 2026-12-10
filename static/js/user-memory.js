@@ -1591,15 +1591,7 @@
   function download(format) {
     if (!state.loaded) return;
     const file = exportFile(format);
-    const url = URL.createObjectURL(new Blob([file.text], { type: file.type + ";charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.name;
-    link.hidden = true;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    App.saveFile(new Blob([file.text], { type: file.type + ";charset=utf-8" }), file.name);
     App.trackAppEvent?.("app_memory_exported", { format });
   }
 

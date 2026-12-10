@@ -46,7 +46,7 @@ def test_no_icon_carries_a_colour():
     tinted = []
     for path, content in brand.rendered().items():
         if isinstance(content, str):
-            assert set(re.findall(r"#[0-9a-f]{6}", content)) == {"#0a0a0a", "#f5f5f5"}
+            assert set(re.findall(r"#[0-9a-f]{6}", content)) <= {"#0a0a0a", "#f5f5f5"}
             continue
         with Image.open(path) as image:
             red, green, blue = image.convert("RGB").split()
@@ -59,8 +59,11 @@ def test_no_icon_carries_a_colour():
 def test_tiles_are_solid_squares():
     # iOS paints transparency black and a search result crops to a circle:
     # the tile carries its own ground and keeps the mark inside that circle.
-    for name, side in brand.TILES.items():
-        with Image.open(ROOT / "static" / "brand" / name) as image:
+    tiles = {ROOT / "static" / "brand" / name: side for name, side in brand.TILES.items()}
+    tiles[brand.IOS_ICON[0]] = brand.IOS_ICON[1]
+    for path, side in tiles.items():
+        name = path.name
+        with Image.open(path) as image:
             assert image.size == (side, side) and image.mode == "RGB", name
             corners = {image.getpixel(xy) for xy in ((0, 0), (side - 1, 0), (0, side - 1), (side - 1, side - 1))}
             assert corners == {brand.INK}, name

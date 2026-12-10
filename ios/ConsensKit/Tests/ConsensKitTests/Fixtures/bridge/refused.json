@@ -1,0 +1,12 @@
+[
+  {"why": "not JSON an envelope can be read from", "request": {"type": "save-file"}, "failure": "invalid"},
+  {"why": "a version this app does not speak", "request": {"v": 2, "type": "save-file", "payload": {}}, "failure": "unsupported"},
+  {"why": "a type this app does not know", "request": {"v": 1, "type": "sign-in.google", "payload": {}}, "failure": "unsupported"},
+  {"why": "save-file without data", "request": {"v": 1, "type": "save-file", "payload": {"name": "a.txt", "mime": "text/plain"}}, "failure": "invalid"},
+  {"why": "save-file with data that is not base64", "request": {"v": 1, "type": "save-file", "payload": {"name": "a.txt", "mime": "text/plain", "data": "@@@"}}, "failure": "invalid"},
+  {"why": "save-file with a media type that is not one", "request": {"v": 1, "type": "save-file", "payload": {"name": "a.txt", "mime": "text plain", "data": ""}}, "failure": "invalid"},
+  {"why": "open-external with a script address", "request": {"v": 1, "type": "open-external", "payload": {"url": "javascript:alert(1)"}}, "failure": "invalid"},
+  {"why": "open-external with a file address", "request": {"v": 1, "type": "open-external", "payload": {"url": "file:///etc/hosts"}}, "failure": "invalid"},
+  {"why": "open-external without a host", "request": {"v": 1, "type": "open-external", "payload": {"url": "https:///path"}}, "failure": "invalid"},
+  {"why": "appearance that is neither light nor dark", "request": {"v": 1, "type": "appearance", "payload": {"scheme": "sepia"}}, "failure": "invalid"}
+]

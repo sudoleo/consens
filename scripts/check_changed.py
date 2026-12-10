@@ -31,6 +31,12 @@ The whole suite runs instead when a file in WHOLE_SUITE changed, or when the
 selection reaches WHOLE_SUITE_SHARE of a suite's files: a change that wide
 is no longer a selection.
 
+The iPhone app (ios/, docs/ios-app.md) has its own check, `dev.ps1 check
+ios`: it runs whole when a file under ios/ changed or one of IOS_READS,
+the files of the web its tests load. The app's files are no names for rules
+2 to 4 (Info.plist, Contents.json), and the files under ios/ that a test
+outside reads select it by READ_FROM_IOS.
+
 Browser tests (tests/e2e) and the rules test need the emulator queue of
 dev.ps1, so they are only named here, with the call to start them. A browser
 test is named by the same rules, and when it asks for an id, a class or a
@@ -111,6 +117,12 @@ CODE = (".py", ".mjs", ".js")
 # the bare word does not count.
 BUILT = "static/dist/"
 
+# The iPhone app: what its tests read outside ios/, and what tests outside
+# ios/ read inside it.
+IOS = "ios/"
+IOS_READS = ("static/js/native-bridge.js", "dev.ps1", "scripts/check_ios.py")
+READ_FROM_IOS = {"ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/": "tests/js/native-bridge.test.mjs"}
+
 SUITES = ("backend", "frontend", "browser", "rules")
 RUN_HERE = ("backend", "frontend")
 
@@ -151,6 +163,7 @@ class Plan:
     changed: list[str]
     suites: dict[str, Suite]
     build_check: bool = False
+    ios: str = ""  # why the iPhone app's check runs
 
     def not_started(self) -> list[str]:
         """The calls for the suites that need the emulator queue of dev.ps1."""
@@ -169,7 +182,7 @@ class Plan:
         return {
             "changed": self.changed,
             "backend": runs("backend"), "frontend": runs("frontend"), "build_check": self.build_check,
-            "not_started": self.not_started(),
+            "ios": bool(self.ios), "not_started": self.not_started(),
         }
 
 
@@ -466,6 +479,15 @@ def select(root: Path, changes: Iterable[str], diff: str = "") -> Plan:
     def choose(test, why):
         suites[tests[test]].files.setdefault(test, why)
 
+    plan.ios = next((f"{path} changed" for path in changed if path.startswith(IOS) or path in IOS_READS), "")
+    for path in changed:
+        for folder, test in READ_FROM_IOS.items():
+            if path.startswith(folder) and test in tests:
+                choose(test, f"reads {folder}")
+    # The rules below read the web's files: the app's names mean nothing there.
+    app_only = [path for path in changed if path.startswith(IOS)]
+    changed = [path for path in changed if not path.startswith(IOS)]
+
     # Rule 1
     for path in changed:
         if path in tests:
@@ -525,8 +547,9 @@ def select(root: Path, changes: Iterable[str], diff: str = "") -> Plan:
     for test, why in browser_tests_using(ui_tokens(diff), texts).items():
         choose(test, why)
 
-    # Rule 5: not for a change the CI starts no run for.
-    if not all(is_documentation(path) for path in changed):
+    # Rule 5: not for a change the CI starts no run for, nor for one to the
+    # iPhone app alone.
+    if changed and not all(is_documentation(path) for path in changed):
         for test, why in ALWAYS.items():
             if test in tests:
                 choose(test, f"always: {why}")
@@ -542,6 +565,7 @@ def select(root: Path, changes: Iterable[str], diff: str = "") -> Plan:
     if setup:
         suites["browser"].whole = f"{setup} changed"
     plan.build_check = touches(BUILD, changed)
+    plan.changed = sorted(changed + app_only)
     return plan
 
 
@@ -585,6 +609,8 @@ def report(plan: Plan, base: str, why: bool = False) -> str:
                 chosen = sorted(test for test, reason in suite.files.items() if reason.startswith(prefix))
                 if chosen:
                     lines.append(f"  {len(chosen)} {label}: {short(chosen)}")
+    if plan.ios:
+        lines.append(f"[changed] ios: the iPhone app's check ({plan.ios})")
     lines += [f"[changed] start those with: {call}" for call in plan.not_started()]
     return "\n".join(lines)
 

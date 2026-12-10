@@ -420,6 +420,34 @@ def test_changes_are_the_commits_the_index_the_working_tree_and_new_files(repo):
     assert cc.ui_tokens(diff).ids == {"oldHeading"} and "builtOnly" not in diff
 
 
+def test_the_iphone_app_has_a_check_of_its_own(tmp_path):
+    root = tree(tmp_path, {
+        "tests/test_i18n.py": "",
+        "tests/test_plist.py": "for name in ('Info.plist', 'Contents.json'): ...\n",
+        "tests/js/app.test.mjs": "",
+    })
+    app = ["ios/Consens/Assets.xcassets/Contents.json", "ios/Config/Info.plist"]
+    plan = cc.select(root, app)
+    assert plan.ios == "ios/Config/Info.plist changed"
+    assert plan.as_json()["ios"] is True and plan.changed == sorted(app)
+    # Its file names mean nothing to the web's tests, and the tests that
+    # always run are the web's.
+    assert not plan.suites["backend"].files and not plan.suites["frontend"].files
+    assert "[changed] ios: the iPhone app's check" in cc.report(plan, "origin/main")
+    assert cc.select(root, ["static/js/app.js"]).ios == ""
+
+
+def test_the_bridge_is_checked_on_both_sides(tmp_path):
+    root = tree(tmp_path, {"tests/js/native-bridge.test.mjs": 'loadScripts(["static/js/native-bridge.js"])\n'})
+    web = cc.select(root, ["static/js/native-bridge.js"])
+    assert web.ios == "static/js/native-bridge.js changed"
+    assert web.suites["frontend"].files == {"tests/js/native-bridge.test.mjs": "names static/js/native-bridge.js"}
+    fixture = cc.select(root, ["ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/manifest.json"])
+    assert fixture.ios
+    assert fixture.suites["frontend"].files == {
+        "tests/js/native-bridge.test.mjs": "reads ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/"}
+
+
 def test_main_writes_the_plan_dev_ps1_runs_and_fails_without_the_base(repo, tmp_path, monkeypatch, capsys):
     tree(repo, {"scripts/check_changed.py": "", "tests/test_kept.py": "import app.kept\n", "tests/js/a.test.mjs": ""})
     _git(repo, "add", ".")
@@ -434,6 +462,7 @@ def test_main_writes_the_plan_dev_ps1_runs_and_fails_without_the_base(repo, tmp_
         "backend": {"whole": False, "files": ["tests/test_kept.py"]},
         "frontend": {"whole": False, "files": []},
         "build_check": False,
+        "ios": False,
         "not_started": [],
     }
     assert "[changed] backend: 1 of 1 test files" in capsys.readouterr().out

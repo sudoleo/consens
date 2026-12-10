@@ -1,0 +1,5 @@
+{
+  "call": { "scheme": "dark" },
+  "request": { "payload": { "scheme": "dark" }, "type": "appearance", "v": 1 },
+  "expected": { "scheme": "dark" }
+}

@@ -831,9 +831,7 @@
   async function download(chatId, file) {
     if (App.agentWorkspace?.download) return App.agentWorkspace.download(chatId, file);
     const response = await request(`/agent/chats/${chatId}/files/${file.id}`);
-    const url = URL.createObjectURL(await response.blob()), link = document.createElement('a');
-    link.href = url; link.download = file.name; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    await App.saveFile(await response.blob(), file.name);
   }
   function controlsFor(action, chatId, card) {
     const state = status(action), preview = action.preview || {};

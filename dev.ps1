@@ -11,12 +11,14 @@ Run the project's existing local checks. See docs/testing.md for setup.
 .EXAMPLE
 .\dev.ps1 check browser
 .EXAMPLE
+.\dev.ps1 check ios
+.EXAMPLE
 .\dev.ps1 update
 #>
 param(
     [ValidateSet('check', 'update', 'help')]
     [string]$Command = 'help',
-    [ValidateSet('changed', 'frontend', 'backend', 'browser', 'rules')]
+    [ValidateSet('changed', 'frontend', 'backend', 'browser', 'rules', 'ios')]
     [string]$Target,
     [string[]]$TestPath,
     [string]$Base = 'origin/main'
@@ -25,6 +27,7 @@ param(
 if ($Command -eq 'help') {
     Write-Host 'Usage: .\dev.ps1 check changed [-Base <commit>]'
     Write-Host '       .\dev.ps1 check <frontend|backend|browser|rules> [-TestPath <test file or directory>[,<more>]]'
+    Write-Host '       .\dev.ps1 check ios'
     Write-Host '       .\dev.ps1 update'
     Write-Host 'update:   bring main up to date with origin/main (fast-forward only) and install changed dependencies'
     Write-Host 'changed:  the tests for what differs from origin/main, picked by scripts/check_changed.py, which says why;'
@@ -34,7 +37,9 @@ if ($Command -eq 'help') {
     Write-Host 'browser:  build:check + Playwright using a disposable Firestore emulator'
     Write-Host 'rules:    client SDK access checks using a disposable Firestore emulator'
     Write-Host '          browser and rules queue behind each other machine-wide (fixed ports): start, then wait'
-    Write-Host 'CI: pushes run backend/frontend and the dependency audit; browser-and-rules also runs nightly;'
+    Write-Host 'ios:      the iPhone app on a Mac with Xcode: swift format, ConsensKit tests, app tests in the simulator'
+    Write-Host 'CI: pushes run backend/frontend and the dependency audit, and ios when a change reaches the app;'
+    Write-Host '    browser-and-rules also runs nightly;'
     Write-Host '    full checks run when a PR becomes ready for review or by manual selection.'
     Write-Host 'Setup and maintenance: docs/testing.md'
     exit 0
@@ -266,7 +271,7 @@ if ($Command -eq 'update') {
 }
 
 try {
-    if (-not $Target) { throw 'Choose changed, frontend, backend, browser or rules. Run .\dev.ps1 help.' }
+    if (-not $Target) { throw 'Choose changed, frontend, backend, browser, rules or ios. Run .\dev.ps1 help.' }
     Push-Location -LiteralPath $PSScriptRoot
     $locationPushed = $true
 
@@ -275,6 +280,9 @@ try {
     $TestPath = @($TestPath | ForEach-Object { "$_" -split ',' } | Where-Object { $_ })
     if ($Target -eq 'changed' -and $TestPath) {
         throw 'check changed picks the tests itself. -TestPath belongs to the other targets.'
+    }
+    if ($Target -eq 'ios' -and $TestPath) {
+        throw 'check ios runs all of the app''s checks. -TestPath belongs to the other targets.'
     }
 
     $testRoot = switch ($Target) {
@@ -343,6 +351,8 @@ try {
             if ($plan.build_check) { Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check') }
             if ($plan.backend.whole) { Invoke-DevStep 'Backend tests' $python @('-m', 'pytest', 'tests', '-q') }
             elseif ($backendTests) { Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $backendTests + @('-q')) }
+            if ($plan.ios -and $IsMacOS) { Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $python @('scripts/check_ios.py') }
+            elseif ($plan.ios) { Write-Host '[dev] Not started here: the iPhone app needs a Mac with Xcode; the CI checks it (job ios).' }
             foreach ($call in @($plan.not_started | Where-Object { $_ })) { Write-Host "[dev] Not started here: $call" }
         }
         'frontend' {
@@ -353,6 +363,12 @@ try {
         }
         'backend' {
             Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $selectedTests + @('-q'))
+        }
+        'ios' {
+            # Standard library only: any Python 3 does, the venv is not needed.
+            $iosPython = Join-Path $PSScriptRoot $venvPython
+            if (-not (Test-Path -LiteralPath $iosPython)) { $iosPython = Find-DevCommand 'python3' 'Install Python 3.' }
+            Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $iosPython @('scripts/check_ios.py')
         }
         { $_ -in @('browser', 'rules') } {
             $firebase = Find-DevCommand "firebase$shim" 'Install the Firebase CLI as documented in tests/e2e/README.md.'

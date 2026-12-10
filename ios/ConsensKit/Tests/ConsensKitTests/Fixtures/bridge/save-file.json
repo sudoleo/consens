@@ -1,0 +1,9 @@
+{
+  "call": { "name": "Bericht: Q3/2026.txt", "mime": "text/plain", "text": "Hallo Welt" },
+  "request": {
+    "payload": { "data": "SGFsbG8gV2VsdA==", "mime": "text/plain", "name": "Bericht: Q3/2026.txt" },
+    "type": "save-file",
+    "v": 1
+  },
+  "expected": { "name": "Bericht- Q3-2026.txt", "mime": "text/plain", "text": "Hallo Welt" }
+}

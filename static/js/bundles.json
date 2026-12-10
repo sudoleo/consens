@@ -20,6 +20,10 @@
           "note": "App.format (dates, times, numbers, spans in one locale), App.userError (every failure as a sentence), App.readJson/App.httpError, App.words (glossary). Pure; first, so every module, the Firebase module included, can use them."
         },
         {
+          "file": "static/js/native-bridge.js",
+          "note": "App.native (the iPhone app's capabilities, null in a browser) and App.saveFile. Before app-bootstrap.js, whose window colour tells the app the theme, and before firebase.js, which asks what the app can do."
+        },
+        {
           "file": "static/js/user-settings.js",
           "note": "Account settings (local copy + sync with /api/my/settings). First: run-mode.js and every settings module read through it."
         },

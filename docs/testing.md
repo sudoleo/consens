@@ -50,6 +50,7 @@ PowerShell 5.1 oder neuer, aus dem Projektverzeichnis:
 .\dev.ps1 check backend
 .\dev.ps1 check browser
 .\dev.ps1 check rules
+.\dev.ps1 check ios
 ```
 
 Unter macOS dieselben Ziele mit PowerShell 7: `pwsh ./dev.ps1 check changed`
@@ -64,6 +65,7 @@ usw. Das Skript nimmt dort `venv/bin/python`, `npm` und `firebase` statt
 | `backend` | `venv/Scripts/python.exe -m pytest tests -q` (macOS: `venv/bin/python`) mit `UNIT_TEST_MODE=1`; geerbte E2E-Schalter werden für den Lauf entfernt. |
 | `browser` | Voraussetzungen und Build prüfen, in die [Warteschlange](#warteschlange-für-browser--und-rules-läufe) einreihen, dann Firebase `emulators:exec` mit der Playwright-Suite. Die CLI startet und beendet ihren Emulator auch bei fehlgeschlagenen Tests; die Pytest-Fixtures verwalten den App-Server und Browser. |
 | `rules` | Derselbe sichere Emulator-Lebenszyklus, dann der separate Node-Clientrunner für `tests/rules/firestore.rules.test.mjs`; kein Admin-SDK als Zugriffsbeleg. |
+| `ios` | Nur auf einem Mac mit Xcode: die iPhone-App mit `scripts/check_ios.py`, also `swift format lint --strict`, `swift test` (ConsensKit) und `xcodebuild test` im Simulator; jede Warnung unter `ios/` zählt als Fehler. Einrichtung und Xcode-Version in [ios-app.md](ios-app.md#prüfen). |
 
 Die Frontend-Suite prüft auch die atomare Build-Veröffentlichung, unveränderte
 Vendor-Dateien und die begrenzte Aufbewahrung voriger Bundles in temporären
@@ -161,6 +163,13 @@ keine Auswahl hindurchsieht (`tests/conftest.py`, `requirements*.txt`,
 `pytest.ini`, `vitest.config.mjs`), oder wenn die Auswahl 40 % der Dateien
 einer Suite erreicht. `npm run build:check` läuft, sobald ein Build-Eingang
 geändert ist (`static/`, die Build-Skripte).
+
+Die iPhone-App (`ios/`) hat ihre eigene Prüfung: `check changed` startet
+`check ios` auf einem Mac ganz, wenn sich etwas unter `ios/` geändert hat
+oder eine Datei, die ihre Tests lesen (`IOS_READS`: `native-bridge.js`,
+`dev.ps1`, `scripts/check_ios.py`); anderswo nennt es sie nur. Die Namen
+ihrer Dateien (`Info.plist`, `Contents.json`) wählen keine Web-Tests, und
+`ALWAYS` läuft für eine Änderung nur an der App nicht.
 
 Browser-Tests und der Rules-Test brauchen die
 [Warteschlange](#warteschlange-für-browser--und-rules-läufe) und werden deshalb
@@ -757,8 +766,15 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Nachts um 02:17 UTC auf `main` (GitHub startet oft Stunden später) | `browser-and-rules` und `dependency-audit` |
 | PR wechselt von Entwurf zu „Ready for review“ | Alle vier Testgruppen, einschließlich Chromium/Firestore/Clientregeln und Windows-Einstiegen, dazu `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
-| „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points` oder `dependency-audit` |
-| „Run workflow“ → `full` | Alle vier Testgruppen und `dependency-audit` |
+| „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
+| „Run workflow“ → `full` | Alle vier Testgruppen, `ios` und `dependency-audit` |
+
+Die iPhone-App prüft der Job `ios` auf einem macOS-Runner (`xcode-27`, Xcode
+27.2) bei Push und PR nur, wenn der Job `ios-scope` sie mit
+`scripts/check_changed.py` wählt (etwas unter `ios/`, `native-bridge.js`,
+`dev.ps1` oder `scripts/check_ios.py` geändert); ohne Vergleichsstand läuft
+er immer, nachts nie. Fehler stehen als Annotation am Lauf. Details in
+[ios-app.md](ios-app.md#prüfen).
 
 Der `backend`-Job verteilt die Suite mit `pytest-xdist` auf alle Kerne des
 Runners (`-n auto --dist loadfile`): jede Testdatei läuft ganz auf einem Worker,

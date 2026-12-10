@@ -12,6 +12,7 @@ of the shape or an older colour:
     static/brand/apple-touch-icon.png  solid tile, 180 px (iOS paints transparency black)
     static/brand/logo-512.png          solid tile, Organization logo in JSON-LD, app icon
     static/brand/icon-maskable-512.png solid tile with a smaller mark, for launchers that cut a shape
+    ios/Consens/Assets.xcassets/...    the iPhone app's icon (1024 px tile) and the mark for its own views
 
     venv/Scripts/python.exe scripts/render_brand_assets.py          # write
     venv/Scripts/python.exe scripts/render_brand_assets.py --check  # exit 1 if a file is stale
@@ -34,6 +35,7 @@ from PIL import Image, ImageChops, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "static"
 MASTER = STATIC / "brand" / "mark.svg"
+IOS_ASSETS = ROOT / "ios" / "Consens" / "Assets.xcassets"
 
 WIDTH, HEIGHT = 279, 200
 INK = (10, 10, 10)
@@ -52,6 +54,9 @@ TILES = {"icon-192.png": 192, "apple-touch-icon.png": 180, "logo-512.png": 512}
 MASKABLE_MARK_WIDTH = 0.55
 MASKABLE_SAFE_RADIUS = 0.4
 MASKABLE_TILES = {"icon-maskable-512.png": 512}
+# The iPhone app's icon (docs/ios-app.md): the same tile at the one size
+# Xcode asks for. iOS rounds the corners itself and refuses transparency.
+IOS_ICON = (IOS_ASSETS / "AppIcon.appiconset" / "AppIcon.png", 1024)
 SUPERSAMPLE = 8
 # A rendering may differ by rounding between Pillow versions.
 PIXEL_TOLERANCE = 3
@@ -161,6 +166,11 @@ def favicon_svg(d: str) -> str:
     )
 
 
+def template_svg(d: str) -> str:
+    # The app's views tint the mark themselves (a template image): no colour.
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}"><path d="{d}"/></svg>\n'
+
+
 def _png(image: Image.Image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, "PNG", optimize=True)
@@ -179,6 +189,9 @@ def rendered() -> dict[Path, bytes | str]:
         files[STATIC / "brand" / name] = _png(tile(shapes, side))
     for name, side in MASKABLE_TILES.items():
         files[STATIC / "brand" / name] = _png(tile(shapes, side, MASKABLE_MARK_WIDTH))
+    path, side = IOS_ICON
+    files[path] = _png(tile(shapes, side))
+    files[IOS_ASSETS / "Mark.imageset" / "mark.svg"] = template_svg(d)
     return files
 
 

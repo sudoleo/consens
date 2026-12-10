@@ -30,6 +30,7 @@ on:
           - browser-and-rules
           - windows-entry-points
           - dependency-audit
+          - ios
           - full
 
 permissions:
@@ -205,6 +206,45 @@ jobs:
         run: python -m pip_audit --strict --no-deps -r requirements.txt
       - name: Test and browser dependencies (resolved)
         run: python -m pip_audit --strict -r requirements-e2e.txt
+
+  # The iPhone app (docs/ios-app.md) only when a change reaches it, as
+  # scripts/check_changed.py decides (ios/, the bridge script, its check):
+  # most pushes never touch it, and a macOS runner is the slowest to get.
+  # Without an answer (no base to compare with) it runs.
+  ios-scope:
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.suite == 'quick')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+        run: |
+          if python3 scripts/check_changed.py --base "$BASE" --plan "$RUNNER_TEMP/plan.json"; then
+            python3 -c 'import json, sys; print("run=" + str(json.load(open(sys.argv[1]))["ios"]).lower())' "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Image and Xcode are pinned like the Linux jobs: the app is built with
+  # exactly the Xcode of docs/ios-app.md. Move both on purpose, together
+  # with that page and a green local `dev.ps1 check ios`.
+  ios:
+    needs: ios-scope
+    if: ${{ !cancelled() && (needs.ios-scope.outputs.run == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'ios' || inputs.suite == 'full'))) }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Format, ConsensKit and the app in the simulator
+        run: python3 scripts/check_ios.py
 
   windows-entry-points:
     if: github.event.action == 'ready_for_review' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'windows-entry-points' || inputs.suite == 'full'))

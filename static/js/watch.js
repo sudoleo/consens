@@ -245,14 +245,18 @@
       if (document.visibilityState === "visible") checkSoon();
     }
     try {
-      pendingWindow = window.open("about:blank", "_blank");
+      // The iPhone app has no tabs: it hands the link to iOS, which opens
+      // Telegram, once the server has made it.
+      const native = window.App?.native?.can("open-external");
+      pendingWindow = native ? null : window.open("about:blank", "_blank");
       if (pendingWindow) pendingWindow.opener = null;
       const data = await api("POST", "/api/my/telegram/link", {});
       if (stopped) {
         try { pendingWindow?.close(); } catch (_) { /* ignored */ }
         return null;
       }
-      if (pendingWindow) pendingWindow.location = data.url;
+      if (native) await window.App.native.openExternal(data.url);
+      else if (pendingWindow) pendingWindow.location = data.url;
       else window.location.href = data.url;
       window.addEventListener("focus", checkSoon);
       document.addEventListener("visibilitychange", onVisible);

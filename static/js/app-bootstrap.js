@@ -290,8 +290,13 @@
   // Android a status bar, in the manifest's one colour: the light page's. In
   // such a window the bar follows the page's theme. Never in Safari: its bars
   // take their colour from the page's edges (shell.css,
-  // .app-mobile-header-edge), which a theme-color would override.
+  // .app-mobile-header-edge), which a theme-color would override. The
+  // iPhone app is told the theme instead: its status bar and its own sheets
+  // follow it.
   window.App.windowColour = function () {
+    if (document.body && window.App.native?.can("appearance")) {
+      window.App.native.setAppearance(document.body.classList.contains("dark-mode") ? "dark" : "light").catch(() => {});
+    }
     const installed = window.matchMedia
       && window.matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)");
     if (!installed?.matches || /Apple/.test(navigator.vendor || "") || !document.body) return;

@@ -233,6 +233,9 @@
   #loginModal .auth-chip:hover { background: var(--raise-hover); }
 }
 
+#loginModal .oauth-button[hidden],
+#loginModal .oauth-divider[hidden] { display: none; }
+
 #loginModal .oauth-divider {
   display: flex;
   align-items: center;
@@ -519,7 +522,12 @@
 }
 
 @media (max-width: 480px) {
-  #loginModal .auth-modal { margin-top: 12px; }
+  /* Where the page reaches under the status bar (the iPhone app, a home
+     screen app) the dialog starts below it; in Safari the inset is 0. */
+  #loginModal .auth-modal {
+    margin-top: max(12px, env(safe-area-inset-top));
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  }
   #loginModal .auth-head { padding: 24px 20px 0; }
   #loginModal .auth-tabs { margin-inline: 20px; }
   #loginModal .auth-form { padding: 18px 20px 20px; }

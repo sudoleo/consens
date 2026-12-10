@@ -1041,13 +1041,19 @@ const GOOGLE_REDIRECT_KEY = "consensio.googleRedirectPending";
 // An app saved to the iPhone home screen (navigator.standalone exists only on
 // iOS) keeps its own storage, and a link from the mail opens Safari: a login
 // there never reaches the app's window. There the mail sets a password (the
-// app's earlier way), and the login link is not offered.
-const HOME_SCREEN_APP = navigator.standalone === true;
+// app's earlier way), and the login link is not offered. The iPhone app is
+// the same until it opens consens.io links itself (docs/ios-app.md).
+const HOME_SCREEN_APP = navigator.standalone === true
+  || Boolean(window.App?.native && !window.App.native.can("universal-links"));
+// Google refuses to sign in inside an app's web view; the iPhone app offers
+// it once it signs in with Google itself (docs/ios-app.md).
+const GOOGLE_SIGN_IN_UNAVAILABLE = Boolean(window.App?.native && !window.App.native.can("sign-in.google"));
 // Same rule as RegisterRequest in app/api/routers/auth.py.
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
 const NETWORK_ERROR_MESSAGE = "Network error. Please check your internet connection and try again.";
-const WRONG_CREDENTIALS_MESSAGE =
-  "Email or password is not correct. Signed up with Google? Use “Continue with Google” above.";
+const WRONG_CREDENTIALS_MESSAGE = GOOGLE_SIGN_IN_UNAVAILABLE
+  ? "Email or password is not correct."
+  : "Email or password is not correct. Signed up with Google? Use “Continue with Google” above.";
 
 const AUTH_MODE_COPY = {
   login: { title: "Log in to consens.io", lead: "Pick up where you left off." },
@@ -1234,6 +1240,11 @@ const inAppNameEl = document.getElementById("inAppBrowserName");
 const inAppHintEl = document.getElementById("inAppBrowserHint");
 const inAppOpenEl = document.getElementById("inAppOpenBrowser");
 const inAppCopyEl = document.getElementById("inAppCopyLink");
+// Without Google the email form stands alone, with no "or with email" above it.
+if (GOOGLE_SIGN_IN_UNAVAILABLE) {
+  googleBtn.hidden = true;
+  document.getElementById("oauthDivider").hidden = true;
+}
 
 const registrationSuccessEl = document.getElementById("registrationSuccess");
 const registrationSuccessEmailEl = document.getElementById("registrationSuccessEmail");

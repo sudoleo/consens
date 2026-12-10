@@ -1,0 +1,20 @@
+PRODUCT_NAME = Consens
+PRODUCT_BUNDLE_IDENTIFIER = io.consens.app
+
+INFOPLIST_FILE = Config/Info.plist
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = consens
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
+INFOPLIST_KEY_NSCameraUsageDescription = consens uses the camera so you can add a photo to your question.
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+
+// The app is UI glue: everything in it runs on the main actor unless it
+// says otherwise. The logic that does not is in ConsensKit.
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+ENABLE_PREVIEWS = YES

@@ -1,0 +1,4 @@
+{
+  "capabilities": ["appearance", "open-external", "save-file"],
+  "version": 1
+}

@@ -1627,6 +1627,25 @@ Server.
       der Antwort. Nach dem Klick zeigt das Zeichen kurz einen Haken.
       Hell, dunkel, Handy; „Copy answer“ enthält die Wörter der Zeile nicht.
 
+## iPhone-App (seit 2026-12-10)
+Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
+„Gegen einen lokalen Server“); was nur am Gerät geht, ist markiert.
+- [ ] Start: `/app` lädt, der Kopf liegt unter der Statusleiste, nicht
+      darunter versteckt; der Login-Dialog ebenso.
+- [ ] Login-Dialog ohne Google-Knopf und ohne „oder mit E-Mail“; Anmelden mit
+      E-Mail und Passwort, eine Frage senden, die Antwort streamt.
+- [ ] Tastatur: der Composer bleibt über ihr sichtbar.
+- [ ] Ein Link zu einer fremden Seite (Seitenleiste → GitHub) öffnet ein
+      Safari-Sheet, die App bleibt dahinter.
+- [ ] Anhängen: „Fotomediathek“, „Datei auswählen“, am Gerät auch „Foto
+      aufnehmen“ (fragt einmal nach der Kamera, auf Deutsch); zwei Fotos
+      kommen als `.jpeg` an.
+- [ ] Eine Datei sichern (Anhang, Gedächtnis-Export) öffnet das Teilen-Sheet
+      mit „In Dateien sichern“; Abbrechen zeigt keinen Fehler.
+- [ ] Dunkles Theme in der Seite → Statusleiste hell auf dunkel.
+- [ ] Ohne Server oder Netz: das eigene Bild „consens ist nicht erreichbar“,
+      „Noch einmal versuchen“ lädt, sobald der Server läuft.
+
 ## App im eigenen Browser (seit 2026-11-23)
 - [ ] Mit `AGENT_APP_HOST`: Agent mit Arbeitsplatz, „Bau mir eine kleine
       Vite-App und zeig sie mir“ → er startet den Dev-Server mit

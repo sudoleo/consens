@@ -281,7 +281,7 @@ export class MemoryServer {
 }
 
 export const MEMORY_SCRIPTS = [
-  "static/js/motion.js", "static/js/popover.js", "static/js/modal-dialog.js", "static/js/notices.js",
+  "static/js/native-bridge.js", "static/js/motion.js", "static/js/popover.js", "static/js/modal-dialog.js", "static/js/notices.js",
   "static/js/confirm-dialog.js", "static/js/disclosure.js", "static/js/ai-consent.js",
   "static/js/user-memory.js", "static/js/memory-history.js", "static/js/memory-import.js",
   "static/js/memory-connections.js",

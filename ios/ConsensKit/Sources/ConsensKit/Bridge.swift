@@ -1,0 +1,240 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// The one contract between the web app and the shell (docs/ios-app.md,
+/// "Brücke"). The page sees `window.consensNative` (version and
+/// capabilities) and posts requests to `webkit.messageHandlers.consens`;
+/// static/js/native-bridge.js wraps both as `App.native`.
+///
+/// Apps stay installed on old versions for months while the web changes
+/// daily, so the page only ever asks for a capability, never for a version
+/// of the app, and a capability is never taken away without a new
+/// `version`.
+public enum Bridge {
+    public static let version = 1
+    public static let handlerName = "consens"
+    /// What one save-file may carry once decoded. It travels as base64
+    /// through WebKit's message channel and sits in memory twice.
+    public static let maxFileBytes = 64 * 1024 * 1024
+}
+
+public enum Capability: String, CaseIterable, Codable, Sendable {
+    case appearance
+    case openExternal = "open-external"
+    case saveFile = "save-file"
+}
+
+/// What the page is told before its first script runs.
+public struct BridgeManifest: Codable, Equatable, Sendable {
+    public let version: Int
+    public let capabilities: [Capability]
+
+    public static let current = BridgeManifest(
+        version: Bridge.version,
+        capabilities: Capability.allCases.sorted { $0.rawValue < $1.rawValue }
+    )
+
+    /// The script that defines `window.consensNative`, frozen and not
+    /// writable, so no script of the page can pretend to more.
+    public func injectionScript() throws -> String {
+        let json = String(decoding: try JSONEncoder.canonical.encode(self), as: UTF8.self)
+        return """
+            (() => {
+              const manifest = \(json);
+              Object.freeze(manifest.capabilities);
+              Object.defineProperty(window, "consensNative", { value: Object.freeze(manifest) });
+            })();
+            """
+    }
+}
+
+/// What the page asked for, checked.
+public enum BridgeCommand: Equatable, Sendable {
+    case saveFile(SharedFile)
+    case openExternal(URL)
+    /// The page's theme, which the status bar and the native sheets follow.
+    case appearance(Appearance)
+}
+
+public enum Appearance: String, Codable, Sendable {
+    case light
+    case dark
+}
+
+public struct SharedFile: Equatable, Sendable {
+    public let name: String
+    public let mime: String
+    public let data: Data
+
+    public init(name: String, mime: String, data: Data) {
+        self.name = name
+        self.mime = mime
+        self.data = data
+    }
+
+    /// The name to write it under. The share sheet knows a file by its
+    /// extension, so a name without one gets the media type's.
+    public var fileName: String {
+        guard (name as NSString).pathExtension.isEmpty,
+            let ext = UTType(mimeType: mime)?.preferredFilenameExtension
+        else { return name }
+        return name + "." + ext
+    }
+}
+
+/// Why a request was refused. The raw values are what the page receives.
+public enum BridgeFailure: String, Error, Codable, Sendable {
+    /// A field is missing, malformed or not allowed.
+    case invalid
+    /// This app does not know the request's version or type.
+    case unsupported
+    /// The file is larger than `Bridge.maxFileBytes`.
+    case tooLarge = "too-large"
+    /// iOS could not do it (no app for the link, the file could not be written).
+    case failed
+    /// It did not come from consens itself: another frame or another origin.
+    case forbidden
+}
+
+public enum BridgeRequest {
+    /// Decodes and checks one message body, as JSON.
+    public static func decode(_ json: Data) -> Result<BridgeCommand, BridgeFailure> {
+        let decoder = JSONDecoder()
+        guard let envelope = try? decoder.decode(Envelope.self, from: json) else { return .failure(.invalid) }
+        guard envelope.v == Bridge.version else { return .failure(.unsupported) }
+        switch envelope.type {
+        case Capability.saveFile.rawValue:
+            guard let payload = try? decoder.decode(Body<SaveFilePayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
+        case Capability.openExternal.rawValue:
+            guard let payload = try? decoder.decode(Body<OpenExternalPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
+        case Capability.appearance.rawValue:
+            guard let payload = try? decoder.decode(Body<AppearancePayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return .success(.appearance(payload.scheme))
+        default:
+            return .failure(.unsupported)
+        }
+    }
+
+    private struct Envelope: Decodable {
+        let v: Int
+        let type: String
+    }
+
+    private struct Body<Payload: Decodable>: Decodable {
+        let payload: Payload
+    }
+
+    private struct SaveFilePayload: Decodable {
+        let name: String
+        let mime: String
+        let data: String
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            // Base64 is a third longer than what it carries.
+            guard data.utf8.count / 4 * 3 <= Bridge.maxFileBytes + 2 else { return .failure(.tooLarge) }
+            guard MediaType.isValid(mime), let bytes = Data(base64Encoded: data) else { return .failure(.invalid) }
+            guard bytes.count <= Bridge.maxFileBytes else { return .failure(.tooLarge) }
+            return .success(.saveFile(SharedFile(name: FileName.safe(name), mime: mime.lowercased(), data: bytes)))
+        }
+    }
+
+    private struct AppearancePayload: Decodable {
+        let scheme: Appearance
+    }
+
+    private struct OpenExternalPayload: Decodable {
+        let url: String
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(),
+                scheme == "https" || scheme == "http", parsed.host?.isEmpty == false
+            else { return .failure(.invalid) }
+            return .success(.openExternal(parsed))
+        }
+    }
+}
+
+/// The answer to one request. `completed` says whether the person went
+/// through with it (a share sheet can be dismissed); it is absent where
+/// there is nothing to decide.
+public struct BridgeReply: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let completed: Bool?
+    public let error: BridgeFailure?
+
+    public static func done(completed: Bool? = nil) -> BridgeReply {
+        BridgeReply(ok: true, completed: completed, error: nil)
+    }
+
+    public static func refused(_ failure: BridgeFailure) -> BridgeReply {
+        BridgeReply(ok: false, completed: nil, error: failure)
+    }
+
+    public func json() throws -> Data {
+        try JSONEncoder.canonical.encode(self)
+    }
+}
+
+enum MediaType {
+    static func isValid(_ value: String) -> Bool {
+        let parts = value.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, value.count <= 255 else { return false }
+        return parts.allSatisfy { part in
+            !part.isEmpty && part.unicodeScalars.allSatisfy { allowed.contains($0) }
+        }
+    }
+
+    private static let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "!#$&-^_.+"))
+        .intersection(CharacterSet(charactersIn: Unicode.Scalar(UInt8(0x21))...Unicode.Scalar(UInt8(0x7E))))
+}
+
+/// A name iOS can write into a temporary folder and show in the share sheet.
+public enum FileName {
+    public static let fallback = "file"
+    static let maxLength = 120
+
+    public static func safe(_ name: String) -> String {
+        let cleaned = String(
+            String.UnicodeScalarView(
+                name.unicodeScalars.map { forbidden.contains($0) ? "-" : $0 }
+                    .filter { !CharacterSet.controlCharacters.contains($0) })
+        )
+        .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        guard !cleaned.isEmpty else { return fallback }
+        guard cleaned.count > maxLength else { return cleaned }
+        let ext = (cleaned as NSString).pathExtension
+        let keep = ext.isEmpty || ext.count > 16 ? "" : "." + ext
+        let stem = cleaned.dropLast(keep.count).prefix(maxLength - keep.count)
+        return stem.trimmingCharacters(in: .whitespaces) + keep
+    }
+
+    /// The name of a picked photo as the page receives it: the library's
+    /// own name with the extension of the type it was converted to.
+    public static func picked(suggested: String?, as type: UTType) -> String {
+        let name = safe(suggested ?? "photo")
+        let ext = (name as NSString).pathExtension
+        if !ext.isEmpty, UTType(filenameExtension: ext)?.conforms(to: type) == true { return name }
+        guard let wanted = type.preferredFilenameExtension else { return name }
+        return (ext.isEmpty ? name : (name as NSString).deletingPathExtension) + "." + wanted
+    }
+
+    private static let forbidden = CharacterSet(charactersIn: "/\\:")
+}
+
+extension JSONEncoder {
+    /// Sorted keys, no escaped slashes: the same bytes every time, as the
+    /// fixtures expect.
+    static var canonical: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return encoder
+    }
+}

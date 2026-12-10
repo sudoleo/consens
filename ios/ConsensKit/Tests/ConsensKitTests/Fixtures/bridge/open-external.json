@@ -1,0 +1,9 @@
+{
+  "call": { "url": "https://t.me/consens_bot?start=abc" },
+  "request": {
+    "payload": { "url": "https://t.me/consens_bot?start=abc" },
+    "type": "open-external",
+    "v": 1
+  },
+  "expected": { "url": "https://t.me/consens_bot?start=abc" }
+}

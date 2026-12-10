@@ -150,9 +150,7 @@
   async function download(chatId, file) {
     const blob = demoFiles.has(file.id) ? await demoFetch(file.demo.file)
       : await (await request(`/agent/chats/${chatId}/files/${file.id}`)).blob();
-    const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url; link.download = file.name; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    await App.saveFile(blob, file.name);
   }
 
   // ---- formatting -----------------------------------------------------------

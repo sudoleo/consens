@@ -450,13 +450,20 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   `z-index` fallen weg). Tests: `tests/js/markdown-answer-isolation.test.mjs`,
   `tests/e2e/test_answer_html_isolation.py`.
 - **CI**: `.github/workflows/tests.yml` (Backend/Frontend bei jedem Push,
-  `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules;
+  `dependency-audit` mit pip-audit, nachts zusätzlich Browser/Emulator/Rules,
+  `ios` auf macOS bei Änderungen an der iPhone-App;
   fehlgeschlagene Tests als Annotationen über `scripts/ci_annotate_failures.py`,
   ohne Login lesbar mit `scripts/ci_status.py`; täglicher CI-Wächter als
   geplante Aufgabe `consens-ci-watch`),
   `.github/dependabot.yml` (monatlich je ein gesammelter PR für pip, npm,
   Actions; keine pip-/npm-Majors). Details in
   `docs/testing.md`.
+- **iPhone-App** (seit 2026-12-10, `ios/`, [ios-app.md](ios-app.md)): eine
+  Swift-Hülle um `https://www.consens.io/app` (SwiftUI `WebView`/`WebPage`,
+  iOS 26, Swift 6, keine Fremdabhängigkeit). Logik im Swift-Package
+  `ios/ConsensKit`; einziger Vertrag mit dem Web ist die Brücke
+  `App.native` (§8). Geprüft mit `dev.ps1 check ios`, in der CI im Job
+  `ios` auf macOS, nur wenn eine Änderung die App erreicht.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).
@@ -1142,7 +1149,8 @@ Policy während der weiteren Style-Migration.
 
 Geladen werden (Reihenfolge ist Vertrag, steht in `static/js/bundles.json`,
 siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
-Glossar; seit 2026-10-20), `app-bootstrap.js`, `app-state.js`,
+Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
+iPhone-App, und `App.saveFile`; seit 2026-12-10), `app-bootstrap.js`, `app-state.js`,
 `auth-session-state.js`, `run-registry.js`, `watch-state.js` und
 `error-reporter.js` (Gruppe
 `head`, render-blockierend, weil sie den First Paint seeden), dann lokale Vendor-Libs
@@ -1261,6 +1269,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   altem `localStorage.id_token` und öffnet einen bedienbaren Fehlerdialog statt
   einer toten Login-Aktion. `consensio:auth-state` beendet den Watchdog;
   `consensio:auth-unavailable` informiert insbesondere den Watch-Deep-Link.
+- **`native-bridge.js`** (seit 2026-12-10, `head`-Gruppe nach `app-text.js`)
+  — `App.native`: `null` im Browser, in der iPhone-App die Brücke v1
+  (`can(name)`, `saveFile`, `openExternal`, `setAppearance`; Vertrag in §8
+  und [ios-app.md](ios-app.md)). `App.saveFile(blob, name)` ist **der eine
+  Weg, eine Datei zu sichern**: in der App das Teilen-Sheet, im Browser ein
+  Download über ein verstecktes `<a download>`. Downloads in
+  `attachments.js`, `agent-workspace.js`, `agent-google.js` und
+  `user-memory.js` gehen darüber; ein neuer `blob:`-Download auch, denn die
+  App lädt keine `blob:`-Adresse. Vor `app-bootstrap.js`
+  (`App.windowColour` meldet das Theme) und `firebase.js` (fragt nach
+  `sign-in.google` und `universal-links`). Tests:
+  `tests/js/native-bridge.test.mjs`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -10674,7 +10694,12 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Sign-up-Hinweis „No password needed yet. We’ll email you a link to set
   one.“, in der Erfolgsansicht „One step left to your account.“,
   `#registrationSetupText` und „Password set? Log in“
-  (`#registrationLoginButton`), kein „Email me a link instead“. Tests:
+  (`#registrationLoginButton`), kein „Email me a link instead“. Dasselbe
+  gilt in der iPhone-App ohne die Brückenfähigkeit `universal-links`; ohne
+  `sign-in.google` blendet `firebase.js` dort auch den Google-Knopf und den
+  Trenner aus (Google sperrt OAuth in eingebetteten WebViews), und die
+  Absage beim Anmelden heißt nur „Email or password is not correct.“
+  (`GOOGLE_SIGN_IN_UNAVAILABLE`). Tests:
   `tests/test_sign_in_links.py` (die Transaktion läuft dort wie in Prod über
   `firestore.transactional`, die Attrappe liefert nur `db.transaction()`),
   `tests/e2e/test_auth_dialog.py`, `tests/e2e/test_composer_invite.py`.
@@ -13429,6 +13454,12 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   Änderungen die ganze Suite. Browser-Tests nennt es nur, mit fertigem
   Aufruf. `dev.ps1` führt den Plan aus. Regeln, Grenzen und Messung:
   „Vor dem Push“ in `docs/testing.md`; Tests: `tests/test_check_changed.py`.
+- **iPhone-App:** `dev.ps1 check ios` (`scripts/check_ios.py`, nur macOS mit
+  Xcode): `swift format lint --strict`, `swift test` (ConsensKit),
+  `xcodebuild test` im Simulator; jede Warnung unter `ios/` ist ein Fehler.
+  `check changed` startet es bei Änderungen unter `ios/` oder an
+  `IOS_READS`; die CI-Jobs `ios-scope` (Ubuntu, dieselbe Auswahl) und `ios`
+  (`xcode-27`). Texte der App: `tests/test_ios_strings.py`.
 - **Windows-Einstieg:** `dev.ps1 check frontend|backend|browser` koordiniert
   die vorhandenen npm-/Pytest-Befehle; `-TestPath` begrenzt den Lauf auf
   Dateien oder Verzeichnisse der gewählten Suite (mehrere durch Komma
@@ -14250,6 +14281,18 @@ zählen nicht):
 
 ## 8. Kritische Verträge & Stolperfallen
 
+- **Die Brücke zur iPhone-App ist ein Vertrag mit Version** (seit
+  2026-12-10, [ios-app.md](ios-app.md)). Die App setzt beim Dokumentstart
+  `window.consensNative = {version: 1, capabilities}` und den Handler
+  `webkit.messageHandlers.consens`; `native-bridge.js` macht daraus
+  `App.native`. Das Web fragt `App.native?.can(name)`, **nie User-Agent
+  oder App-Version** (der Zusatz `ConsensApp/<Version>` ist nur für Logs).
+  Eine Fähigkeit verschwindet nie ohne Versionssprung, weil alte Apps im
+  Umlauf bleiben. Die Beispiele unter
+  `ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/` lesen Swift- und
+  Vitest-Tests gemeinsam. Die App lädt nur `https://www.consens.io`:
+  `consens.io` leitet dorthin um, und eine fremde Herkunft öffnet sie in
+  Safari.
 - **Nur `/api/v1` steht in `/openapi.json`.** Alle übrigen Router werden in
   `main.py` mit `include_in_schema=False` eingebunden, damit die interne App-
   und Admin-Oberfläche nicht als fertige Landkarte veröffentlicht wird. Ein neuer
@@ -14624,8 +14667,9 @@ zählen nicht):
   `tests/e2e/test_safe_areas.py` simuliert die iPhone-Insets per CDP
   (`Emulation.setSafeAreaInsetsOverride`), hoch- und querformatig.
 - **`/app#q=<Text>` ist der Vertrag für Einstiege von außen (seit 2026-11-16).**
-  Suchkürzel (`/opensearch.xml`), Kurzbefehle, Lesezeichen und später die
-  iOS-App (Swift-Hülle um `/app`, Teilen-Menü) bringen eine Frage nur so mit.
+  Suchkürzel (`/opensearch.xml`), Kurzbefehle, Lesezeichen und die
+  iPhone-App (`ios/`; „Frag consens“ und Teilen-Menü kommen später) bringen
+  eine Frage nur so mit.
   Im Fragment erreicht sie keinen Server und kein Zugriffsprotokoll; nie als
   `?q=`. Kodiert wie ein Abfragewert (`URLSearchParams`): Leerzeichen als `+`
   oder `%20`, ein echtes Plus als `%2B`, `&` als `%26` (Swifts
@@ -14683,7 +14727,8 @@ Commit/PR**, wenn sich Folgendes ändert:
 - **Flows**: Änderung an Query-Fan-out, Consensus/Differences, Agent Mode,
   Attachments, Auth/Usage oder Sharing (§4).
 - **Verträge**: neue/entfernte `window.*`- bzw. `window.App.*`-Schnittstelle, neues
-  DOM-Dataset-als-State, neue Jinja↔JS-Brücke, CSP-Erweiterung (§8).
+  DOM-Dataset-als-State, neue Jinja↔JS-Brücke, CSP-Erweiterung, neue
+  Fähigkeit der Brücke zur iPhone-App (§8, `docs/ios-app.md`).
 - **Daten/Config**: neue Firestore-Collection/-Feld, neue Umgebungsvariable,
   geänderte Limit-/Modell-Quelle (§6).
 - **Sichtbarer Text**: neuer oder geänderter englischer Text braucht seinen

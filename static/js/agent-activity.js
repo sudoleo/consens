@@ -1380,12 +1380,14 @@
     if (!item || card._opening) return;
     // The tab opens within the click: one opened after the server's answer
     // is a pop-up the browser blocks. It learns nothing of this page
-    // (opener) before it goes to the app's address.
-    const tab = window.open('about:blank', '_blank');
+    // (opener) before it goes to the app's address. The iPhone app has no
+    // tabs: it hands the address to the browser once it has it.
+    const native = App.native?.can('open-external');
+    const tab = native ? null : window.open('about:blank', '_blank');
     card._opening = true; card._error = '';
     updateApp(card, item);
     try {
-      if (!tab) throw new Error('Your browser blocked the new tab. Allow pop-ups for consens.io and try again.');
+      if (!native && !tab) throw new Error('Your browser blocked the new tab. Allow pop-ups for consens.io and try again.');
       const user = window.auth?.currentUser;
       if (!user) throw new Error('Log in first.');
       const response = await fetch('/agent/workspace/app', { method: 'POST',
@@ -1395,7 +1397,9 @@
       if (!response.ok) throw new Error(data.error || data.detail || 'Try again.');
       if (data.running !== true || typeof data.url !== 'string') {
         card._ended = item.process;
-        tab.close();
+        tab?.close();
+      } else if (native) {
+        await App.native.openExternal(data.url);
       } else {
         tab.opener = null;
         tab.location.replace(data.url);

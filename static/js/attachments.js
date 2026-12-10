@@ -474,7 +474,7 @@
       download.textContent = "Download";
       download.addEventListener("click", function () {
         Promise.resolve(blob || window.App.agentWorkspace.openFile(att.fileId).then(function (file) { return file.blob; }))
-          .then(function (data) { saveBlob(data, att.name); })
+          .then(function (data) { window.App.saveFile(data, att.name); })
           .catch(function (failure) {
             window.App?.showPopup?.(window.App.userError(failure, { fallback: "The file request failed. Try again." }));
           });
@@ -707,19 +707,10 @@
       download.className = "attachment-viewer-action";
       download.textContent = "Download";
       download.addEventListener("click", function () {
-        saveBlob(new Blob([att.htmlSource], { type: "text/html;charset=utf-8" }), att.name);
+        window.App.saveFile(new Blob([att.htmlSource], { type: "text/html;charset=utf-8" }), att.name);
       });
       row.appendChild(download);
       viewerBody.appendChild(row);
-    }
-
-    function saveBlob(blob, name) {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
     }
 
     // Another file with the same name, size and type is another preview:
@@ -749,7 +740,7 @@
           family: att.family, trigger: att.trigger,
           load: function () { return window.App.agentWorkspace.openPreview(att.fileId); },
           downloads: att.downloads || [{ label: label, run: function () {
-            return window.App.agentWorkspace.openFile(att.fileId).then(function (file) { saveBlob(file.blob, att.name); });
+            return window.App.agentWorkspace.openFile(att.fileId).then(function (file) { window.App.saveFile(file.blob, att.name); });
           } }],
           remove: att.removable === false ? null : function () { return window.App.agentWorkspace.removeFile(att.fileId); },
         });
@@ -759,7 +750,7 @@
       viewer.open({
         key: "local:" + imageKey(att) + ":" + contentKey(att.data), name: att.name, mime: att.mime, trigger: att.trigger,
         load: function () { return Promise.resolve({ blob: base64ToBlob(att.data, att.mime), mime: att.mime }); },
-        downloads: [{ label: label, run: function () { saveBlob(base64ToBlob(att.data, att.mime), att.name); } }],
+        downloads: [{ label: label, run: function () { window.App.saveFile(base64ToBlob(att.data, att.mime), att.name); } }],
       });
       return true;
     }
@@ -1315,8 +1306,8 @@
       // download and removal ({ fileId, name, mime, size }); or a picture
       // made in the page ({ name, mime, data, drawing, actions }).
       openStored: openAttachmentViewer,
-      // save(blob, name): the browser's download of a file made in the page.
-      save: saveBlob,
+      // save(blob, name): App.saveFile (native-bridge.js, head bundle).
+      save: window.App.saveFile,
       renderMessageAttachments: renderMessageAttachments,
       markError: markError,
       releaseStored: releaseStored,

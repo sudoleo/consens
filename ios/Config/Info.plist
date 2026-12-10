@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The origin whose /app the shell shows (ConsensKit AppConfig). A debug
+	     build may override it with the CONSENS_BASE_URL environment variable. -->
+	<key>ConsensBaseURL</key>
+	<string>https://www.consens.io</string>
+	<!-- Only HTTPS through the system: no export compliance questions. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- Plain HTTP only to this machine, for a local server in the simulator. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Ground</string>
+	</dict>
+</dict>
+</plist>

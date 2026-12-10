@@ -48,7 +48,9 @@
   nach Prod (Render) deployen. Nur deployen, wenn der Nutzer es in der
   laufenden Session ausdrücklich verlangt; eine Freigabe aus einer früheren
   Session oder Aufgabe gilt nicht. Im Abschluss stattdessen sagen, dass die
-  Änderung auf `main` liegt, aber noch nicht live ist.
+  Änderung auf `main` liegt, aber noch nicht live ist. Für die iPhone-App
+  gilt dasselbe: TestFlight oder App Store nur auf ausdrückliche Ansage in
+  der laufenden Session.
 - **CI nach jedem Push prüfen, ohne darauf zu warten:** Ein rotes `main` bremst
   alle folgenden Sessions, und die verursachende Session kennt den Fehler am
   besten. Nach jedem Push auf `main` deshalb
@@ -109,11 +111,18 @@ Ein falscher Kommentar ist schlimmer als keiner.
   `admin.html` binden Assets über `{{ asset_url('/static/...') }}` (Inhalts-Hash
   inkl. verschachtelter Imports); handgeschriebene `?v=`-Marken gibt es nirgends
   mehr, ein Test verbietet sie.
+- **iPhone-App** (`ios/`, [`docs/ios-app.md`](docs/ios-app.md)): eine
+  Swift-Hülle um `/app`, ohne Fremdabhängigkeiten. Änderungen dort nur mit
+  grünem `.\dev.ps1 check ios` auf einem Mac (Format, Tests, keine Warnung);
+  wo das nicht geht, nicht an `ios/` arbeiten. Die Brücke Web↔App
+  (`static/js/native-bridge.js`) ist ein Vertrag mit Version: eine Fähigkeit
+  verschwindet nie ohne Versionssprung, das Web prüft Fähigkeiten, nie den
+  User-Agent.
 - Der pre-commit-Hook („Prüfungen vor dem Commit“ in `docs/testing.md`) lehnt
   Commits ab, deren `static/dist` nicht zu den Quellen passt oder deren
   englischer Text kein Deutsch hat. Die Ursache beheben, nie `--no-verify`.
 - Einstieg für Tests: `.\dev.ps1 check changed` vor dem Push, für
-  einzelne Suiten `.\dev.ps1 check frontend|backend|browser`,
+  einzelne Suiten `.\dev.ps1 check frontend|backend|browser|ios`,
   optional `-TestPath <Datei oder Verzeichnis>[,<weitere>]`; direkte Runner-Befehle und Setup
   stehen in `docs/testing.md`. Unter macOS gilt jeder `.\dev.ps1`-Aufruf hier
   als `pwsh ./dev.ps1 …` und jedes `venv/Scripts/python.exe` als

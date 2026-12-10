@@ -1,0 +1,101 @@
+"""Check the iPhone app (ios/, docs/ios-app.md): `.\\dev.ps1 check ios`.
+
+Three steps, stopping at the first that fails:
+
+  1. swift format lint --strict over the app's Swift files (ios/.swift-format)
+  2. swift test: ConsensKit, the app's logic, on the Mac without a simulator
+  3. xcodebuild test: the app and its tests in the iOS simulator
+
+Xcode 27.2 lets some warnings through -warnings-as-errors (a call into the
+main actor from a function nested in a closure was one), so steps 2 and 3
+also fail on any warning in a Swift file of ios/.
+
+Needs a Mac with Xcode and the simulator named in DESTINATION.
+
+  python scripts/check_ios.py
+
+Exit code: 0 green, 1 a step failed, 2 no Xcode here.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+IOS = ROOT / "ios"
+SOURCES = ("Consens", "ConsensTests", "ConsensKit/Package.swift", "ConsensKit/Sources", "ConsensKit/Tests")
+# The CI's macOS image has the same device (.github/workflows/tests.yml, job ios).
+DESTINATION = "platform=iOS Simulator,name=iPhone 18 Pro"
+WARNING = re.compile(r"^(?P<path>/[^:\n]+\.swift):\d+:\d+: warning: .+$", re.M)
+# On failure, the end of a step's output says why; the rest is build noise.
+TAIL_LINES = 80
+REASON = re.compile(r"error:|✘|recorded an issue|failed", re.I)
+ANNOTATED_LINES = 20
+
+
+def own_warnings(output: str, ios: Path = IOS) -> list[str]:
+    """The warning lines of the output that point into ``ios``, once each."""
+    found = []
+    for match in WARNING.finditer(output):
+        if Path(match["path"]).resolve().is_relative_to(ios.resolve()) and match[0] not in found:
+            found.append(match[0])
+    return found
+
+
+def reasons(output: str) -> list[str]:
+    """The lines that say why a step failed, else its last lines."""
+    lines = output.splitlines()
+    return [line for line in lines if REASON.search(line)][:ANNOTATED_LINES] or lines[-ANNOTATED_LINES:]
+
+
+def annotate(title: str, lines: list[str]) -> None:
+    """In GitHub Actions, a failure as an annotation: unlike the job's log,
+    scripts/ci_status.py reads it without a login."""
+    if os.environ.get("GITHUB_ACTIONS") == "true" and lines:
+        text = "%0A".join(line.replace("%", "%25").replace("\r", "") for line in lines)
+        print(f"::error title={title}::{text}")
+
+
+def run(label: str, command: list[str], strict: bool) -> bool:
+    print(f"[ios] {label}", flush=True)
+    result = subprocess.run(command, cwd=IOS, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    output = result.stdout + result.stderr
+    if result.returncode != 0:
+        print("\n".join(output.splitlines()[-TAIL_LINES:]))
+        print(f"[ios] {label} failed (exit {result.returncode}).")
+        annotate(f"iPhone app: {label}", reasons(output))
+        return False
+    warnings = own_warnings(output) if strict else []
+    if warnings:
+        print("\n".join(warnings))
+        print(f"[ios] {label}: {len(warnings)} warning(s) in ios/; they count as errors.")
+        annotate(f"iPhone app: {label}, warnings", warnings[:ANNOTATED_LINES])
+        return False
+    return True
+
+
+def main() -> int:
+    if sys.platform != "darwin" or not shutil.which("xcodebuild"):
+        print("[ios] The iPhone app is checked on a Mac with Xcode (docs/ios-app.md); the CI does it (job ios).")
+        return 2
+    steps = (
+        ("Format (swift format lint)", ["swift", "format", "lint", "--strict", "--recursive", *SOURCES], False),
+        ("ConsensKit (swift test)", ["swift", "test", "--package-path", "ConsensKit"], True),
+        ("App in the simulator (xcodebuild test)", [
+            "xcodebuild", "test", "-quiet", "-project", "Consens.xcodeproj", "-scheme", "Consens",
+            "-destination", DESTINATION, "-derivedDataPath", "build",
+        ], True),
+    )
+    for label, command, strict in steps:
+        if not run(label, command, strict):
+            return 1
+    print("[ios] OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
