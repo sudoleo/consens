@@ -78,9 +78,10 @@ ORIGINS = ("agent", "user", "import")
 GROUPS = user_memory.SHORT_PROFILE_FIELDS
 # Change log sources besides the agent's and the user's own: the daily
 # review (memory_review.py), a Settings import, the profile fields moved
-# into the list (``migrate_profile``).
+# into the list (``migrate_profile``), Remember/Correct memory (memory_edit.py).
 MIGRATION_SOURCE = "migration"
 IMPORT_SOURCE = "import"
+EDIT_SOURCE = "edit"
 ITEM_ID_RE = re.compile(r"^m[0-9a-f]{6}$")
 CHANGE_ID_RE = re.compile(r"^[0-9a-f]{16}$")
 
@@ -423,9 +424,9 @@ def _bounded_log(log: list[dict]) -> list[dict]:
 
 
 def change_source(entry: dict) -> str:
-    """Who made a logged change: agent, user, review, import or migration."""
+    """Who made a logged change: agent, user, review, import, edit or migration."""
     source = entry.get("source")
-    if source in {"review", IMPORT_SOURCE, MIGRATION_SOURCE}:
+    if source in {"review", IMPORT_SOURCE, MIGRATION_SOURCE, EDIT_SOURCE}:
         return source
     return "agent" if entry.get("origin") == "agent" else "user"
 
@@ -603,7 +604,7 @@ class FirestoreAgentMemoryRepository:
     # Writes -----------------------------------------------------------------
     def apply(self, uid: str, changes: list[dict], *, origin: str, expected_revision: int | None = None,
               chat_ref=None, turn_ref=None, chat_id: str = "", turn_id: str = "",
-              source: str = "", now: datetime | None = None) -> dict:
+              source: str = "", fence=None, now: datetime | None = None) -> dict:
         """Apply normalized changes atomically. All or nothing.
 
         ``origin="agent"`` requires the opt-in in the same transaction and,
@@ -613,6 +614,10 @@ class FirestoreAgentMemoryRepository:
         (``change_source``): "review" for the daily review (memory_review.py,
         ``last_review`` in Settings), "import" for pasted text saved in
         Settings. An add may carry its own ``origin`` ("import").
+        ``fence``: a caller's own record, committed with the change or not at
+        all (memory_edit.py). ``fence(tx)`` runs after the tombstone check and
+        before any write, may read and refuse, and returns ``commit``;
+        ``commit(tx, result)`` writes after the change, only when there is one.
         """
         if origin not in ORIGINS:
             raise ValueError("Invalid memory origin")
@@ -622,6 +627,7 @@ class FirestoreAgentMemoryRepository:
 
         def operation(tx):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, now=now)
+            commit = fence(tx) if fence is not None else None
             entries_snapshot = entries_ref.get(transaction=tx)
             profile_snapshot = profile_ref.get(transaction=tx) if origin == "agent" else None
             chat = chat_ref.get(transaction=tx) if chat_ref is not None else None
@@ -670,6 +676,8 @@ class FirestoreAgentMemoryRepository:
             result.update(status="applied", revision=next_revision, change_id=change_id,
                           changes=[{"change_id": change_id, **entry} for entry in applied], count=len(items),
                           ops=ops)
+            if commit is not None:
+                commit(tx, result)
 
         self._transaction(operation)
         return result

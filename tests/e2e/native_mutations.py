@@ -41,9 +41,9 @@ CASES = {
     "WP-09": ("app.services.account_deletion", "FirestoreAccountDeletion.cleanup_uid", [
         ('("answer_receipts", lambda: self._delete_query("answer_receipts", "owner_uid", uid))', '("answer_receipts", lambda: None)')],
         "test_account_deletion_transactions.py::test_native_account_repeats_success_after_lost_checkpoint"),
-    "WP-10": ("app.services.memory_edit", "_lossless_profile", [
-        ('if isinstance(notes, str) and len(notes) > max(0, int(memory_limit)):', 'if False:')],
-        "test_memory_edit_transactions.py::test_native_undo_is_lossless_owner_bound_idempotent_and_revision_checked"),
+    "WP-10": ("app.services.memory_edit", "FirestoreMemoryEditRepository.apply_decision", [
+        ("if not _nonce_matches(request, lease_nonce):", "if False:")],
+        "test_memory_edit_transactions.py::test_native_lost_lease_and_account_tombstone_never_write_memory"),
     "WP-19": ("app.services.seo_pulse", "SeoPulseService._acquire", [
         ('if current and current > now:', 'if False:')],
         "test_scheduler_transactions.py::test_native_seo_pulse_lease_is_exclusive_and_released"),

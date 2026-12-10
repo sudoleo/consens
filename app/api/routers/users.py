@@ -278,9 +278,12 @@ class MemoryItemsRequest(BaseModel):
 
 
 class UserMemoryUndoRequest(BaseModel):
+    """``revision_id`` as the edit's response named it: a change of the saved
+    memories (16 hex) or an edit of the memory note (32 hex, answered only)."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    revision_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    revision_id: str = Field(pattern=r"^(?:[0-9a-f]{16}|[0-9a-f]{32})$")
 
 
 def _account_uid(request: Request) -> str:
@@ -421,6 +424,7 @@ def put_user_memory(request: Request, payload: UserMemoryRequest):
 _MEMORY_EDIT_HTTP_STATUS = {
     "disabled": 503,
     "provider_unavailable": 503,
+    "memory_unavailable": 503,
     "provider_failed": 502,
     "invalid_model_patch": 502,
     "daily_limit": 429,
@@ -429,7 +433,10 @@ _MEMORY_EDIT_HTTP_STATUS = {
     "edit_in_progress": 409,
     "idempotency_conflict": 409,
     "revision_conflict": 409,
+    "memory_full": 409,
     "undo_expired": 409,
+    "undo_conflict": 409,
+    "not_undoable": 409,
     "interrupted": 409,
     "lease_lost": 409,
     "revision_not_found": 404,
@@ -589,14 +596,11 @@ def edit_user_memory(request: Request, payload: UserMemoryEditRequest):
 @router.post("/api/my/memory/undo")
 @limiter.limit("10/minute")
 def undo_user_memory(request: Request, payload: UserMemoryUndoRequest):
+    """Undo of a Remember/Correct memory edit, from its notice in the chat.
+    The same change can be undone in Settings' history as well."""
     uid = _account_uid(request)
-    tier = _memory_tier(uid)
     try:
-        return memory_edit_repository.undo(
-            uid,
-            payload.revision_id,
-            memory_limit=cfg.get_memory_char_limit(tier),
-        )
+        return memory_edit_repository.undo(uid, payload.revision_id)
     except persistence_guard.AccountDeletionInProgress:
         raise HTTPException(status_code=403, detail="This account is being deleted.") from None
     except memory_edit.MemoryEditError as exc:
