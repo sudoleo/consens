@@ -140,6 +140,8 @@ class CustomSecurityMiddleware:
             or path.startswith("/api/admin/")
             # The account's own data (settings with the system prompt, memory).
             or path.startswith("/api/my/")
+            # Memory read by the user's other AI tools (routers/mcp.py).
+            or path == "/mcp"
         )
 
         async def send_wrapper(message):

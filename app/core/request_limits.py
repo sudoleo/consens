@@ -33,6 +33,9 @@ LARGE_ROUTE_MAX_REQUEST_BODY_BYTES = (
 # a Telegram update is a few KB and arrives before its secret is checked.
 PATH_MAX_REQUEST_BODY_BYTES = {
     "/api/my/settings": 256 * 1024,
+    # One JSON-RPC message of the read-only memory server (routers/mcp.py):
+    # initialize with the client's capabilities is the largest, a few KB.
+    "/mcp": 64 * 1024,
     "/api/telegram/webhook": 64 * 1024,
     "/api/client-errors": 64 * 1024,
 }

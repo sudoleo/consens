@@ -14,6 +14,7 @@ from app.core.security import invalidate_auth_tombstone_cache
 from app.services import (
     account_tier,
     follow_challenges,
+    memory_connections,
     notification_outbox,
     persistence_guard,
     share_snapshots,
@@ -97,6 +98,8 @@ class FirestoreAccountDeletion:
 
         areas = (
             ("api_access", lambda: self._delete_api_access(uid)),
+            # Tokens through which other AI tools read memory (routers/mcp.py).
+            ("memory_connections", lambda: self._delete_memory_connections(uid)),
             # The account's workspace VM (agent_workspace.py): every chat's
             # folder, the browser and the sign-ins in it, before its record.
             ("agent_workspace", lambda: self._delete_agent_workspace(uid)),
@@ -239,6 +242,9 @@ class FirestoreAccountDeletion:
         errors = self._api_cleanup.cleanup_uid(uid)
         if errors:
             raise AccountDeletionError("API cleanup failed: " + ", ".join(errors))
+
+    def _delete_memory_connections(self, uid: str) -> None:
+        memory_connections.delete_for_account(self._db, uid)
 
     def _delete_agent_workspace(self, uid: str) -> None:
         from app.services import agent_workspace

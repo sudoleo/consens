@@ -86,6 +86,7 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
         "workspace": 0,
         "agent_watches": 0,
         "sign_in_links": 0,
+        "memory_connections": 0,
     }
 
     monkeypatch.setattr(
@@ -97,6 +98,11 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
         service,
         "_delete_api_access",
         lambda uid: calls.__setitem__("api", calls["api"] + 1),
+    )
+    monkeypatch.setattr(
+        service,
+        "_delete_memory_connections",
+        lambda uid: calls.__setitem__("memory_connections", calls["memory_connections"] + 1),
     )
     monkeypatch.setattr(
         service,
@@ -188,6 +194,8 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
     assert second_errors == []
     assert calls["shares"] == 2
     assert calls["api"] == 1
+    # Tokens through which other AI tools read memory (memory_connections.py).
+    assert calls["memory_connections"] == 1
     assert calls["subcollections"] == 1
     # The account's workspace VM (agent_workspace.py) goes with it, once.
     assert calls["workspace"] == 1

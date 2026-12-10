@@ -253,5 +253,11 @@
   "The project could not be created.": "Das Projekt konnte nicht angelegt werden.",
   "The project could not be renamed.": "Das Projekt konnte nicht umbenannt werden.",
   "The project could not be deleted.": "Das Projekt konnte nicht gelöscht werden.",
-  "The chat could not be moved.": "Der Chat konnte nicht verschoben werden."
+  "The chat could not be moved.": "Der Chat konnte nicht verschoben werden.",
+  "Give the connection a name of up to 60 characters.": "Gib der Verbindung einen Namen mit höchstens 60 Zeichen.",
+  "You can have up to 10 connections. Remove one first.": "Du kannst bis zu 10 Verbindungen haben. Entferne zuerst eine.",
+  "This connection no longer exists.": "Diese Verbindung gibt es nicht mehr.",
+  "Connections are temporarily unavailable.": "Verbindungen sind vorübergehend nicht verfügbar.",
+  "The connection could not be created.": "Die Verbindung konnte nicht erstellt werden.",
+  "The connection could not be removed.": "Die Verbindung konnte nicht entfernt werden."
 }

@@ -22,6 +22,7 @@ const paths = [
   `users/${owner}`, `users/${owner}/chats/chat`, `users/${owner}/memory/profile`,
   `users/${owner}/chats/chat/files/file`, `users/${owner}/usage_runs/day`,
   `api_consensus_keys/rules-${suffix}`,
+  `memory_connections/rules-${suffix}`, `memory_connection_slots/${owner}`,
   `users/${owner}/chats/chat/turns/turn/agents/agent`, `users/${owner}/llm_calls/receipt`,
   `notification_outbox/rules-${suffix}`, `ops_metrics/rules-${suffix}`,
 ];
