@@ -86,7 +86,11 @@ unter der Antwort steht die Karte „Pull request ready for review“; erst
   ein HttpOnly-Cookie des Browsers gebunden, der ihn begonnen hat.
 - Installations-Tokens erzeugt nur das Backend, je Vorgang, für das eine
   Repository und nur die nötigen Rechte (Import: Contents read; Pull Request:
-  Contents und Pull requests write).
+  Contents und Pull requests write; beide Metadata read).
+- Vor jedem Vorgang fragt das Backend mit diesem Token GitHub nach der
+  heutigen Rolle des Nutzers im Repository (Lesen für den Import, Schreiben
+  für den Pull Request). Wer seit dem Verbinden aus der Organisation oder als
+  Collaborator entfernt wurde, nutzt die Installation nicht weiter.
 - Ein Pull Request entsteht nur nach Bestätigung der Karte, immer auf einem
   neuen Branch; ein bestehender Branch wird nie geändert.
 - Trennen in den Einstellungen löscht die Zuordnung; die Kontolöschung auch.

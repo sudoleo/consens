@@ -61,6 +61,8 @@ class FakeGitHub:
         # Installation id -> the status GitHub answers a token request with.
         self.refused = {}
         self.tokens = 0
+        # The user's role on each repository today; None: GitHub answers 404.
+        self.roles = {"maxl/app": "admin", "org/readonly": "read"}
 
     def __call__(self, request):
         path, method = request.url.path, request.method
@@ -92,6 +94,12 @@ class FakeGitHub:
                 return httpx.Response(self.refused[int(path.split("/")[3])], json={"message": "Refused"})
             self.tokens += 1
             return httpx.Response(201, json={"token": f"ghs_{self.tokens}", "expires_at": "2099-01-01T00:00:00Z"})
+        if method == "GET" and path.endswith("/permission") and "/collaborators/" in path:
+            repo, login = path.removeprefix("/repos/").removesuffix("/permission").split("/collaborators/")
+            role = self.roles.get(repo) if login == "maxl" else None
+            if role is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(200, json={"permission": role, "role_name": role, "user": {"login": "maxl"}})
         if path == "/repos/maxl/app":
             return httpx.Response(200, json={"default_branch": "main"})
         # Without a connection only what is public, and without a token.
@@ -257,7 +265,7 @@ def test_an_import_gets_a_token_for_that_repository_alone_and_none_reaches_the_v
     assert hidden == {"error": NO_ACCESS.format(repo="org/hidden")}
     [grant] = [r for r in github.requests if r[2].endswith("/access_tokens")]
     assert grant[2] == "/app/installations/9/access_tokens"
-    assert grant[4] == {"repositories": ["app"], "permissions": {"contents": "read"}}
+    assert grant[4] == {"repositories": ["app"], "permissions": {"contents": "read", "metadata": "read"}}
     claims = jwt.decode(grant[3].removeprefix("Bearer "), KEY.public_key(), algorithms=["RS256"],
                         options={"verify_exp": False, "verify_iat": False})
     assert claims["iss"] == "123"
@@ -332,6 +340,35 @@ def test_the_way_to_connect_again_is_where_settings_show_github(store, fake_vm, 
     [removed] = results(loop)
     for message in (NOT_CONNECTED, NO_ACCESS, removed["error"]):
         assert "Settings, Connections, GitHub" in message
+
+
+@pytest.mark.parametrize("role", [None, "none"])
+def test_someone_who_lost_access_on_github_since_connecting_imports_nothing(store, fake_vm, github, role):
+    """The saved list is what GitHub said when the user connected. Someone
+    removed from the organization or as a collaborator since must not keep
+    using the repository through the installation's token: GitHub confirms
+    the user's role with that operation's token before anything is read."""
+    connected(store, github)
+    github.roles["maxl/app"] = role
+    loop = vm_loop(store, Agent([[("github_import", {"repo": "maxl/app"})]]))
+    list(loop.run())
+    assert results(loop) == [{"error": NO_ACCESS.format(repo="maxl/app")}]
+    asked = [r for r in github.requests if r[2].endswith("/permission")]
+    assert [(r[2], r[3]) for r in asked] == [("/repos/maxl/app/collaborators/maxl/permission", "Bearer ghs_1")]
+    assert not [r for r in github.requests if "/tarball/" in r[2] or "/commits/" in r[2]]
+    assert not [call for call in fake_vm.calls if call[0] == "exec" and call[2] != SETUP]
+
+
+def test_a_push_right_lost_since_connecting_creates_no_pull_request(store, fake_vm, github):
+    loop, _ = prepared(store, fake_vm, github)
+    proposal = turn_of(store, loop)["agent_pull_request"]
+    github.roles["maxl/app"] = "read"
+    done = PullRequests(store.db, vm_factory=fake_vm.backend).confirm(UID, loop.chat_id, loop.turn_id, proposal["hash"])
+    assert done["status"] == "failed" and done["error"] == NO_PUSH.format(repo="maxl/app")
+    assert not [r for r in github.requests if r[0] == "POST" and "/repos/" in r[2]]
+    # Nor is a new card prepared.
+    loop, _ = prepared(store, fake_vm, github)
+    assert results(loop) == [{"error": NO_PUSH.format(repo="maxl/app")}]
 
 
 @pytest.mark.parametrize("status, error", [(422, NO_ACCESS.format(repo="maxl/app")),
@@ -467,7 +504,7 @@ def test_a_prepared_pull_request_is_a_card_and_nothing_goes_to_github(store, fak
     # Before the card: read only. No blob, tree, commit, branch or pull request.
     assert not [r for r in github.requests if r[0] == "POST" and "/repos/" in r[2]]
     grants = [r[4] for r in github.requests if r[2].endswith("/access_tokens")]
-    assert grants == [{"repositories": ["app"], "permissions": {"contents": "read"}}]
+    assert grants == [{"repositories": ["app"], "permissions": {"contents": "read", "metadata": "read"}}]
     # The browser gets the card with the turn.
     assert store.get_turn(UID, loop.chat_id, loop.turn_id)["agent_pull_request"]["hash"] == proposal["hash"]
 
@@ -505,9 +542,10 @@ def test_the_card_creates_a_new_branch_and_the_pull_request(store, fake_vm, gith
     assert ref["ref"] == f"refs/heads/{proposal['branch']}" and ref["sha"] == "commit1"
     pull = next(body for path, body in writes if path.endswith("/pulls"))
     assert pull == {"title": "Fix the greeting", "body": "Says hello.", "head": proposal["branch"], "base": "main"}
-    # The write token: that repository, contents and pull requests only.
+    # The write token: that repository, contents and pull requests only (metadata reads the user's role).
     grants = [r[4] for r in github.requests if r[2].endswith("/access_tokens")]
-    assert grants[-1] == {"repositories": ["app"], "permissions": {"contents": "write", "pull_requests": "write"}}
+    assert grants[-1] == {"repositories": ["app"], "permissions": {"contents": "write", "pull_requests": "write",
+                                                                   "metadata": "read"}}
     assert turn_of(store, loop)["agent_pull_request"]["status"] == "succeeded"
     # Once.
     with pytest.raises(agent_github.GitHubUnavailable, match="already handled"):

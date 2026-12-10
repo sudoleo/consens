@@ -234,8 +234,8 @@ def bash():
 
 @pytest.fixture
 def shell(tmp_path):
-    """Runs a command like the VM would, in a folder of its own; on Windows
-    with a stand-in for setsid (Git Bash has none)."""
+    """Runs a command like the VM would, in a folder of its own; with a
+    stand-in for setsid where there is none (Git Bash, macOS)."""
     executable = bash()
     if not shutil.which("timeout"):
         pytest.skip("the VM's GNU timeout (macOS without coreutils has none)")
@@ -244,6 +244,7 @@ def shell(tmp_path):
         shims = tmp_path / "shims"
         shims.mkdir()
         (shims / "setsid").write_text('#!/bin/bash\nexec "$@"\n', newline="\n")
+        (shims / "setsid").chmod(0o755)
         env["PATH"] = f"{shims.as_posix()}{os.pathsep if sys.platform != 'win32' else ':'}{env['PATH']}"
 
     def run(command):
@@ -381,6 +382,8 @@ def test_a_process_whose_supervisor_is_still_ending_has_exited_and_is_not_lost(s
     again. While this folder's supervisor lives, a look waits for
     its exit code, in the list too."""
     run, root = shell
+    if run("[ -r /proc/$$/cmdline ]")[0] != 0:
+        pytest.skip("the supervisor is recognised by its command line in /proc, which the VM (Linux) has")
     single = prepare(root, "66666661", "true", tmp_path.as_posix())
     code, text = run(ending(single) + status_command(single))
     assert code == 0 and parse_status(text)[0] == 3
