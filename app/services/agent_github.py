@@ -26,10 +26,14 @@ Connecting (per user, Settings -> Connections -> GitHub; GitHubConnections), lik
 Tokens: one installation token per operation, minted by the backend with the
 app's key, for the one repository and the permissions the operation needs
 (contents read for an import; contents and pull requests write for a pull
-request). It never reaches the VM, the browser or a model. The user's own
-GitHub permission bounds it as well: an import needs read access, a pull
-request push access, as GitHub reported them when the user connected; a
-repository added later needs "Connect" again. An app the user removed on
+request; metadata read for the role check below). It never reaches the VM,
+the browser or a model. The user's own GitHub permission bounds it as well:
+an import needs read access, a pull request push access, first as GitHub
+reported them when the user connected (a repository added later needs
+"Connect" again), then as GitHub says with that operation's token before it is
+used (``GitHubApp.role``). The installation belongs to whoever installed the
+app, often an organization: someone removed there since connecting must not
+keep its repositories through it. An app the user removed on
 GitHub shows at the next use: the token request fails, the tool says
 "not connected" and that installation leaves the saved connection.
 
@@ -96,6 +100,10 @@ REPO = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
 REF = r"^[A-Za-z0-9._/-]{1,200}$"
 BRANCH = r"^[A-Za-z0-9._/-]{1,100}$"
 NAME = r"^[A-Za-z0-9._-]{1,100}$"
+LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+# GitHub's legacy roles: maintain counts as write, triage as read.
+READ_ROLES = {"read", "write", "admin"}
+PUSH_ROLES = {"write", "admin"}
 # In the agent's home (agent_vm.HOME), written as the agent's user.
 REPOS_DIR = "/home/agent/repos"
 IMPORT_RECORD = ".git/consens-import.json"
@@ -219,6 +227,16 @@ class GitHubApp:
                 raise GitHubUnavailable(UNAVAILABLE, 503) from None
             raise
         return response.json()["token"]
+
+    def role(self, token, repo, login):
+        """``login``'s role on ``repo`` today ("admin", "write", "read" or
+        "none"), asked with an installation token of that repository. GitHub
+        answers 404 for someone it does not know there, which is "none" too."""
+        if not re.fullmatch(LOGIN, login or ""):
+            return "none"
+        response = self.request("GET", f"/repos/{repo}/collaborators/{login}/permission", token=token,
+                                missing_ok=True)
+        return str((response.json() if response is not None else {}).get("permission") or "none")
 
     # --- As the user (connecting only) ------------------------------------------
 
@@ -357,7 +375,8 @@ class GitHubConnections:
                                               "too, uninstall it on GitHub."}
 
     def access(self, uid, repo, *, push=False):
-        """The installation through which ``uid`` may use ``repo``."""
+        """``(installation, repo, login)``: the installation through which
+        ``uid`` may use ``repo``, by what GitHub said when they connected."""
         if not configured():
             raise GitHubUnavailable(NOT_SET_UP, 503)
         data = self.ref(uid).get().to_dict() or {}
@@ -369,7 +388,7 @@ class GitHubConnections:
                 if entry.get("full_name", "").lower() == repo.lower():
                     if push and not entry.get("push"):
                         raise GitHubUnavailable(NO_PUSH.format(repo=repo), 403)
-                    return int(item["id"]), entry["full_name"]
+                    return int(item["id"]), entry["full_name"], str(data.get("login") or "")
         raise GitHubUnavailable(NO_ACCESS.format(repo=repo), 403)
 
     def forget(self, uid, installation_id):
@@ -390,13 +409,19 @@ class GitHubConnections:
             logging.warning("GitHub installation not forgotten category=%s", safe_exception(exc))
 
     def token(self, uid, repo, permissions, *, push=False):
-        """``(token, repo)``: an installation token for this one operation."""
-        installation, name = self.access(uid, repo, push=push)
-        token = self.app.installation_token(installation, name, permissions)
+        """``(token, repo)``: an installation token for this one operation,
+        once GitHub confirmed the user's role on ``repo`` with it."""
+        installation, name, login = self.access(uid, repo, push=push)
+        token = self.app.installation_token(installation, name, {**permissions, "metadata": "read"})
         if token is None:
             self.forget(uid, installation)
             raise GitHubUnavailable("GitHub is no longer connected: the app was removed from this repository or "
                                     "account. The user can connect again in Settings, Connections, GitHub.", 409)
+        role = self.app.role(token, name, login)
+        if role not in READ_ROLES:
+            raise GitHubUnavailable(NO_ACCESS.format(repo=name), 403)
+        if push and role not in PUSH_ROLES:
+            raise GitHubUnavailable(NO_PUSH.format(repo=name), 403)
         return token, name
 
 

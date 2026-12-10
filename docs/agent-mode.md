@@ -4246,9 +4246,17 @@ auf GitHub hinzugefügtes Repo braucht „Connect again“.
 
 *Tokens* erzeugt nur das Backend (`GitHubConnections.token`), je Vorgang mit
 dem App-Schlüssel (JWT), für das eine Repository und nur die nötigen Rechte:
-Import `contents: read`, Pull Request `contents` und `pull_requests: write`.
-Die Rechte des Nutzers begrenzen es zusätzlich: Import nur mit Lesezugriff,
-Pull Request nur mit Push-Recht (sonst `NO_ACCESS`/`NO_PUSH`). Kennt GitHub
+Import `contents: read`, Pull Request `contents` und `pull_requests: write`,
+beide dazu `metadata: read`. Die Rechte des Nutzers begrenzen es zusätzlich:
+Import nur mit Lesezugriff, Pull Request nur mit Push-Recht (sonst
+`NO_ACCESS`/`NO_PUSH`), zweimal geprüft: zuerst gegen die beim Verbinden
+gespeicherte Liste, dann mit dem frischen Token bei GitHub
+(`GET /repos/{repo}/collaborators/{login}/permission`, `GitHubApp.role`;
+`maintain` zählt als `write`, `triage` als `read`, 404 als kein Zugriff), bevor
+es benutzt wird. Die Installation gehört dem, der die App installiert hat, oft
+einer Organisation: Wer dort inzwischen entfernt wurde, kommt über die alte
+Verbindung nicht mehr an deren Repositories. Ein öffentliches Repository
+importiert er danach weiter ohne Token wie jeder andere. Kennt GitHub
 die Installation nicht mehr (404, App entfernt), meldet das Werkzeug „no longer
 connected“, und die Installation fällt aus der Verbindung; danach „not
 connected“. Andere Ablehnungen lassen die Verbindung stehen: 422 (Repository
