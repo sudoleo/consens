@@ -222,6 +222,8 @@
   "Your Pro beta request is already pending.": "Deine Anfrage für die Pro-Beta läuft bereits.",
   "Could not request Pro access. Please try again later.": "Pro ließ sich nicht anfragen. Versuch es später noch einmal.",
   "This memory change is no longer available.": "Diese Änderung am Gedächtnis ist nicht mehr verfügbar.",
+  "Unknown group. Use role, focus, style or constraints.": "Unbekannte Gruppe. Erlaubt sind role, focus, style oder constraints.",
+  "Moving your profile into saved memories cannot be undone. Edit or delete the memories instead.": "Die Übernahme deines Profils in die gespeicherten Erinnerungen lässt sich nicht rückgängig machen. Bearbeite oder lösche stattdessen die Erinnerungen.",
   "Account access is blocked. Remaining personal-data cleanup is queued and will be retried automatically.": "Der Zugang zum Konto ist gesperrt. Das Löschen der restlichen persönlichen Daten ist eingeplant und wird automatisch erneut versucht.",
   "Memory changed in another tab or through Remember/Correct memory. Your draft was not saved.": "Das Gedächtnis wurde in einem anderen Tab oder über „Merken“ bzw. „Gedächtnis korrigieren“ geändert. Dein Entwurf wurde nicht gespeichert.",
   "Choose whether the watch page is private or public.": "Wähle, ob die Watch-Seite privat oder öffentlich ist.",

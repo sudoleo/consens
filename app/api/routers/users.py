@@ -253,11 +253,19 @@ class UserMemoryEditRequest(BaseModel):
 
 
 class MemoryItemChange(BaseModel):
+    """``group``: one of ``agent_memory.GROUPS``; on an update, an explicit
+    ``null`` means "not sorted yet" and a missing one keeps the group (with
+    a group and no text an update only moves the memory). ``origin``:
+    "import" marks an add as imported pasted text; any other value is the
+    user's own (a client never writes as Agent)."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
 
     op: Literal["add", "update", "delete"]
     id: str = Field(default="", max_length=16)
     text: str = Field(default="", max_length=2_000)
+    group: Optional[str] = Field(default=None, max_length=32)
+    origin: Optional[str] = Field(default=None, max_length=16)
 
 
 class MemoryItemsRequest(BaseModel):
@@ -297,12 +305,15 @@ def _memory_tier(uid: str) -> str:
         ) from None
 
 
-def _memory_items(uid: str) -> dict:
+def _items_listing(items: list, revision: int, review) -> dict:
     # last_review: the daily review's latest change (memory_review.py), for
     # its one line with Undo in Settings › Memory; counts only, no texts.
-    items, revision, review = agent_memory_repository.get_with_review(uid)
     return {"items": [agent_memory.public_item(item) for item in items], "items_revision": int(revision),
-            "last_review": review}
+            "last_review": review, "groups": list(agent_memory.GROUPS)}
+
+
+def _memory_items(uid: str) -> dict:
+    return _items_listing(*agent_memory_repository.get_with_review(uid))
 
 
 def _memory_response(profile: dict, *, tier, revision: int, items: Optional[dict] = None) -> dict:
@@ -311,6 +322,7 @@ def _memory_response(profile: dict, *, tier, revision: int, items: Optional[dict
         "status": "success",
         "memory": profile,
         "revision": int(revision),
+        "groups": list(agent_memory.GROUPS),
         **(items or {}),
         "limits": {
             "items": agent_memory.MAX_ITEMS,
@@ -324,20 +336,46 @@ def _memory_response(profile: dict, *, tier, revision: int, items: Optional[dict
     }
 
 
+def _read_memory(uid: str, tier) -> tuple[dict, int, list, int, Any]:
+    profile, revision = user_memory_repository.get_with_revision(uid, max_notes_chars=cfg.get_memory_char_limit(tier))
+    return (profile, revision, *agent_memory_repository.get_with_review(uid))
+
+
+def _migrated(uid: str, profile: dict, items: list) -> bool:
+    """Move the short profile fields into saved memories when there is
+    something to move (agent_memory.migrate_profile). Fail-open: Settings
+    show the fields as they are and the next read tries again."""
+    try:
+        if not agent_memory.profile_migration_pending(profile, items):
+            return False
+        return bool(agent_memory_repository.migrate_profile(uid).get("written"))
+    except persistence_guard.AccountDeletionInProgress:
+        return False
+    except Exception as exc:
+        logging.warning("memory profile move failed category=%s", safe_exception(exc))
+        return False
+
+
 @router.get("/api/my/memory")
 @limiter.limit("30/minute")
-def get_user_memory(request: Request):
+def get_user_memory(request: Request, background_tasks: BackgroundTasks):
     uid = _account_uid(request)
     tier = _memory_tier(uid)
     try:
-        profile, revision = user_memory_repository.get_with_revision(
-            uid, max_notes_chars=cfg.get_memory_char_limit(tier)
-        )
-        items = _memory_items(uid)
+        profile, revision, items, items_revision, review = _read_memory(uid, tier)
+        if _migrated(uid, profile, items):
+            profile, revision, items, items_revision, review = _read_memory(uid, tier)
     except Exception as exc:
         logging.error("user memory read failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail="Memory is temporarily unavailable.") from None
-    return _memory_response(profile, tier=tier, revision=revision, items=items)
+    if profile.get("enabled") and profile.get("auto_memory") and any(item.get("group") is None for item in items):
+        # Memories without a group, in an account whose memory the agent may
+        # write: the next review tick sorts them (memory_review.py). Only
+        # with the opt-in: without it no model reads the memory.
+        from app.services import memory_review
+        background_tasks.add_task(memory_review.mark_sort_due, getattr(agent_memory_repository, "db", None), uid)
+    return _memory_response(profile, tier=tier, revision=revision,
+                            items=_items_listing(items, items_revision, review))
 
 
 @router.put("/api/my/memory")
@@ -401,6 +439,7 @@ _MEMORY_EDIT_HTTP_STATUS = {
 _AGENT_MEMORY_HTTP_STATUS = {
     "revision_conflict": 409,
     "undo_conflict": 409,
+    "not_undoable": 409,
     "not_found": 404,
     "memory_full": 409,
 }
@@ -439,13 +478,24 @@ def _items_write(uid: str, operation):
 @router.post("/api/my/memory/items")
 @limiter.limit("30/minute")
 def change_memory_items(request: Request, payload: MemoryItemsRequest):
-    """Add, edit or delete saved memories by hand. Same rules as Agent, minus evidence."""
+    """Add, edit, regroup or delete saved memories by hand, or save imported
+    ones (adds with ``origin: "import"``; the request is then logged as an
+    import). Same rules as Agent, minus evidence."""
     uid = _account_uid(request)
 
     def operation():
-        changes = [agent_memory.normalize_change(change.model_dump(), origin="user") for change in payload.changes]
+        changes = []
+        for change in payload.changes:
+            # Unset fields stay unset: an update without "group" keeps the group.
+            data = change.model_dump(exclude_unset=True)
+            imported = data.pop("origin", None) == agent_memory.IMPORT_SOURCE
+            normalized = agent_memory.normalize_change(data, origin="user")
+            if imported and normalized["op"] == "add":
+                normalized["origin"] = agent_memory.IMPORT_SOURCE
+            changes.append(normalized)
+        source = agent_memory.IMPORT_SOURCE if any(change.get("origin") for change in changes) else ""
         result = agent_memory_repository.apply(
-            uid, changes, origin="user", expected_revision=payload.expected_revision)
+            uid, changes, origin="user", expected_revision=payload.expected_revision, source=source)
         # The id lets Settings offer Undo for a change made by hand, the way
         # it does for Agent's: a deleted memory comes back.
         return {"result": result.get("status"), "change_id": result.get("change_id")}
@@ -459,6 +509,20 @@ def clear_memory_items(request: Request):
     """Delete every saved memory and its Undo history."""
     uid = _account_uid(request)
     return _items_write(uid, lambda: {"result": "cleared", "cleared_revision": agent_memory_repository.clear(uid)})
+
+
+@router.get("/api/my/memory/changes")
+@limiter.limit("30/minute")
+def list_memory_changes(request: Request):
+    """The change log of the last 30 days, newest first, with whether each
+    change can be undone right now (agent_memory.public_change)."""
+    uid = _account_uid(request)
+    try:
+        changes = agent_memory_repository.list_changes(uid)
+    except Exception as exc:
+        logging.error("memory changes read failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="Memory is temporarily unavailable.") from None
+    return {"changes": changes}
 
 
 @router.post("/api/my/memory/changes/{change_id}/undo")

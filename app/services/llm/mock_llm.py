@@ -232,6 +232,12 @@ def _mock_engine_output(prompt: str, json_mode: bool) -> str:
                  "question": f"What should I know next about {topic}?"}
                 for topic in topics
             ]})
+        if "<MEMORIES>" in prompt:
+            # Gruppen fuer Erinnerungen ohne Gruppe (memory_review.SORT_PROMPT):
+            # jede unter "focus", damit ein Lauf sichtbar sortiert.
+            block = prompt.split("<MEMORIES>", 1)[1].split("</MEMORIES>", 1)[0]
+            ids = [line[2:].split(":", 1)[0].strip() for line in block.strip().splitlines() if line.startswith("- ")]
+            return json.dumps({"groups": [{"id": item_id, "group": "focus"} for item_id in ids]})
         if '"goal_suggestions"' in prompt:
             return json.dumps({"goal_suggestions": [
                 "It is officially announced", "A firm date is published",
