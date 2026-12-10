@@ -150,7 +150,20 @@ _PROVIDER_REASONS = (
     ("tool_schema", ("function declaration", "function_declaration", "functiondeclaration", "tools[", "schema")),
     ("content_policy", ("safety", "content policy", "moderation", "prohibited")),
     ("provider_routing", ("no endpoints", "no allowed providers", "zero data retention", "data policy")),
+    ("image_input", ("image", "media_type", "media type")),
+    ("empty_content", ("non-empty", "must not be empty", "cannot be empty", "empty content", "empty text")),
+    ("message_order", ("alternate", "prefill", "must end with a user", "first message")),
 )
+# Where in the request a validation error points (Anthropic
+# "messages.2.content.0.image.source.base64: …", OpenRouter
+# "messages[1].content[0].image_url …"). A refusal whose message matches no
+# class above still says which message and block it was about. Only indices
+# and these schema field names pass: the first other part ends the path.
+_REQUEST_PATH = re.compile(r"\b(?:messages|system|tools)(?:\.[a-z0-9_]+){1,8}")
+_REQUEST_FIELDS = frozenset({
+    "content", "type", "text", "image", "image_url", "source", "base64", "data", "media_type", "url", "file",
+    "document", "role", "tool_use", "tool_result", "tool_use_id", "tool_calls", "tool_call_id", "function",
+    "arguments", "thinking", "redacted_thinking", "signature", "cache_control", "citations", "input", "name", "id"})
 _PROVIDER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .()_-]{0,39}")
 _UPSTREAM_STATUS = re.compile(r"[A-Z][A-Z_]{2,39}")
 _DIAGNOSTIC = re.compile(r"[A-Za-z0-9 =._()-]{1,200}")
@@ -168,11 +181,25 @@ def _upstream_error(raw):
     return error if isinstance(error, dict) else None
 
 
+def _request_path(haystack):
+    match = _REQUEST_PATH.search(re.sub(r"\[(\d{1,4})\]", r".\1", haystack))
+    if not match:
+        return None
+    head, *parts = match.group(0).split(".")
+    kept = [head]
+    for part in parts:
+        if not ((part.isdigit() and len(part) <= 4) or part in _REQUEST_FIELDS):
+            break
+        kept.append(part)
+    return ".".join(kept) if len(kept) > 1 else None
+
+
 def provider_error_diagnostic(error) -> str | None:
     """Content-free summary of an OpenRouter error object.
 
     Emits only allowlisted tokens: the routing provider's name, the upstream
-    status enum (e.g. ``INVALID_ARGUMENT``) and a fixed failure class. The
+    status enum (e.g. ``INVALID_ARGUMENT``), a fixed failure class and where
+    in the request the error points (indices and schema field names). The
     provider's message is matched against known classes but never copied, so
     question text, model output or tool arguments cannot leak into logs.
     """
@@ -193,6 +220,9 @@ def provider_error_diagnostic(error) -> str | None:
                         if isinstance(value, str))[:16_000].lower()
     reason = next((label for label, needles in _PROVIDER_REASONS if any(n in haystack for n in needles)), None)
     parts.append("reason=" + (reason or ("unclassified" if haystack else "none")))
+    path = _request_path(haystack)
+    if path:
+        parts.append("at=" + path[:60])
     return " ".join(parts)
 
 

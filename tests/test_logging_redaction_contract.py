@@ -255,6 +255,31 @@ def test_provider_diagnostic_classifies_upstream_errors_without_copying_text():
     assert provider_diagnostic(RuntimeError(secret)) == "-"
 
 
+def test_provider_diagnostic_names_where_a_refused_request_went_wrong():
+    from app.core.observability import provider_diagnostic, provider_error_diagnostic
+    from app.services.llm.engines import _ProviderHTTPStatusError
+
+    secret = "salary"
+    raw = json.dumps({"type": "error", "error": {"type": "invalid_request_error", "message":
+                      f"messages.2.content.0.image.source.base64: image exceeds 5 MB maximum ({secret})"}})
+    image = provider_error_diagnostic({"code": 400, "message": "Provider returned error",
+                                       "metadata": {"provider_name": "Anthropic", "raw": raw}})
+    assert image == "provider=Anthropic reason=image_input at=messages.2.content.0.image.source.base64"
+    assert provider_diagnostic(_ProviderHTTPStatusError(400, diagnostic=image)) == image
+
+    # OpenRouter's bracket form, and a class without any path.
+    assert provider_error_diagnostic({"message": "messages[1].content[0].text: text content blocks must be "
+                                                 "non-empty"}) == "reason=empty_content at=messages.1.content.0.text"
+    assert provider_error_diagnostic({"message": "This model does not support assistant message prefill. "
+                                                 "The conversation must end with a user message."}) == (
+        "reason=message_order")
+
+    # Only indices and schema field names pass: the first other part ends the path.
+    hostile = provider_error_diagnostic({"message": f"messages.3.{secret}.text: invalid; tools.{secret}"})
+    assert hostile == "reason=unclassified at=messages.3"
+    assert secret not in hostile
+
+
 def test_streaming_http_error_carries_diagnostic_but_no_body(monkeypatch):
     import httpx
     import pytest

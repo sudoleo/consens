@@ -14016,9 +14016,13 @@ zählen nicht):
   Für Provider-Fehler gibt es zusätzlich `provider_diagnostic(exc)`: Aus dem
   OpenRouter-Fehlerobjekt (auch aus dem begrenzt gelesenen Body einer HTTP-4xx/5xx-
   Streaming-Antwort) werden nur allowgelistete Tokens abgeleitet, also Providername,
-  Upstream-Statusenum (z. B. `INVALID_ARGUMENT`) und eine feste Fehlerklasse
-  (`thought_signature`, `context_length`, `tool_protocol` …). Der Providertext
-  wird nur klassifiziert, nie kopiert. „Agent completion failed“ loggt dazu
+  Upstream-Statusenum (z. B. `INVALID_ARGUMENT`), eine feste Fehlerklasse
+  (`thought_signature`, `context_length`, `tool_protocol`, `image_input`,
+  `empty_content`, `message_order` …) und mit `at=` die Stelle der Anfrage, auf
+  die ein Validierungsfehler zeigt (`messages.2.content.0.image.source`: nur
+  Indizes und Schema-Feldnamen aus `_REQUEST_FIELDS`, der erste andere Teil
+  beendet den Pfad). Der Providertext wird nur klassifiziert, nie kopiert.
+  „Agent completion failed“ loggt dazu
   `detail=` und `where=` (`safe_traceback`).
 - **Account-Deletion-Fence:** Jede neue owner-gebundene Firestore-Mutation liest
   `account_deletion_jobs/{uid}` in derselben Transaktion vor ihrem Write. Ein
