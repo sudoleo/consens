@@ -25,6 +25,8 @@ def test_a_clean_build_has_none(tmp_path):
 
 def test_a_failure_is_an_annotation_in_the_ci(monkeypatch, capsys):
     output = "Compiling\n/x/ios/Consens/Shell.swift:3:1: error: 50% gone\n** TEST FAILED **\n"
+    # This test also runs in GitHub Actions, which sets the variable.
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     check_ios.annotate("iPhone app: tests", check_ios.reasons(output))
     assert capsys.readouterr().out == ""
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
