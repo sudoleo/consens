@@ -181,9 +181,34 @@
 
   // --- The sheet -----------------------------------------------------------------
 
+  // A step of another height (the token's three steps are far taller than
+  // the name): the open sheet takes it in one soft move from its top edge
+  // instead of a jump, read on the next frame before it is drawn.
+  const resize = { pending: false, from: 0, motion: null };
+
+  function resizeSheet(content) {
+    if (!content || !$("memoryConnectDialog")?.open || resize.pending || (App.motion?.reduced?.() ?? false)
+      || typeof content.animate !== "function") return;
+    resize.pending = true;
+    resize.from = content.offsetHeight;
+    resize.motion?.cancel();
+    requestAnimationFrame(() => {
+      resize.pending = false;
+      const to = content.offsetHeight;
+      if (Math.abs(to - resize.from) < 1) return;
+      const motion = content.animate([{ height: `${resize.from}px` }, { height: `${to}px` }], {
+        duration: App.motion?.ms?.("state") ?? 200,
+        easing: App.motion?.ease?.("standard") ?? "ease",
+      });
+      resize.motion = motion;
+      motion.onfinish = motion.oncancel = () => { if (resize.motion === motion) resize.motion = null; };
+    });
+  }
+
   function setStep(step) {
     sheet.step = step;
     const content = $("memoryConnectDialog")?.querySelector(".memory-sheet");
+    resizeSheet(content);
     if (content) content.dataset.step = step;
     $("memoryConnectDialog")?.querySelectorAll("[data-step-panel]").forEach(panel => {
       panel.hidden = panel.dataset.stepPanel !== step;

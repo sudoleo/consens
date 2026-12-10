@@ -356,7 +356,7 @@ describe("search", () => {
 });
 
 describe("the empty profile", () => {
-  it("says what memory is for, with Agent's switch first and the import second", async () => {
+  it("says what memory is for, with Agent's switch first, the import second and writing by hand last, in one card", async () => {
     const ctx = await bootPanel({ items: [] });
     const panel = $(ctx, "memorySettingsSection");
     expect(panel.dataset.state).toBe("empty");
@@ -366,7 +366,9 @@ describe("the empty profile", () => {
     expect(shown[0].id).toBe("memoryItemsEmpty");
     expect(shown[1].querySelector("input").id).toBe("memoryAutoSwitch");
     expect(shown[2].querySelector("button").id).toBe("memoryImportStart");
-    expect(shown).toHaveLength(3);
+    expect(shown[3].querySelector("button").id).toBe("memoryWriteStart");
+    expect(shown[3].classList.contains("settings-section")).toBe(true);
+    expect(shown).toHaveLength(4);
     expect(panel.querySelector(".memory-start-write").hidden).toBe(false);
   });
 

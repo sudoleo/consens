@@ -2818,11 +2818,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   trotzdem fancy. Wie Apple.“):** ein ruhiges, gruppiertes Profil statt
   Liste, vier Kurzfeldern und 12k-Notiz. Markup in `templates/index.html`
   (`#memorySettingsSection.memory-panel`), Optik in
-  `static/css/settings-memory.css` (inset gruppierte Karten, Haarlinien ab
-  16 px Einzug, eine Akzentfarbe `--ink`, Bewegung nur über
+  `static/css/settings-memory.css` (inset gruppierte Karten; eine Kante
+  `--memory-inset`, das Padding einer Settings-Zeile, 20 px, am Telefon
+  14 px: dort beginnen Text, Feld, Notiz und die Haarlinien jeder Karte,
+  auch zwischen den Schaltern; Gruppentitel, Zähler und Fuß stehen auf der
+  Kante der Überschrift; eine Akzentfarbe `--ink`, Bewegung nur über
   `--dur-*`/`--ease-*`; Einfügen und Entfernen klappen über
   `grid-template-rows` 0fr↔1fr auf bzw. zu, `prefers-reduced-motion` blendet
-  nur), Skripte in `bundles.json` vor `memory-edit.js`:
+  nur oder springt), Skripte in `bundles.json` vor `memory-edit.js`:
   - `user-memory.js` (`App.userMemory`): Schalter, Gruppen, Zeilen, Suche,
     Export, Reste des alten Profils. **Gruppen** in fester Reihenfolge, jede
     `<section class="memory-group" data-group>` mit `<h4>` und `<ul
@@ -2843,15 +2846,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     seinem „···“ und schließt erst, wenn es aus dem Blick ist (ein Scrollen,
     das beim Öffnen noch auslief, schloss es sonst sofort). Gezeichnet wird mit
     Schlüssel-Abgleich (`view.rows`), damit Fokus, Caret und offenes Menü
-    ein Neuzeichnen überstehen (Agent-Lauf, 409). **Suche**
+    ein Neuzeichnen überstehen (Agent-Lauf, 409). Bewegung: eine Zeile, die
+    geht oder die Gruppe wechselt, klappt zu, **bevor** die anderen ihren
+    Platz bekommen (eine Kopie ohne `data-key` an der alten Stelle, einmal
+    offen gezeichnet), so gleiten die Zeilen darunter; eine umgehängte Zeile
+    (`is-new is-moved`) öffnet im Takt der Kopie, was unter beiden Gruppen
+    steht, bleibt still. Das Menü misst sich vor dem ersten Bild (eine
+    Kopie, übersetzt über `App.i18n.translate`) und kommt aus der Seite, auf
+    der es steht (`--popover-shift`, `--popover-origin-y`); „Move to…“
+    wechselt seine Höhe weich (`is-turning`). **Suche**
     (`#memorySearchBox`, ab 15 Erinnerungen): sofort, ohne Groß-/Kleinschrift
     und Akzente (ß = ss), `<mark>` je Wort, `#memorySearchResult` live,
     leeres Ergebnis mit „Clear search“, Escape leert, ↓ springt zum ersten
     Treffer; währenddessen `is-filtering` (kein Add, kein „Delete all“).
-    **Leer** (`data-state="empty"`): ein Satz, der Agent-Schalter als
-    Hauptweg, „Import from another assistant“ als zweiter, „Write one
-    yourself“ (`#memoryWriteStart`) leise darunter; „Use my memory“ nur,
-    wenn pausiert. **Pausiert**: `is-paused` am Panel, `#memoryPausedNote`,
+    **Leer** (`data-state="empty"`): ein Satz und eine Karte, der
+    Agent-Schalter als Hauptweg, „Import from another assistant“ (Chevron)
+    als zweiter, „Write one yourself“ (`#memoryWriteStart`, Plus: öffnet
+    das Feld an Ort und Stelle) als dritte Zeile derselben Karte; „Use my
+    memory“ nur, wenn pausiert. **Pausiert**: `is-paused` am Panel, `#memoryPausedNote`,
     Gruppen gedimmt, aber bedienbar. **Reste:** ein Kurzfeld, das nicht
     umziehen konnte, ist eine Zeile seiner Gruppe (`data-key="field:<name>"`,
     „From your earlier profile“, gespeichert per `PUT`, Löschen nach
@@ -2875,13 +2887,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Wort-Diff (LCS, Satzzeichen eigene Tokens; unter 40 % Gemeinsamem
     durchgestrichen über neu), Umhängen als „von → nach“, für Screenreader
     je ein ganzer Satz. Undo nur bei `undoable` und nicht `undone`, Fehler
-    inline an der Änderung, Fokus bleibt bei ihr.
+    inline an der Änderung, Fokus bleibt bei ihr. Das erste Aufklappen
+    setzt das Skelett schon im Klick auf `summary` ein (vor
+    `disclosure.js`, das die Zielhöhe misst); neuer Inhalt bei offenem
+    Verlauf ändert die Höhe weich (`is-resizing`) und wartet, solange es
+    noch aufklappt.
   - `memory-import.js` (`App.memoryImport.open({source: "text"|"note"})`):
     Blatt `#memoryImportDialog` (Bottom-Sheet ≤ 560 px) mit drei Schritten
     (einfügen, lesen mit Abbrechen über `AbortController`, auswählen):
     Checkliste mit änderbarer Gruppe, angehakt nur so viele wie `room`, was
     übersprungen wurde in Sätzen, dann **ein** `POST /import` gegen die
     Revisionen der Vorschau, Toast „{n} memories imported“ mit einem Undo.
+    Ein Schritt anderer Höhe gleitet (`resizeSheet`, im nächsten Bild
+    gemessen, damit die gleich danach gefüllte Auswahl zählt); ebenso
+    Name → Token in `memory-connections.js`.
     Fragt vorher `App.aiConsent.ensure()` (und nach einer
     `ai_consent_required`-Absage einmal erneut); `revision_conflict` liest
     die Liste neu und nimmt die neuen Revisionen, 422 mit `index` markiert

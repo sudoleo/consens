@@ -51,9 +51,34 @@
     return Number(App.userMemory?.snapshot?.().limits?.import_chars) || 24000;
   }
 
+  // A step of another height: the open sheet takes it in one soft move from
+  // its top edge instead of a jump. The new height is read on the next frame
+  // (before it is drawn), so what a step fills in right after it is shown
+  // (renderChoices) counts.
+  const resize = { pending: false, from: 0, motion: null };
+
+  function resizeSheet(sheet) {
+    if (!sheet || !dialog()?.open || resize.pending || (App.motion?.reduced?.() ?? false) || typeof sheet.animate !== "function") return;
+    resize.pending = true;
+    resize.from = sheet.offsetHeight;
+    resize.motion?.cancel();
+    requestAnimationFrame(() => {
+      resize.pending = false;
+      const to = sheet.offsetHeight;
+      if (Math.abs(to - resize.from) < 1) return;
+      const motion = sheet.animate([{ height: `${resize.from}px` }, { height: `${to}px` }], {
+        duration: App.motion?.ms?.("state") ?? 200,
+        easing: App.motion?.ease?.("standard") ?? "ease",
+      });
+      resize.motion = motion;
+      motion.onfinish = motion.oncancel = () => { if (resize.motion === motion) resize.motion = null; };
+    });
+  }
+
   function setStep(step) {
     state.step = step;
     const sheet = dialog()?.querySelector(".memory-sheet");
+    resizeSheet(sheet);
     if (sheet) sheet.dataset.step = step;
     dialog()?.querySelectorAll("[data-step-panel]").forEach(panel => {
       panel.hidden = panel.dataset.stepPanel !== step;
