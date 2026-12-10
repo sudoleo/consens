@@ -7,6 +7,11 @@ destilliertes Profil waere eine andere Datenverarbeitung (Profilbildung) und
 eine andere Rechtsgrundlage; Erinnerungen, die der Agent selbst speichert,
 sind deshalb ein eigenes Opt-in (``auto_memory``, agent_memory.py).
 
+Die vier Kurzfelder zieht ``agent_memory.migrate_profile`` beim Lesen in
+Settings in die Liste der Erinnerungen (je Zeile eine, in der Gruppe des
+Feldes). Hier bleiben Notiz, Schalter und was nicht umziehen konnte; alte
+Browser duerfen die Felder weiter speichern, sie ziehen beim naechsten Lesen um.
+
 Drei Grenzen sind Absicht und keine Sparmassnahme:
 
 1. **Hart gedeckelt.** Der Text geht ALLEN sechs Modellen identisch voran. Jeder
@@ -54,6 +59,8 @@ PROFILE_FIELD_LABELS = {
     "style": "How they want answers written",
     "constraints": "Constraints that always apply",
 }
+# Die Ueberschrift der Erinnerungen ohne Gruppe (agent_memory.GROUPS), im Prompt zuletzt.
+OTHER_GROUP_LABEL = "Other"
 
 MAX_FIELD_CHARS = 250
 # Genug fuer eine vollstaendige exportierte ChatGPT-Erinnerungszusammenfassung,
@@ -68,8 +75,16 @@ MAX_PROFILE_CHARS = 13_200
 # zuerst; sonst gingen bis zu ~31k Zeichen an alle sechs Modelle. Sie haben
 # Vorrang vor dem Ende einer langen Notiz, weil sie die neuere Information sind.
 MAX_ITEMS_PROMPT_CHARS = 3_000
-ITEMS_HEADING = ("SAVED MEMORIES (individual facts and preferences kept in the user's memory, newest first; "
-                 "newer than the note above):")
+# Der Platz der vier Kurzfelder im Deckel. Er gehoert den selbst
+# geschriebenen Erinnerungen in einer Gruppe (dorthin zieht
+# agent_memory.migrate_profile die Felder), neueste zuerst und vor allen
+# anderen: Was als Feld immer im Prompt stand, faellt nicht als aelteste
+# Erinnerung zuerst heraus, und die uebrigen behalten ihre 3.000.
+PROFILE_ITEMS_PROMPT_CHARS = MAX_PROFILE_CHARS - MAX_NOTES_CHARS
+# Kurz, weil jede Zeile des Deckels zaehlt: Gruppen-Ueberschriften und eine
+# Zeile je Eintrag statt "a; b" kosten nach dem Umzug der Felder ein paar
+# Zeichen mehr, die sonst am Ende der Notiz fehlten.
+ITEMS_HEADING = "SAVED MEMORIES (facts and preferences, newer than the note above):"
 
 # Marken, die einen Prompt-Rahmen schliessen. Ein Nutzer koennte sie sonst in ein
 # Profilfeld tippen und damit den Profilrahmen vorzeitig beenden. Das
@@ -177,15 +192,65 @@ def _newest_first(items: list) -> list:
     return [item for _, item in sorted(enumerate(items), key=key, reverse=True)]
 
 
-def _item_lines(items: list, room: int) -> list[str]:
-    """So viele Erinnerungen, neueste zuerst, wie in ``room`` Zeichen passen."""
-    lines, used = [], 0
-    for item in _newest_first(items):
-        line = f"- {' '.join(str(item['text']).split())}"
-        if used + len(line) + 1 > room:
-            break
-        lines.append(line)
-        used += len(line) + 1
+def _item_line(item) -> str:
+    return f"- {' '.join(str(item['text']).split())}"
+
+
+def _group_of(item) -> str | None:
+    group = item.get("group")
+    return group if group in SHORT_PROFILE_FIELDS else None
+
+
+def _group_heading(group) -> str:
+    return f"{PROFILE_FIELD_LABELS[group] if group else OTHER_GROUP_LABEL}:"
+
+
+def _choose_items(items: list, *, own_room: int, other_room: int, limit: int) -> list:
+    """Welche Erinnerungen in den Prompt passen, neueste zuerst.
+
+    Zuerst die selbst geschriebenen in einer Gruppe (``origin`` user/import)
+    in ``own_room``, dem Platz der Kurzfelder; dann alle uebrigen in
+    ``other_room``. Die Zeilen zaehlen gegen ihren Platz, die
+    Gruppen-Ueberschriften nur gegen ``limit`` (Zeilen und Ueberschriften
+    zusammen, der dokumentierte Deckel): Ueberschriften nehmen den
+    Erinnerungen keinen Platz.
+    """
+    newest = _newest_first(items)
+    grouped = any(_group_of(item) for item in items)
+    chosen, opened, total = [], set(), 0
+
+    def take(candidates, room):
+        nonlocal total
+        used = 0
+        for item in candidates:
+            line = len(_item_line(item)) + 1
+            group = _group_of(item)
+            heading = len(_group_heading(group)) + 1 if grouped and group not in opened else 0
+            if used + line > room or total + line + heading > limit:
+                break
+            chosen.append(item)
+            opened.add(group)
+            used += line
+            total += line + heading
+
+    take([item for item in newest if _group_of(item) and item.get("origin") in ("user", "import")], own_room)
+    picked = {id(item) for item in chosen}
+    take([item for item in newest if id(item) not in picked], other_room)
+    order = {id(item): index for index, item in enumerate(newest)}
+    return sorted(chosen, key=lambda item: order[id(item)])
+
+
+def _item_block_lines(chosen: list) -> list[str]:
+    """Unter den vier Profil-Ueberschriften, die ohne Gruppe zuletzt; ohne
+    jede Gruppe eine schlichte Liste."""
+    if not any(_group_of(item) for item in chosen):
+        return [_item_line(item) for item in chosen]
+    lines = []
+    for group in (*SHORT_PROFILE_FIELDS, None):
+        members = [item for item in chosen if _group_of(item) == group]
+        if members:
+            lines.append(_group_heading(group))
+            lines.extend(_item_line(item) for item in members)
     return lines
 
 
@@ -194,10 +259,12 @@ def render_profile(profile: object, *, max_notes_chars: int = MAX_NOTES_CHARS, i
 
     "" ist der Normalfall fuer alle, die nichts eingetragen oder das Profil
     pausiert haben. Ein leerer Rahmen waere teurer Ballast in sechs Prompts.
-    ``items`` sind die einzeln gespeicherten Erinnerungen (agent_memory.py);
-    sie stehen nach der Notiz, weil sie die neuere Information tragen, und
-    teilen sich mit ihr den Deckel: hoechstens ``MAX_ITEMS_PROMPT_CHARS``,
-    neueste zuerst, reserviert vor der Notiz.
+    ``items`` sind die einzeln gespeicherten Erinnerungen (agent_memory.py),
+    nach Gruppen; sie stehen nach der Notiz, weil sie die neuere Information
+    tragen, und teilen sich mit ihr den Deckel: was die Kurzfelder von ihrem
+    Platz nicht selbst brauchen, geht an die selbst geschriebenen in einer
+    Gruppe, dazu hoechstens ``MAX_ITEMS_PROMPT_CHARS`` fuer alle, neueste
+    zuerst, reserviert vor der Notiz (``_choose_items``).
     """
     clean = sanitize_profile(profile, max_notes_chars=max_notes_chars)
     items = [item for item in (items or ()) if isinstance(item, dict) and str(item.get("text") or "").strip()]
@@ -224,8 +291,9 @@ def render_profile(profile: object, *, max_notes_chars: int = MAX_NOTES_CHARS, i
         lines.append(line)
         used += len(line) + 1
     profile_limit = max_notes_chars + (MAX_PROFILE_CHARS - MAX_NOTES_CHARS)
-    item_lines = _item_lines(items, min(MAX_ITEMS_PROMPT_CHARS, profile_limit - used - len(ITEMS_HEADING) - 1))
-    item_block = f"{ITEMS_HEADING}\n" + "\n".join(item_lines) if item_lines else ""
+    chosen = _choose_items(items, own_room=max(0, PROFILE_ITEMS_PROMPT_CHARS - used),
+                           other_room=MAX_ITEMS_PROMPT_CHARS, limit=profile_limit - used - len(ITEMS_HEADING) - 1)
+    item_block = f"{ITEMS_HEADING}\n" + "\n".join(_item_block_lines(chosen)) if chosen else ""
     reserved = len(item_block) + 1 if item_block else 0
     notes = clean[NOTES_FIELD]
     if notes and used < MAX_PROFILE_CHARS:

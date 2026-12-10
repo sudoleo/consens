@@ -240,7 +240,7 @@ def test_orchestrator_prompt_matches_the_users_switches():
 
 def test_ask_profile_includes_saved_memories():
     text = user_memory.render_profile({"enabled": True}, items=[{"text": "Prefers metric units."}])
-    assert "SAVED MEMORIES (individual facts" in text and "- Prefers metric units." in text
+    assert "SAVED MEMORIES (facts and preferences" in text and "- Prefers metric units." in text
     assert user_memory.render_profile({"enabled": False}, items=[{"text": "Prefers metric units."}]) == ""
 
 
@@ -668,7 +668,8 @@ def test_the_memory_schema_still_guides_the_model():
 # "action", "type" ... ("Change 1: Use add, update or delete.") and gave up.
 
 WHATSAPP = "Ist über den Arbeitsplatz mit Max' WhatsApp verbunden."
-CHANGE_FORM = '{op: "add" | "update" | "delete", id?: string, text?: string}'
+CHANGE_FORM = ('{op: "add" | "update" | "delete", id?: string, text?: string, '
+               'group?: "role" | "focus" | "style" | "constraints"}')
 
 
 def memory_registry():
@@ -688,13 +689,17 @@ def test_update_memory_shows_a_list_of_changes_with_an_op_in_schema_and_descript
     assert function["parameters"]["required"] == ["changes"] and "$ref" not in json.dumps(function)
     assert changes["type"] == "array" and changes["minItems"] == 1 and changes["maxItems"] == agent_memory.MAX_CHANGES_PER_CALL
     item = changes["items"]
-    assert item["type"] == "object" and list(item["properties"]) == ["op", "id", "text"]
+    assert item["type"] == "object" and list(item["properties"]) == ["op", "id", "text", "group"]
     assert item["required"] == ["op"] and item["additionalProperties"] is False
     # op is required: no server default ("") beside its enum.
     assert item["properties"]["op"]["enum"] == ["add", "update", "delete"] and "default" not in item["properties"]["op"]
     # The description carries the form for providers that drop nested schemas.
     assert f"Arguments: {{changes: [{CHANGE_FORM}]}}" in function["description"]
-    assert "add takes text, update takes id and text, delete takes id" in function["description"]
+    assert ("add takes text and group, update takes id with text, group or both, delete takes id"
+            in function["description"])
+    # group is a closed list for the model, null allowed: "no group yet".
+    assert item["properties"]["group"]["anyOf"] == [
+        {"type": "string", "enum": list(agent_memory.GROUPS)}, {"type": "null"}]
 
 
 def test_a_changes_object_is_refused_with_the_expected_form():
@@ -718,7 +723,7 @@ def test_a_changes_object_is_refused_with_the_expected_form():
     ({"op": "insert", "text": WHATSAPP}, 'op "insert" is not add, update or delete.'),
     ({"op": "add", "memory": WHATSAPP}, "A memory needs text. A change has no field memory."),
     ({"op": "update", "text": WHATSAPP}, "update needs the id of a saved memory."),
-    ({"op": "add", "Ist verbunden": WHATSAPP}, "A memory needs text. A change has no other fields than op, id and text."),
+    ({"op": "add", "Ist verbunden": WHATSAPP}, "A memory needs text. A change has no other fields than op, id, text and group."),
 ])
 def test_a_guessed_change_names_the_wrong_field_and_the_form(store, change, problem):
     snapshot = writable_snapshot(store)
@@ -747,6 +752,25 @@ def test_a_deepseek_call_in_the_documented_form_saves_on_the_first_try(store):
     assert saved["agent_memory"][0]["op"] == "add"
     update = next(tool for tool in script.tools if tool["name"] == "update_memory")
     assert CHANGE_FORM in update["description"]
+
+
+def test_the_agent_gives_a_memory_its_group_and_a_group_it_misnames_saves_it_unsorted(store):
+    snapshot = writable_snapshot(store, ["Works night shifts."])
+    shifts = snapshot.items[0]["id"]
+    script = MemoryScript(remember({"op": "add", "text": WHATSAPP, "group": "Who they are"},
+                                   {"op": "add", "text": "Plans a PhD next to work.", "group": "hobbies"},
+                                   {"op": "update", "id": shifts, "group": "ROLE"}), reply="Noted.")
+    loop = memory_loop(store, script, snapshot=snapshot)
+    list(loop.run())
+    result = tool_results(loop)["call_0_0"]
+    assert result["status"] == "applied"
+    assert [(change["op"], change["group"]) for change in result["changes"]] == [
+        ("add", "role"), ("add", None), ("update", "role")]
+    # A move keeps the memory the user's own: its text did not change.
+    assert [(item["text"], item["group"], item["origin"]) for item in repo(store).get(UID)[0]] == [
+        ("Works night shifts.", "role", "user"), (WHATSAPP, "role", "agent"),
+        ("Plans a PhD next to work.", None, "agent")]
+    assert "Give each memory its group." in " ".join(agent_memory.AUDIT_MEMORY_WRITE_PROMPT.split())
 
 
 def test_a_retired_evidence_field_still_saves(store):

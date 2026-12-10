@@ -1,10 +1,14 @@
-"""Saved memories that Agent maintains on its own -- only after an explicit opt-in.
+"""The user's saved memories, one grouped list -- Agent writes it only after an explicit opt-in.
 
-The self-written profile and note (``user_memory.py``) stay the user's text.
-Next to them lives a list of short, individual memories in ONE document,
-``users/{uid}/memory/entries``. Agent may add, update or delete entries during a
-turn when the user switched on "Let Agent update memory"; the user can review,
-edit, delete or undo every entry in Settings > Memory (the note under a running
+A list of short, individual memories in ONE document,
+``users/{uid}/memory/entries``, each in one of the four groups of the short
+profile (``GROUPS``: who they are, what they work on, how they want answers,
+what always applies) or in none yet. The short profile fields themselves
+are moved into this list the first time Settings reads them
+(``migrate_profile``); the long note (``user_memory.py``) stays the user's
+text. Agent may add, update or delete entries during a turn when the user
+switched on "Let Agent update memory"; the user can review, edit, regroup,
+delete or undo every entry in Settings > Memory (the note under a running
 answer offers Undo only while Agent works).
 
 Contracts that are design, not convenience:
@@ -35,6 +39,7 @@ Contracts that are design, not convenience:
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import secrets
@@ -59,11 +64,23 @@ MAX_CHANGES_PER_CALL = 5
 MAX_CHANGES_PER_TURN = 12
 MAX_USER_CHANGES_PER_REQUEST = 20
 CHANGE_LOG_LIMIT = 50
+# The log shares the entries document (at most 1 MiB) with the items. A
+# review that sorts every memory logs each one with before and after; the
+# oldest records give way before the document could no longer be written.
+CHANGE_LOG_BYTES = 600_000
 CHANGE_RETENTION_DAYS = 30
 MIN_EVIDENCE_CHARS = 12
 RETENTION_PAGE_SIZE = 200
 
-ORIGINS = ("agent", "user")
+# "import": pasted text the user saved through Settings (one batch, source "import").
+ORIGINS = ("agent", "user", "import")
+# The four headings of the short profile; a memory in none is "not sorted yet".
+GROUPS = user_memory.SHORT_PROFILE_FIELDS
+# Change log sources besides the agent's and the user's own: the daily
+# review (memory_review.py), a Settings import, the profile fields moved
+# into the list (``migrate_profile``).
+MIGRATION_SOURCE = "migration"
+IMPORT_SOURCE = "import"
 ITEM_ID_RE = re.compile(r"^m[0-9a-f]{6}$")
 CHANGE_ID_RE = re.compile(r"^[0-9a-f]{16}$")
 
@@ -203,18 +220,36 @@ def validate_text(text: object) -> str:
     return clean
 
 
+def clean_group(value: object) -> str | None:
+    """A stored group, or None for a memory not sorted yet."""
+    return value if value in GROUPS else None
+
+
+_GROUP_NAMES = {**{key: key for key in GROUPS},
+                **{label.casefold(): key for key, label in user_memory.PROFILE_FIELD_LABELS.items()}}
+
+
+def _lenient_group(value: object) -> str | None:
+    """The agent's group: a key in any case, or its label. Anything else
+    saves the memory unsorted rather than refusing it; the daily review
+    sorts it."""
+    return _GROUP_NAMES.get(str(value or "").strip().casefold()) if isinstance(value, str) else None
+
+
 # --- Change requests --------------------------------------------------------
 
 CHANGE_OPS = ("add", "update", "delete")
-CHANGE_FIELDS = ("op", "id", "text")
+CHANGE_FIELDS = ("op", "id", "text", "group")
 
 
 def _exact_change_schema(schema) -> None:
     """The change as the model reads it: op required and without the
-    server's default, no field beyond op, id and text."""
+    server's default, no field beyond op, id, text and group, group one of
+    the four keys."""
     schema["required"] = ["op"]
     schema["additionalProperties"] = False
     schema["properties"]["op"].pop("default", None)
+    schema["properties"]["group"]["anyOf"] = [{"type": "string", "enum": list(GROUPS)}, {"type": "null"}]
 
 
 # A change the agent proposes (update_memory), without an evidence quote.
@@ -225,7 +260,9 @@ def _exact_change_schema(schema) -> None:
 # and a refusal can name a field such as "action". The schema stays exact
 # (_exact_change_schema). DeepSeek V4.1 Flash read ``changes`` as a bare
 # object, guessed {"add": [...]}, then {"action": "add"}, and got only "Use
-# add, update or delete." until it gave up. No docstring: it
+# add, update or delete." until it gave up. ``group`` is a plain string for
+# the same reason: one it does not name right saves the memory unsorted
+# (_lenient_group) instead of refusing it. No docstring: it
 # would become the schema's description.
 class AuditMemoryChange(BaseModel):
     model_config = ConfigDict(extra="allow", json_schema_extra=_exact_change_schema)
@@ -235,6 +272,9 @@ class AuditMemoryChange(BaseModel):
         "For update and delete: the saved memory's id (m and 6 hex digits). Leave out for add.")
     text: Optional[str] = Field(default="", description=
         f"For add and update: the memory, at most {MAX_ITEM_CHARS} characters. Leave out for delete.")
+    group: Optional[str] = Field(default=None, description=
+        "For add, and for update to move a memory: role (who they are), focus (what they work on or plan), "
+        "style (how they want answers and work) or constraints (what always applies).")
 
 
 class AuditUpdateMemoryArgs(BaseModel):
@@ -244,7 +284,7 @@ class AuditUpdateMemoryArgs(BaseModel):
 
 def change_shape() -> str:
     """One change in one line, for the tool's description and its refusals:
-    {op: "add" | "update" | "delete", id?: string, text?: string}."""
+    {op: "add" | "update" | "delete", id?: string, text?: string, group?: "role" | ...}."""
     from app.services.agent_tools import argument_schema, argument_shape
     return argument_shape(argument_schema(AuditMemoryChange))
 
@@ -270,13 +310,20 @@ def _shape_refusal(exc: AgentMemoryError, data: dict) -> AgentMemoryError:
     if shown:
         message += f" A change has no field{'s' if len(shown) > 1 else ''} {', '.join(shown)}."
     elif unknown:
-        message += " A change has no other fields than op, id and text."
+        message += " A change has no other fields than op, id, text and group."
     return AgentMemoryError(exc.code, f"{message} Each change is {change_shape()}.")
 
 
 def normalize_change(change, *, origin: str) -> dict:
     """Shape and text checks that need no stored state. A refusal of the
-    agent's change names the form of a change (_shape_refusal)."""
+    agent's change names the form of a change (_shape_refusal).
+
+    ``group`` in the result: the group an add gets, or for an update the
+    group it moves the memory to; an update without the key keeps the
+    group. An update with a group and no text only moves the memory. For
+    the agent a group it does not name right is no group (``_lenient_group``);
+    from Settings ``group: null`` on an update means "not sorted yet" and
+    an unknown group is refused."""
     data = change.model_dump() if isinstance(change, BaseModel) else dict(change or {})
     try:
         return _normalized_change(data, origin=origin)
@@ -284,6 +331,19 @@ def normalize_change(change, *, origin: str) -> dict:
         if origin == "agent" and exc.code in {"invalid_op", "invalid_id", "invalid_delete", "empty_text"}:
             raise _shape_refusal(exc, data) from None
         raise
+
+
+def _sent_group(data: dict, *, origin: str) -> tuple[bool, str | None]:
+    """(whether the change names a group, which)."""
+    if "group" not in data:
+        return False, None
+    value = data.get("group")
+    if origin == "agent":
+        group = _lenient_group(value)
+        return group is not None, group
+    if value is None or value in GROUPS:
+        return True, value
+    raise AgentMemoryError("invalid_group", "Unknown group. Use role, focus, style or constraints.")
 
 
 def _normalized_change(data: dict, *, origin: str) -> dict:
@@ -294,14 +354,17 @@ def _normalized_change(data: dict, *, origin: str) -> dict:
     if op == "add":
         if item_id:
             raise AgentMemoryError("invalid_id", "Leave id empty when adding a memory.")
-        return {"op": op, "id": "", "text": validate_text(data.get("text"))}
+        text = validate_text(data.get("text"))
+        return {"op": op, "id": "", "text": text, "group": _sent_group(data, origin=origin)[1]}
     if not ITEM_ID_RE.fullmatch(item_id):
         # The refusal is saved in the activity: echo only an id-shaped value,
         # never free text a model put into the id field.
         shown = item_id if re.fullmatch(r"[A-Za-z0-9_-]{1,16}", item_id) else "(empty)" if not item_id else "(invalid)"
         raise AgentMemoryError("invalid_id", f"Unknown memory id {shown}.")
     if op == "update":
-        return {"op": op, "id": item_id, "text": validate_text(data.get("text"))}
+        moves, group = _sent_group(data, origin=origin)
+        text = validate_text(data.get("text")) if str(data.get("text") or "").strip() or not moves else ""
+        return {"op": op, "id": item_id, "text": text, **({"group": group} if moves else {})}
     if origin == "agent" and str(data.get("text") or "").strip():
         raise AgentMemoryError("invalid_delete", "Leave text empty when deleting a memory.")
     return {"op": op, "id": item_id, "text": ""}
@@ -332,6 +395,7 @@ def _clean_items(raw) -> list[dict]:
             "id": item_id,
             "text": text[:MAX_ITEM_CHARS],
             "origin": entry.get("origin") if entry.get("origin") in ORIGINS else "user",
+            "group": clean_group(entry.get("group")),
             "created_at": _as_utc(entry.get("created_at")),
             "updated_at": _as_utc(entry.get("updated_at")) or _as_utc(entry.get("created_at")),
         })
@@ -345,6 +409,42 @@ def _clean_changes(raw, now: datetime) -> list[dict]:
     return changes[-CHANGE_LOG_LIMIT:]
 
 
+def _bounded_log(log: list[dict]) -> list[dict]:
+    """The newest records that fit CHANGE_LOG_LIMIT and CHANGE_LOG_BYTES (the newest always stays)."""
+    log = log[-CHANGE_LOG_LIMIT:]
+    sizes = [len(json.dumps(entry, default=str)) for entry in log]
+    total, start = sum(sizes), 0
+    while total > CHANGE_LOG_BYTES and start < len(log) - 1:
+        total -= sizes[start]
+        start += 1
+    return log[start:]
+
+
+def change_source(entry: dict) -> str:
+    """Who made a logged change: agent, user, review, import or migration."""
+    source = entry.get("source")
+    if source in {"review", IMPORT_SOURCE, MIGRATION_SOURCE}:
+        return source
+    return "agent" if entry.get("origin") == "agent" else "user"
+
+
+def count_ops(ops) -> dict:
+    """What a logged change did, by kind; ``sorted`` moved a memory to
+    another group without changing its text."""
+    counts = {"added": 0, "updated": 0, "deleted": 0, "sorted": 0}
+    for op in ops if isinstance(ops, list) else []:
+        if not isinstance(op, dict):
+            continue
+        if op.get("op") == "add":
+            counts["added"] += 1
+        elif op.get("op") == "delete":
+            counts["deleted"] += 1
+        elif op.get("op") == "update":
+            before, after = op.get("before") or {}, op.get("after") or {}
+            counts["updated" if before.get("text") != after.get("text") else "sorted"] += 1
+    return counts
+
+
 def _purge_at(changes: list[dict]):
     stamps = [_as_utc(entry.get("at")) for entry in changes]
     stamps = [stamp for stamp in stamps if stamp]
@@ -355,8 +455,41 @@ def public_item(item: dict) -> dict:
     def iso(value):
         value = _as_utc(value)
         return value.isoformat() if value else None
-    return {"id": item["id"], "text": item["text"], "origin": item["origin"],
+    return {"id": item["id"], "text": item["text"], "origin": item["origin"], "group": clean_group(item.get("group")),
             "created_at": iso(item.get("created_at")), "updated_at": iso(item.get("updated_at"))}
+
+
+def _public_side(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    return {"text": str(value.get("text") or ""), "group": clean_group(value.get("group"))}
+
+
+def public_change(entry: dict, items: list[dict]) -> dict:
+    """One logged change for Settings' history. ``undoable``: Undo would
+    succeed now (the same check Undo makes, on a copy of the items)."""
+    at = _as_utc(entry.get("at"))
+    source = change_source(entry)
+    ops = [{"op": op["op"], "item_id": op.get("item_id"), "before": _public_side(op.get("before")),
+            "after": _public_side(op.get("after"))}
+           for op in entry.get("ops") or [] if isinstance(op, dict) and op.get("op") in CHANGE_OPS]
+    result = {"id": entry.get("id"), "at": at.isoformat() if at else None, "source": source,
+              "undone": bool(entry.get("undone_at")), "undoable": _undoable(entry, items), "ops": ops}
+    if source == "agent" and entry.get("chat_id"):
+        result["chat_id"] = entry["chat_id"]
+    return result
+
+
+def _undoable(entry: dict, items: list[dict]) -> bool:
+    if entry.get("undone_at") or entry.get("source") == MIGRATION_SOURCE:
+        return False
+    trial = [dict(item) for item in items]
+    try:
+        for op in reversed(entry.get("ops") or []):
+            FirestoreAgentMemoryRepository._revert(trial, op)
+    except AgentMemoryError:
+        return False
+    return True
 
 
 def _bounded_get_all(db, refs):
@@ -436,6 +569,14 @@ class FirestoreAgentMemoryRepository:
         review = last_review(_clean_changes(data.get("changes"), _utcnow()))
         return _clean_items(data.get("items")), max(0, int(data.get("revision") or 0)), review
 
+    def list_changes(self, uid: str, *, now: datetime | None = None) -> list[dict]:
+        """The change log of the last CHANGE_RETENTION_DAYS, newest first (public_change)."""
+        now = (now or _utcnow()).astimezone(timezone.utc)
+        snapshot = user_memory._bounded_get(self.entries_ref(uid))
+        data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        items = _clean_items(data.get("items"))
+        return [public_change(entry, items) for entry in reversed(_clean_changes(data.get("changes"), now))]
+
     def snapshot(self, uid: str, *, max_notes_chars: int = user_memory.MAX_NOTES_CHARS) -> MemorySnapshot:
         """Profile, switches and entries in one batched read. Fail-open."""
         try:
@@ -466,8 +607,10 @@ class FirestoreAgentMemoryRepository:
         ``origin="agent"`` requires the opt-in in the same transaction and,
         with ``turn_ref``, a turn that is still running; the change summary is
         appended to that turn so the answer can show it with Undo.
-        ``source="review"``: the daily review (memory_review.py), named in
-        the change log for Settings (``last_review``).
+        ``source``: who made it, beside ``origin`` in the change log
+        (``change_source``): "review" for the daily review (memory_review.py,
+        ``last_review`` in Settings), "import" for pasted text saved in
+        Settings. An add may carry its own ``origin`` ("import").
         """
         if origin not in ORIGINS:
             raise ValueError("Invalid memory origin")
@@ -508,7 +651,7 @@ class FirestoreAgentMemoryRepository:
             log.append({"id": change_id, "at": now, "origin": origin, "chat_id": chat_id or None,
                         "turn_id": turn_id or None, "ops": ops, "undone_at": None,
                         **({"source": source} if source else {})})
-            log = log[-CHANGE_LOG_LIMIT:]
+            log = _bounded_log(log)
             next_revision = revision + 1
             tx.set(entries_ref, {
                 "schema_version": SCHEMA_VERSION, "revision": next_revision, "items": items,
@@ -523,21 +666,36 @@ class FirestoreAgentMemoryRepository:
                 previous = list(((turn.to_dict() or {}).get("agent_memory") or []))
                 tx.update(turn_ref, {"agent_memory": (previous + summary)[-MAX_CHANGES_PER_TURN:]})
             result.update(status="applied", revision=next_revision, change_id=change_id,
-                          changes=[{"change_id": change_id, **entry} for entry in applied], count=len(items))
+                          changes=[{"change_id": change_id, **entry} for entry in applied], count=len(items),
+                          ops=ops)
 
         self._transaction(operation)
         return result
 
     @staticmethod
     def _apply_ops(items: list[dict], changes: list[dict], *, origin: str, now: datetime):
+        """Apply normalized changes to ``items`` in place; (logged ops, applied).
+
+        An add whose text is already saved is a no-op, except that it sorts
+        that memory into its group when it has none yet. A move to another
+        group keeps the memory's origin and date: its text did not change."""
         ops, applied = [], []
         for change in changes:
             op, item_id, text = change["op"], change.get("id", ""), change.get("text", "")
             by_id = {item["id"]: item for item in items}
             if op == "add":
+                group = clean_group(change.get("group"))
                 duplicate = next((item for item in items if _normalize(item["text"]) == _normalize(text)), None)
+                if duplicate and group and duplicate.get("group") is None:
+                    before = dict(duplicate)
+                    duplicate["group"] = group
+                    ops.append({"op": "update", "item_id": duplicate["id"], "before": before, "after": dict(duplicate)})
+                    applied.append({"op": "update", "item_id": duplicate["id"], "text": duplicate["text"],
+                                    "group": group})
+                    continue
                 if duplicate:
-                    applied.append({"op": "noop", "item_id": duplicate["id"], "text": duplicate["text"]})
+                    applied.append({"op": "noop", "item_id": duplicate["id"], "text": duplicate["text"],
+                                    "group": duplicate.get("group")})
                     continue
                 if len(items) >= MAX_ITEMS:
                     raise AgentMemoryError(
@@ -547,26 +705,32 @@ class FirestoreAgentMemoryRepository:
                 new_id = "m" + secrets.token_hex(3)
                 while new_id in by_id:
                     new_id = "m" + secrets.token_hex(3)
-                item = {"id": new_id, "text": text, "origin": origin, "created_at": now, "updated_at": now}
+                item = {"id": new_id, "text": text, "origin": change.get("origin") or origin, "group": group,
+                        "created_at": now, "updated_at": now}
                 items.append(item)
                 ops.append({"op": "add", "item_id": new_id, "before": None, "after": dict(item)})
-                applied.append({"op": "add", "item_id": new_id, "text": text})
+                applied.append({"op": "add", "item_id": new_id, "text": text, "group": group})
                 continue
             item = by_id.get(item_id)
             if item is None:
                 raise AgentMemoryError("not_found", f"Memory {item_id} does not exist (anymore).")
             if op == "update":
-                if item["text"] == text:
-                    applied.append({"op": "noop", "item_id": item_id, "text": text})
+                new_text = text or item["text"]
+                new_group = clean_group(change["group"]) if "group" in change else item.get("group")
+                if new_text == item["text"] and new_group == item.get("group"):
+                    applied.append({"op": "noop", "item_id": item_id, "text": new_text, "group": new_group})
                     continue
                 before = dict(item)
-                item.update(text=text, origin=origin, updated_at=now)
+                if new_text != item["text"]:
+                    item.update(text=new_text, origin=origin, updated_at=now)
+                item["group"] = new_group
                 ops.append({"op": "update", "item_id": item_id, "before": before, "after": dict(item)})
-                applied.append({"op": "update", "item_id": item_id, "text": text})
+                applied.append({"op": "update", "item_id": item_id, "text": new_text, "group": new_group})
             else:
                 items.remove(item)
                 ops.append({"op": "delete", "item_id": item_id, "before": dict(item), "after": None})
-                applied.append({"op": "delete", "item_id": item_id, "text": item["text"]})
+                applied.append({"op": "delete", "item_id": item_id, "text": item["text"],
+                                "group": item.get("group")})
         return ops, applied
 
     def undo(self, uid: str, change_id: str, *, now: datetime | None = None) -> dict:
@@ -589,6 +753,11 @@ class FirestoreAgentMemoryRepository:
             if change.get("undone_at"):
                 result.update(status="undone", revision=revision, change_id=change_id)
                 return
+            if change.get("source") == MIGRATION_SOURCE:
+                # The fields it emptied would come back and be moved again on
+                # the next read; each moved memory can be edited or deleted.
+                raise AgentMemoryError("not_undoable", "Moving your profile into saved memories cannot be undone. "
+                                       "Edit or delete the memories instead.")
             turn_ref = None
             if change.get("chat_id") and change.get("turn_id"):
                 try:
@@ -616,23 +785,34 @@ class FirestoreAgentMemoryRepository:
 
     @staticmethod
     def _revert(items: list[dict], op: dict) -> None:
+        """Undo one logged op on ``items``, or raise ``undo_conflict``. What
+        the op changed must still be as it left it: an update's text if it
+        changed the text, its group if it moved the memory (a move later on
+        does not block undoing an edit of the text, nor the other way round)."""
         conflict = AgentMemoryError(
             "undo_conflict", "This memory was changed again afterwards, so it can no longer be undone here. "
             "Edit it in Settings instead.")
         item_id = op.get("item_id")
         current = next((item for item in items if item["id"] == item_id), None)
-        after, before = op.get("after"), op.get("before")
+        after, before = op.get("after") or {}, op.get("before") or {}
         if op.get("op") == "add":
             if current is None:
                 return
-            if current["text"] != (after or {}).get("text"):
+            if current["text"] != after.get("text"):
                 raise conflict
             items.remove(current)
         elif op.get("op") == "update":
-            if current is None or current["text"] != (after or {}).get("text"):
+            text_changed = before.get("text") != after.get("text")
+            group_changed = clean_group(before.get("group")) != clean_group(after.get("group"))
+            if (current is None or (text_changed and current["text"] != after.get("text"))
+                    or (group_changed and current.get("group") != clean_group(after.get("group")))):
                 raise conflict
-            current.update(text=before["text"], origin=before.get("origin", "user"),
-                           updated_at=_as_utc(before.get("updated_at")))
+            if text_changed:
+                current.update(text=before.get("text") or current["text"],
+                               origin=before.get("origin") if before.get("origin") in ORIGINS else "user",
+                               updated_at=_as_utc(before.get("updated_at")))
+            if group_changed:
+                current["group"] = clean_group(before.get("group"))
         elif op.get("op") == "delete":
             if current is not None:
                 raise conflict
@@ -641,6 +821,50 @@ class FirestoreAgentMemoryRepository:
             restored = _clean_items([before])
             if restored:
                 items.append(restored[0])
+
+    def migrate_profile(self, uid: str, *, now: datetime | None = None) -> dict:
+        """Move the short profile fields into saved memories (plan_profile_migration),
+        profile and entries in one transaction with the account's tombstone.
+
+        Both documents get their next revision, so a form or list loaded
+        before cannot write over the move. Idempotent: what moved is gone
+        from the fields, a second call writes nothing; a browser that saves
+        the fields again gets them moved again. Logged as one change with
+        source "migration": in the history, but not undoable (``undo``).
+        Returns {"written", "moved", "change_id"}."""
+        now = (now or _utcnow()).astimezone(timezone.utc)
+        entries_ref, profile_ref = self.entries_ref(uid), self.profile_ref(uid)
+        result: dict = {}
+
+        def operation(tx):
+            result.clear()
+            result.update(written=False, moved=0, change_id=None)
+            persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, now=now)
+            profile_snapshot = profile_ref.get(transaction=tx)
+            entries_snapshot = entries_ref.get(transaction=tx)
+            raw = (profile_snapshot.to_dict() or {}) if profile_snapshot.exists else {}
+            data = (entries_snapshot.to_dict() or {}) if entries_snapshot.exists else {}
+            ops, fields, remaining, items = plan_profile_migration(raw, _clean_items(data.get("items")), now)
+            if remaining == fields:
+                return
+            tx.update(profile_ref, {**remaining, "revision": max(0, int(raw.get("revision") or 0)) + 1,
+                                    "updated_at": now})
+            result.update(written=True, moved=len(ops))
+            if not ops:
+                return
+            change_id = secrets.token_hex(8)
+            log = _clean_changes(data.get("changes"), now)
+            log.append({"id": change_id, "at": now, "origin": "user", "source": MIGRATION_SOURCE, "chat_id": None,
+                        "turn_id": None, "ops": ops, "undone_at": None})
+            log = _bounded_log(log)
+            tx.set(entries_ref, {
+                "schema_version": SCHEMA_VERSION, "revision": max(0, int(data.get("revision") or 0)) + 1,
+                "items": items, "changes": log, "changes_purge_at": _purge_at(log), "updated_at": now,
+            })
+            result["change_id"] = change_id
+
+        self._transaction(operation)
+        return dict(result)
 
     def clear(self, uid: str, *, now: datetime | None = None) -> int:
         """Delete every saved memory and the Undo log; returns the new revision."""
@@ -689,6 +913,39 @@ class FirestoreAgentMemoryRepository:
         return run(transaction)
 
 
+def plan_profile_migration(profile: dict, items: list[dict], now: datetime):
+    """What moving the short fields of ``profile`` into ``items`` does, without writing:
+    (logged ops, fields as stored, fields left, items after; ``items`` stays untouched).
+
+    One memory per non-empty line, in the field's group, origin "user", by
+    the rules of every add (an equal text is not added twice). A line that
+    cannot be a memory (it looks like a secret) or finds no room
+    (MAX_ITEMS) stays in its field, which is still rendered."""
+    items = [dict(item) for item in items]
+    fields = {name: user_memory._clean_field(profile.get(name)) for name in GROUPS}
+    remaining, ops = {}, []
+    for name in GROUPS:
+        kept = []
+        for line in fields[name].split("\n") if fields[name] else []:
+            try:
+                text = validate_text(line)
+                added, _ = FirestoreAgentMemoryRepository._apply_ops(
+                    items, [{"op": "add", "id": "", "text": text, "group": name}], origin="user", now=now)
+            except AgentMemoryError as exc:
+                if exc.code != "empty_text":
+                    kept.append(line)
+                continue
+            ops.extend(added)
+        remaining[name] = "\n".join(kept)
+    return ops, fields, remaining, items
+
+
+def profile_migration_pending(profile: dict, items: list[dict]) -> bool:
+    """Would ``migrate_profile`` move anything? Lets a read skip the transaction."""
+    _, fields, remaining, _ = plan_profile_migration(profile, items, _utcnow())
+    return remaining != fields
+
+
 def cleanup_memory_change_logs(db=None, *, now: datetime | None = None, page_size: int = RETENTION_PAGE_SIZE,
                                max_pages: int = 20) -> int:
     """Hourly retention: Undo records older than 30 days leave the entries document.
@@ -734,17 +991,33 @@ def _profile_lines(profile: dict) -> list[str]:
     return lines
 
 
-def render_items(items) -> str:
-    lines = []
-    for item in items:
-        stamp = _as_utc(item.get("updated_at")) or _as_utc(item.get("created_at"))
-        day = stamp.date().isoformat() if stamp else "unknown date"
-        lines.append(f"- {item['id']} ({day}): {item['text']}")
-    return "\n".join(lines)
+def _item_line(item, with_ids: bool) -> str:
+    if not with_ids:
+        return f"- {item['text']}"
+    stamp = _as_utc(item.get("updated_at")) or _as_utc(item.get("created_at"))
+    day = stamp.date().isoformat() if stamp else "unknown date"
+    return f"- {item['id']} ({day}): {item['text']}"
+
+
+def render_items(items, *, with_ids: bool = True) -> str:
+    """One line each, under the four profile headings, the ones without a
+    group last ("Other"). A heading names its group key: that is what
+    update_memory takes, and what the daily review sorts by."""
+    items = list(items)
+    parts = []
+    for group in (*GROUPS, None):
+        members = [item for item in items if clean_group(item.get("group")) == group]
+        if members:
+            heading = (f"{user_memory.PROFILE_FIELD_LABELS[group]} ({group}):" if group
+                       else f"{user_memory.OTHER_GROUP_LABEL} (no group yet):")
+            parts.append("\n".join([heading, *(_item_line(item, with_ids) for item in members)]))
+    return "\n".join(parts)
 
 
 def render_memory_block(snapshot: MemorySnapshot, *, with_ids: bool = True) -> str:
-    """The user's memory as data, without any instructions on writing it."""
+    """The user's memory as data, without any instructions on writing it.
+    Short profile fields that were not moved into the list yet
+    (``migrate_profile``) and the note stay in it while they exist."""
     if not (snapshot.available and snapshot.enabled):
         return ""
     profile, parts = snapshot.profile, []
@@ -755,8 +1028,7 @@ def render_memory_block(snapshot: MemorySnapshot, *, with_ids: bool = True) -> s
     if notes:
         parts.append("Memory note (written by the user):\n" + notes)
     if snapshot.items:
-        rendered = render_items(snapshot.items) if with_ids else "\n".join(
-            f"- {item['text']}" for item in snapshot.items)
+        rendered = render_items(snapshot.items, with_ids=with_ids)
         heading = ("Saved memories (id, last updated; newer information wins over older and over the note):"
                    if with_ids else "Saved memories (newer information wins over the note):")
         parts.append(heading + "\n" + rendered)
@@ -782,7 +1054,9 @@ def render_memory_block(snapshot: MemorySnapshot, *, with_ids: bool = True) -> s
 # messages. Anthropic's "components of agent memory": say what memory is
 # for, not how to use it; cheaper models (most runs: DeepSeek Flash, Luna,
 # MiMo) need the moment named, so the paragraph says when. The daily review
-# (memory_review.py) catches what a run lets pass.
+# (memory_review.py) catches what a run lets pass. Groups take one sentence
+# here: what each means is in update_memory's group field and in the block's
+# headings, which name the key; an add without one is sorted by the review.
 # Use: apply silently, name rarely (Max: "nothing bothers me more than an
 # agent that ALWAYS references some random memory").
 AUDIT_MEMORY_USE_PROMPT = """Use what you know about the user the way a good assistant does: where it changes
@@ -800,12 +1074,12 @@ planning or following, how they want you to work, and what worked or failed
 for them. Keep what a later chat should know and could not read from its
 question, also when it shows only in a correction, in a yes to your offer for
 next time or across this chat, and update or delete a memory that turns out
-outdated or wrong. When this message gave you such a thing, save it in the
-same step as your answer: text beside a call that only saves a memory is
-your answer, as beside a card. The user sees every change while you work and in
-Settings and can undo it, so the answer itself need not mention it. Health,
-religion, political views and other sensitive details only when the user asks
-you to remember them."""
+outdated or wrong. Give each memory its group. When this message gave you
+such a thing, save it in the same step as your answer: text beside a call that
+only saves a memory is your answer, as beside a card. The user sees every
+change while you work and in Settings and can undo it, so the answer itself
+need not mention it. Health, religion, political views and other sensitive
+details only when the user asks you to remember them."""
 
 AUDIT_MEMORY_READ_ONLY_PROMPT = """Memory is read-only for you: Agent memory updates are switched off (Settings >
 Memory, "Let Agent update memory")."""
@@ -862,8 +1136,9 @@ class MemoryTools:
         # 2026-11-02, as with create_document).
         return [ReadOnlyTool("update_memory", "Save, update or delete the user's lasting memories; the user "
                              "sees every change and can undo it. Arguments: "
-                             f"{argument_shape(argument_schema(AuditUpdateMemoryArgs))}; add takes text, update "
-                             "takes id and text, delete takes id.", AuditUpdateMemoryArgs, self.update_memory)]
+                             f"{argument_shape(argument_schema(AuditUpdateMemoryArgs))}; add takes text and group, "
+                             "update takes id with text, group or both, delete takes id.", AuditUpdateMemoryArgs,
+                             self.update_memory)]
 
     def update_memory(self, args, *, cancellation=None):
         return self.apply(args.changes)
@@ -918,7 +1193,8 @@ class MemoryTools:
                 outgoing.put_nowait({"type": "memory", "changes": [
                     {**entry, "undone": False} for entry in changed]})
         return {"status": result["status"], "memory_count": result.get("count"),
-                "changes": [{"op": entry["op"], "id": entry["item_id"], "text": entry["text"]}
+                "changes": [{"op": entry["op"], "id": entry["item_id"], "text": entry["text"],
+                             "group": entry.get("group")}
                             for entry in result.get("changes", [])]}
 
     def mock_turn(self, question: str) -> None:

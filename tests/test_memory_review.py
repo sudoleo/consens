@@ -161,13 +161,14 @@ def test_the_review_reads_the_days_chats_and_saves_one_change_with_undo(db):
         "Prefers short answers.", "Will neben der Arbeit in KI/Wirtschaft promovieren; kommt aus Hannover."]
     assert all(item["origin"] == "agent" for item in items)
     assert last == {"change_id": last["change_id"], "at": NOW.isoformat(), "added": 1, "updated": 0,
-                    "deleted": 1, "undone": False}
+                    "deleted": 1, "sorted": 0, "undone": False}
 
     record = queued(db)
     assert record["reviewed_at"] == NOW and record["review_after"] is None and record["lease_id"] is None
     # The message still running is read again next time: read up to its start.
     assert record["reviewed_through"] == NOW - timedelta(hours=7) and record["attempts"] == 0
-    assert record["last_result"] == {"status": "applied", "added": 1, "updated": 0, "deleted": 1, "messages": 2}
+    assert record["last_result"] == {"status": "applied", "added": 1, "updated": 0, "deleted": 1, "sorted": 0,
+                                     "messages": 2}
     # The observations only help the model decide: kept nowhere.
     assert not any("OBSERVED" in json.dumps(data, default=str) for data in db.documents.values())
 
@@ -302,7 +303,7 @@ def test_a_reply_cut_off_mid_json_is_a_failure_not_a_quiet_day(db):
     service.query_fn = lambda *args, **kwargs: '{"changes": [{"op": "add", "id": "", "text": "Lives in Hann'
     assert service.run()["retry"] == 1
     assert queued(db)["last_result"] == {"status": "unreadable", "added": 0, "updated": 0, "deleted": 0,
-                                         "messages": 1}
+                                         "sorted": 0, "messages": 1}
 
 
 def test_the_users_own_edit_during_the_call_wins_and_the_review_comes_again(db):
@@ -426,10 +427,25 @@ def test_unusable_changes_are_dropped_and_a_full_memory_makes_room_first(monkeyp
     assert memory_review.changes(reply, items) == [
         {"op": "delete", "id": "m000001", "text": ""},
         {"op": "update", "id": "m000002", "text": "B, sharper"},
-        {"op": "add", "id": "", "text": "New one"},
+        {"op": "add", "id": "", "text": "New one", "group": None},
     ]
     assert memory_review.changes("not json", items) == []
     assert memory_review.changes('{"changes": "none"}', items) == []
+
+
+def test_sorting_into_groups_is_no_change_and_does_not_use_up_the_reviews_changes(monkeypatch):
+    monkeypatch.setattr(memory_review, "MAX_CHANGES", 1)
+    items = [{"id": "m000001", "text": "A", "group": None}, {"id": "m000002", "text": "B", "group": "role"},
+             {"id": "m000003", "text": "C", "group": None}]
+    reply = json.dumps({"changes": [{"op": "update", "id": "m000003", "text": "C, sharper", "group": "focus"}],
+                        "groups": [{"id": "m000001", "group": "style"}, {"id": "m000002", "group": "role"},
+                                   {"id": "m000003", "group": "role"}, {"id": "m999999", "group": "role"},
+                                   {"id": "m000001", "group": "focus"}, {"id": "m000002", "group": "hobbies"},
+                                   "not a grouping"]})
+    assert memory_review.changes(reply, items) == [
+        {"op": "update", "id": "m000003", "text": "C, sharper", "group": "focus"},
+        {"op": "update", "id": "m000001", "text": "", "group": "style"},
+    ]
 
 
 # --- Settings -----------------------------------------------------------------
@@ -502,3 +518,129 @@ def test_an_openrouter_model_goes_out_with_schema_and_effort(monkeypatch):
     with pytest.raises(Exception):
         consensus_engine.query_openrouter_json("terra", {}, system="s", prompt="p", max_tokens=10,
                                                json_schema={}, effort="medium")
+
+
+# --- Groups ---------------------------------------------------------------------
+
+def test_the_review_gives_its_adds_a_group_and_sorts_memories_without_one(db):
+    set_profile(db, auto_memory=True)
+    add_items(db, "Prefers short answers.")
+    memory_review.mark_due(db, UID, now=NOW - memory_review.IDLE)
+    memory_review.mark_sort_due(db, UID, now=NOW - timedelta(minutes=5))
+    chat(db, "c1")
+    turn(db, "c1", "t1", "Ich komme aus Hannover.", at=NOW - timedelta(hours=5))
+    service, prompts = review(db, [{"observations": [], "changes": [
+        {"op": "add", "id": "", "text": "Kommt aus Hannover.", "group": "role"}],
+        "groups": [{"id": "m000000", "group": "style"}]}])
+    assert service.due(NOW) == [UID]
+    assert service.run()["changed"] == 1
+    assert "Other (no group yet):\n- m000000" in prompts[0] and '"groups"' in prompts[0]
+    items = FirestoreAgentMemoryRepository(db).get(UID)[0]
+    assert [(item["text"], item["group"]) for item in items] == [
+        ("Prefers short answers.", "style"), ("Kommt aus Hannover.", "role")]
+    record = queued(db)
+    assert record["last_result"] == {"status": "applied", "added": 1, "updated": 0, "deleted": 0, "sorted": 1,
+                                     "messages": 1}
+    # The review sorted too: no sorting of its own comes after it.
+    assert record["sort_after"] is None and record["sorted_at"] == NOW
+
+
+def sorter(replies, calls):
+    def query(model, keys, *, system, prompt, max_tokens, json_schema, effort):
+        calls.append(prompt)
+        assert (model, effort) == (memory_review.SORT_MODEL, memory_review.SORT_EFFORT) == ("openai/gpt-6-luna", "low")
+        assert json_schema == memory_review.SORT_SCHEMA and max_tokens == memory_review.SORT_MAX_TOKENS
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return json.dumps(reply)
+    return query
+
+
+def test_memories_without_a_group_are_sorted_in_one_small_call_without_chats(db):
+    set_profile(db, auto_memory=True)
+    add_items(db, "Prefers short answers.", "Works as a nurse.")
+    repository = FirestoreAgentMemoryRepository(db)
+    repository.apply(UID, [{"op": "add", "id": "", "text": "Runs marathons.", "group": "focus"}], origin="user")
+    chat(db, "c1")
+    turn(db, "c1", "t1", "Ich komme aus Hannover.", at=NOW - timedelta(hours=5))
+    memory_review.mark_sort_due(db, UID, now=NOW)
+    calls = []
+    service = memory_review.MemoryReview(db, store=ChatStore(db), clock=lambda: NOW, api_keys={"openrouter": "key"},
+                                         query_fn=sorter([{"groups": [{"id": "m000000", "group": "style"},
+                                                                      {"id": "m000001", "group": "role"}]}], calls))
+    assert service.due(NOW) == [UID]
+    assert service.run() == {"reviewed": 0, "changed": 1, "skipped": 0, "failed": 0, "retry": 0}
+    # Only the memories without a group, no chats.
+    assert "m000000: Prefers short answers." in calls[0] and "Runs marathons" not in calls[0]
+    assert "Hannover" not in calls[0]
+    assert [(item["text"], item["group"], item["origin"]) for item in repository.get(UID)[0]] == [
+        ("Prefers short answers.", "style", "agent"), ("Works as a nurse.", "role", "agent"),
+        ("Runs marathons.", "focus", "user")]
+    record = queued(db)
+    assert record["sort_after"] is None and record["sorted_at"] == NOW and record["lease_id"] is None
+    assert record["last_sort"] == {"status": "applied", "sorted": 2} and "reviewed_at" not in record
+    # Settings' line about the latest review names what it changed, not a sorting.
+    assert repository.get_with_review(UID)[2] is None
+    assert repository.list_changes(UID)[0]["source"] == "review"
+    # Opened again the same day: nothing more to do until the next review.
+    memory_review.mark_sort_due(db, UID, now=NOW + timedelta(hours=1))
+    assert queued(db)["sort_after"] is None and service.due(NOW + timedelta(hours=1)) == []
+
+
+def test_a_failed_sorting_comes_again_then_gives_up(db):
+    set_profile(db, auto_memory=True)
+    add_items(db, "Prefers short answers.")
+    memory_review.mark_sort_due(db, UID, now=NOW)
+    clock, calls = {"now": NOW}, []
+    service = memory_review.MemoryReview(db, store=ChatStore(db), clock=lambda: clock["now"],
+                                         api_keys={"openrouter": "key"},
+                                         query_fn=sorter([RuntimeError("down")] * 3, calls))
+    assert service.run()["retry"] == 1
+    record = queued(db)
+    assert record["sort_attempts"] == 1 and record["sort_after"] == NOW + memory_review.RETRY_AFTER
+    assert record["last_sort"]["status"] == "failed"
+    clock["now"] = NOW + memory_review.RETRY_AFTER
+    assert service.run()["retry"] == 1
+    clock["now"] = NOW + 2 * memory_review.RETRY_AFTER
+    assert service.run()["reviewed"] == 1 and len(calls) == 3
+    assert queued(db)["sort_after"] is None and queued(db)["sort_attempts"] == 0
+
+
+def test_without_the_opt_in_nothing_is_sorted_and_no_model_reads_the_memory(db, items_api):
+    set_profile(db, auto_memory=False)
+    add_items(db, "Prefers short answers.")
+    items_api.get("/api/my/memory", headers=AUTH)
+    assert queued(db) is None
+    # Switched off after Settings marked the sorting: no call, the record goes.
+    memory_review.mark_sort_due(db, UID, now=NOW)
+    calls = []
+    service = memory_review.MemoryReview(db, store=ChatStore(db), clock=lambda: NOW, api_keys={"openrouter": "key"},
+                                         query_fn=sorter([], calls))
+    assert service.run()["reviewed"] == 1 and calls == [] and queued(db) is None
+
+
+def test_settings_mark_memories_without_a_group_for_sorting(db, items_api):
+    set_profile(db, auto_memory=True)
+    FirestoreAgentMemoryRepository(db).apply(
+        UID, [{"op": "add", "id": "", "text": "Runs marathons.", "group": "focus"}], origin="user")
+    items_api.get("/api/my/memory", headers=AUTH)
+    assert queued(db) is None
+    add_items(db, "Prefers short answers.")
+    items_api.get("/api/my/memory", headers=AUTH)
+    assert queued(db)["sort_after"] is not None
+
+
+def test_a_mock_run_sorts_deterministically():
+    from app.services.llm import mock_llm
+    prompt = memory_review.sort_prompt([{"id": "m000001", "text": "Note: tea"}, {"id": "m000002", "text": "B"}])
+    assert json.loads(mock_llm._mock_engine_output(prompt, True)) == {"groups": [
+        {"id": "m000001", "group": "focus"}, {"id": "m000002", "group": "focus"}]}
+
+
+def test_the_sorting_model_is_in_the_agent_catalog_with_its_effort():
+    from app.services.llm import agent_client
+    metadata = agent_client.agent_model_metadata.snapshot().get(memory_review.SORT_MODEL)
+    assert metadata, memory_review.SORT_MODEL
+    assert memory_review.SORT_EFFORT in metadata["reasoning"]["supported_efforts"]
+    assert metadata["top_provider"]["max_completion_tokens"] >= memory_review.SORT_MAX_TOKENS
