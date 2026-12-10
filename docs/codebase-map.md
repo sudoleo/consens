@@ -626,7 +626,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `client_errors.py` | Nimmt unter `POST /api/client-errors` ausschließlich same-origin, größenbegrenzte kritische Browsermeldungen an (5/min pro IP). Freitext, Stack, konkrete IDs/Slugs und Providerdetails werden verworfen; nur allowgelistete Typ-/Phasenkategorien, eine abstrahierte Route und bei echten Skript-/Stylesheet-Ladefehlern eine grobe Ressourcenklasse (`app_bundle`, `static_asset`, `jsdelivr_dependency`, `firebase_dependency`, `same_origin_resource`, `unknown_resource`) erreichen den nicht-blockierenden Telegram-Alert. Runtime-Fehler liefern zusätzlich Bundle-Koordinaten (Ort + bis zu fünf `[bundle, zeile, spalte]`-Frames), die über `static/dist/<bundle>.map` auf `static/js/…:zeile:spalte` aufgelöst werden, den Namen des laufenden App-Bundles und nur bei `TypeError`/`ReferenceError`/`RangeError`/`SyntaxError` die entschärfte Message (lange Literale → „…“, URLs/Mails/Secrets raus, max. 200 Zeichen). Der Endpoint liefert keine Konfigurationsdetails zurück. |
 | `auth.py` | `/register`, `POST /auth/email-link/account` und `POST /auth/email-link` (seit 2026-11-16: wessen Link, ohne ihn zu verbrauchen; dann Code aus der Anmeldemail → Firebase-Custom-Token; siehe „Anmelden per E-Mail-Link“ in §4), `/confirm-registration` (setzt nach verifiziertem Login zusätzlich eine kurzlebige HttpOnly-Session für private servergerenderte Seiten), `DELETE /auth/session` (lokales Logout-Cleanup). `/register` gibt für Neuanlage, Bestand und Create-Race exakt `{"status":"check_inbox"}` zurück, nie UID/E-Mail/Custom-Token. Das optionale Feld `password_setup` (nur gesetzt von einer auf dem iPhone-Home-Bildschirm abgelegten App, siehe „Anmelden per E-Mail-Link“ in §4) verlangt statt des Anmeldelinks die Passwort-Setup-Mail; Antwort und Grenzen bleiben gleich. Unbekannte Adressen erhalten ein serverseitig zufälliges, dem anonymen Aufrufer unbekanntes Übergangspasswort; neue und bestehende Adressen bekommen danach dieselbe Art Mail: seit 2026-11-16 einen Anmeldelink mit EINEM Knopf (`registration.deliver_sign_in_email` → `sign_in_links.issue` + `mailer.build_sign_in_message`; Wortlaut „Welcome …/Confirm and log in“ für Konten ohne ersten Login, `needs_password_setup`, sonst „Your login link …/Log in“). Sie verlangt eigenes SMTP und Firestore; fehlt eines oder scheitert der Versand, wird der Code verworfen und es geht der frühere Passwort-Setup-Weg raus: der Admin-SDK-Reset-Link (`continueUrl = {PUBLIC_SITE_URL}/app?setup=1`) in einer EIGENEN SMTP-Mail (`registration.send_own_setup_email` → `mailer.build_account_setup_message` „Finish setting up …“ bzw. `build_existing_account_message` „You already have an account“), sonst Firebases `PASSWORD_RESET`-Mail (lehnt Firebase die Continue-URL mit 400 ab, ohne sie). Grund für eigene Mails: Firebases Vorlage sagt „Reset your password“ und ist in diesem Projekt gesperrt. Die HTTP-Antwort bleibt in allen Fällen identisch. Neben dem IP-Limit (3/min) gehen pro Adresse höchstens 5 Setup-Mails je Stunde raus (prozesslokal über `api_uid_limiter`, Schlüssel = SHA-256 der Adresse); darüber antwortet `/register` gleich und versendet nichts, damit niemand über viele IPs ein fremdes Postfach flutet. Der Browser versucht keinen Login mit den eingesendeten Legacy-Credentials. Nur ein tatsächlich neues Konto löst den PII-freien Telegram-Admin-Alert aus. `/confirm-registration` prüft Revocation live und erkennt damit auch gerade neu angelegte Google-Konten serverseitig; es läuft bei jedem Login und Seitenaufruf und ist deshalb nur gegen Fluten begrenzt (30/min pro IP). |
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
-| `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory samt explizitem, revisioniertem Luna-Patch, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
+| `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -2220,8 +2220,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `constraints`), großer Freitext-Notiz `notes` und Schalter `enabled`, der
   jedem `/ask_*` vorangeht. Die Notiz ist eine nutzerkontrollierte Notebox für
   importierte Erinnerungszusammenfassungen: sie ändert sich nur durch das
-  Settings-Formular oder eine explizit abgesendete **Remember**-/
-  **Correct memory**-Aktion.
+  Settings-Formular. **Remember**/**Correct memory** lesen sie seit
+  2026-12-10 nur noch und schreiben in die gespeicherten Erinnerungen.
   Im interaktiven Fan-out teilt `load_profile_text(..., run_key=usage_run_key)`
   pro UID/Run/Repository/Zeichenlimit einen prozesslokalen Snapshot (120 s,
   höchstens 256 Einträge inklusive laufender Reads). Parallele Aufrufe teilen
@@ -2244,9 +2244,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Nutzereingabe. Den früheren Memory-Button neben **Senden** („Save to Memory
   instead of asking“, `#rememberDraftButton`) gibt es seit 2026-08-17 nicht mehr:
   ein zweiter Weg ins Gedächtnis am Composer war überflüssig neben der
-  Textauswahl. „Remember“ speichert einen Fakt neu oder gleicht genau eine
-  eindeutig verwandte bzw. widersprüchliche Passage ab, „Correct memory“ ist
-  der gezielte Korrekturpfad.
+  Textauswahl. „Remember“ speichert einen Fakt als neue Erinnerung oder
+  aktualisiert genau die eine, die er erweitert bzw. der er widerspricht,
+  „Correct memory“ ist der gezielte Korrekturpfad.
   Drei Grenzen sind Vertrag, nicht Sparmaßnahme:
   1. **Deckel** 250 Zeichen je Kurzfeld; `notes` ist serverseitig aus
      `app_config/models.memory_edit` je Stufe begrenzt (12.000 Free,
@@ -2289,7 +2289,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Endpunkte `GET`/`PUT /api/my/memory` (users.py). `GET` liefert zusätzlich
   `revision`; `PUT` verlangt `expected_revision` (Compare-and-swap in derselben
   Transaktion wie der Tombstone-Check). Weicht die gespeicherte Revision ab
-  (zweiter Tab, Remember/Correct, Undo), antwortet der Server 409
+  (zweiter Tab, Umzug der Kurzfelder), antwortet der Server 409
   `{error_code: revision_conflict, revision}` ohne Inhalte; `user-memory.js`
   behält den Entwurf und bietet „Load latest“ oder bewusst „Keep my draft“
   (übernimmt die gemeldete Revision nur für den nächsten Save, `draftRevision`;
@@ -2323,39 +2323,60 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gemeinsame Hinweis-Zeile (`App.toast`); mobil erscheint er als Bottom-Sheet. `POST /api/my/memory/edit`
   akzeptiert `client_request_id`, Quelltyp, markierten Text, `intent=add|correct`
   und höchstens das konfigurierte Feedback-Limit; die explizite Eingabe ist die
-  Freigabe, es gibt keinen zweiten Bestätigungsschritt. Vor dem Luna-Call
-  reserviert `FirestoreMemoryEditRepository` transaktional UID-/UTC-Tag-,
-  Minuten- und globales UTC-Tagesbudget sowie einen exklusiven In-flight-Lease.
-  Der Provider läuft außerhalb der Transaktion, ohne Retry, mit konfiguriertem
-  Timeout, `reasoning.effort=none`, Output-Cap und strikt strukturiertem
-  `{operation,target,replacement}`. Bei `intent=add` darf Luna entweder einen
-  neuen Eintrag anhängen oder die kleinste eindeutig vorkommende, verwandte
-  bzw. widersprüchliche Passage ersetzen. Der Prompt verpflichtet den Replace,
-  alle nicht widersprochenen Details im Target zu erhalten; `delete` weist der
-  Server in diesem Modus ab. Ohne klaren Bezug wird angehängt. Bei
-  `intent=correct` bleibt der sichere Append-Fallback erlaubt, wenn keine
-  eindeutige Passage existiert.
-  Der Server erlaubt insgesamt nur `replace|append|delete`,
-  genau drei Felder, höchstens eine kurze Passage und bei Replace/Delete genau
-  ein Vorkommen von `target` im aktuellen Memory.
-  Die gepinnte OpenAI-SDK-Version `1.63.2` besitzt noch keine `responses`-
-  Resource; `request_memory_patch` nutzt deshalb kompatibel denselben
-  `/v1/responses`-Endpunkt direkt über `httpx`, weiterhin mit hartem Timeout
-  und ohne Transport-Retry. Neuere SDKs laufen über `client.responses.create`.
-  Commit und Account-Deletion-Fence teilen eine Transaktion; eine geänderte
-  Ausgangsrevision ergibt 409.
-  Requests liegen content-frei gehasht in derselben `memory`-Subcollection,
-  Revisionen enthalten den exakten Vorzustand. `POST /api/my/memory/undo` kann
-  ihn innerhalb 60 Sekunden nur ohne zwischenzeitliche Änderung wiederherstellen.
-  Sinkt das aktuelle Notizlimit unter die gespeicherte Länge, lehnen Patch und
-  Undo mit `memory_limit` (HTTP 422) ohne Profil-/Revisionswrite ab; eine Änderung
-  eines anderen Feldes darf bestehende Notizen niemals still kürzen.
-  Der vollständige Vorzustand (`before`) wird 30 Tage nach dem Edit vom
-  stündlichen Retention-Loop (`cleanup_memory_edit_records`) entfernt; die
-  inhaltsfreien Status-/Revisionsfelder bleiben bis zur Kontolöschung für
-  Idempotenz, `undo_expires_at` wird dabei zu `undo_closed_at` (Query-Ausstieg,
-  wiederholbar). Jede Reservierung trägt `lease_nonce` und `lease_until`
-  (≥ Provider-Timeout + 15 s); `apply_patch`/`fail` schreiben nur mit passender
+  Freigabe, es gibt keinen zweiten Bestätigungsschritt. **Seit 2026-12-10
+  schreibt die Aktion in die gespeicherten Erinnerungen** (`entries`, Owner:
+  „Felder und Notiz gehen in die Liste“), nie in die Notiz: Luna sieht die
+  Liste (ID, Gruppe, Text) und, solange es sie gibt, die Notiz und nicht
+  umgezogene Kurzfelder read-only (die Notiz gekappt auf das Notizlimit der
+  Stufe; ein längerer gespeicherter Text sperrt nichts mehr) und antwortet
+  strikt strukturiert `{op: add|update|delete|none, id, text, group}`.
+  `intent=add` fügt eine Erinnerung hinzu oder aktualisiert genau die eine,
+  die der Fakt erweitert bzw. der er widerspricht, löscht nie
+  (`invalid_model_patch`); `intent=correct` aktualisiert oder löscht die
+  eine, um die es geht, fügt sonst den korrigierten Fakt hinzu (auch einen,
+  der nur in der Notiz steht) und antwortet `none`, wenn das Feedback keine
+  Erinnerung ergibt (`no_change`, 422 „Nothing was changed …“). Eine
+  unbekannte ID, ein `add` mit ID oder ein leerer Text ist
+  `invalid_model_patch`; eine falsche Gruppe ist nachsichtig (das Update
+  behält seine, das Add bleibt ohne). Danach gelten die Regeln der Liste
+  (`normalize_change(origin="user")`, `apply`): Secret-Filter
+  (`sensitive_secret`; das Feedback wird schon vor jeder Buchung geprüft),
+  300 Zeichen (`patch_too_large`), 100 Einträge (`memory_full`, 409), Dedupe
+  (gleicher Text → `no_change`), Tombstone, Log mit Vorher/Nachher, 30 Tage.
+  Ein ausstehender Umzug der Kurzfelder läuft vor dem Lesen (wie bei
+  `GET /api/my/memory`).
+  Vor dem Luna-Call reserviert `FirestoreMemoryEditRepository` transaktional
+  UID-/UTC-Tag-, Minuten- und globales UTC-Tagesbudget sowie einen exklusiven
+  In-flight-Lease. Der Provider läuft außerhalb der Transaktion, ohne Retry,
+  mit konfiguriertem Timeout, `reasoning_effort=none`, Output-Cap und
+  striktem JSON-Schema (OpenRouter `chat.completions`). `MOCK_LLM` entscheidet
+  deterministisch (`mock_decision`: passt die Auswahl auf eine Erinnerung →
+  Update, bei Correct mit „Forget …“ → Delete, sonst Add).
+  **Eine Transaktion:** `apply_decision` gibt `agent_memory.apply` einen
+  `fence` mit; er liest nach dem Tombstone Request und Usage, prüft
+  Fingerprint und Lease-Nonce (`lease_lost`; schon angewandt → die
+  gespeicherte Antwort, kein Write) und schreibt nach der Änderung im selben
+  Commit den Request als `applied` (mit `change_id`) und gibt die Lease frei.
+  Liste und Abschluss laufen so nie auseinander; eine seit dem Lesen
+  geänderte Liste ergibt 409 `revision_conflict`. Die Änderung steht mit
+  `source="edit"` im Verlauf, `revision_id` der Antwort ist ihre `change_id`
+  (16 hex). `POST /api/my/memory/undo` ist dann das Undo der Liste
+  (idempotent, `undo_conflict` 409, wenn die Erinnerung seither geändert
+  wurde) und gilt so lange wie das Log (30 Tage) statt 60 Sekunden: dasselbe
+  Undo steht ohnehin im Verlauf der Einstellungen. Eine `revision_id` mit
+  32 hex stammt von einem Notiz-Edit von vorher und wird nur noch
+  beantwortet (schon rückgängig → dieselbe Antwort, sonst `undo_expired`,
+  fehlt sie → 404), nie zurückgespielt: ihr Fenster war 60 Sekunden, und
+  nichts schreibt die Notiz mehr.
+  Requests liegen content-frei gehasht in derselben `memory`-Subcollection;
+  die alten `revision-*`-Dokumente tragen den Vorzustand der Notiz. Dieses
+  `before` entfernt der stündliche Retention-Loop
+  (`cleanup_memory_edit_records`) 30 Tage nach dem Edit; die inhaltsfreien
+  Status-/Revisionsfelder bleiben bis zur Kontolöschung für Idempotenz,
+  `undo_expires_at` wird dabei zu `undo_closed_at` (Query-Ausstieg,
+  wiederholbar; beim Request einer Listen-Änderung ist das alles). Jede
+  Reservierung trägt `lease_nonce` und `lease_until`
+  (≥ Provider-Timeout + 15 s); `apply_decision`/`fail` schreiben nur mit passender
   Nonce, ein verspäteter Altworker erhält `lease_lost`. Wiederholt der Browser
   dieselbe `client_request_id` nach abgelaufener Lease, übernimmt der Server den
   Auftrag einmal unter neuer Nonce (UID-Tages-/Minutenquote nicht erneut,
@@ -2660,7 +2681,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   work on / How you want answers / Things that always apply“ in der UI) oder
   noch zu keiner (`group: null`, auch jede ältere Erinnerung ohne Feld). Die
   Notiz `notes` bleibt, wie sie ist (gespeichert, gelesen, gerendert, kein
-  automatisches Umwandeln). Externe Apps lesen das Gedächtnis nur; keiner
+  automatisches Umwandeln). Remember/Correct memory schreiben seit
+  2026-12-10 in die Liste (`source="edit"`) und lesen die Notiz nur (siehe
+  „User Memory“). Externe Apps lesen das Gedächtnis nur; keiner
   dieser Wege öffnet einen neuen Schreibweg von außen.
   **Gruppe:** `public_item` liefert `group`; Undo-Log und Verlauf führen sie
   im Vorher/Nachher. `normalize_change` mit `origin="user"` weist eine
@@ -2765,7 +2788,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   jedes `/api/my/*`) liefert das Log der letzten 30 Tage, neueste zuerst:
   `{changes: [{id, at, source, undone, undoable, ops: [{op, item_id, before,
   after}]}]}`, `before`/`after` je `{text, group}` oder `null`, `source`
-  agent|user|review|import|migration (`change_source`), `chat_id` nur bei
+  agent|user|review|import|edit|migration (`change_source`), `chat_id` nur bei
   `agent`. `undoable` spielt das Undo auf einer Kopie der Einträge durch
   (`_undoable`), ist also genau dann wahr, wenn Undo jetzt gelänge.
   `GET /api/my/memory` und jede Schreibantwort tragen `groups` (die vier
@@ -12300,9 +12323,10 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   Dokument geht mit der Subcollection `memory`.
 - `memory_edit_usage/{sha256(uid)}` und `global_usage/memory-edit-YYYY-MM-DD` —
   persistente per-User-/Minuten-/Tages- und globale Tagesreservierungen samt
-  kurzem In-flight-Lease; keine Memory- oder Feedback-Inhalte. Idempotenz- und
-  Revisionsdokumente liegen unter `users/{uid}/memory` und werden mit dem Konto
-  gelöscht; der Undo-Vorzustand darin verfällt nach 30 Tagen. Single-Field-
+  kurzem In-flight-Lease; keine Memory- oder Feedback-Inhalte. Idempotenz-
+  dokumente (`edit-*`) und die Revisionsdokumente früherer Notiz-Edits
+  (`revision-*`, bis 2026-12-10) liegen unter `users/{uid}/memory` und werden
+  mit dem Konto gelöscht; der Notiz-Vorzustand darin verfällt nach 30 Tagen. Single-Field-
   Collection-Group-Indizes auf `memory.undo_expires_at` und `memory.lease_until`
   (`firestore.indexes.json`) tragen die Retention-Queries.
 - `users/{uid}/settings/app` — Kontoeinstellungen (seit 2026-10-12): `values`
@@ -12312,7 +12336,7 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (Subcollection `settings`). Siehe §4 „Kontoeinstellungen“.
 - `users/{uid}/memory/entries` — gespeicherte Einzel-Erinnerungen (`items`
   mit `group` und `origin` agent|user|import, `revision`, Undo-Log `changes`
-  mit `source` review|import|migration, ein Import mit geleerter Notiz
+  mit `source` review|import|edit|migration, ein Import mit geleerter Notiz
   zusätzlich `note_cleared` und bis zum Undo `note_before`,
   `changes_purge_at`, siehe §3
   „Agent-Memory“ und „Gedächtnis als ein Profil“); `users/{uid}/memory/profile`
