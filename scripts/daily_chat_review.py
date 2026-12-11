@@ -340,12 +340,25 @@ def stop_summary(turn: dict) -> dict:
     return out
 
 
+def _attachments(turn: dict) -> list:
+    return sorted((str(a.get("name") or ""), str(a.get("mime") or ""), a.get("size") or 0)
+                  for a in turn.get("attachments") or [] if isinstance(a, dict))
+
+
+def same_message(a: dict, b: dict) -> bool:
+    """Same words and same files. A photo sent without words carries its
+    file name as the question, and phones name every photo alike
+    (``image.jpg``), so the size tells two of them apart."""
+    return (str(a.get("question") or "") == str(b.get("question") or "")
+            and _attachments(a) == _attachments(b))
+
+
 def next_after_stop(stopped: dict, turn: dict) -> dict:
     """What the user sent next in the chat after a Stop: the ``same``
     message, an ``edited`` one (the Stop puts the words back into the
     field) or a ``new`` one, and how long after the stopped turn ended."""
     before, now = str(stopped.get("question") or ""), str(turn.get("question") or "")
-    if before == now:
+    if same_message(stopped, turn):
         relation = "same"
     elif (now and now in before) or (before and before in now) \
             or SequenceMatcher(None, before[:2000], now[:2000]).ratio() >= 0.5:
@@ -471,8 +484,7 @@ def cmd_collect(args) -> int:
                 if watch:
                     entry["watch"] = watch
                 # A Watch asks its task again on every run: that is no user repeating themselves.
-                if (previous and previous.get("question") == turn.get("question")
-                        and "scheduled_run" not in watch):
+                if previous and same_message(previous, turn) and "scheduled_run" not in watch:
                     entry["repeated_question_after_seconds"] = seconds(previous.get("created_at"), created_at)
                 stop = stop_summary(turn)
                 if stop:

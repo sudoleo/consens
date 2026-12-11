@@ -67,12 +67,15 @@ class Audit:
     (completion:N) call the tool ``lookup``, the next one answers, each after
     its own search. Every other call is a reviewer: its final round replies
     with ``reviews[family]``, a live round with ``live[family]`` (a text, an
-    exception, TOOL_CALL_REPLY or "wait": until it is stopped). ``step_tools``:
-    another tool for some of the tool steps, {index: name}; ``step_args``:
-    its arguments."""
+    exception, TOOL_CALL_REPLY or "wait": until it is stopped), served by
+    ``endpoints[family]``. ``step_tools``: another tool for some of the tool
+    steps, {index: name}; ``step_args``: its arguments."""
 
     def __init__(self, reviews=None, *, answer=ANSWER, search=True, tool_steps=0, live=None, on_lookup=None,
-                 on_answer=None, step_tools=None, step_args=None):
+                 on_answer=None, step_tools=None, step_args=None, endpoints=None):
+        self.endpoints = dict(endpoints or {})
+        # Per family: the endpoints each reviewer request stayed away from.
+        self.avoided = {}
         self.step_tools = dict(step_tools or {})
         self.step_args = dict(step_args or {})
         self.reviews = dict(REVIEWS if reviews is None else reviews)
@@ -126,6 +129,9 @@ class Audit:
                 script.rounds.setdefault(family, []).append("final" if final else "live")
                 script.times.setdefault(family, []).append(time.monotonic())
                 script.session_ids.setdefault(family, []).append(self.session_id)
+                script.avoided.setdefault(family, []).append(tuple(self.avoid_endpoints))
+                if family in script.endpoints:
+                    self.endpoint = script.endpoints[family]
                 script.prompts[family] = list(messages)
                 script.searches[family] = kwargs.get("native_searches")
                 reply = (script.reviews if final else script.live).get(family, json.dumps({"marks": []}))
@@ -1113,6 +1119,52 @@ def test_a_final_round_refused_as_a_continuation_goes_once_more_as_a_new_convers
     refused = [r.getMessage() for r in caplog.records if "Agent reviewer request refused" in r.getMessage()]
     assert len(refused) == 1 and "status=400" in refused[0] and "rounds=2" in refused[0]
     assert "detail=reason=invalid_request" in refused[0]
+
+
+class ChatFiles:
+    """A chat whose message has a picture: its block is left out here."""
+
+    def selection(self):
+        return ["picture"]
+
+    def messages(self, messages, model, **_kwargs):
+        return messages
+
+
+def test_an_endpoint_that_refused_a_continuation_with_files_is_avoided_by_later_reviewers_with_files(
+        store, caplog, monkeypatch):
+    from app.services.llm.engines import _ProviderHTTPStatusError
+    monkeypatch.setattr(agent_audit, "_FILES_CONTINUATION_REFUSED", {})
+
+    def final(messages):
+        if any(m["role"] == "assistant" for m in messages):
+            raise _ProviderHTTPStatusError(400, diagnostic="reason=unclassified")
+        return REVIEWS["anthropic"]
+
+    def run(files):
+        script = Audit({"anthropic": final, "openai": REVIEWS["openai"]}, tool_steps=1,
+                       endpoints={"anthropic": "Azure"})
+        loop = audit_loop(store, script)
+        if files:
+            loop.file_context = ChatFiles()
+        list(loop.run())
+        return script, saved(store, loop)["agent_review"]
+
+    with caplog.at_level(logging.WARNING):
+        script, review = run(files=True)
+    # The refused continuation still ends in a review, as a new conversation.
+    assert script.rounds["anthropic"] == ["live", "final", "final"]
+    assert review["audit"]["reviewers"][0]["afresh"] is True
+    assert "Azure" not in {name for names in script.avoided["anthropic"] for name in names}
+    assert agent_audit.files_continuation_refused("anthropic/claude-haiku-4.5") == ("Azure",)
+    assert any("avoids endpoint with files" in r.getMessage() and "endpoint=Azure" in r.getMessage()
+               for r in caplog.records)
+    # A later reviewer of the model with files starts elsewhere, one without keeps it.
+    script, _ = run(files=True)
+    assert all("Azure" in names for names in script.avoided["anthropic"])
+    assert not any("Azure" in names for names in script.avoided["openai"])
+    script, _ = run(files=False)
+    assert not any("Azure" in names for names in script.avoided["anthropic"])
 
 
 def test_a_refused_first_request_is_not_asked_again(store):

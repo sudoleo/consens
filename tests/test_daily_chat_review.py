@@ -240,3 +240,13 @@ def test_a_stopped_turn_says_which_control_stopped_it_and_what_came_next():
     assert next_after_stop(stopped, {"question": stopped["question"], "created_at": later})["next_message"] == "same"
     assert next_after_stop(stopped, {"question": "What is the weather in Lyon?", "created_at": later})[
         "next_message"] == "new"
+
+
+def test_two_photos_sent_without_words_are_no_repeated_question():
+    from scripts.daily_chat_review import same_message
+    first = {"question": "image.jpg", "attachments": [{"name": "image.jpg", "mime": "image/jpeg", "size": 81234}]}
+    second = {"question": "image.jpg", "attachments": [{"name": "image.jpg", "mime": "image/jpeg", "size": 77410}]}
+    assert not same_message(first, second)
+    # The same photo sent again is the same message, as are the same words.
+    assert same_message(first, {**first, "attachments": [dict(first["attachments"][0], id="f_new")]})
+    assert same_message({"question": "Best to bet"}, {"question": "Best to bet", "attachments": []})

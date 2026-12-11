@@ -7859,7 +7859,12 @@ läuft einmal in neuer Sitzung (`ReviewerSession._mendable`); eine als
 Fortsetzung abgelehnte (`provider_rejected`, HTTP 400/413/422) läuft einmal als
 einzige Anfrage eines neuen Gesprächs (`_start_over`, `_final_afresh`, Feld
 `afresh`; die Ablehnung loggt Status und Grund des Anbieters, „Agent reviewer
-request refused“, `_refused`); scheitert sie
+request refused“, `_refused`). Hatte das abgelehnte Gespräch Dateien der
+Nachricht, merkt sich der Prozess den Endpunkt der Live-Runde
+(`note_files_continuation_refused`, „Agent reviewer avoids endpoint with
+files“), und spätere Prüfer desselben Modells mit Dateien meiden ihn ab der
+ersten Runde (`ReviewerSession.avoided`; Haiku auf Azure lehnte jede solche
+Fortsetzung mit Bild ab); scheitert sie
 dann noch, gelten seine Live-Befunde (`live`). Seit 2026-10-29 läuft jede
 Anfrage der Schlussrunde als `FinalRequest` auf eigenem Thread
 (`_final_request`): nach `final_hedge_seconds` ein Hedge auf neuer Sitzung

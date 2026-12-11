@@ -1581,6 +1581,28 @@ def record_final_seconds(model, seconds, endpoint=""):
     agent_final_rounds.record(model, seconds, endpoint)
 
 
+# {model: endpoints} that refused a reviewer's continued conversation with the
+# message's files in it, for this process. Haiku on Azure refused every such
+# final round with the user's picture (HTTP 400 with no reason the diagnostic
+# knows), while Bedrock, Anthropic and Claude Platform on AWS took theirs and
+# Azure took the same conversation without a picture. The new conversation
+# that follows the refusal (ReviewerSession._start_over) works everywhere but
+# loses the cached conversation and a round trip; a later reviewer with files
+# starts elsewhere instead (ReviewerSession.avoided).
+_FILES_CONTINUATION_REFUSED: dict[str, set[str]] = {}
+
+
+def note_files_continuation_refused(model, endpoint):
+    refused = _FILES_CONTINUATION_REFUSED.setdefault(model, set())
+    if endpoint and endpoint not in refused:
+        refused.add(endpoint)
+        logging.warning("Agent reviewer avoids endpoint with files model=%s endpoint=%s", model, endpoint)
+
+
+def files_continuation_refused(model):
+    return tuple(sorted(_FILES_CONTINUATION_REFUSED.get(model, ())))
+
+
 class FinalRequest:
     """One request of a reviewer's final round on a thread of its own
     (ReviewerSession._final_request): the round's ``kind`` "final", its
@@ -1691,6 +1713,8 @@ class ReviewerSession:
         # The live round at work, under a stop of its own below the
         # reviewer's (cut_round), and when it began (time.monotonic).
         self.live = self.live_started = None
+        # Where its conversation runs: the endpoint of its last live round.
+        self.live_endpoint = ""
         # The OpenRouter session of the conversation (Worker.session_key):
         # a session that ends because its round was cut short hands it on,
         # so the next one finds the conversation in the endpoint's cache.
@@ -1712,11 +1736,13 @@ class ReviewerSession:
     @property
     def avoided(self):
         """The endpoints of its model this reviewer stays away from
-        (agent_final_rounds.slow_endpoints), the same for all its rounds: its
+        (agent_final_rounds.slow_endpoints, and with files those that refused
+        such a conversation's continuation), the same for all its rounds: its
         conversation is cached on the endpoint of its first request, and a
         list that changed between rounds would move it."""
         if self._avoided is None:
-            self._avoided = agent_final_rounds.slow_endpoints(self.model.model)
+            refused = files_continuation_refused(self.model.model) if self.audit.file_ids else ()
+            self._avoided = tuple(dict.fromkeys((*refused, *agent_final_rounds.slow_endpoints(self.model.model))))
         return self._avoided
 
     def _set(self, **fields):
@@ -1962,10 +1988,11 @@ class ReviewerSession:
                 if not self._start_over(exc):
                     raise
                 # Refused as a continuation, the same round goes once more as
-                # a new conversation's only request. Prod 2026-12-09: Haiku's
-                # final round after a live round, with the user's picture in
-                # it, was refused three times in three turns (HTTP 400 within
-                # 3 s); with the picture in a first request it never was.
+                # a new conversation's only request: with the picture in a
+                # first request Haiku was never refused
+                # (_FILES_CONTINUATION_REFUSED).
+                if self.audit.file_ids:
+                    note_files_continuation_refused(self.model.model, self.live_endpoint)
                 message = self._final_afresh(answer, rest)
                 if message is None:
                     raise ReviewTooLong("The work and the answer do not fit the reviewer's context.") from None
@@ -2091,6 +2118,7 @@ class ReviewerSession:
         finally:
             unregister()
             self.live = self.live_started = None
+        self.live_endpoint = str(getattr(value, "endpoint", "") or "") or self.live_endpoint
         reply = value.assistant_message()
         self.messages.append(reply)
         # What every later round sends again, its replayed reasoning included.
