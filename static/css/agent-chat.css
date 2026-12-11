@@ -887,7 +887,9 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
     align-self: start; max-width: 100%; margin: 0 0 var(--space-2); padding: 0;
     color: var(--ink-3); font-size: 0.9375rem; line-height: 1.4; white-space: normal; overflow: visible;
   }
-  .agent-review > .agent-review-status::before { content: ''; width: 6px; height: 6px; margin: 0 8px 0 0; vertical-align: 0.15em; }
+  /* A second line starts under the words, not under the dot. */
+  .agent-review > .agent-review-status:not(.visually-hidden, [hidden]) { display: flex; align-items: flex-start; gap: 8px; }
+  .agent-review > .agent-review-status::before { content: ''; flex: none; width: 6px; height: 6px; margin: calc(0.7em - 3px) 0 0; }
   .agent-review > .agent-review-reviewers { min-height: 0; margin: 0 0 var(--space-2); }
 }
 .agent-evidence-focus { display: inline-flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; color: var(--ink-3); }

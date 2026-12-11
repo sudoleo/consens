@@ -863,7 +863,8 @@ def test_phone_closing_the_sentence_sheet_brings_no_hover_card(browser, phase4_s
         expect(sheet).to_be_visible()
         expect(sheet).to_have_attribute('aria-modal', 'true')
         expect(sheet.locator('.cx-card-claim')).to_have_text(['Five seats are included.', 'Only three seats are included.'])
-        sheet.locator('.claim-popover-close').tap()
+        # The sheet's grip closes it (popover.js), as on every sheet.
+        sheet.locator('.sheet-grip').tap()
         expect(sheet).to_be_hidden()
         # The focus is back on the sentence, and no card follows it.
         page.wait_for_function("() => document.activeElement?.classList.contains('cx-claim')")

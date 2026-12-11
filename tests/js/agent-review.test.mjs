@@ -1247,7 +1247,7 @@ it('offers the notes of a stopped review that kept findings from the run', () =>
   buttons[0].click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   // Stopped: said once, above; a reviewer's own reason only where it differs.
-  expect(panel.querySelector('.agent-evidence-status').textContent).toBe('Stopped – these notes came while the agent was working.');
+  expect(panel.querySelector('.agent-evidence-status').textContent).toBe('Stopped. These notes came while the agent was working.');
   expect(panel.textContent).not.toContain('the review was stopped');
   expect(panel.textContent).toContain('The command deleted more than asked.');
   // A reply without its review has its own words.
@@ -1299,7 +1299,7 @@ it('offers the notes of a run stopped before it wrote any answer', () => {
   expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
   buttons[0].click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
-  expect(panel.querySelector('.agent-evidence-status').textContent).toBe('Stopped – these notes came while the agent was working.');
+  expect(panel.querySelector('.agent-evidence-status').textContent).toBe('Stopped. These notes came while the agent was working.');
   expect(panel.textContent).toContain('The lookup names no source.');
   expect(panel.textContent).not.toContain('the review was stopped');
   // Without an answer the turn's own stop notice stands, not "may be incomplete";
@@ -1363,7 +1363,7 @@ it('says "No objections" in the row when the reviewers found nothing, and no num
   w.App.agentReview.render(body, failed);
   const notes = d.querySelector('.agent-evidence-link');
   expect([notes.textContent, notes.getAttribute('aria-label')]).toEqual(['Notes', 'Notes']);
-  expect(d.querySelector('.agent-review-status').textContent).toBe('Not reviewed – the reviewers did not finish');
+  expect(d.querySelector('.agent-review-status').textContent).toBe('Not reviewed because the reviewers did not finish');
   notes.click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   // One reason for all three, in one line.

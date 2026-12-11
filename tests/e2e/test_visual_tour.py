@@ -495,7 +495,7 @@ def _app_agent(browser, server, view, shoot):
             mark.tap()
             _soft_wait(page, "() => !document.getElementById('claimPopover').hidden")
             shoot(page, "karte-blatt")
-            page.locator("#claimPopover .claim-popover-close").tap()
+            page.locator("#claimPopover .sheet-grip").tap()
             _soft_wait(page, "() => document.getElementById('claimPopover').hidden")
         else:
             mark.hover()

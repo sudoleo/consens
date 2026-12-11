@@ -169,7 +169,21 @@
     }
   }
 
-  function copyShareUrl(url) {
+  // `button`: the Copy that was pressed says "Copied" itself for a moment
+  // (and the phone answers with a tap) instead of a notice elsewhere.
+  function copyShareUrl(url, button = null) {
+    const done = () => {
+      if (!button?.isConnected) {
+        window.App.showPopup("Link copied to clipboard.");
+        return;
+      }
+      window.App.haptic?.("success");
+      const label = button.dataset.label || button.textContent;
+      button.dataset.label = label;
+      button.textContent = "Copied";
+      clearTimeout(button._copiedTimer);
+      button._copiedTimer = setTimeout(() => { button.textContent = label; }, 1800);
+    };
     if (!navigator.clipboard) {
       const ta = document.createElement("textarea");
       ta.value = url;
@@ -177,12 +191,10 @@
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      window.App.showPopup("Link copied to clipboard.");
+      done();
       return;
     }
-    navigator.clipboard.writeText(url).then(() => {
-      window.App.showPopup("Link copied to clipboard.");
-    }).catch(() => {
+    navigator.clipboard.writeText(url).then(done).catch(() => {
       window.App.toast?.({ message: "Copy to clipboard failed.", tone: "error" });
     });
   }
@@ -196,6 +208,23 @@
     if (error?.code === "quota_exceeded") return false;
     const status = Number(error?.status) || 0;
     return !status || status === 408 || status === 429 || status >= 500;
+  }
+
+  // The question of the answer being shared: the title of the link in the
+  // system share sheet and, on a phone, the sheet's preview line.
+  function sharedQuestion(linkTitle) {
+    return String(linkTitle || document.getElementById("threadAskText")?.dataset.question || "").trim();
+  }
+
+  // On a phone the sheet opens with what it shares (components-modals.css
+  // shows it there only).
+  function previewLine(text) {
+    if (!text) return null;
+    const line = document.createElement("p");
+    line.className = "share-preview";
+    line.setAttribute("data-i18n-skip", "");
+    line.textContent = text;
+    return line;
   }
 
   function renderShareConfirmView(prepare, linkTitle) {
@@ -220,6 +249,8 @@
         <button type="button" id="watchListLink" class="share-link-btn">Watches</button>
       </div>
     `;
+    const preview = previewLine(sharedQuestion(linkTitle));
+    if (preview) body.prepend(preview);
     document.getElementById("shareCancelBtn").addEventListener("click", closeShareDialog);
     document.getElementById("shareListLink").addEventListener("click", renderShareListView);
     document.getElementById("watchListLink").addEventListener("click", () => window.openWatchDashboard?.());
@@ -322,15 +353,18 @@
     if (!body) return;
     title.textContent = "Public link created";
     // With a share sheet it is the first way out, "Copy link" beside it;
-    // the page and the lists are plain links under them.
-    const system = systemShareable(url);
+    // the page and the lists are plain links under them. In the app it is
+    // the iPhone's own sheet (native-bridge.js), asked by its capability.
+    const native = Boolean(window.App.native?.can?.("share"));
+    const system = native || systemShareable(url);
+    const phone = Boolean(window.App.popover?.phone?.());
     body.innerHTML = system ? `
-      <p>Your answer is now public at:</p>
+      <p class="share-public-at">Your answer is now public at:</p>
       <div class="share-url-row">
         <input type="text" id="shareUrlInput" readonly>
       </div>
       <div class="share-url-actions">
-        <button type="button" id="shareSystemBtn" class="share-primary-btn">Share…</button>
+        <button type="button" id="shareSystemBtn" class="share-primary-btn">${phone ? "Share link" : "Share…"}</button>
         <button type="button" id="shareCopyUrlBtn" class="share-secondary-btn">Copy link</button>
       </div>
       <div class="share-modal-actions is-links">
@@ -342,7 +376,7 @@
       <p>Your answer is now public at:</p>
       <div class="share-url-row">
         <input type="text" id="shareUrlInput" readonly>
-        <button type="button" id="shareCopyUrlBtn" class="share-primary-btn">Copy</button>
+        <button type="button" id="shareCopyUrlBtn" class="share-primary-btn">${phone ? "Copy link" : "Copy"}</button>
       </div>
       <div class="share-modal-actions">
         <a id="shareOpenLink" target="_blank" rel="noopener" class="share-secondary-btn">Open page</a>
@@ -350,14 +384,23 @@
         <button type="button" id="watchListLink" class="share-link-btn">Watches</button>
       </div>
     `;
+    const preview = previewLine(sharedQuestion(linkTitle));
+    if (preview) body.prepend(preview);
     const input = document.getElementById("shareUrlInput");
     input.value = url;
     input.addEventListener("focus", () => input.select());
     document.getElementById("shareOpenLink").href = url;
-    document.getElementById("shareCopyUrlBtn").addEventListener("click", () => copyShareUrl(url));
+    const copy = document.getElementById("shareCopyUrlBtn");
+    copy.addEventListener("click", () => copyShareUrl(url, system || phone ? copy : null));
     if (system) {
-      const question = String(linkTitle || document.getElementById("threadAskText")?.dataset.question || "").trim();
+      const question = sharedQuestion(linkTitle);
       document.getElementById("shareSystemBtn").addEventListener("click", async () => {
+        if (native) {
+          if (await window.App.share(question ? { title: question, url } : { url })) {
+            window.App.trackAppEvent?.("app_share_sheet", {});
+          }
+          return;
+        }
         try {
           await navigator.share(question ? { title: question, url } : { url });
           window.App.trackAppEvent?.("app_share_sheet", {});

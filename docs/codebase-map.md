@@ -1489,8 +1489,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     angekommen und nach unten; folgt 1:1, > 30 % der Höhe oder > 0,5 px/ms
     schließt (`App.haptic?.("light")`), sonst zurück, nach oben nur steifer
     Widerstand; `sheet()` (das offene Blatt), `phone()`. Ausnahmen: `register(el,
-    {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte,
-    Quellen-Sheet, die am Handy schon ihr eigenes Blatt sind). Wird das
+    {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte
+    und Quellen-Sheet nur noch im schmalen Fenster 641–768 px; am Handy sind
+    beide Blätter dieses Bausteins). Wird das
     Fenster breiter als 640px, schließt das Blatt (`reason: "resize"`).
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
@@ -3823,12 +3824,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eines Schritts in der Agent-Aktivität); dann entfällt die Ziffer. Der Teaser ist ein
   Tooltip; zum Öffnen gibt es seit 2026-10-20 (Apple-Audit F6)
   `window.App.sourceSheet` (`sources.js`, `#sourceSheet`, `{open(pill,
-  {asModal}), close, isOpen}`): auf Touch öffnet schon der erste Tipp auf
-  jede Pille die Liste aller Quellen dahinter (eine einzelne mit Auszug),
-  jede Zeile ein Link in neuem Tab, 44 px hoch; am Handy (≤ 768 px) als Karte
-  in der Bildmitte über dem Scrim (Backdrop mit `.claim-sheet-backdrop`, also
-  dieselbe Bewegung, Scroll-Sperre und `touch-action`), sonst als Popover an
-  der Pille. Mit Maus oder Tastatur öffnet eine Gruppen-Pille dieselbe Liste
+  {asModal}), openList(sources, {trigger}), close, isOpen}`): auf Touch öffnet
+  schon der erste Tipp auf jede Pille die Liste aller Quellen dahinter (eine
+  einzelne mit Auszug), jede Zeile ein Link in neuem Tab, 44 px hoch. Am
+  Handy (≤ 640 px) ist sie ein Blatt von `App.popover` (Titel wie ein
+  Dialog-Blatt, Zeile: Site-Icon 32 px, Titel zweizeilig, Domain grau, Pfeil
+  hinaus; `source-pill.css`), im schmalen Fenster bis 768 px eine Karte in der
+  Bildmitte über dem Scrim (Backdrop mit `.claim-sheet-backdrop`), sonst ein
+  Popover an der Pille. `openList` zeigt alle Quellen einer Antwort im selben
+  Blatt („Sources“ unter einer Agent-Antwort am Handy, `agent-review.js`). Die
+  Pille bleibt eine Zeile hoch (die Nachbarzeilen behalten ihre Ziele); ein
+  Finger auf reinem Text bis 22 px über oder unter ihrer Mitte trifft sie
+  trotzdem (`pillNear`). Mit Maus oder Tastatur öffnet eine Gruppen-Pille dieselbe Liste
   an der Pille (erste Quelle fokussiert, Pfeile, Escape gibt den Fokus an die
   Pille zurück); eine einzelne Pille öffnet ihre Quelle wie bisher. Teil von
   `App.popover` (ein offener Layer), Bewegung aus `overlays.css`. Steht die
@@ -4499,7 +4506,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Backdrop. Am Desktop ist er oben verankert (`--share-dialog-top`): jeder
   Schritt wächst nach unten, statt neu zu zentrieren (J2); am Handy endet er
   mit offener Tastatur an der Tastaturkante (F8). „Watches“ im Dialog öffnet
-  `openWatchDashboard()`. Jeder Share-Request ist an UID/Auth-Generation und
+  `openWatchDashboard()`. Am Handy (Dialog-Blatt, `components-modals.css`)
+  steht oben die Frage als Vorschauzeile (`.share-preview`), darunter die
+  Zustimmung in ruhigen Worten, ein gefüllter Knopf über die ganze Breite,
+  die übrigen Wege als Zeilen; nach dem Erstellen „Share link“ (in der App
+  `App.share` mit Fähigkeit `share`, das Teilen-Blatt des iPhones; im Browser
+  wie bisher `navigator.share`) und „Copy link“, das selbst kurz „Copied“
+  sagt (Haptik `success`). Jeder Share-Request ist an UID/Auth-Generation und
   eine Modal-/View-Epoch gebunden; Ansichtswechsel, Logout und Schließen
   aborten laufende Fetches, späte Antworten dürfen den Dialog nicht mehr
   überschreiben.
@@ -4889,9 +4902,28 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und der Satz, dass Übereinstimmung kein Beweis ist; `provisionalCard` ohne
   Urteil. Keine Etiketten in Versalien, kein „Click for …“. Dieselbe Karte
   erscheint als Vorschau beim Hovern (`.insight-preview`), festgehalten nach
-  Klick/Enter (`#claimPopover`, `openCard`) und auf dem Handy (≤ 768 px) als
-  Blatt vom unteren Rand (`.claim-popover.is-modal`, Griff, graues ×,
-  `settleAboveSheet` schiebt den Satz knapp darüber).
+  Klick/Enter (`#claimPopover`, `openCard`), im schmalen Fenster 641–768 px
+  als eigenes Blatt (`.claim-popover.is-modal`, Griff, graues ×,
+  `settleAboveSheet`). **Am Handy (≤ 640 px, `App.popover.phone()`) ist sie
+  ein Blatt des Bausteins** (`openMarkSheet`, `.claim-popover.is-sheet`,
+  `ctx.sheet` → `sheetCard`): oben die strittigen Worte als Zitat in der Farbe
+  ihrer Marke, darunter „In the answer“, „vs“ in Ampelfarbe als einzige Farbe,
+  dann jede andere Seite (Logo, Name, Art in Tinte, Text höchstens vier Zeilen,
+  „Show more“ klappt an Ort und Stelle auf: das Blatt gleitet mit
+  `glideHeight`, die Zeilen wachsen im selben Frame auf derselben Kurve,
+  `foldNote`), ab drei Prüfern zum Wischen mit Punkten; unten eine Hauptaktion
+  über die ganze Breite (Audit: „All notes“, sonst „Read this model’s answer“)
+  und Nebenwege als Wort. Der Kopf zählt die Marken der Antwort („2 of 5“,
+  `markGroups` in Lesereihenfolge) und blättert mit zwei Pfeilen
+  (`App.popover.turn`, Haptik `selection`); der Thread rollt die Stelle
+  zwischen Kopfzeile und Blatt (`keepAboveSheet`), und sie trägt solange die
+  Fläche ihrer Stufe (`lightMark`). Der Schleier ist dafür durchsichtig.
+  `App.claimPopover.list(body, {trigger, details})` (`openMarkList`) ist
+  „Notes“ am Handy: die markierten Stellen im selben Blatt, Falsch vor
+  Zweifelhaft, „Unvollständig“ eingeklappt unter „N minor notes“; eine Zeile
+  dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
+  zum Ablauf, korrigierte Sätze). `renderStoredAuditMarks` hängt dafür
+  `group.listing` an jede Passage und `body._cxDetails`.
   **Die Vorschau ist erreichbar (seit 2026-10-23, Max: dass ein Klick sie
   festhält, war nicht zu erraten):** wer mit dem Zeiger hineinfährt, behält sie
   und kann ihre Wege nehmen. Verlässt der Zeiger Satz oder Karte, geht sie erst
@@ -7268,6 +7300,10 @@ clipboard failed.“). Kopiert wird, was beim Klick steht
 verwenden direkt den Composer, ohne zusätzliche Antwortaktion. `agent-review.js::evidenceButton`
 gibt Contradictions/Review, Answers und Sources dieselbe dezente Icon-Gestaltung
 und lesbare ARIA-Namen samt Anzahl; der Antwortleser-Vertrag bleibt unverändert.
+Am Handy öffnen „Notes“ (`notesSheet`: solange die Antwort ihre Marken zeigt,
+auch „No objections“) und „Sources“ (`sourcesSheet`) Blätter über der Antwort
+(`App.claimPopover.list`, `App.sourceSheet.openList`) statt des Lesers; der
+Leser bleibt über „All details“ erreichbar.
 **Die Leiste unter einer Agent-Antwort ist ein Bauteil** (UX-Audit
 2026-10-29, B1–B11): `section.agent-review` mit `evidenceNav()`
 (`consensus-footer-tabs agent-evidence-links agent-evidence-grid`) für
@@ -14513,7 +14549,8 @@ zählen nicht):
   stellen: `passageCheck.{apply, verdict, from}` (nur gespeicherte Turns bis
   2026-10-31), `claimPopover.{open(claim,
   anchor, models, navigation, {spans, sideLabel}), close, attachPreview(span, claim,
-  models, {sideLabel}), hidePreview}` (aus `consensus-insights.js`), `agentReview.contextFor`,
+  models, {sideLabel}), hidePreview, list(body, {trigger, details})}` (aus
+  `consensus-insights.js`), `agentReview.contextFor`,
   `syncThreadAskClamp`. Globale `.cx-claim`-Schleifen in `consensus-insights.js`
   schließen `.pc-claim` aus, sonst nähme die Highlights-Einstellung den Marken
   auf der Nachricht Rolle und Label.

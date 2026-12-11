@@ -921,7 +921,7 @@ def test_the_head_ends_on_not_checked_when_the_reviewers_did_not_finish(browser,
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         head = page.locator("#agentAnswer .agent-activity-title")
         expect(head).to_have_text(re.compile(r"^Answer in \d+s · not checked$"))
-        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("Not reviewed – the reviewers did not finish")
+        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("Not reviewed because the reviewers did not finish")
         page.wait_for_timeout(500)
         heads = page.evaluate("() => window.__heads")
         assert all(entry["shown"] for entry in heads if entry["text"].startswith("Answer in")), heads
