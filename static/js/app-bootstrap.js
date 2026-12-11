@@ -535,6 +535,15 @@
           row?.closest(".input-section")?.style.setProperty("--starters-room", room + "px");
         });
       }
+      // On a phone the empty start field rests as the chat's pill, docked at
+      // the bottom (composer.css); composer-collapse.js keeps the state. A
+      // question already in the field keeps it open. Compare's start does not
+      // dock.
+      if (!input.value && !watchPage && document.body.classList.contains("is-hero")
+        && window.App?.runMode?.preference() !== "compare"
+        && window.matchMedia("(max-width: 640px)").matches) {
+        document.body.classList.add("composer-collapsed");
+      }
     }
     // An account's predicted example questions from the first frame
     // (composer-starters.js): the curated ones swapped out in front of the

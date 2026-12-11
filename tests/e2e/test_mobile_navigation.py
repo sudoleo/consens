@@ -115,10 +115,11 @@ def test_mobile_islands_float_over_the_thread_and_yield_while_reading(browser, p
         # From the top, the thread starts below the islands.
         to_top(page)
         assert page.locator('.thread-history-turn').first.bounding_box()['y'] >= header.bounding_box()['height']
-        # The collapsed composer is a pill of the same material.
+        # The collapsed composer is a pill of the same material, 52px high
+        # up to a phone's 640px (composer.css).
         page.wait_for_function("() => document.body.classList.contains('composer-collapsed') && !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
         composer = page.locator('.chat-input-container')
-        expect(composer).to_have_css('border-top-left-radius', '25px')
+        expect(composer).to_have_css('border-top-left-radius', '26px' if width <= 640 else '25px')
         expect(composer).to_have_css('background-color', COMPOSER_SURFACE[theme])
         assert composer.bounding_box()['height'] <= 52
 
@@ -381,11 +382,13 @@ def test_one_line_thread_composer_is_a_pill(browser, phase4_server, width):
     try:
         page.set_viewport_size({'width': width, 'height': 820})
         composer = page.locator('.chat-input-container')
-        # The start screen keeps its box.
-        expect(composer).to_have_css('border-top-left-radius', '20px')
+        # A desktop's start screen keeps its box; a phone's empty start field
+        # is already the chat's pill (52px, composer.css).
+        pill = '26px' if width <= 640 else '25px'
+        expect(composer).to_have_css('border-top-left-radius', pill if width <= 640 else '20px')
         seed_long_answer(page)
         page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
-        expect(composer).to_have_css('border-top-left-radius', '25px')
+        expect(composer).to_have_css('border-top-left-radius', pill)
         # Motion that ends: the light of an idle Send breathes on (send-glow.css).
         page.wait_for_function("() => !document.getAnimations().some(animation => animation.playState === 'running'"
                                " && animation.effect?.getComputedTiming().iterations !== Infinity)")
@@ -686,10 +689,13 @@ def test_iphone_safari_finds_the_page_colour_at_both_bars(browser, phase4_server
     try:
         page.set_viewport_size({'width': width, 'height': 820})
         expect(page.locator('body')).to_have_class(re.compile(r'\bis-hero\b'))
-        # Start screen: the header's edge strip on top; below, the bottom
-        # strip over the letter clouds (which fill the viewport).
-        page.wait_for_function("() => App.letterClouds.state().active"
-            " && getComputedStyle(document.querySelector('.letter-clouds')).opacity === '1'")
+        # Start screen: the header's edge strip on top; below, the field
+        # docked at the bottom on the page's colour (composer.css). A phone
+        # has no letter clouds (letter-clouds.js).
+        page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
+            " && !document.body.classList.contains('composer-animating')"
+            " && getComputedStyle(document.querySelector('.input-section')).position === 'fixed'")
+        assert page.evaluate("() => !App.letterClouds.state().active")
         bars = page.evaluate(SAFARI_BAR_COLOURS)
         assert bars['top'] == bars['page'] and bars['bottom'] == bars['page'], bars
 

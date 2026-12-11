@@ -210,13 +210,18 @@ summary {
 
 /* iOS Safari zooms into any focused field set below 16px and stays zoomed
    (chat search, Watch dialog, follow e-mail, feedback). On touch screens
-   every text field therefore gets exactly 16px (none is designed larger;
-   "1em" would follow the parent, e.g. the 18px body of public pages).
-   !important because component rules with IDs would otherwise win. */
+   every text field therefore gets exactly 16px ("1em" would follow the
+   parent, e.g. the 18px body of public pages). The one field designed
+   larger is the question on a phone: it reads at the answer's 17px
+   (composer.css). !important because component rules with IDs would
+   otherwise win. */
 @media (hover: none) and (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"]),
   textarea,
   select {
     font-size: 16px !important;
   }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+  #questionInput { font-size: var(--font-size-read) !important; }
 }

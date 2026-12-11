@@ -14,9 +14,11 @@ function fakeContext() {
   return ctx;
 }
 
-function boot({ hero = true, reduce = false, hidden = false, canvas = true, watchHidden = true, media = true, dpr = 1, letters } = {}) {
+function boot({ hero = true, reduce = false, hidden = false, canvas = true, watchHidden = true, media = true, dpr = 1, letters, phone = false } = {}) {
   const queue = [];
   const timers = new Map();
+  const widthListeners = [];
+  const screen = { phone };
   let lastTimer = 0;
   // `letters` sets Settings > Display > Letter animations (user-settings.js).
   const files = letters === undefined ? [] : ["static/js/user-settings.js"];
@@ -34,10 +36,13 @@ function boot({ hero = true, reduce = false, hidden = false, canvas = true, watc
       window.setTimeout = (fn, ms) => { timers.set(++lastTimer, { fn, ms }); return lastTimer; };
       window.clearTimeout = id => { timers.delete(id); };
       if (media) {
-        window.matchMedia = query => ({
-          matches: reduce && query.includes("reduced-motion"),
-          addEventListener() {},
-        });
+        window.matchMedia = query => {
+          const width = query.includes("max-width: 640px");
+          return {
+            get matches() { return width ? screen.phone : reduce && query.includes("reduced-motion"); },
+            addEventListener(type, fn) { if (width) widthListeners.push(fn); },
+          };
+        };
       }
       Object.defineProperty(window.document, "hidden", { configurable: true, get: () => hidden });
       window.HTMLCanvasElement.prototype.getContext = function () {
@@ -57,6 +62,8 @@ function boot({ hero = true, reduce = false, hidden = false, canvas = true, watc
     frame(ts = 1000) { queue.splice(0).forEach(fn => fn(ts)); },
     tick() { const due = [...timers.values()]; timers.clear(); due.forEach(t => t.fn()); },
     settle: () => new Promise(resolve => setTimeout(resolve, 0)),
+    // The window crosses the phone width (640px), as a turned tablet does.
+    widen(isPhone) { screen.phone = isPhone; widthListeners.forEach(fn => fn()); },
     press(target) {
       target.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 120, clientY: 90 }));
     },
@@ -81,6 +88,27 @@ describe("letter clouds", () => {
     app.document.body.classList.add("is-hero");
     await app.settle();
     expect(app.state()).toMatchObject({ active: true, running: true });
+  });
+
+  // On a phone the field docks at the bottom of the start screen and the
+  // clouds are gone: no layer, no canvas, no frame, no timer.
+  it("builds nothing on a phone, not even on the empty start screen", () => {
+    const app = boot({ phone: true });
+    expect(app.state()).toMatchObject({ active: false, running: false });
+    expect(app.document.querySelector(".letter-clouds, canvas")).toBeNull();
+    expect(app.queue).toHaveLength(0);
+    expect(app.timers.size).toBe(0);
+    app.press(app.document.getElementById("empty"));
+    expect(app.state().ripples).toBe(0);
+  });
+
+  it("comes once the window grows past a phone and goes when it narrows again", () => {
+    const app = boot({ phone: true });
+    app.widen(false);
+    expect(app.state()).toMatchObject({ supported: true, active: true, running: true });
+    app.widen(true);
+    expect(app.state()).toMatchObject({ active: false, running: false });
+    expect(app.document.querySelector(".letter-clouds").classList.contains("is-off")).toBe(true);
   });
 
   it("never starts when a chat is already open on load", () => {

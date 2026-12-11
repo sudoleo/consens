@@ -1550,10 +1550,13 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
     font-size: var(--font-size-sm);
   }
 
+  /* With the body's 6px the chat stands 20px from the screen's edges, the
+     phone's reading margin; tables and code reach past it to the edges
+     (agent-chat.css). */
   .container {
     width: 100%;
     max-width: 100%;
-    padding-inline: 10px;
+    padding-inline: 14px;
   }
 }
 

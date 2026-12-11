@@ -131,33 +131,45 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         context.close()
 
 
-def test_a_guest_on_a_phone_gets_the_sentence_and_one_row_of_examples(browser, phase4_server):
+def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser, phase4_server):
     context, page = _guest_page(browser, phase4_server)
     try:
         page.set_viewport_size({"width": 375, "height": 812})
         expect(page.locator(".hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)")).to_be_visible()
         expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Ask anything")
+        # The field rests at the foot as the chat's pill (composer.css
+        # "Phones: the start screen docks the field"); over it the examples,
+        # one per row, each a finger's row, and the note between them and the
+        # field.
+        page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
+                               " && !document.body.classList.contains('composer-animating')")
         layout = page.evaluate("""() => {
           const row = document.getElementById('composerStarters');
-          const tops = new Set([...row.children].map(button => Math.round(button.offsetTop)));
-          return { rows: tops.size, pageScroll: document.documentElement.scrollWidth > window.innerWidth };
+          const shown = [...row.children].filter(button => !button.hidden);
+          const note = document.querySelector('.feedback-note').getBoundingClientRect();
+          return { rows: new Set(shown.map(button => Math.round(button.offsetTop))).size, count: shown.length,
+            short: shown.filter(button => button.getBoundingClientRect().height < 48).length,
+            noteBelowList: note.top >= row.getBoundingClientRect().bottom - 0.5,
+            pageScroll: document.documentElement.scrollWidth > window.innerWidth };
         }""")
-        assert layout == {"rows": 1, "pageScroll": False}
+        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "short": 0,
+                                                    "noteBelowList": True, "pageScroll": False}, layout
 
-        # Here the note stands under the examples. They step back but keep
-        # their room, so the centred composer does not jump, and the note
-        # glides up into that room instead of standing alone under a gap.
-        # Measured from the field's bottom: a long example grows the field.
+        # Picking one opens the field with its question. The list steps back
+        # but keeps its room, and the field grows upward from where it
+        # rests: nothing at the foot moves, nothing lies over the list's room.
         starters = page.locator("#composerStarters")
         room = starters.bounding_box()["height"]
-        gap_below_field = page.evaluate(NOTE_BELOW_FIELD)
+        foot = page.locator(".chat-input-container").bounding_box()
         starters.locator(".composer-starter").first.click()
         expect(starters).to_be_hidden()
+        expect(page.locator("#questionInput")).not_to_have_value("")
+        page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                               " && !document.body.classList.contains('composer-animating')")
         assert starters.bounding_box()["height"] == room
-        shift = page.evaluate(
-            "() => parseFloat(getComputedStyle(document.querySelector('.input-section')).getPropertyValue('--starters-room'))")
-        assert shift > room
-        page.wait_for_function(f"() => Math.abs(({NOTE_BELOW_FIELD})() - {gap_below_field - shift}) < 1")
+        field = page.locator(".chat-input-container").bounding_box()
+        assert abs(field["y"] + field["height"] - (foot["y"] + foot["height"])) < 1, (foot, field)
+        assert page.evaluate(NOTE_BELOW_FIELD) < 0
     finally:
         context.close()
 

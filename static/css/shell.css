@@ -3510,7 +3510,8 @@ body.consensus-markers-hidden .consensus-answer-body .cx-spot {
    nothing below it to open into: the (+) menu and the run switch would run
    off the screen. Above the composer is the whole thread, which is exactly
    where a menu belonging to it has room. The hero keeps opening downward —
-   there the input is centred and the space is below it.
+   there the input is centred and the space is below it; a phone's start
+   docks it at the foot and opens upward too (composer.css).
    -------------------------------------------------------------------------- */
 body:not(.is-hero) .chat-input-container .attach-menu {
   top: auto;

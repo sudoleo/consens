@@ -81,20 +81,29 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
             "next_cursor": None}))
         _pro_account(page)
         page.evaluate("() => window.loadBookmarks()")
-        # The start screen: (+), the reviewers and the chat model, Send or the
-        # demo and an example question; Reasoning is in the (+) menu and the
-        # chip's menu. The reviewers keep their words ("3 AIs"), up to 380px
-        # without their marks. The drawing stays 36 px.
+        # The start screen: the field rests at the foot as the chat's pill,
+        # (+) and Send (composer.css); a tap opens it.
+        page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
+                               " && !document.body.classList.contains('composer-animating')")
+        assert_tappable(page, "#attachTrigger", drawn=[38, 38])
+        assert_tappable(page, "#sendButton:visible, .demo-chip:visible")
+        page.locator("#questionInput").tap()
+        page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                               " && !document.body.classList.contains('composer-animating')")
+        # Open: (+), the reviewers and the chat model, Send or the demo and an
+        # example question; Reasoning is in the (+) menu and the chip's menu.
+        # The reviewers keep their words ("3 AIs"), up to 380px without their
+        # marks. (+) is drawn 38 px, as in the pill.
         reviewers = page.locator("#composerModelPicker")
         expect(reviewers.locator(".composer-tool-label")).to_be_visible()
         expect(reviewers.locator(".composer-model-icons")).to_be_visible(visible=width > 380)
         for selector in ("#attachTrigger", "#composerModelPicker", ".composer-models .model-picker-display:visible",
                          ".composer-starter:not([hidden])"):
             assert_tappable(page, selector)
-        assert_tappable(page, "#attachTrigger", drawn=[36, 36])
+        assert_tappable(page, "#attachTrigger", drawn=[38, 38])
         send = "#sendButton:visible, .demo-chip:visible"
         assert_tappable(page, send)
-        # Send draws its 36px circle in the middle of the 44px box.
+        # Send draws its 38px circle in the middle of the 44px box.
         if page.locator("#sendButton").is_visible():
             assert page.locator("#sendButton").evaluate("el => getComputedStyle(el).backgroundClip") == "content-box"
 

@@ -324,6 +324,12 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         page.route("**/agent", respond)
         page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
         _choose_mode(page, "agent")
+        if width < 700:
+            # A phone's empty start rests as the chat's pill (composer.css):
+            # its tools are in the opened field.
+            page.locator('#questionInput').click()
+            page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                                   " && !document.body.classList.contains('composer-animating')")
         # The reviewers' marks and words stand before the chip on the start
         # screen, on a phone in their short form ("3 AIs", agent-mode.js).
         expect(page.locator('#composerModelPicker')).to_be_visible()
@@ -333,7 +339,8 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         expect(page.locator('#composerSourcesToggle')).to_have_count(0)
         # Reasoning has no button in the row: the (+) menu
         # opens its level, on the start screen too, and the chip shows it
-        # quietly beside the chat model (from 701px).
+        # quietly beside the chat model (from 701px, and on a phone from
+        # 420px, where the name keeps its room; composer.css).
         page.locator('#attachTrigger').click()
         page.locator('#agentReasoningMenuOption').click()
         expect(page.locator('.agent-model-picker .model-picker-menu')).to_be_visible()
@@ -342,7 +349,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         expect(page.locator('#agentReasoningMenuState')).to_have_text('High')
         level = page.locator('.agent-model-picker .model-picker-display-level')
         expect(level).to_have_text('High')
-        expect(level).to_be_visible(visible=width > 700)
+        expect(level).to_be_visible(visible=width > 700 or 420 <= width <= 640)
         page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
         expect(page.locator('#quotaTrigger')).to_have_attribute('aria-label', re.compile(r'^75% of today'))
         expect(page.locator("#agentTokenBudget")).to_have_count(0)
@@ -390,31 +397,29 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         expect(evidence_links.locator('svg[aria-hidden="true"]')).to_have_count(3)
         expect(page.locator('#agentAnswer').get_by_role('button', name='Follow up')).to_have_count(0)
         assert evidence_links.first.evaluate('el => getComputedStyle(el).backgroundImage') == 'none'
-        if width <= 540:
-            # The evidence links and the answer's Copy, Watch and Share: six
-            # words do not fit one phone row with air between them, so they
-            # stand in three columns over two lines (agent-chat.css), the
-            # evidence over the actions, from the answer's left edge to its
-            # right, each a finger wide.
+        if width <= 640:
+            # The evidence links and the answer's Copy, Watch and Share: one
+            # row of cells under the answer, from its left edge, each a finger
+            # wide (agent-chat.css). Where the six words do not fit side by
+            # side, the row scrolls sideways in itself, never the page.
             expect(page.locator('#agentAnswer .agent-share-pill')).to_be_visible()
             # Measure one layout frame: activity-height transitions can move the
             # entire row between separate Playwright round trips.
             row = page.evaluate('''() => ({
                 body: document.getElementById('agentAnswerBody').getBoundingClientRect().toJSON(),
+                scrolls: (el => el.scrollWidth > el.clientWidth + 1)(document.querySelector('#agentAnswer .agent-review')),
                 cells: [...document.querySelectorAll('#agentAnswer :is(.agent-evidence-link, .agent-copy-pill, .agent-watch-pill, .agent-share-pill)')]
                     .map(cell => cell.getBoundingClientRect().toJSON())})''')
             boxes = row['cells']
             assert len(boxes) == 6, boxes
             assert all(box['height'] >= 44 and box['width'] >= 43.5 for box in boxes), boxes
-            lines = [boxes[:3], boxes[3:]]
-            assert lines[1][0]['y'] > lines[0][0]['y'], boxes
-            for line in lines:
-                assert max(round(box['y']) for box in line) - min(round(box['y']) for box in line) <= 1, line
-                assert abs(line[0]['left'] - row['body']['left']) <= 1, (line[0], row['body'])
-                assert abs(line[-1]['right'] - row['body']['right']) <= 1, (line[-1], row['body'])
-                assert all(a['right'] <= b['left'] for a, b in zip(line, line[1:])), line
-            # The actions stand in the columns of the evidence.
-            assert all(abs(a['left'] - b['left']) <= 1 for a, b in zip(*lines)), boxes
+            assert max(round(box['y']) for box in boxes) - min(round(box['y']) for box in boxes) <= 1, boxes
+            assert all(a['right'] <= b['left'] for a, b in zip(boxes, boxes[1:])), boxes
+            assert abs(boxes[0]['left'] - row['body']['left']) <= 1, (boxes[0], row['body'])
+            if row['scrolls']:
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
+            else:
+                assert abs(boxes[-1]['right'] - row['body']['right']) <= 1, (boxes[-1], row['body'])
             assert evidence_links.evaluate_all('''links => links.every(link => {
                 const box = link.getBoundingClientRect();
                 return [...link.children].every(child => {

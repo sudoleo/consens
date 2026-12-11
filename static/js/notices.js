@@ -83,6 +83,11 @@
         && !document.body.classList.contains("is-watch-view")) {
       lift = Math.max(lift, window.innerHeight - rect.top + 4);
     }
+    // A phone's start docks the field at the foot (composer.css): the line
+    // sits just above the field, over the examples, not on it.
+    const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
+      ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
+    if (field?.height && field.top < bottomEdge) lift = Math.max(lift, window.innerHeight - field.top + 4);
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
   }
 

@@ -824,74 +824,71 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial); }
 .agent-evidence-links { justify-content: flex-start; gap: var(--space-1) var(--space-3); margin-left: -8px; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
-/* Phones: one toolbar of fixed columns. The evidence links and the
-   answer's Copy, Watch and Share (components-watch.css) are its cells, each a glyph (with its count) over
-   a word, in equal columns from the left edge: every cell keeps its
-   place whatever the answer offers, so a row of two never spreads to
-   the edges, and Notes does not move when the review ends. The links' nav
-   steps aside (display: contents) so all share the row; the score keeps
-   its own line above, the review's state takes the free columns. Five
-   columns (a review: Notes, Sources, Copy, Watch, Share; an older answer
-   without Watch leaves the last one free), six with the answers the agent
-   asked for (Notes, Answers, Sources). A word wider than its column
-   („Keine Einwände“ is 91px, a fifth of a 390px phone 62px) keeps its width
-   and the cells after it move up, never over its edge or off the screen: a
-   cell is its column at most, its word at least (min-width wins), and the
-   cells take the free space before the review's state does. The words stay
-   at least a finger wide (44px). */
+/* Phones: one row of tools under the answer, across the text's width. The
+   evidence links and the answer's Copy, Watch and Share
+   (components-watch.css) are its cells, each a glyph (with its count) over
+   a word, in columns of equal width; the links' nav steps aside
+   (display: contents) so all share the row. The row counts its cells
+   (--links, --acts) for its columns; a column is its word at least. Where
+   the words do not fit side by side (six cells in German on a 375px phone)
+   the row scrolls sideways in itself and fades out at the screen's edges
+   instead of squeezing or wrapping: it reaches past the text's 20px edge
+   to the screen's, and its padding brings the first cell back to the
+   text's edge. The score, the review's state and the reviewers at work
+   take lines of their own above the cells. A pressed cell takes the raised
+   tone at once. */
 @media (max-width: 640px) {
-  .agent-review, .agent-watch-pill-row { --cell: calc((100% - 4 * var(--space-3)) / 5); }
-  .agent-review:has(> .agent-evidence-grid > [data-section="answers"]) { --cell: calc((100% - 5 * var(--space-3)) / 6); }
-  .agent-review > .agent-agreement { flex: 1 0 100%; }
-  .agent-review > .agent-agreement::after { content: none; }
+  .agent-review, .agent-watch-pill-row {
+    --links: 1; --acts: 1;
+    display: grid; align-items: start; gap: 0 var(--space-1);
+    grid-template-columns: repeat(var(--links), minmax(max-content, 1fr)) repeat(var(--acts), minmax(max-content, 1fr));
+    margin: var(--space-4) -20px 0; padding: 0 20px;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  }
+  :is(.agent-review, .agent-watch-pill-row)::-webkit-scrollbar { display: none; }
+  .agent-review:has(> .agent-evidence-grid > :nth-child(2 of .agent-evidence-link:not([hidden]))) { --links: 2; }
+  .agent-review:has(> .agent-evidence-grid > :nth-child(3 of .agent-evidence-link:not([hidden]))) { --links: 3; }
+  .agent-review:has(> .agent-evidence-grid > :nth-child(4 of .agent-evidence-link:not([hidden]))) { --links: 4; }
+  .agent-review:has(> .agent-evidence-grid > :nth-child(5 of .agent-evidence-link:not([hidden]))) { --links: 5; }
+  :is(.agent-review, .agent-watch-pill-row):has(> .consensus-share-pill:not([hidden]) ~ .consensus-share-pill:not([hidden])) { --acts: 2; }
+  :is(.agent-review, .agent-watch-pill-row):has(> .consensus-share-pill:not([hidden]) ~ .consensus-share-pill:not([hidden]) ~ .consensus-share-pill:not([hidden])) { --acts: 3; }
+  .agent-watch-pill-row,
+  .agent-review:not(:has(> .agent-evidence-grid:not([hidden]) > .agent-evidence-link:not([hidden]))) {
+    grid-template-columns: repeat(var(--acts), minmax(max-content, 1fr));
+  }
+  .agent-review:not(:has(> .consensus-share-pill:not([hidden]))) { grid-template-columns: repeat(var(--links), minmax(max-content, 1fr)); }
   .agent-review > .agent-evidence-grid { display: contents; }
-  /* The review's state and the reviewers' marks end where the cells' words
-     end: a cell is 56px high, its word starts 27px down (air, glyph row,
-     gap) and is one line high, the rest of the cell is air. 14px for a
-     browser without the lh unit. Alone on a line of their own they keep the
-     same air below. */
-  .agent-review > :is(.agent-review-status, .agent-review-reviewers) {
-    align-self: flex-end; padding: 0 0 14px; padding-bottom: max(6px, 29px - 1lh); line-height: normal;
+  /* The lines across the row ask the columns for no width of their own
+     (inline-size containment): they wrap in the row's width. */
+  .agent-review > :not(.agent-evidence-grid, .consensus-share-pill) { grid-column: 1 / -1; contain: inline-size; }
+  .agent-review > :is(.agent-agreement, .agent-review-status, .agent-review-reviewers) { order: 1; }
+  .agent-review > .agent-agreement::after { content: none; }
+  .agent-evidence-grid > .agent-evidence-link,
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) {
+    order: 2; align-content: center; gap: 4px; width: auto; min-width: 0; max-width: none; min-height: 56px; margin: 0; padding: 6px 4px;
+    border-radius: var(--radius-md); color: var(--ink-2); font-size: var(--font-size-ui); line-height: normal;
   }
-  .agent-review > .agent-review-status { flex: 0 1 auto; max-width: 100%; }
-  .agent-review > .agent-review-reviewers { min-height: 0; }
-  /* width: Consensus' phone footer gives every .consensus-tab the row (shell.css). */
-  .agent-evidence-grid > .agent-evidence-link { order: 2; flex: 1 1 0; width: auto; min-width: max-content; max-width: var(--cell); }
-  /* All links keep one top and height. */
-  .agent-evidence-grid .agent-evidence-link { align-content: start; }
-  .agent-evidence-grid .agent-evidence-link { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 16px auto; gap: 5px; min-height: 56px; padding: 6px 0; }
+  .agent-evidence-grid > .agent-evidence-link { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 22px auto; }
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) { grid-template-rows: 22px auto; }
+  :is(.agent-evidence-grid > .agent-evidence-link, :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill):active {
+    background: var(--raise); color: var(--ink); transform: none; transition: none;
+  }
+  .agent-evidence-grid .agent-evidence-icon,
+  :is(.agent-review, .agent-watch-pill-row) .share-pill-icon { width: 22px; height: 22px; stroke-width: 1.6; }
   .agent-evidence-grid .agent-evidence-icon { grid-row: 1; grid-column: 1; justify-self: end; }
-  .agent-evidence-grid .consensus-tab-count { grid-row: 1; grid-column: 2; justify-self: start; line-height: 16px; }
-  .agent-evidence-grid .consensus-tab-label { grid-row: 2; grid-column: 1 / -1; justify-self: center; min-width: 44px; text-align: center; }
+  .agent-evidence-grid .consensus-tab-count { grid-row: 1; grid-column: 2; justify-self: start; padding-left: 3px; line-height: 22px; }
+  .agent-evidence-grid .consensus-tab-label { grid-row: 2; grid-column: 1 / -1; justify-self: center; text-align: center; }
   .agent-evidence-grid .agent-evidence-link:not(:has(.consensus-tab-count)) .agent-evidence-icon { grid-column: 1 / -1; justify-self: center; }
-}
-/* Where the words would only fit one line without air between them, the
-   cells stand in three columns over two lines instead, the evidence over
-   the actions: six cells (with the answers the agent asked for) up to
-   420px („Anmerkungen“ to „Teilen“ are 323px of a 390px phone's 358px
-   row), five below 375px (273px of a 320px phone's 278px). A column is as
-   wide as its widest word („Keine Einwände“) at least; the others share
-   the rest. Four cells keep their one line. The score and the review's
-   state, when there, take lines of their own. */
-@media (max-width: 420px) {
-  .agent-review:has(> .agent-evidence-grid > :nth-child(3)):has(> .agent-watch-pill):has(> .agent-share-pill) {
-    display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: var(--space-1) var(--space-3);
+  /* The review's state: a dot in its traffic light and a calm sentence on
+     a line of its own, the size of the phone's second lines. */
+  .agent-review > .agent-review-status {
+    align-self: start; max-width: 100%; margin: 0 0 var(--space-2); padding: 0;
+    color: var(--ink-3); font-size: 0.9375rem; line-height: 1.4; white-space: normal; overflow: visible;
   }
-  /* In three columns every cell is its column; everything else in the row
-     (the score, the review's state) spans all three. */
-  .agent-review:has(> .agent-evidence-grid > :nth-child(3)):has(> .agent-watch-pill):has(> .agent-share-pill)
-    :is(.agent-evidence-link, .consensus-share-pill) { max-width: none; }
-  .agent-review > :not(.agent-evidence-grid, .consensus-share-pill) { grid-column: 1 / -1; }
-}
-@media (max-width: 374px) {
-  .agent-review:has(> .agent-evidence-grid > :nth-child(2)):has(> .agent-watch-pill):has(> .agent-share-pill),
-  .agent-review:has(> .agent-evidence-grid > :nth-child(3)):has(> .agent-share-pill) {
-    display: grid; grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: var(--space-1) var(--space-3);
-  }
-  .agent-review:has(> .agent-evidence-grid > :nth-child(2)):has(> .agent-watch-pill):has(> .agent-share-pill)
-    :is(.agent-evidence-link, .consensus-share-pill),
-  .agent-review:has(> .agent-evidence-grid > :nth-child(3)):has(> .agent-share-pill)
-    :is(.agent-evidence-link, .consensus-share-pill) { max-width: none; }
+  .agent-review > .agent-review-status::before { content: ''; width: 6px; height: 6px; margin: 0 8px 0 0; vertical-align: 0.15em; }
+  .agent-review > .agent-review-reviewers { min-height: 0; margin: 0 0 var(--space-2); }
 }
 .agent-evidence-focus { display: inline-flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; color: var(--ink-3); }
 .agent-evidence-focus select { min-width: 0; max-width: 260px; background: transparent; color: var(--ink-2); border: 0; font: inherit; padding: 6px 0; }
@@ -2082,3 +2079,131 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .thread-watch-fold-button[aria-expanded="true"]::after { transform: rotate(180deg); }
 @media (hover: hover) and (pointer: fine) { .thread-watch-fold-button:hover { background: var(--hover); color: var(--ink); } }
 .thread-watch-fold-button:focus-visible { outline: var(--focus-ring); }
+
+/* ==========================================================================
+   Phones: the conversation (up to 640px)
+   The chat stands 20px from the screen's edges (layout.css). The message is
+   a raised bubble at the right; the answer reads at 17px/1.55. Tables and
+   code reach to both edges of the screen and scroll sideways in themselves,
+   never the page; their text starts on the text's edge and fades out at
+   the screen's. 28px from a message to its answer, 40px from the end of an
+   answer to the next message.
+   ========================================================================== */
+@media (max-width: 640px) {
+  .thread-ask, .thread-history-question { margin-inline: 0; }
+  body.single-agent-active .thread-ask,
+  .thread-history-turn.is-agent-turn > .thread-history-question { margin-bottom: 28px; }
+  .thread-history-turn.is-agent-turn { margin-bottom: 40px; }
+  .thread-ask-bubble { max-width: 86%; padding: 10px 16px; border-radius: var(--radius-xl); background: var(--raise); }
+  .thread-ask-text, .thread-history-question-text { font-size: var(--font-size-read); line-height: 1.45; }
+  /* No pencil: a long press on the bubble opens Copy and Edit
+     (agent-chat.js). The press selects nothing and opens no callout of
+     iOS's own. */
+  .thread-ask-edit { display: none; }
+  .thread-ask-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .message-attachments .is-image-tile :is(.attachment-chip-thumb, .attachment-chip-preview) { border-radius: var(--radius-md); }
+
+  /* The answer's head ("Answer in 12s · checked" and its chevron): a quiet line, the
+     whole line one target that opens the history; the panel's glyph keeps
+     a target of its own at the edge. */
+  .agent-activity > summary { width: 100%; min-height: 44px; padding: 0; gap: 8px; color: var(--ink-3); font-size: 0.9375rem; }
+  .agent-activity-title { font-weight: var(--font-weight-regular); }
+  .agent-activity > summary > .agent-inline-models { margin-left: auto; }
+  .agent-answer-activity .agent-inline-models :is(.agent-sidebar-toggle, .agent-workspace-toggle) { width: 44px; min-height: 44px; }
+  .agent-answer-activity .agent-inline-models .agent-sidebar-toggle svg { width: 20px; height: 20px; }
+  .agent-activity > summary:active { color: var(--ink); }
+
+  /* The answer's text. */
+  .agent-answer > .consensus-answer-body, .thread-history-answer-body { line-height: 1.55; }
+  .consensus-answer-body p { margin-bottom: .85em; }
+  .consensus-answer-body :is(ul, ol) { margin-block: .85em; padding-inline-start: 22px; }
+  .consensus-answer-body li { padding-inline-start: 2px; }
+  .consensus-answer-body ol > li::marker { font-variant-numeric: tabular-nums; }
+  .consensus-answer-body :is(h1, h2, h3, h4, h5, h6) { margin: 1.4em 0 .45em; line-height: 1.3; }
+  .consensus-answer-body h1 { font-size: var(--font-size-xl); }
+  .consensus-answer-body h2 { font-size: var(--font-size-title); }
+  .consensus-answer-body :is(h3, h4, h5, h6) { font-size: 1em; }
+  .consensus-answer-body blockquote { padding-inline-start: 14px; border-inline-start: 1px solid var(--line); }
+  .consensus-answer-body a:not([class]) {
+    color: var(--ink); text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: .18em;
+  }
+  .consensus-answer-body > :first-child { margin-top: 0; }
+  .consensus-answer-body .markdown-table { font-variant-numeric: tabular-nums; }
+
+  /* Wide blocks, edge to edge. A table's wrap is its scroller; a code
+     block's code is, so its Copy stays in the corner while the lines move. */
+  .consensus-answer-body .markdown-table-wrap,
+  .consensus-answer-body .markdown-table-wrap:is(.is-cut-start, .is-cut-end) {
+    box-sizing: border-box; width: auto; max-width: none; margin-inline: -20px; padding-inline: 20px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  }
+  .consensus-answer-body pre {
+    margin-inline: -20px; padding: 0; border: 0; border-radius: 0; overflow: visible; background: var(--raise);
+    white-space: pre; word-break: normal; overflow-wrap: normal; font-size: var(--font-size-sm);
+  }
+  .consensus-answer-body pre > code {
+    display: block; padding: 14px 20px; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
+  }
+  .consensus-answer-body pre > code::-webkit-scrollbar { display: none; }
+  /* Its first line runs under Copy and fades out before it. */
+  .consensus-answer-body pre.has-copy > code {
+    padding-right: 52px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 64px), transparent calc(100% - 24px));
+    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 64px), transparent calc(100% - 24px));
+  }
+  .consensus-answer-body .code-copy { top: 0; right: 8px; width: 44px; height: 44px; }
+  .consensus-answer-body .code-copy svg { width: 17px; height: 17px; }
+  .consensus-answer-body .code-copy:active { color: var(--ink); transition: none; }
+  .consensus-answer-body pre + .md-block-tools { margin-top: 2px; }
+  .consensus-answer-body .katex-display { overscroll-behavior-inline: contain; }
+  .consensus-answer-body img { border-radius: var(--radius-md); }
+
+  /* A refusal or a limit (usage-limit.js): its own calm surface across the
+     text, the traffic light only on its glyph, the main way on as a button
+     across the surface. */
+  .run-blocked { margin: 0 0 var(--space-5); padding: 16px; border: 0; border-radius: var(--radius-md); background: var(--raise); }
+  .run-blocked-title { font-size: var(--font-size-base); }
+  .run-blocked-body { font-size: 0.9375rem; color: var(--ink-3); }
+  .run-blocked-actions { flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+  .run-blocked-btn { width: 100%; min-height: 48px; border-radius: var(--radius-md); font-size: var(--font-size-base); }
+}
+
+/* The head's words at 15px on a phone, with the panel's 44px target beside
+   them: each form of "who checked" (above) steps in at its width at that
+   size, the same longest words measured again (the words have the column
+   less 84px). */
+@media (max-width: 640px) {
+  @container agent-head (max-width: 558px) {
+    .agent-activity.has-check-note > summary :is(.agent-model-stack, .agent-history-models) { display: none; }
+    .agent-activity.has-check-note > summary .agent-inline-controls { border-left: 0; padding-left: 0; margin-left: 0; }
+    .agent-activity.has-check-names .agent-activity-title > :not(.agent-activity-after),
+    .agent-activity.has-check-names .agent-activity-after > .agent-activity-sep:first-child,
+    .agent-activity.has-check-names .agent-activity-by > span { display: none; }
+    .agent-activity.has-check-names .agent-activity-by::before { content: attr(data-count); }
+    .agent-activity.has-check-names .agent-activity-by::first-letter { text-transform: uppercase; }
+  }
+  @container agent-head (max-width: 454px) {
+    .agent-activity.has-check-names .agent-activity-after > .agent-activity-by.is-partial::before { content: attr(data-brief); }
+  }
+  @container agent-head (max-width: 384px) {
+    .agent-activity.has-check-partial .agent-activity-after > .agent-activity-by ~ span { display: none; }
+  }
+  @container agent-head (max-width: 403px) {
+    .agent-activity.has-check-note:not(.has-check-names) .agent-activity-title > :not(.agent-activity-after),
+    .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .agent-activity-sep:first-child { display: none; }
+    .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .is-first { display: inline-block; }
+    .agent-activity.has-check-note:not(.has-check-names) .agent-activity-after > .is-first::first-letter { text-transform: uppercase; }
+  }
+  @container agent-head (max-width: 392px) {
+    .agent-activity.has-check-names .agent-activity-after > .agent-activity-by:not(.is-partial)::before { content: attr(data-least); }
+  }
+  /* "Checked · 12 sentences improved" needs 241px of words: on a narrower
+     head "Checked" stands alone, as "Checked in part" does (Notes counts
+     the outcome under the answer). */
+  @container agent-head (max-width: 319px) {
+    .agent-activity.has-check-names .agent-activity-after > .agent-activity-by ~ span { display: none; }
+  }
+}

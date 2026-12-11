@@ -126,10 +126,12 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         frames = _frames(page)
         # One face from the first frame to the end: Agent's chip with the
         # chat model and its level "Auto" (from 701px), no demo, no Consensus
-        # chip, a quiet Send; "Chat" and "New chat".
+        # chip, a quiet Send; "Chat" and "New chat". On a phone the empty
+        # field rests as the chat's pill from the first frame (composer.css),
+        # its chips come with a tap into it.
         assert len(frames) == 1, frames
         first = frames[0]
-        assert first["agent"] == "chip:DeepSeek V4.1 Flash", first
+        assert first["agent"] == ("hidden" if mobile else "chip:DeepSeek V4.1 Flash"), first
         assert first["consensus"] == "hidden" and first["demo"] == "-" and first["send"] == "disabled", first
         # Daily's two reviewers (Claude, DeepSeek).
         assert first["level"] == ("" if mobile else "Auto") and first["marks"] == 2, first
@@ -137,6 +139,10 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         # On a phone the switch lives in the menu, never cut off in the bar;
         # on a desktop the bar is only a wrapper (display: contents) around it.
         assert first["switchInHeader"] is not mobile
+        if mobile:
+            page.locator("#questionInput").tap()
+            expect(page.locator("#agentModelControls .model-picker-display-text")).to_be_visible()
+            assert page.evaluate("document.body.classList.contains('composer-collapsed')") is False
     finally:
         context.close()
 
@@ -225,10 +231,11 @@ def test_an_ended_session_becomes_the_guest_page_with_a_field_that_types(browser
         # The chat model a guest's chip names: the deployment's default (pages.py).
         default = page.evaluate("document.querySelector('[data-agent-default-label]').dataset.agentDefaultLabel")
         # The chip names the chat model, for the remembered account and the
-        # guest alike; the guest's buttons in the end.
-        assert frames[0]["agent"].startswith("chip:"), frames
+        # guest alike; the guest's buttons in the end. A phone's empty field
+        # rests as the pill, without its chips.
+        assert frames[0]["agent"] == "hidden" if mobile else frames[0]["agent"].startswith("chip:"), frames
         last = frames[-1]
-        assert last["guestButtons"] and last["agent"] == f"chip:{default}", last
+        assert last["guestButtons"] and last["agent"] == ("hidden" if mobile else f"chip:{default}"), last
         # A guest's model list never loads: no level beside the model.
         assert last["level"] == "" and last["consensus"] == "hidden", last
         assert not page.evaluate("document.getElementById('viewSwitchWatches').classList.contains('has-watch-pulse')")
@@ -263,7 +270,7 @@ def test_a_guest_sees_agent_and_the_demo_offer_from_the_first_frame_and_it_fades
         assert first["demo"] == "demo" and first["send"] == "hidden" and first["guestButtons"], first
         # The chat model a guest's chip names: the deployment's default (pages.py).
         default = page.evaluate("document.querySelector('[data-agent-default-label]').dataset.agentDefaultLabel")
-        assert first["agent"] == f"chip:{default}", first
+        assert first["agent"] == ("hidden" if mobile else f"chip:{default}"), first
         assert first["consensus"] == "hidden", first
         assert first["level"] == "" and first["marks"] == 2, first
         assert first["greeting"] == "Get a second opinion. And a third.", first
@@ -372,6 +379,10 @@ def test_the_first_send_moves_the_field_in_one_movement(browser, phase4_server, 
         _settled(page)
         page.evaluate(NEVER_ENDING_AGENT)
         page.locator("#questionInput").fill("Is a heat pump worth it in a 1970s house?")
+        # A phone's start field rests as the pill and opens with the first
+        # letter (composer.css); the send starts from the open field.
+        page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                               " && !document.body.classList.contains('composer-animating')")
         start = page.locator(".chat-input-container").bounding_box()
         page.evaluate(TRACK_FIELD)
         page.locator("#sendButton").tap() if mobile else page.locator("#sendButton").click()

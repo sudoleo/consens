@@ -1433,6 +1433,8 @@
   "checked in part by {count} AIs": "teilweise geprüft von {count} KIs",
   "names|{first} and {last}": "{first} und {last}",
   "Edit and send again": "Bearbeiten und neu senden",
+  "Edit": "Bearbeiten",
+  "Message options": "Optionen zur Nachricht",
   "Select at most {limit} reviewers to send your message.": "Wähle höchstens {limit} Prüfer, um deine Nachricht zu senden.",
   "Select at most {limit} reviewers before sending.": "Wähle vor dem Senden höchstens {limit} Prüfer.",
   "Showing an app…": "Zeigt eine App…",

@@ -785,6 +785,15 @@
     setSendButtonRunning(isRunActive());
   }
 
+  // The finger feels the press (the native shell's App.haptic; a browser
+  // has none): firm for a message that goes out, light for a stop. Read
+  // before the click changes the button.
+  document.addEventListener("click", event => {
+    const button = event.target?.closest?.("#sendButton");
+    if (!button || button.disabled) return;
+    window.App.haptic?.(button.classList.contains("is-cancel-action") ? "light" : "medium");
+  }, true);
+
   window.isRunActive = isRunActive;
   window.App.syncSendButtonRunning = syncSendButtonRunning;
 })();

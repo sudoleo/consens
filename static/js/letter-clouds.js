@@ -15,6 +15,10 @@
  * zeigt ruhende Wolken ohne Welle; die Einstellung „Letter animations“ aus
  * zeigt gar keine.
  *
+ * Am Handy (bis 640px Breite) gibt es die Wolken nicht: dort dockt das
+ * Eingabefeld unten an, und die Ebene wird gar nicht erst gebaut (keine
+ * Leinwand, kein Bildtakt, kein Zuhörer außer dem auf die Breite).
+ *
  * Öffentlich: window.App.letterClouds { state(), splash(x, y) }.
  */
 (function () {
@@ -54,24 +58,15 @@
 
   const reduceQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  const phoneQuery = window.matchMedia("(max-width: 640px)");
   const reduced = () => !!reduceQuery.matches;
+  const phone = () => !!phoneQuery.matches;
   const now = () => performance.now() / 1000;
   const ss = v => { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
   const rnd = (a, b) => a + Math.random() * (b - a);
 
-  const layer = document.createElement("div");
-  layer.className = "letter-clouds is-off";
-  layer.setAttribute("aria-hidden", "true");
-  const gc = document.createElement("canvas");
-  gc.className = "letter-clouds-glyphs";
-  const fc = document.createElement("canvas");
-  fc.className = "letter-clouds-fog";
-  layer.append(gc, fc);
-  body.prepend(layer);
-
-  const g = gc.getContext("2d");
-  const f = fc.getContext("2d");
-  const supported = !!(g && f);
+  let layer = null, gc = null, fc = null, g = null, f = null;
+  let supported = false, mounted = false;
 
   let dpr = 1, cw = 7, rh = 13, W = 0, H = 0, cols = 0, rows = 0;
   let chars = null, fw = 0, fh = 0, img = null, cvis = null, atlas = null;
@@ -356,7 +351,7 @@
   // Einstellungen > Anzeige > Buchstaben-Animationen aus (Kontoeinstellung):
   // keine Wolken, auch keine ruhenden. Raw HTML zeigt ebenfalls keine.
   function wanted() {
-    if (!body.classList.contains("is-hero")) return false;
+    if (phone() || !body.classList.contains("is-hero")) return false;
     if (window.App.userSettings?.get("letter_animations") === false) return false;
     if (window.App.userSettings?.get("raw_display") === true) return false;
     return !document.querySelector(".watch-page:not([hidden])");
@@ -400,7 +395,27 @@
     cols = rows = 0;
   }
 
-  if (supported) {
+  // Die Ebene samt Leinwänden und Zuhörern entsteht erst, wenn das Fenster
+  // breiter als ein Handy ist; ein Handy baut sie nie.
+  function mount() {
+    if (mounted) return;
+    mounted = true;
+    layer = document.createElement("div");
+    layer.className = "letter-clouds is-off";
+    layer.setAttribute("aria-hidden", "true");
+    gc = document.createElement("canvas");
+    gc.className = "letter-clouds-glyphs";
+    fc = document.createElement("canvas");
+    fc.className = "letter-clouds-fog";
+    layer.append(gc, fc);
+    body.prepend(layer);
+    g = gc.getContext("2d");
+    f = fc.getContext("2d");
+    supported = !!(g && f);
+    if (!supported) {
+      layer.remove();
+      return;
+    }
     new MutationObserver(sync).observe(body, { attributes: true, attributeFilter: ["class"] });
     layer.addEventListener("transitionend", event => {
       if (event.target === layer && event.propertyName === "opacity") release();
@@ -442,9 +457,13 @@
       if (waving) event.preventDefault();
     });
     sync();
-  } else {
-    layer.remove();
   }
+
+  if (!phone()) mount();
+  phoneQuery.addEventListener?.("change", () => {
+    if (!phone()) mount();
+    sync();
+  });
 
   window.App.letterClouds = {
     state: () => ({ supported, active, running: !!(raf || timer), ripples: rip.length }),

@@ -15,6 +15,11 @@ def test_composer_mode_bar(browser, phase4_server, width, dark):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     try:
+        # The page opens 1280px wide, where Compare's start brings its tools
+        # in with a rise (about 250 to 460ms after the start). A phone width
+        # set before it ends hides them mid-rise, and the rise never ends.
+        page.wait_for_function("() => document.getElementById('composerTools')?.hidden === false"
+                               " && !document.querySelector('.is-revealing')")
         page.set_viewport_size({"width": width, "height": 900})
         # An account with Agent beside Compare, so the next message can
         # change mode while a result stays on screen.
