@@ -166,23 +166,6 @@
 }
 .lc-models .lp-eyebrow::before { transform: scaleX(-1); }
 
-/* The point advances along the same hairline across the five examples. */
-#review { --stop: 10%; }
-#workspace { --stop: 30%; }
-#files { --stop: 50%; }
-#browser { --stop: 70%; }
-#watch { --stop: 90%; }
-.lc-part:not(.lc-models) > .lc-beat .lp-eyebrow::after {
-  height: 35px;
-  margin-block: -10px;
-  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
-  background:
-    radial-gradient(circle at var(--stop) 50%, var(--ink) 1.6px, transparent 2.5px),
-    radial-gradient(ellipse 52px 1px at var(--stop) 50%, var(--lc-gold), transparent),
-    radial-gradient(ellipse 12px 9px at var(--stop) 50%, color-mix(in srgb, var(--lc-gold) 34%, transparent), transparent),
-    radial-gradient(ellipse 64px 17px at var(--stop) 50%, color-mix(in srgb, var(--lc-blue) 19%, transparent), transparent),
-    linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
-}
 .lc-h2 {
   margin: 0;
   color: var(--ink);
@@ -627,34 +610,18 @@
 
 .lc .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--lc-blue); }
 
-/* A lunar cycle marks the four-week jump in the example. */
-.lc-day {
-  margin: clamp(64px, 10vh, 96px) 0 clamp(30px, 5vh, 44px);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(12px, 4vw, 24px);
+/* The day that starts later in the same chat, as a messenger separates its
+   days (agent-chat.css .thread-day): one tinted capsule, no rule. */
+.lc-day { margin: clamp(64px, 10vh, 96px) 0 clamp(30px, 5vh, 44px); text-align: center; }
+.lc-day span {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--raise);
   color: var(--ink-2);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   line-height: 1.4;
-  text-align: center;
-}
-.lc-day::before, .lc-day::after {
-  content: "";
-  flex: 0 0 82px;
-  height: 18px;
-  background:
-    radial-gradient(circle at 5px 50%, var(--ground) 5px, transparent 6px),
-    radial-gradient(circle at 8px 50%, var(--lc-blue) 5px, transparent 6px),
-    radial-gradient(circle at 34px 50%, var(--ground) 7px, transparent 8px),
-    radial-gradient(circle at 41px 50%, var(--ink-3) 5px, transparent 6px),
-    radial-gradient(circle at 76px 45%, color-mix(in srgb, var(--lc-gold) 58%, white) 1px, var(--lc-gold) 5px, transparent 6px);
-  opacity: .8;
-}
-.lc-day::after { transform: scaleX(-1); }
-@media (max-width: 339px) {
-  .lc-day::before, .lc-day::after { flex-basis: 48px; background-position: right; background-size: 82px 100%; }
 }
 .lc-sent { color: var(--ink-3); font-size: var(--font-size-sm); }
 

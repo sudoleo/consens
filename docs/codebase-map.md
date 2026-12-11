@@ -751,8 +751,8 @@ Horizont (`static/brand/horizon.webp`). Der Hinweis zu sensiblen Daten und
 Fehlern der Modelle (`.lc-foot`) folgt auch auf dem Handy unter dem Feld.
 
 Die Demo folgt einer fünftägigen Autoreise durch Südtirol. Jedes Kapitel
-(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`). Der Lichtpunkt neben
-der Kapitelnummer zeigt die Position im Beispiel.
+(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`). Neben der
+Kapitelnummer läuft eine Haarlinie nach rechts aus, ohne weiteren Schmuck.
 - `#review` (01) zeigt nur den strittigen dritten Tag. Claude meldet die
   Sperre des Stilfser Jochs, DeepSeek hat keine Einwände (`.lc-reviewers`).
   Die Markierung (`.cx-claim.is-major`) hebt den Pass hervor. Eine Linie
@@ -769,7 +769,7 @@ der Kapitelnummer zeigt die Position im Beispiel.
 - `#watch` (05): die Watch-Karte des Chats mit den Klassen und Stilen der App
   (`.agent-watch-card`, `watch-card.css`; `agent-watch.js` baut sie dort,
   `test_landing_watch_card_uses_the_words_of_the_app_card` hält Klassen und
-  Worte an der App), „4 weeks later“ zwischen Mondphasen (`.lc-day`) und
+  Worte an der App), „4 weeks later“ als getönte Tageskapsel wie im Chat (`.lc-day`) und
   der Lauf, den die Watch schickt, mit Foto. Darunter „See a live Watch“, nur
   wenn es eine laufende, kuratierte öffentliche Watch gibt (siehe unten).
 - `#models`: die Modellfamilien als Marken (`.lp-logos`). Kommt eine Familie in
@@ -4320,7 +4320,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gehen weiter einzeln raus. Dazu lesen die Module im Klick weniger Layout:
   Fragen-Faltung nur noch im ResizeObserver, leere Aktivitätsvorschau und
   leere Antwort ohne Messung, Sidebar-Zeile und Kopfkante im nächsten Frame.
-- **Buchstabenwolken im Hero (seit 2026-10-16)** — `static/js/letter-clouds.js`
+- **Galaxie aus Buchstaben im Hero** — `static/js/letter-clouds.js`
   (App-Gruppe vor `app-init.js`, `App.letterClouds` `{state(), splash(x, y)}`)
   und `static/css/letter-clouds.css`. Das Modul hängt `.letter-clouds` als
   erstes Kind in `<body>` (fixed, `z-index: 0`, `pointer-events: none`,
@@ -4332,41 +4332,46 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (ausblenden, dann `visibility: hidden`) und die Schleife (rAF und Timer) endet; im Chat
   kostet sie nichts: Nach dem Ausblenden (`transitionend` der Deckkraft) gibt
   sie ihre Leinwände frei (0×0, bei DPR 2 rund 30 MB), eine Größenänderung
-  merkt sie sich nur (`stale`) und misst beim nächsten Start neu (seit
-  2026-10-20, Apple-Audit D11). Ein neues Format übernimmt die Zeichen, die
-  schon dastehen; neu gewürfelt werden nur hinzugekommene Zellen (Tastatur,
-  Drehen). Bauweise: ein Glyphen-Canvas (Atlas, fast nie neu
-  gemalt, Deckkraft 0.26; seit 2026-10-20 in voller Gerätedichte bis 3x statt
-  höchstens 2x, Apple-Audit G16: auf dem iPhone waren die Zeichen 1,5-fach
-  hochskaliert; gemessen 390 px, DPR 3 gegen 2: Haupt-Thread Ruhe +3–5 ms/s
-  bei ~25–33 ms/s, Welle +10–20 ms/s, Leinwand 1170×2532 statt 780×1688,
-  am echten iPhone noch nachzumessen) unter einem winzigen Nebel-Canvas in der
-  berechneten Seitenfarbe (1 Punkt je 10 px, vom Browser weich hochskaliert);
-  pro Bild ändert sich nur der Nebel. Wolken = zwei gedrehte Abtastungen
-  eines normierten, kachelbaren Wertrauschens (ungedreht zeichnet das Gitter
-  gerade Kanten, ohne Normierung schwankte die Bedeckung 0–50 %), blenden
-  über 7 s ein und lichten sich um `.input-section`. Ruhe 10 Bilder/s, die
-  ein `setTimeout` weckt (dazwischen schläft der Tab, kein rAF pro
-  Bildschirmtakt; `state().running` zählt rAF oder Timer), Welle im vollen
-  Bildtakt per rAF; die Wolken werden auch dann nur im Ruhetakt neu
-  gerechnet. Das Rauschen wird ohne Gleitkomma-`%` abgetastet (Koordinaten um
-  `OFF` positiv verschoben, Bitmasken kacheln).
-  `pointerdown` auf einer freien Stelle startet eine einzelne schräge
-  Lichtspur im Nebel-Canvas. Die betroffenen Zellen werden beim Klick
-  berechnet und für 1,7 s in Rauchblau und Gold aufgehellt oder abgedunkelt.
-  Die Spur spart den Eingabebereich aus. Der nächste Klick ersetzt sie,
-  `state().ripples` ist somit 0 oder 1. Steuerelemente, Sidebar, Navigation
-  und Dialoge lösen keine Spur aus. Solange ein solcher Klick gedrückt ist, bricht
+  merkt sie sich nur (`stale`) und misst beim nächsten Start neu. Ein neues
+  Format übernimmt die Zeichen, die schon dastehen; neu gewürfelt werden nur
+  hinzugekommene Zellen (Tastatur, Drehen).
+  Bild: ein schräges Band wie das Sternenband der Landing (`TILT`, fällt nach
+  rechts ab), dessen Mitte hinter `.input-section` liegt und nachgleitet, wenn
+  der Block seine Höhe ändert. Die Zeichen stehen nahe der Achse, wo ein
+  entlang des Bandes gestrecktes Rauschen die Glockenkurve überschreitet; eine
+  dünne Spur an der Achse bleibt frei (Staubspur). Der Nebel trägt einen
+  Farbhauch (`HAZE`: kühl im Körper, warm an der Spur; hell dunkelt er ab,
+  dunkel hellt er auf), der dem Eingabeblock in einer Ellipse ausweicht
+  (`hollow()`), die Zeichen lichten sich um ihn im Rechteck (`quiet()`).
+  Einzelne Sterne (`seedStars()`, die meisten am Band, drei Töne) funkeln langsam.
+  Bauweise: drei Leinwände. Ein Glyphen-Canvas (Atlas, fast nie neu gemalt,
+  Deckkraft 0.26, volle Gerätedichte bis 3x) liegt unter einem winzigen
+  Nebel-Canvas (1 Punkt je 10 px, vom Browser weich hochskaliert), der die
+  Zeichen in Seitenfarbe abdeckt und den Farbhauch trägt; darüber die Sterne in
+  einfacher Dichte (eine dritte Leinwand in Gerätedichte kostete noch einmal
+  rund 30 MB). `clouds()` rechnet Nebel und Farbe im Ruhetakt in `base`, jedes
+  Bild kopiert `base` und legt nur die Wellen darüber. Das Rauschen ist ein
+  normiertes, kachelbares Wertrauschen, gedreht abgetastet (ungedreht zeichnet
+  das Gitter gerade Kanten) und ohne Gleitkomma-`%` (Koordinaten um `OFF`
+  positiv verschoben, Bitmasken kacheln). Die Galaxie blendet über 7 s ein.
+  Ruhe 10 Bilder/s, die ein `setTimeout` weckt (dazwischen schläft der Tab,
+  kein rAF pro Bildschirmtakt; `state().running` zählt rAF oder Timer), die
+  Sterne nur in jedem zweiten Ruhebild; Welle im vollen Bildtakt per rAF.
+  `pointerdown` auf einer freien Stelle startet eine Welle samt ein bis zwei
+  Nachläufern (`splash()`, höchstens `MAX_RIPPLES` = 9 zugleich, also drei
+  Klicks; `state().ripples` zählt sie): ein unregelmäßiger, abbremsender Ring,
+  der Zeichen freilegt, den Nebel leicht tönt und Sterne aufleuchten lässt.
+  Steuerelemente, Sidebar, Navigation und Dialoge lösen keine Welle aus.
+  Solange ein solcher Klick gedrückt ist, bricht
   `selectstart` ab: Doppel-, Dreifachklick oder Ziehen markierten sonst den
   Hinweis unter dem Composer. Theme-Wechsel (`body.dark-mode`, System) malt neu,
   verdeckter Tab rechnet nicht. Ohne `matchMedia` (reduzierte Bewegung nicht
   prüfbar) oder Canvas bleibt das Modul aus; `prefers-reduced-motion` zeigt
-  ruhende Wolken ohne Welle. Die Kontoeinstellung `letter_animations: false`
-  (Settings → Display → Letter animations, seit 2026-10-23; gilt seit
-  2026-11-13 nur noch für die Wolken) zeigt gar keine:
+  die ruhende Galaxie ohne Welle. Die Kontoeinstellung `letter_animations: false`
+  (Settings → Display → Letter animations) zeigt gar keine:
   `wanted()` ist dann falsch, ein Umschalten (`userSettings.onChange`) blendet
-  die Ebene sofort aus oder ein. Am Handy (bis 640 px, seit 2026-12-11) gibt
-  es die Wolken nicht: `mount()` baut Ebene, Leinwände und Zuhörer erst, wenn
+  die Ebene sofort aus oder ein. Am Handy (bis 640 px) gibt
+  es sie nicht: `mount()` baut Ebene, Leinwände und Zuhörer erst, wenn
   das Fenster breiter ist (kein Canvas, kein Bildtakt, nur der Zuhörer auf die
   Breite); wird es wieder schmal, ist `wanted()` falsch und die Ebene geht wie
   beim Verlassen des Hero. Tests: `tests/js/letter-clouds.test.mjs`,

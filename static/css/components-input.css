@@ -241,13 +241,16 @@ body.is-hero .input-section .send-glow { --glow: #9daec2; }
     height: auto;
   }
 }
+/* A phone's greeting stands on the 20px edge of the docked block
+   (below): the mark keeps that edge, over the greeting. */
 @media (max-width: 640px) {
   .hero-mark {
     top: auto;
-    bottom: calc(100% + 24px);
-    right: 50%;
-    transform: translateX(50%);
-    width: 64px;
+    bottom: calc(100% + 20px);
+    left: calc(20px + env(safe-area-inset-left, 0px));
+    right: auto;
+    transform: none;
+    width: 56px;
   }
   body.is-hero:not(.direct-comparison-active) {
     --hero-greeting-size: clamp(1.125rem, 5.8vw, 1.75rem);
