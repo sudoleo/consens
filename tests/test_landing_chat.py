@@ -22,7 +22,7 @@ PHOTOS = ROOT / "static" / "landing"
 def test_the_page_is_a_claim_and_one_thread_of_chapters():
     assert LANDING.count("<h1") == 1
     chapters = re.findall(r'<section class="lc-part[^"]*" id="([a-z]+)">', LANDING)
-    assert chapters == ["workspace", "review", "files", "browser", "watch", "models"]
+    assert chapters == ["review", "workspace", "files", "browser", "watch", "models"]
     # One heading a chapter and the last line of the page.
     assert LANDING.count('<h2 class="lc-h2">') == len(chapters) + 1
     # Nothing stands beside the thread: the page has no second column and
@@ -75,14 +75,11 @@ def test_the_page_stands_whole_without_the_script():
     assert SCRIPT.index("prefers-reduced-motion: reduce") < SCRIPT.index('root.classList.add("lc-js")')
 
 
-def test_the_reviewed_plan_is_the_plan_the_agent_wrote():
-    rows = re.findall(r"<tr[^>]*><td>(Day \d)</td><td>(.*?)</td></tr>", LANDING)
-    words = [(day, re.sub(r"<[^>]+>", "", text)) for day, text in rows]
-    assert len(words) == 11
-    assert words[:5] == words[5:10]
-    # The review marks one place, the day the correction replaces.
+def test_the_demo_follows_one_correction_through_to_the_slide():
     assert LANDING.count("cx-claim is-audit is-major") == 1
-    assert words[10][0] == "Day 3" and words[10][1] != words[2][1]
+    assert "md-timeline" not in LANDING
+    assert LANDING.index("Lake Resia via the Reschen Pass") < LANDING.index('id="workspace"')
+    assert '<p class="lc-slide-title">Lake Resia</p>' in LANDING
 
 
 def test_every_photo_is_sized_light_and_credited():

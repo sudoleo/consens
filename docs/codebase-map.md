@@ -744,38 +744,21 @@ es mitläuft, ist es eine Zeile hoch wie der Composer von `/app` ((+), Frage,
 Prüfer, Senden); am Ende ruht es zweizeilig unter „Try it with your own
 question.“ (`.lc-dock.is-end`). Neben dem Faden steht nichts.
 
-Der Faden spielt EINE Frage durch, eine Reise mit dem Auto (5 Tage Südtirol und
-Gardasee, 1.500 € Budget). Jedes Kapitel ist ein `section.lc-part` mit einer
-Überschrift aus zwei Sätzen (`.lc-h2`, der zweite in `--ink-3`) und zeigt an der
-Frage eine Sache:
-- `#workspace` (01): das Arbeitsplatz-Fenster mit offenem Terminal-Reiter
-  (`.lc-ws`, Nachbau des Panels aus `workspace-view.js`: Titel, Schalter
-  Browser | Terminal, Statuszeile), die Antwort als Kennzahlen (`.md-figures`
-  aus `answer-shapes.css`), drei Fotos als Collage (`.lc-collage`, wie
-  `.md-picture-line` in `/app`) und der Reiseplan als Zeitstrahl
-  (`table.md-timeline`).
-- `#review` (02): derselbe Plan. Darüber stehen die Prüfer als eigene Zeilen
-  in Lesegröße (`.lc-reviewers`: Marke, Name, Ergebnis; „1 wrong“ bei Claude,
-  „No objections“ bei DeepSeek), weil das Kapitel zeigt, dass mehrere Modelle
-  prüfen und eines sieht, was das andere nicht sah. Farbe trägt im Kapitel nur
-  der Fund: die Tönung hinter den markierten Worten und der Punkt in der Notiz
-  (`--dispute`), dazu der grüne Punkt des korrigierten Tags. Die Marken der
-  Prüfer sind einfarbig wie die Modellfamilien (`.lp-logo-mark`), „1 wrong“
-  und „Wrong“ stehen in Tinte, auch die markierten Worte, in beiden Themes
-  (Max: sonst wirkt es verspielt). Die Prüfer markieren „The Stelvio Pass.“
-  (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in Lesegröße unter
-  dem Tag, als Ton (`--raise`) ohne Schatten, Rahmen und Pfeil, danach der
-  korrigierte Tag mit grünem Punkt (`.lc-fixed`) und der Satz der Seite
-  (`.lc-win`). Mehr Bauformen hat das Kapitel nicht: keine Kennzahlen nach der
-  Korrektur. In diesem Kapitel steht kein Foto: Der Fund ist
-  die Hauptsache der Seite und soll nicht untergehen (Max).
-- `#files` (03): `south-tyrol.pptx` in der Dateivorschau (`.lc-viewer`, Nachbau
-  von `file-viewer.js`: Name, „PowerPoint · 6 slides“, Download, Leiste mit
-  Miniaturen; die Folie ist in beiden Themes weiß, Schrift in `cqw`).
-- `#browser` (04): dasselbe Fenster mit offenem Browser-Reiter im Zustand „der
-  Agent wartet auf dich“ (`.lc-ws-turn`, „Take over“): ein Buchungsformular,
-  das an der Kartennummer endet. Was der Agent eingetragen hat, ist ein grauer
-  Balken, nie ein Name.
+Die Demo folgt einer fünftägigen Autoreise durch Südtirol. Jedes Kapitel
+(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`).
+- `#review` (01) zeigt nur den strittigen dritten Tag. Claude meldet die
+  Sperre des Stilfser Jochs, DeepSeek hat keine Einwände (`.lc-reviewers`).
+  Die Markierung (`.cx-claim.is-major`) hebt den Pass hervor. Eine Linie
+  verbindet ihn über den Hinweis (`.lc-note`) mit der korrigierten Route
+  zum Reschensee (`.lc-fixed`).
+- `#workspace` (02) zeigt die Kalkulation im Terminal des nachgebildeten
+  Arbeitsplatzes (`.lc-ws`), Gesamtkosten und Restbudget (`.md-figures`)
+  sowie drei Fotos (`.lc-collage`).
+- `#files` (03) übernimmt den Reschensee in die Folie der Dateivorschau
+  (`.lc-viewer`, `south-tyrol.pptx`).
+- `#browser` (04) zeigt im Browser-Reiter die vorbereitete Hotelbuchung mit
+  Gesamtpreis und der Übergabe vor der Zahlung (`.lc-ws-turn`). Die statische
+  Vorschau enthält keine Zahlungsfelder.
 - `#watch` (05): die Watch-Karte des Chats mit den Klassen und Stilen der App
   (`.agent-watch-card`, `watch-card.css`; `agent-watch.js` baut sie dort,
   `test_landing_watch_card_uses_the_words_of_the_app_card` hält Klassen und
@@ -789,9 +772,7 @@ Die Leiste markiert `#harness` (Kapitel 01 bis 04 in einem `div.lc-part`) und
 Benchmark-Abschnitt gibt es auf der Landing nicht mehr (Max 2026-11-20),
 `/benchmark` ist im Footer verlinkt.
 
-Wahr und nachprüfbar ist, was der Prüfer im Beispiel behauptet (Stilfser Joch
-im Winter gesperrt, öffnet meist Ende Mai; Reschenpass ganzjährig offen; 48
-Kehren, 2.757 m). Budget, Hotel, Fahrzeiten und der Fund der Watch gehören zum
+Sperrung, Route, Budget, Hotel, Fahrzeiten und der Fund der Watch gehören zum
 Beispiel. Die fünf Fotos liegen unter `static/landing/` (Wikimedia Commons, CC
 BY-SA 4.0 bzw. CC BY 3.0, beschnitten); jede Bildzeile (`.lc-credit`) nennt
 Urheber und Lizenz mit Link. `tests/test_landing_chat.py` hält die Reihenfolge
@@ -814,21 +795,12 @@ ist nichts versteckt und nichts wartet. Das Skript:
   Nachlauf zu spät, die letzte Schwelle eines Beobachters allein bleibt bei
   Bruchteilen von Pixeln aus, und das Stück bliebe unsichtbar. Eine Seite in
   Ruhe liest nichts.
-- Die Prüfung (`[data-review]`) läuft einmal ab: `plain` → `reviewing`, sobald
-  die Zeilen der Prüfer über dem Feld stehen („Reading…“ je Prüfer, dazu der
-  Schimmer `.lp-agent-answer.is-reviewing`) → `found`, sobald 700 ms gelesen
-  wurde und der Platz der Notiz im Bild ist. Dann zeigen die Prüfer ihr
-  Ergebnis, die unbeanstandeten Tage treten in `--ink-3` zurück (Farbe, nicht
-  Deckkraft: 4,5:1 bleibt), die Marke zieht sich von links auf, und die Tage nach der Notiz
-  gleiten für sie auseinander (`transform` um `--note-room`, das Skript misst
-  die Höhe; kein neues Layout, unter dem Plan bewegt sich nichts). Was danach
-  kommt (`data-after-review`), wartet 900 ms, bis der Fund steht. Die Uhr gilt
-  für den, der stehen bleibt; das Scrollen geht vor: Steht die Notiz im Bild
-  und schon über 60 % der Fensterhöhe (`PASSED`), ist der Fund sofort da
-  (`data-pace="quick"`, alle Wartezeiten zwischen seinen Teilen entfallen über
-  `--lc-wait: 0`) und die Korrektur wartet nicht. Sonst sähe ein Leser, der
-  zügig scrollt, den Plan ein zweites Mal und sonst nichts. Eine Prüfung, an
-  der der Leser vorbeigesprungen ist, steht ohne Uhr sofort im letzten Bild.
+- Die Prüfung (`[data-review]`) wechselt von `plain` auf `reviewing`, sobald
+  die Prüfer über dem Eingabefeld stehen. Nach 700 ms und bei sichtbarer
+  Notiz erscheinen Markierung und Ergebnisse (`found`). Die korrigierte
+  Route (`data-after-review`) folgt nach 900 ms. Erreicht die Notiz schon
+  die oberen 40 % des Fensters, entfallen die Wartezeiten (`data-pace="quick"`).
+  Übersprungene Prüfungen stehen sofort im Endzustand.
 - Die Watch-Karte (`[data-watch]`) wechselt mit der Scroll-Position zwischen
   `proposal`, `pressing` und `watching` (`watchState`); die Worte beider
   Zustände stehen im Markup (`data-when`), wo die deutsche Seite sie übersetzt.

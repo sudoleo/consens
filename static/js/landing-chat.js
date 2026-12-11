@@ -109,31 +109,17 @@
   const line = () => window.innerHeight - under - 24;
 
   // ---- the review ----------------------------------------------------------
-  // Played once, because it is a thing that happens: the reviewers read (a
-  // sheen over the plan), then their finding is there. landing-chat.css
-  // draws each phase and the order in which the pieces of "found" arrive
-  // (the days step back, the mark, the note).
-  //
-  // The clock is for a reader who stays; the scroll overrules it. A reader
-  // who scrolls on would be past the place before a clock had run, and
-  // would have seen the plan a second time and nothing else. So the
-  // reviewers start reading as soon as their lines show, and once the note's
-  // place stands in view above PASSED of the window's height the finding is
-  // there at once.
+  // Scrolling takes precedence over the clock: the finding should be
+  // visible before a fast reader passes the route.
   const READING_MS = 700;
   // The correction comes after the finding has landed.
   const SETTLE_MS = 900;
-  const PASSED = 0.6;
+  const PASSED = 0.4;
   const PLAIN = 0, READING = 1, READ = 2, FOUND = 3, SETTLED = 4;
   const reviews = Array.from(document.querySelectorAll("[data-review]")).map(el => ({
     el, plan: el.querySelector(".lc-claims"), note: el.querySelector(".lc-note"),
-    room: el.querySelector(".lc-note-row"), lead: el.querySelector("[data-reveal]"), stage: PLAIN,
+    lead: el.querySelector(".lc-reviewers"), stage: PLAIN,
   }));
-  // The room the note takes in the plan: until it shows, the days after it
-  // are moved up by this much.
-  function measure(view) {
-    view.plan.style.setProperty("--note-room", `${view.room.getBoundingClientRect().height.toFixed(1)}px`);
-  }
   function read(view) {
     view.stage = READING;
     view.el.dataset.phase = "reviewing";
@@ -172,7 +158,7 @@
   const watches = Array.from(document.querySelectorAll("[data-watch]"));
 
   root.classList.add("lc-js");
-  reviews.forEach(view => { view.el.dataset.phase = "plain"; measure(view); });
+  reviews.forEach(view => { view.el.dataset.phase = "plain"; });
   watches.forEach(card => { card.dataset.state = "proposal"; });
 
   // ---- pieces that appear ------------------------------------------------------
@@ -286,11 +272,6 @@
   watches.forEach(card => driver.observe(card));
 
   watchReveals();
-  // The field's height and the note's room change with the window's width.
-  function relayout() {
-    reviews.forEach(measure);
-    watchReveals();
-  }
-  window.addEventListener("resize", relayout);
-  window.addEventListener("load", relayout);
+  window.addEventListener("resize", watchReveals);
+  window.addEventListener("load", watchReveals);
 })();
