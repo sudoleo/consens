@@ -964,13 +964,12 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    To 640px the empty start screen is the chat before its first message:
    the field rests where a chat keeps it, as the same pill, at the safe
    area's edge plus 8px (composer-collapse.js keeps the state, app-bootstrap.js
-   sets it for the first paint). Over it, from the top: the examples as a
-   short list, then the note; the greeting stands alone in the upper third
-   (components-input.css). The first question moves nothing at the foot of
-   the screen. There are no letter clouds here (letter-clouds.js).
-   The block is placed by left and right, not by a transform: the greeting
-   inside it is fixed to the screen, which a transformed block would take
-   with it. For the same reason the keyboard lifts it by its bottom. */
+   sets it for the first paint). Over it, from the top: the greeting, the
+   examples as a short quiet list, then the note: one group at the foot, in
+   the thumb's reach (components-input.css places the greeting). The first
+   question moves nothing at the foot of the screen. There are no letter
+   clouds here (letter-clouds.js). The keyboard lifts the block by its
+   bottom, so the field and everything over it ride on the keyboard's curve. */
 @media (max-width: 640px) {
   body.is-hero:not(.direct-comparison-active) .container { container-type: normal; }
   body.is-hero:not(.direct-comparison-active) .input-section {
@@ -1004,10 +1003,11 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     display: none;
   }
 
-  /* The examples: three rows of one line each, the question in the quiet
-     ink, its first letter on the greeting's 20px edge, the arrow "into the
-     field" at the other edge. Hairlines that run out at both ends between
-     them, never a box. A finger on a row darkens it at once. */
+  /* The examples: three rows of one line each, quiet under the greeting,
+     which is the one loud line here: 15px in the second ink, a 44px row to
+     the finger, its first letter on the greeting's 20px edge, a small arrow
+     "into the field" at the other edge. No lines between them, never a box.
+     A finger on a row darkens it at once. */
   body.is-hero:not(.direct-comparison-active) .composer-starters {
     flex-direction: column;
     flex-wrap: nowrap;
@@ -1021,33 +1021,24 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   body.is-hero:not(.direct-comparison-active) .composer-starter {
     position: relative;
     flex: 0 0 auto;
-    min-height: 48px;
+    min-height: 44px;
     padding: 0 32px 0 4px;
     border-radius: 0;
     color: var(--ink-3);
-    font-size: var(--font-size-base);
-    line-height: 48px;
+    font-size: 0.9375rem;
+    line-height: 44px;
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  body.is-hero:not(.direct-comparison-active) .composer-starter:nth-child(n + 2 of :not([hidden]))::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 4px;
-    right: 4px;
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--line-soft) 8%, var(--line-soft) 92%, transparent);
-  }
   body.is-hero:not(.direct-comparison-active) .composer-starter::after {
     content: "";
     position: absolute;
-    inset: 50% 4px auto auto;
-    width: 16px;
-    height: 16px;
-    margin-top: -8px;
+    inset: 50% 5px auto auto;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
     background: var(--ink-3);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -1060,16 +1051,16 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   @media (forced-colors: active) {
     body.is-hero:not(.direct-comparison-active) .composer-starter::after { forced-color-adjust: none; background: ButtonText; }
   }
-  /* Where the keyboard leaves too little room above the field, the list
-     gives way rather than run into the greeting (composer-collapse.js
-     measures it); its room stays, so nothing under it moves. */
-  body.is-hero.start-list-yields:not(.direct-comparison-active) .composer-starters {
+  /* With the keyboard up every line above the field belongs to the
+     question: the examples go, and the note (below); the greeting stands
+     over the field. composer-collapse.js lets it take that step on the
+     keyboard's curve. Where a tall field would push it under the header,
+     it fades instead (start-greeting-yields, measured there). */
+  body.is-hero.keyboard-open:not(.direct-comparison-active) .input-section > .composer-starters { display: none; }
+  body.is-hero.start-greeting-yields:not(.direct-comparison-active) .hero-greeting {
     visibility: hidden;
-    pointer-events: none;
-  }
-  body.is-hero.start-list-yields:not(.direct-comparison-active) .composer-starter {
     opacity: 0;
-    transition: opacity var(--dur-press) var(--ease-out);
+    transition: opacity var(--dur-press) var(--ease-out), visibility 0s var(--ease-linear) var(--dur-press);
   }
 
   /* The note: one or two quiet lines between the list and the field, on

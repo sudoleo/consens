@@ -1658,6 +1658,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       nach; Kopfleiste und Composer bleiben dabei stehen.
 - [ ] Startbildschirm, Tastatur offen, nach unten ziehen: die Tastatur
       geht weg. Ohne Tastatur federt der Startbildschirm nicht.
+- [ ] Startbildschirm am Handy: die Begrüßung steht direkt über den
+      Beispielfragen (leise, 15 px, ohne Linien), darüber nur Ruhe. Ein Tipp
+      aufs Feld: Liste und Hinweis gehen, die Begrüßung gleitet in einem Zug
+      mit dem Feld über die Tastatur; beim Schließen gleitet sie zurück,
+      Liste und Hinweis erscheinen erst, wenn sie vorbei ist.
 - [ ] Wisch vom linken Rand führt nie zu einer Zurück-Seite; die Geste
       gehört der Seite. Zwei Finger zoomen die Seite nicht; Bilder im Chat
       zoomen weiter.

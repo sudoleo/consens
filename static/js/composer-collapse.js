@@ -447,25 +447,46 @@
   });
 
   // ---- Room on the phone's start screen --------------------------------------
-  // With the keyboard up the field sits on it, and the examples over the
-  // field give way where they would reach the greeting (composer.css,
-  // body.start-list-yields). Measured for where the block ends up: its
-  // bottom follows the keyboard on a transition (--keyboard-lift from
-  // composer-keyboard.js), so the list's place comes from the block's height.
-  const YIELD_CLASS = "start-list-yields";
+  // The greeting stands in the docked block, over the examples and the note.
+  // With the keyboard up those two give way (composer.css), and the greeting
+  // stands over the field. Where a tall field would push it under the header,
+  // it gives way too (body.start-greeting-yields). Measured for where the
+  // block ends up: its bottom follows the keyboard on a transition
+  // (--keyboard-lift from composer-keyboard.js), so the greeting's place
+  // comes from the block's height.
+  const YIELD_CLASS = "start-greeting-yields";
   let roomFrame = 0;
+  // How far the greeting drops when the examples and the note give way:
+  // measured while they stand, as they are gone once the keyboard is up.
+  let yieldedRoom = 0;
+  let keyboardWasOpen = document.body.classList.contains("keyboard-open");
+
+  function startGreeting() {
+    return Array.from(document.querySelectorAll(".hero-greeting"))
+      .find(function (el) { return el.getClientRects().length; });
+  }
+
+  function outerHeight(el) {
+    if (!el || !el.getClientRects().length) return 0;
+    const style = getComputedStyle(el);
+    return el.offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+  }
 
   function syncStartRoom() {
     roomFrame = 0;
     const dock = composerBox();
-    const list = document.getElementById("composerStarters");
+    const greeting = startGreeting();
     let yields = false;
-    if (dock && list && dockedStart() && document.body.classList.contains("keyboard-open")) {
-      const greeting = Array.from(document.querySelectorAll(".hero-greeting"))
-        .find(function (el) { return el.getClientRects().length; });
-      const lift = parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0;
-      const top = window.innerHeight - lift - dock.offsetHeight + list.offsetTop;
-      yields = Boolean(greeting) && top < greeting.getBoundingClientRect().bottom + 12;
+    if (dock && greeting && dockedStart()) {
+      if (document.body.classList.contains("keyboard-open")) {
+        const header = document.querySelector(".app-mobile-header");
+        const lift = parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0;
+        const top = window.innerHeight - lift - dock.offsetHeight + greeting.offsetTop;
+        yields = Boolean(header) && top < header.getBoundingClientRect().bottom + 8;
+      } else {
+        yieldedRoom = outerHeight(document.getElementById("composerStarters"))
+          + outerHeight(dock.querySelector(":scope > .app-footer"));
+      }
     }
     if (document.body.classList.contains(YIELD_CLASS) !== yields) {
       document.body.classList.toggle(YIELD_CLASS, yields);
@@ -476,7 +497,40 @@
     if (!roomFrame) roomFrame = window.requestAnimationFrame(syncStartRoom);
   }
 
-  new MutationObserver(queueStartRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  // The examples and the note leave or come back in one frame when the
+  // keyboard does, while the block rides on the keyboard's curve. The
+  // greeting takes that step on the same curve, so it moves once, with the
+  // field. Only while the keyboard moves (keyboard-moving): where the block
+  // itself jumps (no curve to ride), so does the greeting.
+  function glideGreeting() {
+    const open = document.body.classList.contains("keyboard-open");
+    if (open === keyboardWasOpen) return;
+    keyboardWasOpen = open;
+    const greeting = startGreeting();
+    if (!greeting || !yieldedRoom || !dockedStart() || reducedMotion.matches
+      || !document.body.classList.contains("keyboard-moving") || typeof greeting.animate !== "function") return;
+    const body = getComputedStyle(document.body);
+    const raw = body.getPropertyValue("--dur-keyboard").trim();
+    const ms = (parseFloat(raw) || 0) * (raw.endsWith("ms") ? 1 : 1000);
+    if (!ms) return;
+    const from = (open ? -1 : 1) * yieldedRoom;
+    greeting.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], {
+      duration: ms, easing: body.getPropertyValue("--ease-keyboard").trim() || "ease-out"
+    });
+    if (open) return;
+    // Coming back, the examples and the note stand where the greeting still
+    // passes on its way up: they show once it has gone by.
+    const dock = composerBox();
+    [document.getElementById("composerStarters"), dock && dock.querySelector(":scope > .app-footer")]
+      .forEach(function (el) {
+        if (el) el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: ms });
+      });
+  }
+
+  new MutationObserver(function () {
+    glideGreeting();
+    queueStartRoom();
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   if (composerBox()) {
     new MutationObserver(queueStartRoom).observe(composerBox(), { attributes: true, attributeFilter: ["style"] });
   }

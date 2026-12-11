@@ -138,22 +138,27 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
         expect(page.locator(".hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)")).to_be_visible()
         expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Ask anything")
         # The field rests at the foot as the chat's pill (composer.css
-        # "Phones: the start screen docks the field"); over it the examples,
-        # one per row, each a finger's row, and the note between them and the
-        # field.
+        # "Phones: the start screen docks the field"); over it the greeting,
+        # right over the examples, one per row, quiet (15px, the second ink)
+        # and each a finger's row, and the note between them and the field.
         page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
                                " && !document.body.classList.contains('composer-animating')")
         layout = page.evaluate("""() => {
           const row = document.getElementById('composerStarters');
           const shown = [...row.children].filter(button => !button.hidden);
           const note = document.querySelector('.feedback-note').getBoundingClientRect();
+          const greeting = document.querySelector('.hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)');
+          const style = getComputedStyle(shown[0]);
           return { rows: new Set(shown.map(button => Math.round(button.offsetTop))).size, count: shown.length,
-            short: shown.filter(button => button.getBoundingClientRect().height < 48).length,
+            heights: [...new Set(shown.map(button => button.getBoundingClientRect().height))],
+            size: style.fontSize,
+            greetingOverList: Math.round(row.getBoundingClientRect().top - greeting.getBoundingClientRect().bottom),
             noteBelowList: note.top >= row.getBoundingClientRect().bottom - 0.5,
             pageScroll: document.documentElement.scrollWidth > window.innerWidth };
         }""")
-        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "short": 0,
-                                                    "noteBelowList": True, "pageScroll": False}, layout
+        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "heights": [44], "size": "15px",
+                                                    "greetingOverList": 20, "noteBelowList": True,
+                                                    "pageScroll": False}, layout
 
         # Picking one opens the field with its question. The list steps back
         # but keeps its room, and the field grows upward from where it

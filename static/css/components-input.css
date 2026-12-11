@@ -318,21 +318,19 @@ body.is-hero .hero-greeting {
 }
 
 /* A phone's start screen (to 640px): the field docks at the bottom
-   (composer.css), and the greeting stands alone in the upper third of the
-   room above the list: two lines, the second a tone quieter, on the 20px
-   edge the answer text keeps in a chat. Fixed to the screen, so the keyboard
-   coming up does not move it; 300px is about what the list, the note and
-   the pill take at the foot. Leaving the start screen it goes at once: the
-   question takes the screen in the same moment, and the docked block it
-   would fade in is no longer the one it is measured from. */
+   (composer.css), and the greeting stands right over the examples, in the
+   docked block: the start is one group at the foot, and the room over it
+   stays calm. Two lines, the second a tone quieter, on the 20px edge the
+   answer text keeps in a chat (the block's 16px and 4px of its own). The
+   keyboard carries it with the field; with the keyboard up it stands over
+   the field (composer.css). Leaving the start screen it goes at once: the
+   question takes the screen in the same moment. */
 @media (max-width: 640px) {
   body.is-hero:not(.direct-comparison-active) .hero-greeting {
-    position: fixed;
-    top: calc(var(--app-mobile-header-height, 56px) + max(12px, (100svh - var(--app-mobile-header-height, 56px) - 300px) / 3));
-    bottom: auto;
-    left: calc(20px + env(safe-area-inset-left, 0px));
-    right: calc(20px + env(safe-area-inset-right, 0px));
-    margin: 0;
+    position: static;
+    order: -3;
+    margin: 0 0 20px;
+    padding: 0 4px;
     font-size: var(--font-size-xl);
     line-height: 1.22;
     letter-spacing: var(--tracking-tight);

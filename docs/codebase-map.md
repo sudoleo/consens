@@ -5324,16 +5324,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   screen docks the field“, `position: fixed` über die volle Breite in
   Seitenfarbe, gehoben über `bottom: var(--keyboard-lift)`) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
-  wenn das Feld leer ist. Über der Pille stehen die Beispielfragen als Liste
-  (`#composerStarters`) und der Hinweis; Tipp oder Fokus öffnet das Feld, dabei
+  wenn das Feld leer ist. Über der Pille stehen im selben Block die Begrüßung,
+  direkt darunter die Beispielfragen als leise Liste (`#composerStarters`,
+  15 px im zweiten Ton, 44-px-Zeilen ohne Linien) und der Hinweis: eine Gruppe
+  am Fuß, darüber Ruhe; Tipp oder Fokus öffnet das Feld, dabei
   gleitet die Box (`movingBox()`), nicht der Block; das (+)-Menü öffnet dort
   nach oben wie im Chat. Konnten die Chatmodelle nicht laden, öffnet sich die
   Pille für „Reload models“ in ihrer Zeile (`agent-chat.js`). Hat die Person
   das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
   und ebenso hinter einem Dialog, den es öffnet (Login eines Gasts). Ein `input` eines leeren,
   nicht fokussierten Feldes (die Seite meldet ein geleertes Feld) lässt die
-  Pille stehen. Mit offener Tastatur weicht die Liste (`body.start-list-yields`,
-  `syncStartRoom`), wo sie die Begrüßung erreichen würde. Die erste Frage
+  Pille stehen. Mit offener Tastatur gehen Liste und Hinweis (`composer.css`),
+  die Begrüßung steht über dem Feld; den Schritt dorthin und zurück macht sie
+  auf der Kurve der Tastatur (`glideGreeting`, Web Animation um die gemessene
+  Höhe von Liste und Hinweis, nur während `keyboard-moving`), Liste und
+  Hinweis zeigen sich beim Zurückkommen erst, wenn sie vorbei ist. Wo ein hohes
+  Feld sie unter die Kopfleiste schöbe, blendet sie aus
+  (`body.start-greeting-yields`, `syncStartRoom`). Die erste Frage
   bewegt das Feld damit nicht mehr: es steht schon, wo der Chat es hat. Ein
   stehendes Zitat (`#composerQuote`) zählt wie ein Anhang als „Angefangenes“
   und verhindert das automatische Zuklappen. Die Bewegung dazwischen animiert
