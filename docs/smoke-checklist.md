@@ -1639,7 +1639,28 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       „accounts.google.com“ verwenden“ → Googles Seite nennt consens.io →
       nach der Anmeldung ist die App angemeldet. Googles Seite schließen
       zeigt „The Google window closed before you were logged in. …“.
-- [ ] Tastatur: der Composer bleibt über ihr sichtbar.
+- [ ] Kaltstart (App im App-Umschalter beenden, neu öffnen), hell und
+      dunkel: Startbildschirm, dann dieselbe Fläche mit dem Zeichen an
+      derselben Stelle, dann blendet die Seite ein; nie Weiß auf Dunkel,
+      kein Sprung des Zeichens.
+- [ ] Tastatur, auch am Gerät: keine Leiste mit Pfeilen und „Fertig“ über
+      ihr; der Composer fährt im Takt der Tastatur, steht an ihrer Kante,
+      ohne Lücke und ohne Sprung, Senden bleibt sichtbar, auf dem
+      Startbildschirm und im Chat. Der Thread darüber rutscht nicht weg.
+      Die Tastatur nach unten ziehen: sie folgt dem Finger, der Composer
+      sinkt mit ihr, das Feld ist danach nicht mehr aktiv.
+- [ ] Mit Hardware-Tastatur (am Gerät oder Simulator mit „Connect Hardware
+      Keyboard“): Tippen ins Feld hebt nichts an, Senden mit Return.
+- [ ] Im Chat mit dem Finger schräg und seitlich über den Hintergrund
+      wischen: die Seite als Ganzes bewegt sich nicht, nirgends Schwarz an
+      Rändern oder Ecken. Der Thread scrollt weiter.
+- [ ] Wisch vom linken Rand führt nie zu einer Zurück-Seite; die Geste
+      gehört der Seite. Zwei Finger zoomen die Seite nicht; Bilder im Chat
+      zoomen weiter.
+- [ ] Haptik, nur am Gerät: wo das Web `App.haptic` ruft, ein kurzer
+      Impuls, nie ein Brummen; schnelle Folgen verschwimmen nicht.
+- [ ] Teilen, wo das Web `App.share` ruft: das Teilen-Sheet der App mit
+      Text und Link; Schließen zeigt keinen Fehler.
 - [ ] Ein Link zu einer fremden Seite (Seitenleiste → GitHub) öffnet ein
       Safari-Sheet, die App bleibt dahinter.
 - [ ] Anhängen: „Fotomediathek“, „Datei auswählen“, am Gerät auch „Foto
@@ -1648,8 +1669,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Eine Datei sichern (Anhang, Gedächtnis-Export) öffnet das Teilen-Sheet
       mit „In Dateien sichern“; Abbrechen zeigt keinen Fehler.
 - [ ] Dunkles Theme in der Seite → Statusleiste hell auf dunkel.
-- [ ] Ohne Server oder Netz: das eigene Bild „consens ist nicht erreichbar“,
-      „Noch einmal versuchen“ lädt, sobald der Server läuft.
+- [ ] In einem langen Chat auf die Statusleiste tippen: der Thread fährt
+      an den Anfang.
+- [ ] Ohne Server oder Netz: das eigene Bild „Keine Verbindung“ auf der
+      Fläche des Starts, „Noch einmal versuchen“ lädt, sobald der Server
+      läuft. Am Gerät: Flugmodus an, App starten, Flugmodus aus: sie lädt
+      von selbst. Mitten in der Sitzung Flugmodus an: die Seite bleibt.
 
 ## App im eigenen Browser (seit 2026-11-23)
 - [ ] Mit `AGENT_APP_HOST`: Agent mit Arbeitsplatz, „Bau mir eine kleine
