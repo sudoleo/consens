@@ -1653,6 +1653,29 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
   trotzdem.
+  Am Handy (≤640 px) öffnet sie auch von Hand: ein Wisch vom linken Rand
+  (24 px) oder ein klar seitlicher Zug über den Verlauf (`.container`,
+  `.watch-page` oder `body`; mindestens 20 px und doppelt so weit seitlich
+  wie senkrecht) zieht sie mit dem Finger auf, Dimm mit; ab einem Drittel
+  oder mit Schwung öffnet sie (`openOverlaySidebar`), `App.haptic("light")`
+  beim Einrasten in beide Richtungen. Nicht aus `pre`, `table`,
+  `[data-own-swipe]`, einem Element, das selbst seitlich scrollt, einer
+  Auswahl, einem offenen Dialog oder Popover. Dafür trägt `body` (und
+  `.watch-page`) am Handy `touch-action: pan-y pinch-zoom`.
+  Am Handy ist die Schublade der Bildschirm „Chats“ (`shell.css`, 86 %,
+  höchstens 360 px): oben immer das Suchfeld (44 px, `--well`; Fokus sucht
+  im selben Bildschirm, „Cancel“ `#chatSearchCancel` beendet die Suche,
+  `app-init.js`), Zeilen New chat/Watches 52 px, Chats 48 px, Überschriften
+  der Gruppen klebend mit Verlauf, kein Schließkreuz (`#sidebarToggleInner`
+  bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
+  Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
+  ihr Zeilenmenü als Blatt (`App.haptic("light")`, kein Kontextmenü); die
+  Liste lädt beim Scrollen nach (`IntersectionObserver` auf
+  `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Fuß: die
+  Kontozeile (Kürzel, Name, Stufe, Kontingent, Zahnrad) und die
+  Rechtszeile Impressum · Datenschutz · AGB; Feedback und GitHub stehen im
+  Kontoblatt. Gäste sehen statt der Kontozeile „Log in“
+  (`#drawerLoginButton`, `App.openAuthModal("login")`) neben dem Zahnrad.
 - **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
   Feedback-Dialog `#feedbackModal`; vorher teils in `app-init.js`, teils als
   `window.sendFeedback` in `firebase.js`. Gäste sehen statt des Formulars einen
@@ -2002,6 +2025,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   46 px ausgeblendet, z-index 100 unter den Seitenpanels mit 120) den oberen
   Streifen ab, sobald etwas darunter liegt (`.app-mobile-header.is-scrolled`,
   `mobile-header.js`): Die Antwort lief sonst durch Logo und Sidebar-Knopf.
+- **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
+  bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
+  Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
+  Start und der Watches-Seite), 15 px, eine Zeile mit Auslassung; er gleitet
+  ein (`.is-shown`), nur seine Wörter nehmen den Finger, ein Tipp scrollt an
+  den Anfang (`App.scrollBehavior()`).
 - **Mobile Kopfleiste** — `header.app-mobile-header` zeigt bei ≤1099 px seit
   2026-10-13 keine Leiste mehr, sondern zwei Gruppen: links das Menü als
   44-px-Knopf, rechts New chat und, für die fertige Antwort, Watch und „…“.
@@ -4645,7 +4674,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   14 `looks`, grau nichts Neues, grün Fund, rose braucht dich, Ring nicht
   fertig, offener Ring der nächste, grün atmend während `looking`; ein Satz
   für Screenreader) und der nächste Lauf. Eine Zeile öffnet ihr **Panel**
-  (`dialog.wd-detail`, `App.modalDialog`, rechts, auf dem Handy von unten;
+  (`dialog.wd-detail`, `App.modalDialog`, rechts; auf dem Handy eine Seite
+  von rechts, `data-presentation="page"`, „‹ Watches“ oben links, die
+  Aktionen unten;
   ersetzt das „…“-Menü): Status, die letzten 30 Blicke, „What it found“,
   „Done when“ und „How often“ zum Ändern (`PATCH`, der Picker aus
   `watch-composer.js`; die Zeitzone ist die der Watch, die des Browsers nur
@@ -4668,6 +4699,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (die archivierten Consensus-Watches mit Link auf ihre Seite). Gäste:
   dieselbe Seite mit Feld, ein Start schickt in die Anmeldung, danach steht
   die Frage wieder im Feld. Ein Ladefehler: Grund und „Try again“.
+  Am Handy (≤640 px, beim Überschreiten neu gezeichnet) stehen die Zeilen in
+  den Gruppen „Active“, „Paused“ und „Ended“ (`groupSection`, ohne Lade für
+  die beendeten), jede Zeile ein Zustandspunkt `.aw-state`, die Aufgabe in
+  höchstens zwei Zeilen und eine leise Zeile (Zeitplan · Stand); die leere
+  Seite ordnet sich wie der leere Chat: Frage im oberen Drittel, die Anfänge
+  als Liste, das Feld unten angedockt (`components-watch.css`).
   `consensio:agent-watches-changed` (Feld, Blatt, Karte) und die Rückkehr in
   den Tab lesen neu; ein Neuzeichnen behält Fokus und Cursor im Feld.
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
@@ -5492,7 +5529,13 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   (`#websiteLink`, `/?home`, neuer Tab) ist der Weg zur Landingpage für
   Angemeldete: `/` selbst führt sie in die App (`routers/pages.py`
   `_opens_the_app`), und die App zeigt keine Marke mehr, die man anklicken
-  könnte. Ein geöffnetes Bookmark beendet den Hero-
+  könnte. Am Handy ist das Menü das Kontoblatt: Name über der Adresse, jede
+  Zeile mit Glyphe (`ACCOUNT_MENU_GLYPHS`, per `data-glyph` nach dem Markup
+  eingesetzt, damit die Wörter eigene Läufe fürs Wörterbuch bleiben), dazu
+  Settings (`#accountSettingsItem`, öffnet `#editSystemPromptBtn`), Send
+  feedback (`#accountFeedbackItem`) und GitHub (`#accountSourceItem`, Link
+  aus `.sidebar-footer-repo`), „Log out“ nach einem Abstand; diese drei
+  `.account-menu-phone` blendet `shell.css` ab 641 px aus. Ein geöffnetes Bookmark beendet den Hero-
   Leerzustand sofort. Bookmark-
   Jeder vom Server bestätigte Save (`upsertBookmarkMeta`, nicht das Laden der
   Liste) fordert für ein Bookmark ohne `title_source` `"generated"`/`"user"`
@@ -9134,6 +9177,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `App.confirm` und löscht über `App.bookmarkUi.deleteChat(id)` (das unveränderte `deleteBookmark`
   mit Fence), danach lädt das Archiv neu. Eine Folgefrage in einem aus dem Archiv geöffneten Chat
   holt ihn serverseitig in die Liste zurück (`_reopen_settled`). Logout ruft `reset()`.
+  Am Handy ist das Archiv eine Seite: Zeilen mit Name und Datum, die
+  Aktionen „Unarchive“ und „Delete“ über „···“ (`.chat-archive-more`) oder
+  langes Drücken als Blatt (`App.popover`, im Dialog verankert).
 - **`App.undoNotice`** — seit 2026-10-20 eine dünne Weiterleitung an
   `App.toast` (`notices.js`; `undo-notice.js`/`.css` sind entfernt):
   `show({text, actionLabel, onAction, onExpire, duration})` →

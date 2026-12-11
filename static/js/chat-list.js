@@ -18,6 +18,9 @@
 // follow-up saves its chat with a new time, and the chat stays where the
 // person found it until the list loads again. A run that has no saved chat
 // yet is new, so it joins at the top.
+//
+// On a phone the list also loads its next page as its end comes near, and
+// a long press on a row opens the row's menu.
 // =====================================================================
 (function () {
   "use strict";
@@ -244,11 +247,83 @@
     // Rows coming and going, and a row hidden or shown (search, Undo); not
     // what happens inside a row (a run's status words, a title settling).
     observer = new MutationObserver(records => {
-      if (records.some(record => record.target === container || record.target.parentElement === container)) sync();
+      if (records.some(record => record.target === container || record.target.parentElement === container)) {
+        sync();
+        watchMore();
+      }
     });
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
     sync();
+    watchMore();
   }
+
+  // ---- On a phone: more chats as the list ends, a long press for the menu --
+  const phone = window.matchMedia?.("(max-width: 640px)");
+
+  // The list loads its next page as its end comes near, instead of a
+  // "Load more" press; shell.css draws that button as two loading rows
+  // there. A load already running ignores the press (firebase.js).
+  let moreObserver = null;
+  let moreButton = null;
+  function watchMore() {
+    const button = document.getElementById("bookmarksLoadMore");
+    if (button === moreButton || typeof IntersectionObserver !== "function") return;
+    moreObserver?.disconnect();
+    moreButton = button;
+    if (!button) return;
+    moreObserver = new IntersectionObserver(entries => {
+      if (!phone?.matches || !entries.some(entry => entry.isIntersecting)) return;
+      if (!document.querySelector(".sidebar.active")) return;
+      button.click();
+    }, { root: button.closest(".sidebar-content"), rootMargin: "0px 0px 240px 0px" });
+    moreObserver.observe(button);
+  }
+
+  // A long press on a chat or a project opens its menu, as its "···" does
+  // (a sheet on a phone), with a light tick. The click the finger leaves
+  // when it lifts lands nowhere; the system's own long press (callout,
+  // selection) is off on the rows (layout.css, shell.css).
+  const PRESS_MS = 450;
+  const PRESS_SLOP = 8;
+  let press = null;
+  function endPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+  function swallowClick() {
+    const swallow = event => { event.preventDefault(); event.stopPropagation(); };
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("click", swallow, true), 400);
+  }
+  document.addEventListener("pointerdown", event => {
+    endPress();
+    if (event.pointerType !== "touch" || !event.isPrimary || !phone?.matches) return;
+    const row = event.target.closest?.("#bookmarksContainer .bookmark, #bookmarksContainer .chat-project");
+    if (!row || row.matches(".is-renaming, .is-pending, .is-deleting, .is-draft")) return;
+    if (event.target.closest(".bookmark-menu-button, input")) return;
+    const button = row.querySelector(":scope > .bookmark-menu-button");
+    if (!button) return;
+    const started = { id: event.pointerId, x: event.clientX, y: event.clientY, fired: false };
+    started.timer = setTimeout(() => {
+      started.fired = true;
+      try { App.haptic?.("light"); } catch (_) { /* the bridge is optional */ }
+      // A pointer's click (detail 1): the menu does not move focus into itself.
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    }, PRESS_MS);
+    press = started;
+  }, true);
+  document.addEventListener("pointermove", event => {
+    if (!press || event.pointerId !== press.id || press.fired) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > PRESS_SLOP) endPress();
+  }, true);
+  ["pointerup", "pointercancel"].forEach(type => document.addEventListener(type, event => {
+    if (!press || event.pointerId !== press.id) return;
+    if (press.fired && type === "pointerup") swallowClick();
+    endPress();
+  }, true));
+  document.addEventListener("contextmenu", event => {
+    if (phone?.matches && event.target.closest?.("#bookmarksContainer .bookmark, #bookmarksContainer .chat-project")) event.preventDefault();
+  });
 
   // "Today" turns into "Yesterday" at midnight, also in a window left open.
   function scheduleMidnight() {

@@ -1583,6 +1583,30 @@ dialog#chatArchiveDialog[open] { display: flex; }
   body.keyboard-open #chatArchiveDialog { height: var(--keyboard-height, 100dvh); }
 }
 
+/* On a phone the archive speaks the chat list's language: the name at 16px
+   on one line, the date quiet under it, the actions behind the row's "···"
+   or a long press, as a sheet (chat-archive.js). */
+.chat-archive-more { display: none; }
+@media (max-width: 640px) {
+  .chat-archive-list { margin: 0 -8px; }
+  .chat-archive-list li { padding-right: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .chat-archive-list li.has-menu { background: var(--hover); }
+  .chat-archive-open { min-height: 56px; justify-content: center; gap: 1px; padding: 8px; }
+  .chat-archive-open:active { background: var(--hover); }
+  .chat-archive-list .chat-archive-name {
+    display: block; max-width: 100%; white-space: nowrap; text-overflow: ellipsis;
+    font-size: var(--font-size-base); font-weight: var(--font-weight-regular);
+  }
+  .chat-archive-when { color: var(--ink-3); font-size: var(--font-size-ui); }
+  .chat-archive-actions > :is(.chat-archive-restore, .chat-archive-delete) { display: none; }
+  .chat-archive-more {
+    display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0;
+    border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-3); cursor: pointer;
+  }
+  .chat-archive-more svg { width: 18px; height: 18px; }
+  .chat-archive-more:focus-visible { outline: var(--focus-ring); outline-offset: -4px; }
+}
+
 /* Share is a sheet anchored at its top edge: every step (confirm, link,
    list) starts there and grows or shrinks downward instead of being
    re-centred with every height. */

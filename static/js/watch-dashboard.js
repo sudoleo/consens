@@ -15,6 +15,10 @@
 //   End. It replaces the "…" menu.
 // * A quiet foot: where findings go (Change opens Notifications: mail and
 //   Telegram), the ended Watches and the Consensus Watches from before.
+// * On a phone (to 640px) the rows stand in three groups, Active, Paused and
+//   Ended (no drawer for the ended ones), each row a dot, the task and one
+//   quiet line; a row's panel is a page that comes in from the right, with
+//   Back where the thumb expects it (top left) and its actions at the foot.
 //
 // Contract (watch.js calls these at view time): window.App.watchDashboard.
 // {render, refresh, renderGuest, renderSkeleton, focusWatch, addCreated,
@@ -30,7 +34,10 @@
     chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
     bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
   };
+  const PHONE = window.matchMedia?.('(max-width: 640px)');
+  const phone = () => Boolean(PHONE?.matches);
   // Ways to begin on the empty page: the first words and how often.
   const STARTERS = [
     ['A price drops', 'Tell me when the price drops for', 'daily'],
@@ -350,7 +357,10 @@
     const next = el('span', 'aw-next' + (looking(watch) ? ' is-now' : ''), nextOf(watch));
     next.setAttribute('data-i18n-skip', '');
     pulse.append(said, dots(looks, { next: state === 'running', now: looking(watch) }), next);
-    open.append(picture(watch), text, pulse, glyph('chevron', 'aw-chevron'));
+    // The phone's row says its state by this dot instead of the picture.
+    const mark = el('span', 'aw-state' + (looking(watch) ? ' is-now' : ''));
+    mark.setAttribute('aria-hidden', 'true');
+    open.append(mark, picture(watch), text, pulse, glyph('chevron', 'aw-chevron'));
     open.addEventListener('click', () => openDetail(watch.id, open));
     item.append(open);
     return item;
@@ -368,6 +378,18 @@
     const list = el('ul', 'aw-list');
     watches.forEach(watch => list.append(row(watch)));
     box.append(top, list);
+    return box;
+  }
+
+  // The phone's groups: a quiet heading over rows of the same kind.
+  function groupSection(key, label, watches) {
+    const box = el('section', 'aw-section is-group is-' + key);
+    const head = el('h2', 'aw-section-title', label);
+    head.id = 'awGroup-' + key;
+    box.setAttribute('aria-labelledby', head.id);
+    const list = el('ul', 'aw-list');
+    watches.forEach(watch => list.append(row(watch)));
+    box.append(head, list);
     return box;
   }
 
@@ -681,11 +703,19 @@
         const active = document.activeElement;
         if (closed && (!active || active === document.body || parts.dialog.contains(active))) restoreFocus({ id: closed });
       } });
+      // A page's way back (top left on a phone); the cross stays for the panel.
+      const back = el('span', 'wd-back');
+      back.innerHTML = SVG.back;
+      back.append(el('span', 'wd-back-label', App.t('Watches')));
+      parts.close.append(back);
       page.detail = { sheet: parts, id: '', editing: '', draft: null };
     }
     page.detail.id = id;
     page.detail.editing = '';
     page.detail.draft = null;
+    // modal-dialog.js reads the shape at each opening: a page on a phone.
+    page.detail.sheet.dialog.dataset.presentation = phone() ? 'page' : 'sheet';
+    page.detail.sheet.close.setAttribute('aria-label', App.t(phone() ? 'Back' : 'Close'));
     renderDetail();
     App.modalDialog?.open(page.detail.sheet.dialog, { opener, focus: page.detail.sheet.close });
   }
@@ -1087,9 +1117,17 @@
       fragment.append(heroBox);
     } else {
       if (groups.needs.length || groups.fresh.length) fragment.append(sinceSection(groups.needs, groups.fresh));
-      if (groups.watching.length) fragment.append(watchingSection(groups.watching));
+      if (phone()) {
+        const active = groups.watching.filter(watch => watch.status !== 'paused');
+        const paused = groups.watching.filter(watch => watch.status === 'paused');
+        if (active.length) fragment.append(groupSection('active', App.t('Active'), active));
+        if (paused.length) fragment.append(groupSection('paused', App.t('Paused'), paused));
+        if (groups.ended.length) fragment.append(groupSection('ended', App.t('Ended'), groups.ended));
+      } else if (groups.watching.length) {
+        fragment.append(watchingSection(groups.watching));
+      }
     }
-    fragment.append(footer(groups.ended, { empty }));
+    fragment.append(footer(phone() && !empty ? [] : groups.ended, { empty }));
     if (empty) {
       clearComposeHost();
       host.replaceChildren(fragment);
@@ -1329,6 +1367,8 @@
       load().then(fresh => { if (fresh) draw(); }).catch(() => {});
     }
   });
+  // Across 640px the rows change their order (groups or one list).
+  PHONE?.addEventListener?.('change', () => { if (page.data) draw(); });
   App.watchDashboard = {
     render, refresh: render, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
     // The page keeps nothing pending (deleting is "End", taken back by no Undo).

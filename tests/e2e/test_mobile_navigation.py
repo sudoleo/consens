@@ -104,8 +104,22 @@ def test_mobile_islands_float_over_the_thread_and_yield_while_reading(browser, p
         expect(toggle.locator('.more-toggle-icon')).to_be_visible()
         expect(toggle.locator('.quote-toggle-icon')).to_be_hidden()
         expect(page.locator('#runProvenance .consensus-footer-actions')).to_have_count(0)
-        assert page.evaluate('() => !document.querySelector(".app-mobile-header").contains(document.elementFromPoint(innerWidth / 2 - 30, 28))')
-        buttons=header.locator('button:visible').all()
+        title = header.locator('#mobileChatTitle')
+        if width <= 640:
+            # A phone names the chat in the middle of the screen, one line
+            # at 15px (mobile-header.js); only its words take a finger.
+            expect(title).to_have_class(re.compile(r'\bis-shown\b'))
+            words = title.locator('.app-mobile-title-text')
+            expect(words).not_to_be_empty()
+            expect(words).to_have_css('font-size', '15px')
+            box = words.bounding_box()
+            assert abs(box['x'] + box['width'] / 2 - width / 2) <= 1
+            assert box['height'] <= 44
+            assert page.evaluate('() => !document.querySelector(".app-mobile-header").contains(document.elementFromPoint(80, 28))')
+        else:
+            expect(title).to_be_hidden()
+            assert page.evaluate('() => !document.querySelector(".app-mobile-header").contains(document.elementFromPoint(innerWidth / 2 - 30, 28))')
+        buttons=header.locator('button:visible:not(#mobileChatTitle)').all()
         bounds=[button.bounding_box() for button in buttons]
         # Menu, New chat and the answer's actions; no Watch pill (archived).
         assert len(bounds)==3
@@ -136,12 +150,29 @@ def test_mobile_islands_float_over_the_thread_and_yield_while_reading(browser, p
         assert menu.evaluate('el => {const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         reader_screenshot(page, f'mobile-header-reading-{width}-{theme}')
+        if width <= 640:
+            # A tap on the title goes back to the chat's start.
+            title.locator('.app-mobile-title-text').click()
+            page.wait_for_function('() => scrollY === 0')
+            page.evaluate('window.scrollTo(0, 900)')
+            expect(header).to_be_hidden()
+            page.evaluate('window.scrollBy(0, -100)')
+            expect(menu).to_be_visible()
+            page.wait_for_function('() => Math.abs(document.querySelector(".app-mobile-header").getBoundingClientRect().top) < 1')
 
         menu.click()
         expect(page.locator('#appSidebar')).to_have_class(re.compile(r'\bactive\b'))
         expect(header).to_be_hidden()
-        expect(page.locator('#sidebarToggleInner')).to_be_visible()
-        page.locator('#sidebarToggleInner').click()
+        close = page.locator('#sidebarToggleInner')
+        if width <= 640:
+            # The phone's Chats screen shows no cross: the dim, a swipe or
+            # Escape close it; the cross still takes focus as the menu opens.
+            expect(close).to_be_focused()
+            expect(close).to_have_css('opacity', '0')
+            page.keyboard.press('Escape')
+        else:
+            expect(close).to_be_visible()
+            close.click()
         expect(menu).to_be_visible()
         expect(menu).to_be_focused()
         expect(page.locator('#appSidebar')).to_have_attribute('inert', '')

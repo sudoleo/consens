@@ -155,5 +155,5 @@ def test_the_account_menu_says_log_out():
     # One-word labels in markup built by a script are no prose for the
     # scanner above; the account menu's entry is checked directly.
     firebase = (ROOT / "static/firebase.js").read_text(encoding="utf-8")
-    assert ">Log out</button>" in firebase
+    assert ">Log out</span></button>" in firebase
     assert not re.search(r">\s*Log(in|out)\s*<", firebase)
