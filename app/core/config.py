@@ -159,7 +159,7 @@ OPENAI_LUNA_MODEL = "gpt-6-luna"
 DEFAULT_OPENAI_MODEL = OPENAI_LUNA_MODEL
 OPENAI_TERRA_MODEL = "gpt-6.1-terra"
 OPENAI_SOL_MODEL = "gpt-6.2-sol"
-OPENAI_ASTRA_MODEL = "gpt-6.2-astra"
+OPENAI_ASTRA_MODEL = "gpt-6.3-astra"
 # Offene Modelle (Gewichte auf Hugging Face) fuer das Preset "Open Models".
 # gpt-oss-120b liest nur Text und denkt zwingend (Stufe "low", siehe
 # MODEL_REQUEST_CONFIG); im Preset steht Qwen3.8 27B statt seiner,
@@ -884,7 +884,7 @@ MODEL_LABEL_OVERRIDES = {
     OPENAI_LUNA_MODEL: "GPT-6 Luna",
     OPENAI_TERRA_MODEL: "GPT-6.1 Terra",
     OPENAI_SOL_MODEL: "GPT-6.2 Sol",
-    OPENAI_ASTRA_MODEL: "GPT-6.2 Astra",
+    OPENAI_ASTRA_MODEL: "GPT-6.3 Astra",
     DEFAULT_ANTHROPIC_MODEL: "Claude Haiku 5.5",
     ANTHROPIC_SONNET_MODEL: "Claude Sonnet 5.5",
     ANTHROPIC_PRO_MODEL: "Claude Opus 5.5",
@@ -897,6 +897,7 @@ MODEL_LABEL_OVERRIDES = {
     # Share-Seiten und Benchmark-Laeufe tragen diese IDs und behalten ihren
     # Namen, auch wenn die Konstanten oben weiterziehen.
     "gpt-6.1-sol": "GPT-6.1 Sol",
+    "gpt-6.2-astra": "GPT-6.2 Astra",
     "gpt-6-astra": "GPT-6 Astra",
     "gpt-5.6-luna": "GPT-5.6 Luna",
     "gpt-5.6-sol": "GPT-5.6 Sol",
