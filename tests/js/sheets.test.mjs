@@ -228,6 +228,40 @@ describe("App.popover on a phone: one sheet", () => {
     expect(document.querySelector(".sheet-scrim")).toBe(scrim);
   });
 
+  it("keeps the sheet that slides away out of reach until it is gone", async () => {
+    const { window, document } = boot({
+      body: `${MENU}<div id="next" role="menu"><button role="menuitem">Deep</button></div>`,
+    });
+    const { menu } = openMenu(window, document);
+    await settle();
+    const next = document.getElementById("next");
+    next.getClientRects = () => [{}];
+    // jsdom has no Web Animations: hold the slide until the test lets go.
+    const ends = [];
+    window.Element.prototype.animate = function () {
+      let end;
+      const finished = new Promise(resolve => { end = resolve; });
+      ends.push(end);
+      return { finished, cancel() {} };
+    };
+    window.App.popover.register(next, { close() {} });
+    menu.hidden = true;
+    window.App.popover.closed(menu);
+    window.App.popover.opened(next);
+    await settle();
+    expect(menu.getAttribute("data-sheet")).toBe("ghost");
+    expect(menu.getAttribute("aria-hidden")).toBe("true");
+    expect(menu.inert).toBe(true);
+    expect(next.inert).toBe(false);
+
+    ends.forEach(end => end());
+    await settle();
+    await settle();
+    expect(menu.hasAttribute("data-sheet")).toBe(false);
+    expect(menu.hasAttribute("aria-hidden")).toBe(false);
+    expect(menu.inert).toBe(false);
+  });
+
   it("feels a choice and a switch", async () => {
     const { window, document } = boot();
     openMenu(window, document);

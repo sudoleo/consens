@@ -18,6 +18,11 @@ SETTLED_X = """element => Promise.all(document.getAnimations()
   .filter(a => a.effect?.target?.contains?.(element) && a.effect.getComputedTiming().endTime !== Infinity)
   .map(a => a.finished.catch(() => null))).then(() => element.getBoundingClientRect().x)"""
 
+# The Agent chip's menu as it stands. On a phone a level that turns sideways
+# leaves a copy of the menu sliding away for one motion (popover.js turn(),
+# aria-hidden and inert): never the menu a test means.
+MENU = '.agent-model-picker .model-picker-menu:not([data-sheet="ghost"])'
+
 
 @pytest.mark.parametrize("width", [1280, 390])
 def test_without_a_reviewer_the_message_still_sends_unchecked(browser, phase4_server, width):
@@ -37,12 +42,12 @@ def test_without_a_reviewer_the_message_still_sends_unchecked(browser, phase4_se
         # One chip in Agent: the comparison models are a section of its menu.
         expect(page.locator('.consensus-model-inline')).to_be_hidden()
         _open_agent_level(page, 'companion')
-        page.locator('.agent-model-picker .model-picker-custom-option').click()
-        selected = page.locator('.agent-model-picker .model-picker-row-toggle[aria-checked="true"]')
+        page.locator(MENU).locator('.model-picker-custom-option').click()
+        selected = page.locator(MENU).locator('.model-picker-row-toggle[aria-checked="true"]')
         while selected.count():
             selected.first.click()
-        expect(page.locator('.agent-model-picker .model-picker-requirement')).to_have_text('No cross-check')
-        expect(page.locator('.agent-model-picker .model-picker-requirement')).not_to_have_class(re.compile(r'is-invalid'))
+        expect(page.locator(MENU).locator('.model-picker-requirement')).to_have_text('No cross-check')
+        expect(page.locator(MENU).locator('.model-picker-requirement')).not_to_have_class(re.compile(r'is-invalid'))
         expect(page.locator('#sendButton')).to_be_enabled()
         page.keyboard.press('Escape')
         expect(page.locator('#composerModelLabel')).to_have_text('No cross-check')
@@ -217,12 +222,12 @@ def test_mobile_agent_plus_menu_opens_tools_from_single_line_composer(browser, p
         _snapshot(page, f'agent-plus-options-{width}')
         page.locator('#agentComparisonMenuOption').tap()
         expect(page.locator('#attachMenu')).not_to_be_visible()
-        expect(page.locator('.agent-model-picker .model-picker-menu')).to_be_visible()
+        expect(page.locator(MENU)).to_be_visible()
         page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
-        page.locator('.agent-model-picker .model-picker-custom-option').tap()
-        expect(page.locator('.agent-model-picker .model-picker-menu')).to_contain_text('Reviewers')
+        page.locator(MENU).locator('.model-picker-custom-option').tap()
+        expect(page.locator(MENU)).to_contain_text('Reviewers')
         _snapshot(page, f'agent-toolbar-models-touch-{width}')
-        selected = page.locator('.agent-model-picker .model-picker-row-toggle[aria-checked="true"]')
+        selected = page.locator(MENU).locator('.model-picker-row-toggle[aria-checked="true"]')
         while selected.count() > 0:
             selected.first.tap()
         page.keyboard.press('Escape')
@@ -234,14 +239,17 @@ def test_mobile_agent_plus_menu_opens_tools_from_single_line_composer(browser, p
         _snapshot(page, f'agent-followup-no-cross-check-{width}')
         page.locator('#attachTrigger').tap()
         page.locator('#agentReasoningMenuOption').tap()
-        menu = page.locator('.agent-model-picker .model-picker-menu')
+        menu = page.locator(MENU)
         expect(menu).to_be_visible()
         page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
+        # On a phone the menu is a sheet (overlays.css): the full width on
+        # the screen's foot, over the composer. Measured where it rests.
+        menu.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => null)))")
         bounds = menu.bounding_box()
-        assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width
-        assert bounds['y'] >= 0 and bounds['y'] + bounds['height'] <= 844
-        trigger = page.locator('.agent-model-picker .model-picker-display').bounding_box()
-        assert bounds['y'] + bounds['height'] <= trigger['y'] - 7
+        # The page's width: a desktop browser keeps its scroll bar's gutter
+        # beside it (shell.css), an iPhone has none.
+        assert abs(bounds['x']) <= 1 and abs(bounds['x'] + bounds['width'] - page.evaluate("document.documentElement.getBoundingClientRect().width")) <= 1
+        assert bounds['y'] >= 55 and abs(bounds['y'] + bounds['height'] - 844) <= 1
         # Every option must receive touches across its width, including where
         # Send used to paint above the menu in the collapsed mobile composer.
         assert menu.evaluate('''menu => [...menu.querySelectorAll('[data-setting-value]')].every(option => {
@@ -249,7 +257,7 @@ def test_mobile_agent_plus_menu_opens_tools_from_single_line_composer(browser, p
             return [.1, .5, .9].every(f => option.contains(document.elementFromPoint(r.x + r.width * f, r.y + r.height / 2)));
         })''')
         _snapshot(page, f'agent-toolbar-reasoning-touch-{width}')
-        page.locator('.agent-model-picker [data-setting-value="high"]').tap()
+        menu.locator('[data-setting-value="high"]').tap()
         expect(page.locator('#agentReasoningEffort')).to_have_value('high')
         expect(page.locator('#agentReasoningMenuState')).to_have_text('High')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -343,8 +351,8 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         # 420px, where the name keeps its room; composer.css).
         page.locator('#attachTrigger').click()
         page.locator('#agentReasoningMenuOption').click()
-        expect(page.locator('.agent-model-picker .model-picker-menu')).to_be_visible()
-        page.locator('.agent-model-picker [data-setting-value="high"]').click()
+        expect(page.locator(MENU)).to_be_visible()
+        page.locator(MENU).locator('[data-setting-value="high"]').click()
         expect(page.locator('#agentReasoningEffort')).to_have_value('high')
         expect(page.locator('#agentReasoningMenuState')).to_have_text('High')
         level = page.locator('.agent-model-picker .model-picker-display-level')
@@ -373,8 +381,8 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         # The chip names the chat model; the reviewers have their own words.
         expect(page.locator(".agent-model-picker .model-picker-display-text")).to_have_text("DeepSeek V4.1 Flash")
         _open_agent_level(page, "companion")
-        page.locator(".agent-model-picker .model-picker-custom-option").click()
-        expect(page.locator(".agent-model-picker .model-picker-menu")).not_to_contain_text("Consensus engine")
+        page.locator(MENU).locator(".model-picker-custom-option").click()
+        expect(page.locator(MENU)).not_to_contain_text("Consensus engine")
         page.keyboard.press("Escape")
         assert_composer_layout()
         _snapshot(page, f"comparison-composer-{width}")
@@ -401,8 +409,8 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
             # The evidence links and the answer's Copy, Watch and Share: one
             # row of glyphs under the answer, Copy and Share first, the first
             # glyph on the text's edge, each cell a finger's 44px; Answers
-            # waits behind "…" (agent-chat.css, answer-copy.js). Nothing in
-            # it scrolls, nor the page.
+            # waits behind "…", below 360px Watch with it (agent-chat.css,
+            # answer-copy.js). Nothing in it scrolls, nor the page.
             expect(page.locator('#agentAnswer .agent-share-pill')).to_be_visible()
             # Measure one layout frame: activity-height transitions can move the
             # entire row between separate Playwright round trips.
@@ -415,7 +423,7 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
                     .sort((a, b) => a.left - b.left)})''')
             boxes = row['cells']
             assert [box['name'] for box in boxes] == ['agent-copy-pill', 'agent-share-pill', 'differences', 'sources',
-                                                     'watch-consensus-pill', 'agent-more-pill'], boxes
+                                                     *(['watch-consensus-pill'] if width >= 360 else []), 'agent-more-pill'], boxes
             assert all(box['height'] >= 44 and box['width'] >= 43.5 for box in boxes), boxes
             assert max(round(box['y']) for box in boxes) - min(round(box['y']) for box in boxes) <= 1, boxes
             assert all(a['right'] <= b['left'] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
@@ -502,9 +510,20 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         # difference in the reader and to the answers.
         card = page.locator('#claimPopover')
         expect(card).to_be_visible()
-        expect(card.locator('.cx-card-vs')).to_have_count(1)
-        expect(card.locator('.cx-card-action')).to_have_text(['Contradictions', 'Answers'])
-        card.locator('.cx-card-action[data-section="differences"]').click()
+        if width <= 640:
+            # A phone's card is a sheet (consensus-insights.js sheetCard):
+            # one side under the other, "vs" only against the answer's own
+            # side, and the ways out at the thumb, the model's answer first.
+            expect(card.locator('.cx-sheet-card')).to_contain_text('Five seats are included.')
+            expect(card.locator('.cx-sheet-card')).to_contain_text('The seat limit needs confirmation.')
+            expect(card.locator('.cx-sheet-actions [data-section="answers"]')).to_have_text('Read this model’s answer')
+            way = card.locator('.cx-sheet-actions [data-section="differences"]')
+        else:
+            expect(card.locator('.cx-card-vs')).to_have_count(1)
+            expect(card.locator('.cx-card-action')).to_have_text(['Contradictions', 'Answers'])
+            way = card.locator('.cx-card-action[data-section="differences"]')
+        expect(way).to_have_text('Contradictions')
+        way.click()
         expect(card).to_be_hidden()
         expect(page.locator('#modelAnswerReader')).to_be_visible()
         expect(page.locator('#answerReaderInspector .diff-card')).to_have_count(1)
@@ -551,11 +570,12 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         details.locator('.agent-activity-title').click()
         expect(details).not_to_have_attribute('open', '')
         if width <= 640:
-            # A phone keeps Answers behind "…": a sheet of glyph and word.
+            # A phone keeps Answers behind "…": a sheet of glyph, word and
+            # count, below 360px with Watch.
             page.locator('#agentAnswer .agent-more-pill').click()
-            item = page.locator('.answer-more-menu .bookmark-menu-item')
-            expect(item).to_contain_text('Answers')
-            item.click()
+            items = page.locator('.answer-more-menu .bookmark-menu-item')
+            expect(items).to_have_text(['Answers 6', 'Watch'] if width < 360 else ['Answers 6'])
+            items.filter(has_text='Answers').click()
         else:
             page.locator('.agent-evidence-link[data-section="answers"]').click()
         expect(page.locator('#answerReaderColumns')).to_contain_text('Recommendation')

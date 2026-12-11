@@ -48,7 +48,11 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
         clip = {"x": menu["x"] + menu["width"] + 8, "y": menu["y"], "width": actions["x"] - menu["x"] - menu["width"] - 16,
                 "height": menu["height"]}
         assert clip["width"] > 100
+        # The chat's title stands in the bar (mobile-header.js): its words
+        # aside, the bar is one ground.
+        page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.visibility = 'hidden'")
         image = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("L")
+        page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.removeProperty('visibility')")
         low, high = image.getextrema()
         assert high - low <= 6, (low, high)
 

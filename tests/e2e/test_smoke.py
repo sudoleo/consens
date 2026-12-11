@@ -800,7 +800,9 @@ def test_empty_app_and_consensus_picker_do_not_scroll_unnecessarily(app_page):
     app_page.locator(".app-nav-float .sidebar-toggle").click()
     expect(sidebar).not_to_have_attribute("aria-hidden", "true")
     assert sidebar.evaluate("element => element.inert") is False
-    app_page.locator("#sidebarToggleInner").click()
+    # A phone's Chats screen has no cross of its own (the drawer goes with a
+    # tap beside it, a swipe or Escape).
+    app_page.keyboard.press("Escape")
     expect(sidebar).to_have_attribute("aria-hidden", "true")
     assert sidebar.evaluate("element => element.inert") is True
 
@@ -832,7 +834,9 @@ def test_empty_app_and_consensus_picker_do_not_scroll_unnecessarily(app_page):
     assert menu_metrics["left"] >= 0
     assert menu_metrics["right"] <= menu_metrics["viewportWidth"]
     assert menu_metrics["documentWidth"] <= menu_metrics["viewportWidth"]
-    app_page.locator(".consensus-model .model-picker-display").click()
+    # On a phone the picker is a sheet over its own chip: Escape closes it.
+    app_page.keyboard.press("Escape")
+    expect(app_page.locator(".consensus-model .model-picker-menu")).to_be_hidden()
 
 
 def test_send_question_streams_all_models(app_page):

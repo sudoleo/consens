@@ -2033,7 +2033,9 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       (mit Zahl) · Watch, die erste Glyphe bündig mit dem Text, keine Wörter;
       Kopieren zeigt 1,6 s einen Haken und vibriert, nichts rückt. Hat die
       Antwort „Antworten“, steht am Ende „…“: ein Blatt von unten mit
-      „Antworten 2“, ein Tipp öffnet die Antworten der Modelle. VoiceOver
+      „Antworten 2“, ein Tipp öffnet die Antworten der Modelle. Unter 360 px
+      steht dort auch Watch, die Reihe bleibt einzeilig. In der Demo (keine
+      Aktionen, kein „…“) steht „Antworten“ als Glyphe in der Reihe. VoiceOver
       liest „4 Anmerkungen“, „3 Quellen“.
       Ein Codeblock in der Antwort hat oben rechts einen Kopier-Knopf (Desktop
       beim Zeigen, Handy immer), der Klick kopiert den Code und zeigt kurz

@@ -84,7 +84,8 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         if width <= 640:
             notes = page.get_by_role("dialog", name="Notes")
             expect(notes).to_be_visible()
-            expect(notes).to_contain_text("Wrong")
+            # The verdict is the row's spoken name; the row shows the passage.
+            expect(notes.get_by_role("button", name="3.5% property transfer tax. Wrong")).to_be_visible()
             notes.get_by_role("button", name="All details").click()
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         expect(page.locator("#answerReaderInspector")).to_contain_text(
@@ -92,14 +93,11 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         expect(page.locator("#answerReaderInspector")).to_contain_text("1 wrong")
         page.keyboard.press("Escape")
         expect(page.locator("#modelAnswerReader")).not_to_be_visible()
-        # Answers open what the two AIs answered when the agent asked; a
-        # phone's row keeps them behind "…" (answer-copy.js).
-        if width <= 640:
-            expect(links.nth(1)).to_be_hidden()
-            page.locator("#agentAnswer .agent-more-pill").click()
-            page.locator(".answer-more-menu .bookmark-menu-item").filter(has_text="Answers").click()
-        else:
-            links.nth(1).click()
+        # Answers open what the two AIs answered when the agent asked. The
+        # demo's answer has no actions and so no "…": on a phone too the
+        # cell stands in the row (agent-chat.css).
+        expect(page.locator("#agentAnswer .agent-more-pill")).to_have_count(0)
+        links.nth(1).click()
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         expect(page.locator("#modelAnswerReader")).to_contain_text("Every repayment is money you keep.")
         page.keyboard.press("Escape")

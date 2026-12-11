@@ -1473,7 +1473,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Finger meinte, was eben noch dort lag). Mit offener Tastatur läuft die
     Fläche unter der schwebenden Tastaturleiste weiter. Zustände: `data-sheet="in"` (offen), `"out"` (fährt in
     `--dur-sheet-out` hinab), `"ghost"` (die Ebene, die beim Weiterblättern zur
-    Seite gleitet). Entscheidung in einem Microtask nach `opened()`/`closed()`:
+    Seite gleitet; solange sie gleitet, `aria-hidden` und `inert`, die Kopie
+    aus `turn()` ebenso wie das Menü, das ein anderes an seiner Stelle
+    öffnete; danach bekommt dieses seine eigenen Werte zurück). Entscheidung in einem Microtask nach `opened()`/`closed()`:
     Schließen + Öffnen im selben Task ist *ein* Blatt, das weiterblättert ((+) →
     Nachdenken), nie ein zweites Blatt. Immer nur eines; die Seite dahinter ist
     `inert` und gesperrt (`html:has([data-popover][data-sheet="in"])` in
@@ -4646,7 +4648,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Dazu das „…“ der Leiste am Handy (`.agent-more-pill`, am Ende der
   Evidenzzeile): ein Blatt über `App.popover` mit einer Zeile aus Glyphe und
   Wort je Zelle, die das Stylesheet am Handy ausblendet (`display: none`,
-  heute „Answers“); die Zeile klickt die versteckte Zelle selbst. Details
+  heute „Answers“, unter 360 px auch Watch); die Zeile klickt die versteckte
+  Zelle selbst. Details
   unter „Die Leiste unter einer Agent-Antwort“.
 - **`consensus-actions.js`** — Copy/Citation/Share-Buttons am Consensus. Das
   Menü schließt beim Scrollen nur, wenn sich die Seite wirklich bewegt (ein
@@ -7457,7 +7460,11 @@ den Score in eine eigene Zeile darüber, damit die Links auch neben der
 offenen Agent-Leiste einzeilig bleiben. Bis 640 px ist die Leiste eine
 linksbündige Reihe nur aus Glyphen: Kopieren, Teilen, Anmerkungen, Quellen,
 Watch (CSS `order`, die DOM-Reihenfolge bleibt die des Desktops), was keinen
-Platz hat (Answers), hinter „…“ (`answer-copy.js`). Glyphe 18 px in
+Platz hat (Answers), hinter „…“ (`answer-copy.js`), unter 360 px mit Watch
+dazu, sobald Answers dabei ist (sonst passten sechs Zellen nicht in die
+Zeile). Answers geht nur in einer Zeile mit „…“ dorthin: die Antwort der
+Demo hat keine Aktionen und kein „…“, dort bleibt die Zelle in der Reihe,
+nach Anmerkungen. Glyphe 18 px in
 `--ink-3`, Anzahl 13 px mit tabellarischen Ziffern daneben, kein Wort (das
 steht im `aria-label`); jede Zelle 44 × 44 px, 26 px Luft zwischen zwei
 Glyphen, sichtbar 32 px hoch (die Zellen ragen je 6 px darüber und darunter),

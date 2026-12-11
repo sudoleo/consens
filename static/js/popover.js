@@ -662,7 +662,21 @@
     record.el.style.setProperty("display", record.display || "block", "important");
     record.el.style.removeProperty("translate");
     record.el.setAttribute("data-sheet", "ghost");
+    // Its rows still stand while they slide away, as a clone's do in
+    // turn(): nobody reaches them, by finger or by screen reader.
+    record.unreached = { ariaHidden: record.el.getAttribute("aria-hidden"), inert: record.el.inert };
+    record.el.setAttribute("aria-hidden", "true");
+    record.el.inert = true;
     window.clearTimeout(record.timer);
+  }
+
+  function reachable(record) {
+    const before = record.unreached;
+    if (!before) return;
+    record.unreached = null;
+    if (before.ariaHidden === null) record.el.removeAttribute("aria-hidden");
+    else record.el.setAttribute("aria-hidden", before.ariaHidden);
+    record.el.inert = Boolean(before.inert);
   }
 
   // ---- Out ------------------------------------------------------------
@@ -695,6 +709,7 @@
   // A sheet whose module opened it again on its way down.
   function revive(record) {
     window.clearTimeout(record.timer);
+    reachable(record);
     record.leaving = false;
     record.down = false;
     record.el.setAttribute("data-sheet", "in");
@@ -711,6 +726,7 @@
     if (current === record) current = null;
     const { el } = record;
     releaseInert(record);
+    reachable(record);
     unlisten(record);
     removeChrome(record);
     // Back to the module's own (closed) look in one step: its popover

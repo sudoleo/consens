@@ -68,6 +68,9 @@ def _open_agent_level(page, level, tap=False):
     else:
         chip.click()
         row.click()
+    # On a phone the level before slides away as an inert copy of the menu
+    # for one motion (popover.js turn()); the tests mean the menu itself.
+    page.wait_for_function("() => !document.querySelector('.model-picker-menu[data-sheet=\"ghost\"]')")
 
 
 def _choose_effort(page, effort):
@@ -1084,9 +1087,13 @@ def test_native_search_sources_in_chat_and_saved_activity(browser, phase4_server
         sources = page.locator('.agent-evidence-link[data-section="sources"]')
         expect(sources).to_have_accessible_name('2 sources')
         sources.click()
-        expect(page.locator('#answerReaderInspector a')).to_have_count(2)
-        expect(page.locator('#answerReaderSections [data-section="answers"]')).not_to_be_visible()
-        expect(page.locator('#answerReaderSections [data-section="differences"]')).not_to_be_visible()
+        if width <= 640:
+            # On a phone Sources is a sheet of the answer's sources (sources.js).
+            expect(page.locator('#sourceSheet a.source-sheet-link')).to_have_count(2)
+        else:
+            expect(page.locator('#answerReaderInspector a')).to_have_count(2)
+            expect(page.locator('#answerReaderSections [data-section="answers"]')).not_to_be_visible()
+            expect(page.locator('#answerReaderSections [data-section="differences"]')).not_to_be_visible()
         page.keyboard.press('Escape')
         expect(sources).to_be_focused()
         # The shared history renderer receives the same authoritative activity.

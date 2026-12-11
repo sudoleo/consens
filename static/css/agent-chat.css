@@ -872,10 +872,12 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-copy-pill { order: 2; }
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-share-pill { order: 3; }
   .agent-evidence-grid > .agent-evidence-link[data-section="differences"] { order: 4; }
-  .agent-evidence-grid > .agent-evidence-link[data-section="sources"] { order: 5; }
+  .agent-evidence-grid > .agent-evidence-link:is([data-section="sources"], [data-section="answers"]) { order: 5; }
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-watch-pill { order: 6; }
   .agent-review > .consensus-share-pill.agent-more-pill { order: 7; }
-  .agent-evidence-grid > .agent-evidence-link[data-section="answers"],
+  /* Only a row with its "…" hands Answers to it; a row without one (the
+     demo's answer has no actions) keeps the cell. */
+  .agent-review:has(> .agent-more-pill) > .agent-evidence-grid > .agent-evidence-link[data-section="answers"],
   .agent-review:not(:has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]))) > .consensus-share-pill.agent-more-pill { display: none; }
   .agent-evidence-grid .consensus-tab-label,
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill > span { display: none; }
@@ -895,6 +897,11 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   .agent-review > .agent-review-status:not(.visually-hidden, [hidden]) { display: flex; align-items: flex-start; gap: 8px; }
   .agent-review > .agent-review-status::before { content: ''; flex: none; width: 6px; height: 6px; margin: calc(0.7em - 3px) 0 0; }
   .agent-review > .agent-review-reviewers { min-height: 0; margin: 0 0 var(--space-2); }
+}
+/* Narrower than the smallest iPhone a row with Answers would not hold its
+   six cells: Watch joins Answers behind "…". */
+@media (max-width: 359px) {
+  .agent-review:has(> .agent-more-pill):has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden])) > .consensus-share-pill.agent-watch-pill { display: none; }
 }
 .agent-evidence-focus { display: inline-flex; gap: 8px; align-items: center; min-width: 0; max-width: 100%; color: var(--ink-3); }
 .agent-evidence-focus select { min-width: 0; max-width: 260px; background: transparent; color: var(--ink-2); border: 0; font: inherit; padding: 6px 0; }

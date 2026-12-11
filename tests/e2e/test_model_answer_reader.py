@@ -571,7 +571,18 @@ def test_direct_comparison_shares_chat_shell_and_fits_picker(browser, phase4_ser
         menu = page.locator('.chat-input-container .model-picker-menu.is-open')
         expect(menu).to_be_visible()
         def assert_fits():
+            # The sheet rises with Web Animations (popover.js): measure where it rests.
+            menu.evaluate("el => Promise.all(el.getAnimations().map(a => a.finished))")
             r = menu.bounding_box()
+            if width <= 640:
+                # On a phone the picker is a sheet (overlays.css): the full
+                # width on the screen's foot, never higher than the screen
+                # less 56px. The width is the page's: a desktop browser keeps
+                # its scroll bar's gutter beside it (shell.css), an iPhone has none.
+                assert abs(r['x']) <= 1 and abs(r['x'] + r['width'] - page.evaluate("document.documentElement.getBoundingClientRect().width")) <= 1
+                assert abs(r['y'] + r['height'] - page.viewport_size['height']) <= 1
+                assert r['y'] >= 55
+                return
             assert r['x'] >= 10 and r['y'] >= 10
             assert r['x'] + r['width'] <= page.viewport_size['width'] - 10
             assert r['y'] + r['height'] <= page.viewport_size['height'] - 10

@@ -168,6 +168,10 @@ def test_login_dialog_and_public_bar_take_a_finger(browser, phase4_server):
         page.set_viewport_size({"width": 320, "height": 700})
         page.locator("#authTopLoginBtn").tap()
         expect(page.locator("#loginModal")).to_be_visible()
+        # The sheet rises from below the screen; the dialog itself never
+        # scrolls (overlays.css), so its controls are measured where it stands.
+        page.wait_for_function("""() => !document.getElementById('loginModal')
+          .getAnimations({subtree: true}).some(a => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)""")
         for selector in ("#authTabLogin", "#authTabRegister", "#loginPasswordReveal", "#loginModal .auth-footer-links a"):
             assert_tappable(page, selector)
         # Between the field and the button there are 39px; the link takes them all.
