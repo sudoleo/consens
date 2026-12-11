@@ -6,7 +6,8 @@ route handlers below. The page puts what wants the reader first (cards that
 open their chat) and the running ones under it; a row opens its panel, which
 pauses and ends it; the field above the list starts one; the page opened
 directly loads once; the newest answer's pill opens the sheet with the same
-field that starts a Watch in its chat.
+field that starts a Watch in its chat; on a phone that sheet turns to how
+often and when it is done in place.
 """
 import json
 import re
@@ -233,6 +234,69 @@ def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(brows
         created = next(call[2] for call in state["calls"] if call[1] == "create")
         assert created["chat_id"] == chat_id and created["task"] == questions[1]
         expect(live).to_have_text("Watching")
+        assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_on_a_phone_the_sheet_turns_to_how_often_and_done_when_in_place(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    state = {"calls": [], "watches": []}
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.route("**/user_status", lambda route: _json(route, {"tier": "pro", "is_pro": True,
+            "agent_access": True, "limit": 500, "deep_limit": 50}))
+        _watch_routes(page, state)
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        page.evaluate("t => App.watchSheet.open({ chatId: 'a'.repeat(32), task: t })",
+                      "Tell me when the museum opens on Mondays")
+        sheet = page.locator("dialog.watch-sheet")
+        expect(sheet).to_be_visible()
+        # While it turns, the level it leaves lies over it as a still copy
+        # ([data-sheet="ghost"]); only the sheet itself is asked here.
+        surface = page.locator('dialog.watch-sheet > .modal-content:not([data-sheet])')
+        # Rows with their value and one button across the sheet; the chips
+        # and the round Send are the desktop's.
+        expect(surface.locator(".wc-bar")).to_be_hidden()
+        when = surface.locator(".wc-row-when")
+        expect(when).to_contain_text("Daily at 08:00")
+        expect(surface.locator(".wc-row-goal")).to_contain_text("Runs until you end it")
+        when.tap()
+        back = surface.locator(".wc-level-back")
+        expect(back).to_contain_text("How often")
+        expect(surface.locator(".watch-sheet-title")).to_be_hidden()
+        surface.locator('.wc-segment[data-interval="weekly"]').tap()
+        surface.locator('.wc-day[data-weekday="friday"]').tap()
+        back.tap()
+        expect(when).to_contain_text("Weekly on")
+        expect(when).to_be_focused()
+        surface.locator(".wc-row-goal").tap()
+        goal = surface.locator(".wc-level .wc-goal-input")
+        expect(goal).to_be_focused()
+        goal.fill("the museum is open")
+        # Return leads back to the field; it starts nothing.
+        goal.press("Enter")
+        expect(surface.locator(".wc-row-goal")).to_contain_text("the museum is open")
+        assert not [call for call in state["calls"] if call[1] == "create"]
+        # The same sheet throughout, no second one over it, and no copy left
+        # once the turn is over.
+        expect(page.locator("[data-sheet]")).to_have_count(0)
+        start = surface.locator(".wc-start")
+        expect(start).to_have_text("Start Watch")
+        box = start.bounding_box()
+        # Across the sheet between its 20px edges (a desktop browser's
+        # scrollbar may take some of the window's width).
+        inner = page.evaluate("""() => {
+          const surface = document.querySelector('dialog.watch-sheet > .modal-content:not([data-sheet])');
+          return surface.clientWidth - 40;
+        }""")
+        assert box["height"] >= 50 and abs(box["width"] - inner) <= 1, (box, inner)
+        start.tap()
+        expect(sheet).to_be_hidden()
+        created = next(call[2] for call in state["calls"] if call[1] == "create")
+        assert (created["interval"], created["run_weekday"], created["goal"]) == ("weekly", "friday", "the museum is open")
         assert not errors, errors
     finally:
         context.close()

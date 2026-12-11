@@ -278,7 +278,11 @@ the run). From 1100px the panel docks beside the chat (`workspace-view-docked`,
 `translateX(100%)`, no fade, in the chat lane's `--dur-layer`/`--ease-standard`
 so its edge and the chat move together; `close` holds its place inline,
 `.is-leaving`, removed on `animationend`); before, 12 px and a fade in and
-gone at once on closing (Max: a fade makes no sense for a docked panel). All `.workspace-only` (body class
+gone at once on closing (Max: a fade makes no sense for a docked panel). On a
+phone (≤ 640 px) it is a page like the app's others: up from the bottom edge
+(`--dur-sheet`), a bar with the title in its middle and the cross, Browser |
+Terminal as a calm switch row of its own, the picture across the whole width,
+the terminal at 80 columns, scrolling sideways. All `.workspace-only` (body class
 `viewer-has-workspace` set by `firebase.js`). Details in `docs/agent-mode.md`
 ("Arbeitsplatz").
 
@@ -1489,7 +1493,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     `"light"`. Weitere Schnittstellen: `turn(el, draw, {back})` — zweite Ebene
     im selben Blatt (Prüfer → Eigene, Modell → Stufe; `model-picker.js` ruft es
     bei jedem Ebenenwechsel): alter Inhalt gleitet als Kopie zur Seite, der
-    neue kommt von der anderen, die Höhe gleitet mit; `pull(surface, {dim,
+    neue kommt von der anderen, die Höhe gleitet mit. Am Handy wendet es auch
+    ein Dialog-Blatt (`dialog[open][data-presentation="sheet"] > .modal-content`,
+    ohne eigenen Eintrag hier): die Kopie liegt durchsichtig im Dialog über dem
+    Blatt, bewegt sich nur mit der Wende (`overlays.css`, ohne Übergang) und
+    wird oben abgeschnitten, wo ein kürzeres Blatt endet; Fokus auf der neuen
+    Ebene nur mit `preventScroll`, sonst rollt er das Blatt und hält die
+    Wende an; so wechseln
+    das Watch-Blatt und „Move to…“ des Gedächtnis-Menüs; `pull(surface, {dim,
     dismiss, enabled})` — die Hand auf einem Blatt, für Popover-, Dialog-
     Blätter und die Hinweiszeile: Griff/Kopf zieht immer, der Inhalt nur oben
     angekommen und nach unten; folgt 1:1, > 30 % der Höhe oder > 0,5 px/ms
@@ -3085,7 +3096,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     steht, bleibt still. Das Menü misst sich vor dem ersten Bild (eine
     Kopie, übersetzt über `App.i18n.translate`) und kommt aus der Seite, auf
     der es steht (`--popover-shift`, `--popover-origin-y`); „Move to…“
-    wechselt seine Höhe weich (`is-turning`). **Suche**
+    wechselt seine Höhe weich (`is-turning`), am Handy als nächste Ebene
+    des Blatts (`App.popover.turn`). **Suche**
     (`#memorySearchBox`, ab 15 Erinnerungen): sofort, ohne Groß-/Kleinschrift
     und Akzente (ß = ss), `<mark>` je Wort, `#memorySearchResult` live,
     leeres Ergebnis mit „Clear search“, Escape leert, ↓ springt zum ersten
@@ -4611,7 +4623,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die übrigen Wege als Zeilen; nach dem Erstellen „Share link“ (in der App
   `App.share` mit Fähigkeit `share`, das Teilen-Blatt des iPhones; im Browser
   wie bisher `navigator.share`) und „Copy link“, das selbst kurz „Copied“
-  sagt (Haptik `success`). Jeder Share-Request ist an UID/Auth-Generation und
+  sagt (Haptik `success`). „Shared links“ ist am Handy eine Seite
+  (`data-presentation="page"`, Titel in der Leiste): Zeilen mit Titel und
+  Tag (`.share-list-when`), „···“ (`.share-list-more`) oder langes Drücken
+  (450 ms) öffnet ein Blatt mit „Copy link“, „Open page“ und „Stop sharing“
+  (`--dispute`, über `App.confirm`); leer ein ruhiger Satz. Der Weg zur Liste
+  aus einem Blatt schließt dieses erst (`showShareList`). Jeder Share-Request ist an UID/Auth-Generation und
   eine Modal-/View-Epoch gebunden; Ansichtswechsel, Logout und Schließen
   aborten laufende Fetches, späte Antworten dürfen den Dialog nicht mehr
   überschreiben.
@@ -4775,7 +4792,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   anlegte (`own_chat`, Seitenleisten-Eintrag `agent_watch_…`), öffnet erst
   nach ihrem ersten beantworteten Lauf, davor ein Hinweis; eine Watch aus
   der Pille in so einem Chat hat `own_chat: false` und öffnet ihn sofort),
-  Pause/Resume, End Watch (`App.confirm`). Ist ihre Zeile
+  Pause/Resume, End Watch (`App.confirm`). Auf der Handy-Seite stehen die
+  Blicke ohne Karte unter einer ruhigen Überschrift, die Einstellungen sind
+  Zeilen (Name 17 px, Wert 15 px, Chevron statt „Change“, die ganze Zeile
+  öffnet). Ist ihre Zeile
   beim Schließen weg (beendet in die zugeklappte „Ended“-Lade, mit dem Chat
   gelöscht), geht der Fokus auf „Ended“, die erste Watch oder das Feld, nie
   auf die Seite. Eine Watch von vor den `looks` mit mehr als einem Lauf
@@ -4816,7 +4836,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   task, trigger, source, onStarted})`: das Blatt (`<dialog class="modal
   watch-sheet">`, `App.modalDialog`) mit demselben Feld (`mode: 'sheet'`),
   für die Pille unter einer Antwort (startet in diesem Chat) und Starts
-  außerhalb der Watch-Seite. Bleibt offen, solange es startet. Gast:
+  außerhalb der Watch-Seite. Bleibt offen, solange es startet. Am Handy
+  (≤ 640 px) in der Sprache der Blätter: der Auftrag als Feld, „How often“
+  und „Done when“ als Zeilen mit Wert und Chevron (`.wc-row-when`,
+  `.wc-row-goal`), „Start Watch“ als Knopf über die Breite (`.wc-start`);
+  eine Zeile wendet das Blatt auf ihre Wahl (`form[data-level]`, Picker bzw.
+  Zielfeld, `App.popover.turn`), deren Kopf, Escape und Return führen
+  zurück. Chips und runder Senden-Knopf sind die des Desktops. Gast:
   `watchUi.requireAccount` mit dem Auftrag, nach dem Login öffnet es wieder
   (`resumePendingWatch`).
 - **`user-tier.js`** — Free/Pro-UI, Premium-Modellstatus (`updateUserTierUI`,
@@ -16128,7 +16154,10 @@ Senden mit dem `accepted` des Servers). Rechts neben den Modell-Icons steht, dur
 atmet wie ein arbeitender Prüfer, solange ein VM-Schritt läuft) und zuletzt
 das Panel-Symbol (`.agent-sidebar-toggle`, `aria-label` „Activity · n“,
 `aria-controls="agentSidebar"`) oder ein Modell-Icon öffnet sie: unter 1200 px
-als Sheet mit Scrim, Fokusfalle und Escape, ab 1200 px daneben; offen rückt
+als Sheet mit Scrim, Fokusfalle und Escape, am Handy (≤ 640 px) als ganze Seite
+von unten (Leiste mit Titel in der Mitte, Kreuz rechts, „Stop“ links; jeder
+Aufruf eine Zeile im Raster der Blätter, Details klappen an Ort und Stelle
+auf; `agent-chat.css`), ab 1200 px daneben; offen rückt
 die Spalte nach links (`body.agent-sidebar-open`), statt unter der Leiste zu
 liegen. Offen bleibt sie nur, solange sie steht: eine Folgefrage im Chat der
 offenen Leiste (`openChat`, Apple-Audit A9) behält sie mit „Starting…“, bis ihr

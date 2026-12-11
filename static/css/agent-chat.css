@@ -18,7 +18,7 @@
 }
 .agent-sidebar:not([hidden]) { animation: agent-sidebar-enter var(--dur-state) var(--ease-out) both; }
 @keyframes agent-sidebar-enter {
-  from { opacity: 0; transform: translate(var(--agent-enter-x), var(--agent-enter-y)); }
+  from { opacity: var(--agent-enter-opacity, 0); transform: translate(var(--agent-enter-x), var(--agent-enter-y)); }
   to { opacity: 1; transform: translate(0, 0); }
 }
 /* It leaves the way it came (agent-delegation.js setPanelVisible): the same
@@ -26,7 +26,7 @@
 .agent-sidebar.is-leaving { animation: agent-sidebar-leave var(--dur-state) var(--ease-in) both; pointer-events: none; }
 @keyframes agent-sidebar-leave {
   from { opacity: 1; transform: translate(0, 0); }
-  to { opacity: 0; transform: translate(var(--agent-enter-x), var(--agent-enter-y)); }
+  to { opacity: var(--agent-enter-opacity, 0); transform: translate(var(--agent-enter-x), var(--agent-enter-y)); }
 }
 .agent-sidebar-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; padding-left: 2px; }
 .agent-sidebar-header h2 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
@@ -43,6 +43,7 @@
   border-radius: var(--radius-sm); font-size: var(--font-size-xs); font-weight: 500;
 }
 .agent-sidebar-stop-glyph { width: 7px; height: 7px; border-radius: 1.5px; background: currentColor; }
+.agent-sidebar-stop-short { display: none; }
 .agent-sidebar-stop:disabled { opacity: .55; cursor: default; }
 .agent-sidebar-overview { padding: 10px 2px 14px; }
 .agent-sidebar-counts { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: var(--font-size-xs); color: var(--ink-3); }
@@ -348,6 +349,82 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
   .agent-model-stack .agent-inline-model.is-arriving, .agent-detail-skeleton span,
   .agent-session[open] .agent-session-detail { animation: none; transition: none; scroll-behavior: auto; }
   body.single-agent-active:not(.answer-reader-docked) .container, .agent-session > summary, .agent-session > summary::after, .agent-sidebar-segments i { transition: none; }
+}
+/* ---- Phones: the activity is a page -----------------------------------------
+   As the app's other pages (overlays.css, components-modals.css): the whole
+   screen, up from the bottom edge and down again; a calm bar with the title
+   in its middle, the cross at its right and, while the run works, Stop at
+   its left. Each call is a row in the sheets' anatomy: its model's mark at
+   22px in a 28px column, the name at 17px, its role and time at 15px in
+   --ink-3, the chevron that opens its details in place. It opens only from
+   its glyph under the answer (agent-delegation.js), never by itself. */
+@media (max-width: 640px) {
+  .agent-sidebar {
+    --agent-enter-x: 0px; --agent-enter-y: 100%; --agent-enter-opacity: 1; --agent-panel-bg: var(--raise);
+    inset: 0; width: auto; max-height: none; padding: 0;
+    border: 0; border-radius: 0; box-shadow: none; font-size: 15px; line-height: 1.45;
+  }
+  .agent-sidebar:not([hidden]) { animation-duration: var(--dur-sheet); animation-timing-function: var(--ease-out); }
+  .agent-sidebar.is-leaving { animation-duration: var(--dur-sheet-out); animation-timing-function: var(--ease-in); }
+  .agent-sidebar-header {
+    position: relative; gap: 0; box-sizing: border-box; min-height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 4px 0; border-bottom: 1px solid var(--line-soft);
+  }
+  .agent-sidebar-header h2 {
+    position: absolute; inset: env(safe-area-inset-top, 0px) 96px 0; overflow: hidden;
+    font-size: 17px; font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 51px;
+    text-align: center; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  }
+  .agent-sidebar-actions { display: contents; }
+  .agent-sidebar .agent-sidebar-stop:not([hidden]) {
+    gap: 8px; min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); color: var(--ink); font-size: 15px; font-weight: 400;
+  }
+  .agent-sidebar-stop-glyph { width: 8px; height: 8px; border-radius: 2px; }
+  .agent-sidebar-stop-label { display: none; }
+  .agent-sidebar-stop-short { display: inline; }
+  .agent-sidebar .agent-sidebar-close { width: 44px; height: 44px; min-height: 44px; flex: 0 0 44px; margin-left: auto; color: var(--ink-3); }
+  .agent-sidebar-close svg { width: 16px; height: 16px; stroke-width: 1.75; }
+  .agent-sidebar-overview { padding: 14px 20px 12px; }
+  .agent-sidebar-counts { font-size: 15px; }
+  .agent-sidebar-progress { color: var(--ink-3); }
+  .agent-sidebar-usage { font-size: var(--font-size-ui); }
+  .agent-sidebar-segments { margin-top: 10px; }
+  .agent-sidebar-status { margin: 0 20px 12px; font-size: 15px; line-height: 1.45; }
+  .agent-session-list { padding: 0 0 calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .agent-session + .agent-session { margin-top: 0; }
+  .agent-session > summary {
+    align-items: center; gap: 14px; box-sizing: border-box; min-height: 60px; padding: 8px 20px; border-radius: 0;
+    transition: background-color var(--dur-release) var(--ease-standard);
+  }
+  /* The hairline between two rows starts at the words' edge. */
+  .agent-session + .agent-session > summary {
+    background-image: linear-gradient(var(--line-soft), var(--line-soft));
+    background-size: 100% 1px; background-position: 62px 0; background-repeat: no-repeat;
+  }
+  /* Open, its head stays in view while its details scroll by. */
+  .agent-session[open] > summary {
+    background-image: linear-gradient(var(--line-soft), var(--line-soft));
+    background-size: 100% 1px; background-position: 0 100%; background-repeat: no-repeat;
+  }
+  .agent-session > summary:active { background-color: var(--selected); transition: none; }
+  .agent-session > summary > :is(img, .model-mark-fallback) { flex: none; width: 22px; height: 22px; margin: 0 3px; }
+  .agent-session > summary::after { width: 14px; height: 14px; flex-basis: 14px; margin: 0; opacity: 1; }
+  .agent-session-info { gap: 2px; }
+  .agent-session-heading { align-items: baseline; }
+  .agent-session-info strong { font-size: 17px; font-weight: var(--font-weight-regular); line-height: 1.3; }
+  .agent-session-tokens { font-size: var(--font-size-ui); }
+  /* One line of words that wraps after the dot, which stays with the role
+     before it: a line never begins with it. */
+  .agent-session-meta { display: block; font-size: 15px; line-height: 1.35; }
+  .agent-session-role:not([hidden]) + .agent-session-state::before { content: "\00a0· "; white-space: pre-wrap; }
+  /* The details read across the page, at its 20px edge. */
+  .agent-session-detail { padding: 4px 20px 22px; font-size: 15px; line-height: 1.45; }
+  .agent-session-detail h3 { margin: 16px 0 4px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }
+  .agent-session-detail :is(p, .agent-judge-note, .agent-session-progress, .agent-message-body, .agent-source,
+    .agent-review-round-head, .agent-review-note, .agent-correction-item > strong) { font-size: 15px; }
+  .agent-session-detail :is(.agent-review-stats, .agent-token-breakdown dt, .agent-token-breakdown dd) { font-size: var(--font-size-ui); }
+  .agent-session-task > summary { display: flex; align-items: center; min-height: 44px; padding: 0; }
+  .agent-work-log-host { margin: 10px 20px 0; }
 }
 .agent-effort-control .model-picker-display-text::before { content: 'Reasoning · '; color: var(--ink-3); font-weight: 400; }
 :is(#agentModelsRetry, #agentRecover):not([hidden]) {
@@ -1495,8 +1572,10 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    overlapping, so each keeps its own width to the finger. */
 @media (pointer: coarse) {
   :is(.agent-vm, .agent-vm-fold, .agent-plan) > summary { position: relative; }
+  /* Half a pixel more than --hit-slop: a line of 20.8px rounds its reach to
+     43.98px (layout snaps to 1/64 px). */
   :is(.agent-vm.has-output, .agent-vm-fold, .agent-plan) > summary::before {
-    content: ""; position: absolute; inset: var(--hit-slop) 0;
+    content: ""; position: absolute; inset: calc(var(--hit-slop) - 0.5px) 0;
   }
   .agent-activity .agent-activity-sources { --src-ref-line: 44px; }
   .agent-answer-activity .agent-model-stack .agent-inline-model { margin-left: 0; }

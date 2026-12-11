@@ -113,9 +113,9 @@
 .agent-google-link { font-size: var(--font-size-ui); }
 .agent-google-sheet-body > .agent-google-link { margin-left: 26px; }
 .agent-google-accounts { margin: 16px 0 0; padding: 0; border: 0; }
+/* A quiet heading in the words of a sentence, never in capitals. */
 .agent-google-accounts legend, .agent-google-empty h3 {
-  margin: 0 0 6px; padding: 0; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold);
-  letter-spacing: .04em; text-transform: uppercase;
+  margin: 0 0 6px; padding: 0; color: var(--ink-3); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium);
 }
 .agent-google-account {
   display: flex; align-items: flex-start; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 10px 12px;
@@ -190,7 +190,7 @@
   .agent-google-points .agent-google-icon { width: 22px; height: 22px; margin-top: 0; }
   .agent-google-sheet-body > .agent-google-link { display: inline-flex; align-items: center; min-height: 44px; margin-left: 32px; font-size: 15px; }
   .agent-google-accounts legend, .agent-google-empty h3 {
-    margin: 0 0 4px; color: var(--ink); font-size: 17px; letter-spacing: 0; text-transform: none;
+    margin: 0 0 4px; color: var(--ink); font-size: 17px; font-weight: var(--font-weight-semibold); letter-spacing: 0;
   }
   .agent-google-empty { margin-top: 20px; }
   .agent-google-empty p { color: var(--ink-2); font-size: 15px; }

@@ -225,6 +225,7 @@
   // =====================================================================
   const PHONE = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 640px)") : null;
   const GRIP_SELECTOR = "[data-sheet-grip], [data-sheet-head]";
+  const DIALOG_SHEET = 'dialog[open][data-presentation="sheet"] > .modal-content';
   // Rows that pick something; a row that leads to another level is not a
   // choice yet (its chevron says so).
   const CHOICE = '[role="option"], [role="menuitemradio"], [aria-pressed]';
@@ -593,12 +594,49 @@
   // out to the left and the new one in from the right (`back`: the other
   // way), while the sheet's height glides from one to the other.
   function turn(element, draw, { back = false } = {}) {
-    if (!current || current.el !== element || current.leaving || reducedMotion()
-      || typeof element.animate !== "function") {
+    if (reducedMotion() || typeof element.animate !== "function") {
+      draw();
+      return;
+    }
+    // A dialog's sheet (modal-dialog.js) turns the same way: it has no
+    // record here, and its ghost lies where it is (overlays.css).
+    if (phone() && element.matches?.(DIALOG_SHEET) && !(current?.el === element)) {
+      const height = element.getBoundingClientRect().height;
+      const ghost = ghostOf(element);
+      element.after(ghost);
+      const scrolled = element.scrollTop;
+      draw();
+      element.scrollTop = 0;
+      if (scrolled) ghost.scrollTop = scrolled;
+      // A shorter level: the old one's top would stand over the backdrop
+      // as the sheet shrinks, so it is cut off where the sheet ends.
+      const drop = height - element.getBoundingClientRect().height;
+      if (drop > 1) {
+        ghost.animate([{ clipPath: "inset(0 0 0 0)" }, { clipPath: `inset(${drop}px 0 0 0)` }],
+          { duration: motionMs("sheet"), easing: App.motion?.ease?.("out") || "ease-out" });
+      }
+      slide({ el: element, grip: element.querySelector(":scope > .sheet-grip"), end: null }, ghost,
+        { fromHeight: height, back, done: () => ghost.remove() });
+      return;
+    }
+    if (!current || current.el !== element || current.leaving) {
       draw();
       return;
     }
     const height = element.getBoundingClientRect().height;
+    const ghost = ghostOf(element);
+    element.after(ghost);
+    ghost.style.setProperty("display", current.display || "block", "important");
+    raise(ghost, null);
+    const scrolled = element.scrollTop;
+    draw();
+    element.scrollTop = 0;
+    if (scrolled) ghost.scrollTop = scrolled;
+    slide(current, ghost, { fromHeight: height, back, done: () => { lower(ghost); ghost.remove(); } });
+  }
+
+  // The level a sheet turns away from: a still copy, out of reach.
+  function ghostOf(element) {
     const ghost = element.cloneNode(true);
     ghost.querySelectorAll(":scope > .sheet-grip, :scope > .sheet-end").forEach(node => node.remove());
     ghost.setAttribute("data-sheet", "ghost");
@@ -609,15 +647,7 @@
       node.removeAttribute("id");
       node.removeAttribute("name");
     }
-    ghost.scrollTop = element.scrollTop;
-    element.after(ghost);
-    ghost.style.setProperty("display", current.display || "block", "important");
-    raise(ghost, null);
-    const scrolled = element.scrollTop;
-    draw();
-    element.scrollTop = 0;
-    if (scrolled) ghost.scrollTop = scrolled;
-    slide(current, ghost, { fromHeight: height, back, done: () => { lower(ghost); ghost.remove(); } });
+    return ghost;
   }
 
   function slide(record, old, { fromHeight, back, done }) {

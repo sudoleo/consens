@@ -232,8 +232,8 @@
         Object.assign(state, normalizeSchedule(next));
         sync(false);
       },
-      focus() {
-        (segmentButtons.find(button => button.getAttribute('aria-checked') === 'true') || segmentButtons[0]).focus();
+      focus(options) {
+        (segmentButtons.find(button => button.getAttribute('aria-checked') === 'true') || segmentButtons[0]).focus(options);
       },
     };
   }
@@ -332,8 +332,43 @@
     popover.append(picker.element);
     const box = node('div', 'wc-box');
     box.append(field, bar);
+
+    // A phone's sheet (components-watch.css): how often and when it is done
+    // are rows with their value under the field; each opens as the sheet's
+    // next level in place (App.popover.turn), with the picker or the goal's
+    // field, and its head leads back. Start is a button across the sheet.
+    // Elsewhere these are not drawn and the chips do the same.
+    function row(className, glyph, title) {
+      const button = node('button', 'wc-row ' + className);
+      button.type = 'button';
+      const value = node('span', 'wc-row-value');
+      value.setAttribute('data-i18n-skip', '');
+      const copy = node('span', 'wc-row-copy');
+      copy.append(node('span', 'wc-row-title', title), value);
+      button.append(icon(glyph, 'wc-row-icon'), copy);
+      return { button, value };
+    }
+    const whenRow = row('wc-row-when', 'clock', 'How often');
+    const goalRow = row('wc-row-goal', 'flag', 'Done when');
+    const rows = node('div', 'wc-rows');
+    rows.append(whenRow.button, goalRow.button);
+    const start = node('button', 'wc-start', 'Start Watch');
+    start.type = 'submit';
+    const level = node('div', 'wc-level');
+    level.hidden = true;
+    const back = node('button', 'wc-level-back');
+    back.type = 'button';
+    const backChevron = node('span', 'wc-level-chevron');
+    backChevron.setAttribute('aria-hidden', 'true');
+    const backTitle = node('span', 'wc-level-title');
+    back.append(backChevron, backTitle);
+    const levelBody = node('div', 'wc-level-body');
+    const goalHint = node('p', 'wc-level-hint');
+    goalHint.setAttribute('data-i18n-skip', '');
+    level.append(back, levelBody);
+
     // The popover right after the field: in a sheet it opens in place there.
-    form.append(box, popover, preview, error);
+    form.append(box, rows, popover, preview, error, start, level);
 
     // --- size and state ---------------------------------------------------
 
@@ -371,6 +406,10 @@
     function sync() {
       whenText.textContent = scheduleText(state.schedule);
       whenText.setAttribute('data-i18n-skip', '');
+      whenRow.value.textContent = scheduleText(state.schedule);
+      goalRow.value.textContent = line(goal.value) || App.t('Runs until you end it');
+      goalHint.textContent = line(goal.value) ? App.t('It ends by itself once its goal is reached.')
+        : App.t('Leave it empty and it runs until you end it.');
       const showGoal = state.editingGoal || Boolean(line(goal.value));
       goalAdd.hidden = showGoal;
       goalChip.hidden = !showGoal;
@@ -379,11 +418,12 @@
       preview.setAttribute('data-i18n-skip', '');
       const ready = line(task.value).length > 0 && !unfinished() && !state.busy;
       send.disabled = !ready;
+      start.disabled = !ready;
       form.classList.toggle('is-busy', state.busy);
       form.classList.toggle('is-ready', ready);
       task.readOnly = state.busy;
       goal.readOnly = state.busy;
-      [when, goalAdd, goalClear].forEach(button => { button.disabled = state.busy; });
+      [when, goalAdd, goalClear, whenRow.button, goalRow.button].forEach(button => { button.disabled = state.busy; });
       form.classList.toggle('is-collapsed', collapsed());
     }
 
@@ -513,6 +553,7 @@
       sync();
     });
     goal.addEventListener('keydown', event => {
+      if (form.dataset.level) return;
       if (event.key === 'Escape' && !line(goal.value)) {
         event.preventDefault();
         event.stopPropagation();
@@ -526,6 +567,48 @@
       state.editingGoal = false;
       sync();
       goalAdd.focus();
+    });
+
+    // --- a phone's sheet: its levels -----------------------------------------
+
+    // `kind` 'schedule' | 'goal'; none: back to the field and its rows.
+    function drawLevel(kind) {
+      if (kind) {
+        form.dataset.level = kind;
+        backTitle.textContent = kind === 'schedule' ? 'How often' : 'Done when';
+        levelBody.replaceChildren(...(kind === 'schedule' ? [picker.element] : [goal, goalHint]));
+        level.hidden = false;
+      } else {
+        delete form.dataset.level;
+        level.hidden = true;
+        popover.append(picker.element);
+        goalChip.insertBefore(goal, goalClear);
+      }
+      if (kind === 'goal') state.editingGoal = true;
+      sync();
+    }
+
+    function turnLevel(kind) {
+      const was = form.dataset.level;
+      const surface = form.closest('.modal-content');
+      if (surface && App.popover?.turn) App.popover.turn(surface, () => drawLevel(kind), { back: !kind });
+      else drawLevel(kind);
+      // The new level is still sliding in from the side: focus that scrolls
+      // it into view would scroll the sheet and stop the slide.
+      if (kind === 'schedule') picker.focus({ preventScroll: true });
+      else if (kind === 'goal') goal.focus({ preventScroll: true });
+      else (was === 'goal' ? goalRow : whenRow).button.focus({ preventScroll: true });
+    }
+
+    whenRow.button.addEventListener('click', () => { if (!state.busy) { loadOptions(); turnLevel('schedule'); } });
+    goalRow.button.addEventListener('click', () => { if (!state.busy) turnLevel('goal'); });
+    back.addEventListener('click', () => turnLevel(null));
+    // Escape and Return lead back to the field, not out of the sheet.
+    level.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' && !(event.key === 'Enter' && event.target.matches('input, select'))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      turnLevel(null);
     });
 
     // --- typing and starting ----------------------------------------------
@@ -654,6 +737,7 @@
     // before the new one is there.
     function reset({ reload = true } = {}) {
       closePopover();
+      if (form.dataset.level) drawLevel(null);
       if (reload) {
         state.loaded = false;
         state.limitReached = false;

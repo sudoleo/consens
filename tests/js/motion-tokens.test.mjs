@@ -169,8 +169,9 @@ describe("focus ring and press (E4, E11)", () => {
     // The account name draws its ring on its ::before, which spans the row;
     // a project's toggle on its whole row (:has, shell.css); a name field in
     // the project picker shows its underline, as the rename field does; a
-    // memory's text draws its ring on its ::after, which spans the row.
-    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|chat-project-toggle:focus-visible|bookmark-menu-field input:focus|account-identity:focus-visible$|memory-row-text:focus-visible$/;
+    // memory's text draws its ring on its ::after, which spans the row, a
+    // Watch's setting on a phone on its Change's ::before, which spans it too.
+    const keep = /auth-modal:focus|auth-success:focus|agent-action-title:focus|model-picker-wrapper select:focus|bookmark > p:focus-visible|bookmark-rename-input|chat-project-toggle:focus-visible|bookmark-menu-field input:focus|account-identity:focus-visible$|memory-row-text:focus-visible$|wd-setting > \.wd-pill:focus-visible$/;
     for (const file of APP_CSS.filter(file => !file.endsWith("variables.css"))) {
       const css = read(file);
       for (const match of css.matchAll(/([^{}]*:focus(?:-visible)?[^{}]*)\{([^}]*)\}/g)) {
