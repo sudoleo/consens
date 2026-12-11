@@ -591,6 +591,45 @@
 }
 .lc-js .lc-review:not([data-phase="found"]) .lc-note { opacity: 0; transition-delay: 0s; }
 
+/* Between the finding and the corrected route the agent refines its answer:
+   the line /app keeps over an answer that may still change
+   (agent-activity.js, "Refining the answer…"), with one pass of the sheen.
+   Both wordings stand in the same place and the route keeps its room, so the
+   change moves nothing. The clock is the piece's own arrival (.is-in), in
+   delays; a reader who scrolls on (data-pace="quick") gets the route at once. */
+.lc-fixed .lc-route-label { display: grid; }
+.lc-fixed .lc-route-label > span { grid-area: 1 / 1; }
+.lc-fixed [data-when="refining"] { visibility: hidden; opacity: 0; }
+.lc-js .lc-fixed { --lc-refine: calc(var(--dur-beat) * var(--lc-wait, 1)); --lc-refined: calc(var(--lc-refine) + var(--dur-layer)); }
+.lc-js .lc-fixed [data-when="refining"] {
+  transition: opacity var(--dur-layer) var(--ease-standard) var(--lc-refine), visibility 0s var(--lc-refined);
+}
+.lc-js .lc-fixed :is([data-when="revised"], .lc-route-name) {
+  transition: opacity var(--dur-layer) var(--ease-out) var(--lc-refined), visibility 0s var(--lc-refined);
+}
+.lc-js .lc-fixed .lc-route-label::before {
+  transition: background-color var(--dur-layer) var(--ease-out) var(--lc-refined),
+    border-color var(--dur-layer) var(--ease-out) var(--lc-refined),
+    box-shadow var(--dur-layer) var(--ease-out) var(--lc-refined);
+}
+.lc-js .lc-fixed:not(.is-in) [data-when="refining"] { visibility: visible; opacity: 1; transition: none; }
+.lc-js .lc-fixed:not(.is-in) :is([data-when="revised"], .lc-route-name) { visibility: hidden; opacity: 0; transition: none; }
+/* Until the route stands its stop is open, as the one before it. */
+.lc-js .lc-fixed:not(.is-in) .lc-route-label::before {
+  border-color: var(--ink-3);
+  background: var(--ground);
+  box-shadow: 0 0 0 4px var(--ground);
+  transition: none;
+}
+.lc-js .lc-fixed.is-in [data-when="refining"] {
+  -webkit-mask-image: linear-gradient(105deg, #000 40%, rgba(0, 0, 0, 0.55) 50%, #000 60%);
+  mask-image: linear-gradient(105deg, #000 40%, rgba(0, 0, 0, 0.55) 50%, #000 60%);
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  animation: lpAgentMask var(--dur-beat) var(--ease-linear) 1;
+}
+.lc-js .lc-review[data-pace="quick"] .lc-fixed [data-when="refining"] { display: none; }
+
 /* --------------------------------------------------------------------------
    The Watch
    -------------------------------------------------------------------------- */

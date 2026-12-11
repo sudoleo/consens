@@ -759,7 +759,8 @@ Kapitelnummer läuft eine Haarlinie nach rechts aus, ohne weiteren Schmuck.
   Sperre des Stilfser Jochs, DeepSeek hat keine Einwände (`.lc-reviewers`).
   Die Markierung (`.cx-claim.is-major`) hebt den Pass hervor. Eine Linie
   verbindet ihn über den Hinweis (`.lc-note`) mit der korrigierten Route
-  zum Reschensee (`.lc-fixed`).
+  zum Reschensee (`.lc-fixed`), vor der kurz steht, dass der Agent die
+  Antwort verfeinert.
 - `#workspace` (02) zeigt die Kalkulation im Terminal des nachgebildeten
   Arbeitsplatzes (`.lc-ws`), Gesamtkosten und Restbudget (`.md-figures`)
   sowie drei Fotos (`.lc-collage`).
@@ -806,9 +807,13 @@ ist nichts versteckt und nichts wartet. Das Skript:
   Ruhe liest nichts.
 - Die Prüfung (`[data-review]`) wechselt von `plain` auf `reviewing`, sobald
   die Prüfer über dem Eingabefeld stehen. Nach 700 ms und bei sichtbarer
-  Notiz erscheinen Markierung und Ergebnisse (`found`). Die korrigierte
-  Route (`data-after-review`) folgt nach 900 ms. Erreicht die Notiz schon
-  die oberen 40 % des Fensters, entfallen die Wartezeiten (`data-pace="quick"`).
+  Notiz erscheinen Markierung und Ergebnisse (`found`). Das Stück darunter
+  (`.lc-fixed`, `data-after-review`) folgt nach 900 ms und zeigt zuerst 1,8 s
+  lang (`--dur-beat`) die Zeile „Refining the answer…“ der App mit offenem Haltepunkt, dann
+  an derselben Stelle „Revised route“ und die korrigierte Route. Diese Uhr
+  läuft allein in CSS-Verzögerungen ab `.is-in`; beide Wortlaute stehen im
+  Markup (`data-when`). Erreicht die Notiz schon die oberen 40 % des
+  Fensters, entfallen die Wartezeiten und die Zeile (`data-pace="quick"`).
   Übersprungene Prüfungen stehen sofort im Endzustand.
 - Die Watch-Karte (`[data-watch]`) wechselt mit der Scroll-Position zwischen
   `proposal`, `pressing` und `watching` (`watchState`); die Worte beider

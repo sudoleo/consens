@@ -265,6 +265,16 @@ def test_landing_plays_the_review_and_starts_the_watch_along_the_scroll(browser,
         expect(review).to_have_attribute('data-settled', 'true', timeout=5000)
         scroll_to(page, '#review .lc-fixed', .5)
         expect(fixed).to_have_class(re.compile(r'\bis-in\b'), timeout=5000)
+        # The agent refines first: the app's live line stands where the
+        # label of the corrected route will, the route keeps its room.
+        refining = fixed.locator('[data-when="refining"]')
+        expect(refining).to_have_text('Refining the answer…')
+        expect(refining).to_be_visible()
+        expect(fixed.locator('.lc-route-name')).to_be_hidden()
+        assert abs(page.evaluate(under) - resting) < 1
+        expect(fixed.locator('[data-when="revised"]')).to_be_visible(timeout=5000)
+        expect(fixed.locator('.lc-route-name')).to_be_visible()
+        expect(refining).to_be_hidden()
         assert abs(page.evaluate(under) - resting) < 1
         # The Watch card: its proposal while it comes up, the running Watch
         # once it has stood in view, and back again with the scroll.
@@ -304,6 +314,9 @@ def test_landing_shows_the_finding_at_once_to_a_reader_who_scrolls_on(browser, p
         expect(review).to_have_attribute('data-settled', 'true')
         expect(review.locator('.lc-reviewer-says [data-when="found"]').first).to_be_visible()
         expect(review.locator('.lc-corrected')).to_have_class(re.compile(r'\bis-in\b'), timeout=2000)
+        # A reader who scrolls on gets the route without the refining line.
+        expect(review.locator('.lc-corrected [data-when="refining"]')).to_be_hidden()
+        expect(review.locator('.lc-corrected .lc-route-name')).to_be_visible()
     finally:
         context.close()
 

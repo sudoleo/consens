@@ -5,7 +5,7 @@
   "Plan a five-day road trip through South Tyrol for two, starting 10 May.": "Wir fahren am 10. Mai zu zweit nach Südtirol. Plane fünf Tage mit dem Auto.",
   "<0>Reading…</0> <1>Closed on 12 May</1>": "<0>Liest…</0> <1>Am 12. Mai gesperrt</1>",
   "The pass usually opens in late May.": "Der Pass öffnet meist erst Ende Mai.",
-  "Revised route": "Korrigierte Route",
+  "<0>Refining the answer…</0> <1>Revised route</1>": "<0>Antwort wird verfeinert…</0> <1>Korrigierte Route</1>",
   "Lake Resia via the Reschen Pass": "Über den Reschenpass zum Reschensee",
   "02 · Workspace": "02 · Arbeitsplatz",
   "The agent runs the numbers.": "Der Agent rechnet nach.",
