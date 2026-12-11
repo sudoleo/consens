@@ -98,6 +98,7 @@
 
 <body class="is-hero">
   {% from "partials/brand.html" import brand_mark %}
+  {% include "partials/contours.html" %}
   <!-- Erster Tab-Stopp: an Seitenleiste und Kopf vorbei zum Inhalt, im Chat
        direkt in die Frage (app-dom-events.js). -->
   <a class="skip-link" href="#appMain">Skip to main content</a>
@@ -423,7 +424,7 @@
     </section>
     <div class="input-section">
       <!-- Nur im Agent-Mode-Hero und nur bei ausreichender Viewport-Fläche sichtbar. -->
-      <p class="hero-greeting"><span>Get a second opinion.</span> <span>And a third.</span></p>
+      <p class="hero-greeting"><span>Get a second opinion.</span> <span>And a third.</span>{{ brand_mark("hero-mark", width=40, height=29) }}</p>
       <!-- In its place while the next chat is temporary (temporary-chat.js). -->
       <p class="hero-greeting hero-greeting-temporary"><span>Temporary chat.</span> <span>Gone when you leave it.</span></p>
       <!-- In its place while the next chat starts in a project (chat-projects.js). -->

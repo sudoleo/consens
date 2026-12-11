@@ -820,13 +820,16 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     background: var(--ink-3);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-    transition: background-color var(--dur-state) var(--ease-standard);
+    transition: background-color var(--dur-state) var(--ease-standard), transform var(--dur-state) var(--ease-standard);
   }
   /* A row under the pointer is a tone, as in every list of the app; the
      hairlines above and below it step back, so the tone has no line through
      its rounded ends. */
   @media (hover: hover) and (pointer: fine) {
-    body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { background: var(--ink); }
+    body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { background: var(--agree); }
+    @media (prefers-reduced-motion: no-preference) {
+      body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { transform: translate(-2px, -2px); }
+    }
     body.is-hero:not(.direct-comparison-active) .composer-starter:hover::before,
     body.is-hero:not(.direct-comparison-active) .composer-starter:hover + .composer-starter::before { opacity: 0; }
   }

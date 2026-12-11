@@ -728,6 +728,10 @@ Produktname „Agent harness“ (`.lp-hero-kind`), die h1 lautet „One AI does 
 work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Titel
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
 `og-home-v2.png` aus `og_image.BRAND_HEADLINE` (= Hero) tragen denselben Satz.
+Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
+Überschrift und der regulären App-Begrüßung nutzt `--agree`. Das dekorative
+Linienmotiv (`templates/partials/contours.html`) steht im Intro und auf dem
+leeren App-Startbildschirm ab 720 px Höhe, im Chat ist es ausgeblendet.
 Darunter läuft eine Spalte (`.lc-thread`, 720 px) mit fünf Kapiteln und den
 Modellfamilien, und das Eingabefeld von `/app` ist über die ganze Seite unten
 angedockt (`.lc-dock`, `position: sticky`): der Link `#landingField` auf

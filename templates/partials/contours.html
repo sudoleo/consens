@@ -1,0 +1,8 @@
+{# Every curve passes through the same point. Mirrored control points
+   keep the tangent continuous as the lines fan out again. #}
+<svg class="consens-contours" viewBox="0 0 1440 300" preserveAspectRatio="none"
+     fill="none" stroke="currentColor" aria-hidden="true" focusable="false">
+  {% for i in range(19) -%}
+  <path vector-effect="non-scaling-stroke" d="M0 {{ 72 + i * 9 }} C300 {{ -65 + i * 17 }} 468 {{ 174 - i * 2 }} 720 150 S1130 {{ 290 - i * 19 }} 1440 {{ 172 - i * 6 }}"/>
+  {% endfor -%}
+</svg>

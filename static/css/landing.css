@@ -294,23 +294,18 @@ main > .lp-section + .lp-section::before {
 /* --------------------------------------------------------------------------
    Hero: the landing page's claim, and the actions under a page's lead
    -------------------------------------------------------------------------- */
-/* The h1 is the loudest line on the page; its second sentence answers the
-   first, one step quieter. The two sentences are one thought each, so the
-   line break belongs between them and not inside one of them. Inline blocks
-   do that on their own at every width: both sentences share a line where
-   there is room, otherwise the second one takes the next line. */
+/* Keep the two voices on separate lines, as in the app greeting. */
 .lp-hero-claim {
   margin: 0 auto;
-  max-width: 18ch;
   color: var(--ink);
-  font-size: clamp(2.25rem, 4.6vw, 3.5rem);
+  font-size: clamp(1.75rem, min(8.7vw, 8.5svh), 5.25rem);
   font-weight: var(--font-weight-semibold);
-  line-height: 1.05;
-  letter-spacing: -0.034em;
+  line-height: 1.04;
+  letter-spacing: -.042em;
   text-wrap: balance;
 }
-.lp-hero-claim span { display: inline-block; }
-.lp-hero-claim span:last-child { color: var(--ink-3); }
+.lp-hero-claim span { display: block; }
+.lp-hero-claim span:last-child { color: var(--agree); }
 
 .lp-hero-actions {
   display: flex;

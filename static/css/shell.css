@@ -2289,8 +2289,8 @@ body:not(.is-hero) .consensus-section::before {
   box-sizing: border-box;
   max-width: 70%;
   margin-left: auto;
-  padding: 11px 15px;
-  border-radius: var(--radius-lg);
+  padding: 12px 17px;
+  border-radius: var(--radius-xl);
   background: var(--chat-surface);
 }
 
@@ -4136,7 +4136,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .app-mobile-header #authTopActions button::before {
     content: ""; position: absolute; z-index: -1; inset: 6px 0;
-    border: 1px solid var(--line-soft); border-radius: var(--radius-xs);
+    border: 1px solid var(--line-soft); border-radius: var(--radius-pill);
     background: var(--ground); pointer-events: none;
     transition: background-color var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard);
   }

@@ -99,6 +99,12 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
         hit = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.id',
             [box['x'] + box['width'] / 2, box['y'] + 24])
         assert hit == 'landingField'
+        page.locator('.lc-intro-hint').click()
+        page.wait_for_function("""() => {
+            const chapter = document.querySelector('#workspace .lc-h2').getBoundingClientRect();
+            return chapter.top >= document.querySelector('.lp-nav').getBoundingClientRect().bottom
+                && chapter.top < innerHeight / 3 && location.hash === '#harness';
+        }""")
         scroll_to(page, '#review', .2)
         assert docked()
         output = Path('test-results/public-composer-mockups')

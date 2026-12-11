@@ -39,3 +39,20 @@
     display: none;
   }
 }
+
+/* Below the examples, behind the same content as the letter clouds. */
+body > .consens-contours { display: none; }
+@media screen and (min-height: 720px) and (forced-colors: none) {
+  html:not(.raw-display) body.is-hero:not(.direct-comparison-active) > .consens-contours {
+    display: block;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100vw;
+    height: min(22svh, 24vw);
+    pointer-events: none;
+    color: var(--agree);
+    opacity: .13;
+    mask-image: linear-gradient(to right, black, transparent 44% 56%, black);
+  }
+}

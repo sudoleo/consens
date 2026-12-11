@@ -44,7 +44,7 @@ START_BLOCK = """() => {
     lefts: [left(greeting.firstElementChild),
             input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft),
             document.querySelector('#attachTrigger svg').getBoundingClientRect().left, ...rows.map(left)],
-    greetingLines: [...greeting.children].map(line => Math.round(line.getBoundingClientRect().top)),
+    greetingLines: [...greeting.querySelectorAll('span')].map(line => Math.round(line.getBoundingClientRect().top)),
     tops: rows.map(node => Math.round(node.getBoundingClientRect().top)),
     heights: rows.map(node => node.getBoundingClientRect().height),
     arrow: row.right - parseFloat(arrow.right) - parseFloat(arrow.width) / 2,

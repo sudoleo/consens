@@ -36,17 +36,39 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: calc(74vh - 54px);
-  min-height: calc(74svh - 54px);
-  padding: clamp(36px, 8vh, 88px) var(--page-gutter) clamp(20px, 4vh, 44px);
+  position: relative;
+  min-height: calc(100svh - 54px);
+  padding: 48px var(--page-gutter) max(160px, 26svh);
   text-align: center;
 }
-.lc-intro .lp-eyebrow { margin-bottom: 20px; }
+.lc-intro .lp-eyebrow {
+  margin-bottom: 20px;
+  font-size: var(--font-size-xs);
+  color: var(--ink-3);
+  letter-spacing: .12em;
+}
+.lc-intro .consens-contours {
+  position: absolute;
+  bottom: max(66px, 9svh);
+  width: 100%;
+  height: min(27svh, 34vw, 340px);
+  color: var(--agree);
+  opacity: .23;
+  pointer-events: none;
+}
+@media (forced-colors: active), (max-height: 540px) {
+  .lc-intro .consens-contours { display: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-intro-hint:hover { color: var(--ink); }
+}
+.lc-intro-hint:focus-visible { outline: var(--focus-ring); outline-offset: 6px; }
 .lc-intro-hint {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  text-decoration: none;
+  gap: 8px;
   margin: clamp(22px, 3.4vh, 34px) 0 0;
   color: var(--ink-3);
   font-size: var(--font-size-sm);
@@ -92,21 +114,21 @@
 .lc-beat--first { margin-top: clamp(20px, 5vh, 56px); }
 .lc-beat .lp-eyebrow {
   margin-bottom: 14px;
-  color: var(--ink-3);
+  color: var(--agree);
   font-size: var(--font-size-xs);
 }
 .lc-h2,
 .lc-win {
   margin: 0 auto;
   color: var(--ink);
-  font-size: clamp(1.5rem, 3.1vw, 2.125rem);
+  font-size: clamp(1.5rem, 3.1vw, 2.375rem);
   font-weight: var(--font-weight-semibold);
   line-height: 1.14;
   letter-spacing: -0.028em;
   text-wrap: balance;
 }
 /* Each sentence is one thought: the break belongs between them. */
-.lc-h2 span { display: inline-block; }
+.lc-h2 span { display: block; }
 .lc-h2 span + span { color: var(--ink-3); }
 .lc-beat--end { margin-bottom: clamp(14px, 3vh, 26px); }
 
@@ -745,7 +767,6 @@
 .lc-term-line:nth-child(8) { --n: 7; }
 
 @media (max-width: 600px) {
-  .lc-intro { min-height: calc(70vh - 54px); min-height: calc(70svh - 54px); }
   .lc-bubble { max-width: 88%; font-size: var(--font-size-base); }
   .lc-answer p,
   .lc .md-figures,
