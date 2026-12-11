@@ -732,50 +732,44 @@ Produktname „Agent harness“ (`.lp-hero-kind`), die h1 lautet „One AI does 
 work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Titel
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
 `og-home-v2.png` aus `og_image.BRAND_HEADLINE` (= Hero) tragen denselben Satz.
+Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
+Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Die Sternenspur der Landing
+(`static/brand/stardust.webp`) liegt hinter dem silbernen Signet. Die
+CSS-Maske blendet sie vor der Schrift aus. Beide Farbschemata nutzen
+dieselbe Textur. Bei reduzierter Bewegung entfällt das Einblenden.
+Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe.
+`brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
+enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 Darunter läuft eine Spalte (`.lc-thread`, 720 px) mit fünf Kapiteln und den
 Modellfamilien, und das Eingabefeld von `/app` ist über die ganze Seite unten
 angedockt (`.lc-dock`, `position: sticky`): der Link `#landingField` auf
 `/app?focus=1`, neben dem Knopf der Leiste der einzige Weg in die App. Solange
 es mitläuft, ist es eine Zeile hoch wie der Composer von `/app` ((+), Frage,
 Prüfer, Senden); am Ende ruht es zweizeilig unter „Try it with your own
-question.“ (`.lc-dock.is-end`). Neben dem Faden steht nichts.
+question.“ (`.lc-dock.is-end`). Über dieser Einladung steht der dekorative
+Horizont (`static/brand/horizon.webp`). Der Hinweis zu sensiblen Daten und
+Fehlern der Modelle (`.lc-foot`) folgt auch auf dem Handy unter dem Feld.
 
-Der Faden spielt EINE Frage durch, eine Reise mit dem Auto (5 Tage Südtirol und
-Gardasee, 1.500 € Budget). Jedes Kapitel ist ein `section.lc-part` mit einer
-Überschrift aus zwei Sätzen (`.lc-h2`, der zweite in `--ink-3`) und zeigt an der
-Frage eine Sache:
-- `#workspace` (01): das Arbeitsplatz-Fenster mit offenem Terminal-Reiter
-  (`.lc-ws`, Nachbau des Panels aus `workspace-view.js`: Titel, Schalter
-  Browser | Terminal, Statuszeile), die Antwort als Kennzahlen (`.md-figures`
-  aus `answer-shapes.css`), drei Fotos als Collage (`.lc-collage`, wie
-  `.md-picture-line` in `/app`) und der Reiseplan als Zeitstrahl
-  (`table.md-timeline`).
-- `#review` (02): derselbe Plan. Darüber stehen die Prüfer als eigene Zeilen
-  in Lesegröße (`.lc-reviewers`: Marke, Name, Ergebnis; „1 wrong“ bei Claude,
-  „No objections“ bei DeepSeek), weil das Kapitel zeigt, dass mehrere Modelle
-  prüfen und eines sieht, was das andere nicht sah. Farbe trägt im Kapitel nur
-  der Fund: die Tönung hinter den markierten Worten und der Punkt in der Notiz
-  (`--dispute`), dazu der grüne Punkt des korrigierten Tags. Die Marken der
-  Prüfer sind einfarbig wie die Modellfamilien (`.lp-logo-mark`), „1 wrong“
-  und „Wrong“ stehen in Tinte, auch die markierten Worte, in beiden Themes
-  (Max: sonst wirkt es verspielt). Die Prüfer markieren „The Stelvio Pass.“
-  (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in Lesegröße unter
-  dem Tag, als Ton (`--raise`) ohne Schatten, Rahmen und Pfeil, danach der
-  korrigierte Tag mit grünem Punkt (`.lc-fixed`) und der Satz der Seite
-  (`.lc-win`). Mehr Bauformen hat das Kapitel nicht: keine Kennzahlen nach der
-  Korrektur. In diesem Kapitel steht kein Foto: Der Fund ist
-  die Hauptsache der Seite und soll nicht untergehen (Max).
-- `#files` (03): `south-tyrol.pptx` in der Dateivorschau (`.lc-viewer`, Nachbau
-  von `file-viewer.js`: Name, „PowerPoint · 6 slides“, Download, Leiste mit
-  Miniaturen; die Folie ist in beiden Themes weiß, Schrift in `cqw`).
-- `#browser` (04): dasselbe Fenster mit offenem Browser-Reiter im Zustand „der
-  Agent wartet auf dich“ (`.lc-ws-turn`, „Take over“): ein Buchungsformular,
-  das an der Kartennummer endet. Was der Agent eingetragen hat, ist ein grauer
-  Balken, nie ein Name.
+Die Demo folgt einer fünftägigen Autoreise durch Südtirol. Jedes Kapitel
+(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`). Neben der
+Kapitelnummer läuft eine Haarlinie nach rechts aus, ohne weiteren Schmuck.
+- `#review` (01) zeigt nur den strittigen dritten Tag. Claude meldet die
+  Sperre des Stilfser Jochs, DeepSeek hat keine Einwände (`.lc-reviewers`).
+  Die Markierung (`.cx-claim.is-major`) hebt den Pass hervor. Eine Linie
+  verbindet ihn über den Hinweis (`.lc-note`) mit der korrigierten Route
+  zum Reschensee (`.lc-fixed`).
+- `#workspace` (02) zeigt die Kalkulation im Terminal des nachgebildeten
+  Arbeitsplatzes (`.lc-ws`), Gesamtkosten und Restbudget (`.md-figures`)
+  sowie drei Fotos (`.lc-collage`).
+- `#files` (03) übernimmt den Reschensee in die Folie der Dateivorschau
+  (`.lc-viewer`, `south-tyrol.pptx`).
+- `#browser` (04) zeigt im Browser-Reiter die vorbereitete Hotelbuchung mit
+  Gesamtpreis und der Übergabe vor der Zahlung (`.lc-ws-turn`). Die statische
+  Vorschau enthält keine Zahlungsfelder.
 - `#watch` (05): die Watch-Karte des Chats mit den Klassen und Stilen der App
   (`.agent-watch-card`, `watch-card.css`; `agent-watch.js` baut sie dort,
   `test_landing_watch_card_uses_the_words_of_the_app_card` hält Klassen und
-  Worte an der App), „4 weeks later“ als Tageskapsel wie `.thread-day` und
+  Worte an der App), „4 weeks later“ als getönte Tageskapsel wie im Chat (`.lc-day`) und
   der Lauf, den die Watch schickt, mit Foto. Darunter „See a live Watch“, nur
   wenn es eine laufende, kuratierte öffentliche Watch gibt (siehe unten).
 - `#models`: die Modellfamilien als Marken (`.lp-logos`). Kommt eine Familie in
@@ -785,9 +779,7 @@ Die Leiste markiert `#harness` (Kapitel 01 bis 04 in einem `div.lc-part`) und
 Benchmark-Abschnitt gibt es auf der Landing nicht mehr (Max 2026-11-20),
 `/benchmark` ist im Footer verlinkt.
 
-Wahr und nachprüfbar ist, was der Prüfer im Beispiel behauptet (Stilfser Joch
-im Winter gesperrt, öffnet meist Ende Mai; Reschenpass ganzjährig offen; 48
-Kehren, 2.757 m). Budget, Hotel, Fahrzeiten und der Fund der Watch gehören zum
+Sperrung, Route, Budget, Hotel, Fahrzeiten und der Fund der Watch gehören zum
 Beispiel. Die fünf Fotos liegen unter `static/landing/` (Wikimedia Commons, CC
 BY-SA 4.0 bzw. CC BY 3.0, beschnitten); jede Bildzeile (`.lc-credit`) nennt
 Urheber und Lizenz mit Link. `tests/test_landing_chat.py` hält die Reihenfolge
@@ -810,21 +802,12 @@ ist nichts versteckt und nichts wartet. Das Skript:
   Nachlauf zu spät, die letzte Schwelle eines Beobachters allein bleibt bei
   Bruchteilen von Pixeln aus, und das Stück bliebe unsichtbar. Eine Seite in
   Ruhe liest nichts.
-- Die Prüfung (`[data-review]`) läuft einmal ab: `plain` → `reviewing`, sobald
-  die Zeilen der Prüfer über dem Feld stehen („Reading…“ je Prüfer, dazu der
-  Schimmer `.lp-agent-answer.is-reviewing`) → `found`, sobald 700 ms gelesen
-  wurde und der Platz der Notiz im Bild ist. Dann zeigen die Prüfer ihr
-  Ergebnis, die unbeanstandeten Tage treten in `--ink-3` zurück (Farbe, nicht
-  Deckkraft: 4,5:1 bleibt), die Marke zieht sich von links auf, und die Tage nach der Notiz
-  gleiten für sie auseinander (`transform` um `--note-room`, das Skript misst
-  die Höhe; kein neues Layout, unter dem Plan bewegt sich nichts). Was danach
-  kommt (`data-after-review`), wartet 900 ms, bis der Fund steht. Die Uhr gilt
-  für den, der stehen bleibt; das Scrollen geht vor: Steht die Notiz im Bild
-  und schon über 60 % der Fensterhöhe (`PASSED`), ist der Fund sofort da
-  (`data-pace="quick"`, alle Wartezeiten zwischen seinen Teilen entfallen über
-  `--lc-wait: 0`) und die Korrektur wartet nicht. Sonst sähe ein Leser, der
-  zügig scrollt, den Plan ein zweites Mal und sonst nichts. Eine Prüfung, an
-  der der Leser vorbeigesprungen ist, steht ohne Uhr sofort im letzten Bild.
+- Die Prüfung (`[data-review]`) wechselt von `plain` auf `reviewing`, sobald
+  die Prüfer über dem Eingabefeld stehen. Nach 700 ms und bei sichtbarer
+  Notiz erscheinen Markierung und Ergebnisse (`found`). Die korrigierte
+  Route (`data-after-review`) folgt nach 900 ms. Erreicht die Notiz schon
+  die oberen 40 % des Fensters, entfallen die Wartezeiten (`data-pace="quick"`).
+  Übersprungene Prüfungen stehen sofort im Endzustand.
 - Die Watch-Karte (`[data-watch]`) wechselt mit der Scroll-Position zwischen
   `proposal`, `pressing` und `watching` (`watchState`); die Worte beider
   Zustände stehen im Markup (`data-when`), wo die deutsche Seite sie übersetzt.
@@ -2243,7 +2226,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `body.is-hero:not(.direct-comparison-active)` ist ein Zehntel der Breite
   über 1440 px (0 bis dorthin, 112 px bei 2560 px, höchstens 160 px), und
   jede Größe des Startblocks ist ihr Grundwert plus ein Anteil davon (Spalte
-  704 → 845 px, Begrüßung 32 → 44 px, Frage 16 → 18 px; Regeln in
+  704 → 845 px, Begrüßung 40 → 50 px, Frage 16 → 18 px; Regeln in
   `layout.css`, `components-input.css`, `composer.css`). Ein Laptop behält
   seine Maße, ein Chat überall die Lesebreite. Ausnahme auf Wunsch: Ein
   Vergleich auf dem Schirm darf ab 1100px breiter werden. Der Schalter
@@ -4312,8 +4295,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Breite und 501 px Höhe hat der Startblock eine linke Kante `--hero-edge`
   (Rand des Feldes + sein Padding + das der Textarea, 25 px plus Anteil von
   `--hero-grow`): Begrüßung (zweizeilig, ein Satz je Zeile, linksbündig),
-  erster Buchstabe der Frage, (+) und die Beispielfragen als Liste darunter;
-  die Pfeile der Liste stehen unter der Mitte von Senden. `--hero-lift` ist
+  erster Buchstabe der Frage, (+) und das erste von drei gleich breiten
+  Beispielen nebeneinander. Der letzte Pfeil steht unter der Mitte von Senden. `--hero-lift` ist
   dort `131px` plus Anteil. Der Hinweis `.app-footer` steht dort am Seitenfuß,
   wo er auch im Chat steht (`position: absolute` in der verschobenen
   `.input-section`, gerechnet aus `--hero-top` und `--hero-shift`; wächst der
@@ -4337,7 +4320,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gehen weiter einzeln raus. Dazu lesen die Module im Klick weniger Layout:
   Fragen-Faltung nur noch im ResizeObserver, leere Aktivitätsvorschau und
   leere Antwort ohne Messung, Sidebar-Zeile und Kopfkante im nächsten Frame.
-- **Buchstabenwolken im Hero (seit 2026-10-16)** — `static/js/letter-clouds.js`
+- **Galaxie aus Buchstaben im Hero** — `static/js/letter-clouds.js`
   (App-Gruppe vor `app-init.js`, `App.letterClouds` `{state(), splash(x, y)}`)
   und `static/css/letter-clouds.css`. Das Modul hängt `.letter-clouds` als
   erstes Kind in `<body>` (fixed, `z-index: 0`, `pointer-events: none`,
@@ -4349,45 +4332,47 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (ausblenden, dann `visibility: hidden`) und die Schleife (rAF und Timer) endet; im Chat
   kostet sie nichts: Nach dem Ausblenden (`transitionend` der Deckkraft) gibt
   sie ihre Leinwände frei (0×0, bei DPR 2 rund 30 MB), eine Größenänderung
-  merkt sie sich nur (`stale`) und misst beim nächsten Start neu (seit
-  2026-10-20, Apple-Audit D11). Ein neues Format übernimmt die Zeichen, die
-  schon dastehen; neu gewürfelt werden nur hinzugekommene Zellen (Tastatur,
-  Drehen). Bauweise: ein Glyphen-Canvas (Atlas, fast nie neu
-  gemalt, Deckkraft 0.26; seit 2026-10-20 in voller Gerätedichte bis 3x statt
-  höchstens 2x, Apple-Audit G16: auf dem iPhone waren die Zeichen 1,5-fach
-  hochskaliert; gemessen 390 px, DPR 3 gegen 2: Haupt-Thread Ruhe +3–5 ms/s
-  bei ~25–33 ms/s, Welle +10–20 ms/s, Leinwand 1170×2532 statt 780×1688,
-  am echten iPhone noch nachzumessen) unter einem winzigen Nebel-Canvas in der
-  berechneten Seitenfarbe (1 Punkt je 10 px, vom Browser weich hochskaliert);
-  pro Bild ändert sich nur der Nebel. Wolken = zwei gedrehte Abtastungen
-  eines normierten, kachelbaren Wertrauschens (ungedreht zeichnet das Gitter
-  gerade Kanten, ohne Normierung schwankte die Bedeckung 0–50 %), blenden
-  über 7 s ein und lichten sich um `.input-section`. Ruhe 10 Bilder/s, die
-  ein `setTimeout` weckt (dazwischen schläft der Tab, kein rAF pro
-  Bildschirmtakt; `state().running` zählt rAF oder Timer), Welle im vollen
-  Bildtakt per rAF; die Wolken werden auch dann nur im Ruhetakt neu
-  gerechnet. Das Rauschen wird ohne Gleitkomma-`%` abgetastet (Koordinaten um
-  `OFF` positiv verschoben, Bitmasken kacheln), die Welle ohne `atan2`/`sin`
-  pro Punkt (Vielfache des Winkels per Tschebyschow-Rekursion, Ring auf
-  0.76–1.24 R0 ± 3 Breiten begrenzt); beides malt bitgenau dasselbe wie die
-  Fassung vom 2026-10-16 vor der Optimierung. Messung 2026-10-16 (i5-7500,
-  60 Hz, 1440x900): Ruhe Haupt-Thread 2,7 → 1,2 %, Renderer+GPU 7,2 → 4,2 %
-  eines Kerns; Welle bei 6x Drosselung p95 17 → 8 ms. Achtung beim Nachmessen:
-  DevTools-CPU-Drosselung dehnt `setTimeout` etwa 5x, rAF nicht.
-  `pointerdown` auf einer freien Stelle (nicht Steuerelemente,
-  `.input-section`, Sidebar, Navigation, Dialoge) startet die Welle: Radius
-  und Breite schwanken je Richtung, sie bremst ab, zerfällt in Flecken und
-  hat 1–2 Nachläufer. Solange ein solcher Klick gedrückt ist, bricht
+  merkt sie sich nur (`stale`) und misst beim nächsten Start neu. Ein neues
+  Format übernimmt die Zeichen, die schon dastehen; neu gewürfelt werden nur
+  hinzugekommene Zellen (Tastatur, Drehen).
+  Bild: ein schräges Band wie das Sternenband der Landing (fällt nach rechts
+  ab, Neigung = `TILT` × Winkel der Fensterdiagonale, damit es auch im
+  schmalen Fenster durch die freien Ecken läuft), dessen Mitte hinter `.input-section` liegt und nachgleitet, wenn
+  der Block seine Höhe ändert. Die Zeichen stehen nahe der Achse, wo ein
+  entlang des Bandes gestrecktes Rauschen die Glockenkurve überschreitet; eine
+  dünne Spur an der Achse bleibt frei (Staubspur). Der Nebel trägt einen
+  Farbhauch (`HAZE`: kühl im Körper, warm an der Spur; hell dunkelt er ab,
+  dunkel hellt er auf), der dem Eingabeblock in einer Ellipse ausweicht
+  (`hollow()`), die Zeichen lichten sich um ihn im Rechteck (`quiet()`).
+  Einzelne Sterne (`seedStars()`, die meisten am Band, drei Töne) funkeln langsam.
+  Bauweise: drei Leinwände. Ein Glyphen-Canvas (Atlas, fast nie neu gemalt,
+  Deckkraft 0.26, volle Gerätedichte bis 3x) liegt unter einem winzigen
+  Nebel-Canvas (1 Punkt je 10 px, vom Browser weich hochskaliert), der die
+  Zeichen in Seitenfarbe abdeckt und den Farbhauch trägt; darüber die Sterne in
+  einfacher Dichte (eine dritte Leinwand in Gerätedichte kostete noch einmal
+  rund 30 MB). `clouds()` rechnet Nebel und Farbe im Ruhetakt in `base`, jedes
+  Bild kopiert `base` und legt nur die Wellen darüber. Das Rauschen ist ein
+  normiertes, kachelbares Wertrauschen, gedreht abgetastet (ungedreht zeichnet
+  das Gitter gerade Kanten) und ohne Gleitkomma-`%` (Koordinaten um `OFF`
+  positiv verschoben, Bitmasken kacheln). Die Galaxie blendet über 7 s ein.
+  Ruhe 10 Bilder/s, die ein `setTimeout` weckt (dazwischen schläft der Tab,
+  kein rAF pro Bildschirmtakt; `state().running` zählt rAF oder Timer), die
+  Sterne nur in jedem zweiten Ruhebild; Welle im vollen Bildtakt per rAF.
+  `pointerdown` auf einer freien Stelle startet eine Welle samt ein bis zwei
+  Nachläufern (`splash()`, höchstens `MAX_RIPPLES` = 9 zugleich, also drei
+  Klicks; `state().ripples` zählt sie): ein unregelmäßiger, abbremsender Ring,
+  der Zeichen freilegt, den Nebel leicht tönt und Sterne aufleuchten lässt.
+  Steuerelemente, Sidebar, Navigation und Dialoge lösen keine Welle aus.
+  Solange ein solcher Klick gedrückt ist, bricht
   `selectstart` ab: Doppel-, Dreifachklick oder Ziehen markierten sonst den
   Hinweis unter dem Composer. Theme-Wechsel (`body.dark-mode`, System) malt neu,
   verdeckter Tab rechnet nicht. Ohne `matchMedia` (reduzierte Bewegung nicht
   prüfbar) oder Canvas bleibt das Modul aus; `prefers-reduced-motion` zeigt
-  ruhende Wolken ohne Welle. Die Kontoeinstellung `letter_animations: false`
-  (Settings → Display → Letter animations, seit 2026-10-23; gilt seit
-  2026-11-13 nur noch für die Wolken) zeigt gar keine:
+  die ruhende Galaxie ohne Welle. Die Kontoeinstellung `letter_animations: false`
+  (Settings → Display → Letter animations) zeigt gar keine:
   `wanted()` ist dann falsch, ein Umschalten (`userSettings.onChange`) blendet
-  die Ebene sofort aus oder ein. Am Handy (bis 640 px, seit 2026-12-11) gibt
-  es die Wolken nicht: `mount()` baut Ebene, Leinwände und Zuhörer erst, wenn
+  die Ebene sofort aus oder ein. Am Handy (bis 640 px) gibt
+  es sie nicht: `mount()` baut Ebene, Leinwände und Zuhörer erst, wenn
   das Fenster breiter ist (kein Canvas, kein Bildtakt, nur der Zuhörer auf die
   Breite); wird es wieder schmal, ist `wanted()` falsch und die Ebene geht wie
   beim Verlassen des Hero. Tests: `tests/js/letter-clouds.test.mjs`,
@@ -10371,7 +10356,8 @@ stehen seit 2026-10-22 in ihren eigenen Farben (auch im Landing-Mockup
 dem Handy gibt es keinen Hover. Unter den Antworten und im Modell-Picker ruhen
 sie weiter einfarbig mit Farbe bei Hover. Unter einem leeren
 neuen Chat (Hero) stehen seit 2026-10-31 drei Beispielfragen in einer Zeile
-(`#composerStarters`, seit 2026-10-31 schlichte Wörter ohne Fläche, Hover-Ton; auf dem Handy eine seitlich
+(`#composerStarters`, Themensymbole aus `templates/partials/starter_icon.html`,
+  auf dem Handy eine seitlich
 scrollende Zeile): ein Klick füllt nur das Feld (`composer-invite.js`). Seit
 2026-10-16 sind es drei pro Seitenaufruf zufällig aus einem kuratierten Pool
 (`app/services/starter_questions.py::CURATED_STARTERS`, `pick_curated()` im

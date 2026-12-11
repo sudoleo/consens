@@ -21,32 +21,94 @@
 .lc-page .lp-footer { background: var(--ground); }
 
 .lc {
+  --lc-blue: #536e94;
+  --lc-gold: #ae7647;
   --lc-col: min(720px, calc(100% - 2 * var(--page-gutter)));
   /* Between two pieces of one answer. An answer is a few things with air
      between them, never a block. */
-  --lc-gap: clamp(34px, 5.5vh, 50px);
+  --lc-gap: clamp(24px, 4svh, 36px);
   position: relative;
 }
 
+.dark-mode .lc {
+  --lc-blue: #a7c7f5;
+  --lc-gold: #f5c189;
+}
+
 /* --------------------------------------------------------------------------
-   Intro: what it is, in one line. svh, never dvh (see landing.css).
+   Intro: svh, never dvh (see landing.css).
    -------------------------------------------------------------------------- */
 .lc-intro {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: calc(74vh - 54px);
-  min-height: calc(74svh - 54px);
-  padding: clamp(36px, 8vh, 88px) var(--page-gutter) clamp(20px, 4vh, 44px);
+  position: relative;
+  min-height: calc(100svh - 54px);
+  padding: 32px var(--page-gutter) max(114px, 16svh);
+  overflow: clip;
+  background: radial-gradient(ellipse 52% 42% at 50% 30%, color-mix(in srgb, var(--ink-3) 9%, transparent), transparent);
   text-align: center;
 }
-.lc-intro .lp-eyebrow { margin-bottom: 20px; }
+.lc-intro .lp-eyebrow {
+  margin-bottom: 14px;
+  font-size: var(--font-size-xs);
+  color: var(--ink-3);
+  letter-spacing: .12em;
+}
+.lc-sky {
+  position: relative;
+  width: clamp(64px, min(14svh, 17vw), 138px);
+  margin-bottom: clamp(36px, 6svh, 72px);
+  pointer-events: none;
+}
+.lc-symbol {
+  display: block;
+  width: 100%;
+  height: auto;
+  position: relative;
+  overflow: visible;
+  filter: drop-shadow(0 4px 6px rgb(15 21 32 / 36%));
+}
+.lc-orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 1250%;
+  max-width: none;
+  height: auto;
+  mix-blend-mode: multiply;
+  filter: invert(1) hue-rotate(180deg) saturate(1.6);
+  opacity: .62;
+  mask-image: radial-gradient(ellipse closest-side, #000 44%, transparent),
+    linear-gradient(#000 52%, transparent 70%);
+  mask-composite: intersect;
+}
+.dark-mode .lc-orbit {
+  filter: none;
+  mix-blend-mode: screen;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lc-orbit { animation: lcUnfold var(--dur-beat) var(--ease-out); }
+}
+@keyframes lcUnfold {
+  from { opacity: 0; scale: .85; }
+}
+@media (forced-colors: active), (max-height: 540px) {
+  .lc-sky { display: none; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-intro-hint:hover { color: var(--ink); }
+}
+.lc-intro-hint:focus-visible { outline: var(--focus-ring); outline-offset: 6px; }
 .lc-intro-hint {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  text-decoration: none;
+  gap: 8px;
   margin: clamp(22px, 3.4vh, 34px) 0 0;
   color: var(--ink-3);
   font-size: var(--font-size-sm);
@@ -63,8 +125,7 @@
   stroke-linejoin: round;
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Three nods, then still: nothing on the page moves for ever. */
-  .lc-intro-hint svg { animation: lcNod var(--dur-beat) var(--ease-standard) var(--dur-light) 3; }
+  .lc-intro-hint svg { animation: lcNod var(--dur-beat) var(--ease-standard) var(--dur-beat); }
 }
 @keyframes lcNod { 50% { transform: translateY(5px); } }
 
@@ -81,34 +142,63 @@
    it holds, laid out like the thread it is a piece of. */
 .lc-part { display: flex; flex-direction: column; min-width: 0; }
 
-/* A chapter: the page's voice between the messages, centred like the day
-   line of a messenger. Two sentences, the second one step quieter, as the
-   claim at the top of the page. */
+/* The chapter title shares the left edge of the answer below it. */
 .lc-beat {
   /* Margin, not padding: the reveal measures the words, not the air above. */
-  margin: clamp(104px, 18vh, 176px) 0 clamp(38px, 6.5vh, 60px);
-  text-align: center;
+  margin: clamp(76px, 12svh, 128px) 0 clamp(26px, 4svh, 40px);
+  text-align: left;
 }
 .lc-beat--first { margin-top: clamp(20px, 5vh, 56px); }
 .lc-beat .lp-eyebrow {
-  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
   color: var(--ink-3);
   font-size: var(--font-size-xs);
 }
-.lc-h2,
-.lc-win {
-  margin: 0 auto;
+.lc-models .lp-eyebrow::before,
+.lc-beat .lp-eyebrow::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+.lc-models .lp-eyebrow::before { transform: scaleX(-1); }
+
+.lc-h2 {
+  margin: 0;
   color: var(--ink);
-  font-size: clamp(1.5rem, 3.1vw, 2.125rem);
+  font-size: clamp(1.875rem, 3.8vw, 3rem);
   font-weight: var(--font-weight-semibold);
-  line-height: 1.14;
-  letter-spacing: -0.028em;
+  line-height: 1.09;
+  letter-spacing: -.04em;
   text-wrap: balance;
 }
-/* Each sentence is one thought: the break belongs between them. */
-.lc-h2 span { display: inline-block; }
-.lc-h2 span + span { color: var(--ink-3); }
-.lc-beat--end { margin-bottom: clamp(14px, 3vh, 26px); }
+.lc-beat--end, .lc-models .lc-beat { text-align: center; }
+.lc-beat--end {
+  position: relative;
+  margin-top: clamp(116px, 16vw, 202px);
+  margin-bottom: clamp(14px, 3vh, 26px);
+}
+.lc-horizon {
+  position: absolute;
+  pointer-events: none;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% min(12%, calc(7vw - 27px));
+  width: min(1160px, calc(100vw - 32px));
+  height: auto;
+  max-width: none;
+  mix-blend-mode: multiply;
+  filter: invert(1) hue-rotate(180deg);
+  opacity: .63;
+  mask-image: radial-gradient(ellipse closest-side, #000 48%, transparent);
+}
+.dark-mode .lc-horizon { filter: none; mix-blend-mode: screen; opacity: .92; }
+@media (forced-colors: active) {
+  .lc-horizon { display: none; }
+}
 
 /* The reader's message. */
 .lc-user {
@@ -133,8 +223,6 @@
 .lc-agent > * { margin: 0; }
 .lc-agent > * + * { margin-top: var(--lc-gap); }
 .lc-agent > .lc-clock + * { margin-top: 14px; }
-.lc-agent > .lc-reviewers + * { margin-top: clamp(26px, 4vh, 36px); }
-.lc-agent > .lc-corrected + * { margin-top: 14px; }
 .lc-agent > .lc-photo + .lc-answer,
 .lc-agent > .lc-answer + .lc-photo { margin-top: clamp(22px, 3.5vh, 30px); }
 .lc-agent > .lc-photo + .lc-sent { margin-top: 16px; }
@@ -150,19 +238,8 @@
 }
 .lc-verdict strong { font-weight: var(--font-weight-semibold); }
 
-/* Figures and the timeline are the app's shapes; here they take the answer's
-   size and no margin of their own (the gaps of the turn carry them). */
 .lc .md-figures { margin: 0; font-size: var(--font-size-read); gap: 1.2em 2.2em; }
-.lc .md-figures > div { flex: 0 1 auto; min-width: 7.5rem; }
-.lc table.md-timeline {
-  border-collapse: collapse;
-  color: var(--ink);
-  font-size: var(--font-size-read);
-  line-height: 1.7;
-  text-align: start;
-}
-.lc table.md-timeline td { text-align: start; }
-.lc table.md-timeline strong { font-weight: var(--font-weight-semibold); }
+.lc .md-figures > div { flex: 1; min-width: 7.5rem; }
 
 /* Three pictures on one line: one large, two beside it, filled edge to
    edge (the app's collage, agent-workspace.css .md-picture-line). */
@@ -170,12 +247,12 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  height: clamp(230px, 52vw, 400px);
+  gap: 6px;
+  height: clamp(160px, 40vw, 268px);
   overflow: hidden;
   border-radius: var(--radius-md);
 }
-.lc-collage-grid img { width: 100%; height: 100%; object-fit: cover; }
+.lc-collage-grid img { border-radius: var(--radius-sm); width: 100%; height: 100%; object-fit: cover; }
 .lc-collage-grid .is-lead { grid-row: span 2; }
 .lc-photo img {
   width: 100%;
@@ -291,8 +368,7 @@
 }
 .lc-ws-win { padding-bottom: 12px; }
 
-/* The terminal, in the tones xterm takes in /app: the field's ground, the
-   page's ink. Columns as the script pads them. */
+/* The terminal uses the same ground and ink as xterm in the app. */
 .lc-ws-terminal {
   padding: 14px 16px 15px;
   color: var(--ink);
@@ -301,41 +377,15 @@
 }
 .lc-term-line { margin: 0; white-space: nowrap; }
 .lc-term-line.is-command::before { content: "$ "; color: var(--ink-3); }
-.lc-term-row { display: grid; grid-template-columns: 4ch 18ch 5ch 7ch; }
-.lc-term-row > :nth-child(n + 3) { text-align: end; }
-.lc-term-row.is-head { color: var(--ink-3); }
-.lc-term-line:last-child { margin-top: 0.5em; color: var(--ink-3); }
+.lc-term-row { display: flex; justify-content: space-between; gap: 8px; }
+.lc-term-line.is-command { margin-bottom: 8px; color: var(--ink-3); }
 
-/* The page the browser shows: a booking form, filled in up to the card.
-   What the agent typed is a grey bar, not a name: the picture shows that a
-   field is filled, never with what. */
 .lc-book { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); background: var(--ground); }
 .dark-mode .lc-book { background: var(--raise); }
 .lc-ws-browser { box-shadow: inset 0 0 0 1px var(--line-soft); }
-.lc-book img { width: 100%; height: 100%; min-height: 250px; object-fit: cover; }
+.lc-book img { width: 100%; height: 100%; min-height: 190px; object-fit: cover; }
 .lc-book-body { display: grid; align-content: center; gap: 4px; padding: clamp(16px, 3vw, 24px); color: var(--ink-3); font-size: var(--font-size-ui); }
 .lc-book-body > b { margin-bottom: 2px; color: var(--ink); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
-.lc-book-fields { display: grid; gap: 8px; margin-top: 14px; }
-.lc-book-fields span {
-  display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
-  align-items: center;
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: var(--radius-xs);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.lc-book-fields small { color: var(--ink-3); font-size: var(--font-size-xs); }
-.lc-book-fields i { height: 8px; border-radius: 4px; }
-.lc-book-fields .is-filled i { width: 62%; background: color-mix(in srgb, var(--ink) 22%, transparent); }
-.lc-book-fields .is-filled:nth-child(2) i { width: 84%; }
-/* The one field left open, where the agent stopped. */
-.lc-book-fields .is-open { box-shadow: inset 0 0 0 1.5px var(--ink); }
-.lc-book-fields .is-open i { width: 1.5px; height: 16px; border-radius: 0; background: var(--ink); }
-@media (prefers-reduced-motion: no-preference) {
-  .lc-book-fields .is-open i { animation: lpCaret var(--dur-spin) steps(1, end) 6; }
-}
-@keyframes lpCaret { 50% { opacity: 0; } }
 .lc-book-total { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 0; }
 .lc-book-total b { color: var(--ink); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
 
@@ -410,36 +460,84 @@
 /* --------------------------------------------------------------------------
    The review
    -------------------------------------------------------------------------- */
-/* The reviewers, one line each: mark, name, what it found. At the answer's
-   reading size, because that several models check is what this chapter
-   shows. Their marks are drawn in ink, as the model families further down
-   (landing.css .lp-logo-mark): in this chapter colour belongs to the
-   finding alone. */
+/* Only the day that changes is shown. The line links the two stops
+   without relying on colour to distinguish the correction. */
+.lc-review {
+  --lc-gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(4, auto);
+  position: relative;
+  padding-left: 32px;
+}
+.lc-review::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 10px;
+  grid-row: 1 / 4;
+  bottom: calc(-10px - var(--lc-gap));
+  width: 1px;
+  background: linear-gradient(var(--line), var(--lc-blue) 75%, var(--lc-gold));
+}
+.lc-review .lc-route-label {
+  position: relative;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-sm);
+  line-height: 20px;
+}
+.lc-route-label::before {
+  content: "";
+  position: absolute;
+  left: -32px;
+  top: 4px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ink-3);
+  border-radius: 50%;
+  background: var(--ground);
+  box-shadow: 0 0 0 4px var(--ground);
+}
+.lc-fixed .lc-route-label::before {
+  background: var(--ink);
+  border-color: var(--ground);
+  box-shadow: 0 0 0 1px var(--lc-gold), 0 0 14px color-mix(in srgb, var(--lc-gold) 48%, transparent);
+}
+.lc-review .lc-route-name {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.3vw, 1.75rem);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.028em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.lc-claims, .lc-fixed { display: grid; gap: 6px; justify-items: start; }
 .lc-reviewers {
   display: grid;
-  gap: 12px;
-  margin: 0;
   padding: 0;
   list-style: none;
+  border-top: 1px solid var(--line-soft);
 }
 .lc-reviewer {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
   color: var(--ink);
-  font-size: var(--font-size-read);
+  font-size: var(--font-size-base);
   line-height: var(--line-height-ui);
 }
 .lc-reviewer-mark { display: grid; flex: none; place-items: center; width: 22px; height: 22px; }
 .lc-reviewer-mark img { width: 20px; height: 20px; object-fit: contain; }
-.lc-reviewer-mark img,
-.lc-note-by img { filter: grayscale(1) brightness(0) opacity(0.72); }
-.dark-mode :is(.lc-reviewer-mark, .lc-note-by) img { filter: grayscale(1) brightness(0) invert(1) opacity(0.8); }
+.lc-reviewer-mark img { filter: grayscale(1) brightness(0) opacity(0.72); }
+.dark-mode .lc-reviewer-mark img { filter: grayscale(1) brightness(0) invert(1) opacity(0.8); }
 .lc-reviewer b { font-weight: var(--font-weight-semibold); }
 /* Both wordings of a line stand in the same place, so the change from
    reading to the finding moves nothing. */
-.lc-reviewer-says { display: grid; min-width: 0; color: var(--ink-3); }
+.lc-reviewer-says { display: grid; margin-left: auto; justify-items: end; text-align: right; min-width: 0; color: var(--ink-3); }
 .lc-reviewer-says > span {
   display: inline-flex;
   grid-area: 1 / 1;
@@ -451,10 +549,9 @@
 .lc-reviewer-says [data-kind="wrong"] { color: var(--ink); font-weight: var(--font-weight-medium); }
 .lc-reviewer-says [data-when="reviewing"] { visibility: hidden; opacity: 0; }
 
-.lc-claims { gap: 14px; }
 
 /* The review, as it happens. The page stands in its last frame without
-   script and under reduced motion (the mark, the dimmed days, the note);
+   script and under reduced motion (the mark, the note, the revised route);
    landing-chat.js plays the way there once: "plain" (the plan), "reviewing"
    (the reviewers read, a sheen over the plan), "found". Everything before
    "found" is written here as the exception. */
@@ -465,36 +562,6 @@
    place is still in the window. */
 .lc-js .lc-review[data-pace="quick"] { --lc-wait: 0; }
 .lc-js .lc-review[data-pace="quick"] .lc-note { transition-duration: var(--dur-state); }
-
-/* The plan with the reviewers' mark on it. The days nobody objected to
-   step back, one after the other, so the eye lands on the one that is
-   wrong and on the note under it. Tone, not a frame. */
-.lc-review table.md-timeline > tbody > tr > td {
-  transition: color var(--dur-light) var(--ease-standard) calc(var(--row, 0) * var(--dur-press) / 2),
-    transform var(--dur-light) var(--ease-out) calc(var(--dur-layer) * var(--lc-wait, 1));
-}
-/* Until the note is there, the days after it stand where they would without
-   it: moved up by its height (landing-chat.js measures --note-room), not laid out
-   anew. The plan reads whole before the review, the days glide apart for
-   the note, and nothing under the plan ever moves. */
-.lc-js .lc-review:not([data-phase="found"]) .lc-claims tr.lc-note-row ~ tr > td {
-  transform: translateY(calc(-1 * var(--note-room, 0px)));
-  transition-delay: 0s;
-}
-.lc-review .lc-claims tr.lc-note-row > td:first-child::before { transition: opacity var(--dur-layer) var(--ease-standard) calc(var(--dur-layer) * var(--lc-wait, 1)); }
-.lc-js .lc-review:not([data-phase="found"]) .lc-claims tr.lc-note-row > td:first-child::before { opacity: 0; transition-delay: 0s; }
-/* They step back to the page's second ink, not to a faded one: the plan
-   stays readable for everyone (4.5:1), which a lower opacity would not be. */
-.lc-review .lc-claims table.md-timeline > tbody > tr:not(.is-hit):not(.lc-note-row) > td { color: var(--ink-3); }
-.lc-review .lc-claims table.md-timeline > tbody > tr:not(.is-hit):not(.lc-note-row) > td:first-child::after {
-  background: var(--ink-3);
-  transition: background-color var(--dur-light) var(--ease-standard) calc(var(--row, 0) * var(--dur-press) / 2);
-}
-.lc-js .lc-review:not([data-phase="found"]) .lc-claims table.md-timeline > tbody > tr > td { color: var(--ink); }
-.lc-js .lc-review:not([data-phase="found"]) .lc-claims table.md-timeline > tbody > tr:not(.is-hit) > td:first-child::after { background: var(--ink); }
-.lc-claims tbody > tr:nth-child(2) { --row: 1; }
-.lc-claims tbody > tr:nth-child(5) { --row: 2; }
-.lc-claims tbody > tr:nth-child(6) { --row: 3; }
 
 /* The mark is drawn over its words from the left, as a marker is. It is a
    picture of the app's mark (.cx-claim.is-major) in the same colour, on a
@@ -515,48 +582,14 @@
    components-consensus-visuals.css; this selector outweighs that rule.) */
 .lc .lc-review .lc-claims .cx-claim.is-major { color: inherit; }
 
-/* The note's row carries the rail on, without a point of its own. */
-.lc-review table.md-timeline > tbody > tr.lc-note-row > td:first-child::after { display: none; }
-.lc-review table.md-timeline > tbody > tr.lc-note-row > td:first-child::before { top: -0.4em; bottom: 0.2em; }
-.lc-review table.md-timeline > tbody > tr.lc-note-row > td { padding-bottom: 1.6em; }
-
-/* A reviewer's note, standing open under its day at the answer's reading
-   size, because it is what this part of the page is about. A tone, not a
-   card: no shadow, no frame, no pointer. It keeps its room before it shows,
-   so nothing under it moves. */
 .lc-note {
-  max-width: 540px;
-  margin: 10px 0 0;
-  padding: 14px 18px 16px;
-  border-radius: var(--radius-md);
-  background: var(--raise);
-  white-space: normal;
-  transition: opacity var(--dur-layer) var(--ease-out) calc(var(--dur-layer) * 1.5 * var(--lc-wait, 1)),
-    transform var(--dur-light) var(--ease-out) calc(var(--dur-layer) * 1.5 * var(--lc-wait, 1));
+  color: var(--ink-3);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-ui);
+  text-wrap: pretty;
+  transition: opacity var(--dur-layer) var(--ease-out) calc(var(--dur-layer) * var(--lc-wait, 1));
 }
-.lc-answer .lc-note p { margin: 0; font-size: var(--font-size-read); line-height: 1.5; }
-.lc-answer .lc-note .lc-note-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: var(--font-size-ui);
-}
-/* The dot is the one glyph that carries the finding's colour; the word
-   beside it is ink. */
-.lc-note-head b { color: var(--ink); font-weight: var(--font-weight-semibold); }
-.lc-note-head .sev-dot { background: var(--dispute); }
-.lc-note-by { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-3); }
-.lc-note-by img { width: 14px; height: 14px; }
-.lc-js .lc-review:not([data-phase="found"]) .lc-note { opacity: 0; transform: translateY(-6px); transition-delay: 0s; }
-
-/* The corrected day, in the plan's own shape. Its point is green: settled. */
-.lc-review .lc-fixed table.md-timeline > tbody > tr > td:first-child::after { background: var(--agree); }
-
-.lc-corrected { font-weight: var(--font-weight-medium); }
-
-/* The page speaking, not the agent. */
-.lc-win { max-width: 22ch; margin-top: clamp(72px, 12vh, 124px); text-align: center; }
+.lc-js .lc-review:not([data-phase="found"]) .lc-note { opacity: 0; transition-delay: 0s; }
 
 /* --------------------------------------------------------------------------
    The Watch
@@ -574,6 +607,15 @@
 }
 .lc .agent-watch-card[data-state="pressing"] .agent-watch-start { opacity: 0.72; transform: scale(0.96); }
 .lc-watchrun svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.lc .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--lc-blue); }
+/* In /app a phone's card puts Start across the card, over the other words
+   (watch-card.css, to 640px). Here the card changes state under the scroll:
+   Start keeps its place beside Change, so the running Watch is as tall as
+   its proposal. */
+@media (max-width: 640px) {
+  .lc .agent-watch-card .agent-watch-start { flex: 0 1 auto; min-height: 44px; padding: 0 12px; font-size: 15px; }
+}
 
 /* The day that starts later in the same chat, as a messenger separates its
    days (agent-chat.css .thread-day): one tinted capsule, no rule. */
@@ -685,7 +727,7 @@
 .lc-ask-short { display: none; }
 .lc-composer .lp-composer-models { order: 2; margin-left: 0; }
 .lc-composer .lp-run-chip { order: 3; margin-left: 0; }
-.lc-composer .lp-send { order: 4; width: 36px; height: 36px; }
+.lc-composer .lp-send { --glow: var(--lc-blue); order: 4; width: 36px; height: 36px; }
 .lc-composer .lp-send svg { width: 14px; height: 14px; }
 /* Two rows under the last line: the question, then the tools. */
 .lc-dock.is-end .lc-composer { flex-wrap: wrap; padding: 15px 12px 11px 18px; }
@@ -717,7 +759,13 @@
 @media (forced-colors: active) {
   .lc-composer::before { border: 1px solid CanvasText; }
 }
-.lc-foot { padding: 0 var(--page-gutter) clamp(36px, 7vh, 72px); }
+.lc .lc-foot {
+  display: block;
+  padding: 0 var(--page-gutter) clamp(36px, 7vh, 72px);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  text-wrap: balance;
+}
 
 /* --------------------------------------------------------------------------
    Scroll reveal. Armed by landing-chat.js (.lc-js on <html>), so the page stands
@@ -739,19 +787,13 @@
 .lc-term-line:nth-child(2) { --n: 1; }
 .lc-term-line:nth-child(3) { --n: 2; }
 .lc-term-line:nth-child(4) { --n: 3; }
-.lc-term-line:nth-child(5) { --n: 4; }
-.lc-term-line:nth-child(6) { --n: 5; }
-.lc-term-line:nth-child(7) { --n: 6; }
-.lc-term-line:nth-child(8) { --n: 7; }
-
 @media (max-width: 600px) {
-  .lc-intro { min-height: calc(70vh - 54px); min-height: calc(70svh - 54px); }
   .lc-bubble { max-width: 88%; font-size: var(--font-size-base); }
   .lc-answer p,
-  .lc .md-figures,
-  .lc table.md-timeline { font-size: var(--font-size-base); }
+  .lc .md-figures { font-size: var(--font-size-base); }
   .lc-answer .lc-verdict { font-size: var(--font-size-lg); }
-  .lc-review .lc-note { padding: 12px 14px 14px; }
+  .lc-reviewer { font-size: var(--font-size-sm); }
+  .lc-review .lc-note { font-size: var(--font-size-sm); }
   /* The line of a running Watch takes two lines here. The card keeps
      that room from the start, so starting it moves nothing. */
   .lc .agent-watch-card .agent-watch-head { min-height: 32px; }
@@ -762,9 +804,8 @@
   .lc-ws-head { flex-wrap: wrap; row-gap: 6px; }
   .lc-ws-tools { flex-basis: 100%; }
   .lc-ws-terminal { padding: 12px 12px 13px; font-size: var(--font-size-xs); }
-  .lc-term-row { grid-template-columns: 4ch 16ch 4ch 6ch; }
   .lc-book { grid-template-columns: minmax(0, 1fr); }
-  .lc-book img { height: 150px; min-height: 0; }
+  .lc-book img { height: 100px; min-height: 0; }
   /* Two rows on a phone are the question and one row of tools: (+), the
      reviewers' words, Send. The reviewers' marks give way (landing.css), so
      their words move to the right end, beside Send. */

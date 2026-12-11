@@ -5,7 +5,8 @@ function fakeContext() {
   const ctx = {
     fillStyle: "#000", globalAlpha: 1, font: "", textBaseline: "", textAlign: "",
     puts: 0, draws: 0, cells: new Map(),
-    clearRect() {}, fillText() {}, setTransform() {},
+    clearRect() {}, fillText() {}, setTransform() {}, beginPath() {}, fill() {},
+    arc() { ctx.dots += 1; }, dots: 0,
     // The glyph a cell shows is its source offset in the glyph atlas.
     drawImage(image, sx, sy, sw, sh, dx, dy) { ctx.draws += 1; if (dx !== undefined) ctx.cells.set(dx + "," + dy, sx); },
     putImageData() { ctx.puts += 1; },
@@ -52,12 +53,14 @@ function boot({ hero = true, reduce = false, hidden = false, canvas = true, watc
     },
   });
   const fog = () => document.querySelector(".letter-clouds-fog")?.__ctx;
+  const stars = () => document.querySelector(".letter-clouds-stars")?.__ctx;
   return {
     window,
     document,
     queue,
     timers,
     fog,
+    stars,
     state: () => window.App.letterClouds.state(),
     frame(ts = 1000) { queue.splice(0).forEach(fn => fn(ts)); },
     tick() { const due = [...timers.values()]; timers.clear(); due.forEach(t => t.fn()); },
@@ -124,6 +127,37 @@ describe("letter clouds", () => {
     expect(app.state().ripples).toBe(0);
     app.press(app.document.getElementById("empty"));
     expect(app.state().ripples).toBeGreaterThan(0);
+  });
+
+  // The fog covers the letters in the page's colour and carries the tint of
+  // the band; red and blue differ only where the band is.
+  it("tints the fog along the band and draws its stars", () => {
+    const app = boot();
+    let pixels;
+    app.fog().putImageData = image => { pixels = image.data.slice(); };
+    app.frame(app.window.performance.now() + 9000);
+    const tinted = pixels.filter((channel, i) => i % 4 === 0 && channel !== pixels[i + 2]).length;
+    expect(tinted).toBeGreaterThan(20);
+    expect(tinted).toBeLessThan(pixels.length / 4);
+    expect(app.stars().dots).toBeGreaterThan(20);
+  });
+
+  it("adds a wave with every click, up to nine, and ends them all", () => {
+    const app = boot();
+    const clouds = app.window.App.letterClouds;
+    clouds.splash(120, 90);
+    const first = app.state().ripples;
+    expect(first).toBeGreaterThan(1);
+    clouds.splash(720, 120);
+    expect(app.state().ripples).toBeGreaterThan(first);
+    for (let i = 0; i < 6; i++) clouds.splash(300 + i * 40, 200);
+    expect(app.state().ripples).toBe(9);
+    const start = app.window.performance.now();
+    app.frame(start + 400);
+    expect(app.queue).toHaveLength(1);
+    app.frame(start + 4000);
+    expect(app.state().ripples).toBe(0);
+    expect(app.queue).toHaveLength(0);
   });
 
   it("keeps a wave click from selecting text, and only that click", async () => {
@@ -293,6 +327,7 @@ describe("letter clouds", () => {
     faded();
     expect(glyphs(app).width).toBe(0);
     expect(app.document.querySelector(".letter-clouds-fog").width).toBe(0);
+    expect(app.document.querySelector(".letter-clouds-stars").width).toBe(0);
 
     app.document.body.classList.add("is-hero");
     await app.settle();

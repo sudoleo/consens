@@ -630,10 +630,10 @@ body.is-guest .composer-models .consensus-model { display: none; }
    look the same. Only under an empty new chat, and gone with the hero. While the field holds
    text they keep their room (visibility, not display), so the centred
    composer does not move; :placeholder-shown also covers text set by code
-   (a draft, a quote, Run again). They are a list under the field ("The
-   examples as a list" below), on a phone a list over the docked field
-   ("Phones: the start screen docks the field"); a low window gets one row
-   that scrolls sideways.
+   (a draft, a quote, Run again). Under the field they stand in three
+   columns ("The examples in three columns" below), on a phone as a list
+   over the docked field ("Phones: the start screen docks the field"); a
+   low window gets one row that scrolls sideways.
    The first keystroke fades them out one after another. Where the note
    stands under them (that one row), it then glides up into their room
    (.app-footer by --starters-room, the row's height plus margin,
@@ -763,70 +763,84 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   body.is-hero:not(.direct-comparison-active) .composer-starters { -webkit-mask-image: none; mask-image: none; }
 }
 
-/* ---- The examples as a list ------------------------------------------------
-   Wherever they are not that one scrolling row, the start block has one
-   left edge (--hero-edge, components-input.css): the sentence, the
-   question's first letter, (+) and the examples, one under the other as
-   rows of a list. Hairlines that run out at both ends stand between the
-   rows, never a box around them. A click puts the question into the field
-   and sends nothing, so each row ends in the arrow that says "into the
-   field" (up and to the left), under the middle of Send: (+) and the
-   question's edge, Send and the arrows are the block's two axes. */
+/* ---- The examples in three columns ------------------------------------------ */
+.starter-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  margin-right: 8px;
+  color: var(--ink-3);
+}
+
+/* Equal widths keep the first frame steady when personal suggestions arrive. */
 @media (min-width: 641px) and (min-height: 501px) {
   body.is-hero:not(.direct-comparison-active) .composer-starters {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
-    margin-top: calc(12px + var(--hero-grow) * 0.054);
+    --starter-rule: linear-gradient(transparent, var(--line) 32%, var(--line) 68%, transparent);
+    background: var(--starter-rule) 33.333% center / 1px 80% no-repeat,
+                var(--starter-rule) 66.667% center / 1px 80% no-repeat;
+    margin-top: calc(20px + var(--hero-grow) * 0.054);
     padding: 0;
   }
   body.is-hero:not(.direct-comparison-active) .composer-starter {
     position: relative;
-    flex: 0 0 auto;
-    min-height: calc(44px + var(--hero-grow) * 0.054);
-    padding: 0 calc(var(--hero-edge) + 28px) 0 var(--hero-edge);
-    border-radius: var(--radius-sm);
+    min-width: 0;
+    min-height: 100px;
+    padding: 48px var(--hero-edge) 14px;
+    border-radius: var(--radius-lg);
     font-size: calc(var(--font-size-sm) + var(--hero-grow) * 0.018);
+    font-weight: var(--font-weight-medium);
+    color: var(--ink-2);
     text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
-  body.is-hero:not(.direct-comparison-active) .composer-starter:nth-child(n + 2 of :not([hidden]))::before {
-    content: "";
+  .composer-starters .composer-starter:not([hidden]) {
+    display: flex;
+    align-items: flex-start;
+  }
+  .composer-starter .starter-icon,
+  .composer-starter[data-starter="predicted"]::before {
     position: absolute;
-    top: 0;
+    top: 14px;
     left: var(--hero-edge);
-    right: var(--hero-edge);
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--line-soft) 7%, var(--line-soft) 93%, transparent);
-    transition: opacity var(--dur-state) var(--ease-standard);
+    width: 21px;
+    height: 21px;
+    color: var(--ink);
+  }
+  .composer-starter[data-starter="predicted"]::before {
+    content: "";
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10a8.5 8.5 0 1 1 2 8M3 5v6h6M12 8v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
   }
   body.is-hero:not(.direct-comparison-active) .composer-starter::after {
     content: "";
     position: absolute;
-    inset: 50% var(--hero-edge) auto auto;
+    inset: 24px var(--hero-edge) auto auto;
     width: 16px;
     height: 16px;
     margin-top: -8px;
     background: var(--ink-3);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-    transition: background-color var(--dur-state) var(--ease-standard);
+    transition: background-color var(--dur-state) var(--ease-standard), transform var(--dur-state) var(--ease-standard);
   }
-  /* A row under the pointer is a tone, as in every list of the app; the
-     hairlines above and below it step back, so the tone has no line through
-     its rounded ends. */
   @media (hover: hover) and (pointer: fine) {
+    body.is-hero:not(.direct-comparison-active) .composer-starter:hover {
+      color: var(--ink);
+      background: color-mix(in srgb, var(--ink) 4%, transparent);
+    }
     body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { background: var(--ink); }
-    body.is-hero:not(.direct-comparison-active) .composer-starter:hover::before,
-    body.is-hero:not(.direct-comparison-active) .composer-starter:hover + .composer-starter::before { opacity: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { transform: translate(-2px, -2px); }
+    }
   }
   @media (forced-colors: active) {
     body.is-hero:not(.direct-comparison-active) .composer-starter::after { forced-color-adjust: none; background: ButtonText; }
   }
-  /* With a question in the field the list gives up its room too, once it
+  /* With a question in the field the grid gives up its room too, once it
      has faded: the note no longer stands under it, and room nobody sees was
      what a low window with a long question scrolled into. */
   body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:not(:placeholder-shown)) > .composer-starters {

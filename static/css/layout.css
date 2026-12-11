@@ -386,7 +386,6 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   align-items: center;
   min-height: 36px;
   padding: 0 14px;
-  border-radius: var(--radius-sm);
   font-family: inherit;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
@@ -395,6 +394,8 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   cursor: pointer;
   transition: color var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard), box-shadow var(--dur-press) var(--ease-standard);
 }
+
+.auth-top-actions :is(.auth-top-login, .auth-top-signup) { border-radius: var(--radius-pill); }
 
 .auth-top-login {
   border: 1px solid color-mix(in srgb, var(--sidebar-border) 80%, transparent);

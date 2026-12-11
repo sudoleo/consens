@@ -1880,12 +1880,14 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       selben Chat sowie im selben Bookmark.
 - [ ] Bookmark aus dem frischen Leerzustand öffnen: Input dockt ohne Hero-Sprung
       oben an und die gespeicherten Antworten sind direkt sichtbar.
-- [ ] Startbildschirm hell und dunkel: Buchstabenwolken blenden über einige
-      Sekunden ein, ziehen langsam und bleiben dezent; Begrüßung, Composer und
-      Hinweiszeile stehen frei. Klick auf eine freie Stelle schickt eine
-      unregelmäßige Welle, Klicks auf Bedienelemente nicht. Mit der ersten
-      Frage oder einem Bookmark verschwinden die Wolken; „New comparison“
-      bringt sie zurück.
+- [ ] Startbildschirm hell und dunkel: Die Galaxie aus Buchstaben blendet
+      über einige Sekunden ein (schräges Band hinter dem Eingabeblock, ein
+      Hauch Farbe, einzelne Sterne), treibt langsam und bleibt dezent;
+      Begrüßung, Composer und Hinweiszeile stehen frei, der Block wirft keine
+      geraden Kanten in den Farbhauch. Klick auf eine freie Stelle schickt
+      eine unregelmäßige Welle, mehrere Klicks mehrere; Klicks auf
+      Bedienelemente nicht. Mit der ersten Frage oder einem Bookmark
+      verschwindet sie; „New comparison“ bringt sie zurück.
 - [ ] Einen gespeicherten Consensus nach Reload öffnen: Share-Link und Watch
       lassen sich ohne erneuten Consensus-Lauf erstellen (während der kurzen
       Vorbereitung zeigt der Dialog einen deaktivierten Ladezustand).

@@ -38,13 +38,14 @@ START_BLOCK = """() => {
   const greeting = document.querySelector('.hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)');
   const field = document.querySelector('.chat-input-container');
   const fieldStyle = getComputedStyle(field);
-  const row = rows[0].getBoundingClientRect();
-  const arrow = getComputedStyle(rows[0], '::after');
+  const row = rows.at(-1).getBoundingClientRect();
+  const arrow = getComputedStyle(rows.at(-1), '::after');
   return {
     lefts: [left(greeting.firstElementChild),
             input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft),
-            document.querySelector('#attachTrigger svg').getBoundingClientRect().left, ...rows.map(left)],
-    greetingLines: [...greeting.children].map(line => Math.round(line.getBoundingClientRect().top)),
+            document.querySelector('#attachTrigger svg').getBoundingClientRect().left, left(rows[0])],
+    greetingLines: [...greeting.querySelectorAll('span')].map(line => Math.round(line.getBoundingClientRect().top)),
+    widths: rows.map(node => node.getBoundingClientRect().width),
     tops: rows.map(node => Math.round(node.getBoundingClientRect().top)),
     heights: rows.map(node => node.getBoundingClientRect().height),
     arrow: row.right - parseFloat(arrow.right) - parseFloat(arrow.width) / 2,
@@ -73,17 +74,16 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         expect(starters).to_be_visible()
         expect(page.locator("#sendButton")).to_be_disabled()
 
-        # Three curated questions per page load (starter_questions.py),
-        # without "Check an AI answer": a list under the field. The sentence
-        # (one line per sentence), the question's first letter, (+) and the
-        # examples share one left edge; each row ends in its arrow on the
-        # block's second axis, and is a finger tall.
+        # The first example shares the question's left edge. The last
+        # arrow lines up with Send, even while the demo button stands there.
         expect(starters.locator(".composer-starter")).to_have_count(3)
         expect(starters.locator('[data-starter="check"]')).to_have_count(0)
         block = page.evaluate(START_BLOCK)
         assert max(block["lefts"]) - min(block["lefts"]) < 1, block["lefts"]
         assert len(set(block["greetingLines"])) == 2, block["greetingLines"]
-        assert len(set(block["tops"])) == 3 and block["tops"] == sorted(block["tops"]), block["tops"]
+        assert len(set(block["tops"])) == 1, block["tops"]
+        assert max(block["widths"]) - min(block["widths"]) < 1, block
+        expect(starters.locator(".starter-icon")).to_have_count(3)
         assert min(block["heights"]) >= 44, block["heights"]
         assert abs(block["arrow"] - block["axis"]) < 1, block
         # The note stands at the foot of the page, as in a chat, and the

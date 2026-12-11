@@ -99,6 +99,12 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
         hit = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.id',
             [box['x'] + box['width'] / 2, box['y'] + 24])
         assert hit == 'landingField'
+        page.locator('.lc-intro-hint').click()
+        page.wait_for_function("""() => {
+            const chapter = document.querySelector('#review .lc-h2').getBoundingClientRect();
+            return chapter.top >= document.querySelector('.lp-nav').getBoundingClientRect().bottom
+                && chapter.top < innerHeight / 3 && location.hash === '#harness';
+        }""")
         scroll_to(page, '#review', .2)
         assert docked()
         output = Path('test-results/public-composer-mockups')
@@ -118,13 +124,17 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
         expect(field.locator('.lp-run-chip')).to_be_visible()
         assert field.evaluate("""el => el.querySelector('.lp-composer-text').getBoundingClientRect().bottom
             <= el.querySelector('.lp-icon-btn').getBoundingClientRect().top + 1""")
+        expect(page.locator('.lc-foot')).to_be_visible()
+        page.wait_for_function("() => document.querySelector('.lc-horizon').naturalWidth > 0")
         assert page.evaluate(places) == riding
         field.screenshot(path=str(output / f'at-rest-{suffix}.png'))
         assert page.evaluate("""() => {
             const last = document.querySelector('.lc-beat--end').getBoundingClientRect();
             const field = document.getElementById('landingField').getBoundingClientRect();
             const footer = document.querySelector('footer').getBoundingClientRect();
-            return last.bottom <= field.top && field.bottom <= footer.top && field.top - last.bottom < 80;
+            const notice = document.querySelector('.lc-foot').getBoundingClientRect();
+            return last.bottom <= field.top && field.bottom <= notice.top
+                && notice.bottom <= footer.top && field.top - last.bottom < 80;
         }""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), page.evaluate("""() => [...document.querySelectorAll('body *')].filter(el => {
             const r = el.getBoundingClientRect(); return r.width && r.right > innerWidth + 1;
@@ -167,42 +177,37 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
         # One thread of chapters, nothing armed: no piece waits to appear.
         assert page.evaluate("() => [...document.querySelectorAll('section.lc-part')].map(el => el.id)") == [
-            'workspace', 'review', 'files', 'browser', 'watch', 'models']
+            'review', 'workspace', 'files', 'browser', 'watch', 'models']
         assert not page.evaluate("() => document.documentElement.classList.contains('lc-js')")
         assert page.evaluate("""() => [...document.querySelectorAll('[data-reveal]')]
             .every(el => getComputedStyle(el).opacity === '1')""")
-        # 01: the agent's own computer, the answer in figures, the plan.
-        workspace = page.locator('#workspace')
-        expect(workspace.locator('.lc-ws-tabs .is-active')).to_have_text('Terminal')
-        expect(workspace.locator('.lc-ws-terminal')).to_contain_text('python plan_trip.py')
-        expect(workspace.locator('.md-figures dd')).to_have_text(['€1,210', '€290', '17 h'])
-        expect(workspace.locator('table.md-timeline tbody tr')).to_have_count(5)
-        # 02: each reviewer by name with what it found, their one mark on the
-        # plan and the note under it; the days nobody objected to keep a
-        # readable ink.
         review = page.locator('#review')
         expect(review.locator('.lc-reviewer b')).to_have_text(['Claude', 'DeepSeek'])
-        expect(review.locator('.lc-reviewer-says [data-when="found"]')).to_have_text(['1 wrong', 'No objections'])
+        expect(review.locator('.lc-reviewer-says [data-when="found"]')).to_have_text(['Closed on 12 May', 'No objections'])
         for n in range(2):
             expect(review.locator('.lc-reviewer-says [data-when="found"]').nth(n)).to_be_visible()
             expect(review.locator('.lc-reviewer-says [data-when="reviewing"]').nth(n)).to_be_hidden()
-        expect(review.locator('.cx-claim.is-audit.is-major')).to_have_text('The Stelvio Pass.')
-        expect(review.locator('.lc-note')).to_contain_text('usually reopens at the end of May')
+        expect(review.locator('.cx-claim.is-audit.is-major')).to_have_text('Stelvio Pass')
+        expect(review.locator('.lc-note')).to_contain_text('usually opens in late May')
         expect(review.locator('.lc-note')).to_be_visible()
-        expect(review.locator('.lc-fixed')).to_contain_text('Lake Resia.')
+        expect(review.locator('.lc-fixed')).to_contain_text('Lake Resia via the Reschen Pass')
         assert review.evaluate("""el => {
             const mark = getComputedStyle(el.querySelector('.cx-claim')).backgroundSize;
-            const quiet = getComputedStyle(el.querySelector('.lc-claims tbody tr td:last-child')).color;
-            const loud = getComputedStyle(el.querySelector('.lc-claims tr.is-hit td:last-child')).color;
-            return mark === '100% 100%' && quiet !== loud;
+            return mark === '100% 100%';
         }""")
         # No photo beside the finding: it is what this chapter is about.
         expect(page.locator('#review img[src*="/static/landing/"]')).to_have_count(0)
+        workspace = page.locator('#workspace')
+        expect(workspace.locator('.lc-ws-tabs .is-active')).to_have_text('Terminal')
+        expect(workspace.locator('.lc-ws-terminal')).to_contain_text('python budget.py')
+        expect(workspace.locator('.md-figures dd')).to_have_text(['€1,210', '€290'])
         # 03 and 04: a real file in its preview, the browser stopped at the payment.
         expect(page.locator('#files .lc-viewer')).to_contain_text('south-tyrol.pptx')
         expect(page.locator('#files .lc-viewer')).to_contain_text('PowerPoint · 6 slides')
         expect(page.locator('#browser .lc-ws-tabs .is-active')).to_have_text('Browser')
-        expect(page.locator('#browser .lc-ws-turn')).to_contain_text('The agent stopped at the payment')
+        expect(page.locator('#browser .lc-ws-turn')).to_contain_text('Waiting for you to pay.')
+        expect(page.locator('#browser input, #browser form')).to_have_count(0)
+        expect(page.locator('#browser .lc-book-total b')).to_have_text('€405')
         expect(page.locator('#browser .lc-ws-take')).to_have_text('Take over')
         # 05: the Watch card in its running state, then what the Watch sent.
         card = page.locator('#watch .agent-watch-card')
@@ -247,18 +252,7 @@ def test_landing_plays_the_review_and_starts_the_watch_along_the_scroll(browser,
         page.evaluate('() => document.fonts.ready')
         review = page.locator('#review .lc-review')
         expect(review).to_have_attribute('data-phase', 'plain')
-        # Before the review the plan reads whole: the days after the note
-        # stand right under day 3.
-        scroll_to(page, '#review', .1)
-        # The cells are what moves (a transform, no new layout), so they are
-        # what is measured.
-        rows = "() => [...document.querySelectorAll('#review .lc-claims tbody tr:not(.lc-note-row) > td:last-child')].map(cell => cell.getBoundingClientRect().top)"
-        before = page.evaluate(rows)
-        gaps = [b - a for a, b in zip(before, before[1:])]
-        assert max(gaps) - min(gaps) < 40, gaps
-        # The next chapter's own box: it carries no offset of a piece that
-        # is still to appear.
-        under = "() => document.getElementById('files').getBoundingClientRect().top + scrollY"
+        under = "() => document.getElementById('workspace').getBoundingClientRect().top + scrollY"
         resting = page.evaluate(under)
         # The reader stops where the place of the note has just come into
         # view: the reviewers read, then their finding is there, on the clock.
@@ -267,15 +261,10 @@ def test_landing_plays_the_review_and_starts_the_watch_along_the_scroll(browser,
         assert review.get_attribute('data-pace') is None
         expect(review.locator('.lc-note')).to_be_visible()
         page.wait_for_function("() => getComputedStyle(document.querySelector('#review .lc-note')).opacity === '1'")
-        after = page.evaluate(rows)
-        assert after[3] - after[2] > gaps[2] + 60, (before, after)
-        # The correction comes after the finding has landed, like any other
-        # piece: once it stands above the field. Nothing under the plan has
-        # moved for the note.
         fixed = review.locator('.lc-fixed')
         expect(review).to_have_attribute('data-settled', 'true', timeout=5000)
         scroll_to(page, '#review .lc-fixed', .5)
-        expect(fixed).to_have_class('lp-agent-answer lc-answer lc-fixed is-in', timeout=5000)
+        expect(fixed).to_have_class(re.compile(r'\bis-in\b'), timeout=5000)
         assert abs(page.evaluate(under) - resting) < 1
         # The Watch card: its proposal while it comes up, the running Watch
         # once it has stood in view, and back again with the scroll.

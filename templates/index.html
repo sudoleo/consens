@@ -435,7 +435,7 @@
     </section>
     <div class="input-section">
       <!-- Nur im Agent-Mode-Hero und nur bei ausreichender Viewport-Fläche sichtbar. -->
-      <p class="hero-greeting"><span>Get a second opinion.</span> <span>And a third.</span></p>
+      <p class="hero-greeting"><span>Get a second opinion.</span> <span>And a third.</span>{{ brand_mark("hero-mark", width=76, height=54, silver=true) }}</p>
       <!-- In its place while the next chat is temporary (temporary-chat.js). -->
       <p class="hero-greeting hero-greeting-temporary"><span>Temporary chat.</span> <span>Gone when you leave it.</span></p>
       <!-- In its place while the next chat starts in a project (chat-projects.js). -->
@@ -669,7 +669,7 @@
       <div id="composerStarters" class="composer-starters" role="group" aria-label="Example questions">
         {% for starter in starters %}
         <button type="button" class="composer-starter" data-starter="{{ starter.key }}"
-          data-question="{{ starter.question }}">{{ starter.label }}</button>
+          data-question="{{ starter.question }}">{% include "partials/starter_icon.html" %}{{ starter.label }}</button>
         {% endfor %}
       </div>
       <!-- Disclaimer + Legal-Links gehören zum Eingabebereich. Dadurch folgen
