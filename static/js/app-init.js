@@ -688,10 +688,18 @@
         // settles back. Up and down stay the list's own scroll (shell.css
         // gives the open menu touch-action: pan-y). From the menu or the
         // dimmed page; focus goes back to the menu button as on every close.
+        // On a phone (up to 640px) the same finger opens it: from the left
+        // edge (the app shell keeps that edge free of the back swipe), or
+        // in the thread with a clearly sideways drag to the right. Up and
+        // down stay the page's scroll, and what scrolls sideways itself (a
+        // wide table, a code block) keeps its drag. The page lets the
+        // sideways move through (shell.css: touch-action pan-y).
         (function bindDrawerSwipe() {
           const sidebar = document.querySelector(".sidebar");
           if (!sidebar || typeof window.PointerEvent !== "function") return;
           const SLOP = 10;
+          const EDGE = 24;
+          const phone = window.matchMedia?.("(max-width: 640px)");
           let drag = null;
 
           // The dim goes on from where the finger left it, to the state the
@@ -716,6 +724,46 @@
             window.addEventListener("click", swallow, { capture: true, once: true });
             setTimeout(() => window.removeEventListener("click", swallow, true), 80);
           }
+          function snapped() {
+            try { window.App.haptic?.("light"); } catch (_) { /* the bridge is optional */ }
+          }
+          // What scrolls sideways under the finger keeps the drag.
+          function scrollsSideways(node) {
+            for (let element = node; element && element !== document.body; element = element.parentElement) {
+              if (element.scrollWidth <= element.clientWidth + 1) continue;
+              const overflow = getComputedStyle(element).overflowX;
+              if (overflow === "auto" || overflow === "scroll") return true;
+            }
+            return false;
+          }
+          // How a finger on the closed menu's page may open it: "edge", "thread" or not at all.
+          function opensFrom(event) {
+            if (!phone?.matches || !usesOverlaySidebar() || sidebar.classList.contains("active")) return "";
+            if (document.querySelector("dialog[open]") || window.App?.popover?.anyOpen?.()) return "";
+            const target = event.target;
+            if (!(target instanceof Element) || sidebar.contains(target)) return "";
+            if (target.closest("input, textarea, select, [contenteditable='true'], .bookmark-menu, [data-popover]")) return "";
+            if (event.clientX <= EDGE) return "edge";
+            // The page itself (the start screen's empty ground), the thread or the Watches page.
+            if (target !== document.body && !target.closest(".container, .watch-page")) return "";
+            if (target.closest("pre, table, [data-own-swipe]") || scrollsSideways(target)) return "";
+            // A selection being made or changed keeps its finger.
+            if (document.getSelection && !document.getSelection().isCollapsed) return "";
+            return "thread";
+          }
+          function followDim(from, to) {
+            try {
+              const dim = document.body.animate([{ opacity: from, visibility: "visible" }, { opacity: to, visibility: "visible" }],
+                { pseudoElement: "::after", duration: 1000, fill: "both", easing: "linear" });
+              dim.pause();
+              return dim;
+            } catch (_) { return null; }
+          }
+          function openOverlaySidebar() {
+            sidebar.classList.add("active");
+            sidebar.classList.remove("collapsed");
+            updateToggleButton();
+          }
           document.addEventListener("pointerdown", function (event) {
             // A second finger leaves the first one's swipe alone: dropping it
             // here left the menu stuck half way, with no finger to end it.
@@ -724,17 +772,23 @@
             if (drag?.moving) {
               sidebar.classList.remove("is-dragging");
               sidebar.style.removeProperty("transform");
-              settleDim(drag.dim, 1);
+              settleDim(drag.dim, drag.opening ? 0 : 1);
             }
             drag = null;
-            if (event.pointerType !== "touch") return;
-            if (!usesOverlaySidebar() || !sidebar.classList.contains("active")) return;
+            if (event.pointerType !== "touch" || !usesOverlaySidebar()) return;
+            const start = { id: event.pointerId, x: event.clientX, y: event.clientY,
+              width: sidebar.getBoundingClientRect().width || 1, moving: false, offset: 0,
+              lastX: event.clientX, lastT: event.timeStamp, velocity: 0, dim: null };
+            if (!sidebar.classList.contains("active")) {
+              const from = opensFrom(event);
+              if (from) drag = { ...start, opening: from };
+              return;
+            }
             const onDim = event.target === document.body;
             if (!onDim && !sidebar.contains(event.target)) return;
             // A field keeps its own drag (selecting text), a chat being renamed too.
             if (event.target.closest?.("input, textarea, select, [contenteditable='true'], .bookmark.is-renaming")) return;
-            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, width: sidebar.getBoundingClientRect().width || 1,
-              moving: false, offset: 0, lastX: event.clientX, lastT: event.timeStamp, velocity: 0, dim: null };
+            drag = { ...start, opening: "", onDim };
           }, true);
           document.addEventListener("pointermove", function (event) {
             if (!drag || event.pointerId !== drag.id) return;
@@ -742,27 +796,40 @@
             const dy = event.clientY - drag.y;
             if (!drag.moving) {
               if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
-              // Up, down or to the right: not a close.
-              if (dx > -SLOP || Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+              if (drag.opening) {
+                // Up and down, or to the left: the page's own. From the
+                // thread only a clearly sideways move opens; until it is
+                // clear, the finger is only watched.
+                if (dx < SLOP || Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+                if (drag.opening === "thread" && (dx < 2 * SLOP || dx < 2 * Math.abs(dy))) return;
+              } else if (dx > -SLOP || Math.abs(dy) > Math.abs(dx)) {
+                // Up, down or to the right: not a close.
+                drag = null;
+                return;
+              }
               drag.moving = true;
+              drag.start = dx;
               try { sidebar.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
-              // "Reduce motion": the menu does not travel (it fades, motion.css);
-              // the swipe still closes it.
+              // "Reduce motion": the menu does not travel (it fades,
+              // motion.css); the swipe still opens or closes it.
               drag.follow = !window.App.motion?.reduced?.();
               if (!drag.follow) return;
               sidebar.classList.add("is-dragging");
-              try {
-                drag.dim = document.body.animate([{ opacity: 1 }, { opacity: 0 }],
-                  { pseudoElement: "::after", duration: 1000, fill: "both", easing: "linear" });
-                drag.dim.pause();
-              } catch (_) { drag.dim = null; }
+              drag.dim = drag.opening ? followDim(0, 1) : followDim(1, 0);
             }
-            drag.offset = Math.min(0, dx + SLOP);
             if (event.timeStamp > drag.lastT) {
               drag.velocity = (event.clientX - drag.lastX) / (event.timeStamp - drag.lastT);
               drag.lastX = event.clientX;
               drag.lastT = event.timeStamp;
             }
+            if (drag.opening) {
+              drag.offset = Math.max(0, Math.min(drag.width, dx - drag.start));
+              if (!drag.follow) return;
+              sidebar.style.transform = `translateX(${drag.offset - drag.width}px)`;
+              if (drag.dim) drag.dim.currentTime = (drag.offset / drag.width) * 1000;
+              return;
+            }
+            drag.offset = Math.min(0, dx + SLOP);
             if (!drag.follow) return;
             sidebar.style.transform = `translateX(${drag.offset}px)`;
             if (drag.dim) drag.dim.currentTime = Math.min(1, -drag.offset / drag.width) * 1000;
@@ -771,15 +838,31 @@
             if (!drag || event.pointerId !== drag.id) return;
             const ended = drag;
             drag = null;
-            if (!ended.moving) return;
-            const travelled = -ended.offset / ended.width;
-            const close = event.type === "pointerup"
-              && (travelled > 1 / 3 || (ended.velocity < -0.5 && travelled > 0.05));
+            if (!ended.moving) {
+              // A tap on the dim closes here: WebKit on the iPhone sends no
+              // click for a tap on <body> (nothing there is clickable), so
+              // the document's click handler never heard it.
+              if (ended.onDim && event.type === "pointerup") {
+                swallowNextClick();
+                closeOverlaySidebar();
+              }
+              return;
+            }
+            const lifted = event.type === "pointerup";
             sidebar.classList.remove("is-dragging");
             sidebar.style.removeProperty("transform");
-            settleDim(ended.dim, close ? 0 : 1);
             swallowNextClick();
-            if (close) closeOverlaySidebar();
+            if (ended.opening) {
+              const travelled = ended.offset / ended.width;
+              const open = lifted && (travelled > 1 / 3 || (ended.velocity > 0.5 && travelled > 0.05));
+              settleDim(ended.dim, open ? 1 : 0);
+              if (open) { openOverlaySidebar(); snapped(); }
+              return;
+            }
+            const travelled = -ended.offset / ended.width;
+            const close = lifted && (travelled > 1 / 3 || (ended.velocity < -0.5 && travelled > 0.05));
+            settleDim(ended.dim, close ? 0 : 1);
+            if (close) { closeOverlaySidebar(); snapped(); }
           }
           document.addEventListener("pointerup", release, true);
           document.addEventListener("pointercancel", release, true);
@@ -1441,10 +1524,35 @@
           bookmarkSearchTrigger?.focus();
         });
 
+        // On a phone the field stands on top of the drawer (shell.css): a tap
+        // in it starts the search in the same screen, and only Cancel (or the
+        // drawer closing with nothing typed) ends it, as on an iPhone. A tap
+        // on Cancel does not focus it there, so the field's focusout must not
+        // take Cancel away under the finger.
+        const searchOnPhone = window.matchMedia("(max-width: 640px)");
+        bookmarkSearchInput?.addEventListener("focus", function () {
+          if (searchOnPhone.matches && !bookmarkSearchHead?.classList.contains("is-searching")) setBookmarkSearchOpen(true);
+        });
+        document.getElementById("chatSearchCancel")?.addEventListener("click", function (event) {
+          event.stopPropagation();
+          setBookmarkSearchOpen(false, { clear: true });
+          bookmarkSearchInput?.blur();
+        });
+        const searchSidebar = document.querySelector(".sidebar");
+        if (searchSidebar) {
+          new MutationObserver(() => {
+            if (searchOnPhone.matches && !searchSidebar.classList.contains("active")
+              && bookmarkSearchHead?.classList.contains("is-searching") && !bookmarkSearchInput?.value.trim()) {
+              setBookmarkSearchOpen(false);
+            }
+          }).observe(searchSidebar, { attributes: true, attributeFilter: ["class"] });
+        }
+
         // The field lies over the head's row: left empty, it gives the row
         // back as soon as the focus is anywhere else, the panel glyph
         // beside it included.
         bookmarkSearchBox?.addEventListener("focusout", function () {
+          if (searchOnPhone.matches) return;
           setTimeout(() => {
             if (!bookmarkSearchBox.contains(document.activeElement) && !bookmarkSearchInput?.value.trim()) {
               setBookmarkSearchOpen(false);

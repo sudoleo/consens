@@ -53,6 +53,8 @@
 
   const BIN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"/></svg>';
   const RESTORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h18v4H3zM5 8v11h14V8M12 17v-6m-3 3 3-3 3 3"/></svg>';
+  const MORE_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>';
+  const phone = window.matchMedia?.("(max-width: 640px)");
 
   function nameOf(chat) {
     return String(chat?.title || chat?.query || "").replace(/\s+/g, " ").trim() || t("(untitled)");
@@ -85,16 +87,121 @@
       notice = "";
       render();
     });
-    dialog.querySelector(".chat-archive-list").addEventListener("click", event => {
+    const list = dialog.querySelector(".chat-archive-list");
+    list.addEventListener("click", event => {
       const control = event.target.closest("[data-action]");
       const row = control?.closest("li[data-id]");
       if (!control || !row || control.disabled) return;
       const id = row.dataset.id;
       if (control.dataset.action === "open") openChat(id);
+      else if (control.dataset.action === "more") toggleRowMenu(row, control);
       else if (control.dataset.action === "unarchive") unarchive(id, row);
       else if (control.dataset.action === "delete") remove(id, row);
     });
+    bindLongPress(list);
     return dialog;
+  }
+
+  // ---- On a phone: a row's actions in a sheet -----------------------------------
+  // The chat list's language (firebase.js showBookmarkMenu): the row's "···",
+  // or a long press on it, opens Unarchive and Delete as a sheet. Only a
+  // phone draws the "···" (a larger screen keeps the two buttons). The menu
+  // lives in the dialog, so the sheet rises in the dialog's layer.
+  let rowMenu = null;
+
+  function closeRowMenu({ focus = false } = {}) {
+    if (!rowMenu) return;
+    const { menu, button, row } = rowMenu;
+    rowMenu = null;
+    button.setAttribute("aria-expanded", "false");
+    row.classList.remove("has-menu");
+    if (App.popover) {
+      App.popover.leave(menu, () => {
+        App.popover.unregister(menu);
+        menu.remove();
+      });
+    } else menu.remove();
+    if (focus && button.isConnected) button.focus({ preventScroll: true });
+  }
+
+  function toggleRowMenu(row, button) {
+    if (rowMenu?.button === button) { closeRowMenu(); return; }
+    closeRowMenu();
+    const menu = document.createElement("div");
+    menu.className = "bookmark-menu chat-archive-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", button.getAttribute("aria-label") || t("Chat options"));
+    [["unarchive", "Unarchive", RESTORE_ICON], ["delete", "Delete", BIN_ICON]].forEach(([action, label, icon]) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = `bookmark-menu-item${action === "delete" ? " is-destructive" : ""}`;
+      item.setAttribute("role", "menuitem");
+      item.tabIndex = -1;
+      item.dataset.action = action;
+      item.innerHTML = icon;
+      const text = document.createElement("span");
+      text.textContent = label;
+      item.append(text);
+      menu.append(item);
+    });
+    menu.addEventListener("click", event => {
+      const item = event.target.closest(".bookmark-menu-item");
+      if (!item) return;
+      event.stopPropagation();
+      closeRowMenu();
+      if (item.dataset.action === "unarchive") unarchive(row.dataset.id, row);
+      else remove(row.dataset.id, row);
+    });
+    App.popover?.register(menu, { close: options => closeRowMenu(options) });
+    App.popover?.opened(menu, { trigger: button });
+    dialog.append(menu);
+    button.setAttribute("aria-expanded", "true");
+    row.classList.add("has-menu");
+    rowMenu = { menu, button, row };
+    App.popover?.menuKeys?.(menu, {
+      items: () => [...menu.querySelectorAll(".bookmark-menu-item")],
+      close: options => closeRowMenu(options),
+      opener: button,
+    });
+    menu.tabIndex = -1;
+    menu.focus({ preventScroll: true });
+  }
+
+  // A long press on a row opens its sheet, with a light tick; the click the
+  // finger leaves when it lifts lands nowhere.
+  function bindLongPress(list) {
+    let press = null;
+    const end = () => { if (press) clearTimeout(press.timer); press = null; };
+    list.addEventListener("pointerdown", event => {
+      end();
+      if (event.pointerType !== "touch" || !event.isPrimary || !phone?.matches) return;
+      const row = event.target.closest("li[data-id]");
+      const button = row?.querySelector(".chat-archive-more");
+      if (!button || button.disabled || event.target.closest(".chat-archive-actions")) return;
+      const started = { id: event.pointerId, x: event.clientX, y: event.clientY, fired: false };
+      started.timer = setTimeout(() => {
+        started.fired = true;
+        try { App.haptic?.("light"); } catch (_) { /* the bridge is optional */ }
+        toggleRowMenu(row, button);
+      }, 450);
+      press = started;
+    });
+    list.addEventListener("pointermove", event => {
+      if (press && !press.fired && event.pointerId === press.id
+        && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) end();
+    });
+    ["pointerup", "pointercancel"].forEach(type => list.addEventListener(type, event => {
+      if (!press || event.pointerId !== press.id) return;
+      if (press.fired && type === "pointerup") {
+        const swallow = click => { click.preventDefault(); click.stopPropagation(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, true), 400);
+      }
+      end();
+    }));
+    list.addEventListener("contextmenu", event => {
+      if (phone?.matches && event.target.closest("li[data-id]")) event.preventDefault();
+    });
   }
 
   function query() {
@@ -152,7 +259,17 @@
     del.setAttribute("aria-label", "Delete");
     del.title = "Delete";
     del.innerHTML = BIN_ICON;
-    actions.append(back, del);
+    // A phone shows the "···" in their place (components-modals.css).
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "chat-archive-more";
+    more.dataset.action = "more";
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-label", t("Chat options: {title}", { title: nameOf(chat) }));
+    more.setAttribute("data-i18n-skip", "");
+    more.innerHTML = MORE_ICON;
+    actions.append(back, del, more);
     item.append(open, actions);
     return item;
   }
@@ -165,6 +282,8 @@
     const shown = query();
     const words = shown.toLocaleLowerCase().split(" ").filter(Boolean);
     const found = loaded ? chats.filter(chat => matches(chat, words)) : [];
+    // A redraw takes the rows away: their sheet goes with them.
+    closeRowMenu();
     list.replaceChildren(...found.map(rowFor));
     // A search field over an empty archive would only ask for nothing; the
     // empty archive says itself how a chat gets here.
@@ -172,7 +291,7 @@
     dialog.querySelector(".chat-archive-lede").hidden = !loaded || !chats.length;
     let text = notice;
     if (!loaded) text = failed ? "Your archived chats couldn’t be loaded. Try again." : "Loading…";
-    else if (!chats.length) text = notice || "No archived chats. Settle a chat from its menu in the sidebar to keep it here.";
+    else if (!chats.length) text = notice || "Chats you mark as settled in their menu wait here.";
     else if (!found.length) text = t("No archived chats match “{shown}”", { shown });
     status.textContent = text;
     status.hidden = !text;
@@ -211,6 +330,7 @@
 
   function close() {
     if (!dialog) return;
+    closeRowMenu();
     epoch += 1;
     if (App.modalDialog) App.modalDialog.close(dialog);
     else dialog.removeAttribute("open");

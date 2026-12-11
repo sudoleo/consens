@@ -792,6 +792,7 @@ body.is-view-settle.is-watch-view .watch-page {
 .aw-next { color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .aw-next.is-now { color: var(--agree); font-weight: var(--font-weight-medium); }
 .aw-chevron { display: inline-flex; color: var(--ink-3); }
+.aw-state { display: none; }
 @keyframes awBreathe {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: .45; transform: scale(.8); }
@@ -1145,24 +1146,222 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   .wc.is-inline.is-collapsed .wc-bar { display: none; }
   .wc.is-inline.is-collapsed .wc-field { padding-right: 14px; }
   .wc-bar { padding: 10px 10px 10px 10px; }
-  .aw-hero-title { margin-top: 36px; }
-  /* One Watch on a phone: a sheet from below. */
-  dialog.modal.wd-detail > .modal-content {
-    top: auto;
+}
+
+/* ---- Phones: the empty page is the chat's start screen ---------------------
+   The same order as an empty chat (composer.css, components-input.css): the
+   question alone in the upper third on the 20px edge, one quiet sentence
+   under it, the ways to begin as a short list over the field, and the field
+   at the foot of the screen, where a chat keeps it (the keyboard lifts it).
+   No round of rings around the eye: the eye is gone, the question says it. */
+@media (max-width: 640px) {
+  .watch-page.is-empty .watch-page-inner { padding-bottom: 0; }
+  .watch-page.is-empty #watchDashBody { display: block; min-height: 0; }
+  .aw-hero {
+    align-items: stretch;
+    box-sizing: border-box;
+    min-height: calc(100dvh - clamp(76px, 11vh, 96px));
+    padding: 0;
+    text-align: left;
+  }
+  .aw-hero-glyph { display: none; }
+  .aw-hero-title {
+    margin: max(12px, (100svh - 56px - 380px) / 3) 4px 0;
+    font-size: var(--font-size-xl);
+    line-height: 1.22;
+    letter-spacing: var(--tracking-tight);
+    text-align: left;
+    text-wrap: wrap;
+  }
+  .aw-hero-text { margin: 8px 4px 0; font-size: var(--font-size-base); }
+  .aw-starters {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    margin: auto 0 0;
+    padding-top: 24px;
+  }
+  .aw-starter {
+    position: relative;
+    min-height: 48px;
+    padding: 0 32px 0 4px;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--ink-3);
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-regular);
+    line-height: 48px;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .aw-starter + .aw-starter::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 4px;
+    right: 4px;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--line-soft) 8%, var(--line-soft) 92%, transparent);
+  }
+  .aw-starter::after {
+    content: "";
+    position: absolute;
+    inset: 50% 4px auto auto;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    background: var(--ink-3);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .aw-starter:active { color: var(--ink); transition-duration: 0s; }
+  .aw-starter:active::after { background: var(--ink); }
+  .aw-hero-note { order: 1; margin: 8px 4px 12px; font-size: var(--font-size-ui); text-wrap: pretty; }
+  .aw-hero-compose {
+    position: sticky;
+    bottom: calc(8px + max(env(safe-area-inset-bottom, 0px), var(--keyboard-inset, 0px)));
+    z-index: 2;
+    order: 2;
+    margin: 0 0 calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  /* The field's note would hang under the docked field; it stays the
+     field's description for a screen reader. */
+  .aw-hero .wc-preview { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .watch-page.is-empty .aw-foot { margin-top: 0; padding-bottom: 24px; }
+  @media (forced-colors: active) {
+    .aw-starter::after { forced-color-adjust: none; background: ButtonText; }
+  }
+}
+
+/* ---- Phones: the list in groups --------------------------------------------
+   Active, Paused and Ended under quiet headings (watch-dashboard.js); a row
+   is a dot that says its state, the task in two lines at most and one quiet
+   line (how often · where it stands), the chevron at the edge. The pulse is
+   still read out, not drawn: the panel shows it large. */
+@media (max-width: 640px) {
+  .aw-section.is-group { margin-top: 28px; }
+  .aw-section.is-since { margin-top: 28px; }
+  .aw-section:is(.is-group, .is-since) .aw-section-title {
+    margin: 0 0 6px;
+    color: var(--ink-3);
+    font-size: var(--font-size-ui);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0;
+  }
+  .aw-section.is-group .aw-row:first-child { border-top-color: transparent; }
+  .aw-section.is-group .aw-open {
+    grid-template-columns: 8px minmax(0, 1fr) 14px;
+    column-gap: 14px;
+    row-gap: 0;
+    min-height: 64px;
+    padding: 12px 10px;
+  }
+  .aw-section.is-group .aw-open :is(.aw-picture, .aw-pulse .aw-dots, .aw-pulse .aw-next) { display: none; }
+  .aw-section.is-group .aw-pulse { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .aw-section.is-group .aw-open .aw-chevron { grid-column: 3; grid-row: 1; }
+  .aw-section.is-group .aw-state {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+    width: 8px;
+    height: 8px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--agree);
+  }
+  .aw-section.is-group .aw-state.is-now { animation: awBreathe var(--dur-beat) var(--ease-standard) infinite; }
+  .aw-section.is-group .aw-row.is-paused .aw-state { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+  .aw-section.is-group .aw-row.is-ended .aw-state { background: color-mix(in srgb, var(--ink) 24%, transparent); }
+  .aw-section.is-group .aw-text {
+    grid-column: 2;
+    grid-row: 1;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 0;
+  }
+  .aw-section.is-group .aw-title {
+    grid-column: 1 / -1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    color: var(--ink);
+    font-size: var(--font-size-read);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .aw-section.is-group .aw-row.is-ended .aw-title { color: var(--ink-3); }
+  .aw-section.is-group :is(.aw-line, .aw-meta) { font-size: 0.9375rem; line-height: 1.4; }
+  .aw-section.is-group .aw-meta { grid-row: 2; grid-column: 1; white-space: nowrap; }
+  .aw-section.is-group .aw-meta::after { content: "\00a0·\00a0"; }
+  .aw-section.is-group .aw-line { grid-row: 2; grid-column: 2; }
+  .aw-section.is-group .aw-text:has(> .aw-meta[hidden]) > .aw-line { grid-column: 1 / -1; }
+  .aw-section.is-group .aw-open:active { background: var(--hover); transition-duration: 0s; }
+}
+
+/* Phones: the field's chips and Send, the panel's pills and switches are
+   drawn 40px (26px the switch) and take 44px of finger. */
+@media (max-width: 640px) {
+  .watch-page :is(.wc-chip, .wc-send),
+  dialog.wd-detail .wd-pill { position: relative; }
+  .watch-page :is(.wc-chip, .wc-send)::before,
+  dialog.wd-detail :is(.wd-pill, .wd-switch)::before { content: ""; position: absolute; inset: -2px; }
+  dialog.wd-detail .wd-switch::before { inset: -9px 0; }
+}
+
+/* ---- Phones: one Watch is a page -------------------------------------------
+   It comes in from the right over the list and goes back the same way
+   (watch-dashboard.js asks for data-presentation="page"); Back stands top
+   left, the actions stay at the foot, in reach of the thumb. */
+.wd-back { display: none; }
+@media (max-width: 640px) {
+  dialog.modal.wd-detail[data-presentation="page"] > .modal-content {
+    top: 0;
     right: 0;
     bottom: 0;
     left: 0;
     width: 100%;
-    max-height: 92vh;
-    max-height: 92dvh;
-    padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
-    border-radius: 24px 24px 0 0;
-    translate: 0 24px;
+    height: 100%;
+    max-height: none;
+    padding: calc(env(safe-area-inset-top, 0px) + 60px) 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+    translate: 100% 0;
+    transition: translate var(--dur-sheet-out) var(--ease-in);
   }
-  .wd-detail-actions { bottom: calc(-20px - env(safe-area-inset-bottom)); margin: auto -20px calc(-20px - env(safe-area-inset-bottom));
-    padding: 14px 20px calc(20px + env(safe-area-inset-bottom)); }
+  dialog.modal.wd-detail[data-presentation="page"][open] > .modal-content {
+    translate: none;
+    transition-duration: var(--dur-sheet);
+    transition-timing-function: var(--ease-out);
+  }
   @starting-style {
-    dialog.modal.wd-detail[open] > .modal-content { translate: 0 24px; }
+    dialog.modal.wd-detail[data-presentation="page"][open] > .modal-content { translate: 100% 0; }
+  }
+  dialog.modal.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close {
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    right: auto;
+    left: 4px;
+    width: auto;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 12px 0 6px;
+    color: var(--ink);
+  }
+  dialog.modal.wd-detail[data-presentation="page"] .wd-sheet-close > svg { display: none; }
+  dialog.modal.wd-detail[data-presentation="page"] .wd-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--font-size-read);
+  }
+  .wd-back svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .wd-detail-actions {
+    bottom: calc(-20px - env(safe-area-inset-bottom, 0px));
+    margin: auto -20px calc(-20px - env(safe-area-inset-bottom, 0px));
+    padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -1182,4 +1381,5 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   .aw-dot.is-next.is-now, .wd-status.is-now .wd-status-dot, .wd-status-dot.is-now { animation: none; }
   .wd-switch-knob, .aw-foot-chevron { transition: none; }
   dialog.modal.wd-detail > .modal-content { translate: none !important; }
+  .aw-section.is-group .aw-state.is-now { animation: none; }
 }

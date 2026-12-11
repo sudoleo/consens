@@ -112,6 +112,12 @@
       <svg class="sidebar-panel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="4"></rect><path d="M9.5 4.5v15"></path></svg>
     </button>
   </div>
+  <!-- Am Handy steht im Chat sein Titel mittig in der Leiste (mobile-header.js);
+       ein Tipp darauf fuehrt an den Anfang des Chats. -->
+  <button type="button" id="mobileChatTitle" class="app-mobile-title">
+    <span class="app-mobile-title-text" data-i18n-skip></span>
+    <span class="visually-hidden">Back to the top</span>
+  </button>
   <!-- Oben rechts: der Schalter fuer einen temporaeren Chat und, nur
        ausgeloggt, Login + Registrieren. Die Gruppe ist fixiert und weicht den
        Seitenpanels aus; ihre Teile blenden sich einzeln ein. -->
@@ -194,6 +200,9 @@
           <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
         </svg>
         <input type="search" id="chatSearch" placeholder="Search chats…" autocomplete="off" aria-label="Search chats" disabled>
+        <!-- Am Handy steht das Feld immer oben; waehrend der Suche gibt
+             Abbrechen die Liste zurueck (app-init.js). -->
+        <button type="button" id="chatSearchCancel" class="sidebar-search-cancel">Cancel</button>
       </div>
     </div>
     <!-- Pinned: model controls — does not scroll with bookmarks.
@@ -284,6 +293,9 @@
         <p class="sidebar-quota-foot" id="quotaFoot" hidden></p>
       </div>
       <div class="sidebar-footer-row">
+        <!-- Am Handy steht fuer Gaeste hier, wo sonst das Konto steht, ein
+             Anmelden-Knopf (app-init.js oeffnet das Auth-Modal). -->
+        <button type="button" id="drawerLoginButton" class="sidebar-login">Log in</button>
         <!-- Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile
              ist eine Flaeche (die Adresse spannt ihre Trefferflaeche darueber,
              das Kuerzel bleibt ein eigener Knopf obenauf). Fuer Free steht

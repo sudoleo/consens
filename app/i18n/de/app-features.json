@@ -353,6 +353,7 @@
   "Paused after errors": "Nach Fehlern pausiert",
   "Three checks in a row could not complete. Resume to try again; the history is kept.": "Drei Prüfungen in Folge konnten nicht abgeschlossen werden. Setz die Watch fort, um es erneut zu versuchen; der Verlauf bleibt erhalten.",
   "Paused": "Pausiert",
+  "Active": "Aktiv",
   "No checks run while paused. Resume to continue the same record.": "Solange sie pausiert ist, laufen keine Prüfungen. Setz sie fort, um denselben Verlauf weiterzuführen.",
   "First check pending": "Erste Prüfung steht aus",
   "The first check sets the baseline: what the models agree on today, with sources.": "Die erste Prüfung legt die Ausgangslage fest: worin die Modelle heute übereinstimmen, mit Quellen.",
