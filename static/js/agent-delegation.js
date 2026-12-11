@@ -367,7 +367,9 @@
     strokes.setAttribute("d", "M4 4l8 8M12 4l-8 8");
     cross.append(strokes); close.append(cross);
     const stop = node("button", "agent-sidebar-stop"); stop.type = "button";
-    stop.append(node("span", "agent-sidebar-stop-glyph"), "Stop run");
+    // A phone's bar has room for the short word only (agent-chat.css).
+    stop.append(node("span", "agent-sidebar-stop-glyph"), node("span", "agent-sidebar-stop-label", "Stop run"),
+      node("span", "agent-sidebar-stop-short", "Stop"));
     stop.firstChild.setAttribute("aria-hidden", "true");
     stop.addEventListener("click", async () => {
       const view = current;
@@ -445,6 +447,9 @@
   // out, the sheet's scrim with it, and is hidden only then. Asked to show
   // again while leaving, it simply stays.
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  // On a phone it is a page and goes down as pages do, at --dur-sheet-out.
+  const pageQuery = window.matchMedia?.('(max-width: 640px)');
+  const leaveMs = () => (pageQuery?.matches ? App.motion?.ms?.("sheet-out") ?? 240 : 200);
   let leaveTimer = 0;
   function setPanelVisible(visible) {
     if (!sidebar) return;
@@ -467,7 +472,7 @@
       sidebar.classList.remove("is-leaving"); scrim?.classList.remove("is-leaving");
       sidebar.hidden = true;
       if (scrim) scrim.hidden = true;
-    }, 200);
+    }, leaveMs());
   }
   function hide(manual = false) {
     if (manual) openChat = "";

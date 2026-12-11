@@ -1520,7 +1520,6 @@
     openMenu = { menu, button: trigger, row };
 
     const showPicker = fromKeys => {
-      menu.setAttribute("aria-label", "Move to");
       const label = document.createElement("p");
       label.className = "memory-menu-label";
       label.setAttribute("aria-hidden", "true");
@@ -1530,11 +1529,20 @@
         item.dataset.group = group;
         return item;
       });
-      const from = { height: menu.offsetHeight, top: parseFloat(menu.style.top) || 0 };
-      menu.replaceChildren(label, ...choices);
-      App.i18n?.translate?.(menu);
-      place(menu, trigger);
-      turnPage(menu, from);
+      const draw = () => {
+        menu.setAttribute("aria-label", "Move to");
+        menu.replaceChildren(label, ...choices);
+        App.i18n?.translate?.(menu);
+      };
+      // As a phone's sheet the groups come in as its next level, sideways.
+      if (App.popover?.sheet?.() === menu) {
+        App.popover.turn(menu, draw);
+      } else {
+        const from = { height: menu.offsetHeight, top: parseFloat(menu.style.top) || 0 };
+        draw();
+        place(menu, trigger);
+        turnPage(menu, from);
+      }
       if (fromKeys || keyboard) choices[0]?.focus({ preventScroll: true });
       else menu.focus({ preventScroll: true });
     };

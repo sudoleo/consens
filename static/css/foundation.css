@@ -419,7 +419,10 @@ html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-she
   .source-sheet[data-sheet] .source-sheet-link::after,
   .cx-sheet-fold::after,
   .agent-google-empty .agent-google-row > .agent-google-btn::after,
-  #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after {
+  #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after,
+  .wc-row::after,
+  .wc-level-chevron,
+  dialog.wd-detail .wd-setting > .wd-pill::after {
     forced-color-adjust: none;
     background-color: CanvasText !important;
   }

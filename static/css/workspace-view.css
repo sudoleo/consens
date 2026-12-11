@@ -702,3 +702,110 @@ body.workspace-view-resizing .workspace-view-resizer::after,
     flex-basis: 100%;
   }
 }
+
+/* Phones: a page like the app's others (components-modals.css), up from
+   the bottom edge. Its bar holds the title in its middle and the cross at
+   its right; Browser | Terminal is a calm row of its own across the page,
+   the line and the tools a row under it. The picture takes the page's
+   whole width at its own ratio (noVNC scales it), the terminal keeps 80
+   columns and moves sideways instead of breaking every line of a listing. */
+@media (max-width: 640px) {
+  .workspace-view { background: var(--raise); }
+
+  .workspace-view-head {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: env(safe-area-inset-top, 0px) 0 0;
+  }
+
+  .workspace-view-title {
+    min-height: 52px;
+    padding: 0 56px;
+    border-bottom: 1px solid var(--line-soft);
+    overflow: hidden;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    line-height: 52px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .workspace-view .workspace-view-close {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    right: 4px;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+
+  /* The switch in the tones of the Watch's (components-watch.css .wc-segments). */
+  .workspace-view-tabs {
+    display: flex;
+    margin: 12px 20px 0;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--hover);
+  }
+
+  .workspace-view-tab {
+    flex: 1;
+    min-height: 38px;
+    border-radius: 9px;
+    font-size: 15px;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .workspace-view-tab.is-active {
+    background: var(--well);
+    box-shadow: 0 1px 2px rgba(20, 22, 26, 0.1);
+  }
+
+  .dark-mode .workspace-view-tab.is-active {
+    background: color-mix(in srgb, var(--ink) 13%, var(--ground));
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  }
+
+  .workspace-view-tools {
+    min-height: 44px;
+    padding: 4px 20px;
+  }
+
+  .workspace-view-status { font-size: 15px; }
+
+  .workspace-view-status.is-wrapping { line-height: 20px; }
+
+  .workspace-view-time { font-size: var(--font-size-ui); }
+
+  .workspace-view-screen {
+    margin: 0 0 env(safe-area-inset-bottom, 0px);
+    border-radius: 0;
+  }
+
+  .workspace-view-terminal {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  /* 80 of xterm's 13px cells, plus the 14px its scrollbar keeps (addon-fit). */
+  .workspace-view-terminal-host {
+    right: auto;
+    width: max(100% - 14px, 80ch + 16px);
+    font: 13px var(--font-mono);
+  }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .workspace-view { animation: workspace-view-rise var(--dur-sheet) var(--ease-out) both; }
+  .workspace-view.is-leaving { animation: workspace-view-sink var(--dur-sheet-out) var(--ease-in) both; }
+
+  @keyframes workspace-view-rise {
+    from { transform: translateY(100%); }
+  }
+
+  @keyframes workspace-view-sink {
+    to { transform: translateY(100%); }
+  }
+}

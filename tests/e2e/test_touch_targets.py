@@ -143,7 +143,7 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         assert_tappable(page, "#composerQuoteRemove", drawn=[24, 24])
         assert_tappable(page, "#sendButton")
 
-        # The activity sheet's close: a 34px square, 44px to the finger.
+        # The activity is a page on a phone: the cross in its bar is 44px.
         page.evaluate("""() => App.agentDelegation.demo({turnId: 'demo-1', running: false, agents: [
           {id: 'demo-OpenAI', kind: 'comparison', title: 'OpenAI', status: 'completed', text: 'Send it.',
            model: {label: 'OpenAI', model: ''}, usage: {input_tokens: 10, output_tokens: 5, complete: true}}]})""")
@@ -151,7 +151,7 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         expect(page.locator("#agentSidebar")).to_be_visible()
         page.wait_for_function("""() => !document.getElementById('agentSidebar')
           .getAnimations({subtree: true}).some(a => a.playState === 'running')""")
-        assert_tappable(page, ".agent-sidebar-close", drawn=[34, 34])
+        assert_tappable(page, ".agent-sidebar-close", drawn=[44, 44])
     finally:
         context.close()
 

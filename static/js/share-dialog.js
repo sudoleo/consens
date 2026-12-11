@@ -43,7 +43,10 @@
   function settleSharedModalClose() {
     invalidateSharedModalRequests();
     sharedModalMode = null;
+    closeLinkMenu();
   }
+
+  const onPhone = () => Boolean(window.App?.popover?.phone?.());
 
   function bindSharedModal(modal) {
     if (!modal || modal.dataset.sharedModalBound === "true") return;
@@ -126,6 +129,8 @@
       window.App.askToLogIn("Log in to share this answer.", { source: "share", trigger: options.trigger });
       return;
     }
+    // On a phone the list is a page of its own, Share a sheet (modal-dialog.js).
+    if (!dialogIsOpen(modal)) modal.dataset.presentation = view === "list" ? "page" : "sheet";
     setSharedModalOpen(true, "share");
     if (view === "list") {
       renderShareListView();
@@ -252,7 +257,7 @@
     const preview = previewLine(sharedQuestion(linkTitle));
     if (preview) body.prepend(preview);
     document.getElementById("shareCancelBtn").addEventListener("click", closeShareDialog);
-    document.getElementById("shareListLink").addEventListener("click", renderShareListView);
+    document.getElementById("shareListLink").addEventListener("click", showShareList);
     document.getElementById("watchListLink").addEventListener("click", () => window.openWatchDashboard?.());
     const confirmBtn = document.getElementById("shareConfirmBtn");
     const errorLine = document.getElementById("shareDialogError");
@@ -411,8 +416,140 @@
         }
       });
     }
-    document.getElementById("shareListLink").addEventListener("click", renderShareListView);
+    document.getElementById("shareListLink").addEventListener("click", showShareList);
     document.getElementById("watchListLink").addEventListener("click", () => window.openWatchDashboard?.());
+  }
+
+  // On a phone the list is a page, not a next step of the Share sheet: the
+  // sheet goes down and the page comes up in its place.
+  function showShareList() {
+    const { modal } = shareDialogEls();
+    if (!onPhone() || modal?.dataset.presentation === "page") {
+      renderShareListView();
+      return;
+    }
+    closeShareDialog();
+    setTimeout(() => openShareDialog("list"), window.App.motion?.ms?.("sheet-out") ?? 240);
+  }
+
+  // ---- On a phone: a link's actions in a sheet ---------------------------
+  // The archive's language (chat-archive.js): the row's "···", or a long
+  // press on it, opens Copy link, Open page and Stop sharing as a sheet. Only
+  // a phone draws the "···"; a larger screen keeps the row's buttons.
+  const LINK_ICONS = {
+    more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.7a2.2 2.2 0 0 0-2.2-2.2H6.7a2.2 2.2 0 0 0-2.2 2.2v6.6a2.2 2.2 0 0 0 2.2 2.2h1.8"/></svg>',
+    open: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.5 4.5h6v6M19.5 4.5 11 13M17 14v3.8a1.7 1.7 0 0 1-1.7 1.7H6.2a1.7 1.7 0 0 1-1.7-1.7V8.7A1.7 1.7 0 0 1 6.2 7H10"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 14.5 8.6 15.9a3.3 3.3 0 0 1-4.6-4.6L5.6 9.8M14 9.5l1.4-1.4a3.3 3.3 0 0 1 4.6 4.6l-1.6 1.5M4.5 4.5l15 15"/></svg>',
+  };
+  let linkMenu = null;
+
+  function closeLinkMenu({ focus = false } = {}) {
+    if (!linkMenu) return;
+    const { menu, button, row } = linkMenu;
+    linkMenu = null;
+    button.setAttribute("aria-expanded", "false");
+    row.classList.remove("has-menu");
+    if (window.App.popover) {
+      window.App.popover.leave(menu, () => {
+        window.App.popover.unregister(menu);
+        menu.remove();
+      });
+    } else menu.remove();
+    if (focus && button.isConnected) button.focus({ preventScroll: true });
+  }
+
+  function linkMenuItem(tag, action, label, icon) {
+    const item = document.createElement(tag);
+    item.className = `bookmark-menu-item${action === "revoke" ? " is-destructive" : ""}`;
+    item.setAttribute("role", "menuitem");
+    item.tabIndex = -1;
+    item.dataset.action = action;
+    item.innerHTML = icon;
+    const text = document.createElement("span");
+    text.textContent = label;
+    item.append(text);
+    return item;
+  }
+
+  function toggleLinkMenu(row) {
+    const link = row._link;
+    if (!link) return;
+    if (linkMenu?.row === row) { closeLinkMenu(); return; }
+    closeLinkMenu();
+    const { modal } = shareDialogEls();
+    const menu = document.createElement("div");
+    menu.className = "bookmark-menu share-list-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", link.more.getAttribute("aria-label") || window.App.t("Link options"));
+    const copy = linkMenuItem("button", "copy", link.private ? "Copy private link" : "Copy link", LINK_ICONS.copy);
+    copy.type = "button";
+    // The page opens as every link does (the app's own way out), not
+    // through window.open.
+    const open = linkMenuItem("a", "open", "Open page", LINK_ICONS.open);
+    open.href = link.url;
+    open.target = "_blank";
+    open.rel = "noopener";
+    const stop = linkMenuItem("button", "revoke", "Stop sharing", LINK_ICONS.stop);
+    stop.type = "button";
+    menu.append(copy, open, stop);
+    menu.addEventListener("click", event => {
+      const item = event.target.closest(".bookmark-menu-item");
+      if (!item) return;
+      event.stopPropagation();
+      closeLinkMenu();
+      if (item.dataset.action === "copy") copyShareUrl(link.url);
+      else if (item.dataset.action === "revoke") link.revoke({ phone: true });
+    });
+    window.App.popover?.register(menu, { close: options => closeLinkMenu(options) });
+    window.App.popover?.opened(menu, { trigger: link.more });
+    modal.append(menu);
+    link.more.setAttribute("aria-expanded", "true");
+    row.classList.add("has-menu");
+    linkMenu = { menu, button: link.more, row };
+    window.App.popover?.menuKeys?.(menu, {
+      items: () => [...menu.querySelectorAll(".bookmark-menu-item")],
+      close: options => closeLinkMenu(options),
+      opener: link.more,
+    });
+    menu.tabIndex = -1;
+    menu.focus({ preventScroll: true });
+  }
+
+  // A long press on a row opens its sheet, with a light tick; the click the
+  // finger leaves when it lifts lands nowhere (it would open the page).
+  function bindLinkLongPress(list) {
+    let press = null;
+    const end = () => { if (press) clearTimeout(press.timer); press = null; };
+    list.addEventListener("pointerdown", event => {
+      end();
+      if (event.pointerType !== "touch" || !event.isPrimary || !onPhone()) return;
+      const row = event.target.closest("li");
+      if (!row?._link || row._link.more.disabled || event.target.closest(".share-list-actions")) return;
+      const started = { id: event.pointerId, x: event.clientX, y: event.clientY, fired: false };
+      started.timer = setTimeout(() => {
+        started.fired = true;
+        try { window.App.haptic?.("light"); } catch (_) { /* the bridge is optional */ }
+        toggleLinkMenu(row);
+      }, 450);
+      press = started;
+    });
+    list.addEventListener("pointermove", event => {
+      if (press && !press.fired && event.pointerId === press.id
+        && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) end();
+    });
+    ["pointerup", "pointercancel"].forEach(type => list.addEventListener(type, event => {
+      if (!press || event.pointerId !== press.id) return;
+      if (press.fired && type === "pointerup") {
+        const swallow = click => { click.preventDefault(); click.stopPropagation(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, true), 400);
+      }
+      end();
+    }));
+    list.addEventListener("contextmenu", event => {
+      if (onPhone() && event.target.closest("li")) event.preventDefault();
+    });
   }
 
   async function renderShareListView() {
@@ -434,10 +571,13 @@
     }
 
     if (!shareViewIsCurrent(viewEpoch)) return;
+    // A redraw takes the rows away: their sheet goes with them.
+    closeLinkMenu();
     body.innerHTML = "";
     const shares = (data.shares || []).filter(s => s.status === "active");
     if (!shares.length) {
       const p = document.createElement("p");
+      p.className = "share-list-empty";
       p.textContent = "You have no active shared links.";
       body.appendChild(p);
       return;
@@ -448,13 +588,25 @@
     shares.forEach(share => {
       const item = document.createElement("li");
       const url = (data.site_url || "") + share.path;
+      const isPrivate = share.visibility === "private";
 
       const question = document.createElement("a");
       question.className = "share-list-question";
       // The question as asked; only the words around it are the page's.
       question.setAttribute("data-i18n-skip", "");
       const asked = share.question || window.App.t("(untitled)");
-      question.textContent = share.visibility === "private" ? window.App.t("Private · {question}", { question: asked }) : asked;
+      const title = document.createElement("span");
+      title.className = "share-list-title";
+      title.textContent = isPrivate ? window.App.t("Private · {question}", { question: asked }) : asked;
+      question.append(title);
+      // The day it was shared, under the title on a phone (components-modals.css).
+      const when = share.created_at ? window.App.format?.date?.(share.created_at) : "";
+      if (when) {
+        const line = document.createElement("span");
+        line.className = "share-list-when";
+        line.textContent = window.App.t("Shared {date}", { date: when });
+        question.append(line);
+      }
       question.href = url;
       question.target = "_blank";
       question.rel = "noopener";
@@ -465,17 +617,34 @@
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "share-secondary-btn";
-      copyBtn.textContent = share.visibility === "private" ? "Copy private link" : "Copy link";
+      copyBtn.textContent = isPrivate ? "Copy private link" : "Copy link";
       copyBtn.addEventListener("click", () => copyShareUrl(url));
 
       const revokeBtn = document.createElement("button");
       revokeBtn.type = "button";
       revokeBtn.className = "share-danger-btn";
       revokeBtn.textContent = "Revoke";
-      revokeBtn.addEventListener("click", async () => {
-        const confirmed = await window.App.confirm({
-          title: share.visibility === "private" ? "Revoke this private page?" : "Revoke this public link?",
-          body: share.visibility === "private"
+
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "share-list-more";
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-expanded", "false");
+      more.setAttribute("aria-label", window.App.t("Link options: {title}", { title: asked }));
+      more.setAttribute("data-i18n-skip", "");
+      more.innerHTML = LINK_ICONS.more;
+      more.addEventListener("click", () => toggleLinkMenu(item));
+
+      // `phone`: asked from the row's sheet, in the sheet's words.
+      const revoke = async ({ phone = false } = {}) => {
+        const confirmed = await window.App.confirm(phone ? {
+          title: isPrivate ? "Stop sharing this private page?" : "Stop sharing this link?",
+          body: isPrivate ? "It will no longer be available to you." : "Visitors will no longer be able to open it.",
+          confirmLabel: "Stop sharing",
+          danger: true,
+        } : {
+          title: isPrivate ? "Revoke this private page?" : "Revoke this public link?",
+          body: isPrivate
             ? "It will no longer be available to you."
             : "Visitors will no longer be able to open it.",
           confirmLabel: "Revoke",
@@ -483,6 +652,7 @@
         });
         if (!confirmed || !shareViewIsCurrent(viewEpoch)) return;
         revokeBtn.disabled = true;
+        more.disabled = true;
         try {
           await shareApiRequest("DELETE", "/api/share/" + encodeURIComponent(share.share_id), undefined, viewEpoch);
           if (!shareViewIsCurrent(viewEpoch)) return;
@@ -493,16 +663,21 @@
         } catch (err) {
           if (err?.stale) return;
           revokeBtn.disabled = false;
+          more.disabled = false;
           window.App.toast?.({ message: window.App.userError(err, { fallback: "The link couldn’t be revoked. Try again." }), tone: "error" });
         }
-      });
+      };
+      revokeBtn.addEventListener("click", () => revoke());
+      item._link = { url, private: isPrivate, more, revoke };
 
       actions.appendChild(copyBtn);
       actions.appendChild(revokeBtn);
+      actions.appendChild(more);
       item.appendChild(question);
       item.appendChild(actions);
       list.appendChild(item);
     });
+    bindLinkLongPress(list);
     body.appendChild(list);
     if (data.has_more) {
       // The list is bounded; say so instead of implying it is complete.

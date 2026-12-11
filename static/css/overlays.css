@@ -193,6 +193,22 @@ dialog.modal[open] > .modal-content {
     transition: none;
   }
 
+  /* The level a dialog's sheet turns away from (popover.js turn): as a
+     menu's, only its words over the new level's surface, and it moves only
+     with the turn, never up from the edge. */
+  dialog.modal[data-presentation] > .modal-content[data-sheet="ghost"] {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    transition: none;
+    pointer-events: none;
+  }
+
+  dialog.modal[data-presentation] > .modal-content[data-sheet-turning] {
+    overflow: hidden;
+  }
+
   dialog.modal[data-presentation="sheet"] > .modal-content {
     top: auto;
     box-sizing: border-box;
@@ -687,8 +703,8 @@ dialog.modal > .modal-content > .close-button {
 }
 
 /* A group's first row after its gap has none. */
-[data-popover][data-sheet] :is(.attach-menu-divider, .model-picker-section-label) ~ :is(.attach-menu-divider, .model-picker-section-label) + *,
-[data-popover][data-sheet] :is(.attach-menu-divider, .model-picker-section-label) + * {
+[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider, .model-picker-section-label, .memory-menu-label) ~ :is(.attach-menu-divider, .bookmark-menu-divider, .model-picker-section-label, .memory-menu-label) + *,
+[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider, .model-picker-section-label, .memory-menu-label) + * {
   background-image: none;
 }
 
@@ -716,13 +732,13 @@ dialog.modal > .modal-content > .close-button {
 }
 
 /* A group's gap, and its quiet heading. */
-[data-popover][data-sheet] .attach-menu-divider {
+[data-popover][data-sheet] :is(.attach-menu-divider, .bookmark-menu-divider) {
   height: 12px !important;
   margin: 0 !important;
   background: none !important;
 }
 
-[data-popover][data-sheet] .model-picker-section-label {
+[data-popover][data-sheet] :is(.model-picker-section-label, .memory-menu-label) {
   padding: 16px 20px 6px !important;
   color: var(--ink-3) !important;
   font-size: 13px !important;

@@ -845,6 +845,13 @@ p.memory-card-note {
   display: none;
 }
 
+/* In a phone's sheet too: the groups start at the sheet's text edge
+   (outweighing the glyph column of overlays.css, which loads later). */
+[data-popover][data-sheet].memory-menu .bookmark-menu-item[role="menuitem"][data-action="group"] {
+  --sheet-text-edge: 20px;
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
 p.memory-menu-label {
   margin: 0;
   padding: 6px 10px 4px;
