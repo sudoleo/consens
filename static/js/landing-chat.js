@@ -1,7 +1,7 @@
 // The landing page as one chat (templates/landing.html, landing-chat.css).
 // The scroll position is the playhead: a piece appears once it has cleared
-// the docked field, the review plays when the place of its note has come
-// into view, and the Watch card starts as it comes up the page.
+// the docked field, the review plays as its reviewers come into view, and
+// the Watch card starts as it comes up the page.
 //
 // The page is whole without this script: landing-chat.css draws every piece
 // in its last frame and takes the states before it only under .lc-js, which
@@ -109,44 +109,62 @@
   const line = () => window.innerHeight - under - 24;
 
   // ---- the review ----------------------------------------------------------
-  // Played once, on a clock, because it is a thing that happens: the
-  // reviewers read (a sheen over the plan), then their finding is there.
-  // landing-chat.css draws each phase and the order in which the pieces of
-  // "found" arrive (the days step back, the mark, the note).
-  const READING_MS = 1150;
+  // Played once, because it is a thing that happens: the reviewers read (a
+  // sheen over the plan), then their finding is there. landing-chat.css
+  // draws each phase and the order in which the pieces of "found" arrive
+  // (the days step back, the mark, the note).
+  //
+  // The clock is for a reader who stays; the scroll overrules it. A reader
+  // who scrolls on would be past the place before a clock had run, and
+  // would have seen the plan a second time and nothing else. So the
+  // reviewers start reading as soon as their lines show, and once the note's
+  // place stands in view above PASSED of the window's height the finding is
+  // there at once.
+  const READING_MS = 700;
   // The correction comes after the finding has landed.
-  const SETTLE_MS = 1500;
+  const SETTLE_MS = 900;
+  const PASSED = 0.6;
+  const PLAIN = 0, READING = 1, READ = 2, FOUND = 3, SETTLED = 4;
   const reviews = Array.from(document.querySelectorAll("[data-review]")).map(el => ({
     el, plan: el.querySelector(".lc-claims"), note: el.querySelector(".lc-note"),
-    room: el.querySelector(".lc-note-row"), played: false,
+    room: el.querySelector(".lc-note-row"), lead: el.querySelector("[data-reveal]"), stage: PLAIN,
   }));
   // The room the note takes in the plan: until it shows, the days after it
   // are moved up by this much.
   function measure(view) {
     view.plan.style.setProperty("--note-room", `${view.room.getBoundingClientRect().height.toFixed(1)}px`);
   }
-  function play(view) {
-    view.played = true;
+  function read(view) {
+    view.stage = READING;
     view.el.dataset.phase = "reviewing";
     view.plan.classList.add("is-reviewing");
     window.setTimeout(() => {
-      view.plan.classList.remove("is-reviewing");
-      view.el.dataset.phase = "found";
-      window.setTimeout(() => {
-        view.el.dataset.settled = "true";
-        held(view.el).forEach(el => revealer.observe(el));
-        wake();
-      }, SETTLE_MS);
+      if (view.stage !== READING) return;
+      view.stage = READ;
+      wake();
     }, READING_MS);
+  }
+  function find(view, quick) {
+    view.stage = FOUND;
+    view.plan.classList.remove("is-reviewing");
+    if (quick) view.el.dataset.pace = "quick";
+    view.el.dataset.phase = "found";
+    if (quick) settleReview(view);
+    else window.setTimeout(() => { settleReview(view); wake(); }, SETTLE_MS);
+  }
+  function settleReview(view) {
+    if (view.stage === SETTLED) return;
+    view.stage = SETTLED;
+    view.el.dataset.settled = "true";
+    held(view.el).forEach(el => revealer.observe(el));
   }
   // Left behind unseen (a jump down the page, a visit that starts below
   // it): nobody watches the clock, so it stands in its last frame at once
   // and is whole when the reader scrolls back up to it.
   function finish(view) {
-    view.played = true;
+    view.plan.classList.remove("is-reviewing");
     view.el.dataset.phase = "found";
-    view.el.dataset.settled = "true";
-    held(view.el).forEach(el => revealer.observe(el));
+    settleReview(view);
   }
   // What the agent does about a finding waits for the finding.
   const held = review => reveals.filter(el => el.hasAttribute("data-after-review") && review.contains(el));
@@ -210,11 +228,21 @@
     const edge = line();
     const height = window.innerHeight;
     reviews.forEach(view => {
-      if (view.played) return;
-      if (view.el.getBoundingClientRect().bottom <= 0) finish(view);
+      if (view.stage === SETTLED) return;
+      if (view.el.getBoundingClientRect().bottom <= 0) { finish(view); return; }
+      if (!near.has(view.el)) return;
+      if (view.stage === PLAIN) {
+        const lead = view.lead.getBoundingClientRect();
+        if (standsClear(lead.top, lead.height, edge)) read(view);
+      }
+      if (view.stage === PLAIN) return;
       // Not before the place of the note stands in view: the finding is
       // what the reader is to see arrive.
-      else if (near.has(view.el) && view.note.getBoundingClientRect().bottom < edge + 12) play(view);
+      const note = view.note.getBoundingClientRect();
+      if (note.bottom >= edge + 12) return;
+      const passed = note.top < height * PASSED;
+      if (view.stage === FOUND) { if (passed) settleReview(view); return; }
+      if (passed || view.stage === READ) find(view, passed);
     });
     if (!near.size) return;
     watches.forEach(card => {

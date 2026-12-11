@@ -2,8 +2,8 @@
 
 Consensus nur noch auf dem Server (25.10.2026): Die App bietet zwei Modi,
 **Agent** (Standard) und **Compare**. Der Consensus-Modus ist aus dem Browser
-entfernt; die Pipeline (`consensus_pipeline.py`) läuft weiter für Watches,
-API v1 und kuratierte Topics.
+entfernt; die Pipeline (`consensus_pipeline.py`) läuft weiter für API v1 und
+kuratierte Topics (die Consensus-Watches sind archiviert).
 - Entfernt: Moduswahl Consensus (`run_mode` kennt nur `agent|compare`, ein
   gespeichertes `consensus` liest sich als ungewählt, Browser und Server),
   `consensus-progress.js` (geführter Lauf, Skip, „Run again“),
@@ -59,7 +59,7 @@ Prüfern aus, ohne `compare_models` (`routers/agent.py` setzt `reviewers =
   `scripts/evaluate_agent_answers.py`, `scripts/probe_agent_routing.py`.
 - Bleibt: gespeicherte Turns des Vergleichsmodus rendern weiter (Score,
   Differences-/Coverage-Marken, Karte eines geprüften Texts, Antwortprüfungs-
-  Zeile); die Consensus-Pipeline mit ihren Judges für Watches, Topics und API;
+  Zeile); die Consensus-Pipeline mit ihren Judges für Topics und API;
   das direkte Compare; `model_pulse.py` und `differences_stats.py` ohne neue
   Agent-Daten. `AGENT_VM_ACCESS=all` (oder das alte `pro`) gibt jedem Konto
   den Arbeitsplatz, sonst nur Admins.
@@ -750,10 +750,20 @@ Frage eine Sache:
   aus `answer-shapes.css`), drei Fotos als Collage (`.lc-collage`, wie
   `.md-picture-line` in `/app`) und der Reiseplan als Zeitstrahl
   (`table.md-timeline`).
-- `#review` (02): derselbe Plan. Die Prüfer markieren „The Stelvio Pass.“
+- `#review` (02): derselbe Plan. Darüber stehen die Prüfer als eigene Zeilen
+  in Lesegröße (`.lc-reviewers`: Marke, Name, Ergebnis; „1 wrong“ bei Claude,
+  „No objections“ bei DeepSeek), weil das Kapitel zeigt, dass mehrere Modelle
+  prüfen und eines sieht, was das andere nicht sah. Farbe trägt im Kapitel nur
+  der Fund: die Tönung hinter den markierten Worten und der Punkt in der Notiz
+  (`--dispute`), dazu der grüne Punkt des korrigierten Tags. Die Marken der
+  Prüfer sind einfarbig wie die Modellfamilien (`.lp-logo-mark`), „1 wrong“
+  und „Wrong“ stehen in Tinte, auch die markierten Worte, in beiden Themes
+  (Max: sonst wirkt es verspielt). Die Prüfer markieren „The Stelvio Pass.“
   (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in Lesegröße unter
-  dem Tag, danach der korrigierte Tag mit grünem Punkt (`.lc-fixed`) und der
-  Satz der Seite (`.lc-win`). In diesem Kapitel steht kein Foto: Der Fund ist
+  dem Tag, als Ton (`--raise`) ohne Schatten, Rahmen und Pfeil, danach der
+  korrigierte Tag mit grünem Punkt (`.lc-fixed`) und der Satz der Seite
+  (`.lc-win`). Mehr Bauformen hat das Kapitel nicht: keine Kennzahlen nach der
+  Korrektur. In diesem Kapitel steht kein Foto: Der Fund ist
   die Hauptsache der Seite und soll nicht untergehen (Max).
 - `#files` (03): `south-tyrol.pptx` in der Dateivorschau (`.lc-viewer`, Nachbau
   von `file-viewer.js`: Name, „PowerPoint · 6 slides“, Download, Leiste mit
@@ -800,16 +810,21 @@ ist nichts versteckt und nichts wartet. Das Skript:
   Nachlauf zu spät, die letzte Schwelle eines Beobachters allein bleibt bei
   Bruchteilen von Pixeln aus, und das Stück bliebe unsichtbar. Eine Seite in
   Ruhe liest nichts.
-- Die Prüfung (`[data-review]`) läuft einmal auf der Uhr ab, sobald der Platz
-  der Notiz im Bild ist: `plain` → `reviewing` („Reviewing the answer…“ mit dem
-  Schimmer `.lp-agent-answer.is-reviewing`, 1150 ms) → `found`. Dann treten die
-  unbeanstandeten Tage in `--ink-3` zurück (Farbe, nicht Deckkraft: 4,5:1
-  bleibt), die Marke zieht sich von links auf, der Punkt von Tag 3 wird rot,
-  und die Tage nach der Notiz gleiten für sie auseinander (`transform` um
-  `--note-room`, das Skript misst die Höhe; kein neues Layout, unter dem Plan
-  bewegt sich nichts). Was danach kommt (`data-after-review`), wartet, bis der
-  Fund steht. Eine Prüfung, an der der Leser vorbeigesprungen ist, steht ohne
-  Uhr sofort im letzten Bild.
+- Die Prüfung (`[data-review]`) läuft einmal ab: `plain` → `reviewing`, sobald
+  die Zeilen der Prüfer über dem Feld stehen („Reading…“ je Prüfer, dazu der
+  Schimmer `.lp-agent-answer.is-reviewing`) → `found`, sobald 700 ms gelesen
+  wurde und der Platz der Notiz im Bild ist. Dann zeigen die Prüfer ihr
+  Ergebnis, die unbeanstandeten Tage treten in `--ink-3` zurück (Farbe, nicht
+  Deckkraft: 4,5:1 bleibt), die Marke zieht sich von links auf, und die Tage nach der Notiz
+  gleiten für sie auseinander (`transform` um `--note-room`, das Skript misst
+  die Höhe; kein neues Layout, unter dem Plan bewegt sich nichts). Was danach
+  kommt (`data-after-review`), wartet 900 ms, bis der Fund steht. Die Uhr gilt
+  für den, der stehen bleibt; das Scrollen geht vor: Steht die Notiz im Bild
+  und schon über 60 % der Fensterhöhe (`PASSED`), ist der Fund sofort da
+  (`data-pace="quick"`, alle Wartezeiten zwischen seinen Teilen entfallen über
+  `--lc-wait: 0`) und die Korrektur wartet nicht. Sonst sähe ein Leser, der
+  zügig scrollt, den Plan ein zweites Mal und sonst nichts. Eine Prüfung, an
+  der der Leser vorbeigesprungen ist, steht ohne Uhr sofort im letzten Bild.
 - Die Watch-Karte (`[data-watch]`) wechselt mit der Scroll-Position zwischen
   `proposal`, `pressing` und `watching` (`watchState`); die Worte beider
   Zustände stehen im Markup (`data-when`), wo die deutsche Seite sie übersetzt.
@@ -829,8 +844,11 @@ ist nichts versteckt und nichts wartet. Das Skript:
 - Klicks auf `#landingField` und `#navCtaButton` setzen `skipLandingRedirect`.
 `tests/js/landing-chat.test.mjs` prüft das Skript mit eigenen Beobachtern,
 Frames und Timern.
-`/consensus-engine` und `/benchmark` beschreiben die Engine hinter Watches,
-Topics und API, nicht die Antworten der App.
+`/consensus-engine` und `/benchmark` beschreiben die Engine hinter Topics und
+API, nicht die Antworten der App und nicht die Watches: Die sind Agent-Läufe
+(`agent_watches`), die Consensus-Watches sind archiviert
+(`cfg.consensus_watches_archived`). Der Schluss von `/consensus-engine` führt
+deshalb zu `/topics`.
 Die Leiste beginnt seit 2026-10-25 mit der Sprungmarke `.skip-link` auf
 `#main` (a11y-Audit P3); jede Seite mit der Leiste hat genau ein
 `<main id="main">` (`tests/test_public_skip_link.py`).
@@ -6732,7 +6750,7 @@ Luna primär, Gemini als Rückfall; seit 2026-10-07 zwei Differences-Läufe,
 Differences-Statistik aus Agent-Läufen. Mit dem Modus sind diese Erzeuger weg
 (`f5674f0e`: `chat_mode`, zweite Differences-Runde, Seiten im Coverage-Prompt,
 Coverage-Fenster mit Vorlauf, `check_text_coverage`, Priority-Lane der
-Agent-Judges); die Consensus-Pipeline (Watches, Topics, API) läuft mit ihren
+Agent-Judges); die Consensus-Pipeline (Topics, API) läuft mit ihren
 Judges unverändert. `model_pulse.py` und `differences_stats.py` lesen weiter,
 bekommen aber keine neuen Agent-Daten (wie sie künftig gespeist werden,
 entscheidet Max). Bis 2026-10-15 reihte zusätzlich `check_contradictions`
@@ -13499,8 +13517,8 @@ für ein fehlendes/noch nicht migriertes Dokument.
 
 **Familien-Konstanten und abgelöste IDs.** `DEFAULT_<FAMILIE>_MODEL` und
 `<FAMILIE>_PRO_MODEL` zeigen auf dieselbe Generation wie die Prod-Listen (seit
-2026-11-19: OpenAI GPT-6 Luna / GPT-6.2 Sol, dazu `OPENAI_TERRA_MODEL` und
-`OPENAI_ASTRA_MODEL`; Claude Haiku / Opus 5.5 mit `ANTHROPIC_SONNET_MODEL`;
+2026-12-11: OpenAI GPT-6 Luna / GPT-6.2 Sol, dazu `OPENAI_TERRA_MODEL` und
+`OPENAI_ASTRA_MODEL` (GPT-6.3 Astra); Claude Haiku / Opus 5.5 mit `ANTHROPIC_SONNET_MODEL`;
 Gemini 3.5 Flash-Lite / Gemini 4 Carbon mit `GEMINI_38_FLASH_MODEL`,
 `GEMINI_HYDROGEN_MODEL` und `GEMINI_NEON_MODEL`). OpenAI-Pro ist Sol statt Astra (Astra kostet das
 Fünffache von Sol). Diese Konstanten treiben die Familien-Aliasse

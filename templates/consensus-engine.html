@@ -4,17 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {% include "partials/font_preload.html" %}
-  <meta name="description" content="A clear, technical explanation of the Consensus Engine and Differences Engine behind consens.io Watches, Topics and the API: how they compare AI model answers, find agreement, and surface disagreement.">
+  <meta name="description" content="A clear, technical explanation of the Consensus Engine and Differences Engine behind consens.io Topics and the API: how they compare AI model answers, find agreement, and surface disagreement.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://www.consens.io/consensus-engine">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="consens.io">
   <meta property="og:title" content="How the Consensus Engine Works | consens.io">
-  <meta property="og:description" content="The engine behind consens.io Watches, Topics and the API: how several AI model answers become one transparent consensus and a structured differences analysis.">
+  <meta property="og:description" content="The engine behind consens.io Topics and the API: how several AI model answers become one transparent consensus and a structured differences analysis.">
   <meta property="og:url" content="https://www.consens.io/consensus-engine">
   {% include "partials/og_card.html" %}
   <meta name="twitter:title" content="How the Consensus Engine Works | consens.io">
-  <meta name="twitter:description" content="A technical but readable explanation of the consensus and differences engine behind consens.io Watches, Topics and the API.">
+  <meta name="twitter:description" content="A technical but readable explanation of the consensus and differences engine behind consens.io Topics and the API.">
   <title>How the Consensus Engine Works | consens.io</title>
 <link rel="stylesheet" href="{{ asset_url('/static/css/landing.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/consensus-engine.css') }}">
@@ -30,7 +30,7 @@
         "@id": "https://www.consens.io/consensus-engine#webpage",
         "url": "https://www.consens.io/consensus-engine",
         "name": "How the Consensus Engine Works",
-        "description": "A user-friendly but technical explanation of the engine behind consens.io Watches, Topics and the API: how it compares model answers, builds a consensus, and shows differences.",
+        "description": "A user-friendly but technical explanation of the engine behind consens.io Topics and the API: how it compares model answers, builds a consensus, and shows differences.",
         "isPartOf": { "@id": "{{ website_id }}" },
         "publisher": { "@id": "{{ organization_id }}" }
       },
@@ -43,7 +43,7 @@
             "name": "Is this how the consens.io app answers?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. In the app, one AI agent does the work and other AI models review it as it goes. This engine runs on the server for Watches, Topics and the API."
+              "text": "No. In the app, one AI agent does the work and other AI models review it as it goes. This engine runs on the server for Topics and the API."
             }
           },
           {
@@ -104,7 +104,7 @@
           <p class="lp-eyebrow">Consensus & Differences Engine</p>
           <h1 class="lp-display">Consensus and Difference Engines explained.</h1>
           <p class="lp-lead">
-            A clear look at the engine behind Watches, Topics and the API: how it combines model
+            A clear look at the engine behind Topics and the API: how it combines model
             answers, checks disagreements, and checks the result in a separate judge pass. The app
             answers differently: there, one AI does the work and other AIs check it.
           </p>
@@ -135,7 +135,7 @@
           <div class="ce-flow-entry">
             <span class="ce-flow-kicker">Server pipeline</span>
             <strong>Question, the model answers the server collected, excluded models, sources, and selected engine</strong>
-            <p>The pipeline runs on the server for Watches, the API and Topics. It caps every answer and requires at least two included model answers.</p>
+            <p>The pipeline runs on the server for Topics and the API. It caps every answer and requires at least two included model answers.</p>
           </div>
 
           <div class="ce-flow-lanes">
@@ -158,11 +158,11 @@
                 </li>
                 <li>
                   <b>Write the synthesis</b>
-                  <span>The selected engine writes the user-facing answer. Provider failures are retried twice, then a fallback family is tried when a key is available.</span>
+                  <span>The selected engine writes the user-facing answer. It gets two attempts; if both fail, one fallback family is tried.</span>
                 </li>
                 <li>
                   <b>Gate the second pass</b>
-                  <span>If the final consensus is empty or an error text, the comparison is skipped so the judge never analyzes an error message.</span>
+                  <span>If the final consensus is empty or an error text, the run ends there as failed, so the judge never analyzes an error message.</span>
                 </li>
               </ol>
             </section>
@@ -189,8 +189,8 @@
                   <span>The Differences Judge returns difference cards with positions, severity, verification hints, and the closest source model.</span>
                 </li>
                 <li>
-                  <b>Cover every sentence in parallel</b>
-                  <span>A second, cheaper judge runs at the same time on the binding list of numbered sentences and must answer for each one: support, contradiction, or not addressed.</span>
+                  <b>Cover the sentences in parallel</b>
+                  <span>A second judge on the standard tier runs at the same time on the binding list of numbered sentences and answers for each one: support, contradiction, not addressed, or unclear.</span>
                 </li>
                 <li>
                   <b>Verify and score</b>
@@ -201,7 +201,7 @@
           </div>
 
           <div class="ce-flow-output">
-            <span class="ce-flow-kicker">SSE final payload</span>
+            <span class="ce-flow-kicker">Final payload</span>
             <strong><code>consensus_response</code> + <code>differences_data</code> + usage/share metadata</strong>
             <p>The UI renders one readable consensus from this payload, marks the anchored passages inline, and keeps the agreement score, the contradiction entries and the judge note attached to it.</p>
           </div>
@@ -210,8 +210,8 @@
         <div class="ce-steps lp-reveal">
           <article class="ce-step" data-step="01">
             <span class="ce-step-number">01</span>
-            <h3>Up to six model families answer independently.</h3>
-            <p>Choose from OpenAI, Claude, Gemini, Mistral, DeepSeek, Grok, Kimi, GLM, Meta Muse, Qwen, and MiMo. The selected families receive the same prompt, and their original answers stay separate, so the synthesis never replaces the raw evidence.</p>
+            <h3>Several model families answer independently.</h3>
+            <p>The families are OpenAI, Claude, Gemini, Mistral, DeepSeek, Grok, Kimi, GLM, Meta Muse, Qwen, and MiMo. An API run takes up to six of them, a Topic at least two. They receive the same prompt, and their original answers stay separate, so the synthesis never replaces the raw evidence.</p>
           </article>
           <article class="ce-step" data-step="02">
             <span class="ce-step-number">02</span>
@@ -250,13 +250,13 @@
           </article>
           <article class="lp-card ce-role-card">
             <p class="lp-eyebrow">Synthesis layer</p>
-            <h3>The engine configured on the server</h3>
-            <p>This model reads the included source answers and writes the combined response. Watches, Topics and the API each use the engine configured for them; standard and Pro engines can both be used.</p>
+            <h3>The engine the server picks</h3>
+            <p>This model reads the included source answers and writes the combined response. An API run uses the engine of its preset; for a Topic it is the first model family that answered. Standard and Pro engines can both be used.</p>
           </article>
           <article class="lp-card ce-role-card">
             <p class="lp-eyebrow">Analysis layer</p>
             <h3>Two analysis judges</h3>
-            <p>The Differences Judge works out the contradictions; the Coverage Judge belongs to the same pass but has one narrow job, and therefore runs on a cheaper model: a verdict for every sentence, with none allowed to be skipped. Both follow the same judge priority, OpenAI first, then Gemini.</p>
+            <p>The Differences Judge works out the contradictions; the Coverage Judge belongs to the same pass but has one narrow job and always runs on the standard tier: a verdict for each numbered sentence. Both follow the same judge priority, OpenAI first, then Gemini.</p>
           </article>
         </div>
       </div>
@@ -283,7 +283,7 @@
           <article class="ce-diff-stage" data-step="02">
             <span class="ce-step-number">02</span>
             <h3>Both judges must return strict JSON.</h3>
-            <p>The Differences Judge is asked for difference cards, contradiction severity, verification hints, and the model closest to the consensus. The Coverage Judge is asked for one entry per sentence id, with a stance for every model - and the server rejects a reply that leaves an id out, asking for the missing ones again.</p>
+            <p>The Differences Judge is asked for difference cards, contradiction severity, verification hints, and the model closest to the consensus. The Coverage Judge is asked for one entry per sentence id, with a stance for every model. If its reply leaves ids out, the server asks for the missing ones once more; a sentence that still has no entry counts as addressed by too few models.</p>
             <p class="ce-tech-note">Types: <code>contradiction</code> for incompatible facts or conclusions, <code>emphasis</code> for different focus or missing context.</p>
           </article>
           <article class="ce-diff-stage" data-step="03">
@@ -462,7 +462,7 @@
         <div class="ce-faq-list">
           <article>
             <h3>Is this how the consens.io app answers?</h3>
-            <p>No. In the app, one AI agent does the work and other AI models review it as it goes. This engine runs on the server for Watches, Topics and the API.</p>
+            <p>No. In the app, one AI agent does the work and other AI models review it as it goes. This engine runs on the server for Topics and the API.</p>
           </article>
           <article>
             <h3>Is the consensus just the majority answer?</h3>
@@ -470,7 +470,7 @@
           </article>
           <article>
             <h3>Can I choose the Consensus Engine?</h3>
-            <p>Not in the app. Watches, the API and curated Topics use the engine configured for them on the server. If that engine is a Pro engine, the differences analysis tries to use a Pro judge.</p>
+            <p>No. An API run uses the engine of its preset, and a Topic uses the first model family that answered. If that engine is a Pro engine, the differences analysis tries to use a Pro judge.</p>
           </article>
           <article>
             <h3>Is the judge from a different model family?</h3>
@@ -487,10 +487,10 @@
     <section class="lp-section lp-section--grey">
       <div class="lp-shell lp-final">
         <div class="lp-head lp-reveal">
-          <p class="lp-eyebrow">Try it</p>
-          <h2 class="lp-h2">Turn a question into a Watch. This engine re-checks it on your schedule.</h2>
+          <p class="lp-eyebrow">Topics</p>
+          <h2 class="lp-h2">Every Topic is answered by this engine and checked again on a schedule.</h2>
         </div>
-        <a href="/app/watches" class="lp-btn lp-btn--primary lp-reveal" data-umami-event="consensus_engine_create_watch">Create a Watch</a>
+        <a href="/topics" class="lp-btn lp-btn--primary lp-reveal" data-umami-event="consensus_engine_final_topics">Explore Topics</a>
       </div>
     </section>
   </main>

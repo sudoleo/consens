@@ -204,20 +204,29 @@
            the plan, as in the app, and the days nobody objected to step
            back so the eye lands on the one that is wrong. -->
       <article class="lc-agent lc-review" data-review aria-label="The same answer, reviewed">
-        <!-- While the reviewers read, the line says so; once they are back
-             it names them and what they found. Both wordings stand in the
-             same place, so the change moves nothing. -->
-        <p class="lc-review-head" data-reveal>
-          <span class="lp-agent-models" aria-hidden="true">
-            {% for name, icon in [('Claude', 'claude.png'), ('DeepSeek', 'deepseek.png')] %}
-            <span class="lp-agent-model is-done"><img src="{{ asset_url('/static/icons/chat_icons/' ~ icon) }}" alt="" width="14" height="14"></span>
-            {% endfor %}
-          </span>
-          <span class="lc-review-state">
-            <span data-when="reviewing" aria-hidden="true">Reviewing the answer…</span>
-            <span data-when="found">Reviewed by Claude, DeepSeek <span class="lp-review-tally"><span data-kind="wrong">1 wrong</span></span></span>
-          </span>
-        </p>
+        <!-- The reviewers, each by name with what it found: that there are
+             several, and that one saw what the other did not, is what the
+             chapter is about. While a reviewer reads, its line says so;
+             both wordings stand in the same place, so the change moves
+             nothing. -->
+        <ul class="lc-reviewers" data-reveal>
+          <li class="lc-reviewer">
+            <span class="lc-reviewer-mark"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="20" height="20"></span>
+            <b data-i18n-skip>Claude</b>
+            <span class="lc-reviewer-says">
+              <span data-when="reviewing" aria-hidden="true">Reading…</span>
+              <span data-when="found" data-kind="wrong">1 wrong</span>
+            </span>
+          </li>
+          <li class="lc-reviewer">
+            <span class="lc-reviewer-mark"><img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="" width="20" height="20"></span>
+            <b data-i18n-skip>DeepSeek</b>
+            <span class="lc-reviewer-says">
+              <span data-when="reviewing" aria-hidden="true">Reading…</span>
+              <span data-when="found">No objections</span>
+            </span>
+          </li>
+        </ul>
 
         <div class="lp-agent-answer lc-answer lc-claims" data-reveal>
           <table class="md-timeline">
@@ -251,13 +260,6 @@
           </table>
         </div>
 
-        <div class="lp-agent-answer lc-answer">
-          <dl class="md-figures" data-reveal data-after-review>
-            <div><dt>driving on day 3</dt><dd>3 h 40</dd></div>
-            <div><dt>less driving than before</dt><dd>1 h 20</dd></div>
-            <div><dt>there and back from Bolzano</dt><dd>200 km</dd></div>
-          </dl>
-        </div>
       </article>
 
       <!-- The page speaking, not the agent. -->

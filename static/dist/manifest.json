@@ -1,5 +1,5 @@
 {
-  "sources": "0edc7aeeec53",
+  "sources": "aee866c5de72",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -717,12 +717,5 @@
       ]
     }
   },
-  "previous_assets": [
-    "app.385a0e0000c6.css",
-    "app.65b150ecbe99.js",
-    "auth.1adc0d50c137.js",
-    "auth.8ddf57d52da1.js",
-    "landing.23a0cf64e72d.css",
-    "public.2f069d50b531.css"
-  ]
+  "previous_assets": []
 }
