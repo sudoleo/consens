@@ -717,5 +717,22 @@
       ]
     }
   },
-  "previous_assets": []
+  "previous_assets": [
+    "app.7cd6724d3ac4.css",
+    "app.61377b1e4468.css",
+    "app.d33235db76b1.js",
+    "app.b9669784f72e.js",
+    "auth.fdf13ea8645a.js",
+    "auth.db7b4bc8411a.js",
+    "demo.4a3c6e6124b0.js",
+    "demo.274397f8bb1b.js",
+    "firebase.8f2e988da711.js",
+    "firebase.19391fcf1f1d.js",
+    "head.7afbaa1e1829.js",
+    "head.39152231e80e.js",
+    "landing.c4cf293124e5.css",
+    "landing.66ea147c8f92.css",
+    "public.6384f56ad36c.css",
+    "public.e0e0c1efcaf0.css"
+  ]
 }
