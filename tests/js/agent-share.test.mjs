@@ -233,6 +233,36 @@ describe("Share under an Agent answer", () => {
     dom.window.close();
   });
 
+  // In the iPhone app the link goes to the app's own share sheet, asked by
+  // its capability; Copy link says "Copied" itself and the phone answers.
+  it("hands the link to the app's share sheet and lets Copy say it copied", async () => {
+    const { window, document, dom } = agentApp();
+    window.App.runMode.set("agent");
+    await vi.waitFor(() => expect(document.getElementById("agentModelDropdown").disabled).toBe(false));
+    await ask(window, document, "Is the James Webb telescope still working?");
+    window.App.native = { ...window.App.native, can: name => name === "share" };
+    window.App.share = vi.fn(async () => true);
+    window.App.haptic = vi.fn();
+    const browserShare = vi.fn(async () => {});
+    Object.defineProperty(window.navigator, "share", { configurable: true, value: browserShare });
+    document.querySelector("#agentAnswer .agent-share-pill").click();
+    await vi.waitFor(() => expect(confirmButton(document).disabled).toBe(false));
+    confirmButton(document).click();
+    await vi.waitFor(() => expect(document.getElementById("shareModalTitle").textContent).toBe("Public link created"));
+    document.getElementById("shareSystemBtn").click();
+    await vi.waitFor(() => expect(window.App.share).toHaveBeenCalledWith({
+      title: "Is the James Webb telescope still working?", url: "https://consens.io/s/webb-" + "S".repeat(16) }));
+    expect(browserShare).not.toHaveBeenCalled();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
+    const copy = document.getElementById("shareCopyUrlBtn");
+    copy.click();
+    await vi.waitFor(() => expect(copy.textContent).toBe("Copied"));
+    expect(writeText).toHaveBeenCalledWith("https://consens.io/s/webb-" + "S".repeat(16));
+    expect(window.App.haptic).toHaveBeenCalledWith("success");
+    dom.window.close();
+  });
+
   it("keeps Copy as the first action where the browser has no share sheet", async () => {
     const { window, document, dom } = agentApp();
     window.App.runMode.set("agent");

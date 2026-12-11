@@ -66,14 +66,17 @@ def test_six_answers_leave_room_to_read_and_keep_touch_targets(browser, phase4_s
                 assert target.bounding_box()['height'] >= 44
         assert page.locator('#answerReaderClose').bounding_box()['width'] >= 44
         page.set_viewport_size({'width':390, 'height':844})
-        expect(page.locator('#answerReaderSingle')).to_be_visible()
+        # A phone: the answers are pages under a row of models, "Done" closes.
+        expect(page.locator('#answerReaderSingle')).to_be_hidden()
+        expect(page.locator('#answerReaderCompare')).to_be_hidden()
         assert page.locator('#answerReaderScroll').bounding_box()['height'] >= 400
         reader_screenshot(page, f'lean-touch-390-{theme}')
-        page.locator('#answerReaderCompare').click()
-        expect(page.locator('#answerReaderMobile')).to_be_visible()
-        page.locator('#answerReaderSideB').click()
-        expect(page.locator('#answerReaderSideB')).to_have_attribute('aria-pressed', 'true')
-        page.locator('#answerReaderClose').click()
+        tabs = page.locator('#answerReaderModels button')
+        for target in tabs.all() + [page.locator('#answerReaderDone')]:
+            assert target.bounding_box()['height'] >= 44
+        tabs.nth(1).click()
+        expect(tabs.nth(1)).to_have_attribute('aria-pressed', 'true')
+        page.locator('#answerReaderDone').click()
         expect(page.locator('#agentModeAnswersToggle')).to_be_focused()
     finally:
         context.close()

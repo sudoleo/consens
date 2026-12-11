@@ -13,6 +13,7 @@
   const positions = new Map();
   const wideScreen = window.matchMedia("(min-width: 1400px)");
   const pairScreen = window.matchMedia("(min-width: 760px)");
+  const phoneScreen = window.matchMedia("(max-width: 640px)");
   let live = null;
   let savedDirect = null;
   let selected = null;
@@ -44,6 +45,7 @@
       <div class="answer-reader-actions">
         <button type="button" id="answerReaderExpand" class="answer-reader-icon-button" aria-pressed="false" aria-label="Expand" title="Expand"></button>
         <button type="button" id="answerReaderClose" class="close-button" aria-label="Back to chat" title="Back to chat"></button>
+        <button type="button" id="answerReaderDone" class="answer-reader-done">Done</button>
       </div>
     </header>
     <p id="answerReaderMode" class="answer-reader-mode" hidden>Compare result. Each model answered independently.</p>
@@ -708,6 +710,49 @@
     nav.append(copy);
     return parts;
   }
+  // On a phone every model's answer is a page of its own, side by side: a
+  // finger swipes from one to the next, each page keeps its own place, and
+  // the row of logos and names above moves along under the finger.
+  function pageScreen() { return phoneScreen.matches && !pairScreen.matches; }
+  let shownPage = "";
+  let pageFrame = 0;
+  let pageSettle = 0;
+  function pageTabs() { return Array.from(get("Models").querySelectorAll(":scope > button")); }
+  function placeLine() {
+    const columns = get("Columns");
+    const models = get("Models");
+    const tabs = pageTabs();
+    if (!tabs.length || !columns.classList.contains("is-pages")) return;
+    const at = Math.min(tabs.length - 1, Math.max(0, columns.scrollLeft / Math.max(1, columns.clientWidth)));
+    const from = tabs[Math.floor(at)];
+    const to = tabs[Math.min(tabs.length - 1, Math.floor(at) + 1)];
+    const t = at - Math.floor(at);
+    const x = from.offsetLeft + (to.offsetLeft - from.offsetLeft) * t;
+    const width = from.offsetWidth + (to.offsetWidth - from.offsetWidth) * t;
+    models.style.setProperty("--page-line-x", `${x}px`);
+    models.style.setProperty("--page-line-width", `${width}px`);
+    if (models.scrollWidth > models.clientWidth) models.scrollLeft = x + width / 2 - models.clientWidth / 2;
+  }
+  function showPage(smooth) {
+    const columns = get("Columns");
+    const index = Math.max(0, selected?.answers.findIndex(answer => answer.provider === primary) ?? 0);
+    const left = index * columns.clientWidth;
+    shownPage = `${selected?.key}|${primary}`;
+    if (Math.abs(columns.scrollLeft - left) > 1) {
+      columns.scrollTo({ left, behavior: smooth ? (App.scrollBehavior?.() || "smooth") : "instant" });
+    }
+    placeLine();
+  }
+  function settlePage() {
+    const columns = get("Columns");
+    if (!columns.classList.contains("is-pages") || !selected) return;
+    const answer = selected.answers[Math.round(columns.scrollLeft / Math.max(1, columns.clientWidth))];
+    if (!answer || answer.provider === primary) return;
+    primary = answer.provider;
+    shownPage = `${selected.key}|${primary}`;
+    App.haptic?.("selection");
+    render();
+  }
   function render() {
     modeLayout();
     if ((!open && !direct) || !selected) return;
@@ -764,8 +809,11 @@
       return;
     }
     const compactNavigation = (root.clientWidth || (pairScreen.matches ? 900 : 390)) < 500;
-    get("Models").hidden = pair || compactNavigation;
-    get("Single").hidden = pair || !compactNavigation;
+    const pages = !direct && pageScreen();
+    // Side by side needs room; on a phone the pages are the comparison.
+    const pairView = pair && !pages;
+    get("Models").hidden = !pages && (pairView || compactNavigation);
+    get("Single").hidden = pages || pairView || !compactNavigation;
     fillSelect(get("Model"), selected.answers.map(a => [a.provider, a.label + (a.status === "complete" && !a.badge ? "" : ` · ${stateLabel(a)}`)]), primary);
     const navigationKey = JSON.stringify(selected.answers.map(a => [a.provider, a.label]));
     if (get("Models").dataset.key !== navigationKey) {
@@ -800,24 +848,27 @@
     get("Compare").disabled = selected.answers.length < 2;
     control(get("Compare"), pair ? "read" : "compare", pair ? "Read one" : "Compare two");
     get("Compare").setAttribute("aria-pressed", String(pair));
-    get("Pair").hidden = !pair;
+    get("Pair").hidden = !pairView;
     const modelOptions = selected.answers.map(a => [a.provider, a.label]);
     fillSelect(get("A"), modelOptions, primary); fillSelect(get("B"), modelOptions, secondary);
     ["Turn", "Model", "A", "B"].forEach(id => updatePicker(get(id), id === "Turn" ? turns().map(turn => turn.question) : []));
     const readingWidth = get("Scroll").clientWidth || root.clientWidth;
     const roomForPair = readingWidth ? readingWidth >= 760 : pairScreen.matches;
-    get("Mobile").hidden = !pair || roomForPair;
+    get("Mobile").hidden = !pairView || roomForPair;
     const a = selected.answers.find(item => item.provider === primary);
     const b = selected.answers.find(item => item.provider === secondary);
     get("SideA").textContent = a?.label || "Answer A"; get("SideB").textContent = b?.label || "Answer B";
     get("SideA").setAttribute("aria-pressed", String(mobileSide === "a"));
     get("SideB").setAttribute("aria-pressed", String(mobileSide === "b"));
     const columns = get("Columns");
-    columns.classList.toggle("is-pair", pair && !direct);
+    columns.classList.toggle("is-pair", pairView && !direct);
+    const wasPages = columns.classList.contains("is-pages");
+    columns.classList.toggle("is-pages", pages);
+    get("Models").classList.toggle("is-pages", pages);
     columns.classList.toggle("is-grid", direct);
     columns.classList.toggle("is-narrow", !roomForPair);
     columns.dataset.mobileSide = mobileSide;
-    const visibleAnswers = direct ? selected.answers : [a, pair ? b : null].filter(Boolean);
+    const visibleAnswers = direct || pages ? selected.answers : [a, pairView ? b : null].filter(Boolean);
     const nextKey = JSON.stringify([selected.key, direct, visibleAnswers]);
     if (renderKey !== nextKey) {
       const scroller = scrollArea();
@@ -845,6 +896,10 @@
       renderKey = nextKey;
       scroller.scrollTop = scroll;
     }
+    // Only a new choice turns the page: a streamed chunk must not take the
+    // pages from under a finger that is swiping them.
+    if (pages && shownPage !== `${selected.key}|${primary}`) showPage(wasPages && dialog.open);
+    else if (pages) placeLine();
     syncTriggers();
   }
   function syncTriggers() {
@@ -890,7 +945,7 @@
     if (model) { pair = false; mobileSide = "a"; }
     open = true;
     render(); restorePosition();
-    if (!direct) get("Close").focus({ preventScroll: true });
+    if (!direct) (pageScreen() ? get("Done") : get("Close")).focus({ preventScroll: true });
     if (quote) {
       const body = Array.from(root.querySelectorAll(".answer-reader-body"))
         .find(node => node.dataset.provider === primary);
@@ -1019,6 +1074,14 @@
   }
 
   get("Close").addEventListener("click", () => close());
+  get("Done").addEventListener("click", () => close());
+  get("Columns").addEventListener("scroll", () => {
+    if (!get("Columns").classList.contains("is-pages")) return;
+    if (!pageFrame) pageFrame = window.requestAnimationFrame(() => { pageFrame = 0; placeLine(); });
+    window.clearTimeout(pageSettle);
+    pageSettle = window.setTimeout(settlePage, 140);
+  }, { passive: true });
+  get("Columns").addEventListener("scrollend", () => { window.clearTimeout(pageSettle); settlePage(); });
   dialog.addEventListener("cancel", event => { event.preventDefault(); close(); });
   // An Escape a sentence's preview took (consensus-insights.js) leaves the reader open.
   dialog.addEventListener("keydown", event => { if (event.key === "Escape" && !event.defaultPrevented && dialog.dataset.modal === "false") close(); });
@@ -1076,6 +1139,7 @@
   });
   const resize = () => { const scroll = get("Scroll").scrollTop; render(); get("Scroll").scrollTop = scroll; };
   wideScreen.addEventListener("change", resize); pairScreen.addEventListener("change", resize);
+  phoneScreen.addEventListener?.("change", resize);
   if (window.ResizeObserver) {
     let lastWidth = 0;
     new ResizeObserver(entries => {

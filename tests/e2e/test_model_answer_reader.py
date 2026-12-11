@@ -197,7 +197,10 @@ def test_detail_panel_survives_resize_and_short_viewports(browser, phase4_server
             dialog.evaluate("el => Promise.all(el.getAnimations().map(animation => animation.finished))")
             metrics = page.evaluate("""() => {
               const rect = s => document.querySelector(s).getBoundingClientRect();
-              const panel = rect('.answer-reader-dialog'), close = rect('#answerReaderClose');
+              const panel = rect('.answer-reader-dialog');
+              // A phone closes the page with "Done", a larger screen with the cross.
+              const close = [...document.querySelectorAll('#answerReaderClose, #answerReaderDone')]
+                .find(el => el.offsetParent).getBoundingClientRect();
               const root = document.querySelector('#modelAnswerReader');
               const scroll = document.querySelector('#answerReaderScroll');
               return {left: panel.left, right: panel.right, bottom: panel.bottom,
@@ -270,7 +273,7 @@ def test_expanded_reader_uses_one_content_grid(browser, phase4_server, width, th
             header = page.locator('.answer-reader-header').bounding_box()
             assert abs(inspector['x'] - header['x']) <= 1
             assert inspector['width'] >= header['width'] * .94
-        page.locator('#answerReaderClose').click()
+        page.locator('#answerReaderClose:visible, #answerReaderDone:visible').click()
         expect(page.locator('#modelAnswerReader')).to_be_hidden()
     finally:
         context.close()
@@ -348,10 +351,25 @@ def test_reader_responsive_comparison_and_return(browser, phase4_server, width, 
             chat = page.locator(".container").bounding_box()
             assert chat["x"] + chat["width"] <= page.locator(".answer-reader-dialog").bounding_box()["x"]
         if width == 390:
-            expect(page.locator("#answerReaderSingle")).to_be_visible()
-            expect(page.locator("#answerReaderModels")).to_be_hidden()
+            # A phone: every answer a page, the row of models above.
+            expect(page.locator("#answerReaderSingle")).to_be_hidden()
+            expect(page.locator("#answerReaderModels")).to_be_visible()
+            expect(page.locator("#answerReaderCompare")).to_be_hidden()
         assert page.locator("#answerReaderScroll").bounding_box()["height"] > height * .4
         reader_screenshot(page, f"reader-{width}-{theme}")
+        if width == 390:
+            tabs = page.locator("#answerReaderModels button")
+            tabs.nth(1).click()
+            page.wait_for_function("""() => {
+              const pages = document.getElementById('answerReaderColumns');
+              return Math.abs(pages.scrollLeft - pages.clientWidth) < 2;
+            }""")
+            expect(tabs.nth(1)).to_have_attribute("aria-pressed", "true")
+            expect(page.locator(".answer-reader-answer").nth(1)).to_be_in_viewport()
+            page.keyboard.press("Escape")
+            expect(reader).to_be_hidden()
+            expect(opener).to_be_focused()
+            return
         page.locator("#answerReaderCompare").click()
         expect(page.locator(".answer-reader-dialog")).to_have_attribute("data-modal", "true")
         if width <= 768:
@@ -455,6 +473,13 @@ def test_reader_custom_pickers_and_dismissal(browser, phase4_server, width, them
         page.keyboard.press("Enter")
         expect(page.locator("#answerReaderTurn")).to_have_value("turn:reader-current")
         expect(page.locator("#answerReaderQuestion")).not_to_have_attribute("open", "")
+        if width == 390:
+            # A phone compares by turning pages, not side by side.
+            expect(page.locator("#answerReaderCompare")).to_be_hidden()
+            page.keyboard.press("Escape")
+            expect(page.locator("#modelAnswerReader")).to_be_hidden()
+            expect(page.locator("#agentModeAnswersToggle")).to_be_focused()
+            return
         page.locator("#answerReaderCompare").click()
         page.locator("#answerReaderBPicker").click()
         reader_screenshot(page, f"model-picker-{width}-{theme}")

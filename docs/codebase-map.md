@@ -3863,6 +3863,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
   mit Miniaturen, Code und Text mit Zeilennummern, Markdown gelesen, CSV als
   Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
+  Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
+  Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
+  Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.
 - **`image-zoom.js`** (`App.imageZoom`, seit 2026-11-02) — Zoomen in ein Bild
   der Vorschau, ohne Knopfleiste: zwei Finger bzw. Trackpad (Strg+Rad, Safaris
   `gesture*`-Events) um den Punkt darunter, Doppeltipp/-klick schaltet
@@ -3875,7 +3878,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   damit). `attach(img, {frame, active})` → `{zoomed, reset, startAt, detach}`;
   `startAt(scale)` zeigt das Bild vergrößert ab seiner linken oberen Ecke;
   Klassen `is-zoomed` am Rahmen, `is-panning`/`is-settling` am Bild, das
-  Aussehen steht beim Aufrufer. Einziger Aufrufer: der Anhang-Viewer
+  Aussehen steht beim Aufrufer. Am Handy schließt ein Zug nach unten die
+  Bildseite (`pullToClose` über `App.popover.pull`, nur eingepasst): die
+  Seite folgt dem Finger und wird durchsichtig. Ihre Leiste
+  (components-attachment-viewer.css): Schließen links, Name mittig, Sichern
+  rechts als Glyphe. Einziger Aufrufer: der Anhang-Viewer
   (`attachments.js` `zoomable`, Rahmen `#attachmentViewerBody`). Die
   Dokument-Vorschau (`file-viewer.js`) zeigt keine Bilder und hat ihr eigenes
   Zoom-Menü. Tests: `tests/js/image-zoom.test.mjs`,
@@ -7744,6 +7751,14 @@ renderStoredDifferenceCards. Ein kompakter Footer öffnet Widersprüche, formati
 Einzelantworten und Quellen im gemeinsamen model-answer-reader.js. Dessen
 openContext/refreshContext verwenden explizite Vergleichs-Snapshots mit eigenem
 renderPanel/contextGroup; globale Consensus-Ziele werden nicht ausgeliehen.
+Am Handy (≤ 640 px, `pageScreen`) ist der Leser eine Seite mit Titel und
+„Done“ (`#answerReaderDone` statt des Kreuzes): jede Modellantwort eine Seite
+nebeneinander (`.answer-reader-columns.is-pages`, Scroll-Snap, jede Seite
+rollt für sich), darüber die Reihe aus Logo und Name (`#answerReaderModels`),
+deren Strich dem Finger folgt (`placeLine`); erst das Ruhen einer Seite wählt
+das Modell (`settlePage`, Haptik `selection`). „Compare two“ gibt es dort
+nicht, die Seiten sind der Vergleich; ein gestreamter Abschnitt blättert nie
+(`shownPage`).
 Rote Textmarkierungen öffnen über focusDifference die konkrete Karte; deren
 answerNavigation führt zur zugehörigen Originalantwort. Die Live-Aktivitätsleiste
 und der Antwortleser sind wechselseitig sichtbar. Vergleichsgrundlagen lassen

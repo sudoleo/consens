@@ -698,10 +698,12 @@ def _app_compare(browser, server, view, shoot):
         page.locator("#agentModeAnswersToggle").click()
         _soft_wait(page, "() => !!document.querySelector('#modelAnswerReader:not([hidden]) .answer-reader-body')")
         shoot(page, "antworten")
-        page.locator("#answerReaderCompare").click()
-        _soft_wait(page, "() => document.querySelector('.answer-reader-dialog')?.dataset.modal === 'true'")
         if phone:
-            page.locator("#answerReaderSideB").click()
+            # The phone turns to the next model's page instead.
+            page.locator("#answerReaderModels button").nth(1).click()
+        else:
+            page.locator("#answerReaderCompare").click()
+        _soft_wait(page, "() => document.querySelector('.answer-reader-dialog')?.dataset.modal === 'true'")
         shoot(page, "antworten-vergleich")
     finally:
         context.close()

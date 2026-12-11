@@ -120,6 +120,13 @@
     svg.append(path);
     return svg;
   }
+  // The name in two parts, so a phone's bar can cut it in the middle
+  // (file-viewer.css): the end with the extension is what tells files apart.
+  function nameParts(text) {
+    const value = String(text || '');
+    const cut = Math.max(0, value.length - Math.min(10, Math.ceil(value.length / 3)));
+    return [node('span', 'file-viewer-name-start', value.slice(0, cut)), node('span', 'file-viewer-name-end', value.slice(cut))];
+  }
   function toolButton(name, label, handler) {
     const control = node('button', `file-viewer-tool file-viewer-tool-${name}`);
     control.type = 'button';
@@ -676,7 +683,7 @@
       expanded: wasOpen ? Boolean(ui.panel.classList.contains('is-expanded')) : false, token: Symbol('view') };
     const shown = item.title || item.name;
     ui.panel.setAttribute('aria-label', App.t ? App.t('Preview of {shown}', { shown }) : `Preview of ${shown}`);
-    ui.name.textContent = item.title || item.name;
+    ui.name.replaceChildren(...nameParts(item.title || item.name));
     ui.name.title = item.name;
     ui.glyph.replaceChildren(icon(glyphFor(described)));
     ui.count.textContent = '';

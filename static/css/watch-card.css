@@ -227,5 +227,18 @@
   .agent-watch-schedule input { border: 1px solid ButtonText; }
 }
 
+/* Phone: the card spans the answer's column; the decision stands at the
+   thumb, the filled button across the card at the sheet's height, the
+   others as words beside each other under it. */
+@media (max-width: 640px) {
+  .agent-watch-card { max-width: none; }
+  .agent-watch-actions { gap: 4px var(--space-2); }
+  .agent-watch-start,
+  .agent-watch-resume { flex: 1 1 100%; min-height: 50px; border-radius: 14px; font-size: 17px; }
+  .agent-watch-change,
+  .agent-watch-end { min-height: 44px; padding: 0 12px; background: transparent; font-size: 15px; font-weight: 400; }
+  .agent-watch-change[aria-expanded="true"] { background: transparent; color: var(--ink-2); }
+}
+
 /* Last, so no button's display outweighs it. */
 .agent-watch-card [hidden] { display: none; }
