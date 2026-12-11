@@ -1,0 +1,1053 @@
+// =====================================================================
+// settings-phone.js
+// Settings on a phone (max-width: 640px, where the dialog is a page): a
+// stack of pages as in the iPhone's Settings, built from the same controls
+// the desktop shows side by side. Nothing here keeps a setting of its own;
+// every row works the control it stands for.
+//
+//   level 0  the overview: large title, search, the account (or the way in
+//            for a guest), one row per section with its state, Help;
+//   level 1  a section: rows with a switch, a value or a chevron, the help
+//            text under each row as its footnote;
+//   level 2  a page inside a section: a long text, a service, deleting the
+//            account, a memory being written or edited. It is one element
+//            of the section shown alone (data-settings-page or a memory row),
+//            so its controls are the desktop's.
+//
+// A page comes in from the right while the one before moves a little to
+// the left (--dur-layer, the house curve); a finger from the left edge
+// takes it back. Level 0 and 1 are the two panes of the layout
+// (.settings-side, .settings-body); for level 2 the section is shown once
+// more as a ghost (a clone without ids) that slides away while the body
+// becomes the page, as App.popover.turn does for sheets.
+//
+// A choice opens a sheet (App.popover) with one sentence per option; a
+// switch is the checkbox drawn as the iPhone's switch (components-modals.css).
+// App.settingsTabs calls follow() whenever a section is chosen; links into
+// Settings (App.settingsTabs.activate with focus) open the section at once.
+//
+// Exports: window.App.settingsPhone { follow, refresh, back, active, level }
+// =====================================================================
+(() => {
+  const App = window.App = window.App || {};
+  const PHONE = window.matchMedia?.("(max-width: 640px)") || { matches: false, addEventListener() {} };
+  const EDGE = 24;
+  const SLOP = 10;
+  const UNDER = 0.3;
+
+  // Whole lines, one per state: the overview names what a section is set to.
+  const AGENT_LINES = {
+    agent: {
+      always: "Agent · reviewers always",
+      workspace: "Agent · reviewers in the workspace",
+      off: "Agent · reviewers off",
+    },
+    compare: {
+      always: "Compare · reviewers always",
+      workspace: "Compare · reviewers in the workspace",
+      off: "Compare · reviewers off",
+    },
+  };
+  const DISPLAY_LINES = { light: "Light · {language}", dark: "Dark · {language}" };
+  const THEMES = [
+    { value: "light", label: "Light", description: "Dark text on a light background." },
+    { value: "dark", label: "Dark", description: "Light text on a dark background." },
+  ];
+  // The languages keep their names in their own language (translate="no"
+  // in the page); what they do is said in the reader's.
+  const OPTION_HINTS = {
+    languageSelect: { en: "Menus and texts in English.", de: "Menus and texts in German." },
+  };
+  const CHECK = '<svg class="settings-choice-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const GLYPHS = {
+    agentGithubSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="is-filled"><path d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg>',
+    agentSignInsSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z"/></svg>',
+    ownKeySettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2"/></svg>',
+  };
+
+  const nodes = {};
+  const state = {
+    level: 0,
+    page: null,        // { target, row, title, action, scroll, onBack, onHide }
+    moving: null,      // the slide that runs: { finish }
+    internal: false,   // a section opened from here, not from outside
+    openedAt: 0,
+    swipe: null,
+    queued: false,
+  };
+
+  function phone() {
+    return Boolean(PHONE.matches);
+  }
+
+  // A page in the stack is drawn only while the dialog is a page.
+  function active() {
+    return phone() && nodes.dialog?.dataset.presentation === "page";
+  }
+
+  function t(text, vars, context) {
+    return typeof App.t === "function" ? App.t(text, vars, context) : text;
+  }
+
+  function reduced() {
+    return Boolean(App.motion?.reduced?.());
+  }
+
+  function textOf(element) {
+    return (element?.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
+  function nameOf(element) {
+    if (!element) return "";
+    if (element.dataset.label) return element.dataset.label;
+    for (const selector of [".settings-row-name", ".settings-field-label", "strong", "h4", "summary"]) {
+      const found = element.querySelector(selector);
+      if (found) return textOf(found);
+    }
+    return "";
+  }
+
+  function panelName(panelId) {
+    return textOf(document.getElementById(panelId)?.querySelector(".settings-category-heading h3"));
+  }
+
+  // ---- Rows ---------------------------------------------------------------
+
+  // The app's one chevron (.chevron, with its contrast-mode colour).
+  const CHEVRON = '<span class="chevron settings-row-chevron" aria-hidden="true"></span>';
+
+  function makeRow({ name, glyph = "", tone = "" }) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "settings-row" + (tone ? ` is-${tone}` : "");
+    row.innerHTML = `${glyph}<span class="settings-row-text"><span class="settings-row-name"></span>`
+      + `<span class="settings-row-sub" hidden></span></span><span class="settings-row-value"></span>${CHEVRON}`;
+    row.querySelector(".settings-row-name").textContent = name;
+    row.setAttribute("data-i18n-skip", "");
+    return row;
+  }
+
+  // The rows of the overview, and Memory's "Write one yourself", lead on.
+  function addChevrons() {
+    const rows = nodes.side.querySelectorAll(".settings-nav-item, .settings-help-row, .settings-account-row");
+    [...rows, document.getElementById("memoryWriteStart")].forEach(row => {
+      if (row && !row.querySelector(":scope > .settings-row-chevron")) row.insertAdjacentHTML("beforeend", CHEVRON);
+    });
+  }
+
+  function setRow(row, { value = "", sub = null } = {}) {
+    const valueNode = row.querySelector(".settings-row-value");
+    if (valueNode.textContent !== value) valueNode.textContent = value;
+    const subNode = row.querySelector(".settings-row-sub");
+    subNode.hidden = sub === null;
+    if (sub !== null && subNode.textContent !== sub) subNode.textContent = sub;
+  }
+
+  function buildRows() {
+    nodes.body.querySelectorAll(".settings-choice-row select").forEach(select => {
+      const section = select.closest(".settings-section");
+      if (!section || section.querySelector(":scope > .settings-row")) return;
+      const row = makeRow({ name: textOf(select.closest("label")?.querySelector("strong")) });
+      row.dataset.settingsChoice = select.id;
+      row.setAttribute("aria-haspopup", "menu");
+      section.prepend(row);
+    });
+    const theme = nodes.body.querySelector(".settings-theme-section");
+    if (theme && !theme.querySelector(":scope > .settings-row")) {
+      const row = makeRow({ name: theme.dataset.label || textOf(theme.querySelector("h4")) });
+      row.dataset.settingsChoice = "theme";
+      row.setAttribute("aria-haspopup", "menu");
+      theme.prepend(row);
+    }
+    nodes.body.querySelectorAll("[data-settings-page]").forEach(target => {
+      if (rowFor(target)) return;
+      const row = makeRow({ name: nameOf(target), glyph: GLYPHS[target.id] || "",
+        tone: target.dataset.settingsRowTone || "" });
+      row.dataset.settingsOpenPage = target.id;
+      // Inside a setting, so the desktop's rules between settings
+      // (.settings-section + .settings-section) still meet; a <details>
+      // would hide it while closed, so there it stands before.
+      if (target.matches(".settings-section")) target.prepend(row);
+      else target.before(row);
+    });
+  }
+
+  function rowFor(target) {
+    return nodes.body.querySelector(`[data-settings-open-page="${target.id}"]`);
+  }
+
+  function selectValue(select) {
+    return textOf(select.selectedOptions?.[0]);
+  }
+
+  function dark() {
+    return document.body.classList.contains("dark-mode");
+  }
+
+  function preview(field) {
+    const text = (field?.value || "").replace(/\s+/g, " ").trim();
+    return text || t("None");
+  }
+
+  function githubConnected() {
+    return document.body.classList.contains("viewer-has-workspace")
+      && document.getElementById("agentGithubSettings")?.dataset.connected === "true";
+  }
+
+  function ownKey() {
+    return Boolean(document.getElementById("openrouterKey")?.value.trim());
+  }
+
+  function memoryLine() {
+    if (!window.auth?.currentUser) return t("Only with an account");
+    if (document.getElementById("memoryEnabledSwitch")?.checked === false
+      && document.getElementById("memorySettingsSection")?.dataset.state !== "loading") return t("Off");
+    const memory = App.userMemory?.snapshot?.();
+    if (!memory?.loaded) return "";
+    const count = memory.items.length;
+    if (!count) return t("No memories");
+    if (typeof App.t !== "function") return String(count);
+    return count === 1 ? App.t("1 memory", null, "memory count") : App.t("{count} memories", { count }, "memory count");
+  }
+
+  function refreshNow() {
+    state.queued = false;
+    // A window being closed still reports its last changes, with no
+    // document left to read.
+    if (!nodes.body?.isConnected || !window.document) return;
+    nodes.body.querySelectorAll(".settings-row[data-settings-choice]").forEach(row => {
+      const id = row.dataset.settingsChoice;
+      if (id === "theme") setRow(row, { value: t(dark() ? "Dark" : "Light") });
+      else {
+        const select = document.getElementById(id);
+        if (select) setRow(row, { value: selectValue(select) });
+      }
+    });
+    nodes.body.querySelectorAll(".settings-row[data-settings-open-page]").forEach(row => {
+      const id = row.dataset.settingsOpenPage;
+      if (id === "reviewerInstructionsSetting") setRow(row, { sub: preview(document.getElementById("reviewerInstructionsInput")) });
+      else if (id === "systemPromptSetting") setRow(row, { sub: preview(document.getElementById("systemPromptInput")) });
+      else if (id === "agentGithubSettings") setRow(row, { value: t(githubConnected() ? "Connected" : "Not connected") });
+      else if (id === "ownKeySettings") setRow(row, { value: t(ownKey() ? "Connected" : "Not connected") });
+    });
+    const lines = {
+      agentSettingsSection: () => {
+        const mode = document.getElementById("runModeSetting")?.value === "compare" ? "compare" : "agent";
+        const reviewers = document.getElementById("reviewersSetting")?.value;
+        return t(AGENT_LINES[mode][reviewers] || AGENT_LINES[mode].always);
+      },
+      memorySettingsSection: memoryLine,
+      connectionsSettingsSection: () => {
+        const names = [githubConnected() && "GitHub", ownKey() && "OpenRouter"].filter(Boolean);
+        return names.length ? names.join(", ") : t("None");
+      },
+      displaySettingsSection: () => t(DISPLAY_LINES[dark() ? "dark" : "light"],
+        { language: selectValue(document.getElementById("languageSelect")) }),
+    };
+    nodes.nav.querySelectorAll("[data-settings-tab]").forEach(tab => {
+      const value = tab.querySelector(".settings-nav-value");
+      const line = lines[tab.dataset.settingsTab]?.() ?? "";
+      if (value && value.textContent !== line) value.textContent = line;
+    });
+    syncAccount();
+    syncBar();
+  }
+
+  function refresh() {
+    if (state.queued || !nodes.body) return;
+    state.queued = true;
+    requestAnimationFrame(refreshNow);
+  }
+
+  // ---- The account row ----------------------------------------------------
+
+  function monogram(user) {
+    const name = (user.displayName || "").trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    const first = text => Array.from(text)[0] || "";
+    return (parts.length > 1 ? first(parts[0]) + first(parts[parts.length - 1]) : first(name || user.email || "")).toUpperCase();
+  }
+
+  function syncAccount() {
+    const user = window.auth?.currentUser || null;
+    if (!nodes.accountRow || !nodes.guestRow) return;
+    nodes.accountRow.hidden = !user;
+    nodes.guestRow.hidden = Boolean(user);
+    if (!user) return;
+    const tier = App.normalizeTier ? App.normalizeTier(window.accountTier) : String(window.accountTier || "free");
+    const mark = nodes.accountRow.querySelector(".settings-account-monogram");
+    mark.textContent = monogram(user);
+    mark.classList.toggle("is-pro", tier === "pro");
+    mark.classList.toggle("is-plus", tier === "plus");
+    const email = user.email || "";
+    nodes.accountRow.querySelector(".settings-account-name").textContent = (user.displayName || "").trim() || email.split("@")[0];
+    nodes.accountRow.querySelector(".settings-account-email").textContent = email;
+    const plan = nodes.accountRow.querySelector(".settings-account-plan");
+    plan.textContent = tier === "pro" ? "Pro" : tier === "plus" ? "Plus" : "Free";
+    plan.classList.toggle("pro-badge", tier === "pro");
+  }
+
+  // ---- Roles: tabs on a desktop, a list of rows on a phone ----------------
+
+  function syncRoles() {
+    if (!nodes.nav) return;
+    const onPhone = phone();
+    if (onPhone) nodes.nav.removeAttribute("role");
+    else nodes.nav.setAttribute("role", "tablist");
+    nodes.nav.querySelectorAll("[data-settings-tab]").forEach(tab => {
+      if (onPhone) {
+        tab.removeAttribute("role");
+        tab.removeAttribute("aria-selected");
+        tab.tabIndex = 0;
+      } else {
+        const selected = tab.classList.contains("is-active");
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+      }
+    });
+    nodes.body.querySelectorAll(":scope > .settings-category").forEach(panel => {
+      if (onPhone) panel.removeAttribute("role");
+      else panel.setAttribute("role", "tabpanel");
+    });
+    nodes.body.querySelectorAll(".custom-checkbox-label > input[type='checkbox']").forEach(input => {
+      if (onPhone) input.setAttribute("role", "switch");
+      else input.removeAttribute("role");
+    });
+    const close = nodes.close;
+    if (close) {
+      close.dataset.desktopLabel ||= close.getAttribute("aria-label") || "";
+      close.setAttribute("aria-label", onPhone ? close.dataset.label || close.dataset.desktopLabel : close.dataset.desktopLabel);
+    }
+  }
+
+  // ---- The bar ------------------------------------------------------------
+
+  function currentPanel() {
+    return nodes.body.querySelector(":scope > .settings-category:not([hidden])");
+  }
+
+  function syncBar() {
+    const level = state.level;
+    nodes.content.dataset.settingsLevel = String(level);
+    nodes.back.hidden = level === 0;
+    nodes.pageTitle.hidden = level === 0;
+    const panel = currentPanel();
+    const back = level === 2 ? panelName(panel?.id) : textOf(nodes.title);
+    nodes.backLabel.textContent = back;
+    nodes.back.setAttribute("aria-label", t("Back to {page}", { page: back }));
+    const title = level === 1 ? panelName(panel?.id) : level === 2 ? state.page?.title || "" : "";
+    if (nodes.pageTitle.textContent !== title) nodes.pageTitle.textContent = title;
+    const action = level === 2 ? state.page?.action : null;
+    nodes.action.hidden = !action;
+    if (action) {
+      nodes.action.textContent = action.label;
+      nodes.action.disabled = !action.enabled();
+    }
+    fitBar();
+    syncScrolled();
+  }
+
+  // The title stands in the bar's middle, as wide as Back and the right
+  // side leave it. A Back that would crowd the title (at most half the bar
+  // given to it) says only "Back", as on the iPhone.
+  function fitBar() {
+    if (!active() || state.level === 0) return;
+    const header = nodes.back.parentElement;
+    const total = header.clientWidth;
+    if (!total) return;
+    const title = Math.min(textWidth(nodes.pageTitle), total / 2);
+    const room = (total - title) / 2 - 8;
+    let left = nodes.back.offsetWidth;
+    if (left > room) {
+      nodes.backLabel.textContent = t("Back");
+      left = nodes.back.offsetWidth;
+    }
+    const right = nodes.action.hidden ? 0 : nodes.action.offsetWidth;
+    header.style.setProperty("--settings-bar-side", `${Math.max(left, right, 56) + 4}px`);
+  }
+
+  function textWidth(element) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().width;
+  }
+
+  function visiblePane() {
+    return state.level === 0 ? nodes.side : nodes.body;
+  }
+
+  function syncScrolled() {
+    const pane = visiblePane();
+    const top = pane?.scrollTop || 0;
+    const threshold = state.level === 0 ? (nodes.largeTitle?.offsetHeight || 40) : 1;
+    nodes.content.toggleAttribute("data-settings-scrolled", top >= threshold);
+  }
+
+  // ---- Motion -------------------------------------------------------------
+
+  function width() {
+    return nodes.layout.getBoundingClientRect().width || window.innerWidth || 390;
+  }
+
+  // Moves `top` and `under` from their offsets to theirs at the end, in px;
+  // `done` runs once both stand. Reduce motion: no travel, at once.
+  function slide({ top, under, from, to, duration, done }) {
+    finishMoving();
+    nodes.content.toggleAttribute("data-settings-moving", true);
+    top.style.zIndex = "2";
+    let animations = [];
+    let ended = false;
+    function end() {
+      if (ended) return;
+      ended = true;
+      state.moving = null;
+      done();
+      for (const animation of animations) animation.cancel();
+      top.style.removeProperty("z-index");
+      for (const pane of [top, under]) pane.style.removeProperty("transform");
+      nodes.content.removeAttribute("data-settings-moving");
+      syncScrolled();
+    }
+    if (reduced() || typeof top.animate !== "function") {
+      end();
+      return;
+    }
+    const easing = App.motion?.ease?.("out") || "cubic-bezier(0.22, 1, 0.36, 1)";
+    const time = duration ?? (App.motion?.ms?.("layer") || 320);
+    const options = { duration: time, easing, fill: "forwards" };
+    animations = [
+      top.animate([{ transform: `translateX(${from[0]}px)` }, { transform: `translateX(${to[0]}px)` }], options),
+      under.animate([{ transform: `translateX(${from[1]}px)` }, { transform: `translateX(${to[1]}px)` }], options),
+    ];
+    state.moving = { finish: end };
+    animations[0].finished.then(end, () => {});
+  }
+
+  function finishMoving() {
+    state.moving?.finish();
+  }
+
+  // The section once more, without ids: it slides away while the body
+  // already shows the next page.
+  // What finds a control (an id, a row's target) stays with the live pane:
+  // the picture of it that slides away must not be found while it does.
+  const GHOST_DROPS = ["id", "name", "for", "aria-controls", "aria-labelledby", "aria-describedby",
+    "data-settings-choice", "data-settings-open-page"];
+
+  function ghostOf(pane) {
+    const ghost = pane.cloneNode(true);
+    const selector = GHOST_DROPS.map(name => `[${name}]`).join(", ");
+    for (const element of [ghost, ...ghost.querySelectorAll(selector)]) {
+      for (const name of GHOST_DROPS) element.removeAttribute(name);
+    }
+    ghost.classList.add("is-settings-ghost");
+    ghost.inert = true;
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.setAttribute("data-i18n-skip", "");
+    pane.after(ghost);
+    ghost.scrollTop = pane.scrollTop;
+    return ghost;
+  }
+
+  // ---- Levels -------------------------------------------------------------
+
+  function setLevel(level) {
+    state.level = level;
+    syncBar();
+  }
+
+  function focusTitle() {
+    if (state.level === 0) return;
+    try { nodes.pageTitle.focus({ preventScroll: true }); } catch (_) { /* hidden meanwhile */ }
+  }
+
+  function showSection({ animate }) {
+    finishMoving();
+    if (state.page) dropPage();
+    const wasOverview = state.level === 0;
+    setLevel(1);
+    refreshNow();
+    if (animate && wasOverview) {
+      const w = width();
+      slide({ top: nodes.body, under: nodes.side, from: [w, 0], to: [0, -w * UNDER], done: () => {} });
+    }
+    focusTitle();
+  }
+
+  function toOverview({ animate = true } = {}) {
+    if (state.level === 0) return;
+    if (state.page) dropPage();
+    const panel = currentPanel();
+    const finish = () => {
+      setLevel(0);
+      const query = nodes.search?.value.trim();
+      if (query) {
+        App.settingsSearch?.run(query);
+        renderHits();
+      }
+    };
+    const row = panel ? nodes.nav.querySelector(`[data-settings-tab="${panel.id}"]`) : null;
+    setLevel(0);
+    if (animate) {
+      const w = width();
+      slide({ top: nodes.body, under: nodes.side, from: [0, -w * UNDER], to: [w, 0], done: finish });
+    } else finish();
+    const focusRow = panel?.id === "accountSettingsSection" ? nodes.accountRow : row;
+    try { focusRow?.focus({ preventScroll: true }); } catch (_) { /* gone */ }
+  }
+
+  function pushPage(target, options = {}) {
+    if (!target || state.level !== 1) return;
+    finishMoving();
+    const animate = options.animate !== false;
+    const ghost = animate && !reduced() ? ghostOf(nodes.body) : null;
+    state.page = {
+      target,
+      row: options.row || null,
+      title: options.title || "",
+      action: options.action || null,
+      onBack: options.onBack || null,
+      onHide: options.onHide || null,
+      scroll: nodes.body.scrollTop,
+    };
+    target.classList.add("is-settings-page");
+    nodes.body.setAttribute("data-settings-focus", "");
+    options.onShow?.();
+    nodes.body.scrollTop = 0;
+    setLevel(2);
+    if (ghost) {
+      const w = width();
+      slide({ top: nodes.body, under: ghost, from: [w, 0], to: [0, -w * UNDER], done: () => ghost.remove() });
+    }
+    if (!options.keepFocus) focusTitle();
+  }
+
+  // The page's element back in its section, without motion.
+  function dropPage() {
+    const page = state.page;
+    if (!page) return null;
+    state.page = null;
+    page.target.classList.remove("is-settings-page");
+    nodes.body.removeAttribute("data-settings-focus");
+    page.onHide?.();
+    nodes.body.scrollTop = page.scroll;
+    return page;
+  }
+
+  function popPage({ animate = true } = {}) {
+    if (!state.page) return;
+    finishMoving();
+    const ghost = animate && !reduced() ? ghostOf(nodes.body) : null;
+    const page = dropPage();
+    setLevel(1);
+    refreshNow();
+    if (ghost) {
+      const w = width();
+      slide({ top: ghost, under: nodes.body, from: [0, -w * UNDER], to: [w, 0], done: () => ghost.remove() });
+    }
+    const row = page.row?.isConnected ? page.row : page.target.isConnected ? rowFor(page.target) : null;
+    try { row?.focus?.({ preventScroll: true }); } catch (_) { /* gone */ }
+  }
+
+  function back() {
+    if (state.level === 2) {
+      const page = state.page;
+      // A page that has its own way out (a memory's Cancel) takes it; its
+      // module then hides the element and the page goes (watchPages).
+      if (page?.onBack) {
+        page.onBack();
+        if (state.page === page) popPage();
+      } else popPage();
+    } else if (state.level === 1) toOverview();
+  }
+
+  function reset() {
+    finishMoving();
+    if (state.page) dropPage();
+    state.level = 0;
+    nodes.side.scrollTop = 0;
+    nodes.body.scrollTop = 0;
+    renderHits();
+    syncBar();
+  }
+
+  // Called by App.settingsTabs at the end of every activate().
+  function follow(panelId, options = {}) {
+    if (!nodes.body) return;
+    syncRoles();
+    if (!phone()) return;
+    if (options.overview) {
+      reset();
+      return;
+    }
+    if (options.via !== "nav" && !options.focus) return;
+    const justOpened = performance.now() - state.openedAt < 450;
+    showSection({ animate: !justOpened && nodes.dialog.open });
+  }
+
+  // ---- Choices ------------------------------------------------------------
+
+  let openChoice = null;
+
+  function closeChoice({ focus = false } = {}) {
+    if (!openChoice) return;
+    const { menu, row } = openChoice;
+    openChoice = null;
+    if (App.popover) {
+      App.popover.leave(menu, () => {
+        App.popover.unregister(menu);
+        menu.remove();
+      });
+    } else menu.remove();
+    row.setAttribute("aria-expanded", "false");
+    if (focus && row.isConnected) row.focus({ preventScroll: true });
+  }
+
+  function choiceOf(row) {
+    const id = row.dataset.settingsChoice;
+    if (id === "theme") {
+      return {
+        title: nameOf(row),
+        options: THEMES.map(theme => ({ value: theme.value, label: t(theme.label), description: t(theme.description) })),
+        current: dark() ? "dark" : "light",
+        pick: value => {
+          if ((value === "dark") !== dark()) document.getElementById("mobileModeToggle")?.click();
+        },
+      };
+    }
+    const select = document.getElementById(id);
+    if (!select) return null;
+    return {
+      title: nameOf(row),
+      options: Array.from(select.options).filter(option => !option.hidden && !option.disabled).map(option => ({
+        value: option.value, label: textOf(option),
+        description: option.dataset.description
+          || (OPTION_HINTS[id]?.[option.value] ? t(OPTION_HINTS[id][option.value]) : ""),
+        lang: option.getAttribute("lang") || "",
+      })),
+      current: select.value,
+      pick: value => {
+        if (select.value === value) return;
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+    };
+  }
+
+  function showChoice(row) {
+    closeChoice();
+    const choice = choiceOf(row);
+    if (!choice) return;
+    const menu = document.createElement("div");
+    menu.className = "settings-choice-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", choice.title);
+    menu.setAttribute("data-i18n-skip", "");
+    menu.tabIndex = -1;
+    const heading = document.createElement("p");
+    heading.className = "settings-choice-title";
+    heading.setAttribute("aria-hidden", "true");
+    heading.textContent = choice.title;
+    menu.append(heading);
+    for (const option of choice.options) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "settings-choice-option";
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(option.value === choice.current));
+      item.tabIndex = -1;
+      item.dataset.value = option.value;
+      item.innerHTML = '<span class="settings-choice-text"><span class="settings-choice-label"></span>'
+        + `<span class="settings-choice-hint"></span></span>${CHECK}`;
+      const label = item.querySelector(".settings-choice-label");
+      label.textContent = option.label;
+      if (option.lang) label.lang = option.lang;
+      const hint = item.querySelector(".settings-choice-hint");
+      hint.textContent = option.description;
+      hint.hidden = !option.description;
+      menu.append(item);
+    }
+    menu.addEventListener("click", event => {
+      const item = event.target.closest(".settings-choice-option");
+      if (!item) return;
+      event.stopPropagation();
+      menu.querySelectorAll(".settings-choice-option").forEach(each =>
+        each.setAttribute("aria-checked", String(each === item)));
+      closeChoice({ focus: true });
+      choice.pick(item.dataset.value);
+      refresh();
+    });
+    nodes.dialog.append(menu);
+    App.popover?.register(menu, { close: options => closeChoice(options) });
+    App.popover?.opened(menu, { trigger: row });
+    App.popover?.menuKeys?.(menu, { close: options => closeChoice(options), opener: row });
+    row.setAttribute("aria-expanded", "true");
+    openChoice = { menu, row };
+    menu.focus({ preventScroll: true });
+  }
+
+  // ---- Pages --------------------------------------------------------------
+
+  function textPage(target, row, field, { save, dirty, discard }) {
+    pushPage(target, {
+      row,
+      title: nameOf(target),
+      keepFocus: true,
+      action: { label: App.t ? App.t("Save", null, "settings bar") : "Save", enabled: dirty, run: save },
+      onBack: discard,
+    });
+    // Inside the tap, so the iPhone raises its keyboard with the page.
+    field.focus({ preventScroll: true });
+  }
+
+  function openPage(row) {
+    const target = document.getElementById(row.dataset.settingsOpenPage);
+    if (!target) return;
+    if (target.id === "reviewerInstructionsSetting") {
+      const field = document.getElementById("reviewerInstructionsInput");
+      const start = field.value;
+      textPage(target, row, field, {
+        dirty: () => field.value !== start,
+        // The field keeps itself once it rests or loses the focus
+        // (reviewer-instructions.js): Save only says "now".
+        save: () => { field.blur(); popPage(); },
+      });
+      return;
+    }
+    if (target.id === "systemPromptSetting") {
+      const field = document.getElementById("systemPromptInput");
+      const stored = () => (typeof window.getStoredSystemPrompt === "function" ? window.getStoredSystemPrompt() : "");
+      textPage(target, row, field, {
+        dirty: () => field.value.trim() !== stored().trim(),
+        save: () => window.saveSystemPrompt?.(),
+        // As closing Settings on a desktop: what was not saved is dropped.
+        discard: () => { field.blur(); field.value = stored(); },
+      });
+      return;
+    }
+    const details = target.tagName === "DETAILS" ? target : null;
+    pushPage(target, {
+      row,
+      title: nameOf(target),
+      onShow: details ? () => { details.open = true; } : null,
+      onHide: details ? () => { details.open = false; } : null,
+    });
+  }
+
+  // Memory writes and edits in place (user-memory.js): on a phone the add
+  // form, or the row being edited, becomes the page while it is open.
+  function watchPages() {
+    const form = document.getElementById("memoryItemAddForm");
+    const list = document.getElementById("memoryItemsList");
+    const groupTitle = element => textOf(element?.closest(".memory-group")?.querySelector(".memory-group-title"));
+    const sync = () => {
+      if (!active() || state.moving?.swiping) return;
+      const page = state.page;
+      // Added: the desktop keeps the form open for the next one; the phone
+      // goes back to the list, where the new memory comes in.
+      if (page?.target === form && page.added && !document.getElementById("memoryItemInput")?.value) {
+        page.added = false;
+        form.querySelector("[data-memory-add='cancel']")?.click();
+        return;
+      }
+      if (page && (page.target === form || page.target.classList?.contains("memory-row"))) {
+        const gone = !page.target.isConnected || page.target.hidden || page.target.inert
+          || (page.target !== form && !page.target.classList.contains("is-editing"));
+        if (gone) popPage();
+        else syncBar();
+        return;
+      }
+      if (page || state.level !== 1 || currentPanel()?.id !== "memorySettingsSection") return;
+      const editing = list?.querySelector(".memory-row.is-editing");
+      if (editing) {
+        pushPage(editing, { title: groupTitle(editing), keepFocus: true,
+          action: barAction(editing.querySelector("[data-edit='save']"), editing.querySelector("textarea"),
+            t("Save", null, "settings bar")),
+          onBack: () => editing.querySelector("[data-edit='cancel']")?.click() });
+      } else if (form && !form.hidden) {
+        const add = document.getElementById("memoryItemAddBtn");
+        const action = barAction(add, document.getElementById("memoryItemInput"), textOf(add));
+        const press = action.run;
+        action.run = () => {
+          if (state.page) state.page.added = true;
+          press();
+        };
+        pushPage(form, { title: groupTitle(form), keepFocus: true, action,
+          onBack: () => form.querySelector("[data-memory-add='cancel']")?.click() });
+      }
+    };
+    // The page's word in the bar presses the module's own button (Save,
+    // Add): user-memory.js keeps the rules, the bar only says when.
+    const barAction = (button, field, label) => {
+      const start = field?.value ?? "";
+      return {
+        label,
+        enabled: () => Boolean(button && !button.disabled && field?.value.trim() && field.value !== start),
+        run: () => button?.click(),
+      };
+    };
+    const observer = new MutationObserver(() => queueMicrotask(sync));
+    // Its button's disabled follows the field, also when the module empties
+    // it after an add (no input event then).
+    if (form) observer.observe(form, { attributes: true, subtree: true, attributeFilter: ["hidden", "disabled"] });
+    if (list) observer.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "inert"] });
+    const section = document.getElementById("memorySettingsSection");
+    const count = document.getElementById("memoryItemsCount");
+    const states = new MutationObserver(refresh);
+    if (section) states.observe(section, { attributes: true, attributeFilter: ["data-state", "data-signed-in"] });
+    if (count) states.observe(count, { childList: true, characterData: true, subtree: true });
+  }
+
+  // ---- Search -------------------------------------------------------------
+
+  function renderHits() {
+    if (!nodes.hits) return;
+    const searching = phone() && Boolean(App.settingsSearch?.active?.());
+    nodes.content.toggleAttribute("data-settings-searching", searching);
+    if (!searching) {
+      nodes.hits.hidden = true;
+      nodes.hits.replaceChildren();
+      nodes.hitsEmpty.hidden = true;
+      return;
+    }
+    const rows = Array.from(nodes.body.querySelectorAll(
+      ".settings-category:not([hidden]) .settings-group > .settings-section:not(.is-search-miss)"))
+      .filter(row => !row.hidden && row.getClientRects().length);
+    nodes.hits.replaceChildren(...rows.map(row => {
+      const hit = document.createElement("button");
+      hit.type = "button";
+      hit.className = "settings-hit";
+      hit.setAttribute("data-i18n-skip", "");
+      const name = document.createElement("span");
+      name.className = "settings-hit-name";
+      name.textContent = nameOf(row) || textOf(row).slice(0, 60);
+      const where = document.createElement("span");
+      where.className = "settings-hit-section";
+      where.textContent = panelName(row.closest(".settings-category")?.id);
+      hit.append(name, where);
+      hit.addEventListener("click", () => jumpTo(row));
+      return hit;
+    }));
+    nodes.hits.hidden = !rows.length;
+    nodes.hitsEmpty.hidden = rows.length > 0;
+  }
+
+  // A hit opens its section at the setting; the words stay in the field for
+  // the way back.
+  function jumpTo(row) {
+    const query = nodes.search.value;
+    const panel = row.closest(".settings-category");
+    nodes.search.blur();
+    App.settingsSearch?.clear();
+    nodes.search.value = query;
+    App.settingsTabs?.activate(panel.id, { via: "nav" });
+    nodes.content.removeAttribute("data-settings-searching");
+    const top = row.getBoundingClientRect().top - nodes.body.getBoundingClientRect().top;
+    nodes.body.scrollTop = Math.max(0, top - 24);
+    row.classList.remove("is-settings-found");
+    void row.offsetWidth;
+    row.classList.add("is-settings-found");
+    row.addEventListener("animationend", () => row.classList.remove("is-settings-found"), { once: true });
+  }
+
+  // ---- The finger from the left edge ---------------------------------------
+
+  function swallowNextClick() {
+    const swallow = event => { event.preventDefault(); event.stopPropagation(); };
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener("click", swallow, true), 80);
+  }
+
+  function onPointerDown(event) {
+    state.swipe = null;
+    if (!active() || event.pointerType !== "touch" || !event.isPrimary || state.level === 0 || state.moving) return;
+    const box = nodes.dialog.getBoundingClientRect();
+    if (event.clientX - box.left > EDGE || openChoice) return;
+    state.swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp,
+      lastX: event.clientX, lastT: event.timeStamp, velocity: 0, started: false, dx: 0 };
+  }
+
+  function startSwipe(swipe) {
+    swipe.started = true;
+    swipe.w = width();
+    try { nodes.dialog.setPointerCapture(swipe.id); } catch (_) { /* the browser holds it */ }
+    document.activeElement?.blur?.();
+    nodes.content.toggleAttribute("data-settings-moving", true);
+    if (state.level === 2) {
+      swipe.ghost = ghostOf(nodes.body);
+      swipe.pageScroll = nodes.body.scrollTop;
+      swipe.page = state.page;
+      // Under the finger's page, the section as it was.
+      state.page.target.classList.remove("is-settings-page");
+      nodes.body.removeAttribute("data-settings-focus");
+      nodes.body.scrollTop = swipe.page.scroll;
+      swipe.top = swipe.ghost;
+      swipe.under = nodes.body;
+    } else {
+      swipe.top = nodes.body;
+      swipe.under = nodes.side;
+    }
+    swipe.top.style.zIndex = "2";
+    state.moving = { swiping: true, finish: () => {} };
+  }
+
+  function place(swipe, dx) {
+    swipe.top.style.transform = `translateX(${dx}px)`;
+    swipe.under.style.transform = `translateX(${-swipe.w * UNDER * (1 - dx / swipe.w)}px)`;
+  }
+
+  function onPointerMove(event) {
+    const swipe = state.swipe;
+    if (!swipe || event.pointerId !== swipe.id) return;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    if (!swipe.started) {
+      if (Math.abs(dx) < SLOP && Math.abs(dy) < SLOP) return;
+      if (dx < SLOP || Math.abs(dy) > Math.abs(dx)) { state.swipe = null; return; }
+      startSwipe(swipe);
+    }
+    if (event.timeStamp > swipe.lastT) {
+      swipe.velocity = (event.clientX - swipe.lastX) / (event.timeStamp - swipe.lastT);
+      swipe.lastX = event.clientX;
+      swipe.lastT = event.timeStamp;
+    }
+    swipe.dx = Math.max(0, Math.min(swipe.w, dx - SLOP));
+    if (!reduced()) place(swipe, swipe.dx);
+    if (event.cancelable) event.preventDefault();
+  }
+
+  function onPointerUp(event) {
+    const swipe = state.swipe;
+    if (!swipe || event.pointerId !== swipe.id) return;
+    state.swipe = null;
+    if (!swipe.started) return;
+    swallowNextClick();
+    const travelled = swipe.dx / swipe.w;
+    const commit = event.type === "pointerup" && (travelled > 0.35 || (swipe.velocity > 0.5 && travelled > 0.05));
+    const from = [swipe.dx, -swipe.w * UNDER * (1 - travelled)];
+    const to = commit ? [swipe.w, 0] : [0, -swipe.w * UNDER];
+    const full = App.motion?.ms?.("layer") || 320;
+    const duration = Math.max(120, full * (commit ? 1 - travelled : travelled));
+    const top = swipe.top;
+    const under = swipe.under;
+    for (const pane of [top, under]) pane.style.removeProperty("transform");
+    state.moving = null;
+    slide({
+      top, under, from, to, duration,
+      done: () => {
+        if (swipe.ghost) {
+          swipe.ghost.remove();
+          if (commit) {
+            // The page is gone: what dropPage does, its element already back.
+            state.page = null;
+            swipe.page.onHide?.();
+            swipe.page.onBack?.();
+            setLevel(1);
+            refreshNow();
+          } else {
+            swipe.page.target.classList.add("is-settings-page");
+            nodes.body.setAttribute("data-settings-focus", "");
+            nodes.body.scrollTop = swipe.pageScroll;
+          }
+        } else if (commit) {
+          setLevel(0);
+          const query = nodes.search?.value.trim();
+          if (query) {
+            App.settingsSearch?.run(query);
+            renderHits();
+          }
+        }
+      },
+    });
+  }
+
+  // ---- Wiring -------------------------------------------------------------
+
+  function onClick(event) {
+    if (!phone()) return;
+    const row = event.target.closest?.(".settings-row, .settings-account-row, .settings-help-row");
+    if (row && nodes.dialog.contains(row)) {
+      if (row.dataset.settingsChoice) showChoice(row);
+      else if (row.dataset.settingsOpenPage) openPage(row);
+      else if (row === nodes.accountRow) App.settingsTabs?.activate("accountSettingsSection", { via: "nav" });
+      else if (row === nodes.guestRow) document.getElementById("settingsLoginButton")?.click();
+      else if (row === nodes.helpRow) window.openHelpModal?.({ currentTarget: row });
+      else if (row.id === "settingsLogoutRow") document.getElementById("logoutButton")?.click();
+      return;
+    }
+    // The words under a switch are its footnote, not a second switch.
+    if (event.target.closest?.(".custom-checkbox-label small, .settings-choice-row small")) event.preventDefault();
+  }
+
+  function bind() {
+    nodes.dialog = document.getElementById("systemPromptModal");
+    nodes.content = nodes.dialog?.querySelector(".settings-modal-content");
+    nodes.layout = nodes.dialog?.querySelector(".settings-layout");
+    nodes.side = nodes.dialog?.querySelector(".settings-side");
+    nodes.body = document.getElementById("settingsBody");
+    nodes.nav = nodes.dialog?.querySelector(".settings-nav");
+    if (!nodes.content || !nodes.layout || !nodes.side || !nodes.body || !nodes.nav || nodes.content.dataset.phoneBound) return;
+    nodes.content.dataset.phoneBound = "true";
+    nodes.title = document.getElementById("settingsTitle");
+    nodes.pageTitle = document.getElementById("settingsPageTitle");
+    nodes.back = document.getElementById("settingsBackButton");
+    nodes.backLabel = nodes.back.querySelector(".settings-back-label");
+    nodes.action = document.getElementById("settingsPageAction");
+    nodes.close = document.getElementById("closeSystemPromptModal");
+    nodes.largeTitle = nodes.side.querySelector(".settings-large-title");
+    nodes.accountRow = document.getElementById("settingsAccountRow");
+    nodes.guestRow = document.getElementById("settingsGuestRow");
+    nodes.helpRow = document.getElementById("settingsHelpRow");
+    nodes.hits = document.getElementById("settingsHits");
+    nodes.hitsEmpty = document.getElementById("settingsHitsEmpty");
+    nodes.search = document.getElementById("settingsSearch");
+
+    buildRows();
+    addChevrons();
+    syncRoles();
+    nodes.content.dataset.settingsLevel = "0";
+
+    nodes.dialog.addEventListener("click", onClick);
+    nodes.back.addEventListener("click", back);
+    nodes.action.addEventListener("click", () => {
+      const action = state.page?.action;
+      if (action && action.enabled()) action.run();
+    });
+    nodes.dialog.addEventListener("input", () => { if (state.page?.action) syncBar(); });
+    nodes.dialog.addEventListener("change", event => {
+      if (!phone()) return;
+      if (event.target.matches?.("input[role='switch']")) App.haptic?.("light");
+      refresh();
+    });
+    nodes.side.addEventListener("scroll", syncScrolled, { passive: true });
+    nodes.body.addEventListener("scroll", syncScrolled, { passive: true });
+    nodes.search?.addEventListener("input", renderHits);
+    nodes.dialog.addEventListener("pointerdown", onPointerDown, true);
+    nodes.dialog.addEventListener("pointermove", onPointerMove, true);
+    nodes.dialog.addEventListener("pointerup", onPointerUp, true);
+    nodes.dialog.addEventListener("pointercancel", onPointerUp, true);
+    // The theme turns with the body's class (App.motion.switchTheme).
+    new MutationObserver(refresh).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    document.getElementById("editSystemPromptBtn")?.addEventListener("click", () => {
+      state.openedAt = performance.now();
+      refresh();
+    });
+    window.addEventListener("consensio:auth-state", refresh);
+    window.addEventListener("consensio:memory-changed", refresh);
+    App.userSettings?.onChange?.("run_mode", refresh);
+    App.userSettings?.onChange?.("reviewers", refresh);
+    PHONE.addEventListener?.("change", () => {
+      if (!phone()) reset();
+      syncRoles();
+      renderHits();
+    });
+    watchPages();
+    refresh();
+  }
+
+  App.settingsPhone = { follow, refresh, back, active, level: () => state.level };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
+  else bind();
+})();

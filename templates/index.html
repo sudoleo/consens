@@ -1035,14 +1035,23 @@
     <dialog id="systemPromptModal" class="modal" aria-labelledby="settingsTitle">
       <div class="modal-content settings-modal-content">
 
+        {#- On a phone the header is the bar of a stack of pages
+            (settings-phone.js): Back and the page's title once a section
+            is open, Done on the overview, a page's own Save. -#}
         <div class="settings-header">
-          <h2 id="settingsTitle">Settings</h2>
+          <button type="button" id="settingsBackButton" class="settings-back" hidden>
+            <svg class="settings-back-icon" viewBox="0 0 12 20" aria-hidden="true" focusable="false"><path d="M10 2 2 10l8 8"/></svg>
+            <span class="settings-back-label" data-i18n-skip></span>
+          </button>
+          <h2 id="settingsTitle" tabindex="-1">Settings</h2>
+          <h2 id="settingsPageTitle" class="settings-page-title" tabindex="-1" data-i18n-skip hidden></h2>
           <div class="settings-header-actions">
+            <button type="button" id="settingsPageAction" class="settings-bar-action" data-i18n-skip hidden></button>
             <button id="helpButton" class="help-button" type="button" title="Help &amp; explanation"
               aria-label="Help and explanation">
               &#63;
             </button>
-            <button id="closeSystemPromptModal" class="close close-button" type="button" aria-label="Close settings"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+            <button id="closeSystemPromptModal" class="close close-button" type="button" aria-label="Close settings" data-label="Done"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg><span class="settings-done-label" aria-hidden="true">Done</span></button>
           </div>
         </div>
         <!-- A guest sees why Memory and the key are greyed out, and the way
@@ -1056,6 +1065,7 @@
           {#- Search over every section (static/js/settings-search.js): word
               parts, typos and English or German words find a setting. -#}
           <div class="settings-side">
+          <p class="settings-large-title" aria-hidden="true">Settings</p>
           <div class="settings-search" role="search">
             <svg class="settings-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7"></circle>
@@ -1064,19 +1074,41 @@
             <input type="search" id="settingsSearch" placeholder="Search" aria-label="Search settings"
               aria-controls="settingsBody" autocomplete="off" spellcheck="false" enterkeyhint="search">
           </div>
+          {#- Phone only (settings-phone.js): the account, or the way in for
+              a guest, as the overview's first row; it opens Account. -#}
+          <button type="button" id="settingsAccountRow" class="settings-account-row" hidden>
+            <span class="settings-account-monogram email-icon" aria-hidden="true" data-i18n-skip></span>
+            <span class="settings-account-text">
+              <span class="settings-account-name" data-i18n-skip></span>
+              <span class="settings-account-email" data-i18n-skip></span>
+            </span>
+            <span class="settings-account-plan" data-i18n-skip></span>
+          </button>
+          <button type="button" id="settingsGuestRow" class="settings-account-row is-guest" hidden>
+            <span class="settings-account-monogram" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 3.8-5.2 7-5.2s5.8 1.8 7 5.2"/></svg></span>
+            <span class="settings-account-text">
+              <span class="settings-account-name">Log in</span>
+              <span class="settings-account-email">Memory, your settings and your own API key are kept on your account.</span>
+            </span>
+          </button>
+          {#- A row's glyph and the state line under its name show only on a
+              phone, where the list is the overview (settings-phone.js). -#}
           <div class="settings-nav" role="tablist" aria-label="Settings sections">
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabAgent"
-              data-settings-tab="agentSettingsSection" aria-controls="agentSettingsSection">Agent</button>
+              data-settings-tab="agentSettingsSection" aria-controls="agentSettingsSection"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg><span class="settings-nav-name">Agent</span><span class="settings-nav-value" data-i18n-skip></span></button>
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabMemory"
-              data-settings-tab="memorySettingsSection" aria-controls="memorySettingsSection">Memory</button>
+              data-settings-tab="memorySettingsSection" aria-controls="memorySettingsSection"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 4.5h11v15.5L12 16.2 6.5 20z"/></svg><span class="settings-nav-name">Memory</span><span class="settings-nav-value" data-i18n-skip></span></button>
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabConnections"
-              data-settings-tab="connectionsSettingsSection" aria-controls="connectionsSettingsSection">Connections</button>
+              data-settings-tab="connectionsSettingsSection" aria-controls="connectionsSettingsSection"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10.2 13.8a3.6 3.6 0 0 0 5.1 0l3.2-3.2a3.6 3.6 0 0 0-5.1-5.1l-1.3 1.3"/><path d="M13.8 10.2a3.6 3.6 0 0 0-5.1 0l-3.2 3.2a3.6 3.6 0 0 0 5.1 5.1l1.3-1.3"/></svg><span class="settings-nav-name">Connections</span><span class="settings-nav-value" data-i18n-skip></span></button>
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabDisplay"
-              data-settings-tab="displaySettingsSection" aria-controls="displaySettingsSection">Display</button>
+              data-settings-tab="displaySettingsSection" aria-controls="displaySettingsSection"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7.5"/><path d="M12 4.5v15a7.5 7.5 0 0 0 0-15z" class="is-filled"/></svg><span class="settings-nav-name">Display</span><span class="settings-nav-value" data-i18n-skip></span></button>
             <!-- Nur fuer eingeloggte Konten; firebase.js gibt den Reiter frei. -->
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabAccount"
               data-settings-tab="accountSettingsSection" aria-controls="accountSettingsSection" hidden>Account</button>
           </div>
+          <button type="button" id="settingsHelpRow" class="settings-help-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><circle cx="12" cy="16.9" r=".4" class="is-filled"/></svg><span class="settings-nav-name">Help</span></button>
+          <div id="settingsHits" class="settings-hits" role="group" aria-label="Settings found" hidden></div>
+          <p id="settingsHitsEmpty" class="settings-hits-empty" hidden>No setting matches your search.</p>
           </div>
 
           <div class="settings-body" id="settingsBody">
@@ -1100,8 +1132,8 @@
                   </span>
                   <span class="settings-select">
                     <select id="runModeSetting">
-                      <option value="agent" selected>Agent</option>
-                      <option value="compare">Compare</option>
+                      <option value="agent" selected data-description="Works in steps with research, files and tools.">Agent</option>
+                      <option value="compare" data-description="Shows the answers of several models side by side.">Compare</option>
                     </select>
                   </span>
                 </label>
@@ -1117,9 +1149,9 @@
                   </span>
                   <span class="settings-select">
                     <select id="reviewersSetting" aria-describedby="reviewersHelp reviewersNote">
-                      <option value="always" selected>Always</option>
-                      <option value="workspace">Only in the workspace</option>
-                      <option value="off">Off</option>
+                      <option value="always" selected data-description="Other AIs check the Agent’s work on every message.">Always</option>
+                      <option value="workspace" data-description="Other AIs check the Agent once it works in its workspace.">Only in the workspace</option>
+                      <option value="off" data-description="Nobody checks the Agent’s work.">Off</option>
                     </select>
                   </span>
                 </label>
@@ -1131,10 +1163,10 @@
                   keeps what the field holds once the typing rests and says
                   so under it. agent-mode.js hides the row while the
                   reviewers are off. -#}
-              <div class="settings-section settings-reviewer-instructions" id="reviewerInstructionsSetting"
+              <div class="settings-section settings-reviewer-instructions" id="reviewerInstructionsSetting" data-settings-page
                 data-settings-keywords="anweisung anweisungen instruction instructions prüfer reviewers prüfen review vorgabe vorgaben hinweis fokus focus schwerpunkt achten beachten immer always systemprompt system prompt prompt custom instructions eigene regeln rules">
                 <label class="settings-field-label" for="reviewerInstructionsInput">Instructions for the reviewers</label>
-                <p id="reviewerInstructionsHelp">What the reviewers should always look out for. They read this with every message; the Agent never sees it.</p>
+                <p id="reviewerInstructionsHelp" data-settings-footnote>What the reviewers should always look out for. They read this with every message; the Agent never sees it.</p>
                 <textarea id="reviewerInstructionsInput" rows="2" maxlength="1000" spellcheck="true"
                   aria-describedby="reviewerInstructionsHelp reviewerInstructionsCount"
                   placeholder="Check every figure against a primary source. I live in Germany: mark advice that only holds elsewhere."></textarea>
@@ -1197,9 +1229,9 @@
 
             <h4 class="settings-group-title">Compare</h4>
             <div class="settings-group">
-              <div class="settings-section" data-settings-keywords="systemprompt system prompt prompt anweisungen instructions custom instructions vorgabe ton tone stil style vergleich vergleichen compare nebeneinander side by side">
+              <div class="settings-section" id="systemPromptSetting" data-settings-page data-settings-keywords="systemprompt system prompt prompt anweisungen instructions custom instructions vorgabe ton tone stil style vergleich vergleichen compare nebeneinander side by side">
                 <label class="settings-field-label" for="systemPromptInput">Instructions for Compare</label>
-                <p>Sent to every model when you compare answers side by side. The Agent doesn’t use them. Leave empty for the default.</p>
+                <p data-settings-footnote>Sent to every model when you compare answers side by side. The Agent doesn’t use them. Leave empty for the default.</p>
                 <textarea id="systemPromptInput" class="systemPromptInputSytle" rows="7" maxlength="12000" placeholder="Your own instructions for Compare answers."></textarea>
                 <button id="saveSystemPromptBtn" class="btn save-prompt-btn">Save instructions</button>
               </div>
@@ -1300,7 +1332,7 @@
 
             <div class="settings-group memory-history">
               <div class="settings-section" data-settings-keywords="verlauf history änderungen changes geändert changed rückgängig undo aufräumen tidy-up wiederherstellen restore">
-                <details id="memoryChanges" class="memory-changes">
+                <details id="memoryChanges" class="memory-changes" data-settings-page data-label="Recently changed">
                   <summary class="memory-changes-summary">
                     <span>
                       <strong>Recently changed</strong>
@@ -1367,7 +1399,7 @@
               </div>
             </div>
 
-            <details class="settings-note">
+            <details class="settings-note" id="memoryHowItWorks" data-settings-page data-label="How it works">
               <summary>How it works</summary>
               <p>Memory shapes <strong>how</strong> you are answered, never <strong>what</strong> is true: where your
                 memory and the evidence disagree, the evidence wins. It is stored on your account, reaches every device
@@ -1395,19 +1427,19 @@
             <h4 class="settings-group-title workspace-only">Agent</h4>
             <div class="settings-group workspace-only">
               <!-- GitHub for the Agent's workspace (agent-github.js). -->
-              <div class="settings-section agent-github-settings" id="agentGithubSettings" data-settings-keywords="github repository repo pull request code git">
+              <div class="settings-section agent-github-settings" id="agentGithubSettings" data-settings-page data-settings-keywords="github repository repo pull request code git">
                 <strong>GitHub</strong>
                 <small>Connect GitHub so the Agent can bring your repositories into its workspace and propose pull requests. You choose the repositories when you install the consens.io app on GitHub. Nothing goes to GitHub until you confirm a pull request, and the app’s key never reaches the workspace.</small>
               </div>
               <!-- Where the workspace's browser is logged in, as the Agent noted it (agent-sign-ins.js). -->
-              <div class="settings-section agent-sign-ins-settings" id="agentSignInsSettings" data-settings-keywords="login logins logged in anmelden angemeldet eingeloggt anmeldungen browser websites seiten sites konten accounts whatsapp">
+              <div class="settings-section agent-sign-ins-settings" id="agentSignInsSettings" data-settings-page data-settings-keywords="login logins logged in anmelden angemeldet eingeloggt anmeldungen browser websites seiten sites konten accounts whatsapp">
                 <strong>Logged in on the workspace browser</strong>
                 <small>Sites where the Agent found the workspace’s browser logged in. The Agent reads this list with every message. Removing a site only takes it off the list: to log out, do so on the site in the workspace, or log out everywhere under Agent.</small>
               </div>
             </div>
 
             <h4 class="settings-group-title">Compare</h4>
-            <div class="settings-group">
+            <div class="settings-group" id="ownKeySettings" data-settings-page data-label="OpenRouter">
               <div class="settings-section" data-settings-keywords="api eigene own schlüssel key keys byok openrouter abrechnung billing bezahlen pay kosten cost kontingent allowance">
                 <label for="useOwnKeysSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
@@ -1451,7 +1483,7 @@
               <p>How the app and its results look.</p>
             </div>
             <div class="settings-group">
-              <div class="settings-section settings-theme-section" data-settings-keywords="theme thema design dunkel dark hell light nachtmodus night mode farbe color farben colors schwarz weiß black white erscheinungsbild">
+              <div class="settings-section settings-theme-section" data-label="Appearance" data-settings-keywords="theme thema design dunkel dark hell light nachtmodus night mode farbe color farben colors schwarz weiß black white erscheinungsbild">
                 <div class="settings-theme-row">
                   <div>
                     <h4>Appearance</h4>
@@ -1497,7 +1529,7 @@
                   </span>
                   <span class="settings-select">
                     <select id="languageSelect" aria-describedby="languageHelp">
-                      <option value="auto"{% if chosen_language not in ('en', 'de') %} selected{% endif %}>Browser language</option>
+                      <option value="auto" data-description="Follows the language of your browser."{% if chosen_language not in ('en', 'de') %} selected{% endif %}>Browser language</option>
                       <option value="en" lang="en" translate="no"{% if chosen_language == 'en' %} selected{% endif %}>English</option>
                       <option value="de" lang="de" translate="no"{% if chosen_language == 'de' %} selected{% endif %}>Deutsch</option>
                     </select>
@@ -1520,7 +1552,7 @@
 
               {#- On unless switched off (account setting letter_animations):
                   letter-clouds.js reads it; app-ui.js binds the switch. -#}
-              <div class="settings-section"
+              <div class="settings-section settings-letter-animations"
                 data-settings-keywords="animation animationen bewegung motion effekt effects buchstaben letters wolken clouds hintergrund background startbildschirm start screen leer empty reduce reduzieren ruhig still">
                 <label for="letterAnimationsSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
@@ -1539,11 +1571,11 @@
                   </span>
                   <span class="settings-select">
                     <select id="consensusHighlightsSelect" aria-describedby="consensusHighlightsHelp">
-                      <option value="all">All checks</option>
-                      <option value="contradictions">Contradictions only</option>
-                      <option value="concerns" selected>Disagreements &amp; issues</option>
-                      <option value="critical">Critical contradictions</option>
-                      <option value="none">No highlights</option>
+                      <option value="all" data-description="Highlight all model checks. Agreement is not proof of correctness.">All checks</option>
+                      <option value="contradictions" data-description="Highlight model contradictions, including minor details.">Contradictions only</option>
+                      <option value="concerns" selected data-description="Highlight model contradictions, including minor details, and split model views.">Disagreements &amp; issues</option>
+                      <option value="critical" data-description="Highlight critical model contradictions (red).">Critical contradictions</option>
+                      <option value="none" data-description="Answers show no highlights.">No highlights</option>
                     </select>
                   </span>
                 </label>
@@ -1583,9 +1615,9 @@
                   </span>
                   <span class="settings-select">
                     <select id="agreementDisplaySelect">
-                      <option value="full">Score and summary</option>
-                      <option value="summary">Summary only</option>
-                      <option value="off">Hidden</option>
+                      <option value="full" data-description="The score and its summary stand below an answer.">Score and summary</option>
+                      <option value="summary" data-description="Only the summary stands below an answer.">Summary only</option>
+                      <option value="off" data-description="Only the links to differences, answers and sources stay.">Hidden</option>
                     </select>
                   </span>
                 </label>
@@ -1599,8 +1631,14 @@
               <h3 id="settingsAccountTitle">Account</h3>
               <p>Manage permanent account actions.</p>
             </div>
+            {#- Phone only: logging out is a row here (settings-phone.js). -#}
+            <div class="settings-phone-only">
+              <button type="button" id="settingsLogoutRow" class="settings-row">
+                <span class="settings-row-text"><span class="settings-row-name">Log out</span></span>
+              </button>
+            </div>
             <div class="settings-group">
-              <div class="settings-section settings-danger-section" data-settings-keywords="löschen delete entfernen remove kündigen cancel daten data dsgvo gdpr">
+              <div class="settings-section settings-danger-section" id="deleteAccountSetting" data-settings-page data-settings-row-tone="danger" data-settings-keywords="löschen delete entfernen remove kündigen cancel daten data dsgvo gdpr">
                 <div>
                   <h4>Delete account</h4>
                   <p>Permanently delete your account, your chats and all stored data. This can’t be undone.</p>

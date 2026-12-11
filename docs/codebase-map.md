@@ -1677,6 +1677,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Suche in Settings (`#settingsSearch`): Wortteile, Tippfehler, englische
   und deutsche Schlüsselwörter; Ablauf unter „Settings … Suche“ im
   Layout-Abschnitt. `matches(query, texts)` ist der Abgleich ohne DOM.
+- **`settings-phone.js`** (`window.App.settingsPhone` mit `follow`,
+  `refresh`, `back`, `active`, `level`; Bundle nach `settings-search.js`) —
+  Settings am Handy (≤ 640 px, Dialog als Seite) als Seitenstapel wie in den
+  iOS-Einstellungen; Ablauf unter „Settings am Handy“ im Layout-Abschnitt.
+  Ordnet und kleidet nur die Steuerelemente und IDs des Desktops, eine zweite
+  Logik gibt es nicht.
 - **`model-picker.js`** — Modellauswahl/Custom-Picker, Default-Modelle,
   Persistenz als Kontoeinstellungen `compare_models`, `consensus_model` und
   `consensus_preset` über `App.userSettings` (lokale Kopie unter den bisherigen
@@ -2250,6 +2256,45 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   oder Escape im Feld beenden die Suche (`exit` → `settingsTabs.activate`);
   Enter springt zum ersten Treffer, Buchstaben auf den Reitern landen im Feld;
   `openSettingsModal` leert sie. Tests: `tests/js/settings-search.test.mjs`.
+  **Settings am Handy (`static/js/settings-phone.js`, `App.settingsPhone`):**
+  Bis 640 px Breite ist Settings ein Stapel aus drei Ebenen, Attribut
+  `data-settings-level` an `.settings-modal-content`. Ebene 0 ist
+  `.settings-side`: großer Titel, Suche, Kontozeile `#settingsAccountRow`
+  (Gast: `#settingsGuestRow` → `#settingsLoginButton`), die Reiter als Zeilen
+  mit Glyphe und Zustandssatz (`.settings-nav-value`, ganze übersetzbare Sätze)
+  und `#settingsHelpRow` (öffnet die Hilfe als Seite, `#helpButton` ist dort
+  aus). Getippt zeigt sie statt der Zeilen die flache Trefferliste
+  `#settingsHits` aus `App.settingsSearch`; ein Treffer springt in seinen
+  Bereich zur Einstellung. Ebene 1 ist `.settings-body` mit dem aktiven Panel,
+  von rechts eingeschoben (WAAPI, `--ease-out`, 320 ms; reduzierte Bewegung:
+  sofort). Ebene 2 zeigt EIN Element eines Panels allein
+  (`.is-settings-page`, `.settings-body[data-settings-focus]`): die mit
+  `data-settings-page` markierten (Prüfer-Anweisungen, Vergleichs-Anweisungen,
+  „Recently changed“, „How it works“, GitHub, Anmeldungen, OpenRouter,
+  Konto löschen) sowie eine Memory im Bearbeiten (`li.memory-row.is-editing`)
+  oder das Formular `#memoryItemAddForm` (ein MutationObserver folgt
+  `user-memory.js`). Das Script fügt pro Auswahl (`.settings-choice-row
+  select`, Thema) und pro Seite eine Zeile `button.settings-row` ein; Seiten-
+  Zeilen stehen IN ihrem `.settings-section`, damit Desktop-Regeln zwischen
+  Abschnitten weiter greifen, und zählen nicht als Suchtext. Eine Auswahl
+  öffnet ein Blatt (`App.popover`, `menuitemradio`), das den `<select>` setzt
+  und `change` feuert. Textseiten haben „Save“ (Kontext `settings bar`, dt.
+  „Sichern“) in der Leiste: Prüfer-Anweisungen speichern ohnehin selbst,
+  Vergleichs-Anweisungen über `saveSystemPrompt` (auf Ebene 2 geht es danach
+  zurück statt Settings zu schließen), Zurück verwirft dort wie das Schließen
+  am Desktop. Auf den Memory-Seiten drückt das Wort in der Leiste den Knopf
+  von `user-memory.js` (Speichern, Add), Zurück dessen Cancel; nach einem
+  Add geht es zurück zur Liste (am Desktop bleibt das Formular für die
+  nächste offen), Delete steht am Fuß der Bearbeiten-Seite
+  (`.memory-edit-delete`). Zurück: `#settingsBackButton` oder ein Wisch vom linken Rand
+  (24 px, Zeiger-Events mit Capture, gewinnt vor der Schublade); die Scroll-
+  Position bleibt. `App.settingsTabs.activate(id, {focus: true})` von außen
+  öffnet direkt Ebene 1. Am Handy werden Reiter zu Knöpfen (keine
+  Tab-Rollen) und Schalter zu `role=switch` (iPhone-Schalter, Haptik `light`);
+  zurück über 640 px stellt `syncRoles` das Tabs-Muster wieder her. Der
+  Desktop sieht nichts davon (alle Teile sind außerhalb der Media-Query
+  `display: none`). Styles: Ende von `components-modals.css`, Memory am Ende
+  von `settings-memory.css`.
   Display → `#consensusHighlightsSelect` steuert Antwort- und Quellenmarkierungen
   über die Kontoeinstellung `consensus_highlights` (`none` oder ein Filter;
   lokal `consensio.showConsensusMarkers.v1` + `consensio.consensusHighlightMode.v1`): `all`,

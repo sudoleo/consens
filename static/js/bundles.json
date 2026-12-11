@@ -151,6 +151,10 @@
           "file": "static/js/settings-search.js",
           "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."
         },
+        {
+          "file": "static/js/settings-phone.js",
+          "note": "App.settingsPhone: Settings on a phone as a stack of pages (overview, section, page), choices as sheets, the edge swipe back. After settings-search.js, whose input it follows; App.settingsTabs calls follow() at runtime, user-memory.js and agent-github.js call refresh()."
+        },
         "static/js/chat-scroll.js",
         {
           "file": "static/js/disclosure.js",

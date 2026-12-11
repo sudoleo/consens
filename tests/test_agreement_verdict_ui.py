@@ -28,8 +28,11 @@ def test_settings_offer_three_agreement_display_levels_persistently():
     shell = (ROOT / "static" / "css" / "shell.css").read_text(encoding="utf-8")
 
     assert 'id="agreementDisplaySelect"' in template
+    select = template[template.index('id="agreementDisplaySelect"'):]
+    select = select[: select.index("</select>")]
     for value in ("full", "summary", "off"):
-        assert f'<option value="{value}">' in template
+        # Each option may carry its one sentence for the phone's sheet.
+        assert f'<option value="{value}"' in select
     # The choice is the account setting agreement_display (user-settings.js).
     assert 'window.App.userSettings.get("agreement_display") || "full"' in init
     assert 'window.App.userSettings.set("agreement_display", mode)' in init

@@ -81,6 +81,9 @@
     view.disconnectButton.hidden = !info?.connected;
     view.manage.hidden = !info?.connected;
     view.manage.href = info?.manage_url || 'https://github.com/settings/installations';
+    // The row of the phone's Settings reads it (settings-phone.js).
+    document.getElementById('agentGithubSettings').dataset.connected = String(Boolean(info?.connected));
+    App.settingsPhone?.refresh?.();
   }
   async function loadConnection() {
     if (!settingsView() || !uid()) return;

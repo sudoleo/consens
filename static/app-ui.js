@@ -52,6 +52,9 @@ const settingsTabs = (function () {
     }
     const body = document.querySelector(".settings-body");
     if (body) body.scrollTop = 0;
+    // On a phone the list is the overview and a section its own page
+    // (settings-phone.js): it opens the page a choice asks for.
+    window.App.settingsPhone?.follow(target.dataset.settingsTab, options || {});
   }
 
   function activeTab() {
@@ -64,7 +67,7 @@ const settingsTabs = (function () {
     tab.hidden = !isAvailable;
     // Der aktive Reiter darf nicht verschwinden, waehrend sein Panel offen ist
     // (Logout mit geoeffnetem Account-Tab): dann faellt die Auswahl zurueck.
-    if (!isAvailable && tab.classList.contains("is-active")) activate(null);
+    if (!isAvailable && tab.classList.contains("is-active")) activate(null, { overview: true });
   }
 
   function step(delta) {
@@ -92,10 +95,12 @@ const settingsTabs = (function () {
 
     nav.addEventListener("click", event => {
       const tab = event.target.closest("[data-settings-tab]");
-      if (tab) activate(tab.dataset.settingsTab);
+      if (tab) activate(tab.dataset.settingsTab, { via: "nav" });
     });
 
     nav.addEventListener("keydown", event => {
+      // On a phone the sections are rows, not tabs: Tab moves between them.
+      if (window.App.settingsPhone?.active()) return;
       const usable = tabs().filter(available);
       if (event.key === "ArrowDown" || event.key === "ArrowRight") step(1);
       else if (event.key === "ArrowUp" || event.key === "ArrowLeft") step(-1);
@@ -108,7 +113,7 @@ const settingsTabs = (function () {
     activate(null);
   }
 
-  return { bind, activate, setTabAvailable, reset: () => activate(null) };
+  return { bind, activate, setTabAvailable, reset: () => activate(null, { overview: true }) };
 })();
 
 // Sofort veroeffentlichen, nicht erst beim Binden: firebase.js kann den
@@ -134,7 +139,11 @@ function openSettingsModal(event) {
   settingsTabs.reset();
   window.App.modalDialog.open(modal, {
     opener: event?.currentTarget || document.getElementById("editSystemPromptBtn"),
-    focus: () => modal.querySelector(".settings-nav-item.is-active")
+    // A phone opens on its overview: focus on its title, not on a row that
+    // would show a ring nobody asked for (settings-phone.js).
+    focus: () => (window.App.settingsPhone?.active()
+      ? document.getElementById("settingsTitle")
+      : modal.querySelector(".settings-nav-item.is-active"))
   });
   window.App?.trackAppEvent?.("app_settings_open");
 }
@@ -148,6 +157,7 @@ function closeSettingsModal() {
 function syncSettingsGuestNote() {
   const note = document.getElementById("settingsGuestNote");
   if (note) note.hidden = Boolean(window.auth?.currentUser);
+  window.App.settingsPhone?.refresh();
 }
 
 function logInFromSettings() {
@@ -169,7 +179,9 @@ function saveSystemPrompt() {
     }
     window.App.userSettings.set("system_prompt", text);
   }
-  closeSettingsModal();
+  // On a phone the instructions are a page inside Settings: Save goes back.
+  if (window.App.settingsPhone?.level() === 2) window.App.settingsPhone.back();
+  else closeSettingsModal();
   window.App?.trackAppEvent?.("app_settings_saved");
 }
 
