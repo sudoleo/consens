@@ -742,10 +742,13 @@ angedockt (`.lc-dock`, `position: sticky`): der Link `#landingField` auf
 `/app?focus=1`, neben dem Knopf der Leiste der einzige Weg in die App. Solange
 es mitläuft, ist es eine Zeile hoch wie der Composer von `/app` ((+), Frage,
 Prüfer, Senden); am Ende ruht es zweizeilig unter „Try it with your own
-question.“ (`.lc-dock.is-end`). Neben dem Faden steht nichts.
+question.“ (`.lc-dock.is-end`). Über dieser Einladung steht der dekorative
+Horizont (`static/brand/horizon.webp`). Der Hinweis zu sensiblen Daten und
+Fehlern der Modelle (`.lc-foot`) folgt auch auf dem Handy unter dem Feld.
 
 Die Demo folgt einer fünftägigen Autoreise durch Südtirol. Jedes Kapitel
-(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`).
+(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`). Der Lichtpunkt neben
+der Kapitelnummer zeigt die Position im Beispiel.
 - `#review` (01) zeigt nur den strittigen dritten Tag. Claude meldet die
   Sperre des Stilfser Jochs, DeepSeek hat keine Einwände (`.lc-reviewers`).
   Die Markierung (`.cx-claim.is-major`) hebt den Pass hervor. Eine Linie
@@ -762,7 +765,7 @@ Die Demo folgt einer fünftägigen Autoreise durch Südtirol. Jedes Kapitel
 - `#watch` (05): die Watch-Karte des Chats mit den Klassen und Stilen der App
   (`.agent-watch-card`, `watch-card.css`; `agent-watch.js` baut sie dort,
   `test_landing_watch_card_uses_the_words_of_the_app_card` hält Klassen und
-  Worte an der App), „4 weeks later“ als Tageskapsel wie `.thread-day` und
+  Worte an der App), „4 weeks later“ zwischen Mondphasen (`.lc-day`) und
   der Lauf, den die Watch schickt, mit Foto. Darunter „See a live Watch“, nur
   wenn es eine laufende, kuratierte öffentliche Watch gibt (siehe unten).
 - `#models`: die Modellfamilien als Marken (`.lp-logos`). Kommt eine Familie in

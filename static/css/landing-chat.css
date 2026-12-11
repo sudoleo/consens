@@ -21,11 +21,18 @@
 .lc-page .lp-footer { background: var(--ground); }
 
 .lc {
+  --lc-blue: #536e94;
+  --lc-gold: #ae7647;
   --lc-col: min(720px, calc(100% - 2 * var(--page-gutter)));
   /* Between two pieces of one answer. An answer is a few things with air
      between them, never a block. */
   --lc-gap: clamp(24px, 4svh, 36px);
   position: relative;
+}
+
+.dark-mode .lc {
+  --lc-blue: #a7c7f5;
+  --lc-gold: #f5c189;
 }
 
 /* --------------------------------------------------------------------------
@@ -150,11 +157,31 @@
   color: var(--ink-3);
   font-size: var(--font-size-xs);
 }
+.lc-models .lp-eyebrow::before,
 .lc-beat .lp-eyebrow::after {
   content: "";
   flex: 1;
   height: 1px;
-  background: var(--line);
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+.lc-models .lp-eyebrow::before { transform: scaleX(-1); }
+
+/* The point advances along the same hairline across the five examples. */
+#review { --stop: 10%; }
+#workspace { --stop: 30%; }
+#files { --stop: 50%; }
+#browser { --stop: 70%; }
+#watch { --stop: 90%; }
+.lc-part:not(.lc-models) > .lc-beat .lp-eyebrow::after {
+  height: 35px;
+  margin-block: -10px;
+  mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  background:
+    radial-gradient(circle at var(--stop) 50%, var(--ink) 1.6px, transparent 2.5px),
+    radial-gradient(ellipse 52px 1px at var(--stop) 50%, var(--lc-gold), transparent),
+    radial-gradient(ellipse 12px 9px at var(--stop) 50%, color-mix(in srgb, var(--lc-gold) 34%, transparent), transparent),
+    radial-gradient(ellipse 64px 17px at var(--stop) 50%, color-mix(in srgb, var(--lc-blue) 19%, transparent), transparent),
+    linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
 }
 .lc-h2 {
   margin: 0;
@@ -166,8 +193,29 @@
   text-wrap: balance;
 }
 .lc-beat--end, .lc-models .lc-beat { text-align: center; }
-.lc-models .lp-eyebrow::before { content: ""; flex: 1; background: var(--line); height: 1px; }
-.lc-beat--end { margin-bottom: clamp(14px, 3vh, 26px); }
+.lc-beat--end {
+  position: relative;
+  margin-top: clamp(116px, 16vw, 202px);
+  margin-bottom: clamp(14px, 3vh, 26px);
+}
+.lc-horizon {
+  position: absolute;
+  pointer-events: none;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% min(12%, calc(7vw - 27px));
+  width: min(1160px, calc(100vw - 32px));
+  height: auto;
+  max-width: none;
+  mix-blend-mode: multiply;
+  filter: invert(1) hue-rotate(180deg);
+  opacity: .63;
+  mask-image: radial-gradient(ellipse closest-side, #000 48%, transparent);
+}
+.dark-mode .lc-horizon { filter: none; mix-blend-mode: screen; opacity: .92; }
+@media (forced-colors: active) {
+  .lc-horizon { display: none; }
+}
 
 /* The reader's message. */
 .lc-user {
@@ -447,7 +495,7 @@
   grid-row: 1 / 4;
   bottom: calc(-10px - var(--lc-gap));
   width: 1px;
-  background: linear-gradient(var(--line), var(--ink-3));
+  background: linear-gradient(var(--line), var(--lc-blue) 75%, var(--lc-gold));
 }
 .lc-review .lc-route-label {
   position: relative;
@@ -468,7 +516,11 @@
   background: var(--ground);
   box-shadow: 0 0 0 4px var(--ground);
 }
-.lc-fixed .lc-route-label::before { background: var(--ink); border-color: var(--ink); }
+.lc-fixed .lc-route-label::before {
+  background: var(--ink);
+  border-color: var(--ground);
+  box-shadow: 0 0 0 1px var(--lc-gold), 0 0 14px color-mix(in srgb, var(--lc-gold) 48%, transparent);
+}
 .lc-review .lc-route-name {
   margin: 0;
   font-size: clamp(1.25rem, 2.3vw, 1.75rem);
@@ -573,18 +625,36 @@
 .lc .agent-watch-card[data-state="pressing"] .agent-watch-start { opacity: 0.72; transform: scale(0.96); }
 .lc-watchrun svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The day that starts later in the same chat, as a messenger separates its
-   days (agent-chat.css .thread-day): one tinted capsule, no rule. */
-.lc-day { margin: clamp(64px, 10vh, 96px) 0 clamp(30px, 5vh, 44px); text-align: center; }
-.lc-day span {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--raise);
+.lc .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--lc-blue); }
+
+/* A lunar cycle marks the four-week jump in the example. */
+.lc-day {
+  margin: clamp(64px, 10vh, 96px) 0 clamp(30px, 5vh, 44px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(12px, 4vw, 24px);
   color: var(--ink-2);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   line-height: 1.4;
+  text-align: center;
+}
+.lc-day::before, .lc-day::after {
+  content: "";
+  flex: 0 0 82px;
+  height: 18px;
+  background:
+    radial-gradient(circle at 5px 50%, var(--ground) 5px, transparent 6px),
+    radial-gradient(circle at 8px 50%, var(--lc-blue) 5px, transparent 6px),
+    radial-gradient(circle at 34px 50%, var(--ground) 7px, transparent 8px),
+    radial-gradient(circle at 41px 50%, var(--ink-3) 5px, transparent 6px),
+    radial-gradient(circle at 76px 45%, color-mix(in srgb, var(--lc-gold) 58%, white) 1px, var(--lc-gold) 5px, transparent 6px);
+  opacity: .8;
+}
+.lc-day::after { transform: scaleX(-1); }
+@media (max-width: 339px) {
+  .lc-day::before, .lc-day::after { flex-basis: 48px; background-position: right; background-size: 82px 100%; }
 }
 .lc-sent { color: var(--ink-3); font-size: var(--font-size-sm); }
 
@@ -683,7 +753,7 @@
 .lc-ask-short { display: none; }
 .lc-composer .lp-composer-models { order: 2; margin-left: 0; }
 .lc-composer .lp-run-chip { order: 3; margin-left: 0; }
-.lc-composer .lp-send { order: 4; width: 36px; height: 36px; }
+.lc-composer .lp-send { --glow: var(--lc-blue); order: 4; width: 36px; height: 36px; }
 .lc-composer .lp-send svg { width: 14px; height: 14px; }
 /* Two rows under the last line: the question, then the tools. */
 .lc-dock.is-end .lc-composer { flex-wrap: wrap; padding: 15px 12px 11px 18px; }
@@ -715,7 +785,13 @@
 @media (forced-colors: active) {
   .lc-composer::before { border: 1px solid CanvasText; }
 }
-.lc-foot { padding: 0 var(--page-gutter) clamp(36px, 7vh, 72px); }
+.lc .lc-foot {
+  display: block;
+  padding: 0 var(--page-gutter) clamp(36px, 7vh, 72px);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  text-wrap: balance;
+}
 
 /* --------------------------------------------------------------------------
    Scroll reveal. Armed by landing-chat.js (.lc-js on <html>), so the page stands

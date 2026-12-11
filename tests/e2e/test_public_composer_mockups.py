@@ -124,13 +124,17 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
         expect(field.locator('.lp-run-chip')).to_be_visible()
         assert field.evaluate("""el => el.querySelector('.lp-composer-text').getBoundingClientRect().bottom
             <= el.querySelector('.lp-icon-btn').getBoundingClientRect().top + 1""")
+        expect(page.locator('.lc-foot')).to_be_visible()
+        page.wait_for_function("() => document.querySelector('.lc-horizon').naturalWidth > 0")
         assert page.evaluate(places) == riding
         field.screenshot(path=str(output / f'at-rest-{suffix}.png'))
         assert page.evaluate("""() => {
             const last = document.querySelector('.lc-beat--end').getBoundingClientRect();
             const field = document.getElementById('landingField').getBoundingClientRect();
             const footer = document.querySelector('footer').getBoundingClientRect();
-            return last.bottom <= field.top && field.bottom <= footer.top && field.top - last.bottom < 80;
+            const notice = document.querySelector('.lc-foot').getBoundingClientRect();
+            return last.bottom <= field.top && field.bottom <= notice.top
+                && notice.bottom <= footer.top && field.top - last.bottom < 80;
         }""")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), page.evaluate("""() => [...document.querySelectorAll('body *')].filter(el => {
             const r = el.getBoundingClientRect(); return r.width && r.right > innerWidth + 1;
