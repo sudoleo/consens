@@ -1209,6 +1209,12 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
      field's description for a screen reader. */
   .aw-hero .wc-preview { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0, 0, 0, 0); }
   .watch-page.is-empty .aw-foot { margin-top: 0; padding-bottom: 24px; }
+  /* With the keyboard up, as on the chat's start screen: the ways to begin
+     and the note go, the question stands over the field. The page keeps its
+     height under the keyboard, so the group makes room for it itself. */
+  body.keyboard-open .aw-hero { padding-bottom: var(--keyboard-inset, 0px); }
+  body.keyboard-open .aw-hero :is(.aw-starters, .aw-hero-note) { display: none; }
+  body.keyboard-open .aw-hero-compose { margin-top: 16px; margin-bottom: 8px; }
   @media (forced-colors: active) {
     .aw-starter::after { forced-color-adjust: none; background: ButtonText; }
   }
