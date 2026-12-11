@@ -18,7 +18,7 @@ const PAGE = `
   <article id="review" data-review>
     <ul id="reviewers" class="lc-reviewers" data-reveal><li>A reviewer</li></ul>
     <div class="lc-claims" data-reveal>
-      <table><tbody><tr class="lc-note-row"><td><div class="lc-note">A note</div></td></tr></tbody></table>
+      <p class="lc-note">A note</p>
     </div>
     <p id="after" data-reveal data-after-review>The agent corrected its answer</p>
   </article>

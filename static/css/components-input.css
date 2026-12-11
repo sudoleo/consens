@@ -226,10 +226,33 @@ body.is-hero .input-section:has(> .agent-composer-notice:not([hidden])) > .compo
      cutting it off in the first frame. It comes back at the slower pace. */
   transition: opacity var(--dur-press) var(--ease-in), transform var(--dur-press) var(--ease-in), visibility var(--dur-press) var(--ease-linear);
 }
-/* Two sentences, as the landing's claim (.lp-hero-claim): a narrow screen
-   breaks between them, never inside one, and the second steps back a tone. */
-.hero-greeting > span { display: inline-block; }
+.hero-greeting > span { display: block; }
 .hero-greeting > span + span { color: var(--ink-3); }
+body.is-hero .input-section .send-glow { --glow: #9daec2; }
+.hero-mark { display: none; }
+@media (min-height: 680px) {
+  .hero-mark {
+    position: absolute;
+    display: block;
+    right: var(--hero-edge, 25px);
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(13%, 102px);
+    height: auto;
+  }
+}
+@media (max-width: 640px) {
+  .hero-mark {
+    top: auto;
+    bottom: calc(100% + 24px);
+    right: 50%;
+    transform: translateX(50%);
+    width: 64px;
+  }
+  body.is-hero:not(.direct-comparison-active) {
+    --hero-greeting-size: clamp(1.125rem, 5.8vw, 1.75rem);
+  }
+}
 /* While the next chat is temporary (temporary-chat.js, body.temporary-chat)
    its greeting stands in the app's place, by the same rules. */
 .hero-greeting-temporary,
@@ -293,9 +316,9 @@ body.is-hero .hero-greeting {
     letter-spacing: -0.012em;
   }
 }
-/* From the width where the examples are a list (composer.css) the start
+/* From the width where the examples are a grid (composer.css) the start
    block has one left edge: the sentence stands on the edge of the question's
-   first letter, of (+) and of the examples (--hero-edge: the field's border,
+   first letter, of (+) and of the first example (--hero-edge: the field's border,
    its padding and the textarea's own). Its two sentences are two lines, and
    it is set a size larger, growing with the window (layout.css). The size
    is handed down as a property because the rules that show the sentence
@@ -303,18 +326,17 @@ body.is-hero .hero-greeting {
 @media (min-width: 641px) and (min-height: 501px) {
   body.is-hero:not(.direct-comparison-active) {
     --hero-edge: calc(25px + var(--hero-grow) * 0.054);
-    --hero-greeting-size: calc(2rem + var(--hero-grow) * 0.107);
+    --hero-greeting-size: calc(clamp(1.75rem, 3vw, 2.5rem) + var(--hero-grow) * 0.09);
   }
   body.is-hero:not(.direct-comparison-active) .hero-greeting {
     box-sizing: border-box;
     margin-bottom: calc(26px + var(--hero-grow) * 0.072);
     padding-left: var(--hero-edge);
-    line-height: 1.14;
-    letter-spacing: -0.03em;
+    line-height: 1.08;
+    letter-spacing: -0.04em;
     text-align: left;
     text-wrap: wrap;
   }
-  body.is-hero:not(.direct-comparison-active) .hero-greeting > span { display: block; }
 }
 
 /* A phone's start screen (to 640px): the field docks at the bottom

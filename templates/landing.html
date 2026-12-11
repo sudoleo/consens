@@ -74,14 +74,11 @@
       reader scrolls through, and the field docked under it the whole way
       down. The thread plays one question from start to finish, a trip by
       car, and each chapter shows one thing the product does with it: the
-      workspace, the review, files, the browser, a Watch. Nothing stands
+      review, the workspace, files, the browser, a Watch. Nothing stands
       beside the thread.
 
-      What is true and what is made up: the Stelvio Pass is closed in winter
-      and usually reopens at the end of May, the Reschen Pass is open all
-      year, the pass has 48 hairpins on this side and is 2,757 m high. The
-      budget, the hotel, the driving times and what the Watch finds belong to
-      the example.
+      The dates, reviewer responses, amounts and hotel are illustrative.
+      The example must not read like a live report on the road.
 
       Every piece stands in the markup in its last frame, so the page reads
       whole without script, in a reader mode and to a crawler.
@@ -96,126 +93,47 @@
          Above the claim, what kind of thing it is, as Apple names a product
          over its headline: an agent harness. -->
     <header class="lc-intro" id="product">
+      {% from "partials/brand.html" import brand_mark %}
+      <div class="lc-sky" aria-hidden="true">
+        <img class="lc-orbit" src="{{ asset_url('/static/brand/stardust.webp') }}" width="2880" height="960" alt="">
+        {{ brand_mark("lc-symbol", width=140, height=100, silver=true) }}
+      </div>
       <p class="lp-eyebrow lp-hero-kind">Agent harness</p>
       <h1 class="lp-hero-claim"><span>One AI does the work.</span> <span>Several check it.</span></h1>
-      <p class="lc-intro-hint">Scroll to follow one question.<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></p>
+      <a class="lc-intro-hint" href="#harness">See what one AI missed.<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></a>
     </header>
 
     <div class="lc-thread">
 
       {#- The bar marks the part of the page the reader is in
           (public-nav.js trackSections): #harness is the agent at work, its
-          computer, its reviewers, its files and its browser, #watch what it
+          reviewers, its computer, its files and its browser, #watch what it
           does afterwards. A part is as tall as what it holds. -#}
       <div class="lc-part" id="harness">
 
-      <!-- ==================================================== 01 WORKSPACE -->
-      <section class="lc-part" id="workspace">
+      <section class="lc-part" id="review">
       <header class="lc-beat lc-beat--first" data-reveal>
-        <p class="lp-eyebrow">01 · Workspace</p>
-        <h2 class="lc-h2"><span>It has its own computer.</span> <span>It writes the code and runs it while you watch.</span></h2>
+        <p class="lp-eyebrow">01 · Example</p>
+        <h2 class="lc-h2">Two AIs check the route.</h2>
       </header>
 
       <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Plan 5 days in South Tyrol and at Lake Garda for the two of us. We leave Munich by car on 10 May and can spend €1,500.</p>
+        <p class="lc-bubble">Plan a five-day road trip through South Tyrol for two, starting 10 May.</p>
       </div>
 
-      <article class="lc-agent" aria-label="The agent’s answer">
-        {#- The run's clock with the marks of the two reviewers of Daily, the
-            app's default preset, beside it (agent-delegation.js). -#}
-        <p class="lp-agent-clock lc-clock" data-reveal>
-          <span>Thought for 3m 02s</span>
-          <span class="lp-agent-models lp-agent-reviewers" aria-hidden="true">
-            {% for name, icon in [('Claude', 'claude.png'), ('DeepSeek', 'deepseek.png')] %}
-            <span class="lp-agent-model is-done"><img src="{{ asset_url('/static/icons/chat_icons/' ~ icon) }}" alt="" width="14" height="14"></span>
-            {% endfor %}
-          </span>
-        </p>
-
-        <!-- The workspace panel of /app (workspace-view.js): its title, the
-             Browser | Terminal switch and the line that says what the agent
-             is doing there. Here it stands in the thread, because the page
-             has no side to dock it to. -->
-        <figure class="lc-ws" data-reveal>
-          <div class="lc-ws-win">
-            <div class="lc-ws-head">
-              <strong class="lc-ws-title">Workspace</strong>
-              <span class="lc-ws-tabs" aria-hidden="true"><span>Browser</span><span class="is-active">Terminal</span></span>
-              <span class="lc-ws-tools"><span class="lc-ws-status">Planning the route and the budget</span></span>
-            </div>
-            <div class="lc-ws-screen lc-ws-terminal">
-              <p class="lc-term-line is-command" data-i18n-skip>python plan_trip.py</p>
-              <p class="lc-term-line lc-term-row is-head"><span>day</span><span>route</span><span>km</span><span>drive</span></p>
-              <p class="lc-term-line lc-term-row"><span>1</span><span>Munich → Bolzano</span><span>280</span><span>3:15</span></p>
-              <p class="lc-term-line lc-term-row"><span>2</span><span>Lake Carezza</span><span>56</span><span>1:20</span></p>
-              <p class="lc-term-line lc-term-row"><span>3</span><span>Stelvio Pass</span><span>210</span><span>5:00</span></p>
-              <p class="lc-term-line lc-term-row"><span>4</span><span>Bolzano → Garda</span><span>100</span><span>1:30</span></p>
-              <p class="lc-term-line lc-term-row"><span>5</span><span>Verona → Munich</span><span>515</span><span>6:00</span></p>
-              <p class="lc-term-line">5 days · 1,161 km · 17:05 h · €1,210</p>
-            </div>
-          </div>
-        </figure>
-
-        <div class="lp-agent-answer lc-answer">
-          <p class="lc-verdict" data-reveal><strong>It fits your budget.</strong></p>
-          <dl class="md-figures" data-reveal>
-            <div><dt>total for the two of you</dt><dd>{{ '1.210 €' if german else '€1,210' }}</dd></div>
-            <div><dt>left of your €1,500</dt><dd>{{ '290 €' if german else '€290' }}</dd></div>
-            <div><dt>driving in 5 days</dt><dd>17 h</dd></div>
-          </dl>
-        </div>
-
-        <!-- Three pictures on one line, as the app sets them: one large,
-             two beside it (agent-workspace.css .md-picture-line). -->
-        <figure class="lc-collage" data-reveal>
-          <div class="lc-collage-grid">
-            <img class="is-lead" src="{{ asset_url('/static/landing/lake-carezza.jpg') }}" width="1080" height="720" alt="Lake Carezza, green and clear, under the rock wall of the Latemar" loading="lazy" decoding="async">
-            <img src="{{ asset_url('/static/landing/stelvio-hairpin.jpg') }}" width="760" height="507" alt="A hairpin of the Stelvio Pass between walls of snow" loading="lazy" decoding="async">
-            <img src="{{ asset_url('/static/landing/lake-garda.jpg') }}" width="760" height="512" alt="The castle of Malcesine above Lake Garda" loading="lazy" decoding="async">
-          </div>
-          <figcaption>Lake Carezza, the Stelvio Pass, Lake Garda <span class="lc-credit">Photos, cropped: <a href="https://commons.wikimedia.org/wiki/File:Lago_di_Carezza_and_Latemar,_Carezza,_Trentino-Alto_Adige,_Italy,_2025_October.jpg" rel="noopener" data-i18n-skip>Ximonic</a>, <a href="https://commons.wikimedia.org/wiki/File:Stelvio_Pass_Bolzano_side_3.jpg" rel="noopener" data-i18n-skip>kallerna</a>, <a href="https://commons.wikimedia.org/wiki/File:Malcesine_Blick_auf_den_Lago_di_Garda_%26_das_Castello_Scaligero_09.jpg" rel="noopener" data-i18n-skip>Zairon</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></span></figcaption>
-        </figure>
-
-        <div class="lp-agent-answer lc-answer" data-reveal>
-          <table class="md-timeline">
-            <thead><tr><th scope="col">Day</th><th scope="col">Plan</th></tr></thead>
-            <tbody>
-              <tr><td>Day 1</td><td><strong>Munich to Bolzano.</strong> The drive takes 3 h 15 min.</td></tr>
-              <tr><td>Day 2</td><td><strong>The Dolomites.</strong> You walk around Lake Carezza.</td></tr>
-              <tr><td>Day 3</td><td><strong>The Stelvio Pass.</strong> The road climbs 48 hairpins to 2,757 m.</td></tr>
-              <tr><td>Day 4</td><td><strong>Lake Garda.</strong> Riva is 1 h 30 min away.</td></tr>
-              <tr><td>Day 5</td><td><strong>Verona and the way home.</strong> You drive 6 h that day.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </article>
-      </section>
-
-      <!-- ======================================================= 02 REVIEW -->
-      <section class="lc-part" id="review">
-      <header class="lc-beat" data-reveal>
-        <p class="lp-eyebrow">02 · Review</p>
-        <h2 class="lc-h2"><span>Two other AIs check the answer.</span> <span>One finds a closed road.</span></h2>
-      </header>
-
-      <!-- The moment the page is about, so nothing stands beside it: the
-           plan as the agent wrote it, the mark of the reviewers on the one place
-           they object to, the note under it. The mark comes a moment after
-           the plan, as in the app, and the days nobody objected to step
-           back so the eye lands on the one that is wrong. -->
       <article class="lc-agent lc-review" data-review aria-label="The same answer, reviewed">
-        <!-- The reviewers, each by name with what it found: that there are
-             several, and that one saw what the other did not, is what the
-             chapter is about. While a reviewer reads, its line says so;
-             both wordings stand in the same place, so the change moves
-             nothing. -->
+        <div class="lp-agent-answer lc-answer lc-claims" data-reveal>
+          <p class="lc-route-label">Day 3 · 12 May</p>
+          <p class="lc-route-name"><span class="cx-claim is-audit is-major">Stelvio Pass</span></p>
+        </div>
+
         <ul class="lc-reviewers" data-reveal>
           <li class="lc-reviewer">
             <span class="lc-reviewer-mark"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="20" height="20"></span>
             <b data-i18n-skip>Claude</b>
             <span class="lc-reviewer-says">
               <span data-when="reviewing" aria-hidden="true">Reading…</span>
-              <span data-when="found" data-kind="wrong">1 wrong</span>
+              <span data-when="found" data-kind="wrong">Closed on 12 May</span>
             </span>
           </li>
           <li class="lc-reviewer">
@@ -228,60 +146,72 @@
           </li>
         </ul>
 
-        <div class="lp-agent-answer lc-answer lc-claims" data-reveal>
-          <table class="md-timeline">
-            <thead><tr><th scope="col">Day</th><th scope="col">Plan</th></tr></thead>
-            <tbody>
-              <tr><td>Day 1</td><td><strong>Munich to Bolzano.</strong> The drive takes 3 h 15 min.</td></tr>
-              <tr><td>Day 2</td><td><strong>The Dolomites.</strong> You walk around Lake Carezza.</td></tr>
-              <tr class="is-hit"><td>Day 3</td><td><strong><span class="cx-claim is-audit is-major">The Stelvio Pass.</span></strong> The road climbs 48 hairpins to 2,757 m.</td></tr>
-              <tr class="lc-note-row"><td></td><td>
-                <div class="lc-note" role="note">
-                  <p class="lc-note-head"><span class="sev-dot is-crit" aria-hidden="true"></span><b>Wrong</b><span class="lc-note-by"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="14" height="14">Claude</span></p>
-                  <p>The Stelvio Pass is closed in winter and usually reopens at the end of May. On 12 May the road is still shut.</p>
-                </div>
-              </td></tr>
-              <tr><td>Day 4</td><td><strong>Lake Garda.</strong> Riva is 1 h 30 min away.</td></tr>
-              <tr><td>Day 5</td><td><strong>Verona and the way home.</strong> You drive 6 h that day.</td></tr>
-            </tbody>
-          </table>
+        <p class="lc-note" role="note">The pass usually opens in late May.</p>
+        <div class="lc-fixed lc-corrected" data-reveal data-after-review>
+          <p class="lc-route-label">Revised route</p>
+          <p class="lc-route-name">Lake Resia via the Reschen Pass</p>
         </div>
-
-        <p class="lp-agent-step lc-corrected" data-reveal data-after-review><span>The agent corrected its answer</span></p>
-
-        <!-- The corrected day in the shape of the plan: the same rail, its
-             point in the green of a thing that is settled. -->
-        <div class="lp-agent-answer lc-answer lc-fixed" data-reveal data-after-review>
-          <table class="md-timeline">
-            <thead><tr><th scope="col">Day</th><th scope="col">Plan</th></tr></thead>
-            <tbody>
-              <tr><td>Day 3</td><td><strong>Lake Resia.</strong> The Reschen Pass is open all year.</td></tr>
-            </tbody>
-          </table>
-        </div>
-
       </article>
-
-      <!-- The page speaking, not the agent. -->
-      <p class="lc-win" data-reveal>Without the reviewers, you would have driven two hours to a closed road.</p>
       </section>
 
-      <!-- ======================================================== 03 FILES -->
-      <section class="lc-part" id="files">
+      <section class="lc-part" id="workspace">
       <header class="lc-beat" data-reveal>
-        <p class="lp-eyebrow">03 · Files</p>
-        <h2 class="lc-h2"><span>It hands you real files.</span> <span>Slides, spreadsheets and PDFs open next to the chat.</span></h2>
+        <p class="lp-eyebrow">02 · Workspace</p>
+        <h2 class="lc-h2">The agent runs the numbers.</h2>
       </header>
 
       <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Make that a deck I can send to Anna.</p>
+        <p class="lc-bubble">Can we do it for €1,500?</p>
       </div>
 
-      <article class="lc-agent" aria-label="The agent shares a presentation">
-        <div class="lp-agent-answer lc-answer">
-          <p class="lc-verdict" data-reveal><strong>Your deck is ready.</strong> Each day has its own slide.</p>
-        </div>
+      <article class="lc-agent" aria-label="The agent’s answer">
+        <!-- The workspace panel of /app (workspace-view.js): its title, the
+             Browser | Terminal switch and the line that says what the agent
+             is doing there. Here it stands in the thread, because the page
+             has no side to dock it to. -->
+        <figure class="lc-ws" data-reveal>
+          <div class="lc-ws-win">
+            <div class="lc-ws-head">
+              <strong class="lc-ws-title">Workspace</strong>
+              <span class="lc-ws-tabs" aria-hidden="true"><span>Browser</span><span class="is-active">Terminal</span></span>
+              <span class="lc-ws-tools"><span class="lc-ws-status">Trip budget</span></span>
+            </div>
+            <div class="lc-ws-screen lc-ws-terminal">
+              <p class="lc-term-line is-command" data-i18n-skip>python budget.py</p>
+              <p class="lc-term-line lc-term-row"><span>Accommodation</span><span>{{ '540 €' if german else '€540' }}</span></p>
+              <p class="lc-term-line lc-term-row"><span>Food</span><span>{{ '400 €' if german else '€400' }}</span></p>
+              <p class="lc-term-line lc-term-row"><span>Travel and activities</span><span>{{ '270 €' if german else '€270' }}</span></p>
+            </div>
+          </div>
+        </figure>
 
+        <div class="lp-agent-answer lc-answer">
+          <dl class="md-figures" data-reveal>
+            <div><dt>total for the two of you</dt><dd>{{ '1.210 €' if german else '€1,210' }}</dd></div>
+            <div><dt>left of your €1,500</dt><dd>{{ '290 €' if german else '€290' }}</dd></div>
+          </dl>
+        </div>
+        <!-- Three pictures on one line, as the app sets them: one large,
+             two beside it (agent-workspace.css .md-picture-line). -->
+        <figure class="lc-collage" data-reveal>
+          <div class="lc-collage-grid">
+            <img class="is-lead" src="{{ asset_url('/static/landing/lake-carezza.jpg') }}" width="1080" height="720" alt="Lake Carezza, green and clear, under the rock wall of the Latemar" loading="lazy" decoding="async">
+            <img src="{{ asset_url('/static/landing/stelvio-hairpin.jpg') }}" width="760" height="507" alt="A hairpin of the Stelvio Pass between walls of snow" loading="lazy" decoding="async">
+            <img src="{{ asset_url('/static/landing/lake-garda.jpg') }}" width="760" height="512" alt="The castle of Malcesine above Lake Garda" loading="lazy" decoding="async">
+          </div>
+          <figcaption>Lake Carezza, the Stelvio Pass, Lake Garda <span class="lc-credit">Photos, cropped: <a href="https://commons.wikimedia.org/wiki/File:Lago_di_Carezza_and_Latemar,_Carezza,_Trentino-Alto_Adige,_Italy,_2025_October.jpg" rel="noopener" data-i18n-skip>Ximonic</a>, <a href="https://commons.wikimedia.org/wiki/File:Stelvio_Pass_Bolzano_side_3.jpg" rel="noopener" data-i18n-skip>kallerna</a>, <a href="https://commons.wikimedia.org/wiki/File:Malcesine_Blick_auf_den_Lago_di_Garda_%26_das_Castello_Scaligero_09.jpg" rel="noopener" data-i18n-skip>Zairon</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></span></figcaption>
+        </figure>
+
+      </article>
+      </section>
+
+      <section class="lc-part" id="files">
+      <header class="lc-beat" data-reveal>
+        <p class="lp-eyebrow">03 · Files</p>
+        <h2 class="lc-h2">The new route, ready to share.</h2>
+      </header>
+
+      <article class="lc-agent" aria-label="The agent shares a presentation">
         <!-- The file preview of /app (file-viewer.js): the name of the file and
              "6 slides" in its head, Download, a rail of thumbnails and the
              page. In /app it opens beside the chat when the reader asks for
@@ -310,7 +240,7 @@
                 <div class="lc-slide">
                   <p class="lc-slide-kicker">Day 3 · 12 May</p>
                   <p class="lc-slide-title">Lake Resia</p>
-                  <p class="lc-slide-line">The Reschen Pass is open all year.</p>
+                  <p class="lc-slide-line">Via the Reschen Pass</p>
                   <ol class="lc-slide-route">
                     <li><b>Bolzano</b><span>start</span></li>
                     <li><b>Merano</b><span>35 min</span></li>
@@ -325,23 +255,18 @@
       </article>
       </section>
 
-      <!-- ====================================================== 04 BROWSER -->
       <section class="lc-part" id="browser">
       <header class="lc-beat" data-reveal>
         <p class="lp-eyebrow">04 · Browser</p>
-        <h2 class="lc-h2"><span>It fills in the booking in its own browser.</span> <span>Paying stays with you.</span></h2>
+        <h2 class="lc-h2">You take over at checkout.</h2>
       </header>
 
       <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Good. Book the hotel in Bolzano.</p>
+        <p class="lc-bubble">Book the hotel in Bolzano.</p>
       </div>
 
       <article class="lc-agent" aria-label="The agent prepares the booking">
-        <!-- The same panel with the Browser tab open, in the state where the
-             agent waits for the user: the bar above the picture says so and
-             offers the one button (workspace-view.js showTurn, agentWaits).
-             What the agent typed is a grey bar, not a name: the picture
-             shows that a field is filled, never with what. -->
+        {# No simulated payment inputs. The example ends at the handoff. #}
         <figure class="lc-ws" data-reveal>
           <div class="lc-ws-win">
             <div class="lc-ws-head">
@@ -350,7 +275,7 @@
             </div>
             <div class="lc-ws-turn">
               <span class="lc-ws-turn-dot" aria-hidden="true"></span>
-              <p><strong>The agent stopped at the payment</strong><span>Your card stays with you. Take over to pay.</span></p>
+              <p><strong>Booking prepared</strong><span>Waiting for you to pay.</span></p>
               <span class="lc-ws-take">Take over</span>
             </div>
             <div class="lc-ws-screen lc-ws-browser">
@@ -360,11 +285,6 @@
                   <b>Old-town hotel in Bolzano</b>
                   <span>10 to 13 May · 3 nights · 2 guests</span>
                   <span>Breakfast included</span>
-                  <div class="lc-book-fields" aria-hidden="true">
-                    <span class="is-filled"><small>Name</small><i></i></span>
-                    <span class="is-filled"><small>Email</small><i></i></span>
-                    <span class="is-open"><small>Card number</small><i></i></span>
-                  </div>
                   <p class="lc-book-total"><span>Total</span><b>{{ '405 €' if german else '€405' }}</b></p>
                 </div>
               </div>
@@ -373,14 +293,6 @@
           <figcaption class="lc-credit">Photo, cropped: <a href="https://commons.wikimedia.org/wiki/File:Waltherplatz_Bozen_Luftansicht.jpg" rel="noopener" data-i18n-skip>Aciarium</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></figcaption>
         </figure>
 
-        <div class="lp-agent-answer lc-answer">
-          <p class="lc-verdict" data-reveal><strong>The booking is ready to pay.</strong> Three nights cost €405.</p>
-          <dl class="md-figures" data-reveal>
-            <div><dt>per night with breakfast</dt><dd>{{ '135 €' if german else '€135' }}</dd></div>
-            <div><dt>last day to cancel for free</dt><dd>7 May</dd></div>
-            <div><dt>on foot to the old town</dt><dd>4 min</dd></div>
-          </dl>
-        </div>
       </article>
       </section>
       </div>
@@ -389,12 +301,8 @@
       <section class="lc-part" id="watch">
       <header class="lc-beat" data-reveal>
         <p class="lp-eyebrow">05 · Watch</p>
-        <h2 class="lc-h2"><span>It checks again every morning.</span> <span>You hear from it when the pass opens.</span></h2>
+        <h2 class="lc-h2">A heads-up when the pass opens.</h2>
       </header>
-
-      <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Tell me when the Stelvio opens.</p>
-      </div>
 
       <article class="lc-agent" aria-label="The agent prepares a Watch">
         <!-- The Watch card of /app, with its own classes and its own styles
@@ -430,7 +338,7 @@
           <span>Watch · 08:00</span>
         </p>
         <div class="lp-agent-answer lc-answer">
-          <p class="lc-verdict" data-reveal><strong>The Stelvio Pass is open.</strong> Both sides were cleared this morning.</p>
+          <p class="lc-verdict" data-reveal><strong>The Stelvio Pass is open.</strong></p>
         </div>
         <figure class="lc-photo" data-reveal>
           <img src="{{ asset_url('/static/landing/stelvio-road.jpg') }}" width="1280" height="720" alt="The hairpins of the Stelvio Pass road climbing a slope with the last snow" loading="lazy" decoding="async">
@@ -449,7 +357,7 @@
       <section class="lc-part lc-models" id="models">
       <header class="lc-beat" data-reveal>
         <p class="lp-eyebrow">Models</p>
-        <h2 class="lc-h2">You choose who works and who checks.</h2>
+        <h2 class="lc-h2">You pick the team.</h2>
       </header>
       <div class="lp-logos" data-reveal>
         <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/chatgpt.png') }}" alt="OpenAI ChatGPT"></span><span>ChatGPT</span></div>
@@ -468,6 +376,7 @@
 
       <!-- ============================================================ END -->
       <header class="lc-beat lc-beat--end" data-reveal>
+        <img class="lc-horizon" src="{{ asset_url('/static/brand/horizon.webp') }}" width="2400" height="480" loading="lazy" alt="">
         <h2 class="lc-h2">Try it with your own question.</h2>
       </header>
     </div>

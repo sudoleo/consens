@@ -1882,8 +1882,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       oben an und die gespeicherten Antworten sind direkt sichtbar.
 - [ ] Startbildschirm hell und dunkel: Buchstabenwolken blenden über einige
       Sekunden ein, ziehen langsam und bleiben dezent; Begrüßung, Composer und
-      Hinweiszeile stehen frei. Klick auf eine freie Stelle schickt eine
-      unregelmäßige Welle, Klicks auf Bedienelemente nicht. Mit der ersten
+      Hinweiszeile stehen frei. Klick auf eine freie Stelle zeigt kurz eine
+      schräge Lichtspur, Klicks auf Bedienelemente nicht. Mit der ersten
       Frage oder einem Bookmark verschwinden die Wolken; „New comparison“
       bringt sie zurück.
 - [ ] Einen gespeicherten Consensus nach Reload öffnen: Share-Link und Watch

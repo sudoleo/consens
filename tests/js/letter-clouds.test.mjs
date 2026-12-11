@@ -126,6 +126,24 @@ describe("letter clouds", () => {
     expect(app.state().ripples).toBeGreaterThan(0);
   });
 
+  it("replaces a light band on a second click and clears the tint after it fades", () => {
+    const app = boot();
+    const clouds = app.window.App.letterClouds;
+    let pixels;
+    app.fog().putImageData = image => { pixels = image.data.slice(); };
+    const tinted = () => pixels.some((channel, i) => i % 4 === 0 && channel !== pixels[i + 2]);
+    clouds.splash(120, 90);
+    clouds.splash(720, 120);
+    expect(app.state().ripples).toBe(1);
+    const start = app.window.performance.now();
+    app.frame(start + 480);
+    expect(tinted()).toBe(true);
+    app.frame(start + 1800);
+    expect(tinted()).toBe(false);
+    expect(app.state().ripples).toBe(0);
+    expect(app.queue).toHaveLength(0);
+  });
+
   it("keeps a wave click from selecting text, and only that click", async () => {
     const app = boot();
     const empty = app.document.getElementById("empty");
