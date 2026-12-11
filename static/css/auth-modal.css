@@ -518,16 +518,26 @@
      their own taps. */
   #loginModal .auth-forgot-row .auth-link::after { inset: -6px var(--hit-slop) -14px; }
   /* Under the button: the 44px grow downwards, the button keeps its edge. */
-  #loginModal .auth-alt-row .auth-link::after { inset: -4px var(--hit-slop) -18px; }
+  #loginModal .auth-alt-row .auth-link::after { inset: -4px var(--hit-slop) -19px; }
+}
+
+/* On a phone the dialog is a sheet from the bottom edge (modal-dialog.js,
+   overlays.css): Google and the fields in the thumb's reach, and with the
+   keyboard up the sheet stands on it. It scrolls inside, up to 56px short
+   of the status bar. */
+@media (max-width: 640px) {
+  #loginModal[data-presentation="sheet"] .auth-modal {
+    position: absolute;
+    width: auto;
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 56px);
+    margin: 0;
+    padding: 0 0 max(env(safe-area-inset-bottom, 0px), 8px);
+  }
+  #loginModal[data-presentation="sheet"] .auth-modal > .sheet-grip { margin: 0; }
+  body.keyboard-open #loginModal[data-presentation="sheet"] .auth-modal { padding-bottom: 0; scroll-padding-bottom: 16px; }
 }
 
 @media (max-width: 480px) {
-  /* Where the page reaches under the status bar (the iPhone app, a home
-     screen app) the dialog starts below it; in Safari the inset is 0. */
-  #loginModal .auth-modal {
-    margin-top: max(12px, env(safe-area-inset-top));
-    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
-  }
   #loginModal .auth-head { padding: 24px 20px 0; }
   #loginModal .auth-tabs { margin-inline: 20px; }
   #loginModal .auth-form { padding: 18px 20px 20px; }

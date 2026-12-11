@@ -49,6 +49,12 @@
      --dur-beat. Nothing loops at a third speed. */
   --dur-spin: 800ms;
   --dur-beat: 1800ms;
+  /* A sheet on a phone (popover.js, overlays.css) rises at the pace of a
+     thing the hand moved and goes down faster; a pressed control lets go
+     over --dur-release. */
+  --dur-sheet: 360ms;
+  --dur-sheet-out: 240ms;
+  --dur-release: 160ms;
 
   /* Press. Everything you press gives way by the same amount (and does not
      move at all with "reduce motion", below). */
@@ -158,6 +164,48 @@
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/* Under a finger the app is an app, not a page:
+   - a control takes a tap at once (no wait for a double tap to zoom);
+   - its chrome (controls, bars, the drawer, sheets, the notice line) is not
+     text: a long press neither selects it nor opens the link menu. What is
+     read stays selectable: answers, questions, code, quotes, every field;
+   - a press is one tone step at once, over whatever fill the control has
+     (motion.js sets data-pressed), gliding away in --dur-release; the round
+     filled Send gives way a little more. */
+@media (hover: none) and (pointer: coarse) {
+  :where(button, [role="button"], [role="tab"], [role="switch"], [role^="menuitem"], [role="option"],
+    summary, label, select, a[href], input:is([type="checkbox"], [type="radio"], [type="range"])) {
+    touch-action: manipulation;
+  }
+
+  :where(button, [role="button"], [role="tab"], [role="switch"], [role^="menuitem"], [role="option"],
+    summary, label, .app-mobile-header, .sidebar, [data-popover], .sheet-grip, .toast,
+    .settings-nav, .settings-header, .faq-header) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable="true"]) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
+  /* A sheet's rows step on their own (overlays.css "Sheets"). */
+  [data-pressed]:not([data-sheet] *) {
+    box-shadow: inset 0 0 0 100vmax var(--hover) !important;
+  }
+
+  .input-action-btn-primary {
+    --press-scale: 0.96;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .input-action-btn-primary { --press-scale: 1; }
 }
 
 /* --------------------------------------------------------------------------
@@ -283,7 +331,8 @@ a.text-link {
 
 /* One scroll lock. While a layer covers the page - a modal
    dialog, the phone menu, the activity sheet, a sentence card or the
-   sources sheet on a phone, the Memory and Gmail & Calendar sheets - the page
+   sources sheet on a phone, any popover shown as a sheet on a phone
+   (popover.js), the Memory and Gmail & Calendar sheets - the page
    behind it does not move along with a finger or the wheel. The layers' own
    state is the switch, so there is nothing to hold or to forget to release.
    Scrolling inside a layer stays its own (overscroll-behavior: contain
@@ -295,7 +344,7 @@ a.text-link {
    behind the dialog instead of the bottom of the window, and come back
    when it closes. */
 html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-sheet-backdrop:not([hidden]),
-  .memory-edit-backdrop:not([hidden]), .agent-google-overlay:not([hidden]))) {
+  [data-popover][data-sheet="in"], .memory-edit-backdrop:not([hidden]), .agent-google-overlay:not([hidden]))) {
   overflow: hidden;
   overscroll-behavior: none;
 }

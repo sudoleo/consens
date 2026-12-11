@@ -25,6 +25,9 @@ HIT_AREA = r"""el => {
 def assert_tappable(page, selector, drawn=None, at_least=44):
     element = page.locator(selector).first
     expect(element).to_be_visible()
+    # On a phone a dialog is a sheet whose content scrolls inside it: a
+    # finger reaches what lies further down once it is scrolled there.
+    element.scroll_into_view_if_needed()
     area = element.evaluate(HIT_AREA)
     assert not area.get("covered"), (selector, area)
     # Sampling at whole pixels from a fractional centre: 44 px reads 43 or 44.

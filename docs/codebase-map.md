@@ -1393,6 +1393,30 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bleibt synchron (Fokus und Seite sofort zurück); das Ausblenden malt CSS
   (`overlays.css`, `display`/`overlay` mit `allow-discrete`).
   `App.closeIcon()` liefert das eine gezeichnete Schließen-Kreuz.
+  **Am Handy (≤ 640px, seit 2026-12-11)** schreibt `open()` vor `showModal()`
+  `data-presentation` an den Dialog: `"page"` für lange Inhalte (Settings
+  `#systemPromptModal`, Help `#helpModal`, Archiv `#chatArchiveDialog`,
+  Anhang-Vorschau `#attachmentViewerModal`), sonst `"sheet"`; ein Dialog wählt
+  selbst mit `bind(dialog, {presentation})` oder `data-presentation` im
+  Markup. *Sheet:* die Fläche (`:scope > .modal-content`) unten bündig, volle
+  Breite, oben 28px rund, Griff `.sheet-grip` (Tipp schließt, außer bei
+  `keepOpen()`), Titel 20px links, Hauptknopf 50px; der Finger zieht sie über
+  `App.popover.pull` (Abdunklung = Hintergrundfarbe des Dialogs, die mitgeht).
+  *Page:* ganzer Bildschirm ohne Ecken, der eigene Kopf des Dialogs wird zur
+  ruhigen Leiste (Safe Area + 52px, Titel 17px mittig, Kreuz 44px), der
+  Inhalt scrollt bis in die untere Safe Area; mit Tastatur endet die Seite an
+  ihr (`--keyboard-height`). Ändert ein offener Handy-Dialog seine Größe
+  (Tastatur kommt), holt ein `ResizeObserver` das fokussierte Feld wieder in
+  Sicht (`scrollIntoView({block: "nearest"})`): WebKit hatte es für die alte
+  Höhe platziert. Beim Blatt läuft die Fläche unter der schwebenden
+  Tastaturleiste weiter (Schatten in `--raise`). Beide fahren von unten herein (`--dur-sheet`,
+  360ms) und hinaus (`--dur-sheet-out`, 240ms), der `<dialog>` bleibt deckend
+  und blendet nur seine Abdunklung (`overlays.css` „On a phone a dialog is a
+  sheet or a page“, Köpfe in `components-modals.css`, Login in
+  `auth-modal.css`). `App.confirm` ist dort ein Aktionsblatt: Frage 17px,
+  Knöpfe gestapelt über die volle Breite, die Antwort oben, „Cancel“ zuletzt,
+  eine endgültige Antwort in `--dispute` auf Tonfläche; ihr Bestätigen ruft
+  `App.haptic?.("warning")`.
 - **Ebenen über dem Inhalt (seit 2026-10-20, Apple-Audit C1, C4, E1, E3, E6,
   E10, G1, G3)** — ein Material und eine Bewegung für alles, was über der
   Seite liegt (`static/css/overlays.css`, nach allen Komponenten geladen):
@@ -1423,6 +1447,45 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Rein: 4px + 98 % in `--dur-state`/`--ease-out`; raus `--dur-press`/
     `--ease-in`. Die Bewegung kommt aus CSS (`display` allow-discrete), das
     Öffnen/Schließen der Module bleibt synchron.
+    **Am Handy (≤ 640px, seit 2026-12-11) ist jedes offene Popover ein
+    Bottom-Sheet**, ohne dass ein Modul etwas tut: `popover.js` hebt das
+    Element des Moduls an Ort und Stelle in den Top-Layer (`popover="manual"`,
+    `showPopover()`; Markup, Listener und CSS-Kontext bleiben), `overlays.css`
+    („3b. Sheets“) gibt ihm über `data-sheet` die Form: unten bündig mit Safe
+    Area, volle Breite, oben 28px rund, `--raise`, dunkel eine `--line` oben,
+    Höhe nach Inhalt bis `100dvh − Safe Area oben − 56px`, innen scrollend mit
+    weichen Kanten (`data-sheet-up`/`-down`). Dazu ein Griff
+    (`.sheet-grip[data-sheet-grip][role=button]`, 36×5, Name „Close“, Tipp oder
+    VoiceOver-Doppeltipp schließt) und ein Scrim (`.sheet-scrim`, `--scrim`,
+    Tipp schließt beim Abheben des Fingers per `touchend`, weil WebKit für
+    einen Tipp während der Einfahrt keinen `click` liefert; solange das Blatt
+    noch einfährt, `--dur-sheet`, zählt ein Tipp auf den Scrim nicht — der
+    Finger meinte, was eben noch dort lag). Mit offener Tastatur läuft die
+    Fläche unter der schwebenden Tastaturleiste weiter. Zustände: `data-sheet="in"` (offen), `"out"` (fährt in
+    `--dur-sheet-out` hinab), `"ghost"` (die Ebene, die beim Weiterblättern zur
+    Seite gleitet). Entscheidung in einem Microtask nach `opened()`/`closed()`:
+    Schließen + Öffnen im selben Task ist *ein* Blatt, das weiterblättert ((+) →
+    Nachdenken), nie ein zweites Blatt. Immer nur eines; die Seite dahinter ist
+    `inert` und gesperrt (`html:has([data-popover][data-sheet="in"])` in
+    `foundation.css`), Tab bleibt im Blatt, Fokus kommt beim Schließen an den
+    Auslöser zurück; ein Feld im Blatt (`data-sheet-typing`) macht es so hoch
+    wie erlaubt, es endet an der Tastatur (`--keyboard-inset` aus Paket 1, sonst
+    `visualViewport` → `--sheet-keyboard`). Zeilen bekommen die eine Zeilenform
+    (52px, 20px Rand, Glyph 22px in 28px-Spalte, Titel 17px, Zweitzeile 15px
+    `--ink-3`, Haarlinie ab Textkante, Gruppen 12px Abstand + Überschrift 13px).
+    Wahl in einem Blatt ruft `App.haptic?.("selection")`, ein Schalter
+    `"light"`. Weitere Schnittstellen: `turn(el, draw, {back})` — zweite Ebene
+    im selben Blatt (Prüfer → Eigene, Modell → Stufe; `model-picker.js` ruft es
+    bei jedem Ebenenwechsel): alter Inhalt gleitet als Kopie zur Seite, der
+    neue kommt von der anderen, die Höhe gleitet mit; `pull(surface, {dim,
+    dismiss, enabled})` — die Hand auf einem Blatt, für Popover-, Dialog-
+    Blätter und die Hinweiszeile: Griff/Kopf zieht immer, der Inhalt nur oben
+    angekommen und nach unten; folgt 1:1, > 30 % der Höhe oder > 0,5 px/ms
+    schließt (`App.haptic?.("light")`), sonst zurück, nach oben nur steifer
+    Widerstand; `sheet()` (das offene Blatt), `phone()`. Ausnahmen: `register(el,
+    {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte,
+    Quellen-Sheet, die am Handy schon ihr eigenes Blatt sind). Wird das
+    Fenster breiter als 640px, schließt das Blatt (`reason: "resize"`).
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
@@ -1451,6 +1514,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     `#composerInputNotice` unter `#agentComposerNotice`, faltet weich auf und
     zu und verschwindet beim nächsten Tippen; ein neuer Hinweis während des
     Zufaltens dreht die Faltung um, statt mit ihr zu verschwinden.
+    Am Handy (≤ 640px) ist die Zeile eine ruhige Fläche (`--raise`, Tinte)
+    über die Breite mit 20px Rand, kommt von unten und geht nach unten; ein
+    Finger schiebt sie hinab und weg (`App.popover.pull`, wie ihr Kreuz:
+    `onExpire` läuft). `success`/`error` rufen beim Erscheinen
+    `App.haptic?.(tone)`.
   - **Bestätigung (`confirm-dialog.js`):** `App.confirm({title, body,
     confirmLabel, cancelLabel, danger, list, note, link})` → `Promise<boolean>`; ein
     `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Optional unter dem
@@ -1465,12 +1533,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (SVG-X 16px, Strich 1,75, 32-px-Kreis, auf Touch 44 px Trefferfläche);
     nirgends mehr „×“/„✕“-Glyphen (Test).
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
-  Tokens für Skript: `ms("layer")`, `ease("out")`, `reduced()`,
+  Tokens für Skript: `ms("layer")` (auch `"sheet"` 360, `"sheet-out"` 240,
+  `"release"` 160), `ease("out")`, `reduced()`,
   `leave(el, done)`, `switchTheme(apply)` (Hell/Dunkel in einem Schritt:
   `html.is-theme-switching` schaltet für das Bild alle Transitions ab, eine
   View-Transition blendet die Seite einmal über). FLIP-Gleiten (`app-core.js`,
   Antwortleser), Zeilen-/Chip-Animationen (`firebase.js`, Starter, Aktivität)
-  lesen Dauer und Kurve hier.
+  lesen Dauer und Kurve hier. Unter dem Finger (seit 2026-12-11) setzt es
+  `data-pressed` auf das berührte Bedienelement (eine Tonstufe sofort,
+  `foundation.css` „Touch“) und lässt sie beim Loslassen in `--dur-release`
+  ausgleiten; ein leerer `touchstart`-Listener lässt WebKit `:active` unter
+  dem Finger zeichnen. `foundation.css` setzt dort auch `touch-action:
+  manipulation` auf Bedienelemente und nimmt Chrom (Knöpfe, Leisten,
+  Schublade, Blätter, Hinweiszeile) die Textauswahl und das Link-Menü;
+  Antworten, Fragen, Code, Zitate und Felder bleiben auswählbar.
 - **`disclosure.js`** (`window.App.disclosure`) — jedes `<details>` in `/app`
   öffnet und schließt seine Höhe weich (`--dur-state`); Module mit eigener
   Bewegung („Thought for …“, Watch-Einstellungen, Reader-Frage) stoppen den
@@ -1481,8 +1557,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und `data-tooltip`: Zeiger nach 500 ms (beim Weiterziehen sofort), Fokus,
   den eine Taste bewegt hat (ein Fokus, den die App nach Tipp oder Klick
   selbst setzt, etwa auf das Panel-Glyph des geöffneten Menüs, zeigt keinen:
-  unter dem Finger blieb „Collapse sidebar“ sonst stehen), Tipp auf eine Marke
-  ohne eigene Aktion; das `title`-Attribut wird nur
+  unter dem Finger blieb „Collapse sidebar“ sonst stehen); unter dem Finger
+  nie (seit 2026-12-11: nur `pointerType` mouse/pen); das `title`-Attribut wird nur
   während des Hoverns geparkt (`data-tooltip-title`), damit der Browser keinen
   zweiten zeichnet. Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der

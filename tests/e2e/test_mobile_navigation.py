@@ -447,9 +447,17 @@ def test_mobile_actions_keep_dialogs_focus_and_new_chat_behavior(browser, phase4
         expect(cite).to_be_focused()
         cite.click()
         expect(menu).to_be_visible()
-        assert menu.bounding_box()['y']>=cite.bounding_box()['y']+cite.bounding_box()['height']
-        assert menu.bounding_box()['x']+menu.bounding_box()['width']<=390
-        # The menu opens over the fade beneath the islands, not under it.
+        # On a phone the menu is the bottom sheet (popover.js): across the
+        # width, flush with the bottom edge, over everything once it is in.
+        # Measured against its scrim, which covers the screen: desktop
+        # Chromium keeps a scrollbar a phone does not have.
+        expect(menu).to_have_attribute('data-sheet', 'in')
+        page.wait_for_function("() => !document.getElementById('consensusActionsMenuGlobal').getAnimations().length")
+        box=menu.bounding_box()
+        screen=page.locator('.sheet-scrim').bounding_box()
+        assert screen['x']==0 and screen['width']>=379 and abs(screen['y']+screen['height']-820)<=1
+        assert box['x']==0 and box['width']==screen['width']
+        assert abs(box['y']+box['height']-(screen['y']+screen['height']))<=1
         assert share_item.evaluate('el => {const r=el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}')
         reader_screenshot(page,'mobile-topbar-cite')
         page.keyboard.press('Escape')

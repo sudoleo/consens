@@ -909,3 +909,147 @@
   }
 }
 
+
+/* --- On a phone: the menu as a sheet (popover.js, overlays.css "Sheets") ---
+   The rows take the sheet's anatomy from overlays.css; what is the model
+   menu's own follows here. The way back is the level's head: its chevron
+   in a 44px column at the edge, the level's name as the title (17px
+   semibold), the reviewers' switch at the end of the same line. */
+[data-popover][data-sheet] .model-picker-head {
+  min-height: 52px;
+  margin: 0;
+  padding: 0 12px 0 0;
+  border: 0;
+}
+
+[data-popover][data-sheet] .model-picker-option.model-picker-back-option {
+  gap: 4px;
+  padding-left: 8px !important;
+  background-image: none;
+  color: var(--ink);
+}
+
+[data-popover][data-sheet] .model-picker-back-option .model-picker-option-chevron {
+  width: 44px;
+  height: 22px;
+  margin: 0 -6px 0 -6px;
+  color: var(--ink);
+}
+
+[data-popover][data-sheet] .model-picker-back-option .model-picker-option-label {
+  font-weight: var(--font-weight-semibold) !important;
+}
+
+/* The check of the chosen row and the chevron of a row that leads on, at
+   the sheet's edge. */
+[data-popover][data-sheet] .model-picker-option.is-selected,
+[data-popover][data-sheet] .model-picker-preset-option:not(.model-picker-custom-option) {
+  padding-right: 52px !important;
+}
+
+[data-popover][data-sheet] .model-picker-option.is-selected::after {
+  right: 24px;
+  width: 7px;
+  height: 13px;
+  color: var(--ink);
+}
+
+[data-popover][data-sheet] .model-picker-option-chevron {
+  width: 15px;
+  height: 15px;
+  margin-right: 0;
+}
+
+[data-popover][data-sheet] .model-picker-preset-name,
+[data-popover][data-sheet] .model-picker-option.is-selected {
+  font-weight: var(--font-weight-regular);
+}
+
+[data-popover][data-sheet] .model-picker-preset-label {
+  gap: 1px;
+}
+
+[data-popover][data-sheet] .model-picker-preset-mark {
+  --mark-ring: var(--raise);
+  width: 22px;
+  height: 22px;
+}
+
+[data-popover][data-sheet] .model-picker-preset-mark img {
+  width: 13px;
+  height: 13px;
+}
+
+/* Custom: one line per provider, its box in the glyph column. */
+[data-popover][data-sheet] .model-picker-row {
+  min-height: 52px;
+  padding-left: 12px;
+  gap: 0;
+}
+
+[data-popover][data-sheet] .model-picker-row + .model-picker-row {
+  background-image: linear-gradient(var(--line-soft), var(--line-soft));
+  background-position: 56px 0;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+[data-popover][data-sheet] .model-picker-row .model-picker-row-toggle {
+  width: 44px;
+  min-height: 52px;
+}
+
+[data-popover][data-sheet] .model-picker-row .model-picker-option.model-picker-row-open {
+  padding-left: 0 !important;
+  background-image: none;
+}
+
+[data-popover][data-sheet] .model-picker-row-check {
+  width: 22px;
+  height: 22px;
+}
+
+[data-popover][data-sheet] .model-picker-row-check::after {
+  top: 3px;
+  left: 7px;
+  width: 5px;
+  height: 10px;
+}
+
+/* The reviewers' switch at the end of a line: the iPhone's size. */
+[data-popover][data-sheet] .model-picker-switch {
+  width: 64px;
+  height: 44px;
+}
+
+[data-popover][data-sheet] .model-picker-switch::before {
+  top: 6px;
+  left: 6px;
+  width: 51px;
+  height: 31px;
+}
+
+[data-popover][data-sheet] .model-picker-switch::after {
+  top: 8px;
+  left: 8px;
+  width: 27px;
+  height: 27px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .18);
+}
+
+[data-popover][data-sheet] .model-picker-switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+
+[data-popover][data-sheet] .model-picker-section-label:has(> .model-picker-switch) {
+  padding-right: 8px !important;
+}
+
+[data-popover][data-sheet] .model-picker-section-label > .model-picker-requirement + .model-picker-switch {
+  margin: -14px 0 -12px 0;
+}
+
+[data-popover][data-sheet] .model-picker-note {
+  margin: 10px 20px 4px;
+  font-size: 13px;
+}

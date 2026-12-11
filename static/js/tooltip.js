@@ -11,9 +11,9 @@
 //     focus the app moves after a tap or a click (the open drawer's first
 //     control) is nobody reading by keys, and under a finger nothing would
 //     take the line away again;
-//   - touch: a tap on a mark that does nothing else (a model logo, a token
-//     count, a status) shows it for a moment. A control keeps its tap; what
-//     its tooltip says is written out where it leads.
+//   - touch: never. A finger has no rest to wait for, and a line that
+//     appears under it covers what was just tapped; what a mark means is
+//     written out where it leads (a sheet's rows, a menu's words).
 //
 // `title` stays the element's attribute (scripts and assistive technology
 // keep reading it); only while a pointer rests on the element is it parked
@@ -33,8 +33,6 @@
 
   const REST_MS = 500;
   const CHAIN_MS = 800;   // moving on to the next mark within this: no wait
-  const TOUCH_MS = 2600;
-  const INTERACTIVE = "a[href], button, input, select, textarea, summary, label, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [contenteditable='true']";
   const MARK = "[data-tooltip], [title], [data-tooltip-title], [data-tooltip-overflow]";
   const POPUP = "[data-popover], [role='menu'], [role='listbox'], [role='dialog'], dialog";
   // aria-expanded alone also marks an open disclosure (the sidebar, a
@@ -44,7 +42,6 @@
   let tip = null;
   let target = null;
   let timer = 0;
-  let hideTimer = 0;
   let lastHiddenAt = 0;
   let keys = false;       // the last input was a key, not a pointer
 
@@ -162,7 +159,6 @@
 
   function hide() {
     window.clearTimeout(timer);
-    window.clearTimeout(hideTimer);
     timer = 0;
     if (!target && !tip?.classList.contains("visible")) return;
     if (target) {
@@ -184,7 +180,7 @@
   }
 
   function onPointerOver(event) {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
     const element = findTarget(event.target);
     if (!element || element === target) return;
     if (target) hide();
@@ -210,15 +206,6 @@
     schedule(element, REST_MS);
   }
 
-  function onPointerUp(event) {
-    if (event.pointerType !== "touch") return;
-    const element = findTarget(event.target);
-    if (!element || event.target.closest(INTERACTIVE)) return;
-    hide();
-    show(element);
-    hideTimer = window.setTimeout(hide, TOUCH_MS);
-  }
-
   let bound = false;
   function init() {
     ensure();
@@ -232,7 +219,6 @@
       keys = false;
       if (event.pointerType !== "touch") hide();
     }, true);
-    document.addEventListener("pointerup", onPointerUp);
     document.addEventListener("keydown", event => {
       keys = true;
       if (event.key === "Escape") hide();
