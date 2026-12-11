@@ -113,7 +113,13 @@ Kein weißer Blitz, kein Sprung:
 - **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
   zum ersten `appearance` der Seite das zuletzt gemeldete Theme
   (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten
-  Meldung das des Systems.
+  Meldung das des Systems. Den Startbildschirm selbst malt iOS vor dem
+  ersten Code der App und nur im Theme des Systems: Ist das System hell und
+  die Seite dunkel, steht beim Kaltstart erst der helle Startbildschirm,
+  dann blendet iOS in ~0,3 s auf die dunkle Abdeckung über. Das erste Bild
+  der App ist schon dunkel; ein früheres `traitOverrides` an der Szene
+  (ausprobiert) ändert daran nichts. Eine feste Farbe des Startbildschirms
+  verlöre im häufigeren Fall (Seite folgt dem System), also bleibt es so.
 - **Beendeter Web-Prozess** (iOS räumt ihn unter Speicherdruck ab, meist im
   Hintergrund): dieselbe Abdeckung steht über der leeren Seite, bis sie
   wieder `ready` sagt.
@@ -131,14 +137,19 @@ Was die App an der `WKWebView` hinter SwiftUIs `WebView` einstellt
 (`WebViewHost.swift`; SwiftUI reicht sie nicht heraus, `WebViewAnchor`
 sucht sie im Fenster):
 
-- **Die Seite als Ganzes bewegt sich nie.** WebKit lässt die Scroll-View in
-  beide Richtungen nachfedern und setzt `bouncesHorizontally`/`Vertically`
-  bei jeder Aktualisierung neu aus der `overscroll-behavior` der Seite; ein
-  schräger Wisch zog so die ganze Seite zur Seite und nach oben, dahinter
-  lag Schwarz. Allein `scrollView.bounces = false` hält WebKit für das Wort
-  der App (es verknüpft es mit seinem eigenen). Dahinter liegt trotzdem
-  `Ground` (`underPageBackgroundColor`, Fenster), nie Schwarz. Scrollen in
-  der Seite (Thread, Blätter) bleibt, wie die Seite es sagt.
+- **Die Seite bewegt sich nur auf und ab.** Zur Seite gibt sie nie nach
+  (`alwaysBounceHorizontal = false`, die Seite ist nie breiter als der
+  Bildschirm): ein schräger Wisch zieht sie nicht von den Rändern weg. Auf
+  und ab federt sie an beiden Enden weich nach wie eine iOS-Liste;
+  Kopfleiste und Composer stehen dabei still. `bounces` lässt die App, wie
+  WebKit es hat: WebKit setzt `bouncesHorizontally`/`Vertically` bei jeder
+  Aktualisierung aus der `overscroll-behavior` der Seite, die Seite sagt
+  also selbst, wo sie nachfedert. Der leere Startbildschirm federt nicht
+  (`html:has(> body.is-hero:not(.keyboard-open))`, components-input.css),
+  mit offener Tastatur schon: Erst dieses Nachfedern lässt die Scroll-View
+  dem Finger folgen, und nur dann nimmt ein Zug nach unten die Tastatur mit
+  (`keyboardDismissMode`). Hinter der Seite liegt `Ground`
+  (`underPageBackgroundColor`, Fenster), nie Schwarz.
 - **Kein Zoom, keine Link-Vorschau, keine Zurück-Geste:**
   `webViewMagnificationGestures(.disabled)`, `webViewLinkPreviews(.disabled)`,
   `webViewBackForwardNavigationGestures(.disabled)`; der Wisch vom linken

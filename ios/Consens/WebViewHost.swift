@@ -72,14 +72,13 @@ enum WebViewTuning {
         let scroll = webView.scrollView
         // Pulling the chat down takes the keyboard along, as in Messages.
         scroll.keyboardDismissMode = .interactive
-        // The page as a whole stays where it is. WebKit lets its scroll view
-        // rubber-band on both axes even when the page is no wider than the
-        // screen; a diagonal drag then pulled the whole page sideways and
-        // up, and showed what lies behind it at the edges. The chat still
-        // scrolls; only the overshoot is gone. WebKit sets each axis again
-        // from the page's overscroll-behavior on every update and keeps only
-        // `bounces` as the app's word, so it is that one, not an axis.
-        scroll.bounces = false
+        // The page moves up and down only. Sideways it never gives, so a
+        // diagonal drag cannot pull it off the edges. Up and down it
+        // overshoots softly at both ends as iOS lists do, and that overshoot
+        // is also what lets a pull take the keyboard away on a page with
+        // nothing to scroll. `bounces` stays as WebKit has it: WebKit sets
+        // each axis from the page's overscroll-behavior on every update, so
+        // the page decides where it may overshoot (components-input.css).
         scroll.alwaysBounceHorizontal = false
         // Should anything still show past the page, it is the app's ground.
         webView.underPageBackgroundColor = UIColor(resource: .ground)

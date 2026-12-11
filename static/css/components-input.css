@@ -145,9 +145,11 @@ textarea:focus {
    body 100vh, which on an iPhone is the tall viewport behind Safari's bars:
    the screen scrolled by that difference, field and greeting slid while the
    letter clouds stayed. The small viewport is what is always visible; and a
-   page with nothing to scroll does not rubber-band either. */
+   page with nothing to scroll does not rubber-band either. With the keyboard
+   up it may: in the iPhone app the pull down that takes the keyboard away is
+   that overshoot (WebKit gives the app's scroll view no other). */
 body.is-hero { min-height: 100svh; }
-html:has(> body.is-hero) { overscroll-behavior-y: none; }
+html:has(> body.is-hero:not(.keyboard-open)) { overscroll-behavior-y: none; }
 
 /* The field, not the block under it, is what stands still: with a shift of
    half the block's own height, every notice, file, new example or line of

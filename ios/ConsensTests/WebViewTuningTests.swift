@@ -23,12 +23,12 @@ import WebKit
         #expect(!FormAccessory.hide(in: other))
     }
 
-    @Test func thePageAsAWholeNeverMoves() {
+    @Test func thePageMovesUpAndDownOnly() {
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         WebViewTuning.apply(to: webView)
-        #expect(!webView.scrollView.bouncesHorizontally)
-        #expect(!webView.scrollView.bouncesVertically)
         #expect(!webView.scrollView.alwaysBounceHorizontal)
+        // The soft overshoot at the ends stays the page's to give or not.
+        #expect(webView.scrollView.bounces)
         #expect(webView.scrollView.keyboardDismissMode == .interactive)
     }
 }

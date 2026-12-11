@@ -1126,7 +1126,11 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
       box-shadow var(--dur-layer) var(--ease-standard);
   }
 }
-/* In a chat the keyboard leaves 8px of air too (shell.css lifts the block). */
+/* In a chat the keyboard leaves 8px of air too (shell.css lifts the block),
+   the same as on the start screen. Opened, the field grows upward from the
+   pill's bottom edge: the field's own outer gap below stays 0 as in the pill,
+   or the keyboard stood 18px off. */
 @media (max-width: 640px) {
   body.keyboard-open:not(.is-hero) .input-section { padding-bottom: 8px; }
+  body:not(.is-hero):not(.direct-comparison-preview) .input-section > .chat-input-container { margin-bottom: 0; }
 }

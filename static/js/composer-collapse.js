@@ -263,11 +263,14 @@
   // ---- Der Tap auf den eingeklappten Composer ------------------------------
   // Aufgeklappt ist der Composer mehr als doppelt so hoch, und die Zeile mit
   // (+), Modellwahl und Senden liegt danach genau dort, wo der Finger
-  // aufgesetzt hat. Der Browser loest den Klick auf der NEUEN Position auf:
-  // man tippt aufs Feld und trifft den Modellwaehler. Deshalb nimmt dieser
-  // Handler den Tap selbst an — aufklappen, Fokus noch in derselben Geste ins
-  // Feld setzen (nur so geht die Tastatur auf und der Cursor bleibt drin) und
-  // den nachfolgenden Klick verwerfen.
+  // aufgesetzt hat: der Klick dieses Taps wuerde den Modellwaehler treffen
+  // und wird deshalb verworfen. Aufgeklappt wird erst mit dem Fokus, den der
+  // Tap dem Feld selbst gibt (focusin unten), oder, auf der Pille neben dem
+  // Feld, mit dem Fokus, den sein Klick setzt. Bis der Finger oben ist,
+  // aendert sich unter ihm nichts. Ein Fokus schon in pointerdown oeffnete
+  // in der iPhone-App (WebKit, iOS 26/27) auf dem Startbildschirm das Feld
+  // ohne Tastatur, und es kam kein Klick mehr: man musste ein zweites Mal
+  // tippen.
   let clickGuard = null;
   // Parts of the composer block whose tap is their own action.
   const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, .agent-composer-notice, "
@@ -286,9 +289,8 @@
       releaseClickGuard();
       event.preventDefault();
       event.stopPropagation();
-      // Zweiter Versuch fuer den Fokus: pointerdown reicht auf iOS nicht
-      // immer, um die Tastatur zu oeffnen — der Klick ist ebenfalls eine
-      // Nutzergeste und damit die letzte Gelegenheit dafuer.
+      // Ein Tap auf die Pille neben dem Feld: der Klick ist eine Geste der
+      // Person, die Tastatur kommt mit diesem Fokus.
       focusField();
     };
     clickGuard = {
@@ -335,14 +337,11 @@
       return;
     }
 
-    event.preventDefault();
     swallowNextClick();
-    expand();
-    focusField();
   }, true);
 
-  // Fokus kann auch ohne Tap ankommen (Tastatur, Sprachassistent, ein Skript,
-  // das eine Frage vorbefuellt).
+  // Hier oeffnet der Tap aufs Feld (siehe oben), ebenso ein Fokus ohne Tap
+  // (Tastatur, Sprachassistent, ein Skript, das eine Frage vorbefuellt).
   document.addEventListener("focusin", function (event) {
     if (event.target.closest?.("#sendButton.is-cancel-action")) return;
     if (event.target.closest?.(OWN_TAPS)) return;

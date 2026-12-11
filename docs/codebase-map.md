@@ -5342,7 +5342,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihn nicht zum Cursor scrollt. Ändert sich sein Inhalt unterwegs (der Text
   kommt erst nach dem Fokus), gleitet er am Ende zur echten Höhe
   (`settleAnimation`) statt zu springen (2026-11-06: der Sprung ließ einen
-  Tipp auf Senden ins Leere gehen).
+  Tipp auf Senden ins Leere gehen). Der Tipp auf die Pille öffnet über den
+  Fokus, den er dem Feld selbst gibt (`focusin`), auf der Pille neben dem Feld
+  über einen Fokus in seinem Klick; `pointerdown` verwirft nur den Klick des
+  Tipps. Ein Fokus schon in `pointerdown` öffnete in der iPhone-App (WebKit)
+  auf dem Start das Feld ohne Tastatur.
 - **`composer-invite.js`** (seit 2026-10-15, vor `app-init.js`, nur zur Laufzeit
   gerufen) — lädt zur ersten Frage ein. `window.App.composerInvite`:
   `sendAsGuest()` (erste Prüfung in `window.sendQuestion`, `query-send.js`):

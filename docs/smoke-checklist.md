@@ -1642,7 +1642,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Kaltstart (App im App-Umschalter beenden, neu öffnen), hell und
       dunkel: Startbildschirm, dann dieselbe Fläche mit dem Zeichen an
       derselben Stelle, dann blendet die Seite ein; nie Weiß auf Dunkel,
-      kein Sprung des Zeichens.
+      kein Sprung des Zeichens. Ausnahme, die iOS vorgibt: System hell,
+      App dunkel zeigt erst den hellen Startbildschirm (docs/ios-app.md).
 - [ ] Tastatur, auch am Gerät: keine Leiste mit Pfeilen und „Fertig“ über
       ihr; der Composer fährt im Takt der Tastatur, steht an ihrer Kante,
       ohne Lücke und ohne Sprung, Senden bleibt sichtbar, auf dem
@@ -1652,8 +1653,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Mit Hardware-Tastatur (am Gerät oder Simulator mit „Connect Hardware
       Keyboard“): Tippen ins Feld hebt nichts an, Senden mit Return.
 - [ ] Im Chat mit dem Finger schräg und seitlich über den Hintergrund
-      wischen: die Seite als Ganzes bewegt sich nicht, nirgends Schwarz an
-      Rändern oder Ecken. Der Thread scrollt weiter.
+      wischen: die Seite geht nie zur Seite, nirgends Schwarz an Rändern
+      oder Ecken. Der Thread scrollt weiter und federt oben und unten weich
+      nach; Kopfleiste und Composer bleiben dabei stehen.
+- [ ] Startbildschirm, Tastatur offen, nach unten ziehen: die Tastatur
+      geht weg. Ohne Tastatur federt der Startbildschirm nicht.
 - [ ] Wisch vom linken Rand führt nie zu einer Zurück-Seite; die Geste
       gehört der Seite. Zwei Finger zoomen die Seite nicht; Bilder im Chat
       zoomen weiter.
