@@ -94,7 +94,10 @@
          over its headline: an agent harness. -->
     <header class="lc-intro" id="product">
       {% from "partials/brand.html" import brand_mark %}
-      {{ brand_mark("lc-symbol", width=140, height=100, silver=true) }}
+      <div class="lc-sky" aria-hidden="true">
+        <img class="lc-orbit" src="{{ asset_url('/static/brand/stardust.webp') }}" width="2880" height="960" alt="">
+        {{ brand_mark("lc-symbol", width=140, height=100, silver=true) }}
+      </div>
       <p class="lp-eyebrow lp-hero-kind">Agent harness</p>
       <h1 class="lp-hero-claim"><span>One AI does the work.</span> <span>Several check it.</span></h1>
       <a class="lc-intro-hint" href="#harness">See what one AI missed.<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></a>

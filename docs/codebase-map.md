@@ -729,10 +729,10 @@ work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Tite
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
 `og-home-v2.png` aus `og_image.BRAND_HEADLINE` (= Hero) tragen denselben Satz.
 Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
-Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Das Lichtband der
-Landing (`templates/partials/contours.html`) setzt an den Schnittkanten
-des silbernen Signets an. Es entfaltet sich einmal, bei reduzierter Bewegung
-steht es sofort. Die kompakte Variante der App zeigt nur das Signet.
+Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Die Sternenspur der Landing
+(`static/brand/stardust.webp`) liegt hinter dem silbernen Signet. Die
+CSS-Maske blendet sie vor der Schrift aus. Beide Farbschemata nutzen
+dieselbe Textur. Bei reduzierter Bewegung entfällt das Einblenden.
 Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe.
 `brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.

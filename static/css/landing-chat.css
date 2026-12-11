@@ -49,30 +49,48 @@
   color: var(--ink-3);
   letter-spacing: .12em;
 }
-.lc-symbol {
+.lc-sky {
+  position: relative;
   width: clamp(64px, min(14svh, 17vw), 138px);
-  height: auto;
-  overflow: visible;
   margin-bottom: clamp(36px, 6svh, 72px);
-  stroke-width: .65;
   pointer-events: none;
 }
-.lc-symbol > g:not(.lc-orbit) {
-  filter: drop-shadow(0 14px 14px color-mix(in srgb, var(--ink-3) 16%, transparent));
+.lc-symbol {
+  display: block;
+  width: 100%;
+  height: auto;
+  position: relative;
+  overflow: visible;
+  filter: drop-shadow(0 4px 6px rgb(15 21 32 / 36%));
 }
-.lc-orbit { opacity: .46; }
-/* Pin the unfolding to the cut edges of the mark in SVG user space. */
+.lc-orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 1250%;
+  max-width: none;
+  height: auto;
+  mix-blend-mode: multiply;
+  filter: invert(1) hue-rotate(180deg) saturate(1.6);
+  opacity: .62;
+  mask-image: radial-gradient(ellipse closest-side, #000 44%, transparent),
+    linear-gradient(#000 52%, transparent 70%);
+  mask-composite: intersect;
+}
+.dark-mode .lc-orbit {
+  filter: none;
+  mix-blend-mode: screen;
+  opacity: 1;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .lc-orbit-left { transform-origin: 95.43px 44.45px; }
-  .lc-orbit-right { transform-origin: 278.58px 99.97px; }
-  .lc-orbit > g { animation: lcUnfold var(--dur-beat) var(--ease-out); }
+  .lc-orbit { animation: lcUnfold var(--dur-beat) var(--ease-out); }
 }
 @keyframes lcUnfold {
-  from { opacity: 0; transform: scale(.62, .32); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; scale: .85; }
 }
 @media (forced-colors: active), (max-height: 540px) {
-  .lc-symbol { display: none; }
+  .lc-sky { display: none; }
 }
 @media (hover: hover) and (pointer: fine) {
   .lc-intro-hint:hover { color: var(--ink); }
