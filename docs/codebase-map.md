@@ -2,8 +2,8 @@
 
 Consensus nur noch auf dem Server (25.10.2026): Die App bietet zwei Modi,
 **Agent** (Standard) und **Compare**. Der Consensus-Modus ist aus dem Browser
-entfernt; die Pipeline (`consensus_pipeline.py`) läuft weiter für Watches,
-API v1 und kuratierte Topics.
+entfernt; die Pipeline (`consensus_pipeline.py`) läuft weiter für API v1 und
+kuratierte Topics (die Consensus-Watches sind archiviert).
 - Entfernt: Moduswahl Consensus (`run_mode` kennt nur `agent|compare`, ein
   gespeichertes `consensus` liest sich als ungewählt, Browser und Server),
   `consensus-progress.js` (geführter Lauf, Skip, „Run again“),
@@ -59,7 +59,7 @@ Prüfern aus, ohne `compare_models` (`routers/agent.py` setzt `reviewers =
   `scripts/evaluate_agent_answers.py`, `scripts/probe_agent_routing.py`.
 - Bleibt: gespeicherte Turns des Vergleichsmodus rendern weiter (Score,
   Differences-/Coverage-Marken, Karte eines geprüften Texts, Antwortprüfungs-
-  Zeile); die Consensus-Pipeline mit ihren Judges für Watches, Topics und API;
+  Zeile); die Consensus-Pipeline mit ihren Judges für Topics und API;
   das direkte Compare; `model_pulse.py` und `differences_stats.py` ohne neue
   Agent-Daten. `AGENT_VM_ACCESS=all` (oder das alte `pro`) gibt jedem Konto
   den Arbeitsplatz, sonst nur Admins.
@@ -834,8 +834,11 @@ ist nichts versteckt und nichts wartet. Das Skript:
 - Klicks auf `#landingField` und `#navCtaButton` setzen `skipLandingRedirect`.
 `tests/js/landing-chat.test.mjs` prüft das Skript mit eigenen Beobachtern,
 Frames und Timern.
-`/consensus-engine` und `/benchmark` beschreiben die Engine hinter Watches,
-Topics und API, nicht die Antworten der App.
+`/consensus-engine` und `/benchmark` beschreiben die Engine hinter Topics und
+API, nicht die Antworten der App und nicht die Watches: Die sind Agent-Läufe
+(`agent_watches`), die Consensus-Watches sind archiviert
+(`cfg.consensus_watches_archived`). Der Schluss von `/consensus-engine` führt
+deshalb zu `/topics`.
 Die Leiste beginnt seit 2026-10-25 mit der Sprungmarke `.skip-link` auf
 `#main` (a11y-Audit P3); jede Seite mit der Leiste hat genau ein
 `<main id="main">` (`tests/test_public_skip_link.py`).
@@ -6400,7 +6403,7 @@ Luna primär, Gemini als Rückfall; seit 2026-10-07 zwei Differences-Läufe,
 Differences-Statistik aus Agent-Läufen. Mit dem Modus sind diese Erzeuger weg
 (`f5674f0e`: `chat_mode`, zweite Differences-Runde, Seiten im Coverage-Prompt,
 Coverage-Fenster mit Vorlauf, `check_text_coverage`, Priority-Lane der
-Agent-Judges); die Consensus-Pipeline (Watches, Topics, API) läuft mit ihren
+Agent-Judges); die Consensus-Pipeline (Topics, API) läuft mit ihren
 Judges unverändert. `model_pulse.py` und `differences_stats.py` lesen weiter,
 bekommen aber keine neuen Agent-Daten (wie sie künftig gespeist werden,
 entscheidet Max). Bis 2026-10-15 reihte zusätzlich `check_contradictions`
