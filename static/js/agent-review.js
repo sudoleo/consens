@@ -488,7 +488,7 @@
   }
   // The row under an answer is one part, whatever it holds (sources only, a
   // comparison, a review, Watch and Share): the same nav, the same cells,
-  // on a phone one grid of fixed columns (agent-chat.css).
+  // on a phone one row of glyphs (agent-chat.css).
   function evidenceNav() {
     const nav = node('nav', 'consensus-footer-tabs agent-evidence-links agent-evidence-grid');
     nav.setAttribute('aria-label', 'Explore answer evidence');

@@ -176,6 +176,102 @@
   }
 
   const rowOf = pill => pill?.closest(".agent-watch-pill-row") || null;
+  const reviewRow = answerBody => answerBody._agentReview?.parentNode
+    && answerBody._agentReview.parentNode === answerBody.parentNode ? answerBody._agentReview : null;
+
+  // On a phone the row under an answer is glyphs without words, five at
+  // most (agent-chat.css); a cell it has no room for (Answers) waits behind
+  // "…", a sheet that names each with its glyph and word. Which cells wait
+  // is the stylesheet's to say (display: none on a phone): this only reads
+  // it, and the "…" shows only where one waits. The evidence row keeps it
+  // among the answer's actions when it renders anew (agent-review.js keeps
+  // .consensus-share-pill), so it is placed once, at the row's end.
+  const MORE_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>';
+  let moreMenu = null;
+  function closeMore() {
+    if (!moreMenu) return;
+    const { menu, more } = moreMenu;
+    moreMenu = null;
+    more.setAttribute("aria-expanded", "false");
+    if (App.popover?.leave) App.popover.leave(menu, () => { App.popover.unregister(menu); menu.remove(); });
+    else menu.remove();
+  }
+  function waitingCells(more) {
+    const row = more.parentElement;
+    return row ? [...row.querySelectorAll(".agent-evidence-link, .consensus-share-pill")]
+      .filter(cell => cell !== more && !cell.hidden && !cell.disabled && getComputedStyle(cell).display === "none") : [];
+  }
+  function moreItem(cell) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "bookmark-menu-item";
+    item.setAttribute("role", "menuitem");
+    item.tabIndex = -1;
+    if (cell.dataset.i18nContext) item.dataset.i18nContext = cell.dataset.i18nContext;
+    const glyph = cell.querySelector("svg")?.cloneNode(true) || document.createElement("span");
+    const word = document.createElement("span");
+    word.textContent = cell.querySelector(".consensus-tab-label, :scope > span")?.textContent || "";
+    const count = cell.querySelector(".consensus-tab-count")?.textContent;
+    if (count) {
+      const number = document.createElement("span");
+      number.className = "answer-more-count";
+      number.textContent = count;
+      word.append(" ", number);
+    }
+    item.append(glyph, word);
+    item.addEventListener("click", event => {
+      event.stopPropagation();
+      closeMore();
+      cell.click();
+    });
+    return item;
+  }
+  function openMore(more) {
+    closeMore();
+    const cells = waitingCells(more);
+    if (!cells.length) return;
+    const menu = document.createElement("div");
+    menu.className = "bookmark-menu answer-more-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "More actions");
+    menu.append(...cells.map(moreItem));
+    App.popover?.register(menu, { close: () => closeMore() });
+    App.popover?.opened(menu, { trigger: more });
+    App.popover?.menuKeys?.(menu, { close: () => closeMore(), opener: more });
+    // Only a phone shows the "…", and there App.popover lays every menu out
+    // as a sheet from below: no place of its own to compute.
+    document.body.append(menu);
+    more.setAttribute("aria-expanded", "true");
+    moreMenu = { menu, more };
+    menu.tabIndex = -1;
+    menu.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", event => {
+    if (moreMenu && !moreMenu.menu.contains(event.target) && !moreMenu.more.contains(event.target)) closeMore();
+  }, { passive: true, capture: true });
+  function createMore() {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "consensus-share-pill agent-more-pill";
+    more.innerHTML = MORE_ICON;
+    more.setAttribute("aria-label", "More actions");
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.addEventListener("click", () => {
+      if (moreMenu?.more === more) closeMore();
+      else openMore(more);
+    });
+    return more;
+  }
+  function syncMore(answerBody) {
+    const review = reviewRow(answerBody);
+    if (!review?.querySelector(".agent-evidence-links")) {
+      answerBody._morePill?.remove();
+      return;
+    }
+    const more = answerBody._morePill || (answerBody._morePill = createMore());
+    if (more.parentNode !== review) review.append(more);
+  }
 
   // Every finished Agent answer has its Copy: the live one (agent-chat.js,
   // on every projection), a reopened chat's and each turn of the history
@@ -186,6 +282,7 @@
   // row Watch and Share stand in.
   function syncAnswerCopyButton(answerBody, { eligible = false } = {}) {
     if (!answerBody) return;
+    syncMore(answerBody);
     let pill = answerBody._copyPill;
     const ownRow = rowOf(pill);
     if (!eligible) {
@@ -199,8 +296,7 @@
       answerBody._copyPill = pill;
     }
     // Also off the page: a history turn is built before it is inserted.
-    const review = answerBody._agentReview?.parentNode && answerBody._agentReview.parentNode === answerBody.parentNode
-      ? answerBody._agentReview : null;
+    const review = reviewRow(answerBody);
     const nav = review ? review.querySelector(".agent-evidence-links") : null;
     if (nav) {
       if (nav.nextElementSibling !== pill) nav.after(pill);

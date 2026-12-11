@@ -824,63 +824,65 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial); }
 .agent-evidence-links { justify-content: flex-start; gap: var(--space-1) var(--space-3); margin-left: -8px; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
-/* Phones: one row of tools under the answer, across the text's width. The
-   evidence links and the answer's Copy, Watch and Share
-   (components-watch.css) are its cells, each a glyph (with its count) over
-   a word, in columns of equal width; the links' nav steps aside
-   (display: contents) so all share the row. The row counts its cells
-   (--links, --acts) for its columns; a column is its word at least. Where
-   the words do not fit side by side (six cells in German on a 375px phone)
-   the row scrolls sideways in itself and fades out at the screen's edges
-   instead of squeezing or wrapping: it reaches past the text's 20px edge
-   to the screen's, and its padding brings the first cell back to the
-   text's edge. The score, the review's state and the reviewers at work
-   take lines of their own above the cells. A pressed cell takes the raised
-   tone at once. */
+/* "…" holds what a phone's row has no room for (answer-copy.js); with a
+   pointer every cell has its place and it never shows. */
+.agent-more-pill { display: none; }
+/* Phones: one row of glyphs under the answer, from the text's left edge:
+   Copy, Share, Notes, Sources, Watch, and what else the row holds behind
+   "…" (answer-copy.js, a sheet of glyph and word). The links' nav steps
+   aside (display: contents), so the evidence links and the answer's
+   actions (components-watch.css) are cells of one row. A cell is its glyph,
+   a count beside it where it has one, and no word: the word is its
+   aria-label, and a phone has no hover to show a tooltip. Each cell is a
+   finger's 44px with 26px of air between two glyphs; the row shows 32px of
+   that height (the cells reach 6px past it above and below), so it stands
+   close under the answer and nothing in it moves while it fills or a
+   glyph changes. Every cell is drawn its own air further left
+   (position: relative), so the first glyph, whichever it is, stands on
+   the text's edge. The score, the review's state and the reviewers at work
+   take lines of their own above it. A pressed cell takes the raised tone
+   at once, round under its glyph, and the ink. */
 @media (max-width: 640px) {
-  .agent-review, .agent-watch-pill-row {
-    --links: 1; --acts: 1;
-    display: grid; align-items: start; gap: 0 var(--space-1);
-    grid-template-columns: repeat(var(--links), minmax(max-content, 1fr)) repeat(var(--acts), minmax(max-content, 1fr));
-    margin: var(--space-4) -20px 0; padding: 0 20px;
-    overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 20px), transparent);
-  }
-  :is(.agent-review, .agent-watch-pill-row)::-webkit-scrollbar { display: none; }
-  .agent-review:has(> .agent-evidence-grid > :nth-child(2 of .agent-evidence-link:not([hidden]))) { --links: 2; }
-  .agent-review:has(> .agent-evidence-grid > :nth-child(3 of .agent-evidence-link:not([hidden]))) { --links: 3; }
-  .agent-review:has(> .agent-evidence-grid > :nth-child(4 of .agent-evidence-link:not([hidden]))) { --links: 4; }
-  .agent-review:has(> .agent-evidence-grid > :nth-child(5 of .agent-evidence-link:not([hidden]))) { --links: 5; }
-  :is(.agent-review, .agent-watch-pill-row):has(> .consensus-share-pill:not([hidden]) ~ .consensus-share-pill:not([hidden])) { --acts: 2; }
-  :is(.agent-review, .agent-watch-pill-row):has(> .consensus-share-pill:not([hidden]) ~ .consensus-share-pill:not([hidden]) ~ .consensus-share-pill:not([hidden])) { --acts: 3; }
-  .agent-watch-pill-row,
-  .agent-review:not(:has(> .agent-evidence-grid:not([hidden]) > .agent-evidence-link:not([hidden]))) {
-    grid-template-columns: repeat(var(--acts), minmax(max-content, 1fr));
-  }
-  .agent-review:not(:has(> .consensus-share-pill:not([hidden]))) { grid-template-columns: repeat(var(--links), minmax(max-content, 1fr)); }
+  .agent-review, .agent-watch-pill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0; margin: var(--space-3) 0 0; }
   .agent-review > .agent-evidence-grid { display: contents; }
-  /* The lines across the row ask the columns for no width of their own
-     (inline-size containment): they wrap in the row's width. */
-  .agent-review > :not(.agent-evidence-grid, .consensus-share-pill) { grid-column: 1 / -1; contain: inline-size; }
+  .agent-review > :not(.agent-evidence-grid, .consensus-share-pill) { flex: 1 0 100%; min-width: 0; }
   .agent-review > :is(.agent-agreement, .agent-review-status, .agent-review-reviewers) { order: 1; }
   .agent-review > .agent-agreement::after { content: none; }
   .agent-evidence-grid > .agent-evidence-link,
-  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) {
-    order: 2; align-content: center; gap: 4px; width: auto; min-width: 0; max-width: none; min-height: 56px; margin: 0; padding: 6px 4px;
-    border-radius: var(--radius-md); color: var(--ink-2); font-size: var(--font-size-ui); line-height: normal;
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-more-pill) {
+    position: relative; left: -13px; isolation: isolate;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    flex: none; width: auto; min-width: 44px; max-width: none; height: 44px; min-height: 44px; margin: -6px 0; padding: 0 13px;
+    border: 0; border-radius: 22px; background: transparent; color: var(--ink-3);
+    font-size: 0.8125rem; font-weight: 400; line-height: 1; transform: none;
   }
-  .agent-evidence-grid > .agent-evidence-link { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 22px auto; }
-  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) { grid-template-rows: 22px auto; }
-  :is(.agent-evidence-grid > .agent-evidence-link, :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill):active {
-    background: var(--raise); color: var(--ink); transform: none; transition: none;
+  .agent-evidence-grid > .agent-evidence-link::before,
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-more-pill)::before {
+    content: ""; position: absolute; inset: 4px; z-index: -1; border-radius: 18px; background: transparent;
+    transition: background-color var(--dur-press) var(--ease-out);
   }
+  :is(.agent-evidence-grid > .agent-evidence-link, :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill):not(:disabled):active {
+    background: transparent; color: var(--ink); transform: none; transition: none;
+  }
+  :is(.agent-evidence-grid > .agent-evidence-link, :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill):not(:disabled):active::before {
+    background: var(--raise); transition: none;
+  }
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-copy-pill { order: 2; }
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-share-pill { order: 3; }
+  .agent-evidence-grid > .agent-evidence-link[data-section="differences"] { order: 4; }
+  .agent-evidence-grid > .agent-evidence-link[data-section="sources"] { order: 5; }
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-watch-pill { order: 6; }
+  .agent-review > .consensus-share-pill.agent-more-pill { order: 7; }
+  .agent-evidence-grid > .agent-evidence-link[data-section="answers"],
+  .agent-review:not(:has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]))) > .consensus-share-pill.agent-more-pill { display: none; }
+  .agent-evidence-grid .consensus-tab-label,
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill > span { display: none; }
+  .agent-evidence-grid .consensus-tab-count { padding: 0; color: inherit; font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1; }
   .agent-evidence-grid .agent-evidence-icon,
-  :is(.agent-review, .agent-watch-pill-row) .share-pill-icon { width: 22px; height: 22px; stroke-width: 1.6; }
-  .agent-evidence-grid .agent-evidence-icon { grid-row: 1; grid-column: 1; justify-self: end; }
-  .agent-evidence-grid .consensus-tab-count { grid-row: 1; grid-column: 2; justify-self: start; padding-left: 3px; line-height: 22px; }
-  .agent-evidence-grid .consensus-tab-label { grid-row: 2; grid-column: 1 / -1; justify-self: center; text-align: center; }
-  .agent-evidence-grid .agent-evidence-link:not(:has(.consensus-tab-count)) .agent-evidence-icon { grid-column: 1 / -1; justify-self: center; }
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill .share-pill-icon { width: 18px; height: 18px; flex: none; stroke-width: 2.2; }
+  /* A watched question fills the eye's pupil and takes the ink. */
+  :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill.agent-watch-pill.is-watching { color: var(--ink); }
+  :is(.agent-review, .agent-watch-pill-row) > .agent-watch-pill.is-watching .share-pill-icon circle { fill: currentColor; }
   /* The review's state: a dot in its traffic light and a calm sentence on
      a line of its own, the size of the phone's second lines. */
   .agent-review > .agent-review-status {

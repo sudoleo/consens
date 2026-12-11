@@ -1069,25 +1069,8 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 }
 .agent-copy-pill:not(.is-copied) .agent-copied-glyph,
 .agent-copy-pill.is-copied .agent-copy-glyph { display: none; }
-/* Phones: the actions are more cells of the evidence row, drawn like its
-   links (glyph over word, no surface), in its fixed columns (agent-chat.css
-   --cell): a column at most, the word at least, 44px wide at least, for
-   the finger. */
-@media (max-width: 640px) {
-  .agent-review > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill),
-  .agent-watch-pill-row > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) {
-    display: grid; grid-template-rows: 16px auto; justify-items: center; align-content: start; gap: 5px;
-    flex: 1 1 0; width: auto; min-width: max-content; max-width: var(--cell); min-height: 56px; height: auto; margin: 0; padding: 6px 0;
-    /* The links' line height, so all words sit on one baseline. */
-    line-height: normal;
-  }
-  :is(.agent-review, .agent-watch-pill-row) > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) > span { min-width: 44px; text-align: center; }
-  /* Under its glyph, centred like the word it replaces. */
-  .agent-copy-word > :last-child { left: 50%; transform: translateX(-50%); }
-  .agent-watch-pill-row { margin-left: 0; }
-  /* A watched question says "Watching" and fills the eye's pupil. */
-  :is(.agent-review, .agent-watch-pill-row) > .agent-watch-pill.is-watching .share-pill-icon circle { fill: currentColor; }
-}
+/* Phones: the actions are glyphs in the evidence row, cells like its links
+   (agent-chat.css "Phones: one row of glyphs under the answer"). */
 /* With a mouse the actions show on their answer only: while it is hovered,
    or while something in it has keyboard focus (a click's focus does not
    hold them once the pointer has gone). They keep their place, so the
