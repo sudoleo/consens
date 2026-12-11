@@ -749,10 +749,17 @@ Frage eine Sache:
 - `#review` (02): derselbe Plan. Darüber stehen die Prüfer als eigene Zeilen
   in Lesegröße (`.lc-reviewers`: Marke, Name, Ergebnis; „1 wrong“ bei Claude,
   „No objections“ bei DeepSeek), weil das Kapitel zeigt, dass mehrere Modelle
-  prüfen und eines sieht, was das andere nicht sah. Die Prüfer markieren „The
-  Stelvio Pass.“ (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in
-  Lesegröße unter dem Tag, danach der korrigierte Tag mit grünem Punkt
-  (`.lc-fixed`) und der Satz der Seite (`.lc-win`). In diesem Kapitel steht kein Foto: Der Fund ist
+  prüfen und eines sieht, was das andere nicht sah. Farbe trägt im Kapitel nur
+  der Fund: die Tönung hinter den markierten Worten und der Punkt in der Notiz
+  (`--dispute`), dazu der grüne Punkt des korrigierten Tags. Die Marken der
+  Prüfer sind einfarbig wie die Modellfamilien (`.lp-logo-mark`), „1 wrong“
+  und „Wrong“ stehen in Tinte, auch die markierten Worte, in beiden Themes
+  (Max: sonst wirkt es verspielt). Die Prüfer markieren „The Stelvio Pass.“
+  (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in Lesegröße unter
+  dem Tag, als Ton (`--raise`) ohne Schatten, Rahmen und Pfeil, danach der
+  korrigierte Tag mit grünem Punkt (`.lc-fixed`) und der Satz der Seite
+  (`.lc-win`). Mehr Bauformen hat das Kapitel nicht: keine Kennzahlen nach der
+  Korrektur. In diesem Kapitel steht kein Foto: Der Fund ist
   die Hauptsache der Seite und soll nicht untergehen (Max).
 - `#files` (03): `south-tyrol.pptx` in der Dateivorschau (`.lc-viewer`, Nachbau
   von `file-viewer.js`: Name, „PowerPoint · 6 slides“, Download, Leiste mit
@@ -804,8 +811,7 @@ ist nichts versteckt und nichts wartet. Das Skript:
   Schimmer `.lp-agent-answer.is-reviewing`) → `found`, sobald 700 ms gelesen
   wurde und der Platz der Notiz im Bild ist. Dann zeigen die Prüfer ihr
   Ergebnis, die unbeanstandeten Tage treten in `--ink-3` zurück (Farbe, nicht
-  Deckkraft: 4,5:1 bleibt), die Marke zieht sich von links auf und färbt erst
-  dann ihre Worte, der Punkt von Tag 3 wird rot, und die Tage nach der Notiz
+  Deckkraft: 4,5:1 bleibt), die Marke zieht sich von links auf, und die Tage nach der Notiz
   gleiten für sie auseinander (`transform` um `--note-room`, das Skript misst
   die Höhe; kein neues Layout, unter dem Plan bewegt sich nichts). Was danach
   kommt (`data-after-review`), wartet 900 ms, bis der Fund steht. Die Uhr gilt

@@ -411,8 +411,10 @@
    The review
    -------------------------------------------------------------------------- */
 /* The reviewers, one line each: mark, name, what it found. At the answer's
-   reading size and with marks large enough to know the model by, because
-   that several models check is what this chapter shows. */
+   reading size, because that several models check is what this chapter
+   shows. Their marks are drawn in ink, as the model families further down
+   (landing.css .lp-logo-mark): in this chapter colour belongs to the
+   finding alone. */
 .lc-reviewers {
   display: grid;
   gap: 12px;
@@ -429,16 +431,11 @@
   font-size: var(--font-size-read);
   line-height: var(--line-height-ui);
 }
-.lc-reviewer-mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--raise);
-}
+.lc-reviewer-mark { display: grid; flex: none; place-items: center; width: 22px; height: 22px; }
 .lc-reviewer-mark img { width: 20px; height: 20px; object-fit: contain; }
+.lc-reviewer-mark img,
+.lc-note-by img { filter: grayscale(1) brightness(0) opacity(0.72); }
+.dark-mode :is(.lc-reviewer-mark, .lc-note-by) img { filter: grayscale(1) brightness(0) invert(1) opacity(0.8); }
 .lc-reviewer b { font-weight: var(--font-weight-semibold); }
 /* Both wordings of a line stand in the same place, so the change from
    reading to the finding moves nothing. */
@@ -451,7 +448,7 @@
   transition: opacity var(--dur-layer) var(--ease-standard) calc(var(--nth, 0) * var(--dur-press)), visibility 0s;
 }
 .lc-reviewer + .lc-reviewer { --nth: 1; }
-.lc-reviewer-says [data-kind="wrong"] { color: var(--dispute); font-weight: var(--font-weight-medium); }
+.lc-reviewer-says [data-kind="wrong"] { color: var(--ink); font-weight: var(--font-weight-medium); }
 .lc-reviewer-says [data-when="reviewing"] { visibility: hidden; opacity: 0; }
 
 .lc-claims { gap: 14px; }
@@ -499,14 +496,6 @@
 .lc-claims tbody > tr:nth-child(5) { --row: 2; }
 .lc-claims tbody > tr:nth-child(6) { --row: 3; }
 
-/* The point of the day that is wrong takes the mark's colour: the one
-   glyph on the rail that carries the finding. */
-.lc-review .lc-claims table.md-timeline > tbody > tr.is-hit > td:first-child::after {
-  background: var(--dispute);
-  transition: background-color var(--dur-layer) var(--ease-standard) calc(var(--dur-state) * var(--lc-wait, 1));
-}
-.lc-js .lc-review:not([data-phase="found"]) .lc-claims table.md-timeline > tbody > tr.is-hit > td:first-child::after { background: var(--ink); }
-
 /* The mark is drawn over its words from the left, as a marker is. It is a
    picture of the app's mark (.cx-claim.is-major) in the same colour, on a
    layer that can grow; it takes no room, so no line breaks anew. */
@@ -518,50 +507,33 @@
   background-repeat: no-repeat;
   background-size: 100% 100%;
   box-shadow: none;
-  transition: background-size var(--dur-light) var(--ease-out) calc(var(--dur-state) * var(--lc-wait, 1)),
-    color var(--dur-layer) var(--ease-standard) calc(var(--dur-state) * var(--lc-wait, 1));
+  transition: background-size var(--dur-light) var(--ease-out) calc(var(--dur-state) * var(--lc-wait, 1));
 }
-/* The words take the mark's ink only with the mark: before the finding
-   they read like every other day of the plan. */
-.lc-js .lc-review:not([data-phase="found"]) .cx-claim.is-major { background-size: 0% 100%; color: inherit; transition-delay: 0s; }
+.lc-js .lc-review:not([data-phase="found"]) .cx-claim.is-major { background-size: 0% 100%; transition-delay: 0s; }
+/* The words keep the plan's ink in both themes; the tint behind them is the
+   mark. (In the dark theme of /app they take the mark's tone too,
+   components-consensus-visuals.css; this selector outweighs that rule.) */
+.lc .lc-review .lc-claims .cx-claim.is-major { color: inherit; }
 
 /* The note's row carries the rail on, without a point of its own. */
 .lc-review table.md-timeline > tbody > tr.lc-note-row > td:first-child::after { display: none; }
 .lc-review table.md-timeline > tbody > tr.lc-note-row > td:first-child::before { top: -0.4em; bottom: 0.2em; }
 .lc-review table.md-timeline > tbody > tr.lc-note-row > td { padding-bottom: 1.6em; }
 
-/* A reviewer's note: the card a mark opens in /app, here standing open
-   under its day with its tip under the marked words, and at the answer's
-   reading size, because it is what this part of the page is about. It
-   floats, so it is one of the few things with a surface. It keeps its room
-   before it shows, so nothing under it moves. */
+/* A reviewer's note, standing open under its day at the answer's reading
+   size, because it is what this part of the page is about. A tone, not a
+   card: no shadow, no frame, no pointer. It keeps its room before it shows,
+   so nothing under it moves. */
 .lc-note {
-  position: relative;
   max-width: 540px;
-  margin: 8px 0 0;
-  padding: 16px 20px 18px;
+  margin: 10px 0 0;
+  padding: 14px 18px 16px;
   border-radius: var(--radius-md);
-  background: var(--ground);
-  box-shadow: var(--lift), 0 0 0 1px var(--line-soft);
+  background: var(--raise);
   white-space: normal;
-  transform-origin: 68px 0;
   transition: opacity var(--dur-layer) var(--ease-out) calc(var(--dur-layer) * 1.5 * var(--lc-wait, 1)),
     transform var(--dur-light) var(--ease-out) calc(var(--dur-layer) * 1.5 * var(--lc-wait, 1));
 }
-.dark-mode .lc-note { background: var(--raise); box-shadow: var(--lift), 0 0 0 1px var(--line); }
-.lc-note::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 62px;
-  width: 11px;
-  height: 11px;
-  border-top-left-radius: 3px;
-  background: inherit;
-  box-shadow: -1px -1px 0 0 var(--line-soft);
-  transform: rotate(45deg);
-}
-.dark-mode .lc-note::before { box-shadow: -1px -1px 0 0 var(--line); }
 .lc-answer .lc-note p { margin: 0; font-size: var(--font-size-read); line-height: 1.5; }
 .lc-answer .lc-note .lc-note-head {
   display: flex;
@@ -570,14 +542,16 @@
   margin-bottom: 8px;
   font-size: var(--font-size-ui);
 }
-.lc-note-head b { color: var(--dispute); font-weight: var(--font-weight-semibold); }
+/* The dot is the one glyph that carries the finding's colour; the word
+   beside it is ink. */
+.lc-note-head b { color: var(--ink); font-weight: var(--font-weight-semibold); }
+.lc-note-head .sev-dot { background: var(--dispute); }
 .lc-note-by { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ink-3); }
 .lc-note-by img { width: 14px; height: 14px; }
-.lc-js .lc-review:not([data-phase="found"]) .lc-note { opacity: 0; transform: translateY(-8px) scale(0.975); transition-delay: 0s; }
+.lc-js .lc-review:not([data-phase="found"]) .lc-note { opacity: 0; transform: translateY(-6px); transition-delay: 0s; }
 
 /* The corrected day, in the plan's own shape. Its point is green: settled. */
 .lc-review .lc-fixed table.md-timeline > tbody > tr > td:first-child::after { background: var(--agree); }
-.lc-agent > .lc-fixed + .lc-answer { margin-top: clamp(22px, 3.5vh, 30px); }
 
 .lc-corrected { font-weight: var(--font-weight-medium); }
 
@@ -777,7 +751,7 @@
   .lc .md-figures,
   .lc table.md-timeline { font-size: var(--font-size-base); }
   .lc-answer .lc-verdict { font-size: var(--font-size-lg); }
-  .lc-review .lc-note { padding: 14px 16px 16px; }
+  .lc-review .lc-note { padding: 12px 14px 14px; }
   /* The line of a running Watch takes two lines here. The card keeps
      that room from the start, so starting it moves nothing. */
   .lc .agent-watch-card .agent-watch-head { min-height: 32px; }
