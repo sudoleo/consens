@@ -36,7 +36,9 @@
     "auf", "einstellung", "einstellungen",
   ]);
   // Text that is not the setting's own words: saved memories, status lines.
-  const NOT_SETTING_TEXT = "ul, [role='status'], [aria-live], textarea, script, style, svg"; // i18n-ignore
+  // .settings-row: a phone's row repeats a setting's name and shows its value
+  // or the user's own words (settings-phone.js); neither is a setting's text.
+  const NOT_SETTING_TEXT = "ul, [role='status'], [aria-live], textarea, script, style, svg, .settings-row"; // i18n-ignore
   const HIGHLIGHT = "settings-search";
 
   // Lower case without accents; ä, ö, ü and ß spelled out (`plain`: as their

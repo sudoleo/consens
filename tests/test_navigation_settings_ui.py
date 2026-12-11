@@ -540,7 +540,8 @@ def test_the_agent_is_the_first_settings_category_and_memory_the_second():
             'id="connectionsSettingsSection"'
         )
     ]
-    assert '<details class="settings-note">' in memory_panel
+    note = re.search(r'<details class="settings-note"[^>]*>', memory_panel)
+    assert note and " open" not in note.group(0), note
     assert "<summary>How it works</summary>" in memory_panel
     assert "never <strong>what</strong> is true" in memory_panel
     assert "Nothing is collected" in memory_panel

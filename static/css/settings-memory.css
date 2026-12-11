@@ -2054,3 +2054,197 @@ p.memory-field-hint {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* --------------------------------------------------------------------------
+   On a phone, Memory is a page of Settings (settings-phone.js,
+   components-modals.css): rows at 17px from a 20px edge, no cards; a
+   memory being written or edited is a page of its own, Delete at its foot.
+   -------------------------------------------------------------------------- */
+.memory-edit-delete {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  #systemPromptModal[data-presentation="page"] .memory-panel {
+    --memory-inset: 20px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-group.is-empty > .memory-card {
+    border: 0;
+  }
+
+  #systemPromptModal[data-presentation="page"] #memorySettingsSection .settings-group > .settings-section::before {
+    height: 1px;
+    background: var(--line-soft);
+  }
+
+  #systemPromptModal[data-presentation="page"] p.memory-lead {
+    padding: 8px 20px 12px;
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  #systemPromptModal[data-presentation="page"] :is(p.memory-status, p.memory-paused-note, .memory-profile-foot, .memory-search, .memory-search-empty) {
+    margin-inline: 20px;
+  }
+
+  #systemPromptModal[data-presentation="page"] p.memory-paused-note {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+
+  /* Write one, take them over, see what changed: rows that lead on. */
+  #systemPromptModal[data-presentation="page"] .memory-nav-row {
+    min-height: 52px;
+    padding: 8px 0;
+    --chevron-size: 14px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-nav-row strong,
+  #systemPromptModal[data-presentation="page"] .memory-section-head strong {
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: var(--font-weight-regular);
+    line-height: 1.3;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-nav-row small,
+  #systemPromptModal[data-presentation="page"] .memory-section-head small {
+    color: var(--ink-3);
+    font-size: 15px;
+    line-height: 1.35;
+  }
+
+  #systemPromptModal[data-presentation="page"] #memoryWriteStart .memory-add-plus {
+    display: none;
+  }
+
+
+  #systemPromptModal[data-presentation="page"] .memory-section-head {
+    padding: 12px 0 4px;
+  }
+
+  /* The memories: their groups under quiet headings, a hairline between. */
+  #systemPromptModal[data-presentation="page"] .memory-group > .settings-group-title {
+    margin: 30px 0 4px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-row-main {
+    padding: 10px 8px 10px 20px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-row-text {
+    font-size: 17px;
+    line-height: 1.3;
+  }
+
+  #systemPromptModal[data-presentation="page"] p.memory-row-meta {
+    font-size: 13px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-row-more {
+    width: 44px;
+    height: 44px;
+    margin-right: 6px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-row + .memory-row > .memory-row-inner::before,
+  #systemPromptModal[data-presentation="page"] .memory-list:not(:empty) + .memory-add-slot::before,
+  #systemPromptModal[data-presentation="page"] .memory-list:not(:empty) ~ .memory-card-note::before {
+    background: var(--line-soft);
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-add {
+    min-height: 52px;
+    color: var(--ink-3);
+    font-size: 17px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-history {
+    margin-top: 30px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-transfer-title {
+    margin-top: 30px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-export .settings-switch-row {
+    padding: 10px 0 14px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-export .settings-switch-row strong {
+    font-size: 17px;
+    font-weight: var(--font-weight-regular);
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-export .settings-switch-row small {
+    color: var(--ink-3);
+    font-size: 15px;
+  }
+
+  #systemPromptModal[data-presentation="page"] .memory-pill-btn {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
+
+  /* A memory written or edited: the field takes the page, its buttons under
+     it, Delete at the foot. */
+  #systemPromptModal[data-presentation="page"] .settings-body[data-settings-focus] .memory-panel :is(.memory-profile, .memory-groups, .memory-group, .memory-card):has(.is-settings-page) {
+    margin: 0;
+    padding: 0;
+  }
+
+  #systemPromptModal[data-presentation="page"] .is-settings-page.memory-row > .memory-row-inner::before,
+  #systemPromptModal[data-presentation="page"] .is-settings-page.memory-add-form::before {
+    content: none;
+  }
+
+  #systemPromptModal[data-presentation="page"] .is-settings-page.memory-row > .memory-row-inner {
+    padding: 0;
+  }
+
+  #systemPromptModal[data-presentation="page"] .is-settings-page :is(textarea.memory-edit-input, #memoryItemInput) {
+    min-height: 8em;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: var(--radius-md);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+    font-size: 17px;
+    line-height: 1.45;
+  }
+
+  #systemPromptModal[data-presentation="page"] .is-settings-page .memory-edit-foot {
+    min-height: 20px;
+    margin-top: 8px;
+  }
+
+  /* Save and Add are the word in the bar, Cancel is Back. */
+  #systemPromptModal[data-presentation="page"] .is-settings-page :is([data-edit="save"], [data-edit="cancel"], [data-memory-add="cancel"], #memoryItemAddBtn) {
+    display: none;
+  }
+
+  #systemPromptModal[data-presentation="page"] .is-settings-page .memory-edit-delete {
+    display: flex;
+    align-items: center;
+    width: calc(100% + 40px);
+    min-height: 52px;
+    margin: 28px -20px 0;
+    padding: 0 20px;
+    border: 0;
+    background: transparent;
+    background-image: linear-gradient(var(--line-soft), var(--line-soft)), linear-gradient(var(--line-soft), var(--line-soft));
+    background-position: 20px 0, 20px 100%;
+    background-size: 100% 1px;
+    background-repeat: no-repeat;
+    color: var(--dispute);
+    font: inherit;
+    font-size: 17px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  #systemPromptModal[data-presentation="page"] .is-settings-page.memory-changes .memory-changes-body {
+    margin-top: 0;
+  }
+}

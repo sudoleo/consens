@@ -30,6 +30,33 @@ def open_settings(page):
     expect(page.locator("#systemPromptModal")).to_be_visible()
 
 
+# On a phone Settings is a stack of pages (settings-phone.js): Agent is a
+# row of the overview, the field a page of its own behind its row.
+INSTRUCTIONS_ROW = "[data-settings-open-page='reviewerInstructionsSetting']"
+
+
+def open_agent(page, phone):
+    if phone:
+        page.locator("#settingsTabAgent").click()
+        expect(page.locator(INSTRUCTIONS_ROW)).to_be_visible()
+
+
+def open_field(page, phone):
+    if phone:
+        page.locator(INSTRUCTIONS_ROW).click()
+        expect(page.locator("#settingsPageTitle")).to_have_text(
+            page.locator("#reviewerInstructionsSetting label").inner_text())
+
+
+def choose_reviewers(page, phone, value):
+    if not phone:
+        page.locator("#reviewersSetting").select_option(value)
+        return
+    page.locator("[data-settings-choice='reviewersSetting']").click()
+    page.locator(f".settings-choice-option[data-value='{value}']").click()
+    expect(page.locator(".settings-choice-menu")).to_have_count(0)
+
+
 @pytest.mark.parametrize("width,dark,lang", [(1280, False, "en"), (390, True, "de")])
 def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width, dark, lang):
     sent = []
@@ -52,7 +79,9 @@ def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width,
             page.wait_for_timeout(400)
             _snapshot(page, f"reviewer-instructions-details-{width}")
 
+        phone = width <= 640
         open_settings(page)
+        open_agent(page, phone)
         row = page.locator("#reviewerInstructionsSetting")
         field = page.locator("#reviewerInstructionsInput")
         state = page.locator("#reviewerInstructionsState")
@@ -60,16 +89,29 @@ def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width,
         expect(row.locator("label")).to_have_text(
             "Instructions for the reviewers" if lang == "en" else "Anweisung an die Prüfer")
         expect(field).to_have_value(WORDS)
-        # Under "Reviewers", above "Pass notes to the agent".
-        order = page.evaluate("""() => ['reviewersSetting', 'reviewerInstructionsInput', 'findingsToAgentSwitch']
-            .map(id => document.getElementById(id).getBoundingClientRect().top)""")
-        assert order == sorted(order), order
-        # No Save button of its own.
-        assert row.locator("button").count() == 0
+        # Under "Reviewers", above "Pass notes to the agent" (on a phone their rows).
+        controls = ("[data-settings-choice='reviewersSetting']", INSTRUCTIONS_ROW, "#findingsToAgentSwitch") if phone \
+            else ("#reviewersSetting", "#reviewerInstructionsInput", "#findingsToAgentSwitch")
+        order = page.evaluate("""selectors => selectors
+            .map(selector => document.querySelector(selector).getBoundingClientRect().top)""", list(controls))
+        assert order == sorted(order) and order[0] > 0, order
+        # No Save button of its own (a phone's row only opens its page).
+        assert row.locator("button:not(.settings-row)").count() == 0
+        if phone:
+            # The words of the account in the row, one line.
+            expect(page.locator(f"{INSTRUCTIONS_ROW} .settings-row-sub")).to_have_text(WORDS)
+            open_field(page, phone)
+            expect(field).to_be_focused()
+            # Saving there is a word in the bar, there once something changed.
+            expect(page.locator("#settingsPageAction")).to_be_disabled()
 
         page.wait_for_timeout(300)
         _snapshot(page, f"reviewer-instructions-open-{width}-{lang}-{'dark' if dark else 'light'}")
-        tops = "() => document.getElementById('findingsToAgentSetting').getBoundingClientRect().top"
+        # What stands under the field: the next setting, on a phone the end
+        # of the field's own page.
+        tops = ("() => document.querySelector('#reviewerInstructionsSetting .settings-field-foot')"
+                ".getBoundingClientRect().bottom") if phone \
+            else "() => document.getElementById('findingsToAgentSetting').getBoundingClientRect().top"
         short = field.evaluate("el => el.getBoundingClientRect().height")
         # Half a pixel of slack: the phone sheet's transform leaves float noise far below one.
         before = page.evaluate(tops)
@@ -110,6 +152,8 @@ def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width,
         assert page.evaluate("() => App.userSettings.get('reviewer_instructions')") == \
             "Mark advice that only holds in the US."
         open_settings(page)
+        open_agent(page, phone)
+        open_field(page, phone)
         expect(field).to_have_value("Mark advice that only holds in the US.")
         # Settings opens with a short scale: measure once it rests.
         page.wait_for_timeout(400)
@@ -117,13 +161,16 @@ def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width,
         assert abs(short_again - short) <= 1, (short, short_again)
 
         # Without reviewers nobody reads them: the row goes, the words stay.
-        page.locator("#reviewersSetting").select_option("off")
+        if phone:
+            page.locator("#settingsBackButton").click()
+        choose_reviewers(page, phone, "off")
         expect(row).to_be_hidden()
-        page.locator("#reviewersSetting").select_option("always")
+        choose_reviewers(page, phone, "always")
         expect(row).to_be_visible()
         expect(field).to_have_value("Mark advice that only holds in the US.")
 
         # Emptied, the account has none.
+        open_field(page, phone)
         field.fill("")
         field.blur()
         expect(state).to_have_text("Removed" if lang == "en" else "Entfernt")

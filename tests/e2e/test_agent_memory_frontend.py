@@ -103,10 +103,15 @@ def test_agent_memory_opt_in_note_undo_and_settings_list(browser, phase4_server,
         auto = page.locator("#memoryAutoSwitch")
         expect(auto).not_to_be_checked()
         expect(page.locator("#memoryItemsEmpty")).to_be_visible()
-        page.locator("label[for='memoryAutoSwitch']").click()
+        # Its name, not its footnote: on a phone the words under a switch
+        # explain it and switch nothing (settings-phone.js).
+        page.locator("label[for='memoryAutoSwitch'] strong").click()
         expect(page.locator("#memoryStatus")).to_contain_text("Agent can now update your memory")
         assert puts[-1]["auto_memory"] is True and puts[-1]["expected_revision"] == 2
         _shot(page, f"memory-settings-{width}-{'dark' if dark else 'light'}")
+        if width <= 640:
+            # A section of the phone's Settings goes back; Done is on the overview.
+            page.click("#settingsBackButton")
         page.click("#closeSystemPromptModal")
 
         _choose_mode(page, "agent")
@@ -124,7 +129,8 @@ def test_agent_memory_opt_in_note_undo_and_settings_list(browser, phase4_server,
         expect(page.locator("#memoryItemsList .memory-group[data-group='unsorted']")).to_contain_text("I prefer metric units.")
         page.locator("#memoryItemsList .memory-group[data-group='role'] .memory-add").click()
         page.locator("#memoryItemInput").fill("Works night shifts.")
-        page.locator("#memoryItemAddBtn").click()
+        # On a phone writing one is a page; its Add is the word in the bar.
+        page.locator("#settingsPageAction" if width <= 640 else "#memoryItemAddBtn").click()
         role = page.locator("#memoryItemsList .memory-group[data-group='role']")
         expect(role).to_contain_text("Works night shifts.")
         expect(role).to_contain_text("Added by you")

@@ -687,7 +687,17 @@
     cancel.addEventListener("click", () => cancelEdit({ focus: true }));
     saveButton.addEventListener("click", () => saveEdit(entry, input.value));
     foot.append(note, cancel, saveButton);
-    wrap.append(input, foot);
+    // On a phone the edit is a page of its own (settings-phone.js), and
+    // Delete stands at its foot; the desktop keeps it in the row's menu.
+    const remove = button("memory-edit-delete", "Delete");
+    remove.addEventListener("click", () => {
+      state.editingKey = null;
+      state.editText = null;
+      if (entry.kind === "field") deleteField(entry);
+      else deleteItem(entry);
+      renderItems();
+    });
+    wrap.append(input, foot, remove);
     requestAnimationFrame(() => { autosize(input); syncSave(); syncCount(); });
     return wrap;
   }
