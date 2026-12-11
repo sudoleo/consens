@@ -746,10 +746,13 @@ Frage eine Sache:
   aus `answer-shapes.css`), drei Fotos als Collage (`.lc-collage`, wie
   `.md-picture-line` in `/app`) und der Reiseplan als Zeitstrahl
   (`table.md-timeline`).
-- `#review` (02): derselbe Plan. Die Prüfer markieren „The Stelvio Pass.“
-  (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in Lesegröße unter
-  dem Tag, danach der korrigierte Tag mit grünem Punkt (`.lc-fixed`) und der
-  Satz der Seite (`.lc-win`). In diesem Kapitel steht kein Foto: Der Fund ist
+- `#review` (02): derselbe Plan. Darüber stehen die Prüfer als eigene Zeilen
+  in Lesegröße (`.lc-reviewers`: Marke, Name, Ergebnis; „1 wrong“ bei Claude,
+  „No objections“ bei DeepSeek), weil das Kapitel zeigt, dass mehrere Modelle
+  prüfen und eines sieht, was das andere nicht sah. Die Prüfer markieren „The
+  Stelvio Pass.“ (`.cx-claim.is-major`), Claudes Notiz (`.lc-note`) steht in
+  Lesegröße unter dem Tag, danach der korrigierte Tag mit grünem Punkt
+  (`.lc-fixed`) und der Satz der Seite (`.lc-win`). In diesem Kapitel steht kein Foto: Der Fund ist
   die Hauptsache der Seite und soll nicht untergehen (Max).
 - `#files` (03): `south-tyrol.pptx` in der Dateivorschau (`.lc-viewer`, Nachbau
   von `file-viewer.js`: Name, „PowerPoint · 6 slides“, Download, Leiste mit
@@ -796,16 +799,22 @@ ist nichts versteckt und nichts wartet. Das Skript:
   Nachlauf zu spät, die letzte Schwelle eines Beobachters allein bleibt bei
   Bruchteilen von Pixeln aus, und das Stück bliebe unsichtbar. Eine Seite in
   Ruhe liest nichts.
-- Die Prüfung (`[data-review]`) läuft einmal auf der Uhr ab, sobald der Platz
-  der Notiz im Bild ist: `plain` → `reviewing` („Reviewing the answer…“ mit dem
-  Schimmer `.lp-agent-answer.is-reviewing`, 1150 ms) → `found`. Dann treten die
-  unbeanstandeten Tage in `--ink-3` zurück (Farbe, nicht Deckkraft: 4,5:1
-  bleibt), die Marke zieht sich von links auf, der Punkt von Tag 3 wird rot,
-  und die Tage nach der Notiz gleiten für sie auseinander (`transform` um
-  `--note-room`, das Skript misst die Höhe; kein neues Layout, unter dem Plan
-  bewegt sich nichts). Was danach kommt (`data-after-review`), wartet, bis der
-  Fund steht. Eine Prüfung, an der der Leser vorbeigesprungen ist, steht ohne
-  Uhr sofort im letzten Bild.
+- Die Prüfung (`[data-review]`) läuft einmal ab: `plain` → `reviewing`, sobald
+  die Zeilen der Prüfer über dem Feld stehen („Reading…“ je Prüfer, dazu der
+  Schimmer `.lp-agent-answer.is-reviewing`) → `found`, sobald 700 ms gelesen
+  wurde und der Platz der Notiz im Bild ist. Dann zeigen die Prüfer ihr
+  Ergebnis, die unbeanstandeten Tage treten in `--ink-3` zurück (Farbe, nicht
+  Deckkraft: 4,5:1 bleibt), die Marke zieht sich von links auf und färbt erst
+  dann ihre Worte, der Punkt von Tag 3 wird rot, und die Tage nach der Notiz
+  gleiten für sie auseinander (`transform` um `--note-room`, das Skript misst
+  die Höhe; kein neues Layout, unter dem Plan bewegt sich nichts). Was danach
+  kommt (`data-after-review`), wartet 900 ms, bis der Fund steht. Die Uhr gilt
+  für den, der stehen bleibt; das Scrollen geht vor: Steht die Notiz im Bild
+  und schon über 60 % der Fensterhöhe (`PASSED`), ist der Fund sofort da
+  (`data-pace="quick"`, alle Wartezeiten zwischen seinen Teilen entfallen über
+  `--lc-wait: 0`) und die Korrektur wartet nicht. Sonst sähe ein Leser, der
+  zügig scrollt, den Plan ein zweites Mal und sonst nichts. Eine Prüfung, an
+  der der Leser vorbeigesprungen ist, steht ohne Uhr sofort im letzten Bild.
 - Die Watch-Karte (`[data-watch]`) wechselt mit der Scroll-Position zwischen
   `proposal`, `pressing` und `watching` (`watchState`); die Worte beider
   Zustände stehen im Markup (`data-when`), wo die deutsche Seite sie übersetzt.

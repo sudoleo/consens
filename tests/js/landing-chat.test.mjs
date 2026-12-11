@@ -16,6 +16,7 @@ const PAGE = `
 <main>
   <p id="piece" data-reveal>A message</p>
   <article id="review" data-review>
+    <ul id="reviewers" class="lc-reviewers" data-reveal><li>A reviewer</li></ul>
     <div class="lc-claims" data-reveal>
       <table><tbody><tr class="lc-note-row"><td><div class="lc-note">A note</div></td></tr></tbody></table>
     </div>
@@ -204,29 +205,90 @@ describe("landing page as one chat", () => {
     expect(piece.classList.contains("is-in")).toBe(true);
   });
 
-  it("plays the review once, and the correction waits until the finding has landed", () => {
-    const { document, observers, runTimer, timers } = page();
-    const [driver, revealer] = observers;
+  // The review in the window with its reviewers' lines clear of the field
+  // and its note where the test puts it (a box the test did not place is
+  // at the top in jsdom).
+  function reviewInView(document, noteTop) {
     const review = document.getElementById("review");
+    place(review, 40, 900);
+    place(document.getElementById("reviewers"), 120);
+    return { review, note: place(review.querySelector(".lc-note"), noteTop, 100) };
+  }
+
+  it("plays the review once, and the correction waits until the finding has landed", () => {
+    const { document, observers, runTimer, runFrame, timers } = page();
+    const [driver, revealer] = observers;
+    const { review } = reviewInView(document, 500);
     const after = document.getElementById("after");
     const plan = review.querySelector(".lc-claims");
     expect(revealer.targets.has(after)).toBe(false);
 
-    // The review reaches down the window and its note stands in view (a
-    // box the test did not place is at the top in jsdom).
-    place(review, 40, 900);
+    // The reviewers read as soon as their lines show.
     driver.callback([{ target: review, isIntersecting: true }]);
     expect(review.dataset.phase).toBe("reviewing");
     expect(plan.classList.contains("is-reviewing")).toBe(true);
     driver.callback([{ target: review, isIntersecting: true }]);
     expect(timers).toHaveLength(1);
 
-    expect(runTimer()).toBe(1150);
+    expect(runTimer()).toBe(700);
+    runFrame();
     expect(review.dataset.phase).toBe("found");
+    expect(review.dataset.pace).toBeUndefined();
     expect(plan.classList.contains("is-reviewing")).toBe(false);
     expect(revealer.targets.has(after)).toBe(false);
 
-    expect(runTimer()).toBe(1500);
+    expect(runTimer()).toBe(900);
+    expect(review.dataset.settled).toBe("true");
+    expect(revealer.targets.has(after)).toBe(true);
+  });
+
+  it("holds the finding back until the place of its note stands in view", () => {
+    const { document, observers, runTimer, runFrame, line } = page();
+    const { review, note } = reviewInView(document, line + 40);
+    observers[0].callback([{ target: review, isIntersecting: true }]);
+    runTimer();
+    runFrame();
+    expect(review.dataset.phase).toBe("reviewing");
+    note.top = line - 100;
+    runFrame();
+    expect(review.dataset.phase).toBe("found");
+  });
+
+  it("does not make a reader who scrolls on wait for the clock", () => {
+    const { window, document, observers, runFrame, runTimer, timers } = page();
+    const [driver, revealer] = observers;
+    const { review, note } = reviewInView(document, 500);
+    const after = document.getElementById("after");
+    driver.callback([{ target: review, isIntersecting: true }]);
+    expect(review.dataset.phase).toBe("reviewing");
+
+    // The note has risen well into the window while the reviewers were
+    // still reading: the finding and what follows it are there at once.
+    note.top = window.innerHeight * 0.3;
+    runFrame();
+    expect(review.dataset.phase).toBe("found");
+    expect(review.dataset.pace).toBe("quick");
+    expect(review.dataset.settled).toBe("true");
+    expect(revealer.targets.has(after)).toBe(true);
+    // The reading clock runs out into nothing.
+    expect(timers).toHaveLength(1);
+    runTimer();
+    expect(timers).toHaveLength(0);
+    expect(review.dataset.phase).toBe("found");
+  });
+
+  it("lets the correction in early for a reader who scrolls on after the finding", () => {
+    const { window, document, observers, runFrame, runTimer } = page();
+    const [driver, revealer] = observers;
+    const { review, note } = reviewInView(document, 500);
+    const after = document.getElementById("after");
+    driver.callback([{ target: review, isIntersecting: true }]);
+    runTimer();
+    runFrame();
+    expect(review.dataset.phase).toBe("found");
+    expect(revealer.targets.has(after)).toBe(false);
+    note.top = window.innerHeight * 0.3;
+    runFrame();
     expect(review.dataset.settled).toBe("true");
     expect(revealer.targets.has(after)).toBe(true);
   });

@@ -177,11 +177,15 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(workspace.locator('.lc-ws-terminal')).to_contain_text('python plan_trip.py')
         expect(workspace.locator('.md-figures dd')).to_have_text(['€1,210', '€290', '17 h'])
         expect(workspace.locator('table.md-timeline tbody tr')).to_have_count(5)
-        # 02: the reviewers' one mark on the plan and the note under it; the
-        # days nobody objected to keep a readable ink.
+        # 02: each reviewer by name with what it found, their one mark on the
+        # plan and the note under it; the days nobody objected to keep a
+        # readable ink.
         review = page.locator('#review')
-        expect(review.locator('.lc-review-state [data-when="found"]')).to_be_visible()
-        expect(review.locator('.lc-review-state [data-when="reviewing"]')).to_be_hidden()
+        expect(review.locator('.lc-reviewer b')).to_have_text(['Claude', 'DeepSeek'])
+        expect(review.locator('.lc-reviewer-says [data-when="found"]')).to_have_text(['1 wrong', 'No objections'])
+        for n in range(2):
+            expect(review.locator('.lc-reviewer-says [data-when="found"]').nth(n)).to_be_visible()
+            expect(review.locator('.lc-reviewer-says [data-when="reviewing"]').nth(n)).to_be_hidden()
         expect(review.locator('.cx-claim.is-audit.is-major')).to_have_text('The Stelvio Pass.')
         expect(review.locator('.lc-note')).to_contain_text('usually reopens at the end of May')
         expect(review.locator('.lc-note')).to_be_visible()
@@ -256,19 +260,19 @@ def test_landing_plays_the_review_and_starts_the_watch_along_the_scroll(browser,
         # is still to appear.
         under = "() => document.getElementById('files').getBoundingClientRect().top + scrollY"
         resting = page.evaluate(under)
-        # The review plays once the place of the note is in view: the
-        # reviewers read, then their finding is there.
-        scroll_to(page, '#review .lc-claims', .16)
+        # The reader stops where the place of the note has just come into
+        # view: the reviewers read, then their finding is there, on the clock.
+        scroll_to(page, '#review .lc-note', .64)
         expect(review).to_have_attribute('data-phase', 'found', timeout=5000)
+        assert review.get_attribute('data-pace') is None
         expect(review.locator('.lc-note')).to_be_visible()
         page.wait_for_function("() => getComputedStyle(document.querySelector('#review .lc-note')).opacity === '1'")
         after = page.evaluate(rows)
         assert after[3] - after[2] > gaps[2] + 60, (before, after)
-        # The correction waits until the finding has landed, then comes like
-        # any other piece: once it stands above the field (on a phone it is
-        # still under it). Nothing under the plan has moved for the note.
+        # The correction comes after the finding has landed, like any other
+        # piece: once it stands above the field. Nothing under the plan has
+        # moved for the note.
         fixed = review.locator('.lc-fixed')
-        expect(fixed).to_have_class('lp-agent-answer lc-answer lc-fixed')
         expect(review).to_have_attribute('data-settled', 'true', timeout=5000)
         scroll_to(page, '#review .lc-fixed', .5)
         expect(fixed).to_have_class('lp-agent-answer lc-answer lc-fixed is-in', timeout=5000)
@@ -287,6 +291,30 @@ def test_landing_plays_the_review_and_starts_the_watch_along_the_scroll(browser,
         scroll_to(page, '#watch .agent-watch-card', .7)
         expect(card).to_have_attribute('data-state', 'proposal')
         assert errors == []
+    finally:
+        context.close()
+
+
+def test_landing_shows_the_finding_at_once_to_a_reader_who_scrolls_on(browser, phase4_server):
+    context = browser.new_context(viewport={'width': 390, 'height': 844})
+    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + '/', wait_until='networkidle')
+        review = page.locator('#review .lc-review')
+        expect(review).to_have_attribute('data-phase', 'plain')
+        # In one jump from above the chapter to the note high in the window
+        # (not in steps: on a slow machine the reading clock could run out
+        # between two of them): the scroll alone brings the finding.
+        page.evaluate("""() => {
+            const note = document.querySelector('#review .lc-note');
+            window.scrollTo({top: note.getBoundingClientRect().top + scrollY - innerHeight * .2, behavior: 'instant'});
+        }""")
+        expect(review).to_have_attribute('data-pace', 'quick')
+        expect(review).to_have_attribute('data-phase', 'found')
+        expect(review).to_have_attribute('data-settled', 'true')
+        expect(review.locator('.lc-reviewer-says [data-when="found"]').first).to_be_visible()
+        expect(review.locator('.lc-corrected')).to_have_class(re.compile(r'\bis-in\b'), timeout=2000)
     finally:
         context.close()
 
