@@ -1543,6 +1543,10 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .agent-activity-insight-actions button:hover { color: var(--ink); }
 }
 .agent-activity-insight-actions button:disabled { color: var(--ink-3); text-decoration: none; cursor: default; }
+@media (pointer: coarse) {
+  .agent-activity-insight-actions .consensus-tab { position: relative; }
+  .agent-activity-insight-actions .consensus-tab::after { content: ""; position: absolute; inset: var(--hit-slop) 0; }
+}
 .agent-activity-insight-actions button:focus-visible { outline: var(--focus-ring); outline-offset: 3px; border-radius: 2px; }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .agent-activity-chevron { transition: none; }

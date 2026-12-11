@@ -299,8 +299,8 @@ body.answer-reader-modal { overflow: hidden; }
 /* 44px to the finger: a one-line title reaches over the
    domain under it; the excerpt toggle below keeps its own row. */
 @media (pointer: coarse) {
-  .answer-reader-inspector a.consensus-source-title { position: relative; }
-  .answer-reader-inspector a.consensus-source-title::after { content: ""; position: absolute; inset: var(--hit-slop); }
+  :is(.answer-reader-inspector, .answer-reader-sources) a.consensus-source-title { position: relative; }
+  :is(.answer-reader-inspector, .answer-reader-sources) a.consensus-source-title::after { content: ""; position: absolute; inset: var(--hit-slop); }
 }
 .answer-reader-source-excerpt { margin-top: 10px; font-size: var(--font-size-xs); color: var(--ink-2); }
 .answer-reader-source-excerpt summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; }
