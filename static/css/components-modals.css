@@ -1583,6 +1583,30 @@ dialog#chatArchiveDialog[open] { display: flex; }
   body.keyboard-open #chatArchiveDialog { height: var(--keyboard-height, 100dvh); }
 }
 
+/* On a phone the archive speaks the chat list's language: the name at 16px
+   on one line, the date quiet under it, the actions behind the row's "···"
+   or a long press, as a sheet (chat-archive.js). */
+.chat-archive-more { display: none; }
+@media (max-width: 640px) {
+  .chat-archive-list { margin: 0 -8px; }
+  .chat-archive-list li { padding-right: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .chat-archive-list li.has-menu { background: var(--hover); }
+  .chat-archive-open { min-height: 56px; justify-content: center; gap: 1px; padding: 8px; }
+  .chat-archive-open:active { background: var(--hover); }
+  .chat-archive-list .chat-archive-name {
+    display: block; max-width: 100%; white-space: nowrap; text-overflow: ellipsis;
+    font-size: var(--font-size-base); font-weight: var(--font-weight-regular);
+  }
+  .chat-archive-when { color: var(--ink-3); font-size: var(--font-size-ui); }
+  .chat-archive-actions > :is(.chat-archive-restore, .chat-archive-delete) { display: none; }
+  .chat-archive-more {
+    display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 0; padding: 0;
+    border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-3); cursor: pointer;
+  }
+  .chat-archive-more svg { width: 18px; height: 18px; }
+  .chat-archive-more:focus-visible { outline: var(--focus-ring); outline-offset: -4px; }
+}
+
 /* Share is a sheet anchored at its top edge: every step (confirm, link,
    list) starts there and grows or shrinks downward instead of being
    re-centred with every height. */
@@ -1758,6 +1782,141 @@ dialog#chatArchiveDialog[open] { display: flex; }
     border-radius: 14px;
     font-size: 17px;
   }
+
+  /* --- Share (share-dialog.js): what it shares as a preview line, the
+     consent in calm words, one filled button across the sheet, Copy as a
+     word under it, the other ways as rows. The cross and the grip close;
+     Cancel says nothing they do not. */
+  #shareModal[data-presentation="sheet"] .share-modal-content h2 {
+    padding: 0 44px 0 0;
+    border: 0;
+  }
+
+  #shareModal[data-presentation="sheet"] #shareModalBody {
+    padding: 10px 0 0;
+    overflow: visible;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-preview {
+    display: -webkit-box;
+    margin: 0 0 16px;
+    /* The space above and below as a border: WebKit clips the clamped
+       lines at the padding's edge, a third line peeked into the padding. */
+    padding: 0 14px;
+    border-block: 12px solid transparent;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    border-radius: 14px;
+    background: var(--ground);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  #shareModal[data-presentation="sheet"] #shareModalBody > p:not(.share-preview, .share-modal-error),
+  #shareModal[data-presentation="sheet"] .share-modal-notes {
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-modal-notes {
+    margin: 10px 0 0;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-public-at {
+    display: none;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-url-row {
+    flex-direction: column;
+    gap: 20px;
+    margin: 0;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-url-row input {
+    min-height: 44px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ground);
+    color: var(--ink-2);
+    font-size: 16px;
+  }
+
+  #shareModal[data-presentation="sheet"] :is(.share-modal-actions, .share-url-actions) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin-top: 20px;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-url-actions + .share-modal-actions {
+    margin-top: 8px;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-primary-btn {
+    width: 100%;
+    min-height: 50px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-secondary-btn {
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 400;
+  }
+
+  #shareModal[data-presentation="sheet"] #shareCancelBtn {
+    display: none;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 52px;
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: 400;
+    text-decoration: none;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+    transform: rotate(-90deg);
+  }
+
+  /* The page opens in a tab of its own: an arrow out, not a step in. */
+  #shareModal[data-presentation="sheet"] .share-modal-actions #shareOpenLink::after {
+    transform: none;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn:active {
+    color: var(--ink-2);
+  }
+}
+
+.share-preview {
+  display: none;
 }
 
 /* ==========================================================================

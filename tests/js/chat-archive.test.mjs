@@ -95,7 +95,7 @@ describe("archived chats", () => {
     expect(names(empty)).toEqual([]);
     expect(empty.querySelector(".chat-archive-search").hidden).toBe(true);
     expect(empty.querySelector(".chat-archive-lede").hidden).toBe(true);
-    expect(status(empty).textContent).toBe("No archived chats. Settle a chat from its menu in the sidebar to keep it here.");
+    expect(status(empty).textContent).toBe("Chats you mark as settled in their menu wait here.");
 
     const failed = await open(await boot({ status: 500 }));
     expect(status(failed).textContent).toBe("Your archived chats couldn’t be loaded. Try again.");

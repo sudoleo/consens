@@ -618,6 +618,444 @@ button.cx-card-logo:focus-visible {
   font-size: var(--font-size-sm);
 }
 
+/* --- Handy: die Karte als Blatt des Bausteins ---------------------------
+   (consensus-insights.js openMarkSheet). Ort, Flaeche, Griff und Bewegung
+   kommen aus overlays.css "3b. Sheets"; hier nur, was darin steht: Kopf mit
+   "2 von 5" und zwei Pfeilen, die strittigen Worte in der Farbe ihrer Marke,
+   "vs" als einzige Farbe, die andere Seite in Lesegroesse, unten die Wege. */
+.claim-popover.is-sheet {
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  filter: none;
+}
+
+.claim-popover.is-sheet::before {
+  content: none;
+}
+
+/* Kein Schleier: die Stelle im Text steht frei ueber dem Blatt und traegt
+   die Flaeche ihrer Stufe; ein Tippen daneben schliesst trotzdem. */
+body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
+  background: transparent;
+}
+
+.claim-popover.is-sheet > .cx-card {
+  max-height: none;
+  margin: 0;
+  padding: 8px 20px 4px;
+  overflow: visible;
+}
+
+.cx-sheet-head + .cx-card {
+  padding-top: 4px;
+}
+
+.cx-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 10px 0 20px;
+}
+
+.cx-sheet-count {
+  color: var(--ink-3);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-sheet-steps {
+  display: flex;
+  gap: 2px;
+}
+
+.cx-step {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+.cx-step > svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cx-step:disabled {
+  color: var(--ink-3);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cx-step:active:not(:disabled) {
+  background: var(--hover);
+}
+
+.cx-step:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.cx-sheet-card {
+  --cx-tone: var(--partial);
+  --cx-quote-paint: var(--cx-mark-split);
+}
+
+.cx-sheet-card[data-tone="major"] {
+  --cx-tone: var(--dispute);
+  --cx-quote-paint: var(--cx-mark-major);
+}
+
+.cx-sheet-card[data-tone="minor"] {
+  --cx-tone: var(--ink-3);
+  --cx-quote-paint: var(--cx-mark-note);
+}
+
+.cx-sheet-quote {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.cx-sheet-words {
+  padding: 0.1em 0.09em;
+  border-radius: 3px;
+  background: var(--cx-quote-paint);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.dark-mode .cx-sheet-card[data-tone="major"] .cx-sheet-words {
+  color: var(--cx-ink-major);
+}
+
+.cx-sheet-card .cx-card-meta {
+  gap: 4px 8px;
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.cx-sheet-card .cx-card-vs {
+  margin: 16px 0 14px;
+  color: var(--cx-tone);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.cx-sheet-side > .cx-card-meta {
+  margin: 0 0 6px;
+  color: var(--ink-2);
+}
+
+.cx-sheet-side + .cx-sheet-side {
+  margin-top: 22px;
+}
+
+/* Farbe traegt nur "vs": die Art der Anmerkung steht in Tinte. */
+.cx-sheet-card .cx-card-side[data-kind] .cx-card-tag {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.cx-sheet-card .cx-card-logos {
+  gap: 6px;
+}
+
+.cx-sheet-card .cx-card-logo {
+  width: 22px;
+  height: 22px;
+  margin-left: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.cx-sheet-card .cx-card-logo > img {
+  width: 20px;
+  height: 20px;
+}
+
+@media (pointer: coarse) {
+  .cx-sheet-card button.cx-card-logo::after {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+}
+
+.cx-sheet-note {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  font-size: 17px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.cx-sheet-note.is-open {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+.cx-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.cx-more[hidden] {
+  display: none;
+}
+
+.cx-sheet-card .cx-card-source {
+  font-size: 15px;
+}
+
+.cx-sheet-card :is(.cx-card-reply, .cx-card-note, .cx-card-aside) {
+  margin-top: 20px;
+  font-size: 15px;
+}
+
+.cx-sheet-card .cx-card-reply .cx-card-claim {
+  color: var(--ink-2);
+}
+
+/* Drei Pruefer und mehr: einer nach dem anderen, der Finger schiebt. */
+.cx-sheet-track {
+  display: flex;
+  gap: 20px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding: 0 20px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.cx-sheet-track::-webkit-scrollbar {
+  display: none;
+}
+
+.cx-sheet-track > .cx-sheet-side {
+  flex: 0 0 100%;
+  margin: 0;
+  scroll-snap-align: start;
+}
+
+.cx-sheet-pages {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cx-sheet-page {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.18;
+  transition: opacity var(--dur-state) var(--ease-standard);
+}
+
+.cx-sheet-page.is-current {
+  opacity: 0.55;
+}
+
+/* Die Wege in der Daumenzone: einer ueber die ganze Breite, die anderen als
+   Wort darunter. */
+.cx-sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 24px;
+}
+
+.claim-popover.is-sheet > .cx-sheet-actions {
+  margin: 16px 20px 0;
+}
+
+.cx-sheet-primary,
+.cx-sheet-secondary {
+  width: 100%;
+  border: 0;
+  font: inherit;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.cx-sheet-primary {
+  min-height: 50px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-weight: var(--font-weight-semibold);
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+.cx-sheet-secondary {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.cx-sheet-primary:active {
+  background: var(--button-bg-hover);
+}
+
+.cx-sheet-secondary:active {
+  background: var(--hover);
+}
+
+:is(.cx-sheet-primary, .cx-sheet-secondary, .cx-more, .cx-sheet-row, .cx-sheet-fold):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* --- Die Liste der Anmerkungen (openMarkList) --------------------------- */
+/* Wie der Titel eines Dialog-Blatts (overlays.css). */
+.cx-sheet-title {
+  margin: 6px 20px 8px;
+  font-size: 20px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-align: left;
+}
+
+.cx-sheet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cx-sheet-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 20px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+
+.cx-sheet-row:active {
+  background: var(--hover);
+}
+
+.cx-sheet-dot {
+  width: 8px;
+  height: 8px;
+  margin: 8px auto 0;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.cx-sheet-row[data-kind="wrong"] .cx-sheet-dot { background: var(--dispute); }
+.cx-sheet-row[data-kind="doubtful"] .cx-sheet-dot { background: var(--partial); }
+
+.cx-sheet-row-words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 17px;
+  line-height: 1.38;
+}
+
+.cx-sheet-row-who {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.cx-sheet-fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px 0 54px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cx-sheet-fold::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+  mask: var(--chevron-mask) center / contain no-repeat;
+  transition: transform var(--dur-state) var(--ease-out);
+}
+
+.cx-sheet-fold[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
+
+.cx-sheet-empty {
+  margin: 6px 20px 8px;
+  color: var(--ink-2);
+  font-size: 17px;
+}
+
+.cx-sheet-foot {
+  margin: 14px 20px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 @media (forced-colors: active) {
   .insight-preview,
   .claim-popover {

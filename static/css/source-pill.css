@@ -243,3 +243,94 @@
 .src-ref-sep {
   display: none;
 }
+
+/* ---- On a phone: the sources as a sheet ------------------------------------
+   (sources.js sourceSheet; place, surface and grip: overlays.css "3b.
+   Sheets"). The title like a dialog sheet's; each source one row: its site
+   icon 32 px, the title in two lines, the domain under it in grey, a small
+   arrow out at the end. The grip closes, so no cross. */
+.source-sheet[data-sheet] .source-sheet-head {
+  padding: 6px 20px 6px;
+}
+
+.source-sheet[data-sheet] .source-sheet-heading {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.source-sheet[data-sheet] .source-sheet-close {
+  display: none;
+}
+
+.source-sheet[data-sheet] .source-sheet-list {
+  gap: 0;
+}
+
+.source-sheet[data-sheet] :is(.source-sheet-link, .source-sheet-entry) {
+  grid-template-columns: 32px minmax(0, 1fr) 14px;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: start;
+  min-height: 52px;
+  padding: 11px 20px;
+  border-radius: 0;
+}
+
+.source-sheet[data-sheet] .source-sheet-meta {
+  display: contents;
+}
+
+.source-sheet[data-sheet] .source-sheet-icon {
+  --site-icon-size: 32px;
+  grid-row: 1 / span 3;
+  grid-column: 1;
+  width: 32px;
+  height: 32px;
+}
+
+.source-sheet[data-sheet] .source-sheet-name {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.source-sheet[data-sheet] .source-sheet-host {
+  grid-row: 2;
+  grid-column: 2;
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.source-sheet[data-sheet] .source-sheet-snippet {
+  grid-row: 3;
+  grid-column: 2;
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.source-sheet[data-sheet] .source-sheet-link::after {
+  content: "";
+  grid-row: 1;
+  grid-column: 3;
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  background: var(--ink-3);
+  -webkit-mask: var(--out-mask) center / contain no-repeat;
+  mask: var(--out-mask) center / contain no-repeat;
+}
+
+.source-sheet[data-sheet] .source-sheet-link:active {
+  background: var(--hover);
+}
+
+:root {
+  --out-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7M8 7h9v9'/%3E%3C/svg%3E");
+}

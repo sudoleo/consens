@@ -1,5 +1,5 @@
 {
-  "sources": "df06854d0d22",
+  "sources": "bedb0caa44cc",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -603,13 +603,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.1256a6b238f8.js",
+      "src": "/static/dist/auth.8ddf57d52da1.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.8f2e988da711.js",
+      "src": "/static/dist/firebase.33912f4bb101.js",
       "module": true,
       "defer": false
     },
@@ -621,20 +621,20 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a888550f37df.js",
+      "src": "/static/dist/app.5218547da884.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.83ffade30d2e.css",
-    "landing": "/static/dist/landing.159236a1f781.css",
-    "public": "/static/dist/public.03e6ff82ab9d.css"
+    "app": "/static/dist/app.5478a571d1f1.css",
+    "landing": "/static/dist/landing.23a0cf64e72d.css",
+    "public": "/static/dist/public.2f069d50b531.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "072a55b0742e",
+      "hash": "4fa802df42a1",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -686,7 +686,7 @@
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "b9c1e7a59fe6",
+      "hash": "853e7e26183b",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -701,7 +701,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "c26dc858c2c8",
+      "hash": "97a727a33613",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -717,17 +717,5 @@
       ]
     }
   },
-  "previous_assets": [
-    "app.5b9aaccc28e3.css",
-    "app.c2f4358988a3.css",
-    "app.3246265c68bb.js",
-    "app.55a195556684.js",
-    "demo.4a3c6e6124b0.js",
-    "demo.274397f8bb1b.js",
-    "firebase.19391fcf1f1d.js",
-    "firebase.52e3ffb38057.js",
-    "head.7afbaa1e1829.js",
-    "landing.c4cf293124e5.css",
-    "public.6384f56ad36c.css"
-  ]
+  "previous_assets": []
 }

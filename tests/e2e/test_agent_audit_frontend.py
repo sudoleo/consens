@@ -153,6 +153,16 @@ def open_audit_page(browser, server, width, dark, events, *, hang_live=False, be
     return context, page, errors
 
 
+def open_notes(page, notes, width):
+    """Notes opens the reader with every note; on a phone the way leads
+    through the sheet of marked passages (consensus-insights.js markList)."""
+    notes.click()
+    if width < 641:
+        sheet = page.locator("#claimPopover")
+        expect(sheet.locator(".cx-sheet-title")).to_have_text("Notes")
+        sheet.locator(".cx-sheet-secondary").click()
+
+
 def finished_events():
     saved = {"id": TURN, "question": QUESTION, "status": "completed", "execution_mode": "agent", "mode": "Agent",
              "consensus": ANSWER, "sources": [], "model_answers": {}, "agent_review": review(),
@@ -189,7 +199,16 @@ def test_a_reviewed_answer_shows_its_marks_notes_and_reviewers(browser, phase4_s
         notes = page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]')
         expect(notes).to_be_visible()
         _snapshot(page, f"audit-answer-{width}-{'dark' if dark else 'light'}")
-        notes.click()
+        if width < 641:
+            # The sheet lists the three marked passages and counts the note
+            # on the work in on its way to the rest.
+            notes.click()
+            sheet = page.locator("#claimPopover")
+            expect(sheet.locator(".cx-sheet-row")).to_have_count(3)
+            expect(sheet.locator(".cx-sheet-secondary")).to_have_text("All 4 notes")
+            sheet.locator(".cx-sheet-secondary").click()
+        else:
+            notes.click()
         reader = page.locator(".agent-audit-panel")
         expect(reader).to_be_visible()
         expect(reader).to_contain_text("Since 2025 the standard ticket costs 24 euros")
@@ -332,7 +351,7 @@ def test_a_reviewers_marks_stand_while_the_other_still_reviews(browser, phase4_s
         page.wait_for_timeout(1200)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         _snapshot(page, f"audit-early-marks-{width}")
-        notes.click()
+        open_notes(page, notes, width)
         reader = page.locator("#modelAnswerReader")
         expect(reader).to_contain_text("Since 2025 the standard ticket costs 24 euros")
         expect(reader).to_contain_text("Still reviewing: MiMo V2.6 Flash.")
@@ -749,7 +768,7 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
         expect(card.locator(".cx-card-reply .cx-card-tag")).to_have_text("The agent disagrees")
         page.keyboard.press("Escape")
         # Notes opens with what came of the pass, and the trace.
-        page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]').click()
+        open_notes(page, page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]'), width)
         reader = page.locator(".agent-audit-panel")
         expect(reader).to_be_visible()
         expect(reader.locator(".agent-evidence-status")).to_have_text("1 sentence improved · 3 notes open")
@@ -921,7 +940,7 @@ def test_the_head_ends_on_not_checked_when_the_reviewers_did_not_finish(browser,
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         head = page.locator("#agentAnswer .agent-activity-title")
         expect(head).to_have_text(re.compile(r"^Answer in \d+s · not checked$"))
-        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("Not reviewed – the reviewers did not finish")
+        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("Not reviewed because the reviewers did not finish")
         page.wait_for_timeout(500)
         heads = page.evaluate("() => window.__heads")
         assert all(entry["shown"] for entry in heads if entry["text"].startswith("Answer in")), heads
@@ -1088,7 +1107,7 @@ def test_a_note_without_a_place_stands_under_notes_not_under_the_answer(browser,
         page.wait_for_timeout(300)
         tag = f"{width}-{'dark' if dark else 'light'}-{'findings' if feedback else 'plain'}"
         _snapshot(page, f"after-answer-{tag}")
-        notes.click()
+        open_notes(page, notes, width)
         panel = page.locator(".agent-audit-panel")
         expect(panel).to_be_visible()
         expect(panel.locator(".agent-audit-tally")).to_have_text("1 wrong · 2 doubtful")

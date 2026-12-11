@@ -1489,8 +1489,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     angekommen und nach unten; folgt 1:1, > 30 % der Höhe oder > 0,5 px/ms
     schließt (`App.haptic?.("light")`), sonst zurück, nach oben nur steifer
     Widerstand; `sheet()` (das offene Blatt), `phone()`. Ausnahmen: `register(el,
-    {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte,
-    Quellen-Sheet, die am Handy schon ihr eigenes Blatt sind). Wird das
+    {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte
+    und Quellen-Sheet nur noch im schmalen Fenster 641–768 px; am Handy sind
+    beide Blätter dieses Bausteins). Wird das
     Fenster breiter als 640px, schließt das Blatt (`reason: "resize"`).
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
@@ -1653,6 +1654,29 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
   trotzdem.
+  Am Handy (≤640 px) öffnet sie auch von Hand: ein Wisch vom linken Rand
+  (24 px) oder ein klar seitlicher Zug über den Verlauf (`.container`,
+  `.watch-page` oder `body`; mindestens 20 px und doppelt so weit seitlich
+  wie senkrecht) zieht sie mit dem Finger auf, Dimm mit; ab einem Drittel
+  oder mit Schwung öffnet sie (`openOverlaySidebar`), `App.haptic("light")`
+  beim Einrasten in beide Richtungen. Nicht aus `pre`, `table`,
+  `[data-own-swipe]`, einem Element, das selbst seitlich scrollt, einer
+  Auswahl, einem offenen Dialog oder Popover. Dafür trägt `body` (und
+  `.watch-page`) am Handy `touch-action: pan-y pinch-zoom`.
+  Am Handy ist die Schublade der Bildschirm „Chats“ (`shell.css`, 86 %,
+  höchstens 360 px): oben immer das Suchfeld (44 px, `--well`; Fokus sucht
+  im selben Bildschirm, „Cancel“ `#chatSearchCancel` beendet die Suche,
+  `app-init.js`), Zeilen New chat/Watches 52 px, Chats 48 px, Überschriften
+  der Gruppen klebend mit Verlauf, kein Schließkreuz (`#sidebarToggleInner`
+  bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
+  Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
+  ihr Zeilenmenü als Blatt (`App.haptic("light")`, kein Kontextmenü); die
+  Liste lädt beim Scrollen nach (`IntersectionObserver` auf
+  `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Fuß: die
+  Kontozeile (Kürzel, Name, Stufe, Kontingent, Zahnrad) und die
+  Rechtszeile Impressum · Datenschutz · AGB; Feedback und GitHub stehen im
+  Kontoblatt. Gäste sehen statt der Kontozeile „Log in“
+  (`#drawerLoginButton`, `App.openAuthModal("login")`) neben dem Zahnrad.
 - **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
   Feedback-Dialog `#feedbackModal`; vorher teils in `app-init.js`, teils als
   `window.sendFeedback` in `firebase.js`. Gäste sehen statt des Formulars einen
@@ -2008,6 +2032,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   46 px ausgeblendet, z-index 100 unter den Seitenpanels mit 120) den oberen
   Streifen ab, sobald etwas darunter liegt (`.app-mobile-header.is-scrolled`,
   `mobile-header.js`): Die Antwort lief sonst durch Logo und Sidebar-Knopf.
+- **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
+  bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
+  Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
+  Start und der Watches-Seite), 15 px, eine Zeile mit Auslassung; er gleitet
+  ein (`.is-shown`), nur seine Wörter nehmen den Finger, ein Tipp scrollt an
+  den Anfang (`App.scrollBehavior()`).
 - **Mobile Kopfleiste** — `header.app-mobile-header` zeigt bei ≤1099 px seit
   2026-10-13 keine Leiste mehr, sondern zwei Gruppen: links das Menü als
   44-px-Knopf, rechts New chat und, für die fertige Antwort, Watch und „…“.
@@ -3868,12 +3898,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eines Schritts in der Agent-Aktivität); dann entfällt die Ziffer. Der Teaser ist ein
   Tooltip; zum Öffnen gibt es seit 2026-10-20 (Apple-Audit F6)
   `window.App.sourceSheet` (`sources.js`, `#sourceSheet`, `{open(pill,
-  {asModal}), close, isOpen}`): auf Touch öffnet schon der erste Tipp auf
-  jede Pille die Liste aller Quellen dahinter (eine einzelne mit Auszug),
-  jede Zeile ein Link in neuem Tab, 44 px hoch; am Handy (≤ 768 px) als Karte
-  in der Bildmitte über dem Scrim (Backdrop mit `.claim-sheet-backdrop`, also
-  dieselbe Bewegung, Scroll-Sperre und `touch-action`), sonst als Popover an
-  der Pille. Mit Maus oder Tastatur öffnet eine Gruppen-Pille dieselbe Liste
+  {asModal}), openList(sources, {trigger}), close, isOpen}`): auf Touch öffnet
+  schon der erste Tipp auf jede Pille die Liste aller Quellen dahinter (eine
+  einzelne mit Auszug), jede Zeile ein Link in neuem Tab, 44 px hoch. Am
+  Handy (≤ 640 px) ist sie ein Blatt von `App.popover` (Titel wie ein
+  Dialog-Blatt, Zeile: Site-Icon 32 px, Titel zweizeilig, Domain grau, Pfeil
+  hinaus; `source-pill.css`), im schmalen Fenster bis 768 px eine Karte in der
+  Bildmitte über dem Scrim (Backdrop mit `.claim-sheet-backdrop`), sonst ein
+  Popover an der Pille. `openList` zeigt alle Quellen einer Antwort im selben
+  Blatt („Sources“ unter einer Agent-Antwort am Handy, `agent-review.js`). Die
+  Pille bleibt eine Zeile hoch (die Nachbarzeilen behalten ihre Ziele); ein
+  Finger auf reinem Text bis 22 px über oder unter ihrer Mitte trifft sie
+  trotzdem (`pillNear`). Mit Maus oder Tastatur öffnet eine Gruppen-Pille dieselbe Liste
   an der Pille (erste Quelle fokussiert, Pfeile, Escape gibt den Fokus an die
   Pille zurück); eine einzelne Pille öffnet ihre Quelle wie bisher. Teil von
   `App.popover` (ein offener Layer), Bewegung aus `overlays.css`. Steht die
@@ -3901,6 +3937,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
   mit Miniaturen, Code und Text mit Zeilennummern, Markdown gelesen, CSV als
   Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
+  Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
+  Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
+  Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.
 - **`image-zoom.js`** (`App.imageZoom`, seit 2026-11-02) — Zoomen in ein Bild
   der Vorschau, ohne Knopfleiste: zwei Finger bzw. Trackpad (Strg+Rad, Safaris
   `gesture*`-Events) um den Punkt darunter, Doppeltipp/-klick schaltet
@@ -3913,7 +3952,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   damit). `attach(img, {frame, active})` → `{zoomed, reset, startAt, detach}`;
   `startAt(scale)` zeigt das Bild vergrößert ab seiner linken oberen Ecke;
   Klassen `is-zoomed` am Rahmen, `is-panning`/`is-settling` am Bild, das
-  Aussehen steht beim Aufrufer. Einziger Aufrufer: der Anhang-Viewer
+  Aussehen steht beim Aufrufer. Am Handy schließt ein Zug nach unten die
+  Bildseite (`pullToClose` über `App.popover.pull`, nur eingepasst): die
+  Seite folgt dem Finger und wird durchsichtig. Ihre Leiste
+  (components-attachment-viewer.css): Schließen links, Name mittig, Sichern
+  rechts als Glyphe. Einziger Aufrufer: der Anhang-Viewer
   (`attachments.js` `zoomable`, Rahmen `#attachmentViewerBody`). Die
   Dokument-Vorschau (`file-viewer.js`) zeigt keine Bilder und hat ihr eigenes
   Zoom-Menü. Tests: `tests/js/image-zoom.test.mjs`,
@@ -4544,7 +4587,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Backdrop. Am Desktop ist er oben verankert (`--share-dialog-top`): jeder
   Schritt wächst nach unten, statt neu zu zentrieren (J2); am Handy endet er
   mit offener Tastatur an der Tastaturkante (F8). „Watches“ im Dialog öffnet
-  `openWatchDashboard()`. Jeder Share-Request ist an UID/Auth-Generation und
+  `openWatchDashboard()`. Am Handy (Dialog-Blatt, `components-modals.css`)
+  steht oben die Frage als Vorschauzeile (`.share-preview`), darunter die
+  Zustimmung in ruhigen Worten, ein gefüllter Knopf über die ganze Breite,
+  die übrigen Wege als Zeilen; nach dem Erstellen „Share link“ (in der App
+  `App.share` mit Fähigkeit `share`, das Teilen-Blatt des iPhones; im Browser
+  wie bisher `navigator.share`) und „Copy link“, das selbst kurz „Copied“
+  sagt (Haptik `success`). Jeder Share-Request ist an UID/Auth-Generation und
   eine Modal-/View-Epoch gebunden; Ansichtswechsel, Logout und Schließen
   aborten laufende Fetches, späte Antworten dürfen den Dialog nicht mehr
   überschreiben.
@@ -4690,7 +4739,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   14 `looks`, grau nichts Neues, grün Fund, rose braucht dich, Ring nicht
   fertig, offener Ring der nächste, grün atmend während `looking`; ein Satz
   für Screenreader) und der nächste Lauf. Eine Zeile öffnet ihr **Panel**
-  (`dialog.wd-detail`, `App.modalDialog`, rechts, auf dem Handy von unten;
+  (`dialog.wd-detail`, `App.modalDialog`, rechts; auf dem Handy eine Seite
+  von rechts, `data-presentation="page"`, „‹ Watches“ oben links, die
+  Aktionen unten;
   ersetzt das „…“-Menü): Status, die letzten 30 Blicke, „What it found“,
   „Done when“ und „How often“ zum Ändern (`PATCH`, der Picker aus
   `watch-composer.js`; die Zeitzone ist die der Watch, die des Browsers nur
@@ -4713,6 +4764,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (die archivierten Consensus-Watches mit Link auf ihre Seite). Gäste:
   dieselbe Seite mit Feld, ein Start schickt in die Anmeldung, danach steht
   die Frage wieder im Feld. Ein Ladefehler: Grund und „Try again“.
+  Am Handy (≤640 px, beim Überschreiten neu gezeichnet) stehen die Zeilen in
+  den Gruppen „Active“, „Paused“ und „Ended“ (`groupSection`, ohne Lade für
+  die beendeten), jede Zeile ein Zustandspunkt `.aw-state`, die Aufgabe in
+  höchstens zwei Zeilen und eine leise Zeile (Zeitplan · Stand); die leere
+  Seite ordnet sich wie der leere Chat: Frage im oberen Drittel, die Anfänge
+  als Liste, das Feld unten angedockt (`components-watch.css`).
   `consensio:agent-watches-changed` (Feld, Blatt, Karte) und die Rückkehr in
   den Tab lesen neu; ein Neuzeichnen behält Fokus und Cursor im Feld.
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
@@ -4934,9 +4991,30 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und der Satz, dass Übereinstimmung kein Beweis ist; `provisionalCard` ohne
   Urteil. Keine Etiketten in Versalien, kein „Click for …“. Dieselbe Karte
   erscheint als Vorschau beim Hovern (`.insight-preview`), festgehalten nach
-  Klick/Enter (`#claimPopover`, `openCard`) und auf dem Handy (≤ 768 px) als
-  Blatt vom unteren Rand (`.claim-popover.is-modal`, Griff, graues ×,
-  `settleAboveSheet` schiebt den Satz knapp darüber).
+  Klick/Enter (`#claimPopover`, `openCard`), im schmalen Fenster 641–768 px
+  als eigenes Blatt (`.claim-popover.is-modal`, Griff, graues ×,
+  `settleAboveSheet`). **Am Handy (≤ 640 px, `App.popover.phone()`) ist sie
+  ein Blatt des Bausteins** (`openMarkSheet`, `.claim-popover.is-sheet`,
+  `ctx.sheet` → `sheetCard`): oben die strittigen Worte als Zitat in der Farbe
+  ihrer Marke, darunter „In the answer“, „vs“ in Ampelfarbe als einzige Farbe,
+  dann jede andere Seite (Logo, Name, Art in Tinte, Text höchstens vier Zeilen,
+  „Show more“ klappt an Ort und Stelle auf: das Blatt gleitet mit
+  `glideHeight`, die Zeilen wachsen im selben Frame auf derselben Kurve,
+  `foldNote`), ab drei Prüfern zum Wischen mit Punkten; unten eine Hauptaktion
+  über die ganze Breite (Audit: „All notes“, sonst „Read this model’s answer“)
+  und Nebenwege als Wort. Der Kopf zählt die Marken der Antwort („2 of 5“,
+  `markGroups` in Lesereihenfolge) und blättert mit zwei Pfeilen
+  (`App.popover.turn`, Haptik `selection`); der Thread rollt die Stelle
+  zwischen Kopfzeile und Blatt (`keepAboveSheet`), und sie trägt solange die
+  Fläche ihrer Stufe (`lightMark`). Der Schleier ist dafür durchsichtig.
+  `App.claimPopover.list(body, {trigger, details})` (`openMarkList`) ist
+  „Notes“ am Handy: die markierten Stellen im selben Blatt, Falsch vor
+  Zweifelhaft, „Unvollständig“ eingeklappt unter „N minor notes“; eine Zeile
+  dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
+  zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
+  Stellen, heißt der Knopf „All N notes“ (`body._cxNoteCount`, agent-review.js).
+  `renderStoredAuditMarks` hängt dafür `group.listing` an jede Passage und
+  `body._cxDetails`.
   **Die Vorschau ist erreichbar (seit 2026-10-23, Max: dass ein Klick sie
   festhält, war nicht zu erraten):** wer mit dem Zeiger hineinfährt, behält sie
   und kann ihre Wege nehmen. Verlässt der Zeiger Satz oder Karte, geht sie erst
@@ -5548,7 +5626,13 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   (`#websiteLink`, `/?home`, neuer Tab) ist der Weg zur Landingpage für
   Angemeldete: `/` selbst führt sie in die App (`routers/pages.py`
   `_opens_the_app`), und die App zeigt keine Marke mehr, die man anklicken
-  könnte. Ein geöffnetes Bookmark beendet den Hero-
+  könnte. Am Handy ist das Menü das Kontoblatt: Name über der Adresse, jede
+  Zeile mit Glyphe (`ACCOUNT_MENU_GLYPHS`, per `data-glyph` nach dem Markup
+  eingesetzt, damit die Wörter eigene Läufe fürs Wörterbuch bleiben), dazu
+  Settings (`#accountSettingsItem`, öffnet `#editSystemPromptBtn`), Send
+  feedback (`#accountFeedbackItem`) und GitHub (`#accountSourceItem`, Link
+  aus `.sidebar-footer-repo`), „Log out“ nach einem Abstand; diese drei
+  `.account-menu-phone` blendet `shell.css` ab 641 px aus. Ein geöffnetes Bookmark beendet den Hero-
   Leerzustand sofort. Bookmark-
   Jeder vom Server bestätigte Save (`upsertBookmarkMeta`, nicht das Laden der
   Liste) fordert für ein Bookmark ohne `title_source` `"generated"`/`"user"`
@@ -7324,6 +7408,10 @@ clipboard failed.“). Kopiert wird, was beim Klick steht
 verwenden direkt den Composer, ohne zusätzliche Antwortaktion. `agent-review.js::evidenceButton`
 gibt Contradictions/Review, Answers und Sources dieselbe dezente Icon-Gestaltung
 und lesbare ARIA-Namen samt Anzahl; der Antwortleser-Vertrag bleibt unverändert.
+Am Handy öffnen „Notes“ (`notesSheet`: solange die Antwort ihre Marken zeigt,
+auch „No objections“) und „Sources“ (`sourcesSheet`) Blätter über der Antwort
+(`App.claimPopover.list`, `App.sourceSheet.openList`) statt des Lesers; der
+Leser bleibt über „All details“ erreichbar.
 **Die Leiste unter einer Agent-Antwort ist ein Bauteil** (UX-Audit
 2026-10-29, B1–B11): `section.agent-review` mit `evidenceNav()`
 (`consensus-footer-tabs agent-evidence-links agent-evidence-grid`) für
@@ -7764,6 +7852,14 @@ renderStoredDifferenceCards. Ein kompakter Footer öffnet Widersprüche, formati
 Einzelantworten und Quellen im gemeinsamen model-answer-reader.js. Dessen
 openContext/refreshContext verwenden explizite Vergleichs-Snapshots mit eigenem
 renderPanel/contextGroup; globale Consensus-Ziele werden nicht ausgeliehen.
+Am Handy (≤ 640 px, `pageScreen`) ist der Leser eine Seite mit Titel und
+„Done“ (`#answerReaderDone` statt des Kreuzes): jede Modellantwort eine Seite
+nebeneinander (`.answer-reader-columns.is-pages`, Scroll-Snap, jede Seite
+rollt für sich), darüber die Reihe aus Logo und Name (`#answerReaderModels`),
+deren Strich dem Finger folgt (`placeLine`); erst das Ruhen einer Seite wählt
+das Modell (`settlePage`, Haptik `selection`). „Compare two“ gibt es dort
+nicht, die Seiten sind der Vergleich; ein gestreamter Abschnitt blättert nie
+(`shownPage`). Beim Öffnen nimmt die Seite selbst den Fokus, wie ein Blatt, nicht „Done“.
 Rote Textmarkierungen öffnen über focusDifference die konkrete Karte; deren
 answerNavigation führt zur zugehörigen Originalantwort. Die Live-Aktivitätsleiste
 und der Antwortleser sind wechselseitig sichtbar. Vergleichsgrundlagen lassen
@@ -9190,6 +9286,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `App.confirm` und löscht über `App.bookmarkUi.deleteChat(id)` (das unveränderte `deleteBookmark`
   mit Fence), danach lädt das Archiv neu. Eine Folgefrage in einem aus dem Archiv geöffneten Chat
   holt ihn serverseitig in die Liste zurück (`_reopen_settled`). Logout ruft `reset()`.
+  Am Handy ist das Archiv eine Seite: Zeilen mit Name und Datum, die
+  Aktionen „Unarchive“ und „Delete“ über „···“ (`.chat-archive-more`) oder
+  langes Drücken als Blatt (`App.popover`, im Dialog verankert).
 - **`App.undoNotice`** — seit 2026-10-20 eine dünne Weiterleitung an
   `App.toast` (`notices.js`; `undo-notice.js`/`.css` sind entfernt):
   `show({text, actionLabel, onAction, onExpire, duration})` →
@@ -14569,7 +14668,8 @@ zählen nicht):
   stellen: `passageCheck.{apply, verdict, from}` (nur gespeicherte Turns bis
   2026-10-31), `claimPopover.{open(claim,
   anchor, models, navigation, {spans, sideLabel}), close, attachPreview(span, claim,
-  models, {sideLabel}), hidePreview}` (aus `consensus-insights.js`), `agentReview.contextFor`,
+  models, {sideLabel}), hidePreview, list(body, {trigger, details})}` (aus
+  `consensus-insights.js`), `agentReview.contextFor`,
   `syncThreadAskClamp`. Globale `.cx-claim`-Schleifen in `consensus-insights.js`
   schließen `.pc-claim` aus, sonst nähme die Highlights-Einstellung den Marken
   auf der Nachricht Rolle und Label.

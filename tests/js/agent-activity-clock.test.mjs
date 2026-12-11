@@ -323,7 +323,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
       activity.render(host, { running: false, status: "succeeded", elapsedMs: 17000, events: [], review: rev, reviewEnded: true });
       return head(host);
     };
-    // The reviewers did not finish ("Not reviewed – the reviewers did not finish").
+    // The reviewers did not finish ("Not reviewed because the reviewers did not finish").
     expect(end("failed", { status: "live", findings: [] }, { issues: [{ code: "reviewers_unavailable" }, { code: "no_time" }] }))
       .toBe("Answer in 17s · not checked");
     expect(end("missing")).toBe("Answer in 17s · not checked");

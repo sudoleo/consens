@@ -197,7 +197,10 @@ def test_detail_panel_survives_resize_and_short_viewports(browser, phase4_server
             dialog.evaluate("el => Promise.all(el.getAnimations().map(animation => animation.finished))")
             metrics = page.evaluate("""() => {
               const rect = s => document.querySelector(s).getBoundingClientRect();
-              const panel = rect('.answer-reader-dialog'), close = rect('#answerReaderClose');
+              const panel = rect('.answer-reader-dialog');
+              // A phone closes the page with "Done", a larger screen with the cross.
+              const close = [...document.querySelectorAll('#answerReaderClose, #answerReaderDone')]
+                .find(el => el.offsetParent).getBoundingClientRect();
               const root = document.querySelector('#modelAnswerReader');
               const scroll = document.querySelector('#answerReaderScroll');
               return {left: panel.left, right: panel.right, bottom: panel.bottom,
@@ -252,8 +255,10 @@ def test_expanded_reader_uses_one_content_grid(browser, phase4_server, width, th
         }""")
         metrics = page.evaluate("""() => {
           const rect = s => document.querySelector(s).getBoundingClientRect();
+          // A phone's page has no toolbar: its models are the row of pages.
           const selectors = ['.answer-reader-header', '.answer-reader-context',
-            '.answer-reader-sections', '.answer-reader-toolbar', '.answer-reader-body'];
+            '.answer-reader-sections', '.answer-reader-toolbar', '.answer-reader-body']
+            .filter(s => document.querySelector(s).getClientRects().length);
           return {edges: selectors.map(s => rect(s).left),
             bodyWidth: rect('.answer-reader-body').width,
             controlWidth: rect('.answer-reader-header').width,
@@ -270,7 +275,7 @@ def test_expanded_reader_uses_one_content_grid(browser, phase4_server, width, th
             header = page.locator('.answer-reader-header').bounding_box()
             assert abs(inspector['x'] - header['x']) <= 1
             assert inspector['width'] >= header['width'] * .94
-        page.locator('#answerReaderClose').click()
+        page.locator('#answerReaderClose:visible, #answerReaderDone:visible').click()
         expect(page.locator('#modelAnswerReader')).to_be_hidden()
     finally:
         context.close()
@@ -313,7 +318,8 @@ def test_differences_and_sources_share_turn_scoped_sidebar(browser, phase4_serve
         expect(page.locator('#answerReaderInspector')).to_contain_text('First turn source')
         expect(page.locator('#answerReaderInspector')).not_to_contain_text('Official race results')
         page.locator('#answerReaderSections [data-section="answers"]').click()
-        expect(page.locator('.answer-reader-body')).to_contain_text('Original from the first turn')
+        # The first answer; a phone holds every answer as a page.
+        expect(page.locator('.answer-reader-body').first).to_contain_text('Original from the first turn')
         expect(page.locator('#answerReaderQuestion summary')).to_have_attribute('aria-disabled','true')
         # The current turn's long question folds and opens on a click.
         page.evaluate("() => App.answerReader.openLive()")
@@ -348,10 +354,25 @@ def test_reader_responsive_comparison_and_return(browser, phase4_server, width, 
             chat = page.locator(".container").bounding_box()
             assert chat["x"] + chat["width"] <= page.locator(".answer-reader-dialog").bounding_box()["x"]
         if width == 390:
-            expect(page.locator("#answerReaderSingle")).to_be_visible()
-            expect(page.locator("#answerReaderModels")).to_be_hidden()
+            # A phone: every answer a page, the row of models above.
+            expect(page.locator("#answerReaderSingle")).to_be_hidden()
+            expect(page.locator("#answerReaderModels")).to_be_visible()
+            expect(page.locator("#answerReaderCompare")).to_be_hidden()
         assert page.locator("#answerReaderScroll").bounding_box()["height"] > height * .4
         reader_screenshot(page, f"reader-{width}-{theme}")
+        if width == 390:
+            tabs = page.locator("#answerReaderModels button")
+            tabs.nth(1).click()
+            page.wait_for_function("""() => {
+              const pages = document.getElementById('answerReaderColumns');
+              return Math.abs(pages.scrollLeft - pages.clientWidth) < 2;
+            }""")
+            expect(tabs.nth(1)).to_have_attribute("aria-pressed", "true")
+            expect(page.locator(".answer-reader-answer").nth(1)).to_be_in_viewport()
+            page.keyboard.press("Escape")
+            expect(reader).to_be_hidden()
+            expect(opener).to_be_focused()
+            return
         page.locator("#answerReaderCompare").click()
         expect(page.locator(".answer-reader-dialog")).to_have_attribute("data-modal", "true")
         if width <= 768:
@@ -442,19 +463,27 @@ def test_reader_custom_pickers_and_dismissal(browser, phase4_server, width, them
         assert menu.bounding_box()["x"] + menu.bounding_box()["width"] <= width
         reader_screenshot(page, f"question-picker-{width}-{theme}")
         menu.get_by_role("option").first.click()
-        expect(page.locator(".answer-reader-body")).to_contain_text("Original from the first turn")
+        # The first answer; a phone holds every answer as a page.
+        expect(page.locator(".answer-reader-body").first).to_contain_text("Original from the first turn")
         page.locator("#answerReaderQuestion summary").click()
         assert page.locator("#answerReaderQuestion").inner_text().count("What did the first question ask?") == 1
-        sources = page.locator('.answer-reader-sources summary')
+        sources = page.locator('.answer-reader-sources summary').first
         expect(sources).to_have_css('list-style-type', 'none')
         sources.click()
-        expect(page.locator('.answer-reader-sources a')).to_be_visible()
+        expect(page.locator('.answer-reader-sources a').first).to_be_visible()
         reader_screenshot(page, f"sources-{width}-{theme}")
         page.locator("#answerReaderTurnPicker").click()
         page.keyboard.press("End")
         page.keyboard.press("Enter")
         expect(page.locator("#answerReaderTurn")).to_have_value("turn:reader-current")
         expect(page.locator("#answerReaderQuestion")).not_to_have_attribute("open", "")
+        if width == 390:
+            # A phone compares by turning pages, not side by side.
+            expect(page.locator("#answerReaderCompare")).to_be_hidden()
+            page.keyboard.press("Escape")
+            expect(page.locator("#modelAnswerReader")).to_be_hidden()
+            expect(page.locator("#agentModeAnswersToggle")).to_be_focused()
+            return
         page.locator("#answerReaderCompare").click()
         page.locator("#answerReaderBPicker").click()
         reader_screenshot(page, f"model-picker-{width}-{theme}")

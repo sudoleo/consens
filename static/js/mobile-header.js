@@ -76,6 +76,52 @@
   watch?.addEventListener('scroll', syncEdge, {passive:true});
   syncEdge();
 
+  // On a phone a chat's title stands in the middle of the bar: the name its
+  // row in the list carries, else the question the page is titled by
+  // (#appHeading, App.setAppTitle). The start screen and the Watches page
+  // have none. A tap goes back to the chat's start.
+  const phone = window.matchMedia('(max-width: 640px)');
+  const title = document.getElementById('mobileChatTitle');
+  const titleText = title?.querySelector('.app-mobile-title-text');
+  const heading = document.getElementById('appHeading');
+  const list = document.getElementById('bookmarksContainer');
+  // App.setAppTitle's title without a chat (app-core.js).
+  const UNTITLED = 'consens.io';
+  const clean = text => String(text || '').replace(/\s+/g, ' ').trim();
+  function chatTitle() {
+    const page = document.body.classList;
+    if (!phone.matches || page.contains('is-hero') || page.contains('is-watch-view')) return '';
+    const named = clean(list?.querySelector('.bookmark.is-active > p')?.textContent);
+    if (named) return named;
+    const question = clean(heading?.textContent);
+    return question === UNTITLED ? '' : question;
+  }
+  let titleFrame = 0;
+  function syncTitle() {
+    titleFrame = 0;
+    if (!title || !titleText) return;
+    const text = chatTitle();
+    // Leaving, the words stay until the title has faded.
+    if (text && titleText.textContent !== text) titleText.textContent = text;
+    title.classList.toggle('is-shown', Boolean(text));
+    title.tabIndex = text ? 0 : -1;
+    title.setAttribute('aria-hidden', String(!text));
+  }
+  function scheduleTitle() {
+    if (!titleFrame) titleFrame = requestAnimationFrame(syncTitle);
+  }
+  title?.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: window.App?.scrollBehavior?.() || 'smooth' });
+  });
+  if (title) {
+    phone.addEventListener('change', scheduleTitle);
+    new MutationObserver(scheduleTitle).observe(document.body, {attributes:true, attributeFilter:['class']});
+    if (heading) new MutationObserver(scheduleTitle).observe(heading, {childList:true, characterData:true, subtree:true});
+    // The open chat's row: marked (is-active), renamed, or drawn anew.
+    if (list) new MutationObserver(scheduleTitle).observe(list, {childList:true, characterData:true, subtree:true, attributes:true, attributeFilter:['class']});
+    syncTitle();
+  }
+
   media.addEventListener('change', sync);
   const observer = new MutationObserver(sync);
   observer.observe(document.body, {attributes:true, attributeFilter:['class']});

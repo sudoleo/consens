@@ -127,6 +127,71 @@ def test_open_menu_holds_the_page_and_follows_the_finger(browser, phase4_server)
         context.close()
 
 
+def test_the_menu_opens_by_hand_from_the_edge_or_across_the_thread(browser, phase4_server):
+    """On a phone the menu also opens by hand (app-init.js bindDrawerSwipe):
+    from the left edge it follows the finger with its dim, a clearly sideways
+    drag across the thread opens it too; reading up and down does not, and a
+    row that scrolls sideways keeps its own drag."""
+    context, page, cdp = _reading_page(browser, phase4_server)
+    try:
+        width = page.locator("#appSidebar").bounding_box()["width"]
+        before = page.evaluate(STATE)["y"]
+
+        # From the edge: the menu and its dim follow the finger, then it opens.
+        swipe(cdp, page, (6, 400), (6 + 0.5 * width, 402))
+        held = page.evaluate(STATE)
+        assert not held["open"] and -0.65 * width < held["x"] < -0.35 * width and 0.2 < held["dim"] < 0.8, held
+        assert page.evaluate("getComputedStyle(document.getElementById('appSidebar')).visibility") == "visible"
+        lift(cdp)
+        expect(page.locator("#appSidebar")).to_have_class(re.compile(r"\bactive\b"))
+        expect(page.locator("#sidebarToggleInner")).to_be_focused()
+        page.wait_for_function("() => new DOMMatrix(getComputedStyle(document.getElementById('appSidebar')).transform).m41 === 0")
+        assert page.evaluate(STATE)["y"] == before
+        page.keyboard.press("Escape")
+        expect(page.locator("#appSidebar")).not_to_have_class(re.compile(r"\bactive\b"))
+
+        # Across the thread: a clearly sideways drag opens it as well.
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().right <= 0")
+        swipe(cdp, page, (120, 420), (120 + 0.5 * width, 426))
+        lift(cdp)
+        expect(page.locator("#appSidebar")).to_have_class(re.compile(r"\bactive\b"))
+        page.keyboard.press("Escape")
+        expect(page.locator("#appSidebar")).not_to_have_class(re.compile(r"\bactive\b"))
+
+        # Up and down is reading: the page moves, the menu stays shut.
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().right <= 0")
+        start = page.evaluate(STATE)["y"]
+        swipe(cdp, page, (200, 600), (230, 300))
+        lift(cdp)
+        page.wait_for_timeout(300)
+        state = page.evaluate(STATE)
+        assert not state["open"] and state["y"] != start
+
+        # A row that scrolls sideways (a wide table, code) keeps the drag.
+        page.evaluate("""() => {
+          const row = document.createElement('div');
+          row.id = 'wideRow';
+          row.style.cssText = 'overflow-x:auto;width:300px;height:80px;margin:0 auto';
+          row.innerHTML = '<div style="width:1200px;height:80px"></div>';
+          const turn = [...document.querySelectorAll('.thread-history-turn')].find(node => {
+            const box = node.getBoundingClientRect(); return box.top < innerHeight / 2 && box.bottom > innerHeight / 2; })
+            || document.querySelector('.thread-history-turn');
+          turn.append(row);
+          row.scrollIntoView({ block: 'center' });
+          row.scrollLeft = 400;
+        }""")
+        page.wait_for_timeout(200)
+        box = page.locator("#wideRow").bounding_box()
+        y = box["y"] + box["height"] / 2
+        swipe(cdp, page, (box["x"] + 40, y), (box["x"] + 40 + 0.5 * width, y + 2))
+        lift(cdp)
+        page.wait_for_timeout(300)
+        assert not page.evaluate(STATE)["open"]
+        assert page.evaluate("document.getElementById('wideRow').scrollLeft") < 400
+    finally:
+        context.close()
+
+
 def test_a_second_finger_never_leaves_the_menu_hanging(browser, phase4_server):
     """A second finger during the swipe dropped it; the menu hung
     half way out, dimmed, with no finger left to end it."""

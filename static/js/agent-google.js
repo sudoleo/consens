@@ -573,7 +573,13 @@
       empty.append(node('h3', 'Connect a Google account'), node('p', writes ? 'Choose what Consens may read. You can add more permissions later.'
         : 'Consens asks for read access only. You can disconnect at any time.', 'agent-google-muted'));
       const actions = node('div', '', 'agent-google-row');
-      actions.append(button('Connect Gmail', () => connect(['gmail_read']), 'is-primary'), button('Connect Google Calendar', () => connect(['calendar_read'])));
+      const gmail = button('Connect Gmail', () => connect(['gmail_read']), 'is-primary');
+      const calendar = button('Connect Google Calendar', () => connect(['calendar_read']));
+      // On a phone the two are rows of a list, each behind its service's
+      // glyph (agent-google.css); "Done" stays the sheet's one filled button.
+      gmail.prepend(svg('mail', 'agent-google-icon agent-google-connect-icon'));
+      calendar.prepend(svg('calendar', 'agent-google-icon agent-google-connect-icon'));
+      actions.append(gmail, calendar);
       empty.append(actions); children.push(empty);
     } else {
       const group = node('fieldset', '', 'agent-google-accounts');
