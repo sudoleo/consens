@@ -54,12 +54,14 @@ async function agentRun() {
   return { ...app, handlers, sent, end: data => resolve({ ok: true, data }) };
 }
 
-// What the reader sees under the answer, in its order.
+// What the reader sees under the answer, in its order. The "…" shows only
+// on a phone, and there only with a cell it holds (agent-chat.css).
 function seen(document) {
   const body = document.getElementById("agentAnswerBody");
   const row = body._agentReview?.isConnected && !body._agentReview.hidden ? body._agentReview : null;
   const line = document.querySelector(".agent-check-status")?.textContent;
-  const parts = row ? [...row.children].filter(node => !node.hidden && !node.classList.contains("visually-hidden")).map(node =>
+  const parts = row ? [...row.children].filter(node => !node.hidden && !node.classList.contains("visually-hidden")
+    && !node.classList.contains("agent-more-pill")).map(node =>
     node.matches(".agent-evidence-links") ? [...node.children].map(b => `${b.getAttribute("aria-label")}${b.disabled ? " (waiting)" : ""}`).join(" | ")
       : node.matches(".consensus-share-pill") ? node.getAttribute("aria-label") : node.textContent) : [];
   return [...parts, ...(line ? [`line: ${line}`] : [])];
@@ -100,7 +102,7 @@ describe("the row under an Agent answer", () => {
 
     // Never "Reviewing the answer…", never a row that makes room later:
     // one state, the last.
-    expect(states).toEqual([["Sources 2", "Copy answer", "Start a Watch in this chat", "Share this answer publicly",
+    expect(states).toEqual([["2 sources", "Copy answer", "Start a Watch in this chat", "Share this answer publicly",
       "Not reviewed · reviewers off"]]);
     expect(w.App.agentActivity.reveal.mock.calls.filter(([node]) => node === body._agentReview)).toEqual([[body._agentReview, { lift: false }]]);
     // And it stays: a later projection changes nothing in it (an attribute

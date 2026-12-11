@@ -149,7 +149,14 @@ dialog.modal[open] > .modal-content {
           its bar (components-modals.css), the rest scrolls into the
           bottom safe area. */
 @media (max-width: 640px) {
+  /* The surface scrolls inside; the dialog never does, whatever a
+     dialog's own rule says (#systemPromptModal, #shareModal: hidden, which
+     a script still scrolls). Opening, the browser scrolls the dialog to
+     the control it focuses, which still stands below the screen with the
+     surface: the surface then rose past its place, jumped back when it
+     stood, and a tap during the rise hit what had moved under the finger. */
   dialog.modal[data-presentation] {
+    overflow: clip !important;
     opacity: 1;
     background-color: transparent;
     transition:

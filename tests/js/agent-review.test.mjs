@@ -131,7 +131,7 @@ it('ignores the contradiction source check that older saved turns still carry', 
   expect(details.textContent).not.toMatch(/source check/i);
   w.App.agentReview.render(body, review);
   const link = d.querySelector('[data-section="differences"]');
-  expect(link.getAttribute('aria-label')).toBe('Contradictions 1');
+  expect(link.getAttribute('aria-label')).toBe('1 contradiction');
   expect(d.querySelector('.agent-review-status').textContent).toBe('');
   link.click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
@@ -782,7 +782,7 @@ it('marks a reviewed answer with its reviewers\' notes, without a score or diffe
   expect(status.textContent).toBe('2 of 3 reviewed');
   expect(status.classList.contains('visually-hidden')).toBe(false);
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
-  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['Notes 2', 'Sources 1']);
+  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['2 notes', '1 source']);
   // The reviewers' own glyph, not the comparison's fork.
   expect(buttons[0].querySelector('path').getAttribute('d')).toContain('M4 5h16v11');
   buttons[0].click();
@@ -1025,7 +1025,7 @@ it('offers the answers of the models the agent asked beside the notes, without a
   expect(d.querySelector('.agent-agreement')).toBeNull();
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
   // The turn's sources include the pages the answers cite (agent_runs.agent_sources).
-  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['Notes 2', 'Answers 2', 'Sources 2']);
+  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['2 notes', '2 answers', '2 sources']);
   buttons[1].click();
   const [context, options] = w.App.answerReader.openContext.mock.calls.at(-1);
   expect(options.section).toBe('answers');
@@ -1145,7 +1145,7 @@ it('counts and lists a mark over several sentences once', () => {
   review.audit.unplaced = [];
   w.App.agentReview.render(body, review);
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
-  expect(buttons[0].getAttribute('aria-label')).toBe('Notes 1');
+  expect(buttons[0].getAttribute('aria-label')).toBe('1 note');
   buttons[0].click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   expect([...panel.querySelectorAll('.agent-audit-passage')].map(n => n.querySelector('q').textContent)).toEqual(['First one. Second']);
@@ -1167,7 +1167,7 @@ it('lists the notes on the work with their log entry, also those of a failed fin
       entry_name: 'openai/gpt', mark: 4, live: true }];
   w.App.agentReview.render(body, review);
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
-  expect(buttons[0].getAttribute('aria-label')).toBe('Notes 4');
+  expect(buttons[0].getAttribute('aria-label')).toBe('4 notes');
   buttons[0].click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   // Passage by passage (a note without a place among them), then those on the work.
@@ -1241,7 +1241,7 @@ it('offers the notes of a stopped review that kept findings from the run', () =>
   expect(row.hidden).toBe(false);
   expect(d.querySelector('.agent-review-status').textContent).toBe('Review stopped');
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
-  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['Notes 1']);
+  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['1 note']);
   // Never marks on a text that was not reviewed.
   expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
   buttons[0].click();
@@ -1295,7 +1295,7 @@ it('offers the notes of a run stopped before it wrote any answer', () => {
   // The notice says it: no status line of the row's own.
   expect(row.querySelector('.agent-review-status').hidden).toBe(true);
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
-  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['Notes 1']);
+  expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['1 note']);
   expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
   buttons[0].click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
@@ -1443,7 +1443,7 @@ it.each(['off', 'required'])('says an answer nobody reviewed by the account\'s s
     expect(row.dataset.state).toBe('off');
     expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
     // No Notes to read or to wait for, the sources stay.
-    expect([...d.querySelectorAll('.agent-evidence-link')].map(b => b.getAttribute('aria-label'))).toEqual(['Sources 1']);
+    expect([...d.querySelectorAll('.agent-evidence-link')].map(b => b.getAttribute('aria-label'))).toEqual(['1 source']);
     expect(d.querySelector('.agent-review-reviewers').hidden).toBe(true);
     expect(w.App.agentReview.unreviewedBySetting(review)).toBe(true);
     dom.window.close();
@@ -1710,7 +1710,7 @@ it('rewrites a corrected sentence in place in the light, with no mark on it and 
   expect(body._corrected).toBe(null);
   expect(w.App.agentReview.shownText(body, ORIGINAL)).toBe(ORIGINAL);
   // Every note is counted once, the corrected sentence's too.
-  expect(notesCell(d).getAttribute('aria-label')).toBe('Notes 2');
+  expect(notesCell(d).getAttribute('aria-label')).toBe('2 notes');
   notesCell(d).click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   const fixed = panel.querySelector('.agent-audit-corrected');
@@ -1861,7 +1861,7 @@ it('lists a note without a place under Notes like the others, its quoted Markdow
   expect(row.querySelector('.consensus-claims-fallback')).toBeNull();
   expect(row.textContent).not.toContain('There is a chat as well.');
   // 1 corrected note + 2 open (the disputed one and the one without a place).
-  expect(notesCell(d).getAttribute('aria-label')).toBe('Notes 3');
+  expect(notesCell(d).getAttribute('aria-label')).toBe('3 notes');
   expect(d.querySelector('.agent-review-findings')).toBeNull();
   notesCell(d).click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');

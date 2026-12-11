@@ -464,6 +464,19 @@
     notes: 'M4 5h16v11H10l-5 4v-4H4V5ZM8 9h8M8 12.5h5',
     clear: 'M5 12.5l4.5 4.5L19 7',
   };
+  // A cell's count is read with its word, "4 notes": on a phone the row
+  // shows the glyph and the number only, so this is all a screen reader
+  // has. A whole sentence for one and for many (docs/i18n.md); a word
+  // without its own goes through App.t first, so it is never read in
+  // English on a German page.
+  const COUNTED = {
+    Notes: count => count === 1 ? App.t('1 note') : App.t('{count} notes', { count }),
+    Sources: count => count === 1 ? App.t('1 source') : App.t('{count} sources', { count }),
+    Answers: count => count === 1 ? App.t('1 answer') : App.t('{count} answers', { count }),
+    Contradictions: count => count === 1 ? App.t('1 contradiction') : App.t('{count} contradictions', { count }),
+    Differences: count => count === 1 ? App.t('1 difference') : App.t('{count} differences', { count }),
+  };
+  const countedLabel = (label, count) => COUNTED[label]?.(count) ?? `${App.t(label, null, 'answer tabs')} ${count}`;
   function evidenceButton(section, label, count, glyph = section, cls = 'consensus-tab agent-evidence-link') {
     const button = node('button', cls);
     // "Review" names the place of the answer check here, not an action:
@@ -472,9 +485,7 @@
     button.type = 'button';
     button.dataset.section = section;
     button.setAttribute('aria-controls', 'modelAnswerReader');
-    // The word through App.t first: "Notes 4" as a whole has no entry, and a
-    // German screen reader would read it in English.
-    button.setAttribute('aria-label', count === null ? label : `${App.t(label, null, 'answer tabs')} ${count}`);
+    button.setAttribute('aria-label', count === null ? label : countedLabel(label, count));
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     icon.classList.add('agent-evidence-icon');
     icon.setAttribute('viewBox', '0 0 24 24');

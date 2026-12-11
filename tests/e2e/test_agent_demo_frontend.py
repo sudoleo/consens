@@ -57,7 +57,7 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
             ['is-major', 'is-split', 'is-minor'].find(kind => mark.classList.contains(kind)))""")
         assert kinds == ["is-major", "is-split", "is-minor"], kinds
         links = page.locator(".agent-review .agent-evidence-link")
-        assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["Notes 3", "Answers 2"]
+        assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers"]
         expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("Thought for")
         # What it made: its chart in its place in the text, its spreadsheet
         # under the answer with its first page, opening beside the chat.
@@ -77,16 +77,29 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         expect(page.locator(".agent-agreement")).to_have_count(0)
         expect(page.locator("#agentAnswer")).not_to_contain_text("/100")
         expect(page.locator("#agentAnswerActivity")).not_to_contain_text("Answer check")
-        # Notes open the reviewers' notes in the reader, with the wrong one.
+        # Notes open the reviewers' notes in the reader, with the wrong one; on
+        # a phone first as a sheet over the answer, the reader behind "All
+        # details".
         links.first.click()
+        if width <= 640:
+            notes = page.get_by_role("dialog", name="Notes")
+            expect(notes).to_be_visible()
+            expect(notes).to_contain_text("Wrong")
+            notes.get_by_role("button", name="All details").click()
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         expect(page.locator("#answerReaderInspector")).to_contain_text(
             "Saxony has charged 5.5% since January 2023.")
         expect(page.locator("#answerReaderInspector")).to_contain_text("1 wrong")
         page.keyboard.press("Escape")
         expect(page.locator("#modelAnswerReader")).not_to_be_visible()
-        # Answers open what the two AIs answered when the agent asked.
-        links.nth(1).click()
+        # Answers open what the two AIs answered when the agent asked; a
+        # phone's row keeps them behind "…" (answer-copy.js).
+        if width <= 640:
+            expect(links.nth(1)).to_be_hidden()
+            page.locator("#agentAnswer .agent-more-pill").click()
+            page.locator(".answer-more-menu .bookmark-menu-item").filter(has_text="Answers").click()
+        else:
+            links.nth(1).click()
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         expect(page.locator("#modelAnswerReader")).to_contain_text("Every repayment is money you keep.")
         page.keyboard.press("Escape")

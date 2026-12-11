@@ -1132,16 +1132,19 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 }
 
 /* ---- Phones: the empty page is the chat's start screen ---------------------
-   The same order as an empty chat (composer.css, components-input.css): the
-   question alone in the upper third on the 20px edge, one quiet sentence
-   under it, the ways to begin as a short list over the field, and the field
-   at the foot of the screen, where a chat keeps it (the keyboard lifts it).
-   No round of rings around the eye: the eye is gone, the question says it. */
+   The same order as an empty chat (composer.css, components-input.css): one
+   group at the foot, in the thumb's reach, and calm above it. The question
+   on the 20px edge, one quiet sentence under it, the ways to begin as a
+   short quiet list (15px in the second ink, 44px rows without lines, a
+   small arrow), then the field, where a chat keeps it (the keyboard lifts
+   it). No round of rings around the eye: the eye is gone, the question
+   says it. */
 @media (max-width: 640px) {
   .watch-page.is-empty .watch-page-inner { padding-bottom: 0; }
   .watch-page.is-empty #watchDashBody { display: block; min-height: 0; }
   .aw-hero {
     align-items: stretch;
+    justify-content: flex-end;
     box-sizing: border-box;
     min-height: calc(100dvh - clamp(76px, 11vh, 96px));
     padding: 0;
@@ -1149,7 +1152,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   }
   .aw-hero-glyph { display: none; }
   .aw-hero-title {
-    margin: max(12px, (100svh - 56px - 380px) / 3) 4px 0;
+    margin: 0 4px;
     font-size: var(--font-size-xl);
     line-height: 1.22;
     letter-spacing: var(--tracking-tight);
@@ -1161,40 +1164,31 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
     flex-direction: column;
     flex-wrap: nowrap;
     gap: 0;
-    margin: auto 0 0;
-    padding-top: 24px;
+    margin: 20px 0 0;
+    padding-top: 0;
   }
   .aw-starter {
     position: relative;
-    min-height: 48px;
+    min-height: 44px;
     padding: 0 32px 0 4px;
     border-radius: 0;
     box-shadow: none;
     color: var(--ink-3);
-    font-size: var(--font-size-base);
+    font-size: 0.9375rem;
     font-weight: var(--font-weight-regular);
-    line-height: 48px;
+    line-height: 44px;
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .aw-starter + .aw-starter::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 4px;
-    right: 4px;
-    height: 1px;
-    background: linear-gradient(to right, transparent, var(--line-soft) 8%, var(--line-soft) 92%, transparent);
-  }
   .aw-starter::after {
     content: "";
     position: absolute;
-    inset: 50% 4px auto auto;
-    width: 16px;
-    height: 16px;
-    margin-top: -8px;
+    inset: 50% 5px auto auto;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
     background: var(--ink-3);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;

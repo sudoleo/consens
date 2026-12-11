@@ -161,6 +161,47 @@ describe("Copy under an Agent answer", () => {
     window.App.answerCopy.button(answer, { eligible: false });
     expect(document.querySelector(".agent-copy-pill, .agent-watch-pill-row")).toBeNull();
   });
+
+  it("keeps behind \"…\" what a phone's row puts away, a sheet of glyph and word that opens it", () => {
+    const { window, document, answer } = boot();
+    const popover = { register: vi.fn(), opened: vi.fn(), menuKeys: vi.fn(), unregister: vi.fn(),
+      leave: vi.fn((menu, done) => done()) };
+    window.App.popover = popover;
+    window.App.answerCopy.button(answer, { eligible: true });
+    const row = answer._agentReview;
+    const more = row.querySelector(".agent-more-pill");
+    // One "…" per row, at its end, again after every projection.
+    window.App.answerCopy.button(answer, { eligible: false });
+    window.App.answerCopy.button(answer, { eligible: true });
+    expect(row.querySelectorAll(".agent-more-pill")).toHaveLength(1);
+    expect(row.lastElementChild).toBe(more);
+    expect([more.getAttribute("aria-label"), more.getAttribute("aria-haspopup"), more.getAttribute("aria-expanded")])
+      .toEqual(["More actions", "menu", "false"]);
+    // Nothing waits: no sheet.
+    more.click();
+    expect(document.querySelector(".answer-more-menu")).toBeNull();
+
+    // A cell the stylesheet puts away on a phone (agent-chat.css: Answers).
+    const nav = row.querySelector(".agent-evidence-links");
+    nav.insertAdjacentHTML("beforeend", '<button class="agent-evidence-link" data-section="answers" data-i18n-context="answer tabs" '
+      + 'style="display: none"><svg viewBox="0 0 24 24"><path d="M4 4h12"></path></svg>'
+      + '<span class="consensus-tab-label">Answers</span><span class="consensus-tab-count">2</span></button>');
+    const answers = nav.lastElementChild;
+    const opened = vi.fn();
+    answers.addEventListener("click", opened);
+    more.click();
+    const menu = document.querySelector(".answer-more-menu");
+    expect(menu.getAttribute("role")).toBe("menu");
+    expect(popover.opened).toHaveBeenCalledWith(menu, { trigger: more });
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    const items = [...menu.querySelectorAll(".bookmark-menu-item")];
+    expect(items.map(item => [item.querySelector("svg path")?.getAttribute("d"), item.textContent, item.dataset.i18nContext]))
+      .toEqual([["M4 4h12", "Answers 2", "answer tabs"]]);
+    items[0].click();
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(document.querySelector(".answer-more-menu")).toBeNull();
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
 });
 
 // Copy consensus copies the words as the page shows them (text). A formula

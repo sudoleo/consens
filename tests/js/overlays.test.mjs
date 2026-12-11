@@ -358,6 +358,44 @@ describe("one tooltip (E12)", () => {
     expect(tip.classList.contains("visible")).toBe(false);
   });
 
+  // A phone's on-screen keyboard sends a keydown for every letter, and the
+  // browser then counts a focus the app moves (a dialog giving it back to
+  // its opener) as :focus-visible: the mark's line appeared by itself.
+  it("on a screen without hover counts only Tab as reading by keys", () => {
+    vi.useFakeTimers();
+    const ctx = loadScripts(["static/js/tooltip.js"], {
+      body: `<textarea id="field"></textarea>
+        <button id="send" type="button" title="Write a message to send" aria-label="Write a message to send"></button>`,
+      before(window) {
+        window.matchMedia = query => ({ matches: query === "(hover: none)", media: query });
+      },
+    });
+    contexts.push(ctx);
+    const { window, document } = ctx;
+    window.App.tooltip.init();
+    const tip = document.querySelector(".global-tooltip");
+    const send = document.getElementById("send");
+    const matches = send.matches.bind(send);
+    send.matches = selector => selector === ":focus-visible" || matches(selector);
+    const field = document.getElementById("field");
+
+    field.focus();
+    for (const key of ["T", "e", "Enter"]) {
+      field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+    }
+    send.focus();
+    vi.advanceTimersByTime(1000);
+    expect(tip.classList.contains("visible")).toBe(false);
+    send.blur();
+
+    // A hardware keyboard on a tablet still walks the marks with Tab.
+    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    send.focus();
+    vi.advanceTimersByTime(510);
+    expect(tip.classList.contains("visible")).toBe(true);
+    expect(tip.textContent).toBe("Write a message to send");
+  });
+
   it("takes over a title for the pointer and gives it back, and shows a mark's on a tap", () => {
     vi.useFakeTimers();
     const ctx = loadScripts(["static/js/tooltip.js"], {

@@ -825,8 +825,10 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-evidence-links { justify-content: flex-start; gap: var(--space-1) var(--space-3); margin-left: -8px; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
 /* "…" holds what a phone's row has no room for (answer-copy.js); with a
-   pointer every cell has its place and it never shows. */
+   pointer every cell has its place and it never shows. Its sheet counts
+   in the second ink, as the row does. */
 .agent-more-pill { display: none; }
+.answer-more-menu .answer-more-count { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 /* Phones: one row of glyphs under the answer, from the text's left edge:
    Copy, Share, Notes, Sources, Watch, and what else the row holds behind
    "…" (answer-copy.js, a sheet of glyph and word). The links' nav steps

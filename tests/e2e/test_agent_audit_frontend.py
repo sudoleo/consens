@@ -264,7 +264,7 @@ def test_a_reviewed_answer_with_a_comparison_offers_the_models_answers(browser, 
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         answers = page.locator('#agentAnswer .agent-evidence-link[data-section="answers"]')
         expect(answers).to_be_visible()
-        expect(answers).to_have_attribute("aria-label", "Answers 2")
+        expect(answers).to_have_attribute("aria-label", "2 answers")
         expect(page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]')).to_be_visible()
         answers.click()
         reader = page.locator("#modelAnswerReader")
@@ -1098,7 +1098,7 @@ def test_a_note_without_a_place_stands_under_notes_not_under_the_answer(browser,
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         row = page.locator("#agentAnswer .agent-review")
         notes = row.locator('.agent-evidence-link[data-section="differences"]')
-        expect(notes).to_have_attribute("aria-label", "Notes 3")
+        expect(notes).to_have_attribute("aria-label", "3 notes")
         expect(row.locator(".agent-review-findings")).to_have_count(0)
         expect(row.locator(".consensus-claims-fallback")).to_have_count(0)
         expect(page.locator("#agentAnswer")).not_to_contain_text("Chat-Support")
@@ -1238,7 +1238,10 @@ ROW_CELLS = """() => [...document.querySelectorAll('#agentAnswer .agent-review :
 def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(browser, phase4_server, width, dark):
     """Under a corrected answer: Copy first among its actions, Watch and
     Share still there; a click puts the Markdown and the rendered answer on
-    the clipboard and says so in place, without moving a cell. The newest
+    the clipboard and says so in place, without moving a cell. On a phone
+    the row is glyphs without words, Copy and Share first, the first glyph
+    on the text's edge, each a finger's 44px, and Copy says it with a check
+    for a moment instead of a word (agent-chat.css). The newest
     message has its pencil once the run is over, beside the bubble, and it
     puts the message back into the box; a phone has no pencil, a long press
     on the bubble opens Copy and Edit instead."""
@@ -1250,12 +1253,33 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
         # Past the grey's leave (agent-review.js leaveChecking): its render
         # of its own kept the actions.
         page.wait_for_timeout(800)
-        cells = page.evaluate(ROW_CELLS)
-        assert [cell["cls"] for cell in cells] == ["differences", "sources", "agent-copy-pill", "agent-watch-pill",
-                                                   "agent-share-pill"], cells
+        cells = sorted(page.evaluate(ROW_CELLS), key=lambda cell: cell["left"])
+        phone = width <= 640
+        assert [cell["cls"] for cell in cells] == (
+            ["agent-copy-pill", "agent-share-pill", "differences", "sources", "agent-watch-pill"] if phone
+            else ["differences", "sources", "agent-copy-pill", "agent-watch-pill", "agent-share-pill"]), cells
         # One row: every cell on the same line, none over the next.
         assert len({round(cell["top"]) for cell in cells}) == 1, cells
         assert all(a["right"] <= b["left"] + 0.5 for a, b in zip(cells, cells[1:])), cells
+        if phone:
+            glyphs = page.evaluate("""() => {
+              const text = document.getElementById('agentAnswerBody').getBoundingClientRect().left;
+              const cells = [...document.querySelectorAll('#agentAnswer .agent-review :is(.agent-evidence-link, .consensus-share-pill)')]
+                .filter(el => el.offsetParent);
+              const glyphs = cells.map(el => el.querySelector('svg').getBoundingClientRect());
+              const row = document.querySelector('#agentAnswer .agent-review > .agent-evidence-grid').parentElement;
+              const counts = [...row.querySelectorAll('.consensus-tab-count')].filter(el => el.offsetParent);
+              return { heights: [...new Set(cells.map(el => el.getBoundingClientRect().height))],
+                narrow: cells.filter(el => el.getBoundingClientRect().width < 44).length,
+                glyphs: [...new Set(glyphs.map(glyph => glyph.width))],
+                firstGlyph: Math.round(Math.min(...glyphs.map(glyph => glyph.left)) - text),
+                words: cells.filter(el => [...el.querySelectorAll('.consensus-tab-label, :scope > span:not(.consensus-tab-count)')]
+                  .some(word => word.getBoundingClientRect().width > 0)).length,
+                counts: counts.map(el => [el.textContent, getComputedStyle(el).fontSize, getComputedStyle(el).fontVariantNumeric]),
+                inks: [...new Set(cells.map(el => getComputedStyle(el).color))].length };
+            }""")
+            assert glyphs == {"heights": [44], "narrow": 0, "glyphs": [18], "firstGlyph": 0, "words": 0,
+                              "counts": [["4", "13px", "tabular-nums"], ["1", "13px", "tabular-nums"]], "inks": 1}, glyphs
         copy = page.locator("#agentAnswer .agent-copy-pill")
         expect(copy).to_have_attribute("aria-label", "Copy answer")
         page.evaluate(CLIPBOARD)
@@ -1265,11 +1289,17 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
         expect(copy).to_have_class(re.compile("is-copied"))
         expect(copy).to_have_attribute("aria-label", "Copied")
         # The word changed in place: no cell moved, none changed its width.
-        after = page.evaluate(ROW_CELLS)
+        after = sorted(page.evaluate(ROW_CELLS), key=lambda cell: cell["left"])
         assert all(abs(a[key] - b[key]) < 0.5 for a, b in zip(cells, after) for key in ("left", "right", "top")), (cells, after)
-        shown = copy.evaluate("""el => [...el.querySelectorAll('.agent-copy-word > span')]
-            .filter(word => getComputedStyle(word).visibility === 'visible').map(word => word.textContent)""")
-        assert shown == ["Copied"], shown
+        if phone:
+            # The glyph alone says it: a check in place of the pages.
+            shown = copy.evaluate("""el => ['.agent-copy-glyph', '.agent-copied-glyph', '.agent-copy-word']
+                .map(part => getComputedStyle(el.querySelector(part)).display)""")
+            assert shown == ["none", "inline", "none"], shown
+        else:
+            shown = copy.evaluate("""el => [...el.querySelectorAll('.agent-copy-word > span')]
+                .filter(word => getComputedStyle(word).visibility === 'visible').map(word => word.textContent)""")
+            assert shown == ["Copied"], shown
         expect(page.locator(".toast")).to_have_count(0)
         copied = page.evaluate("() => window.__copied")
         assert len(copied) == 1 and copied[0]["text/plain"] == CORRECTED, copied
@@ -1400,9 +1430,10 @@ def test_a_message_with_files_has_no_pencil(browser, phase4_server, words):
 def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_server, width):
     """German on a phone: the head names the reviewers and keeps the outcome
     whole (only the names may end in "…"), and the five cells under the
-    answer keep their words whole and apart, in one row: across the text at
-    390px; at 320px, where the words do not fit side by side, the row
-    scrolls sideways in itself, never the page."""
+    answer are glyphs in one row inside the column, at 390px as at 320px,
+    never scrolling. Their words are not drawn; each cell's name is a whole
+    German sentence with its count ("4 Anmerkungen", agent-review.js
+    countedLabel)."""
     context, page, errors = open_audit_page(browser, phase4_server, width, False,
                                             feedback_events("checking", "done", final=True), lang="de")
     try:
@@ -1417,28 +1448,20 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         summary = page.locator("#agentAnswer .agent-activity > summary").bounding_box()
         assert summary["x"] + summary["width"] <= width - 15, summary
         assert head.bounding_box()["height"] <= 24, head.bounding_box()
-        cells = page.evaluate(ROW_CELLS)
+        cells = sorted(page.evaluate(ROW_CELLS), key=lambda cell: cell["left"])
         assert len(cells) == 5, cells
         assert len({round(cell["top"]) for cell in cells}) == 1, cells
         row = page.locator("#agentAnswer .agent-review")
-        scrolls = row.evaluate("el => el.scrollWidth > el.clientWidth + 1")
-        assert scrolls is (width < 375), cells
-        # The words themselves keep at least 8px of air in their line.
-        words = page.evaluate("""() => [...document.querySelectorAll(WORDS)].map(el => {
-            const range = document.createRange(); range.selectNodeContents(el);
-            const box = range.getBoundingClientRect(); return [Math.round(box.top), box.left, box.right]; })""".replace(
-            "WORDS", ROW_WORDS))
-        for top in {word[0] for word in words}:
-            line = sorted(word[1:] for word in words if word[0] == top)
-            assert all(a[1] + 8 <= b[0] for a, b in zip(line, line[1:])), line
-        if scrolls:
-            # The last cell comes into view in the row; the page stays.
-            row.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
-            cells = page.evaluate(ROW_CELLS)
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
+        assert row.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), cells
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
         assert max(cell["right"] for cell in cells) <= width - 15, cells
-        words = page.evaluate(f"() => [...document.querySelectorAll({ROW_WORDS})].map(el => el.scrollWidth <= el.clientWidth + 1)")
-        assert all(words), words
+        words = page.evaluate(f"() => [...document.querySelectorAll({ROW_WORDS})].map(el => el.getBoundingClientRect().width)")
+        assert words and not any(words), words
+        names = page.evaluate("""() => [...document.querySelectorAll('#agentAnswer .agent-review :is(.agent-evidence-link, .consensus-share-pill)')]
+            .filter(el => el.offsetParent).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+            .map(el => el.getAttribute('aria-label'))""")
+        assert names == ["Antwort kopieren", "Diese Antwort öffentlich teilen", "4 Anmerkungen", "1 Quelle",
+                         "Eine Watch in diesem Chat starten"], names
         page.evaluate("() => document.querySelector('#agentAnswer .agent-activity').scrollIntoView({block: 'start'})")
         page.wait_for_timeout(300)
         _snapshot(page, f"german-head-row-{width}")

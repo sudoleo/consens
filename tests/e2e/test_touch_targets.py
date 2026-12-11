@@ -110,16 +110,17 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         if page.locator("#sendButton").is_visible():
             assert page.locator("#sendButton").evaluate("el => getComputedStyle(el).backgroundClip") == "content-box"
 
-        # The drawer.
+        # The drawer, the phone's Chats screen (shell.css): the search field
+        # on top, New chat as a row. The address takes the room of the plan
+        # line under it (a Free plan's "Early access" link there keeps its own
+        # taps; the initial beside them opens the same menu). It draws no
+        # cross: the dim, a swipe or Escape close it.
         page.locator("#toggleSidebarButton").tap()
         page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
-        # The address takes the room of the plan line under it (a Free plan's
-        # "Early access" link there keeps its own taps; the initial beside
-        # them opens the same menu).
-        for selector in ("#newRunButton", "#bookmarkSearchTrigger", "#sidebarToggleInner", "#emailIcon",
-                         "#accountIdentity"):
+        for selector in ("#chatSearch", "#newRunButton", "#emailIcon", "#accountIdentity"):
             assert_tappable(page, selector)
-        page.locator("#sidebarToggleInner").tap()
+        page.keyboard.press("Escape")
+        expect(page.locator("#appSidebar")).to_have_attribute("inert", "")
 
         # An answer: the source pill is a 19px mark in the line. It takes a
         # finger 44 px across and its own line up and down, no further: a
@@ -134,6 +135,11 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         assert area["hit"][0] >= 43, area
         # Whole-pixel steps from a fractional centre read a 28.9 px line as 29 or 30.
         assert line - 2 <= area["hit"][1] <= line + 2, (area, line)
+        # The row under it: 18px glyphs, each a finger's 44px square, side by
+        # side without covering the next (agent-chat.css).
+        page.evaluate("() => document.querySelector('#agentAnswer .agent-copy-pill').scrollIntoView({block: 'center'})")
+        assert_tappable(page, "#agentAnswer .agent-copy-pill", drawn=[44, 44])
+        assert_tappable(page, '#agentAnswer .agent-evidence-link[data-section="sources"]')
         page.evaluate("() => App.quote.set('The race starts in Monaco and climbs La Turbie.')")
         # Motion that ends: the light of an idle Send breathes on (send-glow.css).
         page.wait_for_function("""() => !document.body.classList.contains('composer-animating')

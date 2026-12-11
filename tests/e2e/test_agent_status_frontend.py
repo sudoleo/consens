@@ -485,7 +485,7 @@ def test_the_row_under_an_answer_comes_after_its_last_word_and_no_pill_goes_out(
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'", timeout=60000)
         row = page.locator("#agentAnswer .agent-review")
         expect(row.locator(".agent-review-status")).to_have_text("Not reviewed · reviewers off")
-        expect(row.locator('.agent-evidence-link[data-section="sources"]')).to_have_accessible_name("Sources 4")
+        expect(row.locator('.agent-evidence-link[data-section="sources"]')).to_have_accessible_name("4 sources")
         expect(row.locator(":is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill)")).to_have_count(3)
         # Past the row's fade and the last letters' light.
         page.wait_for_timeout(1200)

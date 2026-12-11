@@ -13,7 +13,11 @@
 //     take the line away again;
 //   - touch: never. A finger has no rest to wait for, and a line that
 //     appears under it covers what was just tapped; what a mark means is
-//     written out where it leads (a sheet's rows, a menu's words).
+//     written out where it leads (a sheet's rows, a menu's words). A
+//     phone's on-screen keyboard sends keys too, for every letter typed
+//     into a field: without a pointer that hovers, only Tab (which that
+//     keyboard does not have) counts as reading by keys, so a focus the
+//     app moves after Return (back to a dialog's opener) shows nothing.
 //
 // `title` stays the element's attribute (scripts and assistive technology
 // keep reading it); only while a pointer rests on the element is it parked
@@ -32,6 +36,7 @@
   const App = window.App = window.App || {};
 
   const REST_MS = 500;
+  const NO_HOVER = window.matchMedia ? window.matchMedia("(hover: none)") : { matches: false };
   const CHAIN_MS = 800;   // moving on to the next mark within this: no wait
   const MARK = "[data-tooltip], [title], [data-tooltip-title], [data-tooltip-overflow]";
   const POPUP = "[data-popover], [role='menu'], [role='listbox'], [role='dialog'], dialog";
@@ -220,7 +225,7 @@
       if (event.pointerType !== "touch") hide();
     }, true);
     document.addEventListener("keydown", event => {
-      keys = true;
+      if (!NO_HOVER.matches || event.key === "Tab") keys = true;
       if (event.key === "Escape") hide();
     }, true);
     window.addEventListener("scroll", hide, true);

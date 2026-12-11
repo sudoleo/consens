@@ -399,32 +399,34 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         assert evidence_links.first.evaluate('el => getComputedStyle(el).backgroundImage') == 'none'
         if width <= 640:
             # The evidence links and the answer's Copy, Watch and Share: one
-            # row of cells under the answer, from its left edge, each a finger
-            # wide (agent-chat.css). Where the six words do not fit side by
-            # side, the row scrolls sideways in itself, never the page.
+            # row of glyphs under the answer, Copy and Share first, the first
+            # glyph on the text's edge, each cell a finger's 44px; Answers
+            # waits behind "…" (agent-chat.css, answer-copy.js). Nothing in
+            # it scrolls, nor the page.
             expect(page.locator('#agentAnswer .agent-share-pill')).to_be_visible()
             # Measure one layout frame: activity-height transitions can move the
             # entire row between separate Playwright round trips.
             row = page.evaluate('''() => ({
                 body: document.getElementById('agentAnswerBody').getBoundingClientRect().toJSON(),
                 scrolls: (el => el.scrollWidth > el.clientWidth + 1)(document.querySelector('#agentAnswer .agent-review')),
-                cells: [...document.querySelectorAll('#agentAnswer :is(.agent-evidence-link, .agent-copy-pill, .agent-watch-pill, .agent-share-pill)')]
-                    .map(cell => cell.getBoundingClientRect().toJSON())})''')
+                cells: [...document.querySelectorAll('#agentAnswer .agent-review :is(.agent-evidence-link, .consensus-share-pill)')]
+                    .filter(cell => cell.offsetParent).map(cell => ({...cell.getBoundingClientRect().toJSON(),
+                        name: cell.dataset.section || cell.classList[1], glyph: cell.querySelector('svg').getBoundingClientRect().left}))
+                    .sort((a, b) => a.left - b.left)})''')
             boxes = row['cells']
-            assert len(boxes) == 6, boxes
+            assert [box['name'] for box in boxes] == ['agent-copy-pill', 'agent-share-pill', 'differences', 'sources',
+                                                     'watch-consensus-pill', 'agent-more-pill'], boxes
             assert all(box['height'] >= 44 and box['width'] >= 43.5 for box in boxes), boxes
             assert max(round(box['y']) for box in boxes) - min(round(box['y']) for box in boxes) <= 1, boxes
-            assert all(a['right'] <= b['left'] for a, b in zip(boxes, boxes[1:])), boxes
-            assert abs(boxes[0]['left'] - row['body']['left']) <= 1, (boxes[0], row['body'])
-            if row['scrolls']:
-                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
-            else:
-                assert abs(boxes[-1]['right'] - row['body']['right']) <= 1, (boxes[-1], row['body'])
-            assert evidence_links.evaluate_all('''links => links.every(link => {
+            assert all(a['right'] <= b['left'] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
+            assert abs(boxes[0]['glyph'] - row['body']['left']) <= 1, (boxes[0], row['body'])
+            assert boxes[-1]['right'] <= row['body']['right'], (boxes[-1], row['body'])
+            assert not row['scrolls'] and page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
+            assert evidence_links.evaluate_all('''links => links.filter(link => link.offsetParent).every(link => {
                 const box = link.getBoundingClientRect();
                 return [...link.children].every(child => {
                     const rect = child.getBoundingClientRect();
-                    return rect.left >= box.left && rect.right <= box.right;
+                    return !rect.width || (rect.left >= box.left && rect.right <= box.right);
                 });
             })''')
         expect(page.locator('#runModeSelect')).to_have_value('agent')
@@ -548,7 +550,14 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         expect(insights).to_contain_text('Disagreement: Whether the smaller plan includes five seats')
         details.locator('.agent-activity-title').click()
         expect(details).not_to_have_attribute('open', '')
-        page.locator('.agent-evidence-link[data-section="answers"]').click()
+        if width <= 640:
+            # A phone keeps Answers behind "…": a sheet of glyph and word.
+            page.locator('#agentAnswer .agent-more-pill').click()
+            item = page.locator('.answer-more-menu .bookmark-menu-item')
+            expect(item).to_contain_text('Answers')
+            item.click()
+        else:
+            page.locator('.agent-evidence-link[data-section="answers"]').click()
         expect(page.locator('#answerReaderColumns')).to_contain_text('Recommendation')
         page.keyboard.press('Escape')
         page.evaluate('turn => window.App.followup.renderStoredTurns([turn])', saved)

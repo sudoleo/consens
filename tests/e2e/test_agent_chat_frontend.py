@@ -246,7 +246,12 @@ def test_failed_stream_adopts_saved_bookmark_and_survives_reload(browser, phase4
         expect(page.locator("#agentAnswerError")).to_have_text(INCOMPLETE_NOTE if content == "partial" else reason)
         expect(page.locator("#agentRecover")).not_to_be_visible()
         if content == 'comparison':
-            page.locator('.agent-evidence-link[data-section="answers"]').click()
+            # A phone keeps Answers behind "…" (answer-copy.js).
+            if width <= 640:
+                page.locator('#agentAnswer .agent-more-pill').click()
+                page.locator('.answer-more-menu .bookmark-menu-item').click()
+            else:
+                page.locator('.agent-evidence-link[data-section="answers"]').click()
             expect(page.locator('#modelAnswerReader')).to_contain_text('Independent evidence remains available.')
         if content == 'empty':
             turns.append({**turns[0], "id": "c" * 32, "position": 2, "status": "completed",
@@ -1077,7 +1082,7 @@ def test_native_search_sources_in_chat_and_saved_activity(browser, phase4_server
         assert box["x"] >= 0 and box["x"] + box["width"] <= width
         _snapshot(page, f"agent-native-search-{width}-{'dark' if dark else 'light'}")
         sources = page.locator('.agent-evidence-link[data-section="sources"]')
-        expect(sources).to_have_accessible_name('Sources 2')
+        expect(sources).to_have_accessible_name('2 sources')
         sources.click()
         expect(page.locator('#answerReaderInspector a')).to_have_count(2)
         expect(page.locator('#answerReaderSections [data-section="answers"]')).not_to_be_visible()

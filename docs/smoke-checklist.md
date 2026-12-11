@@ -1387,7 +1387,10 @@ Server.
       Gmail/Kalender-Daten. Unter einer abgebrochenen Antwort keine Karte.
 - [ ] Watches-Seite (neu seit 2026-11-04): leer steht nur die Frage „What
       should the Agent keep an eye on?“ mit dem Feld und vier Anfängen, kein
-      Knopf daneben. Ein Anfang allein startet nichts (Start aus, Return
+      Knopf daneben. Am Handy (375×667 und 440×956, hell und dunkel) stehen
+      Frage, Satz, die vier Anfänge als leise Liste ohne Linien und der
+      Hinweis aufs Auge als eine Gruppe direkt über dem Feld am Fuß, nichts
+      davon unter dem Feld verdeckt. Ein Anfang allein startet nichts (Start aus, Return
       sagt „Say in a sentence …“), erst mit eigenen Worten dahinter. Ein Satz, „Done when“ als Token, „How often“ zeigt nur
       die Intervalle der Stufe (die anderen mit Schloss und Satz), Uhrzeiten
       im 24-Stunden-Takt; Return legt einen eigenen Chat an, dessen erster
@@ -1648,8 +1651,10 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       ihr; der Composer fährt im Takt der Tastatur, steht an ihrer Kante,
       ohne Lücke und ohne Sprung, Senden bleibt sichtbar, auf dem
       Startbildschirm und im Chat. Der Thread darüber rutscht nicht weg.
-      Die Tastatur nach unten ziehen: sie folgt dem Finger, der Composer
-      sinkt mit ihr, das Feld ist danach nicht mehr aktiv.
+      Die Tastatur nach unten ziehen: sie folgt dem Finger; der Composer
+      bleibt stehen, solange der Finger zieht, und sinkt beim Loslassen in
+      ihrer Kurve an den Fuß (docs/ios-app.md), das Feld ist danach nicht
+      mehr aktiv.
 - [ ] Mit Hardware-Tastatur (am Gerät oder Simulator mit „Connect Hardware
       Keyboard“): Tippen ins Feld hebt nichts an, Senden mit Return.
 - [ ] Im Chat mit dem Finger schräg und seitlich über den Hintergrund
@@ -1663,6 +1668,16 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       aufs Feld: Liste und Hinweis gehen, die Begrüßung gleitet in einem Zug
       mit dem Feld über die Tastatur; beim Schließen gleitet sie zurück,
       Liste und Hinweis erscheinen erst, wenn sie vorbei ist.
+- [ ] Einstellungen öffnen (375×667): die Seite fährt in einem Zug von
+      unten an ihren Platz, schießt nicht darüber hinaus und springt nicht
+      zurück; ein Tipp während des Hereinfahrens trifft, was unter dem
+      Finger liegt. Agent und Anzeige: jede Fußnote hat höchstens drei
+      Zeilen, Namen trennen nur lange Wörter („Übereinstim-mungswert“),
+      nie „Markierungen“. Der Zurück-Knopf oben links zeigt sein Wort mit
+      ganzen Unterlängen (das „g“ von „Einstellungen“).
+- [ ] Am Senden-Knopf (und an jeder Glyphe) erscheint nie ein Tooltip von
+      selbst: weder beim Tippen noch nach Tippen auf der Tastatur und
+      Return, noch wenn ein Dialog nach dem Schließen den Fokus zurückgibt.
 - [ ] Wisch vom linken Rand führt nie zu einer Zurück-Seite; die Geste
       gehört der Seite. Zwei Finger zoomen die Seite nicht; Bilder im Chat
       zoomen weiter.
@@ -2013,9 +2028,13 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
       Links, Einfügen in ein Textfeld (Notizen, WhatsApp) gibt das Markdown;
       keine Prüfmarken, Quellen-Pillen als „(domain)“, Diagramme als Quelle.
       Nach einer Korrektur des Agenten stehen Kopieren, Watch und Teilen
-      weiter da. Handy 390 px (Deutsch): eine Zeile, kein Wort
-      abgeschnitten, Luft zwischen den Wörtern; 320 px (und mit „Antworten“
-      bis 420 px): drei Spalten auf zwei Zeilen.
+      weiter da. Handy (375 und 440 px, hell und dunkel): eine kleine Reihe
+      nur aus Glyphen, Kopieren · Teilen · Anmerkungen (mit Zahl) · Quellen
+      (mit Zahl) · Watch, die erste Glyphe bündig mit dem Text, keine Wörter;
+      Kopieren zeigt 1,6 s einen Haken und vibriert, nichts rückt. Hat die
+      Antwort „Antworten“, steht am Ende „…“: ein Blatt von unten mit
+      „Antworten 2“, ein Tipp öffnet die Antworten der Modelle. VoiceOver
+      liest „4 Anmerkungen“, „3 Quellen“.
       Ein Codeblock in der Antwort hat oben rechts einen Kopier-Knopf (Desktop
       beim Zeigen, Handy immer), der Klick kopiert den Code und zeigt kurz
       einen Haken.

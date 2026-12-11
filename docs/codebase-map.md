@@ -1417,7 +1417,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Höhe platziert. Beim Blatt läuft die Fläche unter der schwebenden
   Tastaturleiste weiter (Schatten in `--raise`). Beide fahren von unten herein (`--dur-sheet`,
   360ms) und hinaus (`--dur-sheet-out`, 240ms), der `<dialog>` bleibt deckend
-  und blendet nur seine Abdunklung (`overlays.css` „On a phone a dialog is a
+  und blendet nur seine Abdunklung. Er selbst scrollt nie (`overflow: clip
+  !important`, auch gegen eigene `overflow: hidden` wie `#systemPromptModal`):
+  `showModal()` holte das fokussierte Element noch unter dem Bildschirm in
+  Sicht, die Fläche schoss beim Hereinfahren über ihren Platz, sprang zurück,
+  und ein Tipp währenddessen traf die Abdunklung (`overlays.css` „On a phone a dialog is a
   sheet or a page“, Köpfe in `components-modals.css`, Login in
   `auth-modal.css`). `App.confirm` ist dort ein Aktionsblatt: Frage 17px,
   Knöpfe gestapelt über die volle Breite, die Antwort oben, „Cancel“ zuletzt,
@@ -1566,7 +1570,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   den eine Taste bewegt hat (ein Fokus, den die App nach Tipp oder Klick
   selbst setzt, etwa auf das Panel-Glyph des geöffneten Menüs, zeigt keinen:
   unter dem Finger blieb „Collapse sidebar“ sonst stehen); unter dem Finger
-  nie (seit 2026-12-11: nur `pointerType` mouse/pen); das `title`-Attribut wird nur
+  nie (seit 2026-12-11: nur `pointerType` mouse/pen). Auf einem Bildschirm
+  ohne Hover (`(hover: none)`, das Handy) zählt nur Tab als Taste: die
+  Bildschirmtastatur schickt für jeden getippten Buchstaben ein `keydown`,
+  und ein Fokus, den die App danach setzt (ein Dialog gibt ihn seinem Öffner
+  zurück), gälte sonst als `:focus-visible`; das `title`-Attribut wird nur
   während des Hoverns geparkt (`data-tooltip-title`), damit der Browser keinen
   zweiten zeichnet. Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der
@@ -2324,7 +2332,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Position bleibt. `App.settingsTabs.activate(id, {focus: true})` von außen
   öffnet direkt Ebene 1. Am Handy werden Reiter zu Knöpfen (keine
   Tab-Rollen) und Schalter zu `role=switch` (iPhone-Schalter, Haptik `light`);
-  zurück über 640 px stellt `syncRoles` das Tabs-Muster wieder her. Der
+  zurück über 640 px stellt `syncRoles` das Tabs-Muster wieder her. Eine
+  Fußnote unter einer Einstellung hat am Handy höchstens drei Zeilen: wo der
+  Desktop-Text länger ist, steht in `templates/index.html` daneben eine
+  kurze Fassung `p.settings-help-short` (überall sonst `display: none`), und
+  der lange `label small` weicht ihr am Handy. Namen trennen erst ab 14
+  Buchstaben, je 7 davor und danach (`hyphenate-limit-chars` und die
+  `-webkit-hyphenate-limit-*` von iOS). Der
+  Zurück-Knopf schneidet sein Wort an der Zeilenhöhe 1.3, nicht 1 (sonst
+  fehlten die Unterlängen). Der
   Desktop sieht nichts davon (alle Teile sind außerhalb der Media-Query
   `display: none`). Styles: Ende von `components-modals.css`, Memory am Ende
   von `settings-memory.css`.
@@ -4627,7 +4643,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`clean`, `text` für „Copy consensus“, `payload` = Markdown als Text +
   gerendertes HTML; `write` legt Text und HTML zusammen auf die
   Zwischenablage, auch für eine einzelne Tabelle aus `markdown-stream.js`).
-  Details unter „Die Leiste unter einer Agent-Antwort“.
+  Dazu das „…“ der Leiste am Handy (`.agent-more-pill`, am Ende der
+  Evidenzzeile): ein Blatt über `App.popover` mit einer Zeile aus Glyphe und
+  Wort je Zelle, die das Stylesheet am Handy ausblendet (`display: none`,
+  heute „Answers“); die Zeile klickt die versteckte Zelle selbst. Details
+  unter „Die Leiste unter einer Agent-Antwort“.
 - **`consensus-actions.js`** — Copy/Citation/Share-Buttons am Consensus. Das
   Menü schließt beim Scrollen nur, wenn sich die Seite wirklich bewegt (ein
   Scroll-Ereignis ohne Bewegung nach dem ersten Tippen in einem geöffneten
@@ -4680,11 +4700,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `renderShell` (Frage des `currentTurn`, nie die des vorher gezeigten Chats;
   ohne Antwort weg); seit 2026-11-03 steht sie nur unter der neuesten Antwort
   (`thread-history.js` gibt dem Verlauf `eligible: false`). Auf dem Telefon
-  (≤540 px) sind Watch und Share seit 2026-10-22 zwei weitere Zellen der
-  Belegleiste: eine Werkzeugzeile von Kante zu Kante (Glyphe über Wort, ohne
-  Fläche; `nav.agent-evidence-grid` steht dafür auf `display: contents`, die
-  Zeile verteilt mit `space-between`, `agent-chat.css` und
-  `components-watch.css`). Jede Pille trägt die Frage ihres eigenen Turns;
+  (≤640 px) sind Watch und Share weitere Zellen der Belegleiste: eine Reihe
+  nur aus Glyphen (`nav.agent-evidence-grid` steht dafür auf
+  `display: contents`, siehe „Die Leiste unter einer Agent-Antwort“,
+  `agent-chat.css`). Jede Pille trägt die Frage ihres eigenen Turns;
   nur die der Live-Antwort heißt `#agentAnswerWatchButton` (ein nach oben
   gewanderter Turn verliert die ID). Hat der Chat eine Watch
   (`App.agentWatch.activeFor(chatId)`), heißt die Pille „Watching“ und
@@ -4727,7 +4746,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   **ein Feld** (`App.watchComposer`, schmal in `#watchDashCompose`); ohne
   Watch ist das Feld die Seite (`.aw-hero` mit Frage und vier Anfängen
   `.aw-starter`, der Kopf nur für Screenreader: `.watch-page.is-empty`).
-  Ein Anfang füllt das Feld mit `setTask(…, { starter: true })`: „Start“
+  Am Handy (≤640 px, `components-watch.css`) steht sie wie der leere Chat
+  als eine Gruppe am Fuß über dem Feld: Frage, ein leiser Satz, die Anfänge
+  als leise Liste (15 px in `--ink-3`, 44 px hohe Zeilen ohne Linien, kleiner
+  Pfeil), darunter der Hinweis auf das Auge. Ein Anfang füllt das Feld mit `setTask(…, { starter: true })`: „Start“
   bleibt aus, bis der Nutzer weitergeschrieben hat (die Anfangsworte allein
   nennen nichts zum Beobachten).
   „Since you last looked“: `.aw-card` (ungelesen; `needs_you` als breite
@@ -7380,7 +7402,7 @@ Kopieren ist eine Zelle der Leiste unter der Antwort (`answer-copy.js`,
 `App.answerCopy.button(answerBody, {eligible})`, seit 2026-11-16 nach dem
 Produkt-Audit; der lose Knopf unter der Antwort war am 2026-10-04 entfallen):
 Bauweise und Klassen von Watch und Teilen (`consensus-share-pill
-agent-copy-pill`, Glyphe über Wort auf dem Handy), als erste der Aktionen
+agent-copy-pill`, am Handy nur die Glyphe), als erste der Aktionen
 direkt hinter den Evidenz-Links (Notes · Answers · Sources · Copy · Watch ·
 Share), damit sie auch an älteren Antworten ohne Watch an derselben Stelle
 steht; Watch (`watch.js`) und Teilen (`share-dialog.js`) setzen sich dahinter.
@@ -7402,12 +7424,16 @@ Glyphe wechseln 1,6 s zu „Copied“ und Haken; „Copied“ liegt über „Cop
 (`.agent-copy-word`, die Zelle behält die Breite von „Copy“, am Desktop hält
 die Zelle 12 px Luft hinter dem Wort, 4 px davon aus dem Abstand zur
 nächsten), nichts daneben rückt, und in Ruhe steht keine Lücke für ein Wort,
-das nicht da ist. Ein Fehler sagt es als Toast („Copy to
+das nicht da ist. Am Handy, wo die Zelle kein Wort zeigt, wechselt nur die
+Glyphe zum Haken, mit Haptik `success`. Ein Fehler sagt es als Toast („Copy to
 clipboard failed.“). Kopiert wird, was beim Klick steht
 (`answerBody.dataset.markdown`, auch nach einer Korrektur). Folgefragen
 verwenden direkt den Composer, ohne zusätzliche Antwortaktion. `agent-review.js::evidenceButton`
 gibt Contradictions/Review, Answers und Sources dieselbe dezente Icon-Gestaltung
-und lesbare ARIA-Namen samt Anzahl; der Antwortleser-Vertrag bleibt unverändert.
+und ARIA-Namen, die die Anzahl mit dem Wort als ganzen Satz lesen
+(`COUNTED`: „4 notes“, „1 source“ über `App.t`, auf Deutsch „4 Anmerkungen“;
+am Handy ist das alles, was ein Screenreader von der Zelle hat); der
+Antwortleser-Vertrag bleibt unverändert.
 Am Handy öffnen „Notes“ (`notesSheet`: solange die Antwort ihre Marken zeigt,
 auch „No objections“) und „Sources“ (`sourcesSheet`) Blätter über der Antwort
 (`App.claimPopover.list`, `App.sourceSheet.openList`) statt des Lesers; der
@@ -7428,19 +7454,21 @@ der Agent nach Anmerkungen geprüft hatte. Abstände aus der Skala (`foundation.
 die erste Glyphe auf der Textkante (`margin-left: -8px`). Eine
 Container-Query auf der Leiste (`container: agent-review`, ≤ 720 px) stellt
 den Score in eine eigene Zeile darüber, damit die Links auch neben der
-offenen Agent-Leiste einzeilig bleiben. Bis 640 px (seit 2026-12-11) ist die
-Leiste eine Zeile gleich breiter Spalten über die Textbreite: ein Grid, das
-seine Zellen zählt (`--links` aus `:nth-child(n of .agent-evidence-link)`,
-`--acts` aus den Aktionen) und `repeat(…, minmax(max-content, 1fr))` setzt;
-Glyphe 22 px (mit Anzahl) über dem Wort (13 px), Ziel 56 px hoch, gedrückt
-der Ton `--raise`. Passen die Wörter nicht nebeneinander (sechs Zellen auf
-Deutsch bei 375 px, fünf bei 320 px), scrollt die Zeile seitlich in sich
-(`overflow-x: auto`, `overscroll-behavior-inline: contain`) und läuft an den
-Bildschirmkanten per Maske aus; sie reicht dafür über die 20-px-Kante bis an
-den Rand, ihr Innenabstand setzt die erste Zelle zurück auf die Textkante.
+offenen Agent-Leiste einzeilig bleiben. Bis 640 px ist die Leiste eine
+linksbündige Reihe nur aus Glyphen: Kopieren, Teilen, Anmerkungen, Quellen,
+Watch (CSS `order`, die DOM-Reihenfolge bleibt die des Desktops), was keinen
+Platz hat (Answers), hinter „…“ (`answer-copy.js`). Glyphe 18 px in
+`--ink-3`, Anzahl 13 px mit tabellarischen Ziffern daneben, kein Wort (das
+steht im `aria-label`); jede Zelle 44 × 44 px, 26 px Luft zwischen zwei
+Glyphen, sichtbar 32 px hoch (die Zellen ragen je 6 px darüber und darunter),
+`--space-3` vom Antworttext. Jede Zelle ist um ihre Luft nach links
+verschoben (`position: relative; left: -13px`), so steht die erste Glyphe,
+welche es auch ist, auf der Textkante. Gedrückt: Tinte und eine runde Fläche
+in `--raise` unter der Glyphe (`::before`, sofort, ohne Rahmen und Schatten).
+Die Reihe scrollt nicht und hat keine Spalten; ihre Höhe hängt an keinem
+Wort, so rückt nichts, wenn sie sich füllt oder Kopieren zum Haken wird.
 Score, Prüfstatus und die Prüfer bei der Arbeit stehen als eigene Zeilen
-darüber (`grid-column: 1 / -1`, `contain: inline-size`, damit sie keine
-Spalte breiter machen); die Telefonregeln von
+darüber (`flex: 1 0 100%`); die Telefonregeln von
 `shell.css` für `.consensus-footer-tabs`/`.consensus-tab` gelten nicht für
 `.agent-evidence-links`. Der Status einer Prüfung steht auf dem Desktop als
 leises Wort am Ende der Leiste (`.agent-review > .agent-review-status`), am

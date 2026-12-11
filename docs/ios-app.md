@@ -170,7 +170,13 @@ sucht sie im Fenster):
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
-  Hardware-Tastatur tippt also weiter).
+  Hardware-Tastatur tippt also weiter). Während der Finger die Tastatur
+  zieht, meldet iOS keine Rahmen, erst beim Loslassen das Ziel: Der Composer
+  bleibt so lange stehen und sinkt dann in der Kurve der Tastatur. Ihm
+  Bild für Bild nachzuliefern (Finger oder `keyboardLayoutGuide` mit
+  Display-Link, Seite ohne Mitnehmen des Threads, ein Zurückfedern der
+  Tastatur ohne eigene Meldung) hieße, die Seite zu bewegen, während derselbe
+  Finger sie scrollt; das ist bewusst offen gelassen.
 - **WebKit bleibt draußen:** `KeyboardRelay` meldet die WebView von den
   Tastatur-Benachrichtigungen ab. Ohne das verkleinert WebKit den sichtbaren
   Bereich, schiebt ihn über die Seite und scrollt zum Feld; der Composer
