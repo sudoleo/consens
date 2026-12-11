@@ -662,6 +662,7 @@
             const backdrop = $("claimSheetBackdrop");
             pinnedCard = null;
             lightMark(null);
+            releaseRoom();
             if (pop) {
               if (!pop.hidden) window.App?.popover?.closed(pop);
               pop.hidden = true;
@@ -851,7 +852,39 @@
             if (bottom > floor) delta = Math.min(bottom - floor, top - head);
             else if (top < head) delta = top - head;
             if (Math.abs(delta) < 1) return;
-            scrollerOf(around[0]).scrollBy({ top: delta, behavior: window.App.scrollBehavior?.() || "auto" });
+            const scroller = scrollerOf(around[0]);
+            const left = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+            if (delta > left) makeRoom(scroller, delta - left + 1);
+            scroller.scrollBy({ top: delta, behavior: window.App.scrollBehavior?.() || "auto" });
+          }
+
+          // A passage near the end of the thread cannot rise above the sheet:
+          // the thread gets room under its end while the sheet stands (as an
+          // iPhone's list gets an inset), and gives it back as the sheet goes,
+          // on the sheet's own way out, so the text sinks with it.
+          let sheetRoom = null;
+          function makeRoom(scroller, need) {
+            const host = scroller === document.scrollingElement || scroller === document.documentElement ? document.body : scroller;
+            if (!sheetRoom) {
+              sheetRoom = document.createElement("div");
+              sheetRoom.className = "cx-sheet-room";
+              sheetRoom.setAttribute("aria-hidden", "true");
+            }
+            if (sheetRoom.parentElement !== host) host.append(sheetRoom);
+            sheetRoom.style.height = `${Math.ceil((parseFloat(sheetRoom.style.height) || 0) + need)}px`;
+          }
+          function releaseRoom() {
+            const room = sheetRoom;
+            sheetRoom = null;
+            if (!room?.isConnected) return;
+            const from = room.offsetHeight;
+            room.style.height = "0px";
+            const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+            if (!from || still || typeof room.animate !== "function") { room.remove(); return; }
+            room.animate([{ height: `${from}px` }, { height: "0px" }], {
+              duration: window.App.motion?.ms?.("sheet-out") ?? 240,
+              easing: window.App.motion?.ease?.("out") || "cubic-bezier(.22, 1, .36, 1)",
+            }).finished.catch(function () {}).then(function () { room.remove(); });
           }
 
           function sheetShown(pop) {

@@ -1,5 +1,5 @@
 {
-  "sources": "c2c09555550b",
+  "sources": "8f7aa6b4071b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -620,20 +620,20 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a9a6ca5f49f4.js",
+      "src": "/static/dist/app.a575b0fa1259.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.302f0c8048a4.css",
-    "landing": "/static/dist/landing.194f3147e2c6.css",
-    "public": "/static/dist/public.f43d8b7efc0f.css"
+    "app": "/static/dist/app.e3197594ec69.css",
+    "landing": "/static/dist/landing.23a0cf64e72d.css",
+    "public": "/static/dist/public.2f069d50b531.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "feae40c90d1e",
+      "hash": "3fbce08d097b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -685,7 +685,7 @@
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "b2b16649fb87",
+      "hash": "853e7e26183b",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -700,7 +700,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "c18a25bb3d61",
+      "hash": "97a727a33613",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -717,10 +717,10 @@
     }
   },
   "previous_assets": [
+    "app.302f0c8048a4.css",
     "app.f1fdf0ec14f7.css",
-    "app.25067f238dd5.css",
+    "app.a9a6ca5f49f4.js",
     "app.7016b23bbbfc.js",
-    "app.a1855ce0f7b5.js",
     "auth.252a44962590.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
@@ -728,9 +728,9 @@
     "firebase.19391fcf1f1d.js",
     "head.714943712f4c.js",
     "head.7afbaa1e1829.js",
+    "landing.194f3147e2c6.css",
     "landing.159236a1f781.css",
-    "landing.1d10e913c6ee.css",
-    "public.03e6ff82ab9d.css",
-    "public.8e78b088abcb.css"
+    "public.f43d8b7efc0f.css",
+    "public.03e6ff82ab9d.css"
   ]
 }
