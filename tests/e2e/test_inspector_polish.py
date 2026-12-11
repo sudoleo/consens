@@ -78,7 +78,8 @@ def test_inspector_density_disclosures_and_footer(browser, phase4_server, theme)
             # A saved answer starts no Resolve round.
             expect(inspector.locator('.diff-resolve-btn')).to_have_count(0)
             reader_screenshot(page, f'polished-differences-{width}-{theme}')
-            page.locator('#answerReaderClose').click()
+            # On a phone the reader is a page and closes with "Done".
+            page.locator('#answerReaderClose:visible, #answerReaderDone:visible').click()
         page.set_viewport_size({'width':320, 'height':844})
         for mode in ['summary', 'off', 'full']:
             page.evaluate("""mode => {

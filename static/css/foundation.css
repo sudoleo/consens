@@ -415,7 +415,11 @@ html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-she
   .thread-ask-bubble .thread-ask-more::after,
   .response-answer-more::after,
   .src-ref-glyph,
-  .answer-reader-site-icon > .site-icon-fallback {
+  .answer-reader-site-icon > .site-icon-fallback,
+  .source-sheet[data-sheet] .source-sheet-link::after,
+  .cx-sheet-fold::after,
+  .agent-google-empty .agent-google-row > .agent-google-btn::after,
+  #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after {
     forced-color-adjust: none;
     background-color: CanvasText !important;
   }

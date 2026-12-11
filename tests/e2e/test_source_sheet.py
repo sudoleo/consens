@@ -1,5 +1,5 @@
 """Every source behind a pill can be opened: on a phone the
-first tap shows them all as a card, with a mouse a grouped pill lists them at
+first tap shows them all as a sheet, with a mouse a grouped pill lists them at
 the pill, a single one still opens its source."""
 import re
 
@@ -34,7 +34,9 @@ def test_a_tap_on_a_phone_lists_every_source_of_the_pill(browser, phase4_server)
         group.tap()
         sheet = page.locator(SHEET)
         expect(sheet).to_be_visible()
-        expect(sheet).to_have_class(re.compile(r"\bis-modal\b"))
+        # A sheet of the building block (popover.js), not a card of its own.
+        expect(sheet).to_have_attribute("data-sheet", "in")
+        expect(sheet).not_to_have_class(re.compile(r"\bis-modal\b"))
         expect(sheet.locator(".source-sheet-heading")).to_have_text("3 sources")
         links = sheet.locator("a.source-sheet-link")
         expect(links).to_have_count(3)
@@ -45,9 +47,10 @@ def test_a_tap_on_a_phone_lists_every_source_of_the_pill(browser, phase4_server)
         assert page.evaluate("getComputedStyle(document.documentElement).overflowY") == "hidden"
         for row in links.all():
             assert row.bounding_box()["height"] >= 44
-        expect(page.locator(".source-sheet-close")).to_be_focused()
-        # A tap beside the card closes it.
-        page.mouse.click(10, 790)
+        page.wait_for_function("() => document.getElementById('sourceSheet').contains(document.activeElement)")
+        # A tap beside the sheet, once it stands, closes it.
+        page.wait_for_function("() => !document.getElementById('sourceSheet').getAnimations().some(a => a.playState === 'running')")
+        page.mouse.click(10, 40)
         expect(sheet).to_be_hidden()
         assert page.evaluate("getComputedStyle(document.documentElement).overflowY") != "hidden"
 

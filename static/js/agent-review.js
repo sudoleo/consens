@@ -1232,9 +1232,9 @@
     const reviewers = review.audit.reviewers || [];
     const done = reviewers.filter(r => r.status === 'completed').length;
     if (review.status === 'partial') return window.App.t('{done} of {total} reviewers checked the answer', { done, total: reviewers.length });
-    if (review.status === 'cancelled') return auditCount(review.audit) ? 'Stopped – these notes came while the agent was working.' : 'Review stopped';
+    if (review.status === 'cancelled') return auditCount(review.audit) ? 'Stopped. These notes came while the agent was working.' : 'Review stopped';
     if (review.status === 'off') return unreviewed(review, true);
-    return { failed: 'Not reviewed – the reviewers did not finish', missing: 'Not reviewed' }[review.status] || '';
+    return { failed: 'Not reviewed because the reviewers did not finish', missing: 'Not reviewed' }[review.status] || '';
   }
   function auditPanel(review) {
     const panel = node('div', 'agent-evidence-panel agent-audit-panel');
@@ -1357,7 +1357,7 @@
       passages === 1 ? '1 passage marked in the text' : passages ? `${passages} passages marked in the text` : '',
       summary?.head || ''].filter(Boolean);
     const outcome = review.status !== 'succeeded' && review.status !== 'partial'
-      ? { cancelled: 'Review stopped', failed: 'Not reviewed – the reviewers did not finish' }[review.status] || 'Not reviewed'
+      ? { cancelled: 'Review stopped', failed: 'Not reviewed because the reviewers did not finish' }[review.status] || 'Not reviewed'
       : found.length ? '' : 'No objections.';
     // While the reviewers work the line above says so; no second line waits.
     if (ended) {
@@ -1430,7 +1430,7 @@
     if (status === 'partial') return window.App.t('{done} of {total} reviewed', { done, total: reviewers.length });
     if (status === 'cancelled') return empty ? '' : 'Review stopped';
     if (status === 'off') return unreviewed(review, false);
-    return { failed: 'Not reviewed – the reviewers did not finish', missing: 'Not reviewed' }[status] || '';
+    return { failed: 'Not reviewed because the reviewers did not finish', missing: 'Not reviewed' }[status] || '';
   }
   // A finished review is announced, never shown: the marks and the row say
   // it to the eye.
@@ -1623,6 +1623,9 @@
     else place();
     body._markSignature = null;
     const count = auditCount(review.audit);
+    // The phone's sheet of notes lists only marked passages; it names the
+    // full count on its way to the rest (consensus-insights.js markList).
+    body._cxNoteCount = count;
     // The answers the agent asked for (compare_models), read in their own
     // reader context; the first comparison with an answer opens, the others
     // in its picker.
@@ -1644,6 +1647,13 @@
         button.disabled = true; button.classList.add('is-pending');
       } else if (section === 'answers') {
         button.addEventListener('click', () => App.answerReader?.openContext(firstAnswered, { section, trigger: button }));
+      } else if (section === 'differences') {
+        button.addEventListener('click', () => {
+          if (notesSheet(body, count)) App.claimPopover.list(body, { trigger: button, details: () => open(section, { trigger: button }) });
+          else open(section, { trigger: button });
+        });
+      } else if (section === 'sources') {
+        button.addEventListener('click', () => sourcesSheet(turnSources, button) || open(section, { trigger: button }));
       } else button.addEventListener('click', () => open(section, { trigger: button }));
       tabs.append(button);
     }
@@ -1652,6 +1662,21 @@
     else { body._agentModels?.remove(); body._agentModels = null; }
     App.answerReader?.refreshContext(context);
     if (evidence.reveal || body._revealedMarks === review.answer_hash) revealMarks(body, review.answer_hash);
+  }
+  // On a phone Notes is a sheet over the answer that lists its marked
+  // passages (consensus-insights.js openMarkList), as long as the answer
+  // shows them; notes only on the work, or marks hidden by the highlight
+  // setting, keep the reader.
+  function notesSheet(body, count) {
+    if (!App.popover?.phone?.() || !App.claimPopover?.list) return false;
+    if (!count) return true;
+    return !document.body.classList.contains('consensus-markers-hidden')
+      && !!body.querySelector('.cx-claim.is-audit.is-interactive:not(.is-marker-filtered)');
+  }
+  // On a phone Sources is a sheet of the answer's sources (sources.js),
+  // each a row that opens its page.
+  function sourcesSheet(sources, trigger) {
+    return !!App.popover?.phone?.() && !!App.sourceSheet?.openList?.(sources, { trigger });
   }
   // Every render of an answer ends with its links that lead nowhere marked
   // (sources.js markMissingAnswerLinks), whichever way it took.
@@ -1697,7 +1722,8 @@
         answers: [], sections: ['sources'], renderPanel: () => sourcePanel(turnSources, read) };
       const nav = evidenceNav();
       const button = evidenceButton('sources', 'Sources', turnSources.length);
-      button.addEventListener('click', () => App.answerReader?.openContext(context, {section: 'sources', trigger: button}));
+      button.addEventListener('click', () => sourcesSheet(turnSources, button)
+        || App.answerReader?.openContext(context, {section: 'sources', trigger: button}));
       nav.append(button);
       // The answer's actions stay behind the links (renderAudit).
       host.replaceChildren(nav, ...[...host.children].filter(child => child.matches('.consensus-share-pill')));

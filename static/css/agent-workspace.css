@@ -429,6 +429,9 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
   .agent-files-menu-item, .agent-doc-earlier > summary, button.agent-doc-main, .agent-file-open { min-height: 44px; }
   .agent-files-more, .agent-files-icon-btn { width: 44px; }
   .agent-doc-version .agent-files-chip { min-height: 44px; }
+  /* A picture's caption keeps its 32px glyph place; the finger reaches past. */
+  .agent-vm-picture-caption :is(.agent-files-icon-btn, .agent-files-more) { position: relative; }
+  .agent-vm-picture-caption :is(.agent-files-icon-btn, .agent-files-more)::after { content: ""; position: absolute; inset: var(--hit-slop); }
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-doc-earlier > summary::before { transition: none; }

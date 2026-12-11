@@ -183,12 +183,31 @@
   .agent-google-sheet-head h2 { font-size: 20px; letter-spacing: -0.02em; }
   .agent-google-sheet-body { padding: 0 20px 16px; }
   .agent-google-sheet-foot { padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 0; }
-  .agent-google-sheet-foot .agent-google-btn { min-height: 50px; }
-  .agent-google-sheet-head { padding: 12px 10px 8px 16px; }
-  .agent-google-sheet-body { padding: 0 16px 16px; }
-  .agent-google-sheet-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
-  .agent-google-sheet-foot .agent-google-btn { flex: 1; min-height: 44px; }
+  .agent-google-sheet-foot .agent-google-btn { flex: 1; min-height: 50px; border-radius: 14px; font-size: 17px; }
+  /* A calm consent: what happens, in plain sentences; the services as a
+     list; one filled button at the bottom. No labels in capitals. */
+  .agent-google-points { gap: 12px; font-size: 15px; }
+  .agent-google-points .agent-google-icon { width: 22px; height: 22px; margin-top: 0; }
+  .agent-google-sheet-body > .agent-google-link { display: inline-flex; align-items: center; min-height: 44px; margin-left: 32px; font-size: 15px; }
+  .agent-google-accounts legend, .agent-google-empty h3 {
+    margin: 0 0 4px; color: var(--ink); font-size: 17px; letter-spacing: 0; text-transform: none;
+  }
+  .agent-google-empty { margin-top: 20px; }
+  .agent-google-empty p { color: var(--ink-2); font-size: 15px; }
+  .agent-google-empty .agent-google-row { flex-direction: column; align-items: stretch; gap: 0; }
+  .agent-google-empty .agent-google-row > .agent-google-btn {
+    justify-content: flex-start; gap: 12px; min-height: 52px; padding: 0; border: 0; border-radius: 0;
+    background: transparent; color: var(--ink); font-size: 17px; font-weight: 400;
+  }
+  .agent-google-empty .agent-google-row > .agent-google-btn::after {
+    content: ""; flex: none; width: 14px; height: 14px; margin: 0 0 0 auto; background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat; mask: var(--chevron-mask) center / contain no-repeat;
+    transform: rotate(-90deg);
+  }
+  .agent-google-empty .agent-google-row > .agent-google-btn:active { color: var(--ink-2); }
+  .agent-google-empty .agent-google-connect-icon { display: block; width: 22px; height: 22px; color: var(--ink-2); }
 }
+.agent-google-connect-icon { display: none; }
 @media (pointer: coarse) {
   .agent-google-chip-main, .agent-google-chip-remove, .agent-google-consent { min-height: 40px; }
   .agent-google-chip-remove { width: 40px; }

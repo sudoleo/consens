@@ -669,8 +669,6 @@
   "Review stopped": "Prüfung gestoppt",
   "{done} of {total} reviewers checked the answer": "{done} von {total} Prüfern haben die Antwort geprüft",
   "{done} of {total} reviewed": "{done} von {total} geprüft",
-  "Not reviewed – the reviewers did not finish": "Nicht geprüft – die Prüfer sind nicht fertig geworden",
-  "Stopped – these notes came while the agent was working.": "Gestoppt – diese Anmerkungen kamen, während der Agent arbeitete.",
   "Stopped. The reviewers had 1 note by then.": "Gestoppt. Die Prüfer hatten bis dahin 1 Anmerkung.",
   "Stopped. The reviewers had {notes} notes by then.": "Gestoppt. Die Prüfer hatten bis dahin {notes} Anmerkungen.",
   "Review finished: no objections": "Prüfung fertig: keine Einwände",
@@ -1478,5 +1476,17 @@
   "Google authorization was not completed. No permissions were added.": "Die Freigabe bei Google wurde nicht abgeschlossen. Es wurden keine Berechtigungen hinzugefügt.",
   "Log in to open files.": "Melde dich an, um Dateien zu öffnen.",
   "Open this chat to remove the file.": "Öffne diesen Chat, um die Datei zu entfernen.",
-  "The file couldn’t load.": "Die Datei konnte nicht geladen werden."
+  "The file couldn’t load.": "Die Datei konnte nicht geladen werden.",
+  "{index} of {total}": "{index} von {total}",
+  "Previous passage": "Vorherige Stelle",
+  "Next passage": "Nächste Stelle",
+  "1 minor note": "1 kleinere Anmerkung",
+  "{count} minor notes": "{count} kleinere Anmerkungen",
+  "The reviewers marked nothing in this answer.": "Die Prüfer haben in dieser Antwort nichts markiert.",
+  "All details": "Alle Details",
+  "All {count} notes": "Alle {count} Anmerkungen",
+  "Read this model’s answer": "Antwort dieses Modells lesen",
+  "All notes": "Alle Anmerkungen",
+  "Not reviewed because the reviewers did not finish": "Nicht geprüft, weil die Prüfer nicht fertig geworden sind",
+  "Stopped. These notes came while the agent was working.": "Gestoppt. Diese Anmerkungen kamen, während der Agent arbeitete."
 }

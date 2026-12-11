@@ -304,5 +304,37 @@
     };
   }
 
+  // On a phone the picture's page closes with a pull downwards, as in
+  // Photos: the page follows the finger and grows see-through, the chat
+  // shows behind it. Only a fitted picture: an enlarged one pans.
+  function pullToClose() {
+    const dialog = document.getElementById('attachmentViewerModal');
+    const surface = dialog?.querySelector('.attachment-viewer');
+    if (!surface || typeof App.popover?.pull !== 'function') return;
+    const clear = () => {
+      surface.style.removeProperty('translate');
+      surface.style.removeProperty('background-color');
+      dialog.style.removeProperty('background-color');
+    };
+    App.popover.pull(surface, {
+      enabled: () => dialog.open && dialog.dataset.presentation === 'page' && Boolean(App.popover.phone?.())
+        && Boolean(surface.querySelector('.attachment-viewer-body > img'))
+        && !surface.querySelector('.attachment-viewer-body.is-zoomed'),
+      dim: fraction => {
+        if (fraction === null) { surface.style.removeProperty('background-color'); dialog.style.removeProperty('background-color'); return; }
+        const left = `${Math.round((1 - Math.min(1, fraction * 2)) * 100)}%`;
+        surface.style.setProperty('background-color', `color-mix(in srgb, var(--ground) ${left}, transparent)`);
+        dialog.style.setProperty('background-color', 'transparent');
+      },
+      dismiss: () => {
+        clear();
+        document.getElementById('attachmentViewerClose')?.click();
+        return true;
+      },
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pullToClose, { once: true });
+  else pullToClose();
+
   App.imageZoom = { attach, clamp, zoomAt, pinch, maxScale, visibleCentre };
 })();

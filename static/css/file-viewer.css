@@ -415,3 +415,53 @@ body.file-viewer-resizing .container { transition: none !important; }
   .file-viewer-thumb[aria-current="true"] .file-viewer-thumb-frame { outline: 3px solid Highlight; }
   .file-viewer-page { outline: 1px solid CanvasText; }
 }
+
+/* ---- Phone: a page with a bar. Close on the left, the name in the middle
+   (cut in the middle, the extension stays), on the right the zoom as a
+   glyph, saving (App.saveFile: in the app the iPhone's sheet) and more.
+   Presenting and full screen are a large screen's. ---- */
+.file-viewer-name-start, .file-viewer-name-end { white-space: nowrap; }
+@media (max-width: 640px) {
+  .file-viewer-head {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 4px;
+    min-height: 52px;
+    padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px;
+  }
+  .file-viewer-head .file-viewer-file {
+    grid-column: 2;
+    grid-row: 1;
+    justify-content: center;
+    max-width: none;
+    padding: 0;
+    background: transparent;
+  }
+  .file-viewer-head .file-viewer-file-glyph { display: none; }
+  .file-viewer-head .file-viewer-name { display: flex; min-width: 0; color: var(--ink); font-size: 17px; font-weight: var(--font-weight-semibold); }
+  .file-viewer-head .file-viewer-name-start { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .file-viewer-head .file-viewer-name-end { flex: none; }
+  .file-viewer-head .file-viewer-count { display: none; }
+  .file-viewer-head .file-viewer-tools { grid-column: 3; grid-row: 1; gap: 0; margin: 0; }
+  .file-viewer-head :is(.file-viewer-tool-play, .file-viewer-tool-expand) { display: none; }
+  .file-viewer-head .file-viewer-close {
+    position: absolute;
+    top: max(4px, env(safe-area-inset-top, 0px));
+    left: 8px;
+    width: 44px;
+    height: 44px;
+  }
+  .file-viewer-head :is(.file-viewer-tool, .file-viewer-zoom) { width: 44px; min-width: 44px; height: 44px; padding: 0; }
+  .file-viewer-head .file-viewer-tool .file-viewer-icon { width: 22px; height: 22px; }
+  .file-viewer-head .file-viewer-zoom { font-size: 0; }
+  .file-viewer-head .file-viewer-zoom > :not(.file-viewer-zoom-label) { display: none; }
+  .file-viewer-head .file-viewer-zoom::before {
+    content: "";
+    width: 22px;
+    height: 22px;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6'/%3E%3Cpath d='m15 15 4.5 4.5M8 10.5h5M10.5 8v5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6'/%3E%3Cpath d='m15 15 4.5 4.5M8 10.5h5M10.5 8v5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}

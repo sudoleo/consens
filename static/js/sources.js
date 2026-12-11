@@ -1223,19 +1223,24 @@ const sourceTeaser = (function () {
 //     behind it (a single one with its excerpt), each one a link;
 //   - with a mouse or the keyboard a grouped pill opens the same list at the
 //     pill; a single pill still opens its source, the teaser previews it.
-// On a phone it is a card in the middle of the screen over the scrim, like
-// the sentence card (the same backdrop, so the page behind holds still:
-// foundation.css), elsewhere a popover at the pill. It is one of
-// App.popover's layers: opening another closes it; Escape, a tap beside it
-// or the cross close it, and focus goes back to the pill.
+// On a phone it is a sheet of App.popover (grip, finger, focus); in a
+// narrow window above a phone's width a card in the middle of the screen
+// over the scrim, like the sentence card (the same backdrop, so the page
+// behind holds still: foundation.css); elsewhere a popover at the pill. It
+// is one of App.popover's layers: opening another closes it; Escape, a tap
+// beside it or the cross close it, and focus goes back to the pill.
+// openList: every source of an answer in the same sheet (Sources under an
+// answer on a phone).
 const sourceSheet = (function () {
   let root = null;
   let backdrop = null;
   let opener = null;
   let modal = false;
+  let sheet = false;
   let lastPointer = "";
 
   const phone = () => Boolean(window.matchMedia?.("(max-width: 768px)").matches);
+  const sheetPhone = () => Boolean(window.App?.popover?.phone?.());
 
   function ensure() {
     if (root?.isConnected) return root;
@@ -1338,14 +1343,24 @@ const sourceSheet = (function () {
   }
 
   function open(ref, { asModal = false } = {}) {
-    const entries = entriesOf(ref);
+    return show(entriesOf(ref), ref, { asModal });
+  }
+
+  function openList(sources, { trigger = null } = {}) {
+    const entries = (sources || []).filter(src => src && getSafeSourceHref(src))
+      .map((src, index) => ({ src, number: index + 1, token: String(index + 1) }));
+    return show(entries, trigger, { asModal: false, all: true });
+  }
+
+  function show(entries, ref, { asModal = false, all = false } = {}) {
     if (!entries.length) return false;
     ensure();
     if (!root.hidden) close({ restoreFocus: false });
-    const host = hostFor(ref);
+    const host = (ref && hostFor(ref)) || document.body;
     if (root.parentElement !== host) host.append(backdrop, root);
     sourceTeaser.hide();
     opener = ref;
+    sheet = !asModal && sheetPhone();
     modal = asModal;
     root.replaceChildren();
     const head = document.createElement("div");
@@ -1353,7 +1368,7 @@ const sourceSheet = (function () {
     const heading = document.createElement("span");
     heading.id = "sourceSheetTitle";
     heading.className = "source-sheet-heading";
-    heading.textContent = entries.length > 1 ? `${entries.length} sources` : "Source";
+    heading.textContent = all ? "Sources" : entries.length > 1 ? `${entries.length} sources` : "Source";
     const cross = document.createElement("button");
     cross.type = "button";
     cross.className = "close-button source-sheet-close";
@@ -1371,8 +1386,11 @@ const sourceSheet = (function () {
     window.App?.popover?.opened(root, { trigger: modal ? null : ref });
     root.hidden = false;
     backdrop.hidden = !modal;
-    place(ref);
-    ref.setAttribute("aria-expanded", "true");
+    ref?.setAttribute("aria-expanded", "true");
+    // A sheet takes the focus itself (popover.js); a tap beside it lands on
+    // its scrim.
+    if (sheet) return true;
+    if (ref) place(ref);
     // In a card over the page the cross takes focus (like the sentence
     // card); at the pill the first source does, as in a menu.
     (modal ? cross : root.querySelector(".source-sheet-link") || cross).focus({ preventScroll: true });
@@ -1411,7 +1429,9 @@ const sourceSheet = (function () {
       const step = event.key === "ArrowDown" ? 1 : -1;
       items[(index + step + items.length) % items.length]?.focus();
     } else if (event.key === "Tab") {
-      // The card keeps the focus inside; at the pill Tab moves on and closes.
+      // The card keeps the focus inside, a sheet too (popover.js); at the
+      // pill Tab moves on and closes.
+      if (sheet) return;
       if (!modal) { close({ restoreFocus: false }); return; }
       event.preventDefault();
       items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length]?.focus();
@@ -1420,14 +1440,36 @@ const sourceSheet = (function () {
 
   document.addEventListener("pointerdown", event => { lastPointer = event.pointerType || ""; }, true);
   document.addEventListener("keydown", () => { lastPointer = ""; }, true);
+  // A pill is one line high, so the words, links and marks of the lines
+  // beside it keep theirs (source-pill.css). A finger that lands on plain
+  // words just above or below it still means it: 44 px around its middle.
+  function pillNear(event) {
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest("a, button, input, textarea, select, summary, [role='button'], [tabindex]")) return null;
+    const scope = target.closest(".consensus-answer-body, .markdown-content, .answer-reader-answer, #modelAnswerReader");
+    if (!scope) return null;
+    let best = null, distance = Infinity;
+    for (const pill of scope.querySelectorAll(".src-ref")) {
+      const rect = pill.getBoundingClientRect();
+      if (!rect.width) continue;
+      const middle = rect.top + rect.height / 2;
+      const reach = Math.max(0, (44 - rect.width) / 2);
+      if (event.clientX < rect.left - reach || event.clientX > rect.right + reach) continue;
+      const away = Math.abs(event.clientY - middle);
+      if (away <= 22 && away < distance) { best = pill; distance = away; }
+    }
+    return best;
+  }
+
   document.addEventListener("click", event => {
-    const ref = event.target.closest?.(".src-ref");
-    if (!ref || event.defaultPrevented || event.button !== 0) return;
+    if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const touch = lastPointer === "touch" || lastPointer === "pen";
+    const ref = event.target.closest?.(".src-ref") || (touch ? pillNear(event) : null);
+    if (!ref) return;
     const group = (ref.sourceGroup || []).filter(entry => entry && entry.src);
     if (!touch && group.length < 2) return;
-    if (open(ref, { asModal: touch && phone() })) event.preventDefault();
+    if (open(ref, { asModal: touch && phone() && !sheetPhone() })) event.preventDefault();
   });
   window.addEventListener("resize", () => { if (root && !root.hidden && !modal) close({ restoreFocus: false }); });
 
@@ -1456,7 +1498,7 @@ const sourceSheet = (function () {
     if (lost && back?.isConnected && back.getClientRects().length) back.focus({ preventScroll: true });
   }, true);
 
-  return { open, close, isOpen: () => Boolean(root && !root.hidden) };
+  return { open, openList, close, isOpen: () => Boolean(root && !root.hidden) };
 })();
 
 window.mergeEvidenceSources = mergeEvidenceSources;

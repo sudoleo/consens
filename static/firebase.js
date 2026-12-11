@@ -1243,6 +1243,9 @@ function forgetRememberedEmail() {
 // A fresh page starts the signed-in app from a clean slate (a guest's demo
 // run does not belong to the account) and keeps the page the user was on.
 async function continueSignedIn() {
+  // The hand feels it went through before the page reloads (nothing outside
+  // the app).
+  window.App.haptic?.("success");
   // A guest's question waiting for this sign-in goes out on the fresh page,
   // not in this one while it unloads (composer-invite.js).
   window.App.reloadingAfterSignIn = true;

@@ -101,7 +101,8 @@ def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_
         expect(card.locator(".agent-watch-goal")).to_have_text("Done when: " + GOAL)
         expect(card.locator(".agent-watch-settings")).to_have_text("Daily at 08:00")
         # watch-card.css: the glyph in its round left of the words, the task
-        # the headline, the start the app's one filled button.
+        # the headline, the start the app's one filled button; on a phone
+        # across the card at a sheet's primary height.
         look = page.evaluate("""() => {
           const card = document.querySelector('#agentAnswer .agent-watch-card');
           const glyph = card.querySelector('.agent-watch-glyph').getBoundingClientRect();
@@ -112,8 +113,9 @@ def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_
                    startRadius: getComputedStyle(start).borderTopLeftRadius };
         }""")
         assert look["glyph"] == 32 and look["taskLeft"] - look["glyphRight"] == 12, look
-        assert look["taskSize"] == "16px" and look["startRadius"] == "10px", look
-        assert look["startHeight"] in (36, 44), look
+        phone = width < 641
+        assert look["taskSize"] == "16px" and look["startRadius"] == ("14px" if phone else "10px"), look
+        assert look["startHeight"] in ((50,) if phone else (36, 44)), look
         # The card sits under the answer it is introduced by.
         answer_box = page.locator("#agentAnswerBody").bounding_box()
         card_box = card.bounding_box()

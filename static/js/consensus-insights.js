@@ -592,7 +592,8 @@
               closeClaimPopover();
               return;
             }
-            if (event.key !== "Tab") return;
+            // A sheet keeps Tab inside itself (popover.js).
+            if (event.key !== "Tab" || pop.classList.contains("is-sheet")) return;
             if (!pop.classList.contains("is-modal")) {
               leavePinnedCardByTab(event, pop);
               return;
@@ -660,6 +661,8 @@
               || focused === document.body || focused === claimPopoverTrigger || !!pop?.contains(focused));
             const backdrop = $("claimSheetBackdrop");
             pinnedCard = null;
+            lightMark(null);
+            releaseRoom();
             if (pop) {
               if (!pop.hidden) window.App?.popover?.closed(pop);
               pop.hidden = true;
@@ -696,6 +699,12 @@
             const pop = ensureOverlayOnBody($("claimPopover"));
             const backdrop = ensureOverlayOnBody($("claimSheetBackdrop"));
             if (!pop) return;
+            if (onPhone()) {
+              openMarkSheet(pop, anchorEl, spans, buildCard, kind);
+              return;
+            }
+            markStep = null;
+            pop.classList.remove("is-sheet");
             const previewed = !!(spans && hoverCard && !hoverCard.hidden
               && hoverGroup && hoverGroup.spans[0] === spans[0]);
             closeClaimPopover({ restoreFocus: false });
@@ -772,14 +781,464 @@
             const bottom = Math.max.apply(null, lines.map(function (r) { return r.bottom; }));
             const delta = Math.min(bottom - (sheetTop - 16), top - 72);
             if (!(delta > 0)) return;
-            let scroller = around[0].parentElement;
+            scrollerOf(around[0]).scrollBy({ top: delta, behavior: window.App.scrollBehavior?.() || "auto" });
+          }
+
+          function scrollerOf(el) {
+            let scroller = el.parentElement;
             while (scroller && scroller !== document.body) {
               const overflow = getComputedStyle(scroller).overflowY;
               if (/auto|scroll|overlay/.test(overflow) && scroller.scrollHeight > scroller.clientHeight) break;
               scroller = scroller.parentElement;
             }
             if (!scroller || scroller === document.body) scroller = document.scrollingElement || document.documentElement;
+            return scroller;
+          }
+
+          // --- Das Blatt einer Marke am Handy ----------------------------------
+          // Am Handy ist die Karte ein Blatt des Bausteins (popover.js): Griff,
+          // Schleier, Finger, Fokus und inerter Hintergrund kommen von dort.
+          // Der Kopf zaehlt die Marken der Antwort und blaettert mit zwei
+          // Pfeilen; das Blatt dreht sich dabei zur naechsten Karte
+          // (App.popover.turn), der Thread rollt die Stelle knapp ueber das
+          // Blatt, und sie traegt solange die Flaeche ihrer Stufe. Die Liste
+          // aller Anmerkungen (openMarkList) steht im selben Blatt, eine Ebene
+          // davor.
+          let markStep = null;
+          let markLit = null;
+
+          function onPhone() {
+            return !!window.App?.popover?.phone?.();
+          }
+
+          function markBody(spans) {
+            return spans?.[0]?.closest?.(".consensus-answer-body, .markdown-content") || null;
+          }
+
+          // The marks of an answer in reading order, as its arrows step through them.
+          function markGroups(body) {
+            const groups = [];
+            body?.querySelectorAll(".cx-claim.is-interactive:not(.pc-claim)").forEach(function (span) {
+              const group = span.cxGroup;
+              if (group && !groups.includes(group) && passageIsVisible(group) && activeControl(group)) groups.push(group);
+            });
+            return groups;
+          }
+
+          function lightMark(group) {
+            if (markLit === group) return;
+            if (markLit) {
+              markLit.hover = false;
+              applyPassageHover(markLit);
+            }
+            markLit = group || null;
+            if (markLit) {
+              markLit.hover = true;
+              applyPassageHover(markLit);
+            }
+          }
+
+          // The passage stands between the header and the sheet: below it it
+          // rolls up, above the header down, whichever way the arrows went.
+          function keepAboveSheet(around, sheetHeight) {
+            const lines = visibleRects(around || []);
+            if (!lines.length) return;
+            const top = Math.min.apply(null, lines.map(function (r) { return r.top; }));
+            const bottom = Math.max.apply(null, lines.map(function (r) { return r.bottom; }));
+            const header = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
+            const head = Math.max(72, header + 16);
+            const floor = window.innerHeight - sheetHeight - 20;
+            let delta = 0;
+            if (bottom > floor) delta = Math.min(bottom - floor, top - head);
+            else if (top < head) delta = top - head;
+            if (Math.abs(delta) < 1) return;
+            const scroller = scrollerOf(around[0]);
+            const left = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+            if (delta > left) makeRoom(scroller, delta - left + 1);
             scroller.scrollBy({ top: delta, behavior: window.App.scrollBehavior?.() || "auto" });
+          }
+
+          // A passage near the end of the thread cannot rise above the sheet:
+          // the thread gets room under its end while the sheet stands (as an
+          // iPhone's list gets an inset), and gives it back as the sheet goes,
+          // on the sheet's own way out, so the text sinks with it.
+          let sheetRoom = null;
+          function makeRoom(scroller, need) {
+            const host = scroller === document.scrollingElement || scroller === document.documentElement ? document.body : scroller;
+            if (!sheetRoom) {
+              sheetRoom = document.createElement("div");
+              sheetRoom.className = "cx-sheet-room";
+              sheetRoom.setAttribute("aria-hidden", "true");
+            }
+            if (sheetRoom.parentElement !== host) host.append(sheetRoom);
+            sheetRoom.style.height = `${Math.ceil((parseFloat(sheetRoom.style.height) || 0) + need)}px`;
+          }
+          function releaseRoom() {
+            const room = sheetRoom;
+            sheetRoom = null;
+            if (!room?.isConnected) return;
+            const from = room.offsetHeight;
+            room.style.height = "0px";
+            const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+            if (!from || still || typeof room.animate !== "function") { room.remove(); return; }
+            room.animate([{ height: `${from}px` }, { height: "0px" }], {
+              duration: window.App.motion?.ms?.("sheet-out") ?? 240,
+              easing: window.App.motion?.ease?.("out") || "cubic-bezier(.22, 1, .36, 1)",
+            }).finished.catch(function () {}).then(function () { room.remove(); });
+          }
+
+          function sheetShown(pop) {
+            return !pop.hidden && pop.classList.contains("is-sheet") && pop.getAttribute("data-sheet") === "in";
+          }
+
+          // What the sheet shows, between the grip and the end that
+          // popover.js keeps in it.
+          function fillSheet(pop, parts) {
+            pop.querySelectorAll(":scope > :not(.sheet-grip, .sheet-end)").forEach(function (node) { node.remove(); });
+            const content = parts.filter(Boolean);
+            const end = pop.querySelector(":scope > .sheet-end");
+            if (end) end.before.apply(end, content);
+            else pop.append.apply(pop, content);
+            pop.removeAttribute("aria-labelledby");
+            const title = pop.querySelector(".cx-sheet-title, .cx-card-title, .cx-card-heading");
+            if (title) {
+              title.id = "claimPopoverTitle";
+              pop.setAttribute("aria-labelledby", title.id);
+            }
+            if (!pop.hidden) fitNotes(pop);
+          }
+
+          function presentSheet(pop, trigger, draw, around) {
+            pop.replaceChildren();
+            pop.style.left = pop.style.top = "";
+            window.App.popover.register(pop, { close: function () { closeClaimPopover({ restoreFocus: false }); } });
+            claimPopoverTrigger = trigger || document.activeElement;
+            pop.classList.remove("is-modal", "is-instant");
+            pop.classList.add("is-sheet");
+            draw();
+            pop.setAttribute("aria-modal", "true");
+            window.App.popover.opened(pop, { trigger: trigger });
+            pop.hidden = false;
+            // popover.js lifts it into a sheet in a microtask; this frame
+            // still comes before the first paint.
+            requestAnimationFrame(function () {
+              if (pop.hidden) return;
+              fitNotes(pop);
+              if (around) keepAboveSheet(around, pop.getBoundingClientRect().height);
+            });
+            document.addEventListener("keydown", onKeyDown, true);
+          }
+
+          // An arrow, or a row of the list, turns the open sheet to this card;
+          // otherwise it rises.
+          function openMarkSheet(pop, anchorEl, spans, buildCard, kind) {
+            const group = spans?.[0]?.cxGroup || null;
+            const body = markBody(spans);
+            const way = markStep;
+            markStep = null;
+            const draw = function () {
+              const card = buildCard({ interactive: true, sheet: true,
+                notes: body && markGroups(body).some(function (g) { return g.listing; })
+                  ? function () { openMarkList(body, { back: true }); } : null });
+              fillSheet(pop, [markHead(group, markGroups(body)), card]);
+              lightMark(group);
+            };
+            if (way && sheetShown(pop)) {
+              window.App.popover.turn(pop, function () {
+                draw();
+                if (spans) keepAboveSheet(spans, pop.getBoundingClientRect().height);
+              }, { back: way === "back" });
+              return;
+            }
+            closeClaimPopover({ restoreFocus: false });
+            hideHoverPreview({ instant: true });
+            presentSheet(pop, anchorEl, draw, spans);
+            window.trackUmamiEvent?.("app_consensus_marker_opened", { kind: kind, previewed: false });
+          }
+
+          function markHead(group, groups) {
+            const index = group ? groups.indexOf(group) : -1;
+            if (index < 0 || groups.length < 2) return null;
+            const head = cardNode("div", "cx-sheet-head");
+            head.appendChild(cardNode("span", "cx-sheet-count",
+              window.App.t("{index} of {total}", { index: index + 1, total: groups.length })));
+            const steps = cardNode("span", "cx-sheet-steps");
+            [-1, 1].forEach(function (by) {
+              const target = groups[index + by];
+              const step = cardNode("button", "cx-step");
+              step.type = "button";
+              step.dataset.step = by < 0 ? "prev" : "next";
+              step.setAttribute("aria-label", by < 0 ? "Previous passage" : "Next passage");
+              step.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'
+                + (by < 0 ? "m14.5 6-6 6 6 6" : "m9.5 6 6 6-6 6") + '"/></svg>';
+              step.disabled = !target;
+              step.addEventListener("click", function () { stepTo(target, by < 0 ? "back" : "forward"); });
+              steps.appendChild(step);
+            });
+            head.appendChild(steps);
+            return head;
+          }
+
+          function stepTo(group, way) {
+            const control = group && activeControl(group);
+            if (!control) return;
+            markStep = way;
+            window.App?.haptic?.("selection");
+            control.activate();
+          }
+
+          // The list of an answer's notes (Notes under the answer): the marked
+          // passages, the most serious first, the minor ones folded under one
+          // line. A row turns the sheet to its card; Details opens the reader
+          // with everything else (notes on the work, corrected sentences).
+          const LIST_RANK = { wrong: 0, doubtful: 1, incomplete: 2 };
+
+          function openMarkList(body, options = {}) {
+            const pop = ensureOverlayOnBody($("claimPopover"));
+            if (!pop || !body) return;
+            markStep = null;
+            const draw = function () {
+              fillSheet(pop, markList(body, options.details || body._cxDetails || null));
+              lightMark(null);
+            };
+            if (sheetShown(pop)) {
+              window.App.popover.turn(pop, draw, { back: !!options.back });
+              return;
+            }
+            closeClaimPopover({ restoreFocus: false });
+            hideHoverPreview({ instant: true });
+            presentSheet(pop, options.trigger || null, draw, null);
+          }
+
+          function markList(body, details) {
+            const rows = markGroups(body).filter(function (group) { return group.listing; })
+              .sort(function (a, b) { return LIST_RANK[a.listing.claim.kind] - LIST_RANK[b.listing.claim.kind]; });
+            const parts = [cardNode("h2", "cx-sheet-title", "Notes")];
+            const main = rows.filter(function (group) { return group.listing.claim.kind !== "incomplete"; });
+            const minor = rows.filter(function (group) { return group.listing.claim.kind === "incomplete"; });
+            if (!rows.length) {
+              parts.push(cardNode("p", "cx-sheet-empty", "The reviewers marked nothing in this answer."));
+            } else if (!main.length) {
+              parts.push(markRows(minor));
+            } else {
+              parts.push(markRows(main));
+              if (minor.length) {
+                const more = markRows(minor);
+                more.hidden = true;
+                more.classList.add("is-minor");
+                const fold = cardNode("button", "cx-sheet-fold", minor.length === 1
+                  ? window.App.t("1 minor note") : window.App.t("{count} minor notes", { count: minor.length }));
+                fold.type = "button";
+                fold.setAttribute("aria-expanded", "false");
+                fold.addEventListener("click", function () {
+                  const open = more.hidden;
+                  more.hidden = !open;
+                  fold.setAttribute("aria-expanded", String(open));
+                });
+                parts.push(fold, more);
+              }
+            }
+            if (rows.length) parts.push(cardNode("p", "cx-sheet-foot", "Unmarked text means no objection, not confirmed."));
+            if (details) {
+              const actions = cardNode("div", "cx-sheet-actions");
+              // Notes without a place in the text (or on the agent's work)
+              // stand only behind this button; it counts them in.
+              const total = body._cxNoteCount || 0;
+              const open = cardNode("button", "cx-sheet-secondary", total > rows.length && total > 1
+                ? window.App.t("All {count} notes", { count: total }) : "All details");
+              open.type = "button";
+              open.addEventListener("click", function () {
+                closeClaimPopover({ restoreFocus: false });
+                details();
+              });
+              actions.appendChild(open);
+              parts.push(actions);
+            }
+            return parts;
+          }
+
+          function markRows(groups) {
+            const list = cardNode("ul", "cx-sheet-list");
+            groups.forEach(function (group) {
+              const claim = group.listing.claim;
+              const row = cardNode("button", "cx-sheet-row");
+              row.type = "button";
+              row.dataset.kind = claim.kind;
+              row.appendChild(cardNode("span", "cx-sheet-dot"));
+              const text = cardNode("span", "cx-sheet-row-text");
+              const words = cardNode("span", "cx-sheet-row-words", claimAnswerSide(claim, group.spans).text);
+              words.setAttribute("data-i18n-skip", "");
+              const who = cardNode("span", "cx-sheet-row-who", auditModels(claim.dissent).map(modelDisplayName).join(", "));
+              who.setAttribute("data-i18n-skip", "");
+              text.append(words, who);
+              row.appendChild(text);
+              row.setAttribute("aria-label", words.textContent + ". " + window.App.t(AUDIT_KINDS[claim.kind] || "Doubtful"));
+              row.addEventListener("click", function () { stepTo(group, "forward"); });
+              const item = cardNode("li", "");
+              item.appendChild(row);
+              list.appendChild(item);
+            });
+            return list;
+          }
+
+          // A side's words stop after four lines; "Show more" opens them in
+          // place. The sheet glides to its new height (popover.js
+          // glideHeight); the words grow with it on the same curve, in the
+          // same frame, so nothing below them jumps.
+          function fitNotes(root) {
+            root.querySelectorAll(".cx-sheet-note:not(.is-open)").forEach(function (note) {
+              const more = note.nextElementSibling;
+              if (more?.classList.contains("cx-more")) more.hidden = !(note.scrollHeight > note.clientHeight + 1);
+            });
+          }
+
+          function noteToggle(note) {
+            const more = cardNode("button", "cx-more", "Show more");
+            more.type = "button";
+            more.hidden = true;
+            more.setAttribute("aria-expanded", "false");
+            more.addEventListener("click", function () {
+              const open = !note.classList.contains("is-open");
+              foldNote(note, open);
+              more.textContent = open ? "Show less" : "Show more";
+              more.setAttribute("aria-expanded", String(open));
+            });
+            return more;
+          }
+
+          function foldNote(note, open) {
+            const from = note.getBoundingClientRect().height;
+            note.classList.toggle("is-open", open);
+            const to = note.getBoundingClientRect().height;
+            const finish = function () {
+              note.style.removeProperty("height");
+              note.classList.toggle("is-open", open);
+            };
+            if (!open) {
+              // Closing: the words stay whole until the end, cut by the box.
+              note.classList.add("is-open");
+              note.style.height = to + "px";
+            }
+            const motion = window.App.motion;
+            const sheet = note.closest("[data-sheet]");
+            if (!sheet || motion?.reduced?.() || typeof note.animate !== "function" || typeof ResizeObserver !== "function") {
+              finish();
+              return;
+            }
+            const watch = new ResizeObserver(function () {
+              watch.disconnect();
+              const grow = note.animate([{ height: from + "px" }, { height: to + "px" }],
+                { duration: motion?.ms?.("state") ?? 200, easing: motion?.ease?.("out") || "ease-out" });
+              grow.onfinish = grow.oncancel = finish;
+            });
+            watch.observe(sheet);
+          }
+
+          function toneOf(spans, fallback) {
+            const first = spans?.[0];
+            if (first?.classList.contains("is-major")) return "major";
+            if (first?.classList.contains("is-split")) return "split";
+            if (first?.classList.contains("is-minor")) return "minor";
+            return fallback || "split";
+          }
+
+          // The card in a sheet: the disputed words on top as in the text,
+          // whose words they are under them, "vs" in the colour of the mark,
+          // then each other side (who, what they say, at most four lines),
+          // and at the thumb one way out across the width, any other as text.
+          function sheetCard(spec, ctx) {
+            const card = cardNode("div", "cx-card cx-sheet-card" + (spec.audit ? " cx-card-audit" : ""));
+            card.dataset.tone = spec.tone;
+            if (spec.heading) card.appendChild(cardHeading(spec.heading));
+            if (spec.title) card.appendChild(cardTitle(spec.title));
+            if (spec.quote) {
+              const side = cardNode("div", "cx-card-side cx-sheet-answer");
+              const words = cardNode("span", "cx-card-claim cx-sheet-words");
+              if (spec.quote.plain) words.textContent = spec.quote.text;
+              else renderInlineMarkdown(words, spec.quote.text);
+              words.setAttribute("data-i18n-skip", "");
+              const quote = cardNode("p", "cx-sheet-quote");
+              quote.appendChild(words);
+              side.appendChild(quote);
+              const meta = cardNode("div", "cx-card-meta");
+              if (spec.quote.models?.length) meta.append(cardLogos(spec.quote.models, ctx, ""), cardWho(spec.quote.models));
+              if (spec.quote.label) meta.appendChild(cardNode("span", "cx-card-tag", spec.quote.label));
+              if (meta.firstChild) side.appendChild(meta);
+              card.appendChild(side);
+            }
+            if (spec.versus && spec.quote && spec.others.length) card.appendChild(cardVersus());
+            const sides = spec.others.map(function (other) { return sheetSide(other, ctx); });
+            if (sides.length > 2) card.appendChild(sheetCarousel(sides));
+            else sides.forEach(function (side) { card.appendChild(side); });
+            (spec.tail || []).forEach(function (node) { if (node) card.appendChild(node); });
+            const actions = (spec.actions || []).filter(Boolean);
+            if (ctx.interactive && actions.length) {
+              const foot = cardNode("div", "cx-sheet-actions");
+              actions.forEach(function (action, index) {
+                const button = cardNode("button", index ? "cx-sheet-secondary" : "cx-sheet-primary", action.label);
+                button.type = "button";
+                if (action.section) button.dataset.section = action.section;
+                button.addEventListener("click", function () {
+                  if (!action.stay) closeCard(ctx);
+                  action.run();
+                });
+                foot.appendChild(button);
+              });
+              card.appendChild(foot);
+            }
+            return card;
+          }
+
+          function sheetSide(other, ctx) {
+            const side = cardNode("div", "cx-card-side cx-sheet-side");
+            if (other.kind) side.dataset.kind = other.kind;
+            const meta = cardNode("div", "cx-card-meta");
+            if (other.models.length) meta.append(cardLogos(other.models, ctx, other.quote || ""), cardWho(other.models));
+            if (other.label) meta.appendChild(cardNode("span", "cx-card-tag", other.label));
+            if (meta.firstChild) side.appendChild(meta);
+            if (other.text) {
+              const note = cardNode("p", "cx-card-claim cx-sheet-note");
+              renderInlineMarkdown(note, other.text);
+              note.setAttribute("data-i18n-skip", "");
+              side.append(note, noteToggle(note));
+            }
+            if (other.source) side.appendChild(other.source);
+            return side;
+          }
+
+          // Three or more other sides: one at a time, the finger moves them,
+          // quiet dots say where it is.
+          function sheetCarousel(sides) {
+            const box = cardNode("div", "cx-sheet-carousel");
+            const track = cardNode("div", "cx-sheet-track");
+            sides.forEach(function (side) { track.appendChild(side); });
+            const dots = cardNode("div", "cx-sheet-pages");
+            dots.setAttribute("aria-hidden", "true");
+            sides.forEach(function (_side, index) {
+              dots.appendChild(cardNode("span", index ? "cx-sheet-page" : "cx-sheet-page is-current"));
+            });
+            track.addEventListener("scroll", function () {
+              const at = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+              Array.from(dots.children).forEach(function (dot, index) { dot.classList.toggle("is-current", index === at); });
+            }, { passive: true });
+            box.append(track, dots);
+            return box;
+          }
+
+          // The ways out of a model's card in a sheet: its answer first, then
+          // the comparison's list in the reader.
+          function sheetWays(ctx, answers, differenceLabel) {
+            const ways = [];
+            const answer = (answers || []).find(function (item) {
+              return ctx.navigation?.canOpen?.(cardModel(item.model));
+            });
+            if (answer) {
+              ways.push({ label: "Read this model’s answer", section: "answers", run: function () {
+                ctx.navigation.open(cardModel(answer.model), answer.quote || "");
+              } });
+            }
+            if (ctx.openInDrawer) ways.push({ label: differenceLabel, section: "differences", run: ctx.openInDrawer });
+            return ways;
           }
 
           // The same card for a checked sentence of the user's own message
@@ -1389,6 +1848,9 @@
 
           function setPassageHover(group, on) {
             if (on && !passageIsVisible(group)) return;
+            // The passage of the open sheet stays lit; the focus leaving it
+            // for the sheet is no reason to dim it.
+            if (!on && group === markLit) return;
             group.hover = on;
             if (on) {
               if (hoverGroup === group) window.clearTimeout(leaveTimer);
@@ -2087,6 +2549,20 @@
           function claimCard(claim, modelsCompared, ctx) {
             const card = cardNode("div", "cx-card");
             const total = claim.agree.length + claim.dissent.length;
+            if (ctx.sheet && claim.dissent.length) {
+              const others = dissentSides(claim);
+              const notAddressed = modelsNotAddressingClaim(claim, modelsCompared);
+              return sheetCard({
+                heading: claim.agree.length + " of " + total + " models support this",
+                tone: toneOf(ctx.spans, "split"),
+                quote: Object.assign(claimAnswerSide(claim, ctx.spans),
+                  { models: claim.agree, label: ctx.sideLabel || "In the answer" }),
+                versus: true,
+                others: others.map(function (side) { return { text: side.quote, models: side.models, quote: side.quote }; }),
+                tail: [notAddressed.length ? cardAside(notAddressed) : null],
+                actions: sheetWays(ctx, modelQuotes(others).concat(modelQuotes([{ models: claim.agree }])), "Differences")
+              }, ctx);
+            }
             if (claim.dissent.length) {
               card.appendChild(cardHeading(claim.agree.length + " of " + total + " models support this"));
               card.appendChild(cardSide(claimAnswerSide(claim, ctx.spans), claim.agree, ctx,
@@ -2133,6 +2609,23 @@
             const positions = readable.positions.slice().sort(function (a, b) {
               return (b.in_answer === true) - (a.in_answer === true);
             });
+            const differenceLabel = diff.type === "contradiction" ? "Contradictions" : "Differences";
+            const answers = modelQuotes(positions.filter(function (pos) { return pos.in_answer !== true; }))
+              .concat(modelQuotes(positions.filter(function (pos) { return pos.in_answer === true; })));
+            if (ctx.sheet) {
+              const inAnswer = positions[0]?.in_answer === true ? positions[0] : null;
+              return sheetCard({
+                heading: readable.narrative && isVersus ? differenceKind(diff) : "",
+                title: readable.narrative && isVersus ? "" : readable.claim,
+                tone: toneOf(ctx.spans, diff.type === "contradiction" ? "major" : "split"),
+                quote: inAnswer ? { text: inAnswer.stance || inAnswer.quote, models: inAnswer.models, label: "In the answer" } : null,
+                versus: isVersus,
+                others: positions.filter(function (pos) { return pos !== inAnswer; }).map(function (pos) {
+                  return { text: pos.stance || pos.quote, models: pos.models, quote: pos.quote || "" };
+                }),
+                actions: sheetWays(ctx, answers, differenceLabel)
+              }, ctx);
+            }
             positions.forEach(function (pos, index) {
               if (isVersus && index) card.appendChild(cardVersus());
               const text = pos.stance || pos.quote;
@@ -2141,11 +2634,7 @@
                 label: pos.in_answer === true ? "In the answer" : ""
               }));
             });
-            const actions = cardActions(ctx, {
-              differenceLabel: diff.type === "contradiction" ? "Contradictions" : "Differences",
-              answers: modelQuotes(positions.filter(function (pos) { return pos.in_answer !== true; }))
-                .concat(modelQuotes(positions.filter(function (pos) { return pos.in_answer === true; })))
-            });
+            const actions = cardActions(ctx, { differenceLabel: differenceLabel, answers: answers });
             if (actions) card.appendChild(actions);
             return card;
           }
@@ -2545,6 +3034,40 @@
           // Die Karte einer Marke: die markierten Worte der Antwort, darunter
           // jede Anmerkung mit ihrem Pruefer, ihrer Art und ihrer Quelle.
           function auditCard(claim, ctx) {
+            // The agent's answer to them, where it keeps its sentence: after
+            // the reviewers' notes, in their form.
+            // What the agent made of them (findings_to_agent), on the card and
+            // its hover preview alike: its reason, under its own words, or
+            // that it has not checked them.
+            let verdict = null;
+            if (claim.verdict?.reply) {
+              verdict = cardNode("div", "cx-card-side cx-card-reply");
+              const said = cardNode("div", "cx-card-meta");
+              said.appendChild(cardNode("span", "cx-card-tag", "The agent disagrees"));
+              const reason = cardNode("div", "cx-card-claim", claim.verdict.reply);
+              reason.setAttribute("data-i18n-skip", "");
+              verdict.append(said, reason);
+            } else if (claim.verdict?.unchecked) {
+              verdict = cardNote(claim.verdict.unchecked);
+            }
+            if (ctx.sheet) {
+              return sheetCard({
+                audit: true,
+                heading: auditSummary(claim),
+                tone: { wrong: "major", doubtful: "split", incomplete: "minor" }[claim.kind] || "split",
+                quote: Object.assign(claimAnswerSide(claim, ctx.spans), { label: "In the answer" }),
+                versus: true,
+                others: claim.dissent.slice().sort(function (a, b) {
+                  return (AUDIT_SEVERITY[b.kind] || 0) - (AUDIT_SEVERITY[a.kind] || 0);
+                }).map(function (item) {
+                  return { text: item.note, models: [item.model], label: AUDIT_KINDS[item.kind] || "Doubtful",
+                    kind: item.kind, source: auditSource(item.source) };
+                }),
+                tail: [verdict],
+                actions: [ctx.notes ? { label: "All notes", section: "differences", run: ctx.notes, stay: true }
+                  : ctx.openInDrawer ? { label: "Notes", section: "differences", run: ctx.openInDrawer } : null]
+              }, ctx);
+            }
             const card = cardNode("div", "cx-card cx-card-audit");
             card.appendChild(cardHeading(auditSummary(claim)));
             card.appendChild(cardSide(claimAnswerSide(claim, ctx.spans), [], ctx, { label: "In the answer" }));
@@ -2555,22 +3078,7 @@
               if (source) side.appendChild(source);
               card.appendChild(side);
             });
-            // The agent's answer to them, where it keeps its sentence: after
-            // the reviewers' notes, in their form.
-            // What the agent made of them (findings_to_agent), on the card and
-            // its hover preview alike: its reason, under its own words, or
-            // that it has not checked them.
-            if (claim.verdict?.reply) {
-              const reply = cardNode("div", "cx-card-side cx-card-reply");
-              const said = cardNode("div", "cx-card-meta");
-              said.appendChild(cardNode("span", "cx-card-tag", "The agent disagrees"));
-              const reason = cardNode("div", "cx-card-claim", claim.verdict.reply);
-              reason.setAttribute("data-i18n-skip", "");
-              reply.append(said, reason);
-              card.appendChild(reply);
-            } else if (claim.verdict?.unchecked) {
-              card.appendChild(cardNote(claim.verdict.unchecked));
-            }
+            if (verdict) card.appendChild(verdict);
             const actions = cardActions(ctx, { differenceLabel: "Notes", differenceGlyph: "notes", answers: [] });
             if (actions) card.appendChild(actions);
             return card;
@@ -2752,7 +3260,10 @@
               // A sentence a reviewer calls wrong is a contradiction for the
               // highlight filters (matchesHighlightFilter).
               if (shown.kind === "wrong" && spans[0]?.cxGroup) spans[0].cxGroup.hasContradiction = true;
+              // A row of the list of notes on a phone (openMarkList).
+              if (spans[0]?.cxGroup) spans[0].cxGroup.listing = { claim: shown };
             });
+            body._cxDetails = openNotes;
             spots.forEach(function (entry) { wrapSpots(entry.spans, entry.targets); });
             applyConsensusMarkerVisibility(storedConsensusMarkersVisible(), false, body);
             return claims.length > 0;
@@ -3595,6 +4106,8 @@
           // hover preview before it (attachPreview). hidePreview: marks taken
           // off outside this module (agent-review.js) take their preview along.
           window.App = window.App || {};
+          // list: the notes of an answer as a sheet (agent-review.js, Notes
+          // on a phone).
           window.App.claimPopover = { open: openClaimPopover, close: closeClaimPopover,
-            attachPreview: attachClaimPreview, hidePreview: hidePreviewWithin };
+            attachPreview: attachClaimPreview, hidePreview: hidePreviewWithin, list: openMarkList };
         })();

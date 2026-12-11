@@ -435,3 +435,74 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+/* Phone: the picture is a page (modal-dialog.js PAGES). A bar at the top:
+   close on the left, the name in the middle, saving on the right (the
+   actions' one button, App.saveFile: in the app the iPhone's sheet). A pull
+   downwards closes it (image-zoom.js pullToClose). */
+@media (max-width: 640px) {
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-head {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) 52px;
+    align-items: center;
+    gap: 0;
+    min-height: 52px;
+    padding: env(safe-area-inset-top, 0px) 8px 0;
+    border-bottom: 0;
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-close {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    width: 44px;
+    height: 44px;
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-title {
+    grid-column: 2;
+    grid-row: 1;
+    color: var(--ink);
+    font-size: 17px;
+    text-align: center;
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-count {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: center;
+    color: var(--ink-3);
+    font-size: 13px;
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body > .attachment-viewer-actions:has(> :only-child) {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    right: 8px;
+    width: auto;
+  }
+  /* The word stays its name for VoiceOver; the eye gets the glyph for
+     keeping a file. */
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions:has(> :only-child) > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+    color: transparent;
+    font-size: 0;
+    box-shadow: none;
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions:has(> :only-child) > button::before {
+    content: "";
+    display: block;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    background: var(--ink);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7.5 10.5 12 15l4.5-4.5M5 17v2.5h14V17'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7.5 10.5 12 15l4.5-4.5M5 17v2.5h14V17'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-body { padding: 8px 0 max(16px, env(safe-area-inset-bottom)); }
+  #attachmentViewerModal[data-presentation="page"] .attachment-viewer-image { max-height: none; border-radius: 0; }
+}

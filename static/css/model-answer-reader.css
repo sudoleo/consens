@@ -299,8 +299,8 @@ body.answer-reader-modal { overflow: hidden; }
 /* 44px to the finger: a one-line title reaches over the
    domain under it; the excerpt toggle below keeps its own row. */
 @media (pointer: coarse) {
-  .answer-reader-inspector a.consensus-source-title { position: relative; }
-  .answer-reader-inspector a.consensus-source-title::after { content: ""; position: absolute; inset: var(--hit-slop); }
+  :is(.answer-reader-inspector, .answer-reader-sources) a.consensus-source-title { position: relative; }
+  :is(.answer-reader-inspector, .answer-reader-sources) a.consensus-source-title::after { content: ""; position: absolute; inset: var(--hit-slop); }
 }
 .answer-reader-source-excerpt { margin-top: 10px; font-size: var(--font-size-xs); color: var(--ink-2); }
 .answer-reader-source-excerpt summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; }
@@ -844,4 +844,107 @@ body.comparison-layout-changing .input-section { transition: none; }
      reaches into the gaps instead of pushing the "vs" away. */
   .model-answer-reader .answer-reader-inspector .diff-quote-toggle { margin-block: -12px; }
   .model-answer-reader .answer-reader-inspector .diff-position-label .diff-jump-link { margin-block: -10px; }
+}
+
+/* Phone: the reader is a page. A bar with its title and "Done", the models
+   as a row of logo and name over pages that follow the finger
+   (model-answer-reader.js pageScreen), each page reading at the answer's
+   size, 20px from the edge, scrolling on its own. */
+.answer-reader-done { display: none !important; }
+@media (max-width: 640px) {
+  /* The page itself takes the focus on opening (pageScreen), as a sheet
+     does (overlays.css); a ring round the whole screen marks nothing. */
+  .answer-reader-dialog { --reader-inset: 20px; outline: none; }
+  .answer-reader-dialog .model-answer-reader { padding-bottom: 0; }
+  .answer-reader-dialog .answer-reader-header { min-height: 44px; }
+  .answer-reader-dialog .answer-reader-header h2 { font-size: 17px; font-weight: var(--font-weight-semibold); }
+  .answer-reader-dialog .answer-reader-heading > span { font-size: 15px; color: var(--ink-3); }
+  .answer-reader-dialog .answer-reader-actions .close-button { display: none; }
+  .answer-reader-dialog .answer-reader-done {
+    display: inline-flex !important;
+    min-height: 44px;
+    margin-right: -11px;
+    padding: 0 11px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 17px;
+    font-weight: var(--font-weight-semibold);
+  }
+  .answer-reader-dialog .answer-reader-toolbar { display: none; }
+  .answer-reader-dialog .answer-reader-models.is-pages {
+    position: relative;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 4px;
+    margin: 0 calc(-1 * var(--reader-inset)) 0;
+    padding: 0 var(--reader-inset);
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .answer-reader-dialog .answer-reader-models.is-pages::-webkit-scrollbar { display: none; }
+  .answer-reader-dialog .answer-reader-models.is-pages::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: var(--page-line-width, 0);
+    height: 2px;
+    border-radius: 1px;
+    background: var(--ink);
+    transform: translateX(var(--page-line-x, 0));
+  }
+  .answer-reader-dialog .answer-reader-models.is-pages button {
+    flex: none;
+    min-height: 48px;
+    padding: 0 10px;
+    gap: 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 15px;
+  }
+  .answer-reader-dialog .answer-reader-models.is-pages button[aria-pressed="true"] { background: transparent; color: var(--ink); }
+  .answer-reader-dialog .answer-reader-models.is-pages .answer-reader-model-mark { width: 22px; height: 22px; }
+  .answer-reader-dialog .model-answer-reader:not(.is-inspecting) .answer-reader-scroll:has(> .answer-reader-columns.is-pages) {
+    display: flex;
+    margin: 0 calc(-1 * var(--reader-inset));
+    padding: 0;
+    overflow: hidden;
+    border-top: 0;
+  }
+  .answer-reader-dialog .answer-reader-columns.is-pages {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .answer-reader-dialog .answer-reader-columns.is-pages::-webkit-scrollbar { display: none; }
+  .answer-reader-dialog .answer-reader-columns.is-pages > .answer-reader-answer {
+    flex: 0 0 100%;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: 0 var(--reader-inset) max(24px, env(safe-area-inset-bottom));
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  /* The row above names the model; a page keeps only a state worth saying. */
+  .answer-reader-dialog .answer-reader-columns.is-pages .answer-reader-answer-header { justify-content: flex-start; padding: 14px 0 0; }
+  .answer-reader-dialog .answer-reader-columns.is-pages .answer-reader-identity,
+  .answer-reader-dialog .answer-reader-columns.is-pages .answer-reader-answer-header:has(> .answer-reader-state[hidden]) { display: none; }
+  .answer-reader-dialog .answer-reader-columns.is-pages .answer-reader-body {
+    padding-top: 18px;
+    font-size: 17px;
+    line-height: 1.55;
+  }
+  .answer-reader-dialog .answer-reader-columns.is-pages .answer-reader-answer-actions { border-top: 0; margin-top: 8px; }
+  .answer-reader-dialog .answer-reader-columns.is-pages .answer-reader-answer-actions button { min-height: 44px; padding-left: 0; font-size: 15px; }
 }

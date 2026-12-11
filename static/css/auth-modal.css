@@ -544,3 +544,75 @@
   #loginModal .auth-success,
   #loginModal .auth-confirm { padding-inline: 20px; }
 }
+
+/* The phone's sheet: the small mark and the title on the left edge, one
+   sentence, then the switch; Google first and as tall as the fields and the
+   button (50px); the side ways under the button as words. A problem stands
+   at the fields as a calm sentence behind a dot in --dispute. */
+@media (max-width: 640px) {
+  #loginModal[data-presentation="sheet"] .auth-head { padding: 4px 20px 0; text-align: left; }
+  #loginModal[data-presentation="sheet"] .auth-mark { width: 30px; margin: 0 0 14px; }
+  #loginModal[data-presentation="sheet"] .auth-title {
+    padding-right: 36px;
+    font-size: 24px;
+    line-height: 1.25;
+    text-align: left;
+  }
+  #loginModal[data-presentation="sheet"] .auth-lead {
+    margin: 6px 0 0;
+    max-width: none;
+    font-size: 17px;
+    line-height: 1.4;
+    text-wrap: pretty;
+  }
+  #loginModal[data-presentation="sheet"] .auth-tabs { margin: 20px 20px 0; }
+  #loginModal[data-presentation="sheet"] .auth-tab { min-height: 40px; font-size: 15px; }
+  #loginModal[data-presentation="sheet"] .auth-form { gap: 12px; padding: 20px 20px 16px; }
+  #loginModal[data-presentation="sheet"] :is(.oauth-button, .auth-primary-action) {
+    min-height: 50px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+  #loginModal[data-presentation="sheet"] .oauth-divider { margin: 4px 0; font-size: 13px; }
+  #loginModal[data-presentation="sheet"] .auth-form :is(input[type="email"], input[type="password"], input[type="text"]) {
+    min-height: 50px;
+    border-radius: 14px;
+    font-size: 16px;
+  }
+  #loginModal[data-presentation="sheet"] .auth-form input[aria-invalid="true"] { border-color: var(--line); }
+  #loginModal[data-presentation="sheet"] .auth-reveal { min-height: 44px; font-size: 15px; }
+  /* Order on the phone: fields, what went wrong, the button, the other ways. */
+  #loginModal[data-presentation="sheet"] .auth-email-section > :is(.error-message, .auth-status) { order: 1; }
+  #loginModal[data-presentation="sheet"] .auth-email-section > .auth-primary-action { order: 2; }
+  #loginModal[data-presentation="sheet"] .auth-email-section > :is(.auth-forgot-row, .auth-alt-row) { order: 3; }
+  #loginModal[data-presentation="sheet"] .auth-email-section > .auth-note { order: 4; }
+  #loginModal[data-presentation="sheet"] .auth-forgot-row { justify-content: center; margin: 0; }
+  #loginModal[data-presentation="sheet"] :is(.auth-forgot-row, .auth-alt-row) .auth-link {
+    min-height: 44px;
+    padding: 0 12px;
+    color: var(--ink);
+    font-size: 15px;
+    text-decoration: none;
+  }
+  #loginModal[data-presentation="sheet"] :is(.auth-forgot-row, .auth-alt-row) .auth-link::after { content: none; }
+  #loginModal[data-presentation="sheet"] .auth-email-section > :is(.auth-forgot-row, .auth-alt-row) { margin-top: -8px; }
+  #loginModal[data-presentation="sheet"] .error-message:not(:empty) {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--ink-2);
+    font-size: 15px;
+  }
+  #loginModal[data-presentation="sheet"] .error-message:not(:empty)::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: calc(0.725em - 3px);
+    border-radius: 50%;
+    background: var(--dispute);
+  }
+  #loginModal[data-presentation="sheet"] .auth-legal { margin-top: 8px; font-size: 13px; text-align: left; }
+  #loginModal[data-presentation="sheet"] .auth-footer-links { justify-content: flex-start; font-size: 13px; }
+  body.keyboard-open #loginModal[data-presentation="sheet"] .auth-modal { scroll-padding-bottom: 72px; }
+}
