@@ -4145,17 +4145,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bildschirmtakt; `state().running` zählt rAF oder Timer), Welle im vollen
   Bildtakt per rAF; die Wolken werden auch dann nur im Ruhetakt neu
   gerechnet. Das Rauschen wird ohne Gleitkomma-`%` abgetastet (Koordinaten um
-  `OFF` positiv verschoben, Bitmasken kacheln), die Welle ohne `atan2`/`sin`
-  pro Punkt (Vielfache des Winkels per Tschebyschow-Rekursion, Ring auf
-  0.76–1.24 R0 ± 3 Breiten begrenzt); beides malt bitgenau dasselbe wie die
-  Fassung vom 2026-10-16 vor der Optimierung. Messung 2026-10-16 (i5-7500,
-  60 Hz, 1440x900): Ruhe Haupt-Thread 2,7 → 1,2 %, Renderer+GPU 7,2 → 4,2 %
-  eines Kerns; Welle bei 6x Drosselung p95 17 → 8 ms. Achtung beim Nachmessen:
-  DevTools-CPU-Drosselung dehnt `setTimeout` etwa 5x, rAF nicht.
-  `pointerdown` auf einer freien Stelle (nicht Steuerelemente,
-  `.input-section`, Sidebar, Navigation, Dialoge) startet die Welle: Radius
-  und Breite schwanken je Richtung, sie bremst ab, zerfällt in Flecken und
-  hat 1–2 Nachläufer. Solange ein solcher Klick gedrückt ist, bricht
+  `OFF` positiv verschoben, Bitmasken kacheln).
+  `pointerdown` auf einer freien Stelle startet eine einzelne schräge
+  Lichtspur im Nebel-Canvas. Die betroffenen Zellen werden beim Klick
+  berechnet und für 1,7 s in Rauchblau und Gold aufgehellt oder abgedunkelt.
+  Die Spur spart den Eingabebereich aus. Der nächste Klick ersetzt sie,
+  `state().ripples` ist somit 0 oder 1. Steuerelemente, Sidebar, Navigation
+  und Dialoge lösen keine Spur aus. Solange ein solcher Klick gedrückt ist, bricht
   `selectstart` ab: Doppel-, Dreifachklick oder Ziehen markierten sonst den
   Hinweis unter dem Composer. Theme-Wechsel (`body.dark-mode`, System) malt neu,
   verdeckter Tab rechnet nicht. Ohne `matchMedia` (reduzierte Bewegung nicht

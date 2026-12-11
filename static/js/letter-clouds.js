@@ -2,7 +2,7 @@
  * Buchstabenwolken im leeren Startbildschirm (body.is-hero).
  *
  * Rund um Begrüßung und Composer ziehen langsam Wolken aus Zeichen vorbei;
- * ein Klick auf eine freie Stelle schickt eine unregelmäßige Welle durch.
+ * ein Klick auf eine freie Stelle legt kurz eine schräge Lichtspur frei.
  * Mit der ersten Frage, einem geöffneten Chat oder der Watch-Seite blendet
  * die Ebene aus und die Schleife hält ganz an: im Chat kostet sie nichts.
  *
@@ -31,6 +31,7 @@
   // fließend aus und kosten ein Drittel weniger als 15.
   const IDLE_MS = 1000 / 10;
   const FLICKER = 0.018;  // Anteil der Zeichen, die pro Sekunde wechseln
+  const BAND_LIFE = 1.7;
   const FADE_IN = 7;      // Sekunden, bis die Wolken ganz da sind
   const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
   // Klicks auf Bedienelemente und Flächen mit eigener Aufgabe lösen keine Welle aus.
@@ -57,7 +58,6 @@
   const reduced = () => !!reduceQuery.matches;
   const now = () => performance.now() / 1000;
   const ss = v => { v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
-  const rnd = (a, b) => a + Math.random() * (b - a);
 
   const layer = document.createElement("div");
   layer.className = "letter-clouds is-off";
@@ -77,7 +77,7 @@
   let chars = null, fw = 0, fh = 0, img = null, cvis = null, atlas = null;
   let noise = null, theme = "", calm = null, calmAt = -1e9;
   let active = false, raf = 0, timer = 0, lastCloud = -1e9, born = now(), stale = false;
-  const rip = [];
+  let band = null, paper;
 
   // Kachelbares Wertrauschen, beim ersten Start einmal berechnet und auf
   // Mittelwert 0 / Streuung 1 gebracht, damit jeder Aufruf ähnlich viel bedeckt.
@@ -151,7 +151,8 @@
     g.clearRect(0, 0, gc.width, gc.height);
     g.globalAlpha = GLYPH_A;
     for (let k = 0; k < chars.length; k++) drawCell(k);
-    const [r, gr, b] = rgbOf(tk.bg);
+    paper = rgbOf(tk.bg);
+    const [r, gr, b] = paper;
     const d = img.data;
     for (let p = 0; p < d.length; p += 4) { d[p] = r; d[p + 1] = gr; d[p + 2] = b; d[p + 3] = 255; }
     f.putImageData(img, 0, 0);
@@ -161,6 +162,7 @@
   // auf einmal neu. Nur hinzugekommene Zellen sind neu.
   function resize() {
     stale = false;
+    band = null;
     // Die Zeichen werden in voller Gerätedichte gemalt (bis 3x): auf dem
     // iPhone waren sie mit 2x um das 1,5-Fache hochskaliert und weicher als
     // der Text davor. Das Raster wird fast nie neu gemalt,
@@ -239,98 +241,69 @@
     }
   }
 
-  // Eine Welle ist nie ein sauberer Kreis: Radius und Breite schwanken je
-  // Richtung, sie bremst ab, zerfällt in Flecken und zieht Nachläufer hinter sich her.
-  function addRipple(x, y, t, a) {
-    rip.push({
-      x, y, t, a, speed: rnd(170, 250), life: rnd(1.8, 2.5), sf: Math.random(),
-      p: [rnd(0, 6.28), rnd(0, 6.28), rnd(0, 6.28)],
-      h: [2 + ((Math.random() * 3) | 0), 5 + ((Math.random() * 4) | 0)]
-    });
-  }
+  // Einmal pro Klick nur den Ausschnitt der Spur abtasten. Ihre Struktur
+  // bleibt beim Aufblenden stabil, auch wenn die Wolken darunter weiterziehen.
   function splash(x, y) {
     if (!active || !supported || reduced()) return false;
     const t = now();
-    addRipple(x, y, t, 0.7);
-    const echoes = 1 + ((Math.random() * 2) | 0);
-    for (let e = 0; e < echoes; e++) {
-      const an = rnd(0, 6.28), d = rnd(15, 60);
-      addRipple(x + Math.cos(an) * d, y + Math.sin(an) * d, t + rnd(0.12, 0.5), rnd(0.25, 0.4));
+    measureCalm(t);
+    const reach = Math.min(380, W * 0.52);
+    const cells = [];
+    for (let i = Math.max(0, Math.floor((x - reach) / FOG)); i < fw; i++) {
+      const px = (i + 0.5) * FOG, dx = px - x;
+      if (dx > reach) break;
+      const u = Math.abs(dx) / reach;
+      const spine = y + dx * 0.24 + 6 * sample(i * 1.8, 24);
+      const width = 17 + 22 * (1 - u);
+      const start = Math.max(0, Math.floor((spine - 2 * width) / FOG));
+      for (let j = start; j < fh; j++) {
+        const py = (j + 0.5) * FOG, v = (py - spine) / width;
+        if (v > 2) break;
+        const quiet = calm ? ss(Math.hypot(
+          Math.max(calm.x0 - px, 0, px - calm.x1),
+          Math.max(calm.y0 - py, 0, py - calm.y1)
+        ) / 54) : 1;
+        const grain = sample(i * 12.7, j * 13.3);
+        const dust = Math.exp(-1.6 * v * v) * (1 - ss(u)) * quiet;
+        if (dust < 0.01) continue;
+        cells.push({ q: j * fw + i, u, dust, warm: ss(0.65 - Math.abs(v) + grain * 0.34),
+          reveal: 0.12 + 0.6 * ss(0.52 + grain * 0.45) });
+      }
     }
-    while (rip.length > 6) rip.shift();
+    if (!cells.length) return false;
+    band = { t, cells };
     wake();
     return true;
   }
 
   function frame(t, doClouds) {
-    for (let k = rip.length - 1; k >= 0; k--) if (t - rip[k].t > rip[k].life) rip.splice(k, 1);
     if (doClouds) clouds(t);
-    const act = [];
-    for (const r of rip) {
-      const age = t - r.t;
-      if (age <= 0) continue;
-      // Radius 0.76–1.24 R0, Breite höchstens 36, |z| <= 3: außerhalb dieses
-      // Rings trägt kein Punkt bei, die engere Grenze spart nur Rechnung.
-      const R0 = r.speed * Math.pow(age, 0.78);
-      const lo = Math.max(0, R0 * 0.6 - 60, R0 * 0.76 - 109), hi = Math.min(R0 * 1.35 + 60, R0 * 1.24 + 109);
-      const p1 = r.p[1] + age * 1.7, p2 = r.p[2] + age;
-      act.push({
-        x: r.x, y: r.y, R0, lo2: lo * lo, hi, hi2: hi * hi, fade: Math.pow(1 - age / r.life, 1.5) * r.a,
-        h0: r.h[0], h1: r.h[1], sf: r.sf,
-        c0: Math.cos(r.p[0]), s0: Math.sin(r.p[0]), c1: Math.cos(p1), s1: Math.sin(p1), c2: Math.cos(p2), s2: Math.sin(p2)
-      });
-    }
-    const d = img.data, rowAct = [];
-    for (let j = 0, p = 3, q = 0; j < fh; j++) {
-      const py = (j + 0.5) * FOG;
-      rowAct.length = 0;
-      for (const r of act) if (Math.abs(py - r.y) < r.hi) rowAct.push(r);
-      const nr = rowAct.length;
-      if (!nr) {
-        for (let i = 0; i < fw; i++, p += 4, q++) d[p] = 255 - ((cvis[q] * 255) | 0);
-        continue;
-      }
-      const cj = ((py * dpr / rh) | 0) * cols;
-      for (let i = 0; i < fw; i++, p += 4, q++) {
-        const px = (i + 0.5) * FOG;
-        let a = 0;
-        for (let s = 0; s < nr; s++) {
-          const r = rowAct[s], dx = px - r.x;
-          if (dx > r.hi || dx < -r.hi) continue;
-          const dy = py - r.y, d2 = dx * dx + dy * dy;
-          if (d2 < r.lo2 || d2 > r.hi2) continue;
-          // sin(k·θ + p) ohne atan2 und Math.sin: cos/sin von θ aus dx, dy,
-          // Vielfache per Tschebyschow-Rekursion, die Phase per Additionstheorem.
-          const dd = Math.sqrt(d2), c = dd > 0 ? dx / dd : 1, sn = dd > 0 ? dy / dd : 0;
-          let ck = c * c - sn * sn, sk = 2 * c * sn, cp = c, sp = sn, ca = ck, sa = sk;
-          const cos2 = ck, sin2 = sk;
-          for (let k = 3; k <= r.h1; k++) {
-            const cn = 2 * c * ck - cp, snk = 2 * c * sk - sp;
-            cp = ck; sp = sk; ck = cn; sk = snk;
-            if (k === r.h0) { ca = ck; sa = sk; }
-          }
-          const R = r.R0 * (1 + 0.16 * (sa * r.c0 + ca * r.s0) + 0.08 * (sk * r.c1 + ck * r.s1));
-          const z = (dd - R) / (24 * (1 + 0.5 * (sin2 * r.c2 + cos2 * r.s2)));
-          if (z > 3 || z < -3) continue;
-          let gq = Math.exp(-z * z) * r.fade, h = q * 0.6180339 + r.sf;
-          h -= Math.floor(h);
-          if (h > gq * 1.6) gq *= 0.25;
-          a += gq;
-        }
-        let vis = cvis[q];
-        if (a > 0) {
-          if (a > 1) a = 1;
-          vis += a * (1 - vis);
-          // Unter der Wellenfront springen einzelne Zeichen um.
-          if (a > 0.5 && Math.random() < 0.05) {
-            const ci = (px * dpr / cw) | 0, k = cj + ci;
-            if (ci < cols && k < chars.length) { chars[k] = (Math.random() * NCH) | 0; drawCell(k); }
-          }
-        }
-        d[p] = 255 - ((vis * 255) | 0);
+    const d = img.data;
+    for (let p = 3, q = 0; q < cvis.length; p += 4, q++) d[p] = 255 - ((cvis[q] * 255) | 0);
+    if (band) {
+      const age = t - band.t;
+      const fade = 1 - ss((age - 0.34) / (BAND_LIFE - 0.34));
+      const [red, green, blue] = paper;
+      const dark = red < 128;
+      for (const { q, u, dust, warm, reveal } of band.cells) {
+        const a = dust * fade * ss((age - 0.39 * u) / 0.24);
+        const p = q * 4;
+        d[p] = red + a * (dark ? 18 + 34 * warm : -38 + 26 * warm);
+        d[p + 1] = green + a * (dark ? 28 + 9 * warm : -25);
+        d[p + 2] = blue + a * (dark ? 46 - 25 * warm : -8 - 36 * warm);
+        d[p + 3] *= 1 - a * reveal;
       }
     }
     f.putImageData(img, 0, 0);
+    // putImageData kopiert synchron. Die Vorlage bleibt danach neutral,
+    // auch wenn der nächste Klick die laufende Spur sofort ablöst.
+    if (band) {
+      for (const { q } of band.cells) {
+        const p = q * 4;
+        d[p] = paper[0]; d[p + 1] = paper[1]; d[p + 2] = paper[2];
+      }
+      if (t - band.t >= BAND_LIFE) band = null;
+    }
   }
 
   // Während einer Welle läuft jedes Bild. Ruhig weckt ein Timer erst das
@@ -341,11 +314,11 @@
     raf = 0;
     if (!active || document.hidden) return;
     const at = performance.now(), due = at - lastCloud >= IDLE_MS - 12;
-    if (rip.length || due) {
+    if (band || due) {
       if (due) lastCloud = at;
       frame(ts / 1000, due);
     }
-    if (rip.length) raf = window.requestAnimationFrame(loop);
+    if (band) raf = window.requestAnimationFrame(loop);
     else if (!reduced()) timer = setTimeout(wake, lastCloud + IDLE_MS - 8 - performance.now());
   }
   function wake() {
@@ -379,7 +352,7 @@
       wake();
     } else if (!want && active) {
       active = false;
-      rip.length = 0;
+      band = null;
       layer.classList.add("is-off");
       if (raf) { window.cancelAnimationFrame(raf); raf = 0; }
       if (timer) { clearTimeout(timer); timer = 0; }
@@ -410,7 +383,7 @@
     window.App.userSettings?.onChange?.("letter_animations", sync);
     window.App.userSettings?.onChange?.("raw_display", sync);
     darkQuery?.addEventListener?.("change", themeCheck);
-    reduceQuery?.addEventListener?.("change", () => { lastCloud = -1e9; wake(); });
+    reduceQuery?.addEventListener?.("change", () => { band = null; lastCloud = -1e9; wake(); });
     document.addEventListener("visibilitychange", wake);
     let resizeTimer = 0;
     // Hinter einem Chat malt die Ebene bei einer Größenänderung nichts neu;
@@ -432,8 +405,7 @@
       if (!active || event.button !== 0) return;
       const target = event.target;
       if (target && target.closest && target.closest(SKIP)) return;
-      waving = true;
-      splash(event.clientX, event.clientY);
+      waving = splash(event.clientX, event.clientY);
     }, { passive: true });
     const waveDone = () => { waving = false; };
     document.addEventListener("pointerup", waveDone, { passive: true });
@@ -447,7 +419,7 @@
   }
 
   window.App.letterClouds = {
-    state: () => ({ supported, active, running: !!(raf || timer), ripples: rip.length }),
+    state: () => ({ supported, active, running: !!(raf || timer), ripples: band ? 1 : 0 }),
     splash
   };
 })();
