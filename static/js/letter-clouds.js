@@ -40,8 +40,11 @@
   const IDLE_MS = 1000 / 10;
   const FLICKER = 0.018;  // Anteil der Zeichen, die pro Sekunde wechseln
   const FADE_IN = 7;      // Sekunden, bis die Galaxie ganz da ist
-  // Das Band fällt nach rechts ab, wie das Sternenband der Landing.
-  const TILT = 0.36, CA = Math.cos(TILT), SA = Math.sin(TILT);
+  // Das Band fällt nach rechts ab, wie das Sternenband der Landing, und
+  // zwar fast entlang der Diagonale des Fensters: So läuft es durch die
+  // freien Ecken oben links und unten rechts, auch wenn der Eingabeblock in
+  // einem schmalen Fenster fast die ganze Breite nimmt.
+  const TILT = 0.8;
   // Der Farbhauch je Nebelpunkt, als Abstand zur Seitenfarbe: kühl im Körper
   // des Bandes, warm an der Staubspur. Hell dunkelt er ab, dunkel hellt er auf.
   const HAZE = {
@@ -90,7 +93,7 @@
   let noise = null, theme = "", calm = null, calmAt = -1e9;
   let active = false, raf = 0, timer = 0, lastCloud = -1e9, born = now(), stale = false;
   let paper = [255, 255, 255], ink = "#0a0a0a", tone = "light";
-  let stars = null, starTick = 0, mid = null;
+  let stars = null, starTick = 0, mid = null, CA = 1, SA = 0;
   const rip = [];
 
   // Kachelbares Wertrauschen, beim ersten Start einmal berechnet und auf
@@ -189,6 +192,9 @@
     rh = Math.round(13 * dpr);
     W = layer.clientWidth || window.innerWidth;
     H = layer.clientHeight || window.innerHeight;
+    const tilt = Math.atan2(H, W) * TILT;
+    CA = Math.cos(tilt);
+    SA = Math.sin(tilt);
     gc.width = Math.round(W * dpr);
     gc.height = Math.round(H * dpr);
     const kept = chars, keptCols = cols;

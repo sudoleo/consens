@@ -4335,8 +4335,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   merkt sie sich nur (`stale`) und misst beim nächsten Start neu. Ein neues
   Format übernimmt die Zeichen, die schon dastehen; neu gewürfelt werden nur
   hinzugekommene Zellen (Tastatur, Drehen).
-  Bild: ein schräges Band wie das Sternenband der Landing (`TILT`, fällt nach
-  rechts ab), dessen Mitte hinter `.input-section` liegt und nachgleitet, wenn
+  Bild: ein schräges Band wie das Sternenband der Landing (fällt nach rechts
+  ab, Neigung = `TILT` × Winkel der Fensterdiagonale, damit es auch im
+  schmalen Fenster durch die freien Ecken läuft), dessen Mitte hinter `.input-section` liegt und nachgleitet, wenn
   der Block seine Höhe ändert. Die Zeichen stehen nahe der Achse, wo ein
   entlang des Bandes gestrecktes Rauschen die Glockenkurve überschreitet; eine
   dünne Spur an der Achse bleibt frei (Staubspur). Der Nebel trägt einen

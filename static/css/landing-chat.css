@@ -609,6 +609,13 @@
 .lc-watchrun svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .lc .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--lc-blue); }
+/* In /app a phone's card puts Start across the card, over the other words
+   (watch-card.css, to 640px). Here the card changes state under the scroll:
+   Start keeps its place beside Change, so the running Watch is as tall as
+   its proposal. */
+@media (max-width: 640px) {
+  .lc .agent-watch-card .agent-watch-start { flex: 0 1 auto; min-height: 44px; padding: 0 12px; font-size: 15px; }
+}
 
 /* The day that starts later in the same chat, as a messenger separates its
    days (agent-chat.css .thread-day): one tinted capsule, no rule. */
