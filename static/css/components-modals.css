@@ -1613,3 +1613,149 @@ dialog#chatArchiveDialog[open] { display: flex; }
   /* It scrolls inside its body, so the sheet itself fits what is visible. */
   body.keyboard-open #shareModal .share-modal-content { max-height: 100%; }
 }
+
+/* ==========================================================================
+   On a phone: sheets and pages (modal-dialog.js writes data-presentation;
+   the frame and the motion are overlays.css's). Here each dialog's own head
+   becomes the sheet's title or the page's bar.
+   ========================================================================== */
+@media (max-width: 640px) {
+  /* --- Page: a calm bar (safe area + 52px), the title at 17px semibold in
+     its middle, the cross at its right with 44px to the finger; what
+     follows scrolls on into the bottom safe area. */
+  dialog.modal[data-presentation="page"] > .modal-content {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    text-align: left;
+  }
+
+  #systemPromptModal[data-presentation="page"],
+  #chatArchiveDialog[data-presentation="page"] {
+    height: 100%;
+    padding: 0;
+  }
+
+  body.keyboard-open #systemPromptModal[data-presentation="page"],
+  body.keyboard-open #chatArchiveDialog[data-presentation="page"] {
+    height: var(--keyboard-height, 100%);
+  }
+
+  #systemPromptModal[data-presentation="page"] .settings-modal-content,
+  #chatArchiveDialog[data-presentation="page"] .chat-archive-content,
+  #helpModal[data-presentation="page"] .faq-modal {
+    width: auto;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  dialog.modal[data-presentation="page"] :is(.settings-header, .faq-header, .chat-archive-content > h2) {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    margin: 0;
+    padding: env(safe-area-inset-top, 0px) 4px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line-soft);
+    background: transparent;
+  }
+
+  dialog.modal[data-presentation="page"] :is(.settings-header h2, .faq-header h2),
+  dialog.modal[data-presentation="page"] .chat-archive-content > h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.3;
+    letter-spacing: -0.02em;
+    text-align: center;
+  }
+
+  /* The title stands in the bar's middle whatever stands beside it. */
+  dialog.modal[data-presentation="page"] :is(.settings-header h2, .faq-header h2) {
+    position: absolute;
+    right: 56px;
+    bottom: 0;
+    left: 56px;
+    height: 52px;
+    overflow: hidden;
+    line-height: 52px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  dialog.modal[data-presentation="page"] .chat-archive-content > h2 {
+    justify-content: center;
+    padding-inline: 56px;
+  }
+
+  /* Settings: Help at the left of the bar, the cross at its right. */
+  #systemPromptModal[data-presentation="page"] .settings-header-actions {
+    display: contents;
+  }
+
+  #systemPromptModal[data-presentation="page"] .settings-header .help-button {
+    order: -1;
+  }
+
+  dialog.modal[data-presentation="page"] .settings-header .close-button,
+  dialog.modal[data-presentation="page"] > .modal-content > .close-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  dialog.modal[data-presentation="page"] > .modal-content > .close-button {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    right: 4px;
+    z-index: 3;
+  }
+
+  dialog.modal[data-presentation="page"] :is(.faq-body, .chat-archive-body) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  #systemPromptModal[data-presentation="page"] .settings-body {
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* --- Sheet: the dialog's title is the sheet's (20px, overlays.css); a
+     head that was a tinted band on the desktop is plain words here. The
+     one filled button runs across the sheet at 50px. */
+  #feedbackModal[data-presentation="sheet"] .feedback-modal h2 {
+    padding: 0 44px 0 0;
+    border: 0;
+    background: none;
+    font-size: 20px !important;
+  }
+
+  #feedbackModal[data-presentation="sheet"] #feedbackForm,
+  #feedbackModal[data-presentation="sheet"] .feedback-guest-note {
+    padding: 14px 0 0;
+  }
+
+  /* A field under a finger: 44px high, words at 16px (smaller, Safari
+     zooms into the page as it takes the focus). */
+  dialog.modal[data-presentation] :is(#feedbackForm :is(textarea, input), .settings-search input, .chat-archive-search) {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  dialog.modal[data-presentation="sheet"] :is(.feedback-submit, .first-run-next, .pro-beta-actions .btn-free) {
+    min-height: 50px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+}

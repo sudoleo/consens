@@ -813,6 +813,7 @@
       event.stopPropagation();
       const target = getModelPickerState(targetSelect);
       target.view = targetView;
+      turningBack = true;
       renderCustomModelPicker(targetSelect);
       if (target.grouped) focusPickerMenu(target);
     });
@@ -1148,13 +1149,27 @@
   // Every level change redraws the menu. Focus that was inside stays inside:
   // on the same row when the new level has it (a toggled provider), else on
   // the level's selected or first row, never on <body>.
+  // On a phone the menu is a sheet: another level slides in sideways
+  // (App.popover.turn), back the other way. The level drawn last is the
+  // menu's, whichever picker drew it (a linked companion draws into its
+  // parent's menu).
+  let turningBack = false;
   function renderCustomModelPicker(select) {
     const state = getModelPickerState(select);
     if (!state) return;
     const active = document.activeElement;
     const hadFocus = !!active && state.menu.contains(active);
     const focusKey = hadFocus ? active.dataset?.focusKey : null;
-    drawModelPickerLevel(select, state);
+    const level = `${select.id}:${state.view}`;
+    const back = turningBack;
+    turningBack = false;
+    const draw = () => drawModelPickerLevel(select, state);
+    if (state.menu.__drawnLevel && state.menu.__drawnLevel !== level && window.App.popover?.turn) {
+      window.App.popover.turn(state.menu, draw, { back });
+    } else {
+      draw();
+    }
+    state.menu.__drawnLevel = level;
     if (hadFocus && !state.menu.contains(document.activeElement)) {
       const same = focusKey
         ? Array.from(state.menu.querySelectorAll("[data-focus-key]")).find(el => el.dataset.focusKey === focusKey && !el.disabled)
@@ -1292,6 +1307,7 @@
         // zurueck in die Uebersicht statt das Menue zu schliessen.
         if (pref) {
           state.view = "custom";
+          turningBack = true;
           renderCustomModelPicker(select);
           return;
         }

@@ -390,12 +390,15 @@ describe("one tooltip (E12)", () => {
     expect(tip.classList.contains("visible")).toBe(false);
     pointer(window, "pointerout", document.getElementById("same"));
 
-    // Under a finger: a tap on a mark that does nothing else explains it.
-    pointer(window, "pointerup", document.getElementById("mark"), "touch");
-    expect(tip.classList.contains("visible")).toBe(true);
-    expect(tip.textContent).toBe("OpenAI · GPT-6 Luna");
-    vi.advanceTimersByTime(3000);
+    // Under a finger never: neither a finger coming over a mark nor a tap
+    // on it draws the line.
+    const mark = document.getElementById("mark");
+    pointer(window, "pointerover", mark, "touch");
+    pointer(window, "pointerdown", mark, "touch");
+    pointer(window, "pointerup", mark, "touch");
+    vi.advanceTimersByTime(600);
     expect(tip.classList.contains("visible")).toBe(false);
+    expect(mark.hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("never covers an open menu", () => {

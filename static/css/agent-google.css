@@ -169,6 +169,21 @@
   /* Flush with the bottom edge: square there, no line under it. Through the
      overlay, so it outweighs the shared layer material (overlays.css). */
   .agent-google-overlay > .agent-google-sheet { width: 100%; max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-bottom: 0; }
+}
+/* On a phone the app's one sheet shape (overlays.css "Sheets"): the round
+   top of every sheet, flush to the sides, a hairline along the top on dark;
+   it stops 56px under the status bar. */
+@media (max-width: 640px) {
+  .agent-google-overlay > .agent-google-sheet {
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 56px);
+    border: 0; border-radius: 28px 28px 0 0;
+  }
+  .dark-mode .agent-google-overlay > .agent-google-sheet { border-top: 1px solid var(--line); }
+  .agent-google-sheet-head { padding: 18px 10px 8px 20px; }
+  .agent-google-sheet-head h2 { font-size: 20px; letter-spacing: -0.02em; }
+  .agent-google-sheet-body { padding: 0 20px 16px; }
+  .agent-google-sheet-foot { padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); border-top: 0; }
+  .agent-google-sheet-foot .agent-google-btn { min-height: 50px; }
   .agent-google-sheet-head { padding: 12px 10px 8px 16px; }
   .agent-google-sheet-body { padding: 0 16px 16px; }
   .agent-google-sheet-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }

@@ -107,6 +107,16 @@
     node.addEventListener("pointerleave", () => resume(record));
     node.addEventListener("focusin", () => pause(record));
     node.addEventListener("focusout", () => resume(record));
+    // On a phone a finger pushes the line down and away, like a sheet:
+    // the same as its cross (what an Undo would take back now happens).
+    App.popover?.pull?.(node, {
+      enabled: () => Boolean(App.popover.phone?.()) && !record.ended,
+      dismiss: () => {
+        node.style.removeProperty("translate");
+        end(record, "dismissed");
+        return true;
+      },
+    });
     record.node = node;
     paint(record);
   }
@@ -266,6 +276,10 @@
     // The next frame, so the entry transition runs from its start.
     void record.node.offsetWidth;
     record.node.classList.add("is-shown");
+    // The iPhone app lets the hand feel how it went (native-bridge.js).
+    if (record.tone !== "info") {
+      try { App.haptic?.(record.tone); } catch (_) { /* the bridge is optional */ }
+    }
     restart(record);
   }
 

@@ -23,6 +23,16 @@
 // close() stays synchronous -- the page behind is usable and focus is back
 // on the opener at once -- while `display`/`overlay` transition with
 // allow-discrete keep the closing dialog painted until it has faded.
+//
+// On a phone (max-width: 640px) a dialog takes one of two shapes, written
+// as data-presentation on the <dialog> when it opens (overlays.css):
+//   "sheet"  a short task (confirm, rename, feedback, share, log in, a
+//            first step): from the bottom edge, with a grip; the finger
+//            pulls it down (App.popover.pull) unless keepOpen() says no;
+//   "page"   long content (Settings, Help, archived chats, a preview):
+//            over the whole screen, under a calm bar.
+// bind(dialog, { presentation }) or data-presentation in the markup choose;
+// without either, PAGES are pages and every other dialog is a sheet.
 // =====================================================================
 
 (function () {
@@ -34,6 +44,21 @@
 
   const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), '
     + 'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const PAGES = "#systemPromptModal, #helpModal, #chatArchiveDialog, #attachmentViewerModal";
+  const pulled = new WeakSet();
+
+  // With the keyboard up a phone dialog ends at it (overlays.css), and the
+  // field the finger chose can end up under that new edge: WebKit scrolled
+  // it into view before the dialog got shorter (seen in the iPhone app with
+  // the password field). When the dialog changes size, the field comes back
+  // into sight inside it.
+  const resized = typeof ResizeObserver === "function" ? new ResizeObserver(entries => {
+    const field = document.activeElement;
+    if (!field || !field.matches("input, textarea, [contenteditable='true']")) return;
+    if (entries.some(entry => entry.target.open && entry.target.contains(field))) {
+      field.scrollIntoView({ block: "nearest" });
+    }
+  }) : null;
 
   function native(dialog) {
     return typeof dialog.showModal === "function";
@@ -84,6 +109,55 @@
     const active = document.activeElement;
     const focusLeftWithDialog = !active || active === document.body || dialog.contains(active);
     if (focusLeftWithDialog && focusable(opener)) opener.focus({ preventScroll: true });
+  }
+
+  function presentation(dialog) {
+    const chosen = options.get(dialog)?.presentation || dialog.dataset.presentation;
+    return chosen === "page" || chosen === "sheet" ? chosen : dialog.matches(PAGES) ? "page" : "sheet";
+  }
+
+  function surfaceOf(dialog) {
+    return dialog.querySelector(":scope > .modal-content");
+  }
+
+  function phone() {
+    return Boolean(window.App.popover?.phone?.());
+  }
+
+  // A sheet's grip (overlays.css .sheet-grip) and the finger on it. The
+  // grip closes on a tap too, as a button: VoiceOver's double tap.
+  function fitSheet(dialog) {
+    const surface = surfaceOf(dialog);
+    if (!surface || dialog.dataset.presentation !== "sheet") return;
+    if (!surface.querySelector(":scope > .sheet-grip")) {
+      const grip = document.createElement("div");
+      grip.className = "sheet-grip";
+      grip.setAttribute("data-sheet-grip", "");
+      grip.setAttribute("role", "button");
+      grip.setAttribute("aria-label", "Close");
+      grip.tabIndex = -1;
+      grip.addEventListener("click", () => {
+        if (!options.get(dialog)?.keepOpen?.()) close(dialog);
+      });
+      surface.prepend(grip);
+    }
+    if (pulled.has(surface) || typeof window.App.popover?.pull !== "function") return;
+    pulled.add(surface);
+    window.App.popover.pull(surface, {
+      enabled: () => dialog.open && phone() && dialog.dataset.presentation === "sheet",
+      dim: fraction => {
+        if (fraction === null) dialog.style.removeProperty("background-color");
+        else dialog.style.setProperty("background-color",
+          `color-mix(in srgb, var(--scrim) ${Math.round((1 - fraction) * 100)}%, transparent)`);
+      },
+      dismiss: () => {
+        if (options.get(dialog)?.keepOpen?.()) return false;
+        surface.style.removeProperty("translate");
+        dialog.style.removeProperty("background-color");
+        close(dialog);
+        return true;
+      },
+    });
   }
 
   function settle(dialog) {
@@ -150,6 +224,9 @@
     openers.set(dialog, from);
     // One layer at a time: a menu left open would sit under the dialog.
     window.App.popover?.closeAll?.({ reason: "dialog" });
+    dialog.dataset.presentation = presentation(dialog);
+    fitSheet(dialog);
+    if (phone()) resized?.observe(dialog);
     if (native(dialog)) dialog.showModal();
     else dialog.setAttribute("open", "");
     openDialogs.add(dialog);

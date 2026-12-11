@@ -54,6 +54,11 @@
       const button = event.target.closest?.("[data-answer]");
       if (!button) return;
       const accepted = button.dataset.answer === "true";
+      // Something final was just agreed to: the phone says so in the hand
+      // (the iPhone app's haptics, native-bridge.js).
+      if (accepted && dialog.classList.contains("is-danger")) {
+        try { App.haptic?.("warning"); } catch (_) { /* the bridge is optional */ }
+      }
       // The answer before the close: closing settles the rest as "no".
       answer(accepted);
       App.modalDialog?.close(dialog);

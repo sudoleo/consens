@@ -20,6 +20,10 @@
 //       off for that frame, inside one cross-fade of the page where the
 //       browser has view transitions (motion.css).
 //
+// Under a finger every control answers the same way (foundation.css
+// "Touch"): data-pressed while the finger is on it, one tone step at once;
+// when it lets go the step glides away in --dur-release.
+//
 // Loaded first in the "auth" group (the overlay modules), before firebase.js.
 // =====================================================================
 (function () {
@@ -29,7 +33,7 @@
   // The values in foundation.css, for engines that cannot read them (jsdom)
   // or a page without the stylesheet. Kept equal by tests/js/motion-tokens.test.mjs.
   const FALLBACK = {
-    press: 120, state: 200, layer: 320, light: 560,
+    press: 120, state: 200, layer: 320, light: 560, sheet: 360, "sheet-out": 240, release: 160,
     standard: "cubic-bezier(0.2, 0, 0, 1)",
     out: "cubic-bezier(0.22, 1, 0.36, 1)",
     in: "cubic-bezier(0.4, 0, 1, 1)",
@@ -130,6 +134,42 @@
     change();
     settle();
     return null;
+  }
+
+  // The press under a finger. CSS :active alone cannot do it: the rest
+  // state of each control names its own transitions, so the step would
+  // snap back instead of gliding; and WebKit only draws :active under a
+  // finger where someone listens to touchstart (the empty listener below,
+  // for base.css's --press-scale).
+  const PRESSABLE = "button, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], "
+    + "[role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], summary";
+  let pressed = null;
+
+  function release() {
+    const element = pressed;
+    pressed = null;
+    if (!element) return;
+    const from = getComputedStyle(element).boxShadow;
+    element.removeAttribute("data-pressed");
+    const to = getComputedStyle(element).boxShadow;
+    if (reduced() || from === to || typeof element.animate !== "function") return;
+    element.animate([{ boxShadow: from }, { boxShadow: to }], { duration: ms("release"), easing: ease("out") });
+  }
+
+  function press(event) {
+    if (event.pointerType !== "touch" || !event.isPrimary) return;
+    release();
+    const element = event.target.closest?.(PRESSABLE);
+    if (!element || element.matches(":disabled, [aria-disabled='true'], [inert] *")) return;
+    pressed = element;
+    element.setAttribute("data-pressed", "");
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("touchstart", () => {}, { passive: true });
+    document.addEventListener("pointerdown", press, true);
+    // pointercancel: the finger began to scroll, the press was none.
+    for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, release, true);
   }
 
   App.motion = { ms, ease, reduced, leave, cancelLeave, switchTheme, isLeaving: element => leaving.has(element) };

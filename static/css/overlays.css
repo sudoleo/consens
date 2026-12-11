@@ -137,6 +137,129 @@ dialog.modal[open] > .modal-content {
   }
 }
 
+/* On a phone a dialog is a sheet or a page (modal-dialog.js writes which as
+   data-presentation). The <dialog> stays the scrim and keeps its opacity,
+   so only the dim fades while the surface travels: up from the bottom
+   edge at --dur-sheet, down at --dur-sheet-out.
+   sheet  the surface of the popover sheets (section 3b): full width at the
+          bottom, round top corners, a grip; as high as it needs, at most
+          56px short of the safe area, scrolling inside. Its text starts
+          at the left; a title at 20px, one sentence under it at 15px.
+   page   the whole screen, no corners, no lift; the dialog's own head is
+          its bar (components-modals.css), the rest scrolls into the
+          bottom safe area. */
+@media (max-width: 640px) {
+  dialog.modal[data-presentation] {
+    opacity: 1;
+    background-color: transparent;
+    transition:
+      background-color var(--dur-sheet-out) var(--ease-in),
+      display var(--dur-sheet-out) allow-discrete,
+      overlay var(--dur-sheet-out) allow-discrete;
+  }
+
+  dialog.modal[data-presentation][open] {
+    background-color: var(--scrim);
+    transition-duration: var(--dur-sheet);
+    transition-timing-function: var(--ease-out);
+  }
+
+  dialog.modal[data-presentation]:has(> .modal-content[data-sheet-dragging]) {
+    transition: none;
+  }
+
+  dialog.modal[data-presentation] > .modal-content {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    translate: 0 100%;
+    scale: none;
+    transition: translate var(--dur-sheet-out) var(--ease-in);
+  }
+
+  dialog.modal[data-presentation][open] > .modal-content {
+    translate: none;
+    scale: none;
+    transition-duration: var(--dur-sheet);
+    transition-timing-function: var(--ease-out);
+  }
+
+  dialog.modal[data-presentation] > .modal-content[data-sheet-dragging] {
+    transition: none;
+  }
+
+  dialog.modal[data-presentation="sheet"] > .modal-content {
+    top: auto;
+    box-sizing: border-box;
+    height: auto;
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 56px);
+    padding: 0 20px max(env(safe-area-inset-bottom, 0px), 16px);
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 28px 28px 0 0;
+    text-align: left;
+  }
+
+  .dark-mode dialog.modal[data-presentation="sheet"] > .modal-content {
+    border-top: 1px solid var(--line);
+  }
+
+  /* With the keyboard up the dialog ends at it (above); no safe area. The
+     surface goes on under the keyboard (a shadow of the dialog in its
+     colour, shifted by its spread so it starts at the dialog's foot however
+     short the visible area), so the page does not show around the
+     keyboard's floating bar. */
+  body.keyboard-open dialog.modal[data-presentation="sheet"] > .modal-content {
+    padding-bottom: 16px;
+    scroll-padding-bottom: 16px;
+  }
+
+  body.keyboard-open dialog.modal[data-presentation="sheet"][open] {
+    box-shadow: 0 100vh 0 100vh var(--raise);
+  }
+
+  dialog.modal[data-presentation="sheet"] > .modal-content > .sheet-grip {
+    margin: 0 -20px 4px;
+    width: auto;
+  }
+
+  dialog.modal[data-presentation="sheet"] > .modal-content :is(h2, h3):first-of-type {
+    margin: 6px 44px 6px 0;
+    font-size: 20px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    text-align: left;
+  }
+
+  /* The cross stays where there is no way to cancel in words. */
+  dialog.modal[data-presentation="sheet"] > .modal-content > .close-button {
+    top: 22px;
+    right: 12px;
+  }
+
+  dialog.modal[data-presentation="page"] > .modal-content {
+    top: 0;
+    box-sizing: border-box;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  @starting-style {
+    dialog.modal[data-presentation][open] { background-color: transparent; }
+    dialog.modal[data-presentation][open] > .modal-content { translate: 0 100%; scale: none; }
+  }
+}
+
 /* The close cross (foundation.css .close-button) sits in the same corner of
    every dialog that has no header row for it. */
 dialog.modal > .modal-content { position: relative; }
@@ -189,6 +312,25 @@ dialog.modal > .modal-content > .close-button {
   .claim-sheet-backdrop:not([hidden]) { opacity: 0; }
   .memory-edit-backdrop:not([hidden]) > .memory-edit-dialog,
   .agent-google-overlay:not([hidden]) > .agent-google-sheet { translate: 0 8px; scale: 0.98; }
+}
+
+/* On a phone the Gmail & Calendar sheet travels like every sheet: up from
+   the bottom edge and back down, whole. */
+@media (max-width: 640px) {
+  .agent-google-overlay > .agent-google-sheet {
+    transition: translate var(--dur-sheet) var(--ease-out);
+  }
+
+  .agent-google-overlay[hidden] > .agent-google-sheet {
+    translate: 0 100%;
+    scale: none;
+    transition-duration: var(--dur-sheet-out);
+    transition-timing-function: var(--ease-in);
+  }
+
+  @starting-style {
+    .agent-google-overlay:not([hidden]) > .agent-google-sheet { translate: 0 100%; scale: none; }
+  }
 }
 
 /* The answer reader: a dialog over the page, or docked at the side. */
@@ -308,6 +450,372 @@ dialog.modal > .modal-content > .close-button {
 }
 
 /* --------------------------------------------------------------------------
+   3b. Sheets (popover.js, "Sheets")
+
+   On a phone every popover is a sheet at the bottom edge: the module's own
+   element, lifted into the top layer, full width, the top corners round,
+   the surface of every floating layer (on dark a hairline along its top
+   edge, where the lift does not read). As high as what it holds, at most
+   56px short of the safe area; more scrolls inside it, under soft edges.
+   It rises at --dur-sheet and goes down at --dur-sheet-out; in between the
+   finger moves it (popover.js writes translate inline).
+
+   The geometry is !important: modules write their desktop place inline
+   (top, left, a width, a max-height) and know nothing of the sheet.
+   data-sheet: "in" (shown), "out" (on its way down), "ghost" (the level
+   that slides away when the sheet turns to the next one).
+   -------------------------------------------------------------------------- */
+[data-popover][data-sheet] {
+  --sheet-bottom: var(--keyboard-inset, var(--sheet-keyboard, 0px));
+  --sheet-max: calc(var(--sheet-room, 100dvh) - env(safe-area-inset-top, 0px) - 56px);
+  position: fixed !important;
+  inset: auto 0 var(--sheet-bottom) 0 !important;
+  z-index: var(--z-modal) !important;
+  box-sizing: border-box !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto;
+  min-height: 0 !important;
+  max-height: var(--sheet-max) !important;
+  margin: 0 !important;
+  padding: 0 0 max(env(safe-area-inset-bottom, 0px), 12px) !important;
+  overflow: hidden auto !important;
+  overscroll-behavior: contain;
+  gap: 0 !important;
+  border: 0 !important;
+  border-radius: 28px 28px 0 0 !important;
+  background: var(--raise) !important;
+  /* No lift: the scrim tells the sheet from the page, as on the iPhone.
+     Raw HTML frames it by the module's own class (raw-display.css). */
+  box-shadow: none !important;
+  color: var(--ink);
+  transform: none !important;
+  opacity: 1;
+  translate: none;
+  scale: none;
+  pointer-events: auto;
+  outline: none;
+  transition: none !important;
+}
+
+.dark-mode [data-popover][data-sheet] {
+  border-top: 1px solid var(--line) !important;
+}
+
+/* With the keyboard up the sheet stands on it: no safe area below, and its
+   surface goes on under the keyboard's floating bar. The second shadow
+   starts 28px down, under the round corners, and reaches past the foot
+   however short the sheet. */
+[data-popover][data-sheet][data-sheet-keyboard] {
+  padding-bottom: 8px !important;
+  box-shadow: 0 calc(100vh + 28px) 0 100vh var(--raise) !important;
+}
+
+/* A field in the sheet: it takes all the room it may have. */
+[data-popover][data-sheet][data-sheet-typing] {
+  height: var(--sheet-max);
+}
+
+[data-popover][data-sheet][data-sheet-turning] {
+  overflow: hidden !important;
+}
+
+[data-popover][data-sheet="out"] {
+  opacity: 1 !important;
+  translate: 0 100% !important;
+  scale: none !important;
+  pointer-events: none !important;
+  transition:
+    translate var(--dur-sheet-out) var(--ease-in),
+    display var(--dur-sheet-out) allow-discrete !important;
+}
+
+/* The level going away sideways: only its rows, over the new level's
+   surface. The motion is popover.js's (Web Animations). */
+[data-popover][data-sheet][data-sheet="ghost"] {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none !important;
+  opacity: 1;
+  translate: none;
+  scale: none;
+  overflow: hidden !important;
+}
+
+/* The grip: a short bar at the top, the place that always pulls the sheet
+   (popover.js, modal-dialog.js), and a button that closes it for
+   VoiceOver. It stays in view while the rows scroll under it. A dialog
+   carries it from its first open; above a phone's width it is not drawn. */
+.sheet-grip {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: block;
+  grid-column: 1 / -1;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  background: var(--raise);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sheet-grip::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 3px;
+  background: var(--ink-3);
+  opacity: 0.45;
+}
+
+/* The soft edges: under the grip while there is more above, at the bottom
+   while there is more below. */
+[data-sheet] > .sheet-grip::after,
+[data-sheet] > .sheet-end::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-state) var(--ease-standard);
+}
+
+[data-sheet] > .sheet-grip::after {
+  top: 100%;
+  background: linear-gradient(var(--raise), transparent);
+}
+
+@media (min-width: 641px) {
+  .modal-content > .sheet-grip { display: none; }
+}
+
+[data-sheet] > .sheet-end {
+  position: sticky;
+  bottom: 0;
+  display: block;
+  grid-column: 1 / -1;
+  flex: none;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+[data-sheet] > .sheet-end::before {
+  bottom: 0;
+  background: linear-gradient(transparent, var(--raise));
+}
+
+[data-sheet][data-sheet-up] > .sheet-grip::after,
+[data-sheet][data-sheet-down] > .sheet-end::before {
+  opacity: 1;
+}
+
+/* Rows in a sheet: the one anatomy every menu takes on a phone, as in the
+   iPhone's Settings. 52px high, 20px from the edges; a glyph at 22px in a
+   28px column; the title at 17px, a second line or a value at 15px in
+   --ink-3; chosen ends in a check in --ink, "leads on" in a chevron in
+   --ink-3 (the modules draw both). A hairline between two rows starts at
+   the text's edge. A press tints the whole row at once and lets go over
+   --dur-release; rows do not shrink under the finger like a button.
+   A divider is a group's gap; a section label its quiet heading.
+   Module rules for these rows weigh up to three classes, hence the
+   !important on what a phone must not inherit from the desktop menu. */
+[data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+  [role="option"], .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item,
+  .agent-files-menu-item, .model-picker-option) {
+  --sheet-text-edge: 20px;
+  box-sizing: border-box;
+  width: 100% !important;
+  min-height: 52px !important;
+  margin: 0 !important;
+  padding: 8px 20px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background-color: transparent;
+  background-image: none;
+  color: var(--ink);
+  font-size: 17px !important;
+  line-height: 1.3 !important;
+  letter-spacing: -0.01em;
+  transform: none !important;
+  transition: background-color var(--dur-release) var(--ease-standard);
+}
+
+[data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+  [role="option"], .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item,
+  .agent-files-menu-item, .model-picker-option):is(:has(> svg:first-child), :has(> .attach-menu-toggle-icon:first-child)) {
+  --sheet-text-edge: 62px;
+  grid-template-columns: 28px minmax(0, 1fr) auto !important;
+  column-gap: 14px !important;
+}
+
+[data-popover][data-sheet] :is(.attach-menu-item, .attach-menu-toggle, .bookmark-menu-item, .agent-files-menu-item) > :is(svg, .attach-menu-toggle-icon) {
+  justify-self: center;
+  width: 22px !important;
+  height: 22px !important;
+  color: inherit !important;
+}
+
+/* What cannot be undone keeps its colour on the phone too. */
+[data-popover][data-sheet] :is(.is-destructive, .is-danger) {
+  color: var(--dispute) !important;
+}
+
+/* The hairline between two rows of one group. */
+[data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="option"], .attach-menu-item,
+  .attach-menu-toggle, .top-bar-about, .bookmark-menu-item, .agent-files-menu-item,
+  .model-picker-option):not([hidden]) ~ :is([role="menuitem"], [role="menuitemradio"], [role="option"],
+  .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item, .agent-files-menu-item,
+  .model-picker-option) {
+  background-image: linear-gradient(var(--line-soft), var(--line-soft));
+  background-position: var(--sheet-text-edge) 0;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+/* A group's first row after its gap has none. */
+[data-popover][data-sheet] :is(.attach-menu-divider, .model-picker-section-label) ~ :is(.attach-menu-divider, .model-picker-section-label) + *,
+[data-popover][data-sheet] :is(.attach-menu-divider, .model-picker-section-label) + * {
+  background-image: none;
+}
+
+[data-popover][data-sheet] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"],
+  [role="option"], .attach-menu-item, .attach-menu-toggle, .top-bar-about, .bookmark-menu-item,
+  .agent-files-menu-item, .model-picker-option):active:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--selected);
+  transition: none;
+}
+
+/* Words: the title at 17px, everything under or beside it at 15px. */
+[data-popover][data-sheet] :is(.attach-menu-label, .menu-switch-label, .model-picker-preset-name, .model-picker-option-label) {
+  font-size: 17px !important;
+  font-weight: var(--font-weight-regular, 400) !important;
+  line-height: 1.3 !important;
+}
+
+[data-popover][data-sheet] :is(.attach-menu-hint, .attach-menu-toggle-sub, .attach-menu-value, .model-picker-preset-hint,
+  .model-picker-option-description, .model-picker-group-count, .model-picker-requirement, .user-email) {
+  color: var(--ink-3) !important;
+  font-size: 15px !important;
+  font-weight: var(--font-weight-regular, 400) !important;
+  line-height: 1.35 !important;
+  letter-spacing: normal;
+}
+
+/* A group's gap, and its quiet heading. */
+[data-popover][data-sheet] .attach-menu-divider {
+  height: 12px !important;
+  margin: 0 !important;
+  background: none !important;
+}
+
+[data-popover][data-sheet] .model-picker-section-label {
+  padding: 16px 20px 6px !important;
+  color: var(--ink-3) !important;
+  font-size: 13px !important;
+  font-weight: var(--font-weight-regular, 400) !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+/* The account menu: the address is the sheet's quiet heading. */
+[data-popover][data-sheet] .popup-content {
+  padding: 0;
+}
+
+[data-popover][data-sheet] .user-email {
+  display: flex;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 4px 20px 10px !important;
+  border: 0 !important;
+}
+
+/* A panel, not a list of rows (the allowance, a watch's schedule): its
+   words keep the 20px edge, the grip still spans the sheet. */
+[data-popover][data-sheet]:is(.sidebar-quota, .wc-popover) {
+  padding-inline: 20px !important;
+}
+
+[data-popover][data-sheet]:is(.sidebar-quota, .wc-popover) > .sheet-grip {
+  width: auto;
+  margin-inline: -20px;
+}
+
+/* "Move to project": the name field is a row like the others, its line
+   the field's; its list scrolls with the sheet, not in a box of its own. */
+[data-popover][data-sheet] .bookmark-menu-field {
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 14px;
+  min-height: 52px;
+  padding: 0 20px;
+}
+
+[data-popover][data-sheet] .bookmark-menu-field > svg {
+  width: 22px;
+  height: 22px;
+}
+
+[data-popover][data-sheet] .bookmark-menu-field input {
+  min-height: 44px;
+  font-size: 17px !important;
+}
+
+[data-popover][data-sheet] .bookmark-menu-list {
+  max-height: none;
+  overflow: visible;
+}
+
+/* Behind the sheet: the one scrim. Its own layer (the sheet is no dialog),
+   lifted before the sheet; a tap on it closes the sheet. */
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) - 1);
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--scrim);
+  opacity: 1;
+  overscroll-behavior: none;
+  touch-action: none;
+  transition: opacity var(--dur-sheet) var(--ease-out);
+}
+
+/* Under the finger it follows at once. */
+.sheet-scrim[data-dragging] {
+  transition: none;
+}
+
+.sheet-scrim[data-state="out"] {
+  opacity: 0;
+  pointer-events: none;
+  transition-duration: var(--dur-sheet-out);
+  transition-timing-function: var(--ease-in);
+}
+
+@starting-style {
+  .sheet-scrim[data-state="in"] { opacity: 0; }
+}
+
+/* --------------------------------------------------------------------------
    4. Toast (notices.js)
 
    Ink on the page colour, inverted; above the composer, the keyboard and
@@ -422,6 +930,70 @@ dialog.modal > .modal-content > .close-button {
   .toast-action { min-height: 44px; }
 }
 
+/* On a phone: a calm line across the width (the floating surface, ink
+   words) above the composer, the keyboard and the safe area. It comes up
+   from below and goes back down; a finger pushes it down and away
+   (notices.js). Short words keep to one line; a long one gets a second
+   rather than lose its end. */
+@media (max-width: 640px) {
+  .toast-region {
+    right: 20px;
+    left: 20px;
+    align-items: stretch;
+    width: auto;
+    max-width: none;
+    translate: none;
+  }
+
+  .toast {
+    min-height: 48px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: var(--raise);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.35;
+    opacity: 0;
+    translate: 0 calc(100% + 16px);
+    touch-action: none;
+    transition:
+      opacity var(--dur-sheet-out) var(--ease-in),
+      translate var(--dur-sheet-out) var(--ease-in);
+  }
+
+  .dark-mode .toast {
+    border: 1px solid var(--line);
+  }
+
+  .toast.is-shown {
+    opacity: 1;
+    translate: none;
+    transition-duration: var(--dur-sheet);
+    transition-timing-function: var(--ease-out);
+  }
+
+  .toast[data-sheet-dragging] {
+    transition: none;
+  }
+
+  .toast-text {
+    display: -webkit-box;
+    flex: 1;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .toast .close-button {
+    color: var(--ink-3);
+  }
+
+  .toast :is(.toast-action, .close-button):focus-visible {
+    outline-color: var(--ink);
+  }
+}
+
 @media (forced-colors: active) {
   .toast { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
 }
@@ -500,6 +1072,56 @@ dialog.modal > .modal-content > .close-button {
   color: var(--ground);
 }
 
+/* On a phone App.confirm is the iPhone's action sheet: the question at 17px
+   semibold, one sentence under it, then the buttons across the whole width,
+   stacked, the answer on top and "Cancel" last. A final answer says so in
+   --dispute's ink on a tone, not on a red field. */
+@media (max-width: 640px) {
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-content {
+    width: auto;
+    padding-top: 0;
+  }
+
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-content h2 {
+    margin: 8px 0 6px;
+    font-size: 17px;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-content p {
+    margin-bottom: 0;
+    color: var(--ink-3);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+    margin-top: 22px;
+  }
+
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-actions > button {
+    flex: none;
+    width: 100%;
+    min-height: 50px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+
+  #appConfirmDialog[data-presentation="sheet"] .confirm-accept.is-danger {
+    border-color: transparent;
+    background: var(--selected);
+    color: var(--dispute);
+  }
+
+  #appConfirmDialog[data-presentation="sheet"] .confirm-cancel {
+    border-color: transparent !important;
+    color: var(--ink) !important;
+  }
+}
+
 /* --------------------------------------------------------------------------
    Reduced motion: the layers still fade (a fade is not a journey), they
    only stop travelling and growing.
@@ -515,5 +1137,14 @@ dialog.modal > .modal-content > .close-button {
     .memory-selection-menu, .source-sheet) {
     translate: none !important;
     scale: none !important;
+  }
+
+  /* A sheet fades out where it stands; the finger still moves it. */
+  [data-popover][data-sheet="out"] {
+    opacity: 0 !important;
+    translate: none !important;
+    transition:
+      opacity var(--dur-state) var(--ease-in),
+      display var(--dur-state) allow-discrete !important;
   }
 }
