@@ -945,11 +945,12 @@
     if (model) { pair = false; mobileSide = "a"; }
     open = true;
     render(); restorePosition();
-    // A phone's page starts at its title, as VoiceOver reads a new screen;
-    // a button focused by the page would wear its focus ring under a finger.
+    // A phone's page takes the focus itself, as a sheet does, and VoiceOver
+    // reads its title as a new screen's; WebKit draws the ring on any
+    // control focused by script, even under a finger.
     if (!direct && pageScreen()) {
-      get("Title").tabIndex = -1;
-      get("Title").focus({ preventScroll: true });
+      dialog.tabIndex = -1;
+      dialog.focus({ preventScroll: true });
     } else if (!direct) get("Close").focus({ preventScroll: true });
     if (quote) {
       const body = Array.from(root.querySelectorAll(".answer-reader-body"))

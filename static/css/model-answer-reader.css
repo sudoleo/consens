@@ -852,7 +852,9 @@ body.comparison-layout-changing .input-section { transition: none; }
    size, 20px from the edge, scrolling on its own. */
 .answer-reader-done { display: none !important; }
 @media (max-width: 640px) {
-  .answer-reader-dialog { --reader-inset: 20px; }
+  /* The page itself takes the focus on opening (pageScreen), as a sheet
+     does (overlays.css); a ring round the whole screen marks nothing. */
+  .answer-reader-dialog { --reader-inset: 20px; outline: none; }
   .answer-reader-dialog .model-answer-reader { padding-bottom: 0; }
   .answer-reader-dialog .answer-reader-header { min-height: 44px; }
   .answer-reader-dialog .answer-reader-header h2 { font-size: 17px; font-weight: var(--font-weight-semibold); }
@@ -870,7 +872,6 @@ body.comparison-layout-changing .input-section { transition: none; }
     font-weight: var(--font-weight-semibold);
   }
   .answer-reader-dialog .answer-reader-toolbar { display: none; }
-  .answer-reader-dialog #answerReaderTitle:focus { outline: none; }
   .answer-reader-dialog .answer-reader-models.is-pages {
     position: relative;
     flex-wrap: nowrap;

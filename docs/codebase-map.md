@@ -7758,7 +7758,7 @@ rollt für sich), darüber die Reihe aus Logo und Name (`#answerReaderModels`),
 deren Strich dem Finger folgt (`placeLine`); erst das Ruhen einer Seite wählt
 das Modell (`settlePage`, Haptik `selection`). „Compare two“ gibt es dort
 nicht, die Seiten sind der Vergleich; ein gestreamter Abschnitt blättert nie
-(`shownPage`). Beim Öffnen steht der Fokus auf dem Titel, nicht auf „Done“.
+(`shownPage`). Beim Öffnen nimmt die Seite selbst den Fokus, wie ein Blatt, nicht „Done“.
 Rote Textmarkierungen öffnen über focusDifference die konkrete Karte; deren
 answerNavigation führt zur zugehörigen Originalantwort. Die Live-Aktivitätsleiste
 und der Antwortleser sind wechselseitig sichtbar. Vergleichsgrundlagen lassen
