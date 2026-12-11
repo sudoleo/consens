@@ -4929,8 +4929,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Notes“ am Handy: die markierten Stellen im selben Blatt, Falsch vor
   Zweifelhaft, „Unvollständig“ eingeklappt unter „N minor notes“; eine Zeile
   dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
-  zum Ablauf, korrigierte Sätze). `renderStoredAuditMarks` hängt dafür
-  `group.listing` an jede Passage und `body._cxDetails`.
+  zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
+  Stellen, heißt der Knopf „All N notes“ (`body._cxNoteCount`, agent-review.js).
+  `renderStoredAuditMarks` hängt dafür `group.listing` an jede Passage und
+  `body._cxDetails`.
   **Die Vorschau ist erreichbar (seit 2026-10-23, Max: dass ein Klick sie
   festhält, war nicht zu erraten):** wer mit dem Zeiger hineinfährt, behält sie
   und kann ihre Wege nehmen. Verlässt der Zeiger Satz oder Karte, geht sie erst

@@ -1623,6 +1623,9 @@
     else place();
     body._markSignature = null;
     const count = auditCount(review.audit);
+    // The phone's sheet of notes lists only marked passages; it names the
+    // full count on its way to the rest (consensus-insights.js markList).
+    body._cxNoteCount = count;
     // The answers the agent asked for (compare_models), read in their own
     // reader context; the first comparison with an answer opens, the others
     // in its picker.

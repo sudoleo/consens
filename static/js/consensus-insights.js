@@ -1041,7 +1041,11 @@
             if (rows.length) parts.push(cardNode("p", "cx-sheet-foot", "Unmarked text means no objection, not confirmed."));
             if (details) {
               const actions = cardNode("div", "cx-sheet-actions");
-              const open = cardNode("button", "cx-sheet-secondary", "All details");
+              // Notes without a place in the text (or on the agent's work)
+              // stand only behind this button; it counts them in.
+              const total = body._cxNoteCount || 0;
+              const open = cardNode("button", "cx-sheet-secondary", total > rows.length && total > 1
+                ? window.App.t("All {count} notes", { count: total }) : "All details");
               open.type = "button";
               open.addEventListener("click", function () {
                 closeClaimPopover({ restoreFocus: false });
