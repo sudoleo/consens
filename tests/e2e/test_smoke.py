@@ -600,9 +600,10 @@ def test_typing_into_the_collapsed_composer_keeps_the_cursor_in_the_field(app_pa
           };
         }"""
     )
-    # Eingeklappt gilt die eine Zeile - nicht die stehengebliebene Vollhoehe.
-    assert collapsed["inline"] == "34px"
-    assert collapsed["box"] == 34
+    # Eingeklappt gilt die eine Zeile - nicht die stehengebliebene Vollhoehe;
+    # am Handy die Zeile der 52px-Pille (38px, composer.css).
+    assert collapsed["inline"] == "38px"
+    assert collapsed["box"] == 38
 
     field = app_page.locator("#questionInput")
     field.click()
@@ -610,6 +611,10 @@ def test_typing_into_the_collapsed_composer_keeps_the_cursor_in_the_field(app_pa
         "Und was bedeutet das fuer die zweite Jahreshaelfte, wenn die Modelle "
         "sich schon beim Jahr uneinig sind?"
     )
+    # The field measures once per frame, before it is painted
+    # (composer-autosize.js): read it as painted, not between the last key
+    # and that frame (at 17px "sind?" wraps with the very last keys).
+    app_page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
 
     typed = app_page.evaluate(
         """() => {
@@ -632,7 +637,7 @@ def test_typing_into_the_collapsed_composer_keeps_the_cursor_in_the_field(app_pa
     # oben weggescrollt, und die Inline-Hoehe entspricht der echten Box.
     assert typed["scrollTop"] == 0
     assert typed["hiddenText"] <= 1
-    assert typed["box"] > 34
+    assert typed["box"] > 38
     assert typed["inline"] == f"{typed['box']}px"
 
 
@@ -785,7 +790,8 @@ def test_empty_app_and_consensus_picker_do_not_scroll_unnecessarily(app_page):
     )
     centers = [control["center"] for control in control_metrics]
     assert max(centers) - min(centers) <= 1, control_metrics
-    assert all(control["height"] == 36 for control in control_metrics)
+    # A phone draws (+) and Send 38px, in its 52px pill (composer.css).
+    assert all(control["height"] == 38 for control in control_metrics), control_metrics
     assert control_metrics[0]['top'] >= app_page.locator('#questionInput').bounding_box()['y']
 
     sidebar = app_page.locator(".sidebar")

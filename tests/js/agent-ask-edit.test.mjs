@@ -20,7 +20,7 @@ const CATALOG = { default_model_id: "deepseek/deepseek-v4.1-flash", models: [
   { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash", reasoning_efforts: ["default"], reasoning_available: false }] };
 const CHAT = "a".repeat(32);
 
-function agentApp() {
+function agentApp({ phone = false } = {}) {
   let answer = 0;
   const pending = [];
   const app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/token-budget.js",
@@ -29,10 +29,11 @@ function agentApp() {
     body: BODY,
     before(window) {
       window.localStorage.setItem("consensio.settingsReset", "2026-10-12");
-      window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      window.matchMedia = query => ({ matches: phone && /max-width: 640px|pointer: coarse/.test(query),
+        addEventListener() {}, removeEventListener() {} });
       window.auth = { currentUser: { uid: "owner", getIdToken: async () => "verified" } };
       window.App = {
-        agentAccess: { uid: "owner", allowed: true }, showPopup: vi.fn(), trackAppEvent: vi.fn(),
+        agentAccess: { uid: "owner", allowed: true }, showPopup: vi.fn(), trackAppEvent: vi.fn(), haptic: vi.fn(),
         composer: { expand: vi.fn() },
         modelPrefs: [{ provider: "openai", checkId: "compareOpenAI", selectId: "compareOpenAIModel" },
           { provider: "anthropic", checkId: "compareClaude", selectId: "compareClaudeModel" }],
@@ -166,6 +167,81 @@ describe("Edit and send again", () => {
     expect(document.querySelectorAll(".thread-ask-edit")).toHaveLength(1);
     pencil(document).click();
     expect(document.getElementById("questionInput").value).toBe("And what does a ticket cost?");
+    dom.window.close();
+  });
+});
+
+/**
+ * A phone has no pencil (agent-chat.css): a long press on the bubble opens
+ * the message's menu, Copy and, where the pencil would stand, Edit.
+ */
+describe("A long press on a message, on a phone", () => {
+  // jsdom has no PointerEvent: a mouse event that says which pointer it was.
+  function pointer(window, name, { type = "touch", x = 10, y = 10 } = {}) {
+    const event = new window.MouseEvent(name, { bubbles: true, clientX: x, clientY: y });
+    Object.defineProperty(event, "pointerType", { value: type });
+    return event;
+  }
+  function press(window, target, { x = 10, y = 10, move = 0, type = "touch" } = {}) {
+    const event = (name, dx = 0) => pointer(window, name, { type, x: x + dx, y });
+    target.dispatchEvent(event("pointerdown"));
+    if (move) target.dispatchEvent(event("pointermove", move));
+    vi.advanceTimersByTime(500);
+    target.dispatchEvent(event("pointerup", move));
+  }
+  const menu = document => document.querySelector(".thread-ask-menu");
+
+  it("opens Copy and Edit with a light tap of the hand, and Edit puts the message back", async () => {
+    const { window, document, dom, pending } = agentApp({ phone: true });
+    window.App.runMode.set("agent");
+    await vi.waitFor(() => expect(document.getElementById("agentModelDropdown").disabled).toBe(false));
+    await (await ask(window, document, pending, "When did the Colosseum open?"))();
+    await vi.waitFor(() => expect(pencil(document).hidden).toBe(false));
+    vi.useFakeTimers();
+    try {
+      const bubble = document.querySelector("#threadAsk .thread-ask-bubble");
+      // A quick tap, a mouse, or a finger that scrolls opens nothing.
+      bubble.dispatchEvent(pointer(window, "pointerdown"));
+      bubble.dispatchEvent(pointer(window, "pointerup"));
+      vi.advanceTimersByTime(500);
+      press(window, bubble, { type: "mouse" });
+      press(window, bubble, { move: 24 });
+      expect(menu(document)).toBeNull();
+      expect(window.App.haptic).not.toHaveBeenCalled();
+
+      press(window, bubble);
+      expect(window.App.haptic).toHaveBeenCalledWith("light");
+      expect([...menu(document).querySelectorAll(".bookmark-menu-item")].map(item => item.textContent)).toEqual(["Copy", "Edit"]);
+      expect(menu(document).getAttribute("role")).toBe("menu");
+      menu(document).querySelector('[data-action="edit"]').click();
+      expect(document.getElementById("questionInput").value).toBe("When did the Colosseum open?");
+      expect(menu(document)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    dom.window.close();
+  });
+
+  it("offers only Copy at a message in the history, and copies its words", async () => {
+    const { window, document, dom, pending } = agentApp({ phone: true });
+    window.App.runMode.set("agent");
+    await vi.waitFor(() => expect(document.getElementById("agentModelDropdown").disabled).toBe(false));
+    await (await ask(window, document, pending, "When did the Colosseum open?"))();
+    const finish = await ask(window, document, pending, "And what does a ticket cost?");
+    await vi.waitFor(() => expect(document.querySelectorAll("#threadHistory .thread-history-question")).toHaveLength(1));
+    await finish();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(window.navigator, "clipboard", { value: { writeText }, configurable: true });
+    vi.useFakeTimers();
+    try {
+      press(window, document.querySelector("#threadHistory .thread-ask-bubble"));
+      expect([...menu(document).querySelectorAll(".bookmark-menu-item")].map(item => item.textContent)).toEqual(["Copy"]);
+      menu(document).querySelector('[data-action="copy"]').click();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(writeText).toHaveBeenCalledWith("When did the Colosseum open?");
+    await vi.waitFor(() => expect(window.App.haptic).toHaveBeenCalledWith("success"));
     dom.window.close();
   });
 });

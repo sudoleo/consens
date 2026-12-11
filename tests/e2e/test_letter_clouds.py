@@ -52,3 +52,24 @@ def test_letter_clouds_live_only_on_the_empty_start_screen(app_page, get_console
     page.click("#newRunButton")
     page.wait_for_function("() => window.App.letterClouds.state().active")
     assert get_console_errors() == []
+
+
+def test_letter_clouds_are_not_built_on_a_phone(app_page, get_console_errors):
+    """Am Handy dockt das Feld unten an; die Wolken gibt es dort nicht: keine
+    Ebene, keine Leinwand, kein Bildtakt. Wird das Fenster breiter, kommen sie."""
+    page = app_page
+    page.set_viewport_size({"width": 393, "height": 852})
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("() => window.App && window.App.letterClouds && window.App.runMode")
+    page.evaluate("() => window.App.runMode.set('agent')")
+    page.wait_for_function("() => document.body.classList.contains('is-hero')")
+    page.wait_for_timeout(300)
+    state = clouds(page)
+    assert not state["active"] and not state["running"]
+    assert page.locator(".letter-clouds, canvas.letter-clouds-glyphs, canvas.letter-clouds-fog").count() == 0
+
+    page.set_viewport_size({"width": 1024, "height": 852})
+    page.wait_for_function("() => window.App.letterClouds.state().active")
+    page.set_viewport_size({"width": 393, "height": 852})
+    page.wait_for_function("() => !window.App.letterClouds.state().active")
+    assert get_console_errors() == []

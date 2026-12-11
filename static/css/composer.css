@@ -15,6 +15,7 @@
                                  [ (+) ][ models ]     [ Demo Send ]
 
      phones, collapsed           ( (+) ][ field ........ ][ Send )  a pill
+     (a phone's start screen rests in it too, docked at the bottom)
 
    (+) is always the first control on the left, Send always last on the
    right; nothing changes sides between states or modes. The mode is the
@@ -216,9 +217,9 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 /* The chat model's reasoning level, quiet beside its name, one word space
-   away ("DeepSeek V4.1 Flash Auto", model-picker.js). The name gives way first; a phone and a
-   desktop chat (below, where the chip is capped at 180px) keep the level in
-   the chip's menu. */
+   away ("DeepSeek V4.1 Flash Auto", model-picker.js). The name gives way first; a phone under
+   420px and a desktop chat (below, where the chip is capped at 180px) keep
+   the level in the chip's menu. */
 .chat-input-container .composer-models .model-picker-display-level {
   flex: 0 0 auto; margin-left: -3px; color: var(--ink-3); font-weight: 400; white-space: nowrap;
 }
@@ -434,11 +435,13 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 /* ---- Phones in a thread: collapsed to (+), the field and Send ------------
    The same three in every mode. Files and a quote that go with the next
    question stay visible above them, so nothing is sent unseen. The Demo
-   button is an onboarding nudge and gives the field its room.
+   button is an onboarding nudge and gives the field its room; on a phone's
+   start screen, which rests in the same pill (composer-collapse.js sets it
+   there only to 640px), Demo is the pill's action while the field is empty.
    composer-collapse.js owns the state and its motion (COLLAPSE_QUERY must
    match this breakpoint); tapping the field brings the full row back. */
 @media (max-width: 1099px) {
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .chat-input-container {
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container {
     align-items: center;
     padding: 6px;
     margin: 0;
@@ -446,16 +449,16 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   /* Collapsed it is a pill, the same material as the islands at the top.
      Files or a quote above the row keep the same ends: the radius is that
      of the row, so a taller box stays a rounded box, not a stadium. */
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container {
+  body.composer-collapsed:not(.direct-comparison-preview) .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container {
     border-radius: var(--composer-pill-radius);
   }
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .chat-input-container > .agent-google-chips,
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .composer-models,
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .agent-google-chips,
+  body.composer-collapsed:not(.direct-comparison-preview) .composer-models,
   body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .demo-chip {
     display: none;
   }
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .composer-lead { order: 1; }
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .chat-input-container > .input-field {
+  body.composer-collapsed:not(.direct-comparison-preview) .composer-lead { order: 1; }
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field {
     order: 2;
     flex: 1 1 0;
     min-height: 34px;
@@ -468,16 +471,16 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
      second line under the first. A hint wider than the field ends in an
      ellipsis, not cut mid-letter by Send: as on
      the desktop, Chromium draws it only with text-overflow on the field. */
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .chat-input-container > .input-field:placeholder-shown {
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field:placeholder-shown {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .chat-input-container > .input-field::placeholder {
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field::placeholder {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  body.composer-collapsed:not(.is-hero, .direct-comparison-preview) .chat-input-container > .input-actions-container { order: 3; margin-left: 0; }
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-actions-container { order: 3; margin-left: 0; }
 }
 
 /* ---- The (+) menu ---------------------------------------------------------
@@ -628,8 +631,9 @@ body.is-guest .composer-models .consensus-model { display: none; }
    text they keep their room (visibility, not display), so the centred
    composer does not move; :placeholder-shown also covers text set by code
    (a draft, a quote, Run again). They are a list under the field ("The
-   examples as a list" below); phones and low windows get one row that
-   scrolls sideways.
+   examples as a list" below), on a phone a list over the docked field
+   ("Phones: the start screen docks the field"); a low window gets one row
+   that scrolls sideways.
    The first keystroke fades them out one after another. Where the note
    stands under them (that one row), it then glides up into their room
    (.app-footer by --starters-room, the row's height plus margin,
@@ -668,7 +672,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 .composer-starter:nth-child(3 of :not([hidden])) { --starter-k: 2; }
 .composer-starter:nth-child(4 of :not([hidden])) { --starter-k: 3; }
 .composer-starter:nth-child(n + 5 of :not([hidden])) { --starter-k: 4; }
-@media (max-width: 640px), (max-height: 500px) {
+@media (min-width: 641px) and (max-height: 500px) {
   body.is-hero:not(.direct-comparison-active) .input-section > .app-footer {
     transition: transform var(--dur-layer) var(--ease-standard);
   }
@@ -713,21 +717,9 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   .composer-starter:hover { background: var(--raise); color: var(--ink); }
 }
 .composer-starter:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-@media (max-width: 640px) {
-  body.is-hero:not(.direct-comparison-active) .composer-starters {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-    /* Room for the focus ring inside the scroller's clip. */
-    padding-block: 3px;
-  }
-  .composer-starters::-webkit-scrollbar { display: none; }
-  .composer-starter { flex: 0 0 auto; }
-}
-/* A phone on its side: one row that scrolls sideways, as on a narrow phone,
-   so the empty start screen fits its height and has nothing to scroll. */
-@media (max-height: 500px) {
+/* A phone on its side: one row that scrolls sideways, so the empty start
+   screen fits its height and has nothing to scroll. */
+@media (min-width: 641px) and (max-height: 500px) {
   /* The block's own margin would be the last pixels to scroll into. */
   body.is-hero .input-section { margin-bottom: 0; }
   body.is-hero:not(.direct-comparison-active) .composer-starters {
@@ -735,6 +727,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     justify-content: flex-start;
     overflow-x: auto;
     scrollbar-width: none;
+    /* Room for the focus ring inside the scroller's clip. */
     padding-block: 3px;
   }
   .composer-starters::-webkit-scrollbar { display: none; }
@@ -750,7 +743,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   inherits: false;
   initial-value: 28px;
 }
-@media (max-width: 640px), (max-height: 500px) {
+@media (min-width: 641px) and (max-height: 500px) {
   body.is-hero:not(.direct-comparison-active) .composer-starters {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - var(--starters-fade-end)), transparent);
     mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - var(--starters-fade-end)), transparent);
@@ -903,10 +896,237 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   .composer-starter { position: relative; }
   .composer-starter::after { content: ""; position: absolute; inset: var(--hit-slop); }
 }
-@media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+@media (pointer: coarse) and (min-width: 641px) and (max-height: 500px) {
   body.is-hero:not(.direct-comparison-active) .composer-starters {
     padding-block: 9px;
     margin-top: 12px;
     margin-bottom: -6px;
   }
+}
+
+/* ---- Phones: one field for the start screen and the chat -----------------
+   To 640px the field has one form wherever it stands: at rest a 52px pill
+   docked at the bottom, (+) on the left, the question at reading size (17px,
+   which iOS does not zoom), Send or Demo on the right, both drawn 38px and
+   44px to the finger (composer.css above). Touched, it opens upward: the
+   question on top, at most six lines before it scrolls, and under it one
+   row that never wraps, (+), the reviewers, the chat model (with its level
+   from 420px) and Send fixed at the right; a long model name gives way
+   first. */
+@media (max-width: 640px) {
+  :root,
+  body.dark-mode {
+    --composer-pill-radius: 26px;
+  }
+  .chat-input-container .attach-trigger {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+  .chat-input-container .input-field {
+    font-size: var(--font-size-read);
+  }
+  body:not(.direct-comparison-preview) .chat-input-container > .input-field {
+    min-height: 44px;
+    max-height: calc(6lh + 16px);
+    padding-block: 8px;
+  }
+  body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field {
+    min-height: 38px;
+    max-height: 38px;
+    padding-block: 6px;
+  }
+}
+/* The level beside the chat model only where the name keeps about 90px:
+   narrower, the level took it down to 57px ("Muse E…") at 320px. */
+@media (min-width: 420px) and (max-width: 640px) {
+  .chat-input-container .composer-models .model-picker-display-level { display: inline; }
+}
+@media (max-width: 640px) and (pointer: fine), (max-width: 640px) and (pointer: none) {
+  .chat-input-container .input-action-btn-primary {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+}
+@media (max-width: 640px) and (pointer: coarse) {
+  .chat-input-container .input-action-btn-primary {
+    margin: -3px;
+    padding: 3px;
+  }
+  .chat-input-container .input-action-btn-primary::before { inset: 3px; }
+  .chat-input-container .input-action-btn-primary::after { inset: 2px; }
+}
+
+/* ---- Phones: the start screen docks the field ------------------------------
+   To 640px the empty start screen is the chat before its first message:
+   the field rests where a chat keeps it, as the same pill, at the safe
+   area's edge plus 8px (composer-collapse.js keeps the state, app-bootstrap.js
+   sets it for the first paint). Over it, from the top: the examples as a
+   short list, then the note; the greeting stands alone in the upper third
+   (components-input.css). The first question moves nothing at the foot of
+   the screen. There are no letter clouds here (letter-clouds.js).
+   The block is placed by left and right, not by a transform: the greeting
+   inside it is fixed to the screen, which a transformed block would take
+   with it. For the same reason the keyboard lifts it by its bottom. */
+@media (max-width: 640px) {
+  body.is-hero:not(.direct-comparison-active) .container { container-type: normal; }
+  body.is-hero:not(.direct-comparison-active) .input-section {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px))
+      calc(16px + env(safe-area-inset-left, 0px));
+    transform: none;
+    text-align: left;
+    /* Edge to edge in the page's colour: iPhone Safari colours the strip
+       behind its bottom bar after this box, as after the chat's (shell.css);
+       the strip that stood in for the letter clouds there is not needed. */
+    background: var(--composer-halo);
+  }
+  body.is-hero:not(.direct-comparison-active):not(:has(.watch-page:not([hidden]))) .app-bottom-edge { display: none; }
+  body.is-hero:not(.direct-comparison-active) .input-section > .chat-input-container { margin: 0; }
+  body.is-hero:not(.direct-comparison-active) .input-section > :is(.composer-starters, .agent-composer-notice) { order: -2; }
+  body.is-hero:not(.direct-comparison-active) .input-section > .app-footer { order: -1; }
+  /* A notice ("Loading chat models…") stands in the list's place. */
+  body.is-hero:not(.direct-comparison-active) .input-section > .agent-composer-notice {
+    position: static;
+    margin: 0 0 8px;
+  }
+  body.is-hero:not(.direct-comparison-active) .input-section:has(> .agent-composer-notice:not([hidden])) > .composer-starters {
+    display: none;
+  }
+
+  /* The examples: three rows of one line each, the question in the quiet
+     ink, its first letter on the greeting's 20px edge, the arrow "into the
+     field" at the other edge. Hairlines that run out at both ends between
+     them, never a box. A finger on a row darkens it at once. */
+  body.is-hero:not(.direct-comparison-active) .composer-starters {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+    margin: 0 0 4px;
+    padding: 0;
+    overflow: visible;
+  }
+  body.is-hero:not(.direct-comparison-active) .composer-starter {
+    position: relative;
+    flex: 0 0 auto;
+    min-height: 48px;
+    padding: 0 32px 0 4px;
+    border-radius: 0;
+    color: var(--ink-3);
+    font-size: var(--font-size-base);
+    line-height: 48px;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  body.is-hero:not(.direct-comparison-active) .composer-starter:nth-child(n + 2 of :not([hidden]))::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 4px;
+    right: 4px;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--line-soft) 8%, var(--line-soft) 92%, transparent);
+  }
+  body.is-hero:not(.direct-comparison-active) .composer-starter::after {
+    content: "";
+    position: absolute;
+    inset: 50% 4px auto auto;
+    width: 16px;
+    height: 16px;
+    margin-top: -8px;
+    background: var(--ink-3);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  body.is-hero:not(.direct-comparison-active) .composer-starter:active {
+    color: var(--ink);
+    transition-duration: 0s;
+  }
+  body.is-hero:not(.direct-comparison-active) .composer-starter:active::after { background: var(--ink); }
+  @media (forced-colors: active) {
+    body.is-hero:not(.direct-comparison-active) .composer-starter::after { forced-color-adjust: none; background: ButtonText; }
+  }
+  /* Where the keyboard leaves too little room above the field, the list
+     gives way rather than run into the greeting (composer-collapse.js
+     measures it); its room stays, so nothing under it moves. */
+  body.is-hero.start-list-yields:not(.direct-comparison-active) .composer-starters {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  body.is-hero.start-list-yields:not(.direct-comparison-active) .composer-starter {
+    opacity: 0;
+    transition: opacity var(--dur-press) var(--ease-out);
+  }
+
+  /* The note: one or two quiet lines between the list and the field, on
+     the same edge. Gone while the keyboard is open: every line above it
+     belongs to the question. */
+  body.is-hero:not(.direct-comparison-active) .input-section > .app-footer {
+    margin: 0 0 10px;
+  }
+  body.is-hero:not(.direct-comparison-active) .input-section > .app-footer .feedback-line {
+    justify-content: flex-start;
+    margin: 0;
+    padding: 0 4px;
+    font-size: var(--font-size-ui);
+    line-height: 1.4;
+  }
+  body.is-hero:not(.direct-comparison-active) .input-section > .app-footer .feedback-note {
+    text-align: left;
+    text-wrap: pretty;
+  }
+  body.is-hero.keyboard-open:not(.direct-comparison-active) .input-section > .app-footer { display: none; }
+
+  /* The field rests at the foot as in a chat, so its (+) menu opens upward
+     as there (shell.css), over the list, and ends below the header. */
+  body.is-hero:not(.direct-comparison-active) .chat-input-container .attach-menu {
+    top: auto;
+    bottom: calc(100% + 8px);
+    max-height: max(120px, min(60vh, 420px, calc(100dvh - var(--app-mobile-header-height, 56px) - 220px)));
+  }
+
+  /* On the keyboard: 8px above it, lifted by the bottom (see above), on the
+     keyboard's own curve while composer-keyboard.js moves it. */
+  body.is-hero.keyboard-open:not(.direct-comparison-active) .input-section {
+    bottom: var(--keyboard-lift, 0px);
+    padding-bottom: 8px;
+  }
+  body.is-hero.viewport-panned:not(.keyboard-open, .direct-comparison-active) .input-section {
+    bottom: calc(-1 * var(--viewport-drop, 0px));
+  }
+  body.is-hero.keyboard-moving:not(.direct-comparison-active) .input-section {
+    transition: bottom var(--dur-keyboard) var(--ease-keyboard), padding-bottom var(--dur-keyboard) var(--ease-keyboard);
+  }
+
+  /* Opening and closing: the box itself grows and shrinks (composer-collapse.js
+     writes its height), its bottom on the block's foot, so the list and the
+     note over it glide with it. Its row of controls stays on the bottom
+     edge, as while the first question glides (.is-morphing). */
+  body.is-hero.composer-animating:not(.direct-comparison-active) .chat-input-container {
+    align-content: flex-end;
+    overflow: clip;
+    transition:
+      height var(--dur-state) var(--ease-out),
+      padding var(--dur-state) var(--ease-out),
+      border-radius var(--dur-state) var(--ease-out),
+      box-shadow var(--dur-layer) var(--ease-standard);
+  }
+}
+/* In a chat the keyboard leaves 8px of air too (shell.css lifts the block). */
+@media (max-width: 640px) {
+  body.keyboard-open:not(.is-hero) .input-section { padding-bottom: 8px; }
 }

@@ -55,6 +55,13 @@ def _open_agent_level(page, level, tap=False):
     """
     chip = page.locator(".agent-model-picker .model-picker-display")
     row = page.locator(f'.agent-model-picker [data-picker-level="{level}"]')
+    # A phone's empty start rests as the chat's pill (composer.css): the chip
+    # is in the opened field.
+    if page.evaluate("() => document.body.classList.contains('composer-collapsed')"):
+        field = page.locator("#questionInput")
+        field.tap() if tap else field.click()
+        page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                               " && !document.body.classList.contains('composer-animating')")
     if tap:
         chip.tap()
         row.tap()
@@ -1123,11 +1130,27 @@ def test_removed_preference_and_legacy_phantom_search(browser, phase4_server, wi
         assert page.evaluate("() => App.userSettings.get('agent_model').model_id") == CATALOG["default_model_id"]
         # One line in the app's notice system (App.toast), gone once read.
         expect(page.locator("#appToasts .toast")).to_have_count(1)
+        if width <= 640:
+            # On a phone's docked start the line stands over the field, never
+            # on its (+) and Send (notices.js).
+            gap = page.evaluate("""async () => {
+              const toast = document.querySelector('#appToasts .toast');
+              await Promise.all(toast.getAnimations({subtree: true}).map(a => a.finished.catch(() => null)));
+              return document.querySelector('.chat-input-container').getBoundingClientRect().top
+                - toast.getBoundingClientRect().bottom;
+            }""")
+            assert gap >= 0, gap
         expect(page.locator("#agentModelNotice")).to_have_count(0)
         label = page.locator(".agent-model-picker .model-picker-display-text")
         expect(label).to_have_text("DeepSeek V4.1 Flash")
         expect(page.locator(".agent-model-picker .model-picker-display")).to_have_attribute(
             "title", re.compile(r"^DeepSeek V4\.1 Flash writes the answer"))
+        if width <= 640:
+            # A phone's empty start rests as the chat's pill (composer.css):
+            # the chip is measured in the opened field.
+            page.locator("#questionInput").click()
+            page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                                   " && !document.body.classList.contains('composer-animating')")
         if width > 360:
             assert label.evaluate("el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1")
         else:

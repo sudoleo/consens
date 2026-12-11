@@ -164,6 +164,7 @@
       }
       pill.classList.add("is-copied");
       label(true);
+      App.haptic?.("success");
       pill._copiedTimer = setTimeout(() => {
         pill.classList.remove("is-copied");
         label(false);

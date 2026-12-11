@@ -20,7 +20,14 @@
 // Das ist reines CSS in shell.css (Abschnitt A) — dieses Modul
 // ruehrt oberhalb von COLLAPSE_QUERY nichts an ausser der Feldhoehe beim
 // Verlassen des Hero-Zustands.
-// Exporte: window.App.composer.{collapse,expand,isCollapsed}
+//
+// Am Handy (bis 640px) hat der leere Startbildschirm dieselbe Form wie der
+// Chat: das Feld steht unten als Pille und oeffnet sich beim Antippen
+// (composer.css "Phones: the start screen docks the field"). Dort waechst
+// und schrumpft die Box selbst, nicht der Block: ueber ihr stehen die
+// Beispielfragen und der Hinweis, und die sollen mitgleiten statt zu springen.
+// app-bootstrap.js setzt die Pille schon vor dem ersten Bild.
+// Exporte: window.App.composer.{collapse,expand,isCollapsed,isStartScreen}
 // =====================================================================
 
 (function () {
@@ -31,6 +38,9 @@
   // Muss zur Breakpoint-Grenze der eingeklappten Optik in shell.css passen
   // (dieselbe, ab der der Composer fixiert am unteren Bildrand sitzt).
   const COLLAPSE_QUERY = "(max-width: 1099px)";
+  // Die Handy-Grenze, ab der auch der Startbildschirm die Pille hat
+  // (composer.css, app-bootstrap.js).
+  const PHONE_QUERY = "(max-width: 640px)";
   const COLLAPSED_CLASS = "composer-collapsed";
   const ANIMATING_CLASS = "composer-animating";
   const COLLAPSING_CLASS = "composer-collapsing";
@@ -44,6 +54,7 @@
   const SETTLE_LIMIT = 2;
 
   const mediaQuery = window.matchMedia(COLLAPSE_QUERY);
+  const phoneQuery = window.matchMedia(PHONE_QUERY);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let lastScrollY = window.scrollY;
   let animationTimer = null;
@@ -55,6 +66,12 @@
   // wachsen, klappte der Fuss trotzdem sprunghaft darunter auf.
   function composerBox() {
     return document.querySelector(".input-section");
+  }
+
+  // Was in der Hoehe gleitet: im Chat der ganze Block, auf dem Start am
+  // Handy die Box (siehe oben).
+  function movingBox() {
+    return dockedStart() ? document.querySelector(".input-section .chat-input-container") : composerBox();
   }
 
   function questionField() {
@@ -69,8 +86,16 @@
     return classes.contains("is-hero") || classes.contains("direct-comparison-preview");
   }
 
+  // The phone's empty start screen, whose field docks at the bottom like a
+  // chat's. Compare's start keeps its full composer under its cards.
+  function dockedStart() {
+    const classes = document.body.classList;
+    return phoneQuery.matches && classes.contains("is-hero")
+      && !classes.contains("direct-comparison-preview") && !classes.contains("direct-comparison-active");
+  }
+
   function isCollapsible() {
-    return mediaQuery.matches && !isStartScreen();
+    return mediaQuery.matches && (!isStartScreen() || dockedStart());
   }
 
   function isCollapsed() {
@@ -98,6 +123,10 @@
     const quote = document.getElementById("composerQuote");
     if (quote && !quote.hidden) return true;
 
+    // The row's way out when the chat models did not load stays in reach.
+    const retry = document.getElementById("agentModelsRetry");
+    if (retry && !retry.hidden) return true;
+
     const inputBox = document.querySelector(".input-section .chat-input-container");
     if (inputBox && (inputBox.classList.contains("attach-menu-open") ||
                      inputBox.querySelector(".model-picker-menu.is-open"))) {
@@ -124,8 +153,9 @@
     window.clearTimeout(animationTimer);
     animationTimer = null;
     settles = 0;
-    const box = composerBox();
-    if (box) box.style.height = "";
+    for (const box of [composerBox(), document.querySelector(".input-section .chat-input-container")]) {
+      if (box) box.style.height = "";
+    }
     document.body.classList.remove(ANIMATING_CLASS);
     document.body.classList.remove(COLLAPSING_CLASS);
   }
@@ -138,7 +168,7 @@
   // neue Hoehe springen. Das letzte Stueck gleitet deshalb auch, hoechstens
   // SETTLE_LIMIT-mal; danach nimmt der Block seine Hoehe, wie sie ist.
   function settleAnimation() {
-    const box = composerBox();
+    const box = movingBox();
     if (!box || !box.style.height || settles >= SETTLE_LIMIT) {
       endAnimation();
       return;
@@ -162,7 +192,7 @@
   }
 
   function animateToggle(applyState, collapsing) {
-    const box = composerBox();
+    const box = movingBox();
     // The step out of (or back to) the start screen animates the box itself
     // (app-core.js glideComposer); a second height animation here would pull
     // against it.
@@ -239,6 +269,9 @@
   // Feld setzen (nur so geht die Tastatur auf und der Cursor bleibt drin) und
   // den nachfolgenden Klick verwerfen.
   let clickGuard = null;
+  // Parts of the composer block whose tap is their own action.
+  const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, .agent-composer-notice, "
+    + ".agent-hold, .agent-queue, #composerStarters, .app-footer";
 
   function releaseClickGuard() {
     if (!clickGuard) return;
@@ -283,8 +316,9 @@
     // The Agent notices of the composer carry their own action ("Choose
     // models", "Review"); a tap there is that action, not a tap on the field.
     // So do a reviewer's pause and the waiting messages above the field
-    // (a tap on "Write to the agent" went to the field instead).
-    if (event.target.closest(".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, .agent-composer-notice, .agent-hold, .agent-queue")) return;
+    // (a tap on "Write to the agent" went to the field instead), and on a
+    // phone's start screen the examples and the note over the pill.
+    if (event.target.closest(OWN_TAPS)) return;
 
     // Waehrend eines Laufs ist der Senden-Knopf der Abbrechen-Knopf: der
     // einzige Griff, der eingeklappt sichtbar bleibt und seine eigene Wirkung
@@ -311,25 +345,32 @@
   // das eine Frage vorbefuellt).
   document.addEventListener("focusin", function (event) {
     if (event.target.closest?.("#sendButton.is-cancel-action")) return;
-    if (event.target.closest?.(".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, .agent-composer-notice, .agent-hold, .agent-queue")) return;
+    if (event.target.closest?.(OWN_TAPS)) return;
     if (event.target.closest?.(".input-section")) expand();
   });
 
   // "Oeffnet sich, wenn man reintippt": auch dann, wenn der Fokus schon im
   // eingeklappten Feld sitzt (direkt nach dem Absenden bleibt er dort, wenn
   // die Tastatur offen bleibt). Capture-Phase, damit die Klasse weg ist,
-  // bevor der Autosizer die neue Hoehe misst.
+  // bevor der Autosizer die neue Hoehe misst. An empty field's input on a
+  // phone's start (the page announcing a cleared or re-labelled field) keeps
+  // the pill.
   document.addEventListener("input", function (event) {
-    if (event.target === questionField()) expand();
+    const input = questionField();
+    if (event.target !== input) return;
+    if (dockedStart() && !input.value && document.activeElement !== input) return;
+    expand();
   }, true);
 
   // Fokus weg und nichts Angefangenes im Feld: zurueck auf eine Zeile. Ein
   // Tick warten, weil der Fokus beim Oeffnen eines Menues kurz nirgends liegt.
+  // A dialog the field opened (the login a guest's chip asks for) is not
+  // leaving it: closed, it hands the focus back into the field.
   document.addEventListener("focusout", function (event) {
     if (!event.target.closest?.(".input-section")) return;
     window.setTimeout(function () {
       const active = document.activeElement;
-      if (active && active.closest?.(".input-section")) return;
+      if (active && active.closest?.(".input-section, dialog[open], [aria-modal='true']")) return;
       collapse();
     }, 0);
   });
@@ -349,24 +390,44 @@
   // Orientierungswechsel) bliebe der Composer sonst als Klasse haengen und
   // waere beim Zurueckdrehen im falschen Zustand.
   function syncBreakpoint() {
-    if (mediaQuery.matches || !isCollapsed()) return;
+    if (isCollapsible() || !isCollapsed()) return;
     endAnimation();
     document.body.classList.remove(COLLAPSED_CLASS);
     syncFieldHeight();
   }
 
   mediaQuery.addEventListener?.("change", syncBreakpoint);
+  // Narrowed to a phone on the empty start screen: the field docks as the pill.
+  phoneQuery.addEventListener?.("change", function () {
+    syncBreakpoint();
+    if (dockedStart()) collapse();
+  });
   window.addEventListener("resize", syncBreakpoint, { passive: true });
 
   // Ein geladenes Bookmark und der Demo-Lauf verlassen den Hero-Zustand, ohne
   // durch sendQuestion() zu gehen. Auch dann steht ab jetzt eine Antwort auf
   // dem Schirm, und der Composer ist die kleine Zeile darunter.
   let wasStart = isStartScreen();
+  let wasDocked = dockedStart();
+  // A pill that gave way to a start that does not dock (a moment of
+  // Compare's look while the account was still unknown) rests as the pill
+  // again when the start docks once more, unless something was begun in the
+  // field. A field the person opened stays open.
+  let restsOnReturn = !wasDocked && isCollapsed();
   new MutationObserver(function () {
+    const pill = isCollapsed();
+    // Compare's start (its cards) comes after the first paint's pill.
+    if (pill && !isCollapsible()) syncBreakpoint();
     const nowStart = isStartScreen();
+    const docked = dockedStart();
+    if (wasDocked && !docked) restsOnReturn = pill;
+    if (docked && !wasDocked && restsOnReturn && nowStart === wasStart && !questionField()?.value
+      && !document.querySelector(".input-section")?.contains(document.activeElement)) collapse();
+    if (docked) restsOnReturn = false;
+    wasDocked = docked;
     if (nowStart === wasStart) return;
     wasStart = nowStart;
-    if (nowStart) expand();
+    if (nowStart && !dockedStart()) expand();
     else collapse();
     // The glide between both (app-core.js) sizes the field before its first
     // frame; measuring here as well forced the new layout twice.
@@ -382,9 +443,45 @@
 
   document.addEventListener("transitionend", function (event) {
     if (event.propertyName !== "height") return;
-    if (event.target !== composerBox()) return;
+    if (event.target !== movingBox()) return;
     settleAnimation();
   });
+
+  // ---- Room on the phone's start screen --------------------------------------
+  // With the keyboard up the field sits on it, and the examples over the
+  // field give way where they would reach the greeting (composer.css,
+  // body.start-list-yields). Measured for where the block ends up: its
+  // bottom follows the keyboard on a transition (--keyboard-lift from
+  // composer-keyboard.js), so the list's place comes from the block's height.
+  const YIELD_CLASS = "start-list-yields";
+  let roomFrame = 0;
+
+  function syncStartRoom() {
+    roomFrame = 0;
+    const dock = composerBox();
+    const list = document.getElementById("composerStarters");
+    let yields = false;
+    if (dock && list && dockedStart() && document.body.classList.contains("keyboard-open")) {
+      const greeting = Array.from(document.querySelectorAll(".hero-greeting"))
+        .find(function (el) { return el.getClientRects().length; });
+      const lift = parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0;
+      const top = window.innerHeight - lift - dock.offsetHeight + list.offsetTop;
+      yields = Boolean(greeting) && top < greeting.getBoundingClientRect().bottom + 12;
+    }
+    if (document.body.classList.contains(YIELD_CLASS) !== yields) {
+      document.body.classList.toggle(YIELD_CLASS, yields);
+    }
+  }
+
+  function queueStartRoom() {
+    if (!roomFrame) roomFrame = window.requestAnimationFrame(syncStartRoom);
+  }
+
+  new MutationObserver(queueStartRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  if (composerBox()) {
+    new MutationObserver(queueStartRoom).observe(composerBox(), { attributes: true, attributeFilter: ["style"] });
+  }
+  window.addEventListener("resize", queueStartRoom, { passive: true });
 
   window.App.composer = {
     collapse: collapse,
@@ -393,11 +490,14 @@
     isStartScreen: isStartScreen
   };
 
-  // Der Hero-Zustand startet immer offen. "New chat" kommt ueber den
-  // Beobachter oben an (die Klasse is-hero), waehrend app-core.js den Weg
-  // zurueck gleiten laesst; ein eigener Klick-Listener animierte die Hoehe
-  // gegen dieses Gleiten.
+  // Der Hero-Zustand startet offen, am Handy als Pille. "New chat" kommt
+  // ueber den Beobachter oben an (die Klasse is-hero), waehrend app-core.js
+  // den Weg zurueck gleiten laesst; ein eigener Klick-Listener animierte die
+  // Hoehe gegen dieses Gleiten.
   window.addEventListener("pageshow", function () {
-    if (isStartScreen()) expand();
+    if (dockedStart()) collapse();
+    else if (isStartScreen()) expand();
   });
+  // A stored Compare choice or a wider window than app-bootstrap.js saw.
+  syncBreakpoint();
 })();

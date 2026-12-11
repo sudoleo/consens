@@ -1495,7 +1495,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Hinweise (`notices.js`):** `App.toast({message, tone, action, undo,
     onExpire, duration, key})` → `{update, settle, cancel, dismiss,
     focusAction}`; eine Zeile über dem Composer (`--toast-lift`: Composer,
-    Tastatur, Safe Area), immer nur eine, weitere warten (eine mit Aktion
+    auf dem angedockten Start am Handy das Feld selbst, Tastatur, Safe
+    Area), immer nur eine, weitere warten (eine mit Aktion
     verdrängt sofort, die vorige wird „expired“; Ersetzen — Aktion oder
     gleicher `key` — schaltet die Warteschlange nicht weiter), `role=status`,
     Dauer nach Wortzahl (3–10 s, mit Aktion ≥ 5 s), Fehler (`tone: "error"`,
@@ -2037,9 +2038,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Kante hat deshalb einen flachen, vollbreiten Kasten in Seitenfarbe:
   oben `.app-mobile-header-edge` (Span im Kopf, 24 px, `--ground`, nach 8 px
   ausgeblendet, `pointer-events: none`), unten im Thread die fixierte
-  `.input-section` (`--composer-halo`, deckungsgleich mit ihrem Halo), auf
-  Startbildschirm und Watches `.app-bottom-edge` (fixed, 24 px, z 1 über den
-  Wolken bzw. 1401 über `.watch-page`, im Thread aus). Solange Sidebar oder
+  `.input-section` (`--composer-halo`, deckungsgleich mit ihrem Halo), ebenso
+  auf dem Startbildschirm am Handy (bis 640 px angedockt, seit 2026-12-11), auf
+  dem breiteren Startbildschirm und den Watches `.app-bottom-edge` (fixed,
+  24 px, z 1 über den Wolken bzw. 1401 über `.watch-page`, im Thread und auf
+  dem Start am Handy aus). Solange Sidebar oder
   Dialog offen sind, hält Safari die alte Farbe absichtlich fest; danach
   folgt sie. Neue fixierte Ebenen an einer Kante: flach + deckende
   Seitenfarbe, oder darunter bleiben; `SAFARI_BAR_COLOURS` in
@@ -3959,7 +3962,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chip-Menü oder im (+)-Menü, das Reasoning jetzt auch auf dem
   Startbildschirm führt. In Agent steuert die Stufe nur das Chatmodell, nie
   die Prüfer; unter 701 px und im einzeiligen Chat-Feld am Desktop bleibt das
-  Wort weg (die Frage hat Vorrang). Die frühere Leiste unter
+  Wort weg (die Frage hat Vorrang). Am Handy ab 420 px steht es im geöffneten
+  Feld des Startbildschirms wieder da, wo der Name noch rund 90 px behält
+  (`composer.css`). Die frühere Leiste unter
   dem Feld samt „Attach“-Knopf ist weg; Dateien kommen über das (+).
   Werkzeuge und Marken gehören in jedem Modus zum Startbildschirm (Hero oder
   Compare-Start mit leeren Antwortkarten, `App.composer.isStartScreen()`); in
@@ -4245,8 +4250,36 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (Settings → Display → Letter animations, seit 2026-10-23; gilt seit
   2026-11-13 nur noch für die Wolken) zeigt gar keine:
   `wanted()` ist dann falsch, ein Umschalten (`userSettings.onChange`) blendet
-  die Ebene sofort aus oder ein. Tests: `tests/js/letter-clouds.test.mjs`,
+  die Ebene sofort aus oder ein. Am Handy (bis 640 px, seit 2026-12-11) gibt
+  es die Wolken nicht: `mount()` baut Ebene, Leinwände und Zuhörer erst, wenn
+  das Fenster breiter ist (kein Canvas, kein Bildtakt, nur der Zuhörer auf die
+  Breite); wird es wieder schmal, ist `wanted()` falsch und die Ebene geht wie
+  beim Verlassen des Hero. Tests: `tests/js/letter-clouds.test.mjs`,
   Browser `tests/e2e/test_letter_clouds.py`.
+- **Die Unterhaltung am Handy (seit 2026-12-11, bis 640 px)** —
+  `agent-chat.css` „Phones: the conversation“: der Chat steht 20 px vom Rand
+  (`layout.css`, `.container` 14 px plus 6 px des Body). Frage als Blase
+  `--raise` rechts, höchstens 86 %, 17 px/1,45, Ecken 20 px; 28 px bis zur
+  Antwort, 40 px vom Antwortende bis zur nächsten Frage. Kopf der Antwort
+  15 px `--ink-3`, die ganze Zeile 44 px Ziel, das Panel-Glyph ein eigenes
+  44-px-Ziel an der Kante; die Formen „wer prüfte“ stehen für 15 px in eigenen
+  Container-Queries (die Wörter haben die Spalte weniger 84 px); ab 392 px
+  Spalte abwärts die kürzeste Form, unter 320 px „Geprüft“ allein (Notes
+  zählt das Ergebnis). Gedrückt wechselt eine Zelle nur den Ton, ohne
+  Schrumpfen. Antworttext
+  17 px/1,55, Absätze 0,85 em, h2 20 px, h3 17 px, Listen 22 px Einzug,
+  Zitat mit Haarlinie, Links unterstrichen in `--ink`. Tabellen
+  (`.markdown-table-wrap`) und Code (`pre`, Scroller ist `pre > code`, damit
+  Kopieren als 44-px-Ziel in der Ecke bleibt) reichen bis an beide
+  Bildschirmkanten, scrollen in sich (`overscroll-behavior-inline: contain`)
+  und laufen in den 20 px am Rand per Maske aus; ihr Text beginnt an der
+  Textkante. Absage/Grenze (`.run-blocked`) als ruhige Fläche über die
+  Textbreite, Aktionen als Knöpfe über die Breite. „Neueste Nachricht“
+  (`chat-scroll.css`) ist am Handy ein runder 40-px-Knopf, der beim Gehen
+  ausblendet (`transition-behavior: allow-discrete`). Haptik über
+  `App.haptic?.()`: Senden `medium`, Stopp `light` (`query-send.js`),
+  Kopieren `success` (`answer-copy.js`), Tipp auf eine Marke `selection`
+  (`agent-chat.js`).
 - **Thread-Layout: Composer unten (2026-07-27)** — ab dem ersten Lauf liest
   sich `/app` als Thread: Frage oben, Lauf, Antwort, Modellantworten, Composer
   am unteren Bildrand. Das DOM behaelt die Reihenfolge Input → Consensus →
@@ -5240,7 +5273,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Hochscrollen holt Modus, Modelle und Fuß zurück; getippter Text wird nie unter
   den Fingern weggeräumt. Zustand ist allein `body.composer-collapsed`; Desktop
   und der Startbildschirm (`App.composer.isStartScreen()`: Hero oder
-  Compare-Start) sind bewusst ausgenommen. Ein
+  Compare-Start) sind bewusst ausgenommen, außer dem leeren Start am Handy
+  (seit 2026-12-11, bis 640 px, `dockedStart()`, nicht im Compare-Start): dort
+  dockt das Feld unten an wie im Chat (`composer.css` „Phones: the start
+  screen docks the field“, `position: fixed` über die volle Breite in
+  Seitenfarbe, gehoben über `bottom: var(--keyboard-lift)`) und ruht als dieselbe Pille, ab dem ersten
+  Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
+  wenn das Feld leer ist. Über der Pille stehen die Beispielfragen als Liste
+  (`#composerStarters`) und der Hinweis; Tipp oder Fokus öffnet das Feld, dabei
+  gleitet die Box (`movingBox()`), nicht der Block; das (+)-Menü öffnet dort
+  nach oben wie im Chat. Konnten die Chatmodelle nicht laden, öffnet sich die
+  Pille für „Reload models“ in ihrer Zeile (`agent-chat.js`). Hat die Person
+  das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
+  und ebenso hinter einem Dialog, den es öffnet (Login eines Gasts). Ein `input` eines leeren,
+  nicht fokussierten Feldes (die Seite meldet ein geleertes Feld) lässt die
+  Pille stehen. Mit offener Tastatur weicht die Liste (`body.start-list-yields`,
+  `syncStartRoom`), wo sie die Begrüßung erreichen würde. Die erste Frage
+  bewegt das Feld damit nicht mehr: es steht schon, wo der Chat es hat. Ein
   stehendes Zitat (`#composerQuote`) zählt wie ein Anhang als „Angefangenes“
   und verhindert das automatische Zuklappen. Die Bewegung dazwischen animiert
   die Höhe der `.input-section` (`body.composer-animating`, `shell.css`); der
@@ -7235,24 +7284,27 @@ der Agent nach Anmerkungen geprüft hatte. Abstände aus der Skala (`foundation.
 die erste Glyphe auf der Textkante (`margin-left: -8px`). Eine
 Container-Query auf der Leiste (`container: agent-review`, ≤ 720 px) stellt
 den Score in eine eigene Zeile darüber, damit die Links auch neben der
-offenen Agent-Leiste einzeilig bleiben. Bis 640 px sind die Zellen ein Raster
-fester Spalten (`--cell`: fünf für Notes, Sources, Copy, Watch, Share; sechs
-mit Answers), Glyphe und Anzahl über dem Wort, links beginnend. Eine Zelle
-ist höchstens ihre Spalte und mindestens ihr Wort (`min-width: max-content`,
-Wort ≥ 44 px): ein breiteres Wort („Keine Einwände“) behält seine Breite, die
-Zellen danach rücken auf. Wo die Wörter in einer Zeile keine Luft mehr
-hätten, steht die Leiste als Raster aus drei Spalten auf zwei Zeilen (Evidenz
-über den Aktionen, `grid-template-columns: repeat(3, minmax(max-content,
-1fr))`): sechs Zellen bis 420 px („Anmerkungen“ bis „Teilen“ brauchen 323 der
-358 px eines 390-px-Handys), fünf unter 375 px (273 der 278 px eines
-320-px-Handys); vier bleiben in einer Zeile, Score und Prüfstatus nehmen dann
-eine Zeile über alle Spalten; die Telefonregeln von
+offenen Agent-Leiste einzeilig bleiben. Bis 640 px (seit 2026-12-11) ist die
+Leiste eine Zeile gleich breiter Spalten über die Textbreite: ein Grid, das
+seine Zellen zählt (`--links` aus `:nth-child(n of .agent-evidence-link)`,
+`--acts` aus den Aktionen) und `repeat(…, minmax(max-content, 1fr))` setzt;
+Glyphe 22 px (mit Anzahl) über dem Wort (13 px), Ziel 56 px hoch, gedrückt
+der Ton `--raise`. Passen die Wörter nicht nebeneinander (sechs Zellen auf
+Deutsch bei 375 px, fünf bei 320 px), scrollt die Zeile seitlich in sich
+(`overflow-x: auto`, `overscroll-behavior-inline: contain`) und läuft an den
+Bildschirmkanten per Maske aus; sie reicht dafür über die 20-px-Kante bis an
+den Rand, ihr Innenabstand setzt die erste Zelle zurück auf die Textkante.
+Score, Prüfstatus und die Prüfer bei der Arbeit stehen als eigene Zeilen
+darüber (`grid-column: 1 / -1`, `contain: inline-size`, damit sie keine
+Spalte breiter machen); die Telefonregeln von
 `shell.css` für `.consensus-footer-tabs`/`.consensus-tab` gelten nicht für
-`.agent-evidence-links`. Der Status einer Prüfung steht als leises Wort am
-Ende der Leiste (`.agent-review > .agent-review-status`). Ohne Antworttext
+`.agent-evidence-links`. Der Status einer Prüfung steht auf dem Desktop als
+leises Wort am Ende der Leiste (`.agent-review > .agent-review-status`), am
+Handy als Zeile mit Punkt in seiner Ampelfarbe und ruhigem Satz (15 px). Ohne Antworttext
 setzt `placeRow` die Leiste hinter Meldung und Retry (B8). Compare-Antworten
 enden in derselben Leiste (`model-answer-reader.js` `directFooter`: Sources
-mit Anzahl klappt die Liste auf, Copy), in der Typografie der Antwort (17 px/1.7).
+mit Anzahl klappt die Liste auf, Copy), in der Typografie der Antwort (17 px/1.7,
+am Handy 17 px/1.55).
 Die Gestaltung gilt auch für gespeicherte und archivierte Antworten; der
 Rhythmus eines Agent-Turns (Frage → „Thought for“ `--space-5`, Aktivität →
 Text `--space-3`, Leiste → nächste Frage `--space-7`) ist live und im
@@ -9306,7 +9358,14 @@ Turn 3 und spätere Turns benutzen eine serverseitig autoritative Context-Versio
   gäbe die Worte ohne die Dateien zurück, und eine Nachricht nur aus Dateien
   hieße ihre Namen; `editLastMessage` verweigert dort auch selbst).
   Er sitzt links neben der Blase auf ihrer letzten Zeile, absolut, ohne eigenen
-  Platz, immer sichtbar (kein Hover nötig, 44 px Fingerfläche). Ein Klick
+  Platz, immer sichtbar (kein Hover nötig, 44 px Fingerfläche). Am Handy
+  (bis 640 px, seit 2026-12-11) gibt es den Stift nicht: ein langer Druck
+  (450 ms, Finger ohne Bewegung) auf die Blase öffnet über `App.popover` ein
+  Menü (`.bookmark-menu.thread-ask-menu`) mit „Copy“ und, wo der Stift stünde
+  (`askCanEdit`, dieselben Bedingungen), „Edit“; Haptik `light` beim Öffnen,
+  `success` nach dem Kopieren. Fragen im Verlauf haben nur „Copy“. Die Blase
+  nimmt dort keine Textauswahl an (`user-select: none`,
+  `-webkit-touch-callout: none`). Ein Klick
   (`editLastMessage`) legt `#threadAskText[data-question]` ins Feld, Cursor ans
   Ende; gesendet wird als neue Nachricht, nichts wird ersetzt oder verzweigt.
   Steht schon ein Entwurf im Feld, bleibt er (wie `restoreUnsentDraft` nie einen

@@ -315,6 +315,10 @@
     effort.dataset.available = String(ready && model?.reasoning_available);
     effort.parentElement.hidden = true;
     document.getElementById("agentModelsRetry")?.toggleAttribute("hidden", catalogStatus !== "failed");
+    // The way out stands in the field's row: a phone's start resting as the
+    // pill opens for it (composer-collapse.js).
+    if (catalogStatus === "failed" && document.body.classList.contains("is-hero")
+      && document.body.classList.contains("composer-collapsed")) App.composer?.expand?.();
     App.initCustomModelPicker?.(select, { grouped: true, secondarySelect: effort, secondaryLabel: 'Reasoning' });
     // One chip, one menu: the chat model above, its reviewers below (the
     // models that also answer compare_models; model-picker.js, linked
@@ -1517,6 +1521,114 @@
   // every follow-up (liveTurn.take).
   document.addEventListener('click', event => {
     if (event.target?.closest?.('#threadAsk .thread-ask-edit')) editLastMessage();
+  });
+  // A phone shows no pencil (agent-chat.css): a long press on a message's
+  // bubble opens its menu, Copy and, where the pencil would stand, Edit. The
+  // bubble takes no text selection there, so iOS opens no callout of its
+  // own. The menu is an App.popover like every other one.
+  const askPhone = window.matchMedia?.('(max-width: 640px)');
+  const HOLD_MS = 450;
+  const HOLD_SLOP = 10;
+  const ASK_ICONS = { copy: 'M9 9h11v11H9zM15 5V3H3v12h2', edit: 'M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4' };
+  let askHold = null;
+  let askMenu = null;
+  function askCanEdit(bubble) {
+    const ask = bubble.closest('#threadAsk');
+    const edit = ask?.querySelector('.thread-ask-edit');
+    return !!edit && !edit.hidden && !ask.classList.contains('is-watch-run')
+      && !document.body.classList.contains('thread-message-pending')
+      && !(document.getElementById('threadAskAttachments')?.childElementCount > 0);
+  }
+  function closeAskMenu() {
+    if (!askMenu) return;
+    const { menu } = askMenu;
+    askMenu = null;
+    if (App.popover?.leave) App.popover.leave(menu, () => { App.popover.unregister(menu); menu.remove(); });
+    else menu.remove();
+  }
+  function askMenuItem(action, label) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'bookmark-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.tabIndex = -1;
+    item.dataset.action = action;
+    item.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ASK_ICONS[action]}"/></svg>`;
+    const word = document.createElement('span');
+    word.textContent = label;
+    item.append(word);
+    return item;
+  }
+  function openAskMenu(bubble) {
+    closeAskMenu();
+    const text = bubble.querySelector('.thread-ask-text, .thread-history-question-text');
+    const question = text?.dataset.question || text?.textContent || '';
+    if (!question.trim()) return;
+    const menu = document.createElement('div');
+    menu.className = 'bookmark-menu thread-ask-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', App.t ? App.t('Message options') : 'Message options');
+    menu.append(askMenuItem('copy', 'Copy'));
+    if (askCanEdit(bubble)) menu.append(askMenuItem('edit', 'Edit'));
+    App.popover?.register(menu, { close: () => closeAskMenu() });
+    App.popover?.opened(menu, { trigger: bubble });
+    App.popover?.menuKeys?.(menu, { close: () => closeAskMenu(), opener: bubble });
+    document.body.append(menu);
+    // Under the bubble, its right edge on the bubble's; above it where the
+    // screen ends first.
+    const bounds = bubble.getBoundingClientRect();
+    const below = bounds.bottom + 6 + menu.offsetHeight <= window.innerHeight - 8;
+    menu.style.left = `${Math.max(8, Math.min(bounds.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${below ? bounds.bottom + 6 : Math.max(8, bounds.top - 6 - menu.offsetHeight)}px`;
+    menu.classList.toggle('opens-up', !below);
+    askMenu = { menu, bubble };
+    menu.tabIndex = -1;
+    menu.focus({ preventScroll: true });
+    menu.addEventListener('click', event => {
+      const item = event.target.closest('.bookmark-menu-item');
+      if (!item) return;
+      event.stopPropagation();
+      closeAskMenu();
+      if (item.dataset.action === 'edit') { editLastMessage(); return; }
+      navigator.clipboard?.writeText(question)
+        .then(() => App.haptic?.('success'))
+        .catch(() => App.showPopup?.('Copy to clipboard failed.'));
+    });
+  }
+  function dropAskHold() {
+    if (!askHold) return;
+    clearTimeout(askHold.timer);
+    askHold = null;
+  }
+  document.addEventListener('pointerdown', event => {
+    if (askMenu && !askMenu.menu.contains(event.target)) closeAskMenu();
+    if (event.pointerType === 'mouse' || !askPhone?.matches) return;
+    const bubble = event.target?.closest?.('#threadAsk .thread-ask-bubble, .thread-history-question .thread-ask-bubble');
+    if (!bubble || event.target.closest('button, a')) return;
+    dropAskHold();
+    askHold = { x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+      askHold = null;
+      App.haptic?.('light');
+      openAskMenu(bubble);
+    }, HOLD_MS) };
+  }, { passive: true, capture: true });
+  document.addEventListener('pointermove', event => {
+    if (askHold && Math.hypot(event.clientX - askHold.x, event.clientY - askHold.y) > HOLD_SLOP) dropAskHold();
+  }, { passive: true });
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, dropAskHold, { passive: true });
+  // Android's own long-press menu would open over ours.
+  document.addEventListener('contextmenu', event => {
+    if (askPhone?.matches && event.target?.closest?.('#threadAsk .thread-ask-bubble, .thread-history-question .thread-ask-bubble')) event.preventDefault();
+  });
+  window.addEventListener('resize', () => closeAskMenu(), { passive: true });
+  document.addEventListener('scroll', event => {
+    if (askMenu && event.target?.contains?.(askMenu.bubble)) closeAskMenu();
+  }, { passive: true, capture: true });
+  // A tapped mark opens its card (consensus-insights.js); the finger feels it.
+  const coarse = window.matchMedia?.('(pointer: coarse)');
+  document.addEventListener('click', event => {
+    if (!coarse?.matches || event.target?.closest?.('a, button')) return;
+    if (event.target?.closest?.('.consensus-answer-body .cx-claim.is-interactive')) App.haptic?.('selection');
   });
   // A turn keeps running on the server when this page goes away (reload, a
   // phone that discarded the tab). Its identity stays in this tab's session

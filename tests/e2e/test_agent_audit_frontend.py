@@ -1221,7 +1221,8 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
     Share still there; a click puts the Markdown and the rendered answer on
     the clipboard and says so in place, without moving a cell. The newest
     message has its pencil once the run is over, beside the bubble, and it
-    puts the message back into the box."""
+    puts the message back into the box; a phone has no pencil, a long press
+    on the bubble opens Copy and Edit instead."""
     context, page, errors = open_audit_page(browser, phase4_server, width, dark,
                                             feedback_events("checking", "done", final=True))
     try:
@@ -1266,28 +1267,47 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
         assert outcome.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), outcome.text_content()
         assert head.locator(".agent-activity-time").is_visible() == (width > 640)
 
-        # The pencil: left of the bubble, on the middle of its last line.
-        # With a mouse only while the pointer is on the message; under a
-        # finger always.
         page.evaluate("() => document.getElementById('threadAsk').scrollIntoView({block: 'center'})")
         edit = page.locator("#threadAsk .thread-ask-edit")
-        expect(edit).to_be_visible()
-        mouse = page.evaluate("() => matchMedia('(hover: hover) and (pointer: fine)').matches")
-        assert mouse == (width > 640), mouse
-        page.mouse.move(width - 4, 4)
-        expect(edit).to_have_css("opacity", "0" if mouse else "1")
-        page.locator("#threadAskText").hover()
-        expect(edit).to_have_css("opacity", "1")
-        bubble = page.locator("#threadAsk .thread-ask-bubble").bounding_box()
-        pencil = edit.bounding_box()
-        line = page.locator("#threadAskText").evaluate("el => parseFloat(getComputedStyle(el).lineHeight)")
-        assert pencil["x"] + pencil["width"] <= bubble["x"] - 2, (pencil, bubble)
-        last_line_middle = bubble["y"] + bubble["height"] - 11 - line / 2
-        assert abs(pencil["y"] + pencil["height"] / 2 - last_line_middle) <= 1, (pencil, bubble, line)
-        expect(edit).to_have_attribute("aria-label", "Edit and send again")
-        page.wait_for_timeout(200)
-        _snapshot(page, f"edit-pencil-{width}-{'dark' if dark else 'light'}")
-        edit.click()
+        if width <= 640:
+            # A phone has no pencil (agent-chat.css): a long press on the
+            # bubble opens the message's menu (agent-chat.js), without the
+            # text selection of iOS, and Edit puts the message back.
+            expect(edit).to_be_hidden()
+            bubble = page.locator("#threadAsk .thread-ask-bubble")
+            assert bubble.evaluate("el => getComputedStyle(el).userSelect") == "none"
+            box = bubble.bounding_box()
+            point = {"pointerType": "touch", "isPrimary": True, "clientX": box["x"] + 20, "clientY": box["y"] + 20}
+            bubble.dispatch_event("pointerdown", point)
+            page.wait_for_timeout(600)
+            bubble.dispatch_event("pointerup", point)
+            menu = page.locator(".thread-ask-menu")
+            expect(menu.locator(".bookmark-menu-item")).to_have_text(["Copy", "Edit"])
+            page.wait_for_timeout(200)
+            _snapshot(page, f"edit-menu-{width}-{'dark' if dark else 'light'}")
+            menu.locator('[data-action="edit"]').click()
+            expect(menu).to_have_count(0)
+        else:
+            # The pencil: left of the bubble, on the middle of its last line.
+            # With a mouse only while the pointer is on the message; under a
+            # finger always.
+            expect(edit).to_be_visible()
+            mouse = page.evaluate("() => matchMedia('(hover: hover) and (pointer: fine)').matches")
+            assert mouse == (width > 640), mouse
+            page.mouse.move(width - 4, 4)
+            expect(edit).to_have_css("opacity", "0" if mouse else "1")
+            page.locator("#threadAskText").hover()
+            expect(edit).to_have_css("opacity", "1")
+            bubble = page.locator("#threadAsk .thread-ask-bubble").bounding_box()
+            pencil = edit.bounding_box()
+            line = page.locator("#threadAskText").evaluate("el => parseFloat(getComputedStyle(el).lineHeight)")
+            assert pencil["x"] + pencil["width"] <= bubble["x"] - 2, (pencil, bubble)
+            last_line_middle = bubble["y"] + bubble["height"] - 11 - line / 2
+            assert abs(pencil["y"] + pencil["height"] / 2 - last_line_middle) <= 1, (pencil, bubble, line)
+            expect(edit).to_have_attribute("aria-label", "Edit and send again")
+            page.wait_for_timeout(200)
+            _snapshot(page, f"edit-pencil-{width}-{'dark' if dark else 'light'}")
+            edit.click()
         field = page.locator("#questionInput")
         expect(field).to_have_value(QUESTION)
         expect(field).to_be_focused()
@@ -1361,9 +1381,9 @@ def test_a_message_with_files_has_no_pencil(browser, phase4_server, words):
 def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_server, width):
     """German on a phone: the head names the reviewers and keeps the outcome
     whole (only the names may end in "…"), and the five cells under the
-    answer keep their words whole and apart: one row at 390px, three
-    columns over two lines at 320px, where one row left no air between
-    the words."""
+    answer keep their words whole and apart, in one row: across the text at
+    390px; at 320px, where the words do not fit side by side, the row
+    scrolls sideways in itself, never the page."""
     context, page, errors = open_audit_page(browser, phase4_server, width, False,
                                             feedback_events("checking", "done", final=True), lang="de")
     try:
@@ -1380,12 +1400,10 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         assert head.bounding_box()["height"] <= 24, head.bounding_box()
         cells = page.evaluate(ROW_CELLS)
         assert len(cells) == 5, cells
-        lines = [cells] if width >= 375 else [cells[:3], cells[3:]]
-        assert [len({round(cell["top"]) for cell in line}) for line in lines] == [1] * len(lines), cells
-        if width < 375:
-            # The second line in the columns of the first.
-            assert cells[3]["top"] > cells[0]["top"] and all(
-                abs(cells[3 + i]["left"] - cells[i]["left"]) < 0.5 for i in range(2)), cells
+        assert len({round(cell["top"]) for cell in cells}) == 1, cells
+        row = page.locator("#agentAnswer .agent-review")
+        scrolls = row.evaluate("el => el.scrollWidth > el.clientWidth + 1")
+        assert scrolls is (width < 375), cells
         # The words themselves keep at least 8px of air in their line.
         words = page.evaluate("""() => [...document.querySelectorAll(WORDS)].map(el => {
             const range = document.createRange(); range.selectNodeContents(el);
@@ -1394,6 +1412,11 @@ def test_a_narrow_german_head_and_row_keep_their_words_whole(browser, phase4_ser
         for top in {word[0] for word in words}:
             line = sorted(word[1:] for word in words if word[0] == top)
             assert all(a[1] + 8 <= b[0] for a, b in zip(line, line[1:])), line
+        if scrolls:
+            # The last cell comes into view in the row; the page stays.
+            row.evaluate("el => { el.scrollLeft = el.scrollWidth; }")
+            cells = page.evaluate(ROW_CELLS)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && scrollX === 0")
         assert max(cell["right"] for cell in cells) <= width - 15, cells
         words = page.evaluate(f"() => [...document.querySelectorAll({ROW_WORDS})].map(el => el.scrollWidth <= el.clientWidth + 1)")
         assert all(words), words
@@ -1420,10 +1443,10 @@ def unreviewed(stage):
             "audit": {"reviewers": [], "setting": "off"}}
 
 
-def test_the_review_state_stands_on_the_line_of_the_words_on_a_phone(browser, phase4_server):
-    """No sources, reviewers off (Max' iPhone, 2026-12-09): Copy, Watch, Share
-    and the review's state share the line under the answer, and the state's
-    words sit on the line of theirs, not lower."""
+def test_the_review_state_stands_as_a_calm_line_over_the_tools_on_a_phone(browser, phase4_server):
+    """No sources, reviewers off: the review's state is a line of its own
+    under the answer, a dot and a calm sentence at the phone's 15px, over
+    the one row of Copy, Watch and Share."""
     handed = {"id": TURN, "question": QUESTION, "status": "pending", "execution_mode": "agent", "mode": "Agent",
               "consensus": PLAIN_ANSWER, "sources": [], "model_answers": {}, "agent_review": unreviewed("live"),
               "agent_activity": PLAIN_ACTIVITY, "agent_settings": {"model_id": "claude-haiku-4-5", "label": "Claude Haiku 4.5"}}
@@ -1444,12 +1467,17 @@ def test_the_review_state_stands_on_the_line_of_the_words_on_a_phone(browser, ph
         expect(row.locator(":is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill)")).to_have_count(3)
         expect(row.locator(".agent-evidence-link:visible")).to_have_count(0)
         page.wait_for_timeout(800)
-        lines = page.evaluate("""() => [...document.querySelectorAll(WORDS), document.querySelector('#agentAnswer .agent-review-status')]
+        lines = page.evaluate("""() => [...document.querySelectorAll(WORDS)]
             .map(el => { const range = document.createRange(); range.selectNodeContents(el);
                 const box = range.getBoundingClientRect(); return [el.textContent, box.top, box.bottom]; })""".replace(
             "WORDS", ROW_WORDS))
-        assert len(lines) == 4, lines
+        assert len(lines) == 3, lines
         assert all(abs(top - lines[0][1]) < 0.5 and abs(bottom - lines[0][2]) < 0.5 for _, top, bottom in lines), lines
+        state = row.locator(".agent-review-status")
+        expect(state).to_have_css("font-size", "15px")
+        assert state.bounding_box()["y"] + state.bounding_box()["height"] <= min(cell["top"] for cell in page.evaluate(ROW_CELLS)), lines
+        dot = state.evaluate("el => { const dot = getComputedStyle(el, '::before'); return [dot.content, dot.width]; }")
+        assert dot == ['""', "6px"], dot
         _snapshot(page, "unreviewed-row-390")
         assert errors == []
     finally:
@@ -1526,8 +1554,9 @@ DRAW_HEAD = """async ([review]) => { const host = document.querySelector('#agent
 def test_a_narrow_head_says_who_checked_in_a_form_that_fits_whole(browser, phase4_server, width, lang, dark):
     """A phone's head never cuts its words: its width picks how it says who
     checked (agent-chat.css, container agent-head), "Checked by 2 AIs · no
-    objections", where that does not fit "Checked · no objections", never a
-    name ending in "…"; with two and three reviewers, after every outcome,
+    objections", where that does not fit "Checked · no objections", on the
+    narrowest "Checked", never a name ending in "…"; with two and three
+    reviewers, after every outcome,
     in English and German, after a run of twelve minutes."""
     context, page, errors = open_audit_page(browser, phase4_server, width, dark,
                                             feedback_events("checking", "done", final=True), lang=lang)
@@ -1551,22 +1580,22 @@ def test_a_narrow_head_says_who_checked_in_a_form_that_fits_whole(browser, phase
                     target.mkdir(parents=True, exist_ok=True)
                     page.locator("#agentAnswer .agent-activity > summary").screenshot(
                         path=str(target / f"{width}-{lang}-{'dark' if dark else 'light'}-{count}-{outcome.replace(' ', '-')}.png"))
-        # The count where it fits (a 390px phone), else the word alone.
+        # At a phone's 15px the count needs a wider head than a phone has
+        # (agent-chat.css): the word alone.
         said = {(entry["count"], entry["outcome"]): entry["said"][0].lower() for entry in seen}
         checked = "checked" if lang == "en" else "geprüft"
         in_part = "checked in part" if lang == "en" else "teilweise geprüft"
-        if width >= 390:
-            assert said[(2, "no objections")] == ("checked by 2 ais" if lang == "en" else "geprüft von 2 kis"), said
-            assert said[(3, "12 notes open")] == ("checked by 3 ais" if lang == "en" else "geprüft von 3 kis"), said
-        else:
-            assert said[(2, "no objections")] == said[(3, "12 notes open")] == checked, said
+        assert said[(2, "no objections")] == said[(3, "12 notes open")] == checked, said
         # A check in part never reads as a whole one: "in part" in every
         # form. Its outcome stands whole after it (no cut, above) where the
-        # longest fits, on the narrowest head not at all (Notes counts it).
+        # longest fits, on a phone's head not at all (Notes counts it); so
+        # does any outcome on a head too narrow for the longest (320px).
         for entry in seen:
             if entry["outcome"].startswith("checked in part"):
                 assert entry["said"][0].lower().startswith(in_part), entry
-                assert len(entry["said"]) == (2 if width >= 390 else 1), entry
+                assert len(entry["said"]) == 1, entry
+            elif width == 320:
+                assert len(entry["said"]) == 1, entry
         if os.environ.get("AGENT_SCREENSHOTS"):
             Path(os.environ["AGENT_SCREENSHOTS"], "head-forms", f"{width}-{lang}.json").write_text(
                 json.dumps(seen, indent=1, ensure_ascii=False), encoding="utf-8")

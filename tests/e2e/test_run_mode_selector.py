@@ -141,10 +141,22 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         # Agent: the shell switches, and the choice survives a reload.
         choose(page, "agent")
         expect(page.locator("body")).to_have_class(re.compile(r"single-agent-active"))
+        if width <= 640:
+            # A phone's Agent start docks the field at the foot, resting as
+            # the chat's pill (composer.css); its chips are in the opened field.
+            page.locator("#questionInput").click()
+            page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                                   " && !document.body.classList.contains('composer-animating')")
         expect(page.locator("#agentModelControls")).to_be_visible()
         assert page.evaluate("App.agentChat.isSelected()") is True
         expect(page.locator("#attachTrigger")).to_be_visible()
-        assert lead() == compare_lead
+        if width <= 640:
+            # A phone's Agent start opens the chat's field (one line to begin,
+            # composer.css), lower than Compare's start field: (+) keeps its
+            # side, the row sits under the shorter question.
+            assert lead()[0] == compare_lead[0]
+        else:
+            assert lead() == compare_lead
         # Agent has ONE models chip: the chat model, its reviewers in its
         # tooltip and under the field. The comparison chip steps back into its menu.
         expect(page.locator(".consensus-model-inline")).to_be_hidden()
@@ -271,6 +283,13 @@ def test_a_guest_has_the_agent_menu_and_each_choice_asks_for_the_login(browser, 
         page.set_viewport_size({"width": width, "height": 900})
         label = page.evaluate("document.getElementById('appBootstrapConfig').dataset.agentDefaultLabel")
         chip = page.locator("#agentModelControls .model-picker-display")
+        if width < 700:
+            # A phone's empty start rests as the chat's pill (composer.css);
+            # the chip is in the opened field.
+            page.wait_for_function("() => document.body.classList.contains('composer-collapsed')")
+            page.locator("#questionInput").tap()
+            page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
+                                   " && !document.body.classList.contains('composer-animating')")
         expect(chip).to_be_visible()
         expect(chip.locator(".model-picker-display-text")).to_have_text(label)
         expect(chip).to_have_attribute("title", re.compile("^" + re.escape(label) + " writes the answer"))
