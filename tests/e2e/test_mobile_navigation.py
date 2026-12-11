@@ -113,7 +113,11 @@ def test_mobile_islands_float_over_the_thread_and_yield_while_reading(browser, p
             expect(words).not_to_be_empty()
             expect(words).to_have_css('font-size', '15px')
             box = words.bounding_box()
-            assert abs(box['x'] + box['width'] / 2 - width / 2) <= 1
+            # The middle of the bar (a desktop browser keeps room for its
+            # scrollbar beside it; on a phone it is the screen's).
+            bar = header.bounding_box()
+            middle = bar['x'] + bar['width'] / 2
+            assert abs(box['x'] + box['width'] / 2 - middle) <= 1
             assert box['height'] <= 44
             assert page.evaluate('() => !document.querySelector(".app-mobile-header").contains(document.elementFromPoint(80, 28))')
         else:
