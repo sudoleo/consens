@@ -52,8 +52,8 @@
   bottom: max(66px, 9svh);
   width: 100%;
   height: min(27svh, 34vw, 340px);
-  color: var(--agree);
-  opacity: .23;
+  color: var(--ink-3);
+  opacity: .22;
   pointer-events: none;
 }
 @media (forced-colors: active), (max-height: 540px) {
@@ -114,7 +114,7 @@
 .lc-beat--first { margin-top: clamp(20px, 5vh, 56px); }
 .lc-beat .lp-eyebrow {
   margin-bottom: 14px;
-  color: var(--agree);
+  color: var(--ink-3);
   font-size: var(--font-size-xs);
 }
 .lc-h2,

@@ -826,7 +826,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
      hairlines above and below it step back, so the tone has no line through
      its rounded ends. */
   @media (hover: hover) and (pointer: fine) {
-    body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { background: var(--agree); }
+    body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { background: var(--ink); }
     @media (prefers-reduced-motion: no-preference) {
       body.is-hero:not(.direct-comparison-active) .composer-starter:hover::after { transform: translate(-2px, -2px); }
     }

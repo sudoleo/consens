@@ -51,7 +51,7 @@ body > .consens-contours { display: none; }
     width: 100vw;
     height: min(22svh, 24vw);
     pointer-events: none;
-    color: var(--agree);
+    color: var(--ink-3);
     opacity: .13;
     mask-image: linear-gradient(to right, black, transparent 44% 56%, black);
   }

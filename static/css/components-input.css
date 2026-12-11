@@ -226,9 +226,6 @@ body.is-hero .input-section:has(> .agent-composer-notice:not([hidden])) > .compo
 }
 .hero-greeting > span { display: block; }
 .hero-greeting > span + span { color: var(--ink-3); }
-.hero-greeting:not(.hero-greeting-temporary, .hero-greeting-project) > span + span {
-  color: var(--agree);
-}
 .hero-mark { display: none; }
 @media (min-height: 740px) {
   .hero-mark {

@@ -305,7 +305,7 @@ main > .lp-section + .lp-section::before {
   text-wrap: balance;
 }
 .lp-hero-claim span { display: block; }
-.lp-hero-claim span:last-child { color: var(--agree); }
+.lp-hero-claim span:last-child { color: var(--ink-3); }
 
 .lp-hero-actions {
   display: flex;

@@ -1506,7 +1506,6 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-plan-list > li[data-status="in_progress"]::before { background: currentColor; color: var(--agent-ink); }
 .agent-plan-list > li[data-status="completed"] { color: var(--ink-3); }
 .agent-plan-list > li[data-status="completed"]::before {
-  color: var(--agree);
   left: 0; top: .42em; width: .85em; height: .85em; border: 0; border-radius: 0; background: currentColor;
   -webkit-mask: var(--task-check-mask) center / contain no-repeat; mask: var(--task-check-mask) center / contain no-repeat;
 }

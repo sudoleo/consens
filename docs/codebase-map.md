@@ -729,7 +729,7 @@ work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Tite
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
 `og-home-v2.png` aus `og_image.BRAND_HEADLINE` (= Hero) tragen denselben Satz.
 Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
-Überschrift und der regulären App-Begrüßung nutzt `--agree`. Das dekorative
+Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Das dekorative
 Linienmotiv (`templates/partials/contours.html`) steht im Intro und auf dem
 leeren App-Startbildschirm ab 720 px Höhe, im Chat ist es ausgeblendet.
 Darunter läuft eine Spalte (`.lc-thread`, 720 px) mit fünf Kapiteln und den
