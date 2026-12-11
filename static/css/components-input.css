@@ -256,6 +256,17 @@ body.is-hero .input-section .send-glow { --glow: #9daec2; }
     --hero-greeting-size: clamp(1.125rem, 5.8vw, 1.75rem);
   }
 }
+/* In the iPhone app the launch cover has shown the mark a moment before
+   (native-bridge.js): the start screen does not repeat it. With the keyboard
+   up the room over the greeting is the header's: the mark goes with the
+   examples. */
+html.launch-covered .hero-mark,
+body.keyboard-open .hero-mark { display: none; }
+/* The narrowest phones (a zoomed display, 320px): one size down, so the
+   longer German sentence keeps its one line. */
+@media (max-width: 359px) {
+  body.is-hero:not(.direct-comparison-active) { --hero-greeting-size: 1.0625rem; }
+}
 /* While the next chat is temporary (temporary-chat.js, body.temporary-chat)
    its greeting stands in the app's place, by the same rules. */
 .hero-greeting-temporary,
@@ -356,7 +367,7 @@ body.is-hero .hero-greeting {
     order: -3;
     margin: 0 0 20px;
     padding: 0 4px;
-    font-size: var(--font-size-xl);
+    font-size: var(--hero-greeting-size, var(--font-size-xl));
     line-height: 1.22;
     letter-spacing: var(--tracking-tight);
     text-align: left;

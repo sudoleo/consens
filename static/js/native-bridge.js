@@ -153,4 +153,10 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sayReady, { once: true });
   else sayReady();
+
+  // The app's cover has just shown the mark in the middle of the screen: a
+  // second one in the start screen would read as the first one hopping aside
+  // (components-input.css hides .hero-mark under this class). The cover hides
+  // the page until `ready`, so the class is there before anyone sees it.
+  if (App.native && App.native.can("ready")) document.documentElement.classList.add("launch-covered");
 })();

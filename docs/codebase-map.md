@@ -737,7 +737,9 @@ Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
 (`static/brand/stardust.webp`) liegt hinter dem silbernen Signet. Die
 CSS-Maske blendet sie vor der Schrift aus. Beide Farbschemata nutzen
 dieselbe Textur. Bei reduzierter Bewegung entfällt das Einblenden.
-Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe.
+Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe, am
+Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
+(`html.launch-covered`, [ios-app.md](ios-app.md) „Abdeckung“).
 `brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 Darunter läuft eine Spalte (`.lc-thread`, 720 px) mit fünf Kapiteln und den

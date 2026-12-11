@@ -109,7 +109,11 @@ Kein weißer Blitz, kein Sprung:
   sagt (`native-bridge.js` nach `DOMContentLoaded` und zwei gemalten
   Frames), und blendet dann in 220 ms aus. Kommt kein `ready` (eine ältere
   Seite, ein Fehler im Skript), fällt sie spätestens 4 s nach dem Commit
-  (`Shell.coverLimit`).
+  (`Shell.coverLimit`). Weil die Abdeckung das Zeichen eben in der Mitte
+  gezeigt hat, lässt die Startseite ihr eigenes in der App weg
+  (`html.launch-covered`, gesetzt von `native-bridge.js` bei Fähigkeit
+  `ready`): Zwei Zeichen nacheinander lesen sich wie eines, das zur Seite
+  springt.
 - **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
   zum ersten `appearance` der Seite das zuletzt gemeldete Theme
   (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten

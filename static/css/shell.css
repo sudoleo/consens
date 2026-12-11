@@ -4712,6 +4712,9 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
     .app-mobile-header #authTopActions .auth-top-login:hover::before { background: var(--hover); }
   }
   .app-mobile-header #authTopActions .auth-top-signup { color: var(--button-text); }
+  /* The filled pill fills its target, a glyph sits 12px inside its own: the
+     pill steps in to the page's edge, where the field under it ends too. */
+  .app-mobile-header #authTopActions .auth-top-signup { margin-inline-end: 7px; }
 }
 
 /* ---- Phone: the drawer is the "Chats" screen ---------------------------------
