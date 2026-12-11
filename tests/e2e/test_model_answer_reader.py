@@ -255,8 +255,10 @@ def test_expanded_reader_uses_one_content_grid(browser, phase4_server, width, th
         }""")
         metrics = page.evaluate("""() => {
           const rect = s => document.querySelector(s).getBoundingClientRect();
+          // A phone's page has no toolbar: its models are the row of pages.
           const selectors = ['.answer-reader-header', '.answer-reader-context',
-            '.answer-reader-sections', '.answer-reader-toolbar', '.answer-reader-body'];
+            '.answer-reader-sections', '.answer-reader-toolbar', '.answer-reader-body']
+            .filter(s => document.querySelector(s).getClientRects().length);
           return {edges: selectors.map(s => rect(s).left),
             bodyWidth: rect('.answer-reader-body').width,
             controlWidth: rect('.answer-reader-header').width,
@@ -316,7 +318,8 @@ def test_differences_and_sources_share_turn_scoped_sidebar(browser, phase4_serve
         expect(page.locator('#answerReaderInspector')).to_contain_text('First turn source')
         expect(page.locator('#answerReaderInspector')).not_to_contain_text('Official race results')
         page.locator('#answerReaderSections [data-section="answers"]').click()
-        expect(page.locator('.answer-reader-body')).to_contain_text('Original from the first turn')
+        # The first answer; a phone holds every answer as a page.
+        expect(page.locator('.answer-reader-body').first).to_contain_text('Original from the first turn')
         expect(page.locator('#answerReaderQuestion summary')).to_have_attribute('aria-disabled','true')
         # The current turn's long question folds and opens on a click.
         page.evaluate("() => App.answerReader.openLive()")
@@ -460,13 +463,14 @@ def test_reader_custom_pickers_and_dismissal(browser, phase4_server, width, them
         assert menu.bounding_box()["x"] + menu.bounding_box()["width"] <= width
         reader_screenshot(page, f"question-picker-{width}-{theme}")
         menu.get_by_role("option").first.click()
-        expect(page.locator(".answer-reader-body")).to_contain_text("Original from the first turn")
+        # The first answer; a phone holds every answer as a page.
+        expect(page.locator(".answer-reader-body").first).to_contain_text("Original from the first turn")
         page.locator("#answerReaderQuestion summary").click()
         assert page.locator("#answerReaderQuestion").inner_text().count("What did the first question ask?") == 1
-        sources = page.locator('.answer-reader-sources summary')
+        sources = page.locator('.answer-reader-sources summary').first
         expect(sources).to_have_css('list-style-type', 'none')
         sources.click()
-        expect(page.locator('.answer-reader-sources a')).to_be_visible()
+        expect(page.locator('.answer-reader-sources a').first).to_be_visible()
         reader_screenshot(page, f"sources-{width}-{theme}")
         page.locator("#answerReaderTurnPicker").click()
         page.keyboard.press("End")

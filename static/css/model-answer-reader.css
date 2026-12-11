@@ -870,6 +870,7 @@ body.comparison-layout-changing .input-section { transition: none; }
     font-weight: var(--font-weight-semibold);
   }
   .answer-reader-dialog .answer-reader-toolbar { display: none; }
+  .answer-reader-dialog #answerReaderTitle:focus { outline: none; }
   .answer-reader-dialog .answer-reader-models.is-pages {
     position: relative;
     flex-wrap: nowrap;

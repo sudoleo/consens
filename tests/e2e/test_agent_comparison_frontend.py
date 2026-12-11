@@ -604,8 +604,11 @@ def test_saved_agent_paper_urls_become_source_pills(browser, phase4_server, widt
         expect(page.locator('#sourceTeaser')).to_be_visible()
         expect(page.locator('#sourceTeaser .source-teaser-title')).to_have_text('Self-Consistency')
         page.locator('.agent-evidence-link[data-section="sources"]').click()
-        expect(page.locator('#answerReaderInspector a')).to_have_count(3)
-        expect(page.locator('#answerReaderInspector')).to_contain_text('FrugalGPT')
+        # A phone lists the sources in a sheet over the answer (sources.js
+        # openList), a wider window in the reader's sidebar.
+        listing = page.locator('#sourceSheet' if width < 641 else '#answerReaderInspector')
+        expect(listing.locator('a')).to_have_count(3)
+        expect(listing).to_contain_text('FrugalGPT')
         page.keyboard.press('Escape')
         page.locator('#agentAnswerBody h2').scroll_into_view_if_needed()
         _snapshot(page, f'agent-paper-citations-{width}')
@@ -761,7 +764,13 @@ def test_differences_reader_stays_calm_with_missing_models(browser, phase4_serve
         assert page.evaluate("() => { const s = document.getElementById('answerReaderScroll'); return s.scrollWidth <= s.clientWidth + 1; }")
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         cards.nth(1).locator('.diff-jump-link').last.click()
-        expect(page.locator('#answerReaderColumns h3').last).to_have_text('Kimi K2.6')
+        if width < 641:
+            # A phone turns to that model's page.
+            expect(page.locator('#answerReaderModels button[aria-pressed="true"]')).to_contain_text('Kimi K2.6')
+            expect(page.locator('#answerReaderColumns .answer-reader-answer').filter(
+                has=page.locator('h3', has_text='Kimi K2.6'))).to_be_in_viewport()
+        else:
+            expect(page.locator('#answerReaderColumns h3').last).to_have_text('Kimi K2.6')
         assert not errors
     finally:
         context.close()

@@ -945,7 +945,12 @@
     if (model) { pair = false; mobileSide = "a"; }
     open = true;
     render(); restorePosition();
-    if (!direct) (pageScreen() ? get("Done") : get("Close")).focus({ preventScroll: true });
+    // A phone's page starts at its title, as VoiceOver reads a new screen;
+    // a button focused by the page would wear its focus ring under a finger.
+    if (!direct && pageScreen()) {
+      get("Title").tabIndex = -1;
+      get("Title").focus({ preventScroll: true });
+    } else if (!direct) get("Close").focus({ preventScroll: true });
     if (quote) {
       const body = Array.from(root.querySelectorAll(".answer-reader-body"))
         .find(node => node.dataset.provider === primary);
