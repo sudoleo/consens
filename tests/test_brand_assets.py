@@ -56,6 +56,16 @@ def test_no_icon_carries_a_colour():
     assert tinted == []
 
 
+def test_the_launch_mark_is_the_cover_mark():
+    # The launch screen hands over to the app's cover without a jump only if
+    # both draw the mark at one size (docs/ios-app.md, "Der Start").
+    cover = re.search(r"static let markWidth: CGFloat = (\d+)", read("ios/Consens/OfflineView.swift"))
+
+    assert cover and int(cover.group(1)) == brand.IOS_LAUNCH_MARK_WIDTH
+    for path in brand.IOS_LAUNCH_MARKS:
+        assert f'width="{brand.IOS_LAUNCH_MARK_WIDTH}"' in path.read_text(encoding="utf-8")
+
+
 def test_tiles_are_solid_squares():
     # iOS paints transparency black and a search result crops to a circle:
     # the tile carries its own ground and keeps the mark inside that circle.

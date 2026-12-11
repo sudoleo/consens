@@ -1,0 +1,131 @@
+import ObjectiveC
+import SwiftUI
+import UIKit
+import WebKit
+
+/// SwiftUI's `WebView` keeps its `WKWebView` to itself. The few things it has
+/// no modifier for (iOS 26, 27) are set on that view, found once it stands
+/// in the window: this anchor sits behind it and looks.
+struct WebViewAnchor: UIViewRepresentable {
+    let found: (WKWebView) -> Void
+
+    func makeUIView(context: Context) -> Probe {
+        Probe(found: found)
+    }
+
+    func updateUIView(_ uiView: Probe, context: Context) {}
+
+    final class Probe: UIView {
+        private let found: (WKWebView) -> Void
+        private weak var webView: WKWebView?
+        private var attempts = 0
+
+        init(found: @escaping (WKWebView) -> Void) {
+            self.found = found
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            isHidden = true
+        }
+
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) is not used")
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            search()
+        }
+
+        private func search() {
+            guard webView == nil, let window else { return }
+            if let web = window.firstSubview(of: WKWebView.self) {
+                webView = web
+                found(web)
+                return
+            }
+            // SwiftUI may add the web view a moment after its background.
+            attempts += 1
+            guard attempts < 120 else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(16))
+                self?.search()
+            }
+        }
+    }
+}
+
+extension UIView {
+    fileprivate func firstSubview<View: UIView>(of type: View.Type) -> View? {
+        var queue: [UIView] = [self]
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            if let match = view as? View { return match }
+            queue.append(contentsOf: view.subviews)
+        }
+        return nil
+    }
+}
+
+/// What makes the web view behave like the rest of the app.
+enum WebViewTuning {
+    static func apply(to webView: WKWebView) {
+        let scroll = webView.scrollView
+        // Pulling the chat down takes the keyboard along, as in Messages.
+        scroll.keyboardDismissMode = .interactive
+        // The page as a whole stays where it is. WebKit lets its scroll view
+        // rubber-band on both axes even when the page is no wider than the
+        // screen; a diagonal drag then pulled the whole page sideways and
+        // up, and showed what lies behind it at the edges. The chat still
+        // scrolls; only the overshoot is gone. WebKit sets each axis again
+        // from the page's overscroll-behavior on every update and keeps only
+        // `bounces` as the app's word, so it is that one, not an axis.
+        scroll.bounces = false
+        scroll.alwaysBounceHorizontal = false
+        // Should anything still show past the page, it is the app's ground.
+        webView.underPageBackgroundColor = UIColor(resource: .ground)
+        webView.window?.backgroundColor = UIColor(resource: .ground)
+        FormAccessory.hide(in: webView)
+    }
+}
+
+/// WebKit puts its own bar (previous, next, done) above the keyboard for
+/// every field of a page, and no public API takes it away (iOS 26, 27).
+/// It cost the composer 45 points and, on the start screen, hid Send.
+///
+/// The view that has the focus for the page (WebKit's private
+/// `WKContentView`) answers `inputAccessoryView` with that bar; a subclass
+/// made at run time answers nil. Only public Objective-C runtime calls, and
+/// each step checks what it finds: if WebKit renames or reshapes the view,
+/// nothing changes and the bar simply stays.
+enum FormAccessory {
+    static let contentViewClass = "WKContentView"
+    static let subclassName = "ConsensContentViewWithoutAccessory"
+
+    @discardableResult
+    static func hide(in webView: WKWebView) -> Bool {
+        guard
+            let content = webView.scrollView.subviews.first(where: {
+                NSStringFromClass(object_getClass($0) ?? UIView.self) == contentViewClass
+            }),
+            let subclass = subclass(of: object_getClass(content))
+        else { return false }
+        object_setClass(content, subclass)
+        return true
+    }
+
+    /// The class without the bar, made once. Nil if the base is not what it
+    /// should be or lacks the getter.
+    static func subclass(of base: AnyClass?) -> AnyClass? {
+        if let made = NSClassFromString(subclassName) {
+            return class_getSuperclass(made) == base ? made : nil
+        }
+        let selector = #selector(getter: UIResponder.inputAccessoryView)
+        guard let base, let original = class_getInstanceMethod(base, selector),
+            let made = objc_allocateClassPair(base, subclassName, 0)
+        else { return nil }
+        let none: @convention(block) (AnyObject) -> UIView? = { _ in nil }
+        class_addMethod(made, selector, imp_implementationWithBlock(none), method_getTypeEncoding(original))
+        objc_registerClassPair(made)
+        return made
+    }
+}

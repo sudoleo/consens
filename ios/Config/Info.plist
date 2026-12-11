@@ -20,10 +20,15 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- The ground with the mark in the middle of the screen. The app's cover
+	     (Cover in OfflineView.swift) draws the same picture until the page
+	     has painted; LaunchMark has the cover's size (render_brand_assets.py). -->
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
 		<string>Ground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
 	</dict>
 </dict>
 </plist>

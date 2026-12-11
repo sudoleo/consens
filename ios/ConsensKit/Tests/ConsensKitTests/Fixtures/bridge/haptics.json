@@ -1,0 +1,5 @@
+{
+  "call": { "kind": "success" },
+  "request": { "payload": { "kind": "success" }, "type": "haptics", "v": 1 },
+  "expected": { "kind": "success" }
+}

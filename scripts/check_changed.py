@@ -121,7 +121,12 @@ BUILT = "static/dist/"
 # ios/ read inside it.
 IOS = "ios/"
 IOS_READS = ("static/js/native-bridge.js", "dev.ps1", "scripts/check_ios.py")
-READ_FROM_IOS = {"ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/": "tests/js/native-bridge.test.mjs"}
+READ_FROM_IOS = {
+    "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/": (
+        "tests/js/native-bridge.test.mjs",
+        "tests/js/composer-keyboard.test.mjs",
+    ),
+}
 
 SUITES = ("backend", "frontend", "browser", "rules")
 RUN_HERE = ("backend", "frontend")
@@ -481,9 +486,10 @@ def select(root: Path, changes: Iterable[str], diff: str = "") -> Plan:
 
     plan.ios = next((f"{path} changed" for path in changed if path.startswith(IOS) or path in IOS_READS), "")
     for path in changed:
-        for folder, test in READ_FROM_IOS.items():
-            if path.startswith(folder) and test in tests:
-                choose(test, f"reads {folder}")
+        for folder, readers in READ_FROM_IOS.items():
+            for test in readers:
+                if path.startswith(folder) and test in tests:
+                    choose(test, f"reads {folder}")
     # The rules below read the web's files: the app's names mean nothing there.
     app_only = [path for path in changed if path.startswith(IOS)]
     changed = [path for path in changed if not path.startswith(IOS)]

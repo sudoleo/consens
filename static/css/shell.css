@@ -2253,6 +2253,22 @@ body:not(.is-hero) .input-section::before {
       padding-top var(--dur-state) var(--ease-out),
       padding-bottom var(--dur-state) var(--ease-out);
   }
+  /* The start screen's field stands in the page. In the iPhone app nothing
+     scrolls it into sight, so the block rises only as far as the field must
+     to clear the keyboard (composer-keyboard.js: --keyboard-hero-room, how far
+     down it may stand), in the keyboard's own time. */
+  body.is-hero.keyboard-hero-rise .input-section {
+    transform: translateY(min(var(--hero-shift, 0px), var(--keyboard-hero-room, 0px)));
+  }
+  body.keyboard-moving.is-hero .input-section {
+    transition: transform var(--dur-keyboard) var(--ease-keyboard);
+  }
+  /* Safari lets the visible part pan over the page down to what the
+     keyboard covers; the iPhone app's web view does not, so there the
+     thread gets that much room at its end (composer-keyboard.js). */
+  body.keyboard-room:not(.is-hero) {
+    padding-bottom: var(--keyboard-room, 0px);
+  }
 }
 
 body:not(.is-hero) .consensus-section::before {

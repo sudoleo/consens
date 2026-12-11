@@ -438,14 +438,18 @@ def test_the_iphone_app_has_a_check_of_its_own(tmp_path):
 
 
 def test_the_bridge_is_checked_on_both_sides(tmp_path):
-    root = tree(tmp_path, {"tests/js/native-bridge.test.mjs": 'loadScripts(["static/js/native-bridge.js"])\n'})
+    root = tree(tmp_path, {
+        "tests/js/native-bridge.test.mjs": 'loadScripts(["static/js/native-bridge.js"])\n',
+        "tests/js/composer-keyboard.test.mjs": 'loadScripts(["static/js/composer-keyboard.js"])\n',
+    })
     web = cc.select(root, ["static/js/native-bridge.js"])
     assert web.ios == "static/js/native-bridge.js changed"
     assert web.suites["frontend"].files == {"tests/js/native-bridge.test.mjs": "names static/js/native-bridge.js"}
     fixture = cc.select(root, ["ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/manifest.json"])
     assert fixture.ios
     assert fixture.suites["frontend"].files == {
-        "tests/js/native-bridge.test.mjs": "reads ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/"}
+        "tests/js/native-bridge.test.mjs": "reads ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/",
+        "tests/js/composer-keyboard.test.mjs": "reads ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/"}
 
 
 def test_main_writes_the_plan_dev_ps1_runs_and_fails_without_the_base(repo, tmp_path, monkeypatch, capsys):

@@ -17,7 +17,8 @@ import UniformTypeIdentifiers
         let script = try BridgeManifest.current.injectionScript()
         #expect(
             script.contains(
-                #"{"capabilities":["appearance","open-external","save-file","sign-in.google"],"version":1}"#))
+                #"{"capabilities":["appearance","haptics","keyboard","open-external","ready","save-file","share","sign-in.google"],"version":1}"#
+            ))
         #expect(script.contains(#"Object.defineProperty(window, "consensNative""#))
     }
 
@@ -55,6 +56,55 @@ import UniformTypeIdentifiers
         #expect(try BridgeRequest.decode(request).get() == .signInWithGoogle)
     }
 
+    @Test func hapticsDecodeAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("haptics") as? [String: Any])
+        let expected = try #require(fixture["expected"] as? [String: String])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        let kind = try #require(expected["kind"].flatMap(HapticKind.init(rawValue:)))
+        #expect(try BridgeRequest.decode(request).get() == .haptic(kind))
+    }
+
+    @Test(arguments: HapticKind.allCases)
+    func everyHapticKindIsUnderstood(_ kind: HapticKind) throws {
+        let request = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "haptics", "payload": ["kind": kind.rawValue],
+        ])
+        #expect(try BridgeRequest.decode(request).get() == .haptic(kind))
+    }
+
+    @Test func shareDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("share") as? [String: Any])
+        let expected = try #require(fixture["expected"] as? [String: String])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(
+            try BridgeRequest.decode(request).get()
+                == .share(
+                    SharedContent(
+                        title: expected["title"], text: expected["text"], url: URL(string: expected["url"] ?? ""))))
+    }
+
+    @Test func sharesALinkAlone() throws {
+        let request = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "share", "payload": ["url": "https://consens.io/s/x", "title": " "],
+        ])
+        #expect(
+            try BridgeRequest.decode(request).get()
+                == .share(SharedContent(title: nil, text: nil, url: URL(string: "https://consens.io/s/x"))))
+    }
+
+    @Test func refusesATextLongerThanTheLimit() throws {
+        let request = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "share", "payload": ["text": String(repeating: "a", count: Bridge.maxShareText + 1)],
+        ])
+        #expect(BridgeRequest.decode(request) == .failure(.tooLarge))
+    }
+
+    @Test func readyDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("ready") as? [String: Any])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(try BridgeRequest.decode(request).get() == .ready)
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")
@@ -83,6 +133,64 @@ import UniformTypeIdentifiers
             #expect(encoded == fixture[name], "\(name)")
         }
     }
+}
+
+/// keyboard.json is shared with tests/js/composer-keyboard.test.mjs: the
+/// detail made here is the one the page is given there.
+@Suite struct KeyboardMotionTests {
+    @Test(arguments: try Fixture.keyboardMotions())
+    func tellsThePageAsTheFixtureSays(_ motion: KeyboardMotionFixture) {
+        #expect(motion.motion.detail as NSDictionary == motion.detail, "\(motion.why)")
+    }
+
+    @Test func namesTheEventAsTheFixtureDoes() throws {
+        let fixture = try #require(try Fixture.json("keyboard") as? [String: Any])
+        #expect(fixture["event"] as? String == KeyboardMotion.eventName)
+    }
+
+    @Test(arguments: [
+        // A keyboard rising from the screen's bottom over a view that ends there.
+        (0.0, 874.0, 546.0, 874.0, 328.0),
+        // Gone below the screen.
+        (0.0, 874.0, 874.0, 1202.0, 0.0),
+        // Floating above the view's bottom (iPad): it covers nothing.
+        (0.0, 874.0, 300.0, 600.0, 0.0),
+        // Taller than the view: the view is all covered.
+        (100.0, 400.0, 50.0, 874.0, 300.0),
+    ])
+    func measuresWhatItCovers(_ viewMinY: Double, _ viewMaxY: Double, _ minY: Double, _ maxY: Double, _ covered: Double)
+    {
+        #expect(
+            KeyboardMotion.overlap(viewMinY: viewMinY, viewMaxY: viewMaxY, keyboardMinY: minY, keyboardMaxY: maxY)
+                == covered)
+    }
+
+    @Test func neverTellsANegativeMove() {
+        let motion = KeyboardMotion(height: -4, duration: -1, curve: 7)
+        #expect(motion.height == 0)
+        #expect(motion.duration == 0)
+    }
+}
+
+@Suite struct AppearanceMemoryTests {
+    @Test func remembersNothingBeforeThePageSaysATheme() {
+        #expect(AppearanceMemory(store: Preferences()).remembered == nil)
+    }
+
+    @Test func remembersTheLastThemeThePageSaid() {
+        let store = Preferences()
+        AppearanceMemory(store: store).remember(.dark)
+        AppearanceMemory(store: store).remember(.light)
+        AppearanceMemory(store: store).remember(.dark)
+        #expect(AppearanceMemory(store: store).remembered == .dark)
+        #expect(store.values == ["consens.appearance.v1": "dark"])
+    }
+}
+
+final class Preferences: PreferenceStore {
+    var values: [String: String] = [:]
+    func string(forKey key: String) -> String? { values[key] }
+    func set(_ value: Any?, forKey key: String) { values[key] = value as? String }
 }
 
 @Suite struct SharedFileTests {
@@ -130,6 +238,14 @@ import UniformTypeIdentifiers
     }
 }
 
+struct KeyboardMotionFixture: CustomTestStringConvertible, Sendable {
+    let why: String
+    let motion: KeyboardMotion
+    nonisolated(unsafe) let detail: NSDictionary
+
+    var testDescription: String { why }
+}
+
 struct Refusal: CustomTestStringConvertible, Sendable {
     let why: String
     let request: Data
@@ -143,6 +259,20 @@ enum Fixture {
         let url = try #require(
             Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/bridge"))
         return try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+    }
+
+    static func keyboardMotions() throws -> [KeyboardMotionFixture] {
+        let fixture = try #require(try json("keyboard") as? [String: Any])
+        let list = try #require(fixture["motions"] as? [[String: Any]])
+        return try list.map { item in
+            let motion = try #require(item["motion"] as? [String: Double])
+            return KeyboardMotionFixture(
+                why: try #require(item["why"] as? String),
+                motion: KeyboardMotion(
+                    height: try #require(motion["height"]), duration: try #require(motion["duration"]),
+                    curve: Int(try #require(motion["curve"]))),
+                detail: try #require(item["detail"] as? NSDictionary))
+        }
     }
 
     static func refusals() throws -> [Refusal] {
