@@ -1776,7 +1776,10 @@ dialog#chatArchiveDialog[open] { display: flex; }
   #shareModal[data-presentation="sheet"] .share-preview {
     display: -webkit-box;
     margin: 0 0 16px;
-    padding: 12px 14px;
+    /* The space above and below as a border: WebKit clips the clamped
+       lines at the padding's edge, a third line peeked into the padding. */
+    padding: 0 14px;
+    border-block: 12px solid transparent;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
