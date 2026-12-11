@@ -11,11 +11,21 @@
 //
 // App.saveFile(blob, name) is the one way to hand a file to the person: a
 // download in the browser, the share sheet ("Save to Files", AirDrop) in the
-// app, where a download link does nothing.
+// app, where a download link does nothing. App.share({title, text, url}) and
+// App.haptic(kind) are always there, for every module: the app's share sheet
+// and Taptic Engine, navigator.share or nothing in a browser.
+//
+// The app covers the page with its launch picture until the page says it
+// stands (`ready`): once the deferred bundles have run (DOMContentLoaded,
+// where app-bootstrap.js finishes the first-paint state) and that state has
+// been painted. Without the word the app lifts the cover after a few seconds.
 (function () {
   "use strict";
   const App = (window.App = window.App || {});
   const SPOKEN = 1;
+  // Taps closer than this blur into one buzz on the Taptic Engine.
+  const HAPTIC_GAP_MS = 40;
+  const HAPTIC_KINDS = new Set(["selection", "light", "medium", "success", "warning", "error"]);
 
   function connect() {
     const manifest = window.consensNative;
@@ -50,6 +60,10 @@
       // sign-in inside the app's web view, so the app shows it in Safari's
       // sheet. Rejects with code "cancelled" when the person closed it.
       signInWithGoogle: () => post("sign-in.google", {}, "").then(reply => reply.idToken),
+      haptic: kind => post("haptics", { kind }, "").then(() => undefined),
+      // True if the person shared it, false if they closed the sheet.
+      share: content => post("share", content, "").then(reply => reply.completed === true),
+      ready: () => post("ready", {}, "").then(() => undefined),
     });
   }
 
@@ -89,4 +103,54 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     return Promise.resolve();
   };
+
+  // A moment the person should feel: "selection" (a choice changed),
+  // "light" (a switch, a sheet that snaps), "medium" (sending), "success",
+  // "warning", "error". Nothing in a browser; never throws, never waits.
+  let lastHaptic = -Infinity;
+  App.haptic = function (kind) {
+    if (!App.native || !App.native.can("haptics") || !HAPTIC_KINDS.has(kind)) return;
+    const now = performance.now();
+    if (now - lastHaptic < HAPTIC_GAP_MS) return;
+    lastHaptic = now;
+    try {
+      App.native.haptic(kind).catch(() => {});
+    } catch (_) { /* a bridge that failed is no reason to stop the page */ }
+  };
+
+  // The system's share sheet for a text and/or a link: true once the person
+  // shared, false if they closed it or nothing can share here. Never rejects.
+  App.share = function ({ title, text, url } = {}) {
+    const content = {};
+    if (title) content.title = String(title);
+    if (text) content.text = String(text);
+    if (url) {
+      try {
+        content.url = new URL(String(url), window.location.href).href;
+      } catch (_) {
+        return Promise.resolve(false);
+      }
+    }
+    if (!content.text && !content.url) return Promise.resolve(false);
+    if (App.native && App.native.can("share")) {
+      return App.native.share(content).catch(() => false);
+    }
+    if (typeof navigator.share !== "function") return Promise.resolve(false);
+    try {
+      return Promise.resolve(navigator.share(content)).then(() => true, () => false);
+    } catch (_) {
+      return Promise.resolve(false);
+    }
+  };
+
+  // Tells the app once the first finished frame stands: the deferred
+  // bundles have run and the frame after has been painted.
+  function sayReady() {
+    if (!App.native || !App.native.can("ready")) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      App.native.ready().catch(() => {});
+    }));
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sayReady, { once: true });
+  else sayReady();
 })();

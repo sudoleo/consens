@@ -9,5 +9,11 @@
   {"why": "open-external with a script address", "request": {"v": 1, "type": "open-external", "payload": {"url": "javascript:alert(1)"}}, "failure": "invalid"},
   {"why": "open-external with a file address", "request": {"v": 1, "type": "open-external", "payload": {"url": "file:///etc/hosts"}}, "failure": "invalid"},
   {"why": "open-external without a host", "request": {"v": 1, "type": "open-external", "payload": {"url": "https:///path"}}, "failure": "invalid"},
-  {"why": "appearance that is neither light nor dark", "request": {"v": 1, "type": "appearance", "payload": {"scheme": "sepia"}}, "failure": "invalid"}
+  {"why": "appearance that is neither light nor dark", "request": {"v": 1, "type": "appearance", "payload": {"scheme": "sepia"}}, "failure": "invalid"},
+  {"why": "haptics of a kind this app does not have", "request": {"v": 1, "type": "haptics", "payload": {"kind": "rumble"}}, "failure": "invalid"},
+  {"why": "haptics without a kind", "request": {"v": 1, "type": "haptics", "payload": {}}, "failure": "invalid"},
+  {"why": "share with a script address", "request": {"v": 1, "type": "share", "payload": {"text": "a", "url": "javascript:alert(1)"}}, "failure": "invalid"},
+  {"why": "share with a title alone", "request": {"v": 1, "type": "share", "payload": {"title": "only a title", "text": "  "}}, "failure": "invalid"},
+  {"why": "ready without a payload", "request": {"v": 1, "type": "ready"}, "failure": "invalid"},
+  {"why": "keyboard, which only the app sends", "request": {"v": 1, "type": "keyboard", "payload": {}}, "failure": "unsupported"}
 ]

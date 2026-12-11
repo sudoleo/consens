@@ -31,12 +31,22 @@
         }
       }
     },
-    "consens isn’t reachable" : {
+    "Loading" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "consens ist nicht erreichbar"
+            "value" : "Lädt"
+          }
+        }
+      }
+    },
+    "No connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Verbindung"
           }
         }
       }

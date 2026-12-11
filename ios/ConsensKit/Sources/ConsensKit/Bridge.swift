@@ -16,12 +16,23 @@ public enum Bridge {
     /// What one save-file may carry once decoded. It travels as base64
     /// through WebKit's message channel and sits in memory twice.
     public static let maxFileBytes = 64 * 1024 * 1024
+    /// A shared text is a passage or an answer, not a file: a whole answer
+    /// fits many times over. Larger goes as a file (`save-file`).
+    public static let maxShareText = 200_000
+    public static let maxShareTitle = 1_000
 }
 
 public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
+    case haptics
+    /// Not a request: the app tells the page about its keyboard before it
+    /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
+    case keyboard
     case openExternal = "open-external"
+    /// The page has painted its first finished frame; the app's cover goes.
+    case ready
     case saveFile = "save-file"
+    case share
     case signInGoogle = "sign-in.google"
 }
 
@@ -57,11 +68,43 @@ public enum BridgeCommand: Equatable, Sendable {
     case appearance(Appearance)
     /// Google's sign-in, which Google refuses inside the web view.
     case signInWithGoogle
+    /// A moment the person should feel, as a tap of the Taptic Engine.
+    case haptic(HapticKind)
+    /// Text and a link for iOS's share sheet.
+    case share(SharedContent)
+    /// The page stands as it will stay: the cover over it can go.
+    case ready
 }
 
 public enum Appearance: String, Codable, Sendable {
     case light
     case dark
+}
+
+/// The moments the page may mark. `selection`: a choice changed; `light`:
+/// a switch, a sheet that snaps; `medium`: sending; the rest as their names.
+public enum HapticKind: String, CaseIterable, Codable, Sendable {
+    case selection
+    case light
+    case medium
+    case success
+    case warning
+    case error
+}
+
+/// What the share sheet offers, as `navigator.share` takes it: a text or a
+/// link (or both), and a title that names them (the subject of a mail).
+/// The link is only ever a web address.
+public struct SharedContent: Equatable, Sendable {
+    public let title: String?
+    public let text: String?
+    public let url: URL?
+
+    public init(title: String?, text: String?, url: URL?) {
+        self.title = title
+        self.text = text
+        self.url = url
+    }
 }
 
 public struct SharedFile: Equatable, Sendable {
@@ -126,7 +169,21 @@ public enum BridgeRequest {
         case Capability.signInGoogle.rawValue:
             guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
             return .success(.signInWithGoogle)
+        case Capability.haptics.rawValue:
+            guard let payload = try? decoder.decode(Body<HapticPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return .success(.haptic(payload.kind))
+        case Capability.share.rawValue:
+            guard let payload = try? decoder.decode(Body<SharePayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
+        case Capability.ready.rawValue:
+            guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
+            return .success(.ready)
         default:
+            // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
         }
     }
@@ -164,11 +221,50 @@ public enum BridgeRequest {
         let url: String
 
         func command() -> Result<BridgeCommand, BridgeFailure> {
-            guard let parsed = URL(string: url), let scheme = parsed.scheme?.lowercased(),
-                scheme == "https" || scheme == "http", parsed.host?.isEmpty == false
-            else { return .failure(.invalid) }
+            guard let parsed = WebAddress.parse(url) else { return .failure(.invalid) }
             return .success(.openExternal(parsed))
         }
+    }
+
+    private struct HapticPayload: Decodable {
+        let kind: HapticKind
+    }
+
+    private struct SharePayload: Decodable {
+        let title: String?
+        let text: String?
+        let url: String?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            let title = title.flatMap(Self.filled)
+            let text = text.flatMap(Self.filled)
+            var link: URL?
+            if let url = url.flatMap(Self.filled) {
+                guard let parsed = WebAddress.parse(url) else { return .failure(.invalid) }
+                link = parsed
+            }
+            // A title alone is nothing to share.
+            guard text != nil || link != nil else { return .failure(.invalid) }
+            guard (title?.count ?? 0) <= Bridge.maxShareTitle, (text?.count ?? 0) <= Bridge.maxShareText else {
+                return .failure(.tooLarge)
+            }
+            return .success(.share(SharedContent(title: title, text: text, url: link)))
+        }
+
+        private static func filled(_ value: String) -> String? {
+            value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+        }
+    }
+}
+
+/// An address the app hands on: only `http(s)` with a host, never a script,
+/// a file or an app's own scheme.
+enum WebAddress {
+    static func parse(_ value: String) -> URL? {
+        guard let parsed = URL(string: value), let scheme = parsed.scheme?.lowercased(),
+            scheme == "https" || scheme == "http", parsed.host?.isEmpty == false
+        else { return nil }
+        return parsed
     }
 }
 

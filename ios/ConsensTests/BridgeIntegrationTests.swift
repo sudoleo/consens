@@ -17,14 +17,33 @@ import WebKit
             try await shell.page.callJavaScript(
                 "return Object.fromEntries(names.map(name => [name, App.native.can(name)]))",
                 arguments: ["names": Capability.allCases.map(\.rawValue) + ["no-such-capability"]]) as? [String: Bool]
-        #expect(
-            capabilities == [
-                "appearance": true, "open-external": true, "save-file": true, "sign-in.google": true,
-                "no-such-capability": false,
-            ])
+        var expected = Dictionary(uniqueKeysWithValues: Capability.allCases.map { ($0.rawValue, true) })
+        expected["no-such-capability"] = false
+        #expect(capabilities == expected)
 
         _ = try await shell.page.callJavaScript("await App.native.setAppearance('dark'); return true")
         #expect(shell.appearance == .dark)
+    }
+
+    /// The cover waits for the page's word. native-bridge.js says it by
+    /// itself after the painted frames (tests/js/native-bridge.test.mjs);
+    /// a page outside a window paints none, so here it is said directly.
+    @Test func thePageLiftsTheCoverOnceItStands() async throws {
+        let shell = try await page()
+        #expect(shell.phase == .covered)
+        _ = try await shell.page.callJavaScript("await App.native.ready(); return true")
+        #expect(shell.phase == .ready)
+    }
+
+    @Test func aHapticTheAppDoesNotHaveIsRefusedAndTheAlwaysThereOneStaysQuiet() async throws {
+        let shell = try await page()
+        let code =
+            try await shell.page.callJavaScript(
+                "try { await App.native.haptic('rumble'); return 'played'; } catch (error) { return error.code; }")
+            as? String
+        #expect(code == "invalid")
+        let quiet = try await shell.page.callJavaScript("return App.haptic('rumble') === undefined") as? Bool
+        #expect(quiet == true)
     }
 
     @Test func aRequestTheAppCannotReadIsRefused() async throws {
@@ -53,9 +72,11 @@ import WebKit
     /// A shell whose page is consens' /app as far as WebKit can tell, holding
     /// only the bridge script.
     private func page(body: String = "") async throws -> Shell {
+        // A memory of its own: the app's would carry the last run's theme in.
         let shell = try Shell(
             config: AppConfig(origin: origin),
-            google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"))
+            google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
+            memory: AppearanceMemory(store: Preferences()))
         let script = try String(
             contentsOf: Self.checkout.appending(path: "static/js/native-bridge.js"), encoding: .utf8)
         let html = "<!doctype html><html><body>\(body)<script>\(script)</script></body></html>"
@@ -65,4 +86,10 @@ import WebKit
 
     private static let checkout = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()
+}
+
+private final class Preferences: PreferenceStore {
+    var values: [String: String] = [:]
+    func string(forKey key: String) -> String? { values[key] }
+    func set(_ value: Any?, forKey key: String) { values[key] = value as? String }
 }

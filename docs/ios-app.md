@@ -3,8 +3,8 @@
 Die App ist eine Swift-Hülle um `https://www.consens.io/app`. Web und Backend
 bleiben die eine Oberfläche, die gemeinsam deployt wird. Nativ ist nur, was
 das Web in einer WebView nicht kann: Mit Google anmelden, Dateien sichern,
-Dateien und Fotos auswählen, fremde Links in Safari öffnen und das
-Erscheinungsbild der App. Später kommen Apple-Login, Universal Links, Push
+Dateien und Fotos auswählen, fremde Links in Safari öffnen, Teilen,
+Haptik, die Tastatur und das Erscheinungsbild der App. Später kommen Apple-Login, Universal Links, Push
 und „Frag consens“ über Siri und Kurzbefehle dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
@@ -28,7 +28,7 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 ```
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
 ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client)
-ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Offline-Bild, Texte, Assets
+ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js)
 ios/ConsensKit/           Swift-Package mit der Logik, ohne Simulator testbar (swift test)
 ios/.swift-format         Format: 4 Leerzeichen, 120 Zeichen
@@ -43,16 +43,22 @@ static/js/native-bridge.js   die Web-Seite der Brücke
 - **ConsensKit**: `AppConfig` (Herkunft prüfen: nur HTTPS, HTTP nur für
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
-  Anmeldung mit PKCE, ohne Netz testbar). Das App-Target bleibt dünn.
-- **App**: `Shell` (die `WebPage`, ihr Zustand, Offline-Erkennung),
-  `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
+  Anmeldung mit PKCE, ohne Netz testbar), `KeyboardMotion` (was die
+  Tastatur der Seite sagt), `AppearanceMemory` (das letzte Theme). Das
+  App-Target bleibt dünn.
+- **App**: `Shell` (die `WebPage`, ihre Phase: abgedeckt, bereit,
+  offline), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
   (`alert`/`confirm`/`prompt` und `<input type="file">`), `FilePicker`,
   `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `GoogleLogin`
-  (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView`.
+  (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView` (`Cover`
+  und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
+  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
+  `NetworkWatch`.
 - **Icon und Zeichen** erzeugt `scripts/render_brand_assets.py` aus
-  `static/brand` mit (`AppIcon.png` 1024 px, `Mark.imageset/mark.svg`);
-  nicht von Hand ändern ([brand.md](brand.md)).
+  `static/brand` mit (`AppIcon.png` 1024 px, `Mark.imageset/mark.svg`,
+  `LaunchMark.imageset` für den Startbildschirm); nicht von Hand ändern
+  ([brand.md](brand.md)).
 
 ## Herkunft und Navigation
 
@@ -70,7 +76,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
 - Der User-Agent endet auf `ConsensApp/<Version>`. Er ist nur zum Erkennen in
   Logs da; gespeichert wird er nicht. Das Web entscheidet nie nach ihm.
 - Ohne Verbindung oder bei einem Fehler der ersten Seite zeigt die App ein
-  eigenes Bild mit „Noch einmal versuchen“ statt einer weißen Seite.
+  eigenes Bild mit „Noch einmal versuchen“ statt einer weißen Seite (unten,
+  „Der Start“).
 - Ränder: Die WebView ignoriert nur die Tastatur-Safe-Area
   (`.ignoresSafeArea(.keyboard)`). Mit `.ignoresSafeArea()` wären die
   CSS-`env(safe-area-inset-*)` 0 und der Kopf läge unter der Statusleiste.
@@ -89,6 +96,93 @@ In Xcode dasselbe unter Scheme → Run → Environment Variables. Den Server daf
 Emulator-Projekt `demo-…`): sonst spricht ein lokaler Server mit dem
 Prod-Firestore.
 
+## Der Start
+
+Kein weißer Blitz, kein Sprung:
+
+- **Startbildschirm** (`UILaunchScreen` in `ios/Config/Info.plist`): die
+  Farbe `Ground` und das Zeichen in der Mitte, 56 pt breit
+  (`LaunchMark.imageset`, Tinte auf hell, Kreide auf dunkel).
+- **Abdeckung** (`Cover` in `OfflineView.swift`): dieselbe Fläche mit dem
+  Zeichen an derselben Stelle (`Cover.markWidth`, `test_brand_assets.py`
+  hält beide gleich). Sie steht über der WebView, bis die Seite `ready`
+  sagt (`native-bridge.js` nach `DOMContentLoaded` und zwei gemalten
+  Frames), und blendet dann in 220 ms aus. Kommt kein `ready` (eine ältere
+  Seite, ein Fehler im Skript), fällt sie spätestens 4 s nach dem Commit
+  (`Shell.coverLimit`).
+- **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
+  zum ersten `appearance` der Seite das zuletzt gemeldete Theme
+  (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten
+  Meldung das des Systems.
+- **Beendeter Web-Prozess** (iOS räumt ihn unter Speicherdruck ab, meist im
+  Hintergrund): dieselbe Abdeckung steht über der leeren Seite, bis sie
+  wieder `ready` sagt.
+- **Offline-Bild**: dieselbe Fläche, das Zeichen an derselben Stelle, darunter
+  Überschrift (17 pt, halbfett) und ein Satz (15 pt, zweiter Ton), unten ein
+  gefüllter Knopf über die Breite (50 pt, Tinte auf Grund umgekehrt). Es
+  erscheint nur, wenn die erste Seite nie ankam; reißt die Verbindung
+  später ab, bleibt die Seite. Kommt das Netz zurück (`NetworkWatch`,
+  `NWPathMonitor`: nur der Schritt von keinem zu einem Weg), versucht die
+  App es von selbst und zeigt statt des Knopfs einen leisen Fortschritt.
+
+## Die WebView als App
+
+Was die App an der `WKWebView` hinter SwiftUIs `WebView` einstellt
+(`WebViewHost.swift`; SwiftUI reicht sie nicht heraus, `WebViewAnchor`
+sucht sie im Fenster):
+
+- **Die Seite als Ganzes bewegt sich nie.** WebKit lässt die Scroll-View in
+  beide Richtungen nachfedern und setzt `bouncesHorizontally`/`Vertically`
+  bei jeder Aktualisierung neu aus der `overscroll-behavior` der Seite; ein
+  schräger Wisch zog so die ganze Seite zur Seite und nach oben, dahinter
+  lag Schwarz. Allein `scrollView.bounces = false` hält WebKit für das Wort
+  der App (es verknüpft es mit seinem eigenen). Dahinter liegt trotzdem
+  `Ground` (`underPageBackgroundColor`, Fenster), nie Schwarz. Scrollen in
+  der Seite (Thread, Blätter) bleibt, wie die Seite es sagt.
+- **Kein Zoom, keine Link-Vorschau, keine Zurück-Geste:**
+  `webViewMagnificationGestures(.disabled)`, `webViewLinkPreviews(.disabled)`,
+  `webViewBackForwardNavigationGestures(.disabled)`; der Wisch vom linken
+  Rand gehört der Seite (Drawer). Bilder zoomt `image-zoom.js` selbst.
+- **Statusleiste und Home-Indikator** folgen `appearance` ohne Verzug
+  (`preferredColorScheme`).
+- **Tippen auf die Statusleiste** scrollt die Scroll-View der WebView nach
+  oben (`scrollsToTop` bleibt an). Der Thread scrollt im Dokument, nicht in
+  einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem
+  Tippen nicht.
+
+## Tastatur
+
+- **Keine Formularleiste** (Pfeile und „Fertig“ über der Tastatur):
+  `FormAccessory` gibt WebKits Inhaltsansicht zur Laufzeit eine Unterklasse
+  ohne `inputAccessoryView`. `WebViewTuningTests` prüft das gegen das
+  WebKit, mit dem die App gebaut ist.
+- **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
+  iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
+  `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
+  Hardware-Tastatur tippt also weiter).
+- **WebKit bleibt draußen:** `KeyboardRelay` meldet die WebView von den
+  Tastatur-Benachrichtigungen ab. Ohne das verkleinert WebKit den sichtbaren
+  Bereich, schiebt ihn über die Seite und scrollt zum Feld; der Composer
+  sprang, der Thread rutschte. So bleibt der sichtbare Bereich der
+  Bildschirm, und die Seite bewegt sich nur, wie `composer-keyboard.js` es
+  will. Ein Platz am Ende über `scrollView.contentInset` oder
+  `obscuredContentInsets` geht nicht: WebKit verkleinert dann das Layout
+  (Sprung) oder den sichtbaren Bereich (Composer hinter der Tastatur).
+- **Die App sagt die Bewegung voraus** (Fähigkeit `keyboard`): bei
+  `keyboardWillChangeFrame`, bevor die Tastatur fährt, das Ereignis
+  `consens-native:keyboard` mit `{height, duration, easing}` (CSS-Pixel,
+  Millisekunden, CSS-Kurve; die Tastaturkurve 7 als
+  `cubic-bezier(0.38, 0.7, 0.125, 1)` wie `--ease-keyboard`).
+  `composer-keyboard.js` hebt damit den Composer in derselben Zeit und
+  Kurve (`--keyboard-lift`), setzt `body.keyboard-open` und
+  `--keyboard-inset` genau so lange wie die Tastatur steht, gibt dem Thread
+  unten Platz (`body.keyboard-room`, `--keyboard-room`) und nimmt sein Ende
+  über dem Feld mit hoch und wieder herunter. Auf dem Startbildschirm steigt
+  der Block nur so weit, dass das Feld frei bleibt
+  (`body.keyboard-hero-rise`, `--keyboard-hero-room`), und wieder, wenn das
+  Feld wächst: ein `ResizeObserver` am Feld, weil ein Starter oder ein
+  Entwurf es ohne `input`-Ereignis füllt.
+
 ## Die Brücke (Vertrag v1)
 
 Die einzige Schnittstelle zwischen Web und App. Sie ist versioniert und
@@ -102,8 +196,14 @@ App-Version**.
 - `static/js/native-bridge.js` (Head-Bundle, vor `app-bootstrap.js` und
   `firebase.js`) macht daraus `App.native`: `null` im Browser, sonst
   `{version, can(name), saveFile(blob, name), openExternal(url),
-  setAppearance('light'|'dark'), signInWithGoogle()}`. Jede Methode gibt ein
-  Promise; eine Absage wirft einen `Error` mit `.code`.
+  setAppearance('light'|'dark'), signInWithGoogle(), haptic(kind),
+  share(content), ready()}`. Jede Methode gibt ein Promise; eine Absage
+  wirft einen `Error` mit `.code`.
+- Immer da, auch im Browser: `App.haptic(kind)` (ohne die Fähigkeit nichts,
+  nie `navigator.vibrate`; wirft nie; höchstens ein Impuls je 40 ms, dichter
+  verschwimmen sie in der Taptic Engine) und `App.share({title, text, url})`
+  (`Promise<boolean>`, nie abgelehnt: das Teilen-Sheet der App, im Browser
+  `navigator.share`, sonst `false`; ein relativer Link wird absolut).
 - Anfrage `{v: 1, type, payload}`, Antwort `{ok: true, ...}` oder `{ok:
   false, error}` mit `invalid`, `unsupported` (unbekannte Version oder
   Fähigkeit), `too-large` (Datei über 64 MB), `failed`, `forbidden` (fremde
@@ -116,6 +216,10 @@ App-Version**.
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
+| `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
+| `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
+| `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
+| `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
 
 Regeln:
 
@@ -192,7 +296,8 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   `static/js/native-bridge.js`, `dev.ps1` oder `scripts/check_ios.py`
   geändert hat (`IOS_READS` in `scripts/check_changed.py`). Die Dateinamen
   der App wählen keine Web-Tests; eine Änderung an den Fixtures wählt
-  `tests/js/native-bridge.test.mjs`.
+  `tests/js/native-bridge.test.mjs` und `tests/js/composer-keyboard.test.mjs`
+  (`keyboard.json`).
 - CI: Job `ios` in `.github/workflows/tests.yml` auf `runs-on: xcode-27`
   mit `DEVELOPER_DIR` auf Xcode 27.2, nur wenn `ios-scope` (dieselbe Regel)
   ihn wählt, oder per `workflow_dispatch` mit `ios`/`full`. Fehler stehen als
@@ -200,8 +305,9 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
   in `scripts/check_ios.py`).
-- Von Hand ([smoke-checklist.md](smoke-checklist.md)): Kamera (nur am Gerät),
-  echte Anmeldung, Teilen-Sheet.
+- Von Hand ([smoke-checklist.md](smoke-checklist.md)): Kamera und Haptik
+  (nur am Gerät), echte Anmeldung, Teilen-Sheet, echte Tastatur und
+  Hardware-Tastatur.
 
 ## Veröffentlichen
 

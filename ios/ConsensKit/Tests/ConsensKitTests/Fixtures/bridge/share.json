@@ -1,0 +1,9 @@
+{
+  "call": { "title": "Vier-Tage-Woche", "text": "Was die Belege sagen", "url": "https://consens.io/s/abc123" },
+  "request": {
+    "payload": { "text": "Was die Belege sagen", "title": "Vier-Tage-Woche", "url": "https://consens.io/s/abc123" },
+    "type": "share",
+    "v": 1
+  },
+  "expected": { "title": "Vier-Tage-Woche", "text": "Was die Belege sagen", "url": "https://consens.io/s/abc123" }
+}

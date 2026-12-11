@@ -12,7 +12,8 @@ of the shape or an older colour:
     static/brand/apple-touch-icon.png  solid tile, 180 px (iOS paints transparency black)
     static/brand/logo-512.png          solid tile, Organization logo in JSON-LD, app icon
     static/brand/icon-maskable-512.png solid tile with a smaller mark, for launchers that cut a shape
-    ios/Consens/Assets.xcassets/...    the iPhone app's icon (1024 px tile) and the mark for its own views
+    ios/Consens/Assets.xcassets/...    the iPhone app's icon (1024 px tile), the mark for its own views
+                                       and the launch screen's mark (56 pt, ink and chalk)
 
     venv/Scripts/python.exe scripts/render_brand_assets.py          # write
     venv/Scripts/python.exe scripts/render_brand_assets.py --check  # exit 1 if a file is stale
@@ -57,6 +58,16 @@ MASKABLE_TILES = {"icon-maskable-512.png": 512}
 # The iPhone app's icon (docs/ios-app.md): the same tile at the one size
 # Xcode asks for. iOS rounds the corners itself and refuses transparency.
 IOS_ICON = (IOS_ASSETS / "AppIcon.appiconset" / "AppIcon.png", 1024)
+# The iPhone app's launch screen (ios/Config/Info.plist) shows its image at
+# the size the file states and cannot tint it: the mark at the width of the
+# app's cover (Cover.markWidth, ios/Consens/OfflineView.swift), which stands
+# over the page until it has painted, in ink for the light ground and in
+# chalk for the dark one.
+IOS_LAUNCH_MARK_WIDTH = 56
+IOS_LAUNCH_MARKS = {
+    IOS_ASSETS / "LaunchMark.imageset" / "launch-mark.svg": INK,
+    IOS_ASSETS / "LaunchMark.imageset" / "launch-mark-dark.svg": CHALK,
+}
 SUPERSAMPLE = 8
 # A rendering may differ by rounding between Pillow versions.
 PIXEL_TOLERANCE = 3
@@ -171,6 +182,15 @@ def template_svg(d: str) -> str:
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}"><path d="{d}"/></svg>\n'
 
 
+def launch_svg(d: str, colour: tuple[int, int, int]) -> str:
+    height = IOS_LAUNCH_MARK_WIDTH * HEIGHT / WIDTH
+    fill = "#%02x%02x%02x" % colour
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{IOS_LAUNCH_MARK_WIDTH}" height="{height:.4f}" '
+        f'viewBox="0 0 {WIDTH} {HEIGHT}"><path fill="{fill}" d="{d}"/></svg>\n'
+    )
+
+
 def _png(image: Image.Image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, "PNG", optimize=True)
@@ -192,6 +212,8 @@ def rendered() -> dict[Path, bytes | str]:
     path, side = IOS_ICON
     files[path] = _png(tile(shapes, side))
     files[IOS_ASSETS / "Mark.imageset" / "mark.svg"] = template_svg(d)
+    for path, colour in IOS_LAUNCH_MARKS.items():
+        files[path] = launch_svg(d, colour)
     return files
 
 

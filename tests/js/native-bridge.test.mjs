@@ -64,7 +64,8 @@ describe("native bridge", () => {
     const { window, postMessage } = inApp();
     await window.App.native.openExternal(link.call.url);
     await window.App.native.setAppearance(theme.call.scheme);
-    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([link.request, theme.request]);
+    const asked = postMessage.mock.calls.map(([message]) => message).filter(message => message.type !== "ready");
+    expect(asked).toEqual([link.request, theme.request]);
   });
 
   it("asks the app for Google's ID token", async () => {
@@ -77,6 +78,35 @@ describe("native bridge", () => {
   it("says when the person closed Google's page", async () => {
     const { window } = inApp(replies.cancelled);
     await expect(window.App.native.signInWithGoogle()).rejects.toMatchObject({ code: "cancelled" });
+  });
+
+  it("posts a haptic, something to share and the page's word that it stands as the app expects them", async () => {
+    const haptic = fixture("haptics");
+    const shared = fixture("share");
+    const ready = fixture("ready");
+    const { window, postMessage } = inApp(replies.completed);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    await window.App.native.haptic(haptic.call.kind);
+    await expect(window.App.native.share(shared.call)).resolves.toBe(true);
+    await window.App.native.ready();
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([haptic.request, shared.request, ready.request]);
+  });
+
+  it("says it stands once the page has run and painted, once", async () => {
+    const { request } = fixture("ready");
+    const { window, postMessage } = inApp();
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(postMessage.mock.calls.filter(([message]) => message.type === "ready")).toEqual([[request]]);
+  });
+
+  it("does not say it stands to an app that does not wait for it", async () => {
+    const manifest = fixture("manifest");
+    const { window, postMessage } = inApp(replies.done, {
+      ...manifest, capabilities: manifest.capabilities.filter(name => name !== "ready"),
+    });
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(postMessage).not.toHaveBeenCalled();
   });
 
   it("turns a refusal into an error with the app's reason", async () => {
@@ -103,8 +133,76 @@ describe("App.saveFile", () => {
     window.App.toast = vi.fn();
     window.URL.createObjectURL = vi.fn();
     await expect(window.App.saveFile(new window.Blob(["x"], { type: "text/plain" }), "a.txt")).resolves.toBeUndefined();
-    expect(postMessage).toHaveBeenCalledOnce();
+    expect(postMessage.mock.calls.filter(([message]) => message.type === "save-file")).toHaveLength(1);
     expect(window.URL.createObjectURL).not.toHaveBeenCalled();
     expect(window.App.toast).toHaveBeenCalledWith({ message: "The file couldn’t be saved. Try again.", tone: "error" });
+  });
+});
+
+describe("App.haptic", () => {
+  it("is there in a browser and does nothing there", () => {
+    const { window } = loadScripts(["static/js/native-bridge.js"]);
+    window.navigator.vibrate = vi.fn();
+    expect(window.App.haptic("success")).toBeUndefined();
+    expect(window.navigator.vibrate).not.toHaveBeenCalled();
+  });
+
+  it("plays a known kind in the app, one impulse per 40 ms", async () => {
+    const { window, postMessage } = inApp();
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    let now = 1000;
+    window.performance.now = () => now;
+    window.App.haptic("selection");
+    now += 39;
+    window.App.haptic("selection");
+    now += 1;
+    window.App.haptic("success");
+    window.App.haptic("rumble");
+    expect(postMessage.mock.calls.map(([message]) => message.payload.kind)).toEqual(["selection", "success"]);
+  });
+
+  it("never throws, also when the app fails", async () => {
+    const { window, postMessage } = inApp();
+    postMessage.mockImplementation(() => { throw new Error("gone"); });
+    expect(() => window.App.haptic("light")).not.toThrow();
+    postMessage.mockImplementation(async () => replies.refused);
+    window.performance.now = () => 1e9;
+    expect(() => window.App.haptic("medium")).not.toThrow();
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+  });
+});
+
+describe("App.share", () => {
+  it("opens the app's share sheet and says whether the person shared", async () => {
+    const { call, request } = fixture("share");
+    const shared = inApp(replies.completed);
+    await expect(shared.window.App.share(call)).resolves.toBe(true);
+    expect(shared.postMessage).toHaveBeenCalledWith(request);
+    const closed = inApp(replies.dismissed);
+    await expect(closed.window.App.share(call)).resolves.toBe(false);
+    const refused = inApp(replies.refused);
+    await expect(refused.window.App.share(call)).resolves.toBe(false);
+  });
+
+  it("makes a relative link whole and refuses what is no link", async () => {
+    const { window, postMessage } = inApp(replies.completed);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    await window.App.share({ url: "/s/abc" });
+    expect(postMessage).toHaveBeenCalledWith({ v: 1, type: "share", payload: { url: "https://consens.io/s/abc" } });
+    await expect(window.App.share({ title: "only a title" })).resolves.toBe(false);
+    await expect(window.App.share({ url: "http://[" })).resolves.toBe(false);
+    expect(postMessage).toHaveBeenCalledOnce();
+  });
+
+  it("uses the browser's share sheet where there is one, and says false where there is none", async () => {
+    const { window } = loadScripts(["static/js/native-bridge.js"]);
+    await expect(window.App.share({ text: "a" })).resolves.toBe(false);
+    window.navigator.share = vi.fn(async () => {});
+    await expect(window.App.share({ title: "t", url: "https://consens.io/s/x" })).resolves.toBe(true);
+    expect(window.navigator.share).toHaveBeenCalledWith({ title: "t", url: "https://consens.io/s/x" });
+    window.navigator.share = vi.fn(async () => { throw new window.DOMException("closed", "AbortError"); });
+    await expect(window.App.share({ text: "a" })).resolves.toBe(false);
   });
 });

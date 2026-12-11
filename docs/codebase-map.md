@@ -1272,8 +1272,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-bridge.js`** (seit 2026-12-10, `head`-Gruppe nach `app-text.js`)
   — `App.native`: `null` im Browser, in der iPhone-App die Brücke v1
   (`can(name)`, `saveFile`, `openExternal`, `setAppearance`,
-  `signInWithGoogle`; Vertrag in §8
-  und [ios-app.md](ios-app.md)). `App.saveFile(blob, name)` ist **der eine
+  `signInWithGoogle`, `haptic`, `share`, `ready`; Vertrag in §8
+  und [ios-app.md](ios-app.md)). Immer da, auch im Browser:
+  **`App.haptic(kind)`** (`selection|light|medium|success|warning|error`;
+  ohne App nichts, nie `navigator.vibrate`, wirft nie, höchstens ein Impuls je
+  40 ms) und **`App.share({title, text, url})`** → `Promise<boolean>` (das
+  Teilen-Sheet der App, sonst `navigator.share`, sonst `false`; lehnt nie ab).
+  Sagt der App nach `DOMContentLoaded` und zwei Frames `ready`, damit ihre
+  Abdeckung fällt. `App.saveFile(blob, name)` ist **der eine
   Weg, eine Datei zu sichern**: in der App das Teilen-Sheet, im Browser ein
   Download über ein verstecktes `<a download>`. Downloads in
   `attachments.js`, `agent-workspace.js`, `agent-google.js` und
@@ -5258,6 +5264,25 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   mit beiden Größen (docs/analytics.md). Auch `visibilitychange`/`pageshow`
   messen neu. Nicht am Gerät belegt, nur mit nachgestelltem
   `visualViewport` (`test_mobile_navigation.py`).
+  Für jedes Layout gilt (Vertrag, §8): `body.keyboard-open` solange eine
+  Tastatur die Seite deckt, und `--keyboard-inset` an `<body>` (px, wie weit
+  sie von der Layout-Unterkante hinaufreicht, `0px` ohne). Seit 2026-12-11
+  in der iPhone-App (Fähigkeit `keyboard`, [ios-app.md](ios-app.md)): die App
+  hält WebKit aus der Tastatur heraus (nichts schrumpft, schiebt oder
+  scrollt zum Feld) und sendet vor jeder Bewegung `consens-native:keyboard`
+  mit `{height, duration, easing}`. Das Modul folgt dann allein diesem Wort:
+  Composer per `--keyboard-lift` in Zeit und Kurve der Tastatur
+  (`--dur-keyboard`/`--ease-keyboard` an `<body>`), Platz am Thread-Ende
+  (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
+  das Ende des Threads (Oberkante von `.chat-scroll-reserve`) per
+  rAF-Scroll mit hoch und zurück; auf dem Startbildschirm steigt der Block
+  nur so weit, dass das Feld frei bleibt (`body.keyboard-hero-rise`,
+  `--keyboard-hero-room` am `.input-section`), auch wenn es wächst
+  (`ResizeObserver` am Feld: ein Starter füllt es ohne `input`). Ein Feld in der Seite, das
+  die Tastatur decken würde, scrollt knapp darüber. Meldet WebKit doch eine
+  Tastatur, gilt wie in Safari dessen Meldung.
+  `tests/js/composer-keyboard.test.mjs` (liest `keyboard.json` der
+  Brücken-Fixtures).
   Export `window.App.composerKeyboard.sync`.
 - **`composer-quote.js`** (seit 2026-08-17) — **„Ask about this"**: der in einer
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
@@ -14298,7 +14323,11 @@ zählen nicht):
   `webkit.messageHandlers.consens`; `native-bridge.js` macht daraus
   `App.native`. Fähigkeiten: `save-file`, `open-external`, `appearance`,
   `sign-in.google` (Googles ID-Token aus einem nativen Sheet; die Sitzung
-  bleibt beim Firebase-Web-SDK). Das Web fragt `App.native?.can(name)`, **nie User-Agent
+  bleibt beim Firebase-Web-SDK), `haptics`, `share`, `ready` (die Seite hat
+  gemalt) und `keyboard` (keine Anfrage: die App sendet
+  `consens-native:keyboard`). Für jedes Layout stehen `App.haptic(kind)`,
+  `App.share(...)` → `Promise<boolean>` und, von `composer-keyboard.js`,
+  `body.keyboard-open` und `--keyboard-inset` an `<body>` bereit. Das Web fragt `App.native?.can(name)`, **nie User-Agent
   oder App-Version** (der Zusatz `ConsensApp/<Version>` ist nur für Logs).
   Eine Fähigkeit verschwindet nie ohne Versionssprung, weil alte Apps im
   Umlauf bleiben. Die Beispiele unter

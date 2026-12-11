@@ -44,6 +44,19 @@
 // der Bildschirmkante (body.viewport-panned, --viewport-drop = offsetTop),
 // und einmal je Seite geht der Zustand mit offsetTop und der fehlenden Hoehe
 // als app_viewport_panned in die Analyse.
+//
+// In the iPhone app (`keyboard` in the bridge, docs/ios-app.md) the app says
+// where the keyboard goes before it moves, with the keyboard's duration and
+// curve (the `consens-native:keyboard` event), and keeps WebKit out of it:
+// the visible viewport stays the layout viewport and nothing pans or
+// scrolls to the field. The composer then rides on that word in the
+// keyboard's own time, and the keyboard-open state lasts exactly as long as
+// the keyboard. Should WebKit report a keyboard all the same, its report
+// wins, as in Safari.
+//
+// For every layout: body.keyboard-open while a keyboard covers the page,
+// and --keyboard-inset on <body>, how far the keyboard reaches up from the
+// layout viewport's bottom (0px without one).
 // Exporte: window.App.composerKeyboard.sync
 // =====================================================================
 
@@ -78,6 +91,18 @@
   // page's end is over by then.
   const PANNED_HOLD_MS = 700;
   const PANNED_CLASS = "viewport-panned";
+  const APP_EVENT = "consens-native:keyboard";
+  const HERO_RISE_CLASS = "keyboard-hero-rise";
+  const ROOM_CLASS = "keyboard-room";
+  // --ease-keyboard (foundation.css), for an app that sends none.
+  const KEYBOARD_CURVE = [0.38, 0.7, 0.125, 1];
+  // Between a field the keyboard would cover and the keyboard's edge.
+  const FIELD_GAP_PX = 12;
+  const appKeyboard = Boolean(window.App.native && window.App.native.can("keyboard"));
+  // What the app last said the keyboard covers of the page's bottom.
+  let appCover = 0;
+  // --keyboard-inset as last written; null before the first.
+  let insetWritten = null;
   let pannedTracked = false;
   let pannedSince = 0;
   let holdTimer = 0;
@@ -118,8 +143,16 @@
     } catch (_) { /* private mode: the next opening is measured again */ }
   }
 
-  function write(open, lift, edge, top = 0) {
+  // ``cover``: how tall the keyboard is over the page, for --keyboard-inset.
+  function write(open, lift, edge, top = 0, cover = lift) {
     document.body.classList.toggle(OPEN_CLASS, open);
+    // On <body> for every layout; written only when it changes, as it is
+    // inherited by the whole page.
+    const reach = open ? Math.max(0, Math.round(cover)) : 0;
+    if (reach !== insetWritten) {
+      insetWritten = reach;
+      document.body.style.setProperty("--keyboard-inset", `${reach}px`);
+    }
     const section = composer();
     for (const layer of layers) {
       layer.style.removeProperty("--keyboard-top");
@@ -179,10 +212,186 @@
 
   // The keyboard's own move, ahead of its report: Safari reports the size
   // once the keyboard stands. Only for a size this device reported before.
-  function glide() {
+  function glide(ms = MOVE_MS) {
     document.body.classList.add(MOVING_CLASS);
     clearTimeout(moveTimer);
-    moveTimer = setTimeout(() => document.body.classList.remove(MOVING_CLASS), MOVE_MS);
+    moveTimer = setTimeout(() => document.body.classList.remove(MOVING_CLASS), ms);
+  }
+
+  // The start screen's field stands in the page, not on its foot, and in
+  // the app nothing scrolls it into sight. While the keyboard would cover
+  // it, the block may stand down only so far that the field clears the
+  // keyboard (shell.css: body.keyboard-hero-rise, --keyboard-hero-room).
+  // Where the composer is fixed to the foot, --keyboard-lift does it already.
+  function heroRise(open, edge) {
+    const section = composer();
+    const field = section?.querySelector(".chat-input-container");
+    const on = Boolean(open && field && document.body.classList.contains("is-hero")
+      && getComputedStyle(section).position !== "fixed");
+    document.body.classList.toggle(HERO_RISE_CLASS, on);
+    watchField(on ? field : null);
+    if (!on) { section?.style.removeProperty("--keyboard-hero-room"); return; }
+    // The field's bottom without the block's own shift, wherever a glide
+    // has it now (the computed transform is the one on screen).
+    const transform = getComputedStyle(section).transform;
+    const shift = transform && transform !== "none" ? new DOMMatrixReadOnly(transform).m42 : 0;
+    const bottom = field.getBoundingClientRect().bottom - shift;
+    section.style.setProperty("--keyboard-hero-room", `${Math.round(edge - FIELD_GAP_PX - bottom)}px`);
+  }
+
+  // The field grows with its text, also when a starter or a draft fills it
+  // without an input event; the start screen's block then rises again.
+  const fieldSize = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
+  let watched = null;
+  function watchField(field) {
+    if (!fieldSize || field === watched) return;
+    if (watched) fieldSize.unobserve(watched);
+    watched = field;
+    if (field) fieldSize.observe(field);
+  }
+
+  // The app's word: the composer takes the keyboard's own duration and
+  // curve (on <body>, so the composer and the thread move in one time) and
+  // moves now.
+  function onAppKeyboard(event) {
+    const detail = event.detail || {};
+    const height = Number(detail.height);
+    if (!Number.isFinite(height)) return;
+    const was = appCover;
+    appCover = Math.max(0, height);
+    let ms = Number(detail.duration);
+    ms = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : 0;
+    const easing = typeof detail.easing === "string" && detail.easing ? detail.easing : "";
+    if (ms) {
+      const body = document.body.style;
+      body.setProperty("--dur-keyboard", `${ms}ms`);
+      if (easing) body.setProperty("--ease-keyboard", easing);
+      glide(ms + 20);
+    }
+    const end = threadEnd();
+    if (appCover > room) setRoom(appCover);
+    sync();
+    carry(appCover - was, end, ms, easing);
+    if (appCover > KEYBOARD_MIN_PX) reveal(root.clientHeight - appCover);
+  }
+
+  // Safari lets the visible part pan over the page down to what the keyboard
+  // covers; the app's web view keeps it the size of the screen. So the
+  // thread gets that much room at its end while the keyboard is up
+  // (shell.css: body.keyboard-room, --keyboard-room), and what stood just
+  // above the composer rides up with it and down again, as in Messages: the
+  // keyboard never takes the end of the thread out of sight, and a short
+  // thread moves only as far as its end needs.
+  let room = 0;
+  let carried = 0;
+  let rideFrame = 0;
+
+  function setRoom(px) {
+    room = Math.max(0, Math.round(px));
+    document.body.classList.toggle(ROOM_CLASS, room > 0);
+    document.body.style.setProperty("--keyboard-room", `${room}px`);
+  }
+
+  // Where the thread's content ends now (it ends where its reserved space
+  // starts, chat-scroll.js; without one, where the column ends); null where
+  // nothing rides (the start screen, a composer not on the foot).
+  function threadEnd() {
+    const section = composer();
+    if (!media.matches || !section || document.body.classList.contains("is-hero")
+      || getComputedStyle(section).position !== "fixed") return null;
+    const reserve = document.querySelector(".container > .chat-scroll-reserve");
+    const column = document.querySelector(".container");
+    const end = reserve?.getClientRects().length ? reserve.getBoundingClientRect().top
+      : column?.getBoundingClientRect().bottom;
+    return Number.isFinite(end) ? end : null;
+  }
+
+  // Where the composer's field will stand once it has risen: the composer
+  // ends at the keyboard, and its own state for the keyboard (sync above)
+  // is already laid out; only its transform still glides.
+  function fieldTopOnKeyboard() {
+    const section = composer();
+    const field = section?.querySelector(".chat-input-container") || section;
+    if (!field) return null;
+    return root.clientHeight - appCover - (section.getBoundingClientRect().bottom - field.getBoundingClientRect().top);
+  }
+
+  function carry(delta, end, ms, easing) {
+    const settle = () => { if (appCover < room) setRoom(appCover); };
+    if (!delta || end === null) { settle(); return; }
+    const top = window.scrollY;
+    let target;
+    if (delta > 0) {
+      // As far as the thread's end must go to stay above the field, never
+      // further than the keyboard itself moves.
+      const edge = fieldTopOnKeyboard();
+      const amount = edge === null ? 0 : Math.min(delta, Math.max(0, end - edge));
+      target = top + amount;
+      carried += amount;
+    } else {
+      // Back down by what rode up, and at least as far as the room that
+      // goes away demands.
+      const back = Math.min(carried, -delta);
+      const last = root.scrollHeight - window.innerHeight - (room - appCover);
+      target = Math.max(0, Math.min(top - back, last));
+      carried = Math.max(0, carried - (top - target));
+    }
+    ride(target, ms, easing, settle);
+  }
+
+  // The window scrolls to ``target`` in the keyboard's time and curve.
+  function ride(target, ms, easing, done) {
+    cancelAnimationFrame(rideFrame);
+    const from = window.scrollY;
+    if (!ms || Math.abs(target - from) < 1) {
+      window.scrollTo(0, target);
+      done();
+      return;
+    }
+    const ease = curve(easing);
+    const start = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - start) / ms);
+      window.scrollTo(0, from + (target - from) * ease(t));
+      if (t < 1) rideFrame = requestAnimationFrame(step);
+      else done();
+    };
+    rideFrame = requestAnimationFrame(step);
+  }
+
+  // A CSS timing function as the app sends it (a keyword or cubic-bezier),
+  // as progress over time.
+  function curve(easing) {
+    const named = {
+      linear: [0, 0, 1, 1], "ease-in": [0.42, 0, 1, 1],
+      "ease-out": [0, 0, 0.58, 1], "ease-in-out": [0.42, 0, 0.58, 1],
+    };
+    let points = named[easing];
+    const match = !points && /^cubic-bezier\(([^)]*)\)$/.exec(easing || "");
+    if (match) points = match[1].split(",").map(Number);
+    if (!points || points.length !== 4 || !points.every(Number.isFinite)) points = KEYBOARD_CURVE;
+    const [x1, y1, x2, y2] = points;
+    const at = (a, b, t) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+    return x => {
+      let low = 0, high = 1, t = x;
+      for (let i = 0; i < 24; i += 1) {
+        const value = at(x1, x2, t);
+        if (Math.abs(value - x) < 1e-4) break;
+        if (value < x) low = t; else high = t;
+        t = (low + high) / 2;
+      }
+      return at(y1, y2, t);
+    };
+  }
+
+  // A field in the page itself (not the composer, not a layer, which end at
+  // the keyboard) that the keyboard would cover scrolls up just above it,
+  // as WebKit does it in Safari.
+  function reveal(edge) {
+    const el = document.activeElement;
+    if (!typing() || composer()?.contains(el) || el.closest(LAYERS)) return;
+    const below = el.getBoundingClientRect().bottom + FIELD_GAP_PX - edge;
+    if (below > 0) window.scrollBy({ top: below, behavior: window.App?.scrollBehavior?.() || "auto" });
   }
 
   function sync() {
@@ -191,13 +400,23 @@
     const unzoomed = Math.abs((viewport.scale || 1) - 1) < 0.01;
     const layoutHeight = root.clientHeight;
     const covered = layoutHeight - viewport.height;
+    if (appKeyboard && !(unzoomed && covered > KEYBOARD_MIN_PX)) {
+      // The app's word alone: nothing pans, the keyboard covers appCover of
+      // the layout viewport's bottom for as long as it is up.
+      const open = media.matches && appCover > KEYBOARD_MIN_PX;
+      write(open, appCover, layoutHeight - appCover, 0);
+      heroRise(open, layoutHeight - appCover);
+      panned(false);
+      return;
+    }
+    heroRise(false, 0);
     const open = media.matches && unzoomed && covered > KEYBOARD_MIN_PX && typing();
     // The keyboard is still on its way up: the rise made ahead of it stays.
     if (!open && typing() && media.matches && performance.now() < predictedUntil) return;
     predictedUntil = 0;
     const edge = viewport.offsetTop + viewport.height;
     if (open) rememberLift(layoutHeight - viewport.height);
-    write(open, Math.max(0, layoutHeight - edge), edge, viewport.offsetTop);
+    write(open, Math.max(0, layoutHeight - edge), edge, viewport.offsetTop, covered);
     // innerHeight, not the root's height: Safari's toolbars sliding away
     // change the visible part and innerHeight alike, the root's height not.
     panned(media.matches && unzoomed && !open && !typing());
@@ -210,7 +429,11 @@
   // A tap into a field: if this device's keyboard is known, the composer
   // rises with it now instead of after it.
   function onFocusIn() {
-    if (!media.matches || !typing() || !composer()?.contains(document.activeElement)) { schedule(); return; }
+    // The app says it before the keyboard moves: nothing to guess.
+    if (appKeyboard || !media.matches || !typing() || !composer()?.contains(document.activeElement)) {
+      schedule();
+      return;
+    }
     const lift = rememberedLift();
     if (lift && !document.body.classList.contains(OPEN_CLASS)
       && root.clientHeight - viewport.height <= KEYBOARD_MIN_PX) {
@@ -226,7 +449,8 @@
   // Another field taking the focus keeps it (checked once focus has moved).
   function onFocusOut() {
     window.setTimeout(() => {
-      if (document.body.classList.contains(OPEN_CLASS) && !typing()) {
+      // In the app the keyboard's own going moves the composer (above).
+      if (!appKeyboard && document.body.classList.contains(OPEN_CLASS) && !typing()) {
         glide();
         write(false, 0, 0);
       }
@@ -238,6 +462,7 @@
   // Viewports ueber scroll; der Fokuswechsel entscheidet, ob getippt wird.
   viewport.addEventListener("resize", schedule);
   viewport.addEventListener("scroll", schedule);
+  if (appKeyboard) window.addEventListener(APP_EVENT, onAppKeyboard);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
   media.addEventListener?.("change", schedule);

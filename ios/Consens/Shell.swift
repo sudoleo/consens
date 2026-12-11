@@ -8,24 +8,42 @@ import WebKit
 @Observable
 final class Shell {
     enum Phase: Equatable {
-        case loading
+        /// The page is on its way, or has not painted its first finished
+        /// frame: the cover (the launch screen's picture) stands over it.
+        case covered
         case ready
+        /// The first page never arrived.
         case offline
     }
 
     let config: AppConfig
     let google: GoogleSignIn
     let page: WebPage
-    private(set) var phase: Phase = .loading
-    /// The page's theme once it has said it; until then the system's.
+    private(set) var phase: Phase = .covered
+    /// The offline view is trying again: a quiet progress instead of its button.
+    private(set) var retrying = false
+    /// The page's theme. Until the page says it, the one it said last time;
+    /// nil only before it ever did (the system's then).
     private(set) var appearance: Appearance?
 
+    /// Without the page's word (an older web, a script that failed) the cover
+    /// goes this long after the page arrived.
+    static let coverLimit: Duration = .seconds(4)
+
+    @ObservationIgnored private let memory: AppearanceMemory
+    @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var uncovering: Task<Void, Never>?
+    @ObservationIgnored private weak var webView: WKWebView?
+    @ObservationIgnored private var haptics: Haptics?
+    @ObservationIgnored private var keyboard: KeyboardRelay?
 
-    init(config: AppConfig, google: GoogleSignIn) throws {
+    init(config: AppConfig, google: GoogleSignIn, memory: AppearanceMemory = AppearanceMemory()) throws {
         self.config = config
         self.google = google
+        self.memory = memory
+        appearance = memory.remembered
         let relay = ShellRelay()
         let policy = HostPolicy(config: config)
         let content = WKUserContentController()
@@ -72,38 +90,81 @@ final class Shell {
         guard watching == nil else { return }
         FilePicker.removeEarlierPicks()
         watching = Task { [weak self] in await self?.reloadAfterCrashes() }
+        network.start { [weak self] in self?.networkReturned() }
         open(config.home)
     }
 
+    /// "Try again" in the offline view.
     func retry() {
+        guard phase == .offline, !retrying else { return }
+        retrying = true
         open(config.home)
+    }
+
+    /// SwiftUI's web view, once it stands in the window (ShellView).
+    func adopt(_ webView: WKWebView) {
+        guard self.webView !== webView else { return }
+        self.webView = webView
+        WebViewTuning.apply(to: webView)
+        haptics = Haptics(view: webView)
+        keyboard = KeyboardRelay(
+            webView: webView, tell: { [weak self] motion in self?.tell(motion) },
+            dismissed: { [weak self] in self?.blurField() })
     }
 
     private func open(_ url: URL) {
         loading?.cancel()
-        if phase != .ready { phase = .loading }
         loading = Task { [weak self, page] in
             do {
                 for try await event in page.load(url) where event == .committed {
-                    self?.phase = .ready
+                    self?.arrived()
                 }
             } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.retrying = false
                 // A page that is already there stays; only a first load that
                 // never arrived shows the offline view.
-                guard let self, !Task.isCancelled, self.phase != .ready else { return }
-                self.phase = .offline
+                if self.phase != .ready { self.phase = .offline }
             }
         }
     }
 
+    /// The page is coming. The cover waits for it to say it has painted,
+    /// but not for ever.
+    private func arrived() {
+        retrying = false
+        if phase == .offline { phase = .covered }
+        guard phase == .covered else { return }
+        uncovering?.cancel()
+        uncovering = Task { [weak self] in
+            try? await Task.sleep(for: Self.coverLimit)
+            guard !Task.isCancelled else { return }
+            self?.uncover()
+        }
+    }
+
+    private func uncover() {
+        uncovering?.cancel()
+        guard phase == .covered else { return }
+        phase = .ready
+    }
+
+    /// Back online while the offline view shows: it tries by itself.
+    private func networkReturned() {
+        guard phase == .offline else { return }
+        retry()
+    }
+
     /// iOS ends a web content process under memory pressure, mostly while
-    /// the app is in the background; the page is blank afterwards.
+    /// the app is in the background; the page is blank afterwards. The cover
+    /// stands over it until the page has painted again.
     private func reloadAfterCrashes() async {
         while !Task.isCancelled {
             do {
                 for try await _ in page.navigations {}
                 return
             } catch WebPage.NavigationError.webContentProcessTerminated {
+                if phase == .ready { phase = .covered }
                 open(page.url ?? config.home)
             } catch {
                 // A failed navigation keeps the page that was there.
@@ -111,10 +172,27 @@ final class Shell {
         }
     }
 
+    /// The keyboard's next move, for composer-keyboard.js. Dispatched as an
+    /// event: a page that does not listen (an older web) is not bothered.
+    private func tell(_ motion: KeyboardMotion) {
+        Task { [page] in
+            _ = try? await page.callJavaScript(
+                "window.dispatchEvent(new CustomEvent(name, { detail }))",
+                arguments: ["name": KeyboardMotion.eventName, "detail": motion.detail])
+        }
+    }
+
+    /// The field lets go once the keyboard was pulled away, so the page
+    /// looks as it does without one.
+    private func blurField() {
+        Task { [page] in _ = try? await page.callJavaScript("document.activeElement?.blur?.()") }
+    }
+
     func perform(_ command: BridgeCommand) async -> BridgeReply {
         switch command {
         case .appearance(let scheme):
             appearance = scheme
+            memory.remember(scheme)
             return .done()
         case .openExternal(let url):
             return await UIApplication.shared.open(url) ? .done() : .refused(.failed)
@@ -129,6 +207,15 @@ final class Shell {
             case .success(let token): return .signedIn(idToken: token)
             case .failure(let failure): return .refused(failure)
             }
+        case .haptic(let kind):
+            haptics?.play(kind)
+            return .done()
+        case .share(let content):
+            guard let completed = await Presenter.share(content) else { return .refused(.failed) }
+            return .done(completed: completed)
+        case .ready:
+            uncover()
+            return .done()
         }
     }
 

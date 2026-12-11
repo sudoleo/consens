@@ -1,0 +1,20 @@
+{
+  "event": "consens-native:keyboard",
+  "motions": [
+    {
+      "why": "the keyboard comes, in its own curve",
+      "motion": { "height": 327.6, "duration": 0.35, "curve": 7 },
+      "detail": { "duration": 350, "easing": "cubic-bezier(0.38, 0.7, 0.125, 1)", "height": 328 }
+    },
+    {
+      "why": "the keyboard goes",
+      "motion": { "height": 0, "duration": 0.25, "curve": 7 },
+      "detail": { "duration": 250, "easing": "cubic-bezier(0.38, 0.7, 0.125, 1)", "height": 0 }
+    },
+    {
+      "why": "a move in a curve UIKit names",
+      "motion": { "height": 216, "duration": 0.3, "curve": 0 },
+      "detail": { "duration": 300, "easing": "ease-in-out", "height": 216 }
+    }
+  ]
+}

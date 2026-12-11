@@ -25,6 +25,22 @@ enum Presenter {
         }
     }
 
+    /// A text and a link in the share sheet, as `navigator.share` offers
+    /// them; the title becomes the subject of a mail. True if the person
+    /// went through with it, nil without a window to show it in.
+    static func share(_ content: SharedContent) async -> Bool? {
+        guard let host = frontmost() else { return nil }
+        var items: [Any] = []
+        if let text = content.text { items.append(SubjectItem(text, subject: content.title)) }
+        if let url = content.url { items.append(SubjectItem(url, subject: content.title)) }
+        return await withCheckedContinuation { continuation in
+            let once = Once(continuation)
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            sheet.completionWithItemsHandler = { _, completed, _, _ in once.resume(completed) }
+            host.present(sheet, animated: true)
+        }
+    }
+
     static func browse(_ url: URL) {
         let safari = SFSafariViewController(url: url)
         safari.dismissButtonStyle = .close
@@ -66,6 +82,34 @@ enum Presenter {
 
 enum PresenterError: Error {
     case noWindow
+}
+
+/// One thing to share, with the subject a mail gets for it.
+final class SubjectItem: NSObject, UIActivityItemSource {
+    private let item: Any
+    private let subject: String?
+
+    init(_ item: Any, subject: String?) {
+        self.item = item
+        self.subject = subject
+    }
+
+    func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
+        item
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController, itemForActivityType activityType: UIActivity.ActivityType?
+    ) -> Any? {
+        item
+    }
+
+    func activityViewController(
+        _ activityViewController: UIActivityViewController,
+        subjectForActivityType activityType: UIActivity.ActivityType?
+    ) -> String {
+        subject ?? ""
+    }
 }
 
 /// UIKit may report a sheet's end more than once; a continuation resumes once.
