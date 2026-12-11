@@ -1,8 +1,23 @@
-{# Every curve passes through the same point. Mirrored control points
-   keep the tangent continuous as the lines fan out again. #}
-<svg class="consens-contours" viewBox="0 0 1440 300" preserveAspectRatio="none"
-     fill="none" stroke="currentColor" aria-hidden="true" focusable="false">
-  {% for i in range(19) -%}
-  <path vector-effect="non-scaling-stroke" d="M0 {{ 72 + i * 9 }} C300 {{ -65 + i * 17 }} 468 {{ 174 - i * 2 }} 720 150 S1130 {{ 290 - i * 19 }} 1440 {{ 172 - i * 6 }}"/>
-  {% endfor -%}
-</svg>
+{# Two bundles of curves leave the drawing on its original tangents.
+   Their control points spread out while both ends stay anchored. #}
+<linearGradient id="consens-orbit" gradientUnits="userSpaceOnUse" x1="-1800" x2="2100">
+  <stop stop-color="#98a1ac" stop-opacity="0"/>
+  <stop offset=".24" stop-color="#828996" stop-opacity=".46"/>
+  <stop offset=".39" stop-color="#a1aabb" stop-opacity=".16"/>
+  <stop offset=".5" stop-color="#929cac" stop-opacity=".6"/>
+  <stop offset=".62" stop-color="#a7afbe" stop-opacity=".18"/>
+  <stop offset=".78" stop-color="#969eae" stop-opacity=".6"/>
+  <stop offset="1" stop-color="#858c97" stop-opacity="0"/>
+</linearGradient>
+<g class="lc-orbit" fill="none" stroke="url(#consens-orbit)">
+  <g class="lc-orbit-left">
+    {% for i in range(48) -%}
+    <path vector-effect="non-scaling-stroke" d="M95.43 44.45 C{{ -345-i*5 }} {{ -64-i }} {{ -912+i*10 }} {{ -470+i*12 }} -1900 {{ 330-i*8 }}"/>
+    {% endfor -%}
+  </g>
+  <g class="lc-orbit-right">
+    {% for i in range(48) -%}
+    <path vector-effect="non-scaling-stroke" d="M278.58 99.97 C{{ 820+i*8 }} {{ 280+i*3 }} {{ 1090-i*4 }} {{ 550-i*14 }} 2200 {{ -340+i*10 }}"/>
+    {% endfor -%}
+  </g>
+</g>

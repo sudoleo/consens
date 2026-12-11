@@ -916,6 +916,7 @@ body:not(.dark-mode) .chat-input-container {
    everywhere; it settles into the chat's field when the chat begins (the
    field's own background and shadow transitions). */
 body.is-hero .chat-input-container {
+  border-radius: 26px;
   background: var(--field-start);
   box-shadow: var(--field-lift-start);
 }

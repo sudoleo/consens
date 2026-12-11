@@ -729,9 +729,13 @@ work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Tite
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
 `og-home-v2.png` aus `og_image.BRAND_HEADLINE` (= Hero) tragen denselben Satz.
 Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
-Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Das dekorative
-Linienmotiv (`templates/partials/contours.html`) steht im Intro und auf dem
-leeren App-Startbildschirm ab 720 px Höhe, im Chat ist es ausgeblendet.
+Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Das Lichtband der
+Landing (`templates/partials/contours.html`) setzt an den Schnittkanten
+des silbernen Signets an. Es entfaltet sich einmal, bei reduzierter Bewegung
+steht es sofort. Die kompakte Variante der App zeigt nur das Signet.
+Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe.
+`brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
+enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 Darunter läuft eine Spalte (`.lc-thread`, 720 px) mit fünf Kapiteln und den
 Modellfamilien, und das Eingabefeld von `/app` ist über die ganze Seite unten
 angedockt (`.lc-dock`, `position: sticky`): der Link `#landingField` auf
@@ -2105,7 +2109,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `body.is-hero:not(.direct-comparison-active)` ist ein Zehntel der Breite
   über 1440 px (0 bis dorthin, 112 px bei 2560 px, höchstens 160 px), und
   jede Größe des Startblocks ist ihr Grundwert plus ein Anteil davon (Spalte
-  704 → 845 px, Begrüßung 32 → 44 px, Frage 16 → 18 px; Regeln in
+  704 → 845 px, Begrüßung 40 → 50 px, Frage 16 → 18 px; Regeln in
   `layout.css`, `components-input.css`, `composer.css`). Ein Laptop behält
   seine Maße, ein Chat überall die Lesebreite. Ausnahme auf Wunsch: Ein
   Vergleich auf dem Schirm darf ab 1100px breiter werden. Der Schalter
@@ -4111,8 +4115,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Breite und 501 px Höhe hat der Startblock eine linke Kante `--hero-edge`
   (Rand des Feldes + sein Padding + das der Textarea, 25 px plus Anteil von
   `--hero-grow`): Begrüßung (zweizeilig, ein Satz je Zeile, linksbündig),
-  erster Buchstabe der Frage, (+) und die Beispielfragen als Liste darunter;
-  die Pfeile der Liste stehen unter der Mitte von Senden. `--hero-lift` ist
+  erster Buchstabe der Frage, (+) und das erste von drei gleich breiten
+  Beispielen nebeneinander. Der letzte Pfeil steht unter der Mitte von Senden. `--hero-lift` ist
   dort `131px` plus Anteil. Der Hinweis `.app-footer` steht dort am Seitenfuß,
   wo er auch im Chat steht (`position: absolute` in der verschobenen
   `.input-section`, gerechnet aus `--hero-top` und `--hero-shift`; wächst der
@@ -9999,7 +10003,8 @@ stehen seit 2026-10-22 in ihren eigenen Farben (auch im Landing-Mockup
 dem Handy gibt es keinen Hover. Unter den Antworten und im Modell-Picker ruhen
 sie weiter einfarbig mit Farbe bei Hover. Unter einem leeren
 neuen Chat (Hero) stehen seit 2026-10-31 drei Beispielfragen in einer Zeile
-(`#composerStarters`, seit 2026-10-31 schlichte Wörter ohne Fläche, Hover-Ton; auf dem Handy eine seitlich
+(`#composerStarters`, Themensymbole aus `templates/partials/starter_icon.html`,
+  auf dem Handy eine seitlich
 scrollende Zeile): ein Klick füllt nur das Feld (`composer-invite.js`). Seit
 2026-10-16 sind es drei pro Seitenaufruf zufällig aus einem kuratierten Pool
 (`app/services/starter_questions.py::CURATED_STARTERS`, `pick_curated()` im

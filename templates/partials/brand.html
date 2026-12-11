@@ -1,8 +1,31 @@
 {#- The consens.io mark as a drawing, for every place it stands beside the
-    wordmark. It takes the colour of that word (fill = currentColor), so no
-    theme has to recolour it. The path is the one in static/brand/mark.svg;
+    wordmark. It inherits the text colour unless the hero requests silver. The path is the one in static/brand/mark.svg;
     tests/test_brand_assets.py holds the two together. `fit` places the mark
     inside a box of another shape (preserveAspectRatio). -#}
-{%- macro brand_mark(css="", width=none, height=none, fit=none) -%}
-<svg class="brand-mark{% if css %} {{ css }}{% endif %}" viewBox="0 0 279 200"{% if width %} width="{{ width }}"{% endif %}{% if height %} height="{{ height }}"{% endif %}{% if fit %} preserveAspectRatio="{{ fit }}"{% endif %} fill="currentColor" aria-hidden="true" focusable="false"><path d="M95.43 44.45A100 100 0 0 1 278.58 99.97C226.84 82.75 154.84 59.05 95.43 44.45ZM95.43 44.45C85.37 41.97 75.68 39.76 66.5 37.88C54.64 35.46 2.13 23.8 0 40.5C-1.46 51.97 27.18 76.29 36 83.5C50.54 95.39 65.26 106.58 80.13 117.52A100 100 0 0 1 95.43 44.45ZM80.13 117.52C98.07 130.73 116.22 143.58 134.5 156.88C156.88 173.18 162.12 175.98 186.34 199.7A100 100 0 0 1 80.13 117.52Z"/></svg>
+{%- macro brand_mark(css="", width=none, height=none, fit=none, silver=false, compact=false) -%}
+<svg class="brand-mark{% if css %} {{ css }}{% endif %}" viewBox="0 0 279 200"{% if width %} width="{{ width }}"{% endif %}{% if height %} height="{{ height }}"{% endif %}{% if fit %} preserveAspectRatio="{{ fit }}"{% endif %} fill="currentColor" aria-hidden="true" focusable="false">{% if silver %}
+  {# One hero per page. The three lobes share one reflection across the cutouts. #}
+  <defs>
+    <linearGradient id="consens-silver" x1="0" y1="0" x2=".95" y2=".38">
+      <stop stop-color="#656970"/>
+      <stop offset=".17" stop-color="#d6d9df"/>
+      <stop offset=".32" stop-color="#878b93"/>
+      <stop offset=".45" stop-color="#42464e"/>
+      <stop offset=".63" stop-color="#a8adb6"/>
+      <stop offset=".76" stop-color="#edf0f4"/>
+      <stop offset=".91" stop-color="#b2b6bf"/>
+      <stop offset="1" stop-color="#787e87"/>
+    </linearGradient>
+    <radialGradient id="consens-sheen" cx=".62" cy=".28" r=".75">
+      <stop stop-color="white" stop-opacity=".5"/>
+      <stop offset=".54" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="#10121a" stop-opacity=".55"/>
+    </radialGradient>
+  </defs>
+  {% if not compact %}{% include "partials/contours.html" %}{% endif %}
+  <g fill="url(#consens-silver)">
+{% endif %}<path d="M95.43 44.45A100 100 0 0 1 278.58 99.97C226.84 82.75 154.84 59.05 95.43 44.45ZM95.43 44.45C85.37 41.97 75.68 39.76 66.5 37.88C54.64 35.46 2.13 23.8 0 40.5C-1.46 51.97 27.18 76.29 36 83.5C50.54 95.39 65.26 106.58 80.13 117.52A100 100 0 0 1 95.43 44.45ZM80.13 117.52C98.07 130.73 116.22 143.58 134.5 156.88C156.88 173.18 162.12 175.98 186.34 199.7A100 100 0 0 1 80.13 117.52Z"{% if silver %} id="consens-face"{% endif %}/>{% if silver %}
+    <use href="#consens-face" fill="url(#consens-sheen)"/>
+  </g>
+{% endif %}</svg>
 {%- endmacro -%}
