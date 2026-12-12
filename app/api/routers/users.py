@@ -24,7 +24,7 @@ from app.core.security import (
     require_ai_consent,
 )
 from app.core import security
-from app.services import agent_quota, agent_vm
+from app.services import agent_quota, agent_vm, dictation
 from app.services.usage_repository import (
     FirestoreUsageRepository,
     UsageRunNotFound,
@@ -89,6 +89,7 @@ def get_user_status(request: Request, background_tasks: BackgroundTasks):
         try:
             tier = get_user_tier(uid)
             consented = security.has_ai_consent(uid)
+            audio_consent = security.has_audio_consent(uid)
         except TierStatusUnavailable:
             raise HTTPException(
                 status_code=503,
@@ -123,6 +124,8 @@ def get_user_status(request: Request, background_tasks: BackgroundTasks):
             # Whether its questions may go to the AI providers yet; without
             # it the browser asks before the first one (ai-consent.js).
             "ai_consent": consented,
+            "dictation": bool(dictation.configured_key()),
+            "audio_consent": audio_consent,
         }
 
     except HTTPException:
@@ -296,6 +299,68 @@ def _account_uid(request: Request) -> str:
         raise auth_unavailable_error() from None
     except Exception:
         raise HTTPException(status_code=401, detail="Authentication failed") from None
+
+
+class AudioConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    version: str = Field(max_length=32)
+    allowed: bool
+
+
+@router.put("/api/my/dictation-consent")
+@limiter.limit("10/minute")
+def set_audio_consent(request: Request, payload: AudioConsentRequest):
+    uid = _account_uid(request)
+    if payload.allowed:
+        require_ai_consent(uid)
+        if payload.version != security.AUDIO_CONSENT_VERSION or not dictation.configured_key():
+            raise HTTPException(status_code=409, detail="Reload before enabling dictation.")
+    try:
+        ai_consent.record(uid, db=db_firestore, audio=payload.allowed)
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except Exception as exc:
+        logging.error("Audio consent not recorded category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="Consent could not be saved.") from None
+    return {"audio_consent": payload.allowed}
+
+
+class DictationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pcm16: str = Field(min_length=1, max_length=3_840_000)
+
+
+@router.post("/api/my/dictation")
+@limiter.limit("15/minute")
+def dictate(request: Request, payload: DictationRequest):
+    uid = _account_uid(request)
+    key = dictation.configured_key()
+    if not key:
+        raise HTTPException(status_code=503, detail="Dictation is unavailable.")
+    require_ai_consent(uid)
+    try:
+        pcm = dictation.decode(payload.pcm16)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid recording.") from None
+    try:
+        api_uid_limiter.check(uid, "dictation", 8)
+        text = dictation.transcribe(db_firestore, uid, key, pcm)
+    except ApiUidRateLimitExceeded as exc:
+        raise HTTPException(status_code=429, detail="Too many recordings.", headers=exc.headers) from None
+    except dictation.ConsentRequired:
+        raise HTTPException(status_code=403, detail={"code": "audio_consent_required",
+                                                    "error": "Allow audio transcription first."}) from None
+    except dictation.DailyLimit:
+        raise HTTPException(status_code=429, detail={"code": "dictation_limit",
+                                                    "error": "Daily dictation limit reached."}) from None
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except dictation.TranscriptionFailed:
+        raise HTTPException(status_code=502, detail="Transcription failed.") from None
+    except Exception as exc:
+        logging.error("Dictation unavailable category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="Dictation is unavailable.") from None
+    return JSONResponse({"text": text}, headers={"Cache-Control": "no-store"})
 
 
 def _memory_tier(uid: str) -> str:

@@ -35,7 +35,7 @@
                                Reasoning (brain and level, start screen
                                from 701px) stands between the reviewers'
                                words and it; in Compare after the chip
-     .input-actions-container  Demo (onboarding only), Send
+     .input-actions-container  Dictation, Demo (onboarding only), Send
    Every setting has one place: what the row shows, the (+) menu leaves out
    (see "Each setting in one place").
    Everything above the field (files, quote, run notice, Google chips) is a
@@ -1300,4 +1300,64 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
       background: color-mix(in srgb, var(--composer-surface) 93%, transparent);
     }
   }
+}
+
+/* The recording has one row even in the collapsed phone composer. The
+   original draft, chips and pickers keep their state under it. */
+.chat-input-container.is-dictating > :is(.composer-lead, .composer-models, .composer-tools, .input-field),
+.chat-input-container.is-dictating .input-actions-container > :not(.dictation-bar),
+.chat-input-container .dictation-button[hidden],
+.dictation-bar[hidden],
+#dictationMeter[hidden] { display: none; }
+.chat-input-container.is-dictating > .input-actions-container { flex: 1 1 100%; min-width: 0; }
+.dictation-bar {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  align-items: center;
+  font-size: var(--font-size-sm);
+  color: var(--ink-2);
+}
+.chat-input-container .dictation-button {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+}
+.dictation-button svg {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.dictation-button:focus-visible { outline: var(--focus-ring); }
+@media (pointer: coarse) {
+  .dictation-button::before { content: ""; position: absolute; inset: -4px -3px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .chat-input-container .dictation-button:hover { background: var(--hover); }
+}
+#dictationStop { background: var(--ink); color: var(--ground); }
+#dictationTime { font-variant-numeric: tabular-nums; }
+#dictationMeter { display: flex; align-items: center; gap: 3px; margin-inline: auto; }
+#dictationMeter i {
+  background: currentColor;
+  border-radius: 3px;
+  width: 3px;
+  height: 22px;
+  transform: scaleY(calc(.16 + var(--level, 0) * .84));
+  transition: transform var(--dur-press) var(--ease-linear);
+}
+#dictationMeter i:nth-child(even) { height: 16px; }
+#dictationMeter i:first-child, #dictationMeter i:last-child { height: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  #dictationMeter i { transform: none; transition: none; }
 }

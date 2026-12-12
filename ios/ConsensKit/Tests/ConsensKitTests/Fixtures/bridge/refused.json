@@ -15,6 +15,7 @@
   {"why": "share with a script address", "request": {"v": 1, "type": "share", "payload": {"text": "a", "url": "javascript:alert(1)"}}, "failure": "invalid"},
   {"why": "share with a title alone", "request": {"v": 1, "type": "share", "payload": {"title": "only a title", "text": "  "}}, "failure": "invalid"},
   {"why": "ready without a payload", "request": {"v": 1, "type": "ready"}, "failure": "invalid"},
+  {"why": "microphone is a capability only", "request": {"v": 1, "type": "microphone", "payload": {}}, "failure": "unsupported"},
   {"why": "keyboard, which only the app sends", "request": {"v": 1, "type": "keyboard", "payload": {}}, "failure": "unsupported"},
   {"why": "pick-files without a payload", "request": {"v": 1, "type": "pick-files"}, "failure": "invalid"},
   {"why": "pick-files from a picker this app does not have", "request": {"v": 1, "type": "pick-files", "payload": {"source": "scanner", "count": 1, "maxBytes": 1024}}, "failure": "invalid"},

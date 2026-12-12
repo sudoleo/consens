@@ -2088,6 +2088,7 @@ def test_the_account_status_names_vm_time_only_where_messages_have_the_vm(monkey
     app.include_router(users_router.router)
     with (patch.object(users_router, "verify_user_token", return_value="u1"),
           patch.object(users_router, "get_user_tier", return_value=tier),
+          patch.object(users_router.security, "has_audio_consent", return_value=False),
           patch.object(users_router, "_token_budget", return_value={}),
           patch.object(users_router, "is_user_admin", return_value=is_admin),
           patch.object(users_router, "_vm_time", return_value={"used_seconds": 0}),

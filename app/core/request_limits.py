@@ -32,6 +32,8 @@ LARGE_ROUTE_MAX_REQUEST_BODY_BYTES = (
 # The settings PATCH is at most ~64 KB (a 32 KB system prompt, fully escaped);
 # a Telegram update is a few KB and arrives before its secret is checked.
 PATH_MAX_REQUEST_BODY_BYTES = {
+    # 90 seconds of mono PCM16 at 16 kHz, base64 inside JSON.
+    "/api/my/dictation": 3_841_024,
     "/api/my/settings": 256 * 1024,
     # Memory import (routers/memory_import.py): at most 24,000 pasted
     # characters, or 100 memories of 300, under 200 KB even fully escaped.

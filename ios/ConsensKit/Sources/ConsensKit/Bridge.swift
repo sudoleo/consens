@@ -31,6 +31,8 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// Not a request: the app tells the page about its keyboard before it
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
     case keyboard
+    /// The shell declares microphone use. WebKit handles capture and permission.
+    case microphone
     case openExternal = "open-external"
     /// Files from the camera, the photo library or Files, as the page names
     /// them: WebKit tells the app neither an input's `accept` nor its

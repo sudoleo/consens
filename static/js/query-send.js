@@ -632,6 +632,7 @@
   }
 
   window.sendQuestion = async function () {
+    if (window.App.dictation?.busy()) return;
     // Where the composer stands, read before the send writes anything
     // (app-core.js glideComposer).
     window.App.anchorGlide?.();
