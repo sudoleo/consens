@@ -420,7 +420,14 @@ def test_one_line_thread_composer_is_a_pill(browser, phase4_server, width):
         # A desktop's start screen keeps its box; a phone's empty start field
         # is already the chat's pill (52px, composer.css).
         pill = '26px' if width <= 640 else '25px'
-        expect(composer).to_have_css('border-top-left-radius', pill if width <= 640 else '20px')
+        expect(composer).to_have_css('border-top-left-radius', '26px')
+        if width == 1440:
+            # Beyond this breakpoint the field grows continuously with the column.
+            page.set_viewport_size({'width': 1441, 'height': 820})
+            page.wait_for_function('() => innerWidth === 1441')
+            radius = composer.evaluate('el => parseFloat(getComputedStyle(el).borderTopLeftRadius)')
+            assert 26 <= radius < 26.1
+            page.set_viewport_size({'width': width, 'height': 820})
         seed_long_answer(page)
         page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
         expect(composer).to_have_css('border-top-left-radius', pill)

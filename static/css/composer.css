@@ -369,8 +369,7 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
     margin: 0;
   }
   /* One line is a pill, as on a phone: its ends run concentric with (+) and
-     Send (1px edge + 6px + 18px = 25px). A second line returns the 20px box
-     the start screen has. A docked bar under the box needs its corners. */
+     Send (1px edge + 6px + 18px = 25px). A second line uses 20px corners. A docked bar under the box needs its corners. */
   body:not(.is-hero, .direct-comparison-preview) .input-section:not(:has(> .composer-mode-bar:not([hidden]))) > .chat-input-container:not(.is-multiline) {
     border-radius: var(--composer-pill-radius);
   }
@@ -880,7 +879,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 @media (min-width: 1441px) {
   body.is-hero:not(.direct-comparison-active) .chat-input-container {
     padding: calc(12px + var(--hero-grow) * 0.036) calc(14px + var(--hero-grow) * 0.054) calc(10px + var(--hero-grow) * 0.036);
-    border-radius: calc(var(--radius-xl) + var(--hero-grow) * 0.036);
+    border-radius: calc(var(--start-field-radius) + var(--hero-grow) * 0.036);
     row-gap: calc(8px + var(--hero-grow) * 0.036);
   }
   body.is-hero:not(.direct-comparison-active) .chat-input-container .input-field {
@@ -937,6 +936,12 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     height: 38px;
     min-width: 38px;
     min-height: 38px;
+    background: var(--raise);
+    color: var(--ink);
+  }
+  .chat-input-container .attach-trigger svg {
+    width: 24px;
+    height: 24px;
   }
   .chat-input-container .input-field {
     font-size: var(--font-size-read);
@@ -1017,30 +1022,27 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     display: none;
   }
 
-  /* The examples: three rows of one line each, quiet under the greeting,
-     which is the one loud line here: 15px in the second ink, a 44px row to
-     the finger, its first letter on the greeting's 20px edge, a small arrow
-     "into the field" at the other edge. No lines between them, never a box.
-     A finger on a row darkens it at once. */
+  /* The keyboard animation measures the list including both margins.
+     Leave the extra space to the greeting only on tall displays. */
   body.is-hero:not(.direct-comparison-active) .composer-starters {
     flex-direction: column;
     flex-wrap: nowrap;
     justify-content: flex-start;
     align-items: stretch;
     gap: 0;
-    margin: 0 0 4px;
+    margin: clamp(0px, 60svh - 380px, 208px) 0 14px;
     padding: 0;
     overflow: visible;
   }
   body.is-hero:not(.direct-comparison-active) .composer-starter {
     position: relative;
     flex: 0 0 auto;
-    min-height: 44px;
+    min-height: 52px;
     padding: 0 32px 0 4px;
-    border-radius: 0;
-    color: var(--ink-3);
-    font-size: 0.9375rem;
-    line-height: 44px;
+    border-radius: 14px;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 52px;
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1050,20 +1052,26 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     content: "";
     position: absolute;
     inset: 50% 5px auto auto;
-    width: 14px;
-    height: 14px;
-    margin-top: -7px;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
     background: var(--ink-3);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
   }
   body.is-hero:not(.direct-comparison-active) .composer-starter:active {
-    color: var(--ink);
+    background: var(--hover);
     transition-duration: 0s;
   }
   body.is-hero:not(.direct-comparison-active) .composer-starter:active::after { background: var(--ink); }
   @media (forced-colors: active) {
     body.is-hero:not(.direct-comparison-active) .composer-starter::after { forced-color-adjust: none; background: ButtonText; }
+  }
+  .composer-starter .starter-icon {
+    width: 21px;
+    height: 21px;
+    margin-right: 13px;
+    vertical-align: -5px;
   }
   /* With the keyboard up every line above the field belongs to the
      question: the examples go, and the note (below); the greeting stands

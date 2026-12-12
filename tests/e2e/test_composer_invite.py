@@ -139,8 +139,7 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
         expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Ask anything")
         # The field rests at the foot as the chat's pill (composer.css
         # "Phones: the start screen docks the field"); over it the greeting,
-        # right over the examples, one per row, quiet (15px, the second ink)
-        # and each a finger's row, and the note between them and the field.
+        # with room above the examples on tall screens.
         page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
                                " && !document.body.classList.contains('composer-animating')")
         layout = page.evaluate("""() => {
@@ -156,9 +155,11 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
             noteBelowList: note.top >= row.getBoundingClientRect().bottom - 0.5,
             pageScroll: document.documentElement.scrollWidth > window.innerWidth };
         }""")
-        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "heights": [44], "size": "15px",
-                                                    "greetingOverList": 20, "noteBelowList": True,
+        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "heights": [52], "size": "16px",
+                                                    "noteBelowList": True,
                                                     "pageScroll": False}, layout
+
+        assert 100 < layout["greetingOverList"] < 160, layout
 
         # Picking one opens the field with its question. The list steps back
         # but keeps its room, and the field grows upward from where it

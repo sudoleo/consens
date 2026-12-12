@@ -916,7 +916,8 @@ body:not(.dark-mode) .chat-input-container {
    everywhere; it settles into the chat's field when the chat begins (the
    field's own background and shadow transitions). */
 body.is-hero .chat-input-container {
-  border-radius: 26px;
+  --start-field-radius: 26px;
+  border-radius: var(--start-field-radius);
   background: var(--field-start);
   box-shadow: var(--field-lift-start);
 }
@@ -3558,6 +3559,28 @@ body:not(.is-hero) .consensus-model .select-wrapper .model-picker-menu {
   -webkit-backdrop-filter: none;
 }
 
+@media (max-width: 640px) {
+  .post-demo-login-prompt {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 0 0;
+    background: transparent;
+    text-align: center;
+  }
+  .post-demo-login-icon { display: none; }
+  .post-demo-login-copy { width: 100%; gap: 4px; }
+  .post-demo-login-copy strong { font-size: var(--font-size-base); }
+  .post-demo-login-copy span { font-size: var(--font-size-sm); text-wrap: balance; }
+  button.post-demo-login-action {
+    width: 100%;
+    min-height: 50px;
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-base);
+  }
+}
+
 /* The one hairline that separates result from composer, faded at both ends
    so it reads as a horizon rather than the top edge of a box. */
 .consensus-section {
@@ -4091,8 +4114,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     outline-offset: -3px;
   }
 
-  /* Every icon in the bar is one kind of control: the same ink, the same
-     22px glyph, the same tone on hover. */
+  /* The panel glyph has more whitespace in its viewBox than the other icons. */
   @media (hover: hover) and (pointer: fine) {
     .app-mobile-header .sidebar-toggle:hover {
       background: var(--hover);
@@ -4151,6 +4173,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     box-sizing: border-box; min-width: 44px; height: 44px; min-height: 44px; padding: 0 12px;
     border: 0; border-radius: var(--radius-xs); background: transparent; box-shadow: none;
     font-size: var(--font-size-ui); opacity: 1;
+    /* Only the pill animates. Resizing from desktop must not leave the
+       rectangular hit area painted behind it. */
+    transition-property: transform;
   }
   .app-mobile-header #authTopActions button::before {
     content: ""; position: absolute; z-index: -1; inset: 6px 0;
@@ -4650,6 +4675,10 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .app-mobile-header {
     padding-inline: max(9px, env(safe-area-inset-left, 0px)) max(9px, env(safe-area-inset-right, 0px));
   }
+  .app-mobile-header .sidebar-panel-icon { width: 26px; height: 26px; }
+  .app-mobile-header :is(.sidebar-toggle, .mobile-new-run, .consensus-actions-toggle):active {
+    background: var(--raise);
+  }
   /* The Watches hint sits on the panel glyph's corner, not beside it. */
   body:has(#viewSwitchWatches.has-watch-pulse) .app-mobile-header .sidebar-toggle::after { top: 11px; right: 11px; }
 
@@ -4704,7 +4733,7 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   /* A guest: Log in as plain words, Sign up filled, 36px in the 44px target. */
   .app-mobile-header #authTopActions { gap: 2px; }
   .app-mobile-header #authTopActions button {
-    padding-inline: 12px; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
+    padding-inline: 12px; font-size: 0.9375rem; font-weight: var(--font-weight-medium);
   }
   .app-mobile-header #authTopActions .auth-top-login::before { inset: 4px 0; border-color: transparent; background: transparent; border-radius: var(--radius-pill); }
   .app-mobile-header #authTopActions .auth-top-signup::before { inset: 4px 0; border-radius: var(--radius-pill); }
@@ -4758,7 +4787,7 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .sidebar-search-box input,
   .sidebar-search-box input:focus {
     flex: 1 1 auto; min-width: 0; height: 44px; min-height: 44px; padding: 0 12px 0 42px;
-    border-radius: var(--radius-sm); background: var(--well); box-shadow: none;
+    border-radius: var(--radius-pill); background: var(--well); box-shadow: none;
     font-size: var(--font-size-base);
   }
   .sidebar-head.is-searching .sidebar-search-cancel {

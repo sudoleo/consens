@@ -2182,15 +2182,15 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    a raised bubble at the right; the answer reads at 17px/1.55. Tables and
    code reach to both edges of the screen and scroll sideways in themselves,
    never the page; their text starts on the text's edge and fades out at
-   the screen's. 28px from a message to its answer, 40px from the end of an
+   the screen's. 20px from a message to its answer, 40px from the end of an
    answer to the next message.
    ========================================================================== */
 @media (max-width: 640px) {
   .thread-ask, .thread-history-question { margin-inline: 0; }
   body.single-agent-active .thread-ask,
-  .thread-history-turn.is-agent-turn > .thread-history-question { margin-bottom: 28px; }
+  .thread-history-turn.is-agent-turn > .thread-history-question { margin-bottom: 20px; }
   .thread-history-turn.is-agent-turn { margin-bottom: 40px; }
-  .thread-ask-bubble { max-width: 86%; padding: 10px 16px; border-radius: var(--radius-xl); background: var(--raise); }
+  .thread-ask-bubble { max-width: 86%; padding: 12px 17px; border-radius: 24px; background: var(--raise); }
   .thread-ask-text, .thread-history-question-text { font-size: var(--font-size-read); line-height: 1.45; }
   /* No pencil: a long press on the bubble opens Copy and Edit
      (agent-chat.js). The press selects nothing and opens no callout of
@@ -2207,7 +2207,42 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .agent-activity > summary > .agent-inline-models { margin-left: auto; }
   .agent-answer-activity .agent-inline-models :is(.agent-sidebar-toggle, .agent-workspace-toggle) { width: 44px; min-height: 44px; }
   .agent-answer-activity .agent-inline-models .agent-sidebar-toggle svg { width: 20px; height: 20px; }
+  .agent-inline-controls { border-left: 0; padding-left: 2px; }
   .agent-activity > summary:active { color: var(--ink); }
+  .thread-ask-bubble .thread-ask-more {
+    min-height: 44px;
+    margin-block: 0 -12px;
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* The connector follows wrapped steps and stops at the last marker. */
+  .agent-progress > .agent-plan { font-size: 0.9375rem; line-height: 1.5; }
+  .agent-progress > .agent-plan > summary { font-weight: var(--font-weight-medium); }
+  .agent-progress .agent-plan-list { margin-top: 12px; }
+  .agent-progress .agent-plan-list > li { padding-left: 26px; }
+  .agent-progress .agent-plan-list > li:not(:last-child) { padding-bottom: 12px; }
+  .agent-progress .agent-plan-list > li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: calc(.75em + 9px);
+    bottom: calc(9px - .75em);
+    left: 7px;
+    width: 1px;
+    background: var(--line);
+  }
+  .agent-progress .agent-plan-list > li::before {
+    left: 3px; top: calc(.75em - 4.5px); width: 9px; height: 9px;
+  }
+  .agent-progress .agent-plan-list > li[data-status="completed"]::before {
+    left: 0; top: calc(.75em - 7.5px); width: 15px; height: 15px;
+  }
+  .agent-progress .agent-plan-list > li[data-status="in_progress"] {
+    --agent-ink: var(--ink);
+    font-weight: var(--font-weight-medium);
+  }
+  .agent-progress .agent-plan-list > li[data-status="in_progress"]::before {
+    box-shadow: 0 0 0 4px var(--raise);
+  }
 
   /* The answer's text. */
   .agent-answer > .consensus-answer-body, .thread-history-answer-body { line-height: 1.55; }

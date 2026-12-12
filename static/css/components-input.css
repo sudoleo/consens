@@ -253,7 +253,7 @@ body.is-hero .input-section .send-glow { --glow: #9daec2; }
     width: 56px;
   }
   body.is-hero:not(.direct-comparison-active) {
-    --hero-greeting-size: clamp(1.125rem, 5.8vw, 1.75rem);
+    --hero-greeting-size: clamp(1.125rem, 6.65vw, 2rem);
   }
 }
 /* In the iPhone app the launch cover has shown the mark a moment before
@@ -265,7 +265,7 @@ body.keyboard-open .hero-mark { display: none; }
 /* The narrowest phones (a zoomed display, 320px): one size down, so the
    longer German sentence keeps its one line. */
 @media (max-width: 359px) {
-  body.is-hero:not(.direct-comparison-active) { --hero-greeting-size: 1.0625rem; }
+  body.is-hero:not(.direct-comparison-active) { --hero-greeting-size: 1.25rem; }
 }
 /* While the next chat is temporary (temporary-chat.js, body.temporary-chat)
    its greeting stands in the app's place, by the same rules. */
@@ -313,9 +313,7 @@ body.is-hero .hero-greeting {
   }
 }
 /* A guest on a phone gets the sentence too: it is the only line that says
-   what the field is for (Agent has the same rule in agent-chat.css). On a
-   phone it is one line at reading size (17px), not a two-line 22px title
-   over the field; from about 480px it grows to the desktop's. */
+   what the field is for (Agent has the same rule in agent-chat.css). */
 @media (min-height: 620px) {
   body.is-guest.is-hero:not(.direct-comparison-active) .hero-greeting {
     opacity: 1;
@@ -353,14 +351,8 @@ body.is-hero .hero-greeting {
   }
 }
 
-/* A phone's start screen (to 640px): the field docks at the bottom
-   (composer.css), and the greeting stands right over the examples, in the
-   docked block: the start is one group at the foot, and the room over it
-   stays calm. Two lines, the second a tone quieter, on the 20px edge the
-   answer text keeps in a chat (the block's 16px and 4px of its own). The
-   keyboard carries it with the field; with the keyboard up it stands over
-   the field (composer.css). Leaving the start screen it goes at once: the
-   question takes the screen in the same moment. */
+/* Keep the greeting in the keyboard's moving block. The flexible space
+   belongs to the examples so it leaves with them (composer-collapse.js). */
 @media (max-width: 640px) {
   body.is-hero:not(.direct-comparison-active) .hero-greeting {
     position: static;

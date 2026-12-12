@@ -4387,7 +4387,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **Die Unterhaltung am Handy (seit 2026-12-11, bis 640 px)** —
   `agent-chat.css` „Phones: the conversation“: der Chat steht 20 px vom Rand
   (`layout.css`, `.container` 14 px plus 6 px des Body). Frage als Blase
-  `--raise` rechts, höchstens 86 %, 17 px/1,45, Ecken 20 px; 28 px bis zur
+  `--raise` rechts, höchstens 86 %, 17 px/1,45, Ecken 24 px, 20 px bis zur
   Antwort, 40 px vom Antwortende bis zur nächsten Frage. Kopf der Antwort
   15 px `--ink-3`, die ganze Zeile 44 px Ziel, das Panel-Glyph ein eigenes
   44-px-Ziel an der Kante; die Formen „wer prüfte“ stehen für 15 px in eigenen
@@ -5464,9 +5464,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seitenfarbe, gehoben über `bottom: var(--keyboard-lift)`) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
   wenn das Feld leer ist. Über der Pille stehen im selben Block die Begrüßung,
-  direkt darunter die Beispielfragen als leise Liste (`#composerStarters`,
-  15 px im zweiten Ton, 44-px-Zeilen ohne Linien) und der Hinweis: eine Gruppe
-  am Fuß, darüber Ruhe; Tipp oder Fokus öffnet das Feld, dabei
+  die Beispielfragen (`#composerStarters`, 16 px in 52 px hohen Zeilen) und
+  der Hinweis. Der obere Außenabstand der Liste wächst mit der Bildschirmhöhe
+  und zählt so zum gemessenen Weg der Begrüßung beim Öffnen der Tastatur.
+  Tipp oder Fokus öffnet das Feld, dabei
   gleitet die Box (`movingBox()`), nicht der Block; das (+)-Menü öffnet dort
   nach oben wie im Chat. Konnten die Chatmodelle nicht laden, öffnet sich die
   Pille für „Reload models“ in ihrer Zeile (`agent-chat.js`). Hat die Person

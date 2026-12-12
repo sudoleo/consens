@@ -51,6 +51,10 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         # The end: the reviewers' marks in the answer, their Notes and the
         # Answers of the AIs the agent asked, and the offer to sign up.
         expect(page.locator("#postDemoLoginPrompt")).to_be_visible(timeout=30000)
+        if width == 390:
+            expect(page.locator(".post-demo-login-icon")).to_be_hidden()
+            action = page.locator("#postDemoLoginButton").bounding_box()
+            assert action["height"] >= 48 and action["y"] + action["height"] <= 900
         marks = page.locator("#agentAnswerBody .cx-claim.is-audit")
         expect(marks).to_have_count(3)
         kinds = marks.evaluate_all("""marks => marks.map(mark =>
