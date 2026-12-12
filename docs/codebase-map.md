@@ -755,8 +755,10 @@ enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 Unter `#product` enthält `#harness` einen stummen Produktfilm mit Beispieldaten.
 Im ersten Kapitel vergleicht der Agent den Einzelkauf eines Handys mit
 einer Vertragsverlängerung. Die Prüfmodelle finden die fehlende Schlussrate
-im Beispielangebot. Die Rechnung und die Empfehlung ändern sich im Blickfeld,
-anschließend bittet die Nutzerin um eine Preis-Watch. Die weiteren Kapitel zeigen
+im Beispielangebot. Der Agent korrigiert die Empfehlung in einem Satz.
+Die Anmerkungen zeigen den Satz vor und nach der Korrektur und die Begründungen
+beider Prüfmodelle. Anschließend bittet die Nutzerin um eine Preis-Watch.
+Die weiteren Kapitel zeigen
 eine anhand von Quellen korrigierte Antwort und eine Datenauswertung im Arbeitsplatz.
 Unter dem Gerät blendet `.lc-explainer` beim Öffnen der Anmerkungen
 kurze Erklärungen ein. Die Zeitfenster stehen pro Aufnahme in der Vorlage,
