@@ -210,6 +210,24 @@ describe("App.popover on a phone: one sheet", () => {
     expect(close).toHaveBeenCalledWith(expect.objectContaining({ reason: "drag" }));
   });
 
+  it("returns after a cancelled pull or a flick held still before release", async () => {
+    const { window, document } = boot();
+    const { menu, close } = openMenu(window, document);
+    await settle();
+    const grip = menu.querySelector(".sheet-grip");
+    touch(window, grip, "touchstart", 410, 0);
+    touch(window, grip, "touchmove", 620, 80);
+    touch(window, grip, "touchcancel", 620, 90);
+    expect(menu.hasAttribute("data-sheet-dragging")).toBe(false);
+    expect(menu.style.translate).toBe("");
+    expect(document.querySelector(".sheet-scrim").style.opacity).toBe("");
+    touch(window, grip, "touchstart", 410, 500);
+    touch(window, grip, "touchmove", 460, 530);
+    touch(window, grip, "touchend", 460, 900);
+    expect(close).not.toHaveBeenCalled();
+    expect(window.App.popover.sheet()).toBe(menu);
+  });
+
   it("does not pull from the content while the finger goes up", async () => {
     const { window, document } = boot();
     const { menu, close } = openMenu(window, document);

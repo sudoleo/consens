@@ -175,3 +175,78 @@ def test_long_question_folds_back_to_its_first_lines(phone):
     settled(question)
     expect(button).to_have_attribute("aria-expanded", "false")
     assert question.evaluate("el => el.offsetHeight") == folded
+
+
+@pytest.mark.parametrize("kind", ["menu", "dialog"])
+def test_drag_catches_the_return_and_releases_at_the_last_touch(phone, kind):
+    if kind == "menu":
+        phone.locator("#attachTrigger").tap()
+        sheet = phone.locator('#attachMenu[data-sheet="in"]')
+    else:
+        phone.evaluate("() => { window.answer = App.confirm({title: 'Close this?'}); }")
+        sheet = phone.locator("#appConfirmDialog > .modal-content")
+    expect(sheet).to_be_visible()
+    settled(sheet)
+    result = sheet.evaluate("""el => {
+      const touch = (type, y, t) => {
+        const e = new Event('touch' + type, {bubbles:true, cancelable:true});
+        Object.defineProperties(e, {
+          touches:{value:type === 'end' ? [] : [{clientX:100,clientY:y}]}, timeStamp:{value:t}
+        });
+        el.querySelector('.sheet-grip').dispatchEvent(e);
+      };
+      const top = () => el.getBoundingClientRect().top;
+      const start = top(), height = el.offsetHeight;
+      const move = () => el.getAnimations().find(a => a.transitionProperty === 'translate');
+      touch('start', 100, 0);
+      touch('move', 120, 300);
+      touch('end', 120, 500);
+      const back = move();
+      back.pause();
+      back.currentTime = back.effect.getTiming().duration * .15;
+      const before = top();
+      touch('start', 100, 700);
+      touch('move', 115, 720);
+      const caught = top();
+      // The browser has not drawn the last move yet when the finger lifts.
+      touch('move', 100 + height / 2, 780);
+      touch('end', 100 + height / 2, 790);
+      const released = top();
+      const out = move();
+      const duration = out.effect.getTiming().duration;
+      out.currentTime = duration / 4;
+      return {catch: before > start && Math.abs(caught - before - 15) < 1,
+        release: Math.abs(released - before - height / 2) < 1,
+        moving: top() > released + 1 && top() < start + height,
+        quick: duration < App.motion.ms("sheet-out")};
+    }""")
+    assert result == {"catch": True, "release": True, "moving": True, "quick": True}
+    expect(sheet).to_be_hidden()
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+def test_suggestions_fade_in_after_the_keyboard_stops(phone, motion):
+    phone.emulate_media(reduced_motion=motion)
+    rows = phone.locator("#composerStarters")
+    expect(rows).to_be_visible()
+    result = rows.evaluate("""el => {
+      const body = document.body.classList;
+      const field = document.querySelector('.chat-input-container');
+      body.add('keyboard-open', 'keyboard-moving');
+      const hidden = !el.offsetHeight;
+      body.remove('keyboard-open');
+      const waiting = !el.offsetHeight;
+      body.remove('keyboard-moving');
+      const y = field.getBoundingClientRect().top;
+      const fade = el.getAnimations().find(a => a.transitionProperty === 'opacity');
+      if (!fade) return {hidden, waiting, fade:false};
+      const shifted = el.getAnimations().some(a => a.transitionProperty === 'translate');
+      fade.currentTime = fade.effect.getTiming().duration / 2;
+      const opacity = parseFloat(getComputedStyle(el).opacity);
+      fade.finish();
+      return {hidden, waiting, shifted, fade: opacity > 0 && opacity < 1,
+        still: Math.abs(field.getBoundingClientRect().top - y) < 1};
+    }""")
+    assert result == {"hidden": True, "waiting": True, "shifted": motion == "no-preference",
+                      "fade": True, "still": True}
+    expect(rows).to_have_css("opacity", "1")

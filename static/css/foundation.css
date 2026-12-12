@@ -52,8 +52,8 @@
   /* A sheet on a phone (popover.js, overlays.css) rises at the pace of a
      thing the hand moved and goes down faster; a pressed control lets go
      over --dur-release. */
-  --dur-sheet: 360ms;
-  --dur-sheet-out: 240ms;
+  --dur-sheet: 300ms;
+  --dur-sheet-out: 200ms;
   --dur-release: 160ms;
 
   /* Press. Everything you press gives way by the same amount (and does not

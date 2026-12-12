@@ -1230,6 +1230,21 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   }
   body.is-hero:is(.keyboard-open, .keyboard-moving):not(.direct-comparison-active) .input-section > .app-footer { display: none; }
 
+  /* The keyboard and a composer notice take the examples out of layout.
+     Restore the whole block from its final place, including the note. The
+     buttons keep their own stagger when a draft is cleared. */
+  body.is-hero:not(.direct-comparison-active) .input-section > .app-footer,
+  body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:placeholder-shown) > .composer-starters {
+    transition: opacity var(--dur-layer) var(--ease-standard), translate var(--dur-layer) var(--ease-out);
+  }
+  @starting-style {
+    body.is-hero:not(.direct-comparison-active) .input-section > .app-footer,
+    body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:placeholder-shown) > .composer-starters {
+      opacity: 0;
+      @media (prefers-reduced-motion: no-preference) { translate: 0 6px; }
+    }
+  }
+
   /* The field rests at the foot as in a chat, so its (+) menu opens upward
      as there (shell.css), over the list, and ends below the header. */
   body.is-hero:not(.direct-comparison-active) .chat-input-container .attach-menu {

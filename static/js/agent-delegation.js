@@ -454,7 +454,7 @@
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   // On a phone it is a page and goes down as pages do, at --dur-sheet-out.
   const pageQuery = window.matchMedia?.('(max-width: 640px)');
-  const leaveMs = () => (pageQuery?.matches ? App.motion?.ms?.("sheet-out") ?? 240 : 200);
+  const leaveMs = () => (pageQuery?.matches ? App.motion?.ms?.("sheet-out") ?? 200 : 200);
   let leaveTimer = 0;
   function setPanelVisible(visible) {
     if (!sidebar) return;

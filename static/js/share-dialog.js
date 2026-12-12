@@ -429,7 +429,7 @@
       return;
     }
     closeShareDialog();
-    setTimeout(() => openShareDialog("list"), window.App.motion?.ms?.("sheet-out") ?? 240);
+    setTimeout(() => openShareDialog("list"), window.App.motion?.ms?.("sheet-out") ?? 200);
   }
 
   // ---- On a phone: a link's actions in a sheet ---------------------------

@@ -144,6 +144,7 @@
     if (pulled.has(surface) || typeof window.App.popover?.pull !== "function") return;
     pulled.add(surface);
     window.App.popover.pull(surface, {
+      backdrop: dialog,
       enabled: () => dialog.open && phone() && dialog.dataset.presentation === "sheet",
       dim: fraction => {
         if (fraction === null) dialog.style.removeProperty("background-color");
@@ -152,9 +153,10 @@
       },
       dismiss: () => {
         if (options.get(dialog)?.keepOpen?.()) return false;
+        // Keep the hand's position through beforetoggle's style read.
+        close(dialog);
         surface.style.removeProperty("translate");
         dialog.style.removeProperty("background-color");
-        close(dialog);
         return true;
       },
     });

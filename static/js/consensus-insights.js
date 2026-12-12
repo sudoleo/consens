@@ -886,7 +886,7 @@
             const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
             if (!from || still || typeof room.animate !== "function") { room.remove(); return; }
             room.animate([{ height: `${from}px` }, { height: "0px" }], {
-              duration: window.App.motion?.ms?.("sheet-out") ?? 240,
+              duration: window.App.motion?.ms?.("sheet-out") ?? 200,
               easing: window.App.motion?.ease?.("out") || "cubic-bezier(.22, 1, .36, 1)",
             }).finished.catch(function () {}).then(function () { room.remove(); });
           }

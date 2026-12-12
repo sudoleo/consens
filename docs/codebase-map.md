@@ -1441,7 +1441,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Sicht (`scrollIntoView({block: "nearest"})`): WebKit hatte es für die alte
   Höhe platziert. Beim Blatt läuft die Fläche unter der schwebenden
   Tastaturleiste weiter (Schatten in `--raise`). Beide fahren von unten herein (`--dur-sheet`,
-  360ms) und hinaus (`--dur-sheet-out`, 240ms), der `<dialog>` bleibt deckend
+  300ms) und hinaus (`--dur-sheet-out`, 200ms), der `<dialog>` bleibt deckend
   und blendet nur seine Abdunklung. Er selbst scrollt nie (`overflow: clip
   !important`, auch gegen eigene `overflow: hidden` wie `#systemPromptModal`):
   `showModal()` holte das fokussierte Element noch unter dem Bildschirm in
@@ -1526,9 +1526,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Ebene nur mit `preventScroll`, sonst rollt er das Blatt und hält die
     Wende an; so wechseln
     das Watch-Blatt und „Move to…“ des Gedächtnis-Menüs; `pull(surface, {dim,
-    dismiss, enabled})` — die Hand auf einem Blatt, für Popover-, Dialog-
+    backdrop, dismiss, enabled})` — die Hand auf einem Blatt, für Popover-, Dialog-
     Blätter und die Hinweiszeile: Griff/Kopf zieht immer, der Inhalt nur oben
-    angekommen und nach unten; folgt 1:1, > 30 % der Höhe oder > 0,5 px/ms
+    angekommen und nach unten. Beim Greifen zählt die aktuelle Position,
+    auch in der Einfahrt oder auf dem Rückweg. Der letzte Zug wird vor dem
+    Loslassen übernommen. Blatt und Abdunklung teilen eine Dauer aus Restweg
+    und Geschwindigkeit, zurück in `--dur-release`. Bei Abbruch geht es
+    immer zurück. Der Finger führt 1:1, > 30 % der Höhe oder > 0,5 px/ms
     schließt (`App.haptic?.("light")`), sonst zurück, nach oben nur steifer
     Widerstand; `sheet()` (das offene Blatt), `phone()`. Ausnahmen: `register(el,
     {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte
@@ -1583,7 +1587,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     (SVG-X 16px, Strich 1,75, 32-px-Kreis, auf Touch 44 px Trefferfläche);
     nirgends mehr „×“/„✕“-Glyphen (Test).
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
-  Tokens für Skript: `ms("layer")` (auch `"sheet"` 360, `"sheet-out"` 240,
+  Tokens für Skript: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
   `"release"` 160), `ease("out")`, `reduced()`,
   `hold(el, {surface, done})` vor dem Verbergen und `resume(el)` vor dem
   Wiederöffnen. Während des Ausblendens bleibt das Original mit seiner
@@ -5670,6 +5674,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   kuratierte wie vorhergesagte, `data-starter="predicted"`) und
   `--starters-room` auf `.input-section` (Höhe der Beispielzeile samt Rand),
   um das der Hinweis beim Tippen in ihren Platz gleitet (composer.css).
+  Auf dem Handy kommen die Beispiele und der Hinweis erst nach der
+  Tastaturbewegung über `@starting-style` weich zurück. Das Feld behält
+  seine Position. Bei reduzierter Bewegung ändert sich nur die Deckkraft.
 - **`composer-starters.js`** (seit 2026-10-16, Head-Bundle vor
   `app-bootstrap.js`) — vorhergesagte Beispielfragen. `window.App.composerStarters`:
   `seed(row)` (aus dem First-Paint-Seed von `app-bootstrap.js`, sobald die

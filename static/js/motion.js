@@ -35,7 +35,7 @@
   // The values in foundation.css, for engines that cannot read them (jsdom)
   // or a page without the stylesheet. Kept equal by tests/js/motion-tokens.test.mjs.
   const FALLBACK = {
-    press: 120, state: 200, layer: 320, light: 560, sheet: 360, "sheet-out": 240, release: 160,
+    press: 120, state: 200, layer: 320, light: 560, sheet: 300, "sheet-out": 200, release: 160,
     standard: "cubic-bezier(0.2, 0, 0, 1)",
     out: "cubic-bezier(0.22, 1, 0.36, 1)",
     in: "cubic-bezier(0.4, 0, 1, 1)",

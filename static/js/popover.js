@@ -269,7 +269,7 @@
   }
 
   function motionMs(name) {
-    return App.motion?.ms ? App.motion.ms(name) : ({ sheet: 360, "sheet-out": 240, state: 200 })[name] || 200;
+    return App.motion?.ms ? App.motion.ms(name) : ({ sheet: 300, "sheet-out": 200, state: 200 })[name] || 200;
   }
 
   function reducedMotion() {
@@ -511,6 +511,7 @@
     const { el } = record;
     on(record, el, "scroll", () => edges(record), { passive: true });
     record.listeners.push(pull(el, {
+      backdrop: record.scrim,
       enabled: () => current === record && !record.leaving,
       dim: fraction => {
         if (!record.scrim) return;
@@ -864,7 +865,7 @@
   //     dim: fraction => ...,         0 (as open) .. 1 (gone); null: let go
   //     dismiss: () => closed?,       true when it closed
   //     enabled: () => boolean });
-  function pull(surface, { dim = null, dismiss, enabled = () => true } = {}) {
+  function pull(surface, { dim = null, backdrop = null, dismiss, enabled = () => true } = {}) {
     let gesture = null;
 
     function begin(x, y, time, target) {
@@ -891,12 +892,18 @@
         gesture.active = vertical && (gesture.head || (dy > 0 && atTop && !gesture.field));
         gesture.blocks = vertical && !gesture.active && !gesture.scrollers.some(node =>
           dy > 0 ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1);
-        if (gesture.active) surface.setAttribute("data-sheet-dragging", "");
+        if (gesture.active) {
+          // Catch a rising or returning sheet where the finger meets it.
+          const yPart = getComputedStyle(surface).translate?.split(" ")[1] || "0";
+          gesture.origin = (parseFloat(yPart) || 0) * (yPart.endsWith("%") ? gesture.height / 100 : 1);
+          surface.setAttribute("data-sheet-dragging", "");
+        }
       }
       if (!gesture.active) return Boolean(gesture.blocks);
       gesture.samples.push({ y, t: time });
       if (gesture.samples.length > 6) gesture.samples.shift();
-      const offset = dy >= 0 ? dy : -Math.min(10, Math.sqrt(-dy) * 1.5);
+      const distance = gesture.origin + dy;
+      const offset = distance >= 0 ? Math.min(distance, gesture.height) : -Math.min(10, Math.sqrt(-distance) * 1.5);
       gesture.offset = offset;
       // important: the hand moves it with "reduce motion" too (overlays.css
       // stops every journey there, not direct manipulation).
@@ -905,35 +912,48 @@
       return true;
     }
 
-    function release(time) {
+    function release(time, cancelled = false) {
       const done = gesture;
       gesture = null;
-      surface.removeAttribute("data-sheet-dragging");
       if (!done?.active) return;
-      const recent = done.samples.filter(sample => time - sample.t < 120);
-      const first = recent[0] || done.samples[0];
+      // A last move and touchend can share one frame. Commit its position
+      // with transitions still disabled, including the scrim's opacity.
+      void getComputedStyle(surface).translate;
+      surface.removeAttribute("data-sheet-dragging");
+      const first = done.samples.find(sample => time - sample.t < 120);
       const last = done.samples[done.samples.length - 1];
-      const speed = last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
-      if (done.offset > done.height * 0.3 || (speed > 0.5 && done.offset > 0)) {
-        if (dismiss?.()) {
-          haptic("light");
-          return;
+      const speed = first && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
+      const close = !cancelled && (done.offset > done.height * 0.3 || (speed > 0.5 && done.offset > 0));
+      const dismissed = close && dismiss?.();
+      if (dismissed) haptic("light");
+      else {
+        surface.style.removeProperty("translate");
+        dim?.(null);
+      }
+      if (reducedMotion()) return;
+
+      // Retarget the CSS transition itself. A separate animation would
+      // keep moving under the next finger and compete with the return.
+      const left = Math.max(1, done.height - done.offset);
+      const duration = dismissed
+        ? Math.round(Math.max(motionMs("press") / 2, Math.min(
+          motionMs("sheet-out") * Math.sqrt(left / done.height),
+          speed > 0 ? 1.6 * left / speed : Infinity)))
+        : motionMs("release");
+      // The first tangent of the curve continues the finger's speed.
+      const slope = Math.min(1, 0.3 * Math.max(0, speed) * duration / left);
+      const easing = dismissed ? `cubic-bezier(0.3, ${slope}, 0.65, 1)` : App.motion?.ease?.("out") || "ease-out";
+      for (const layer of [surface, backdrop]) {
+        for (const animation of layer?.getAnimations?.() || []) {
+          if (["translate", "opacity", "background-color", "display", "overlay"].includes(animation.transitionProperty)) {
+            animation.effect?.updateTiming?.({ duration, easing });
+          }
         }
       }
-      settleBack();
-    }
-
-    function settleBack() {
-      const from = surface.style.getPropertyValue("translate");
-      surface.style.removeProperty("translate");
-      dim?.(null);
-      if (!from || reducedMotion() || typeof surface.animate !== "function") return;
-      surface.animate([{ translate: from }, { translate: "0 0" }],
-        { duration: motionMs("state"), easing: App.motion?.ease?.("out") || "ease-out" });
     }
 
     const onTouchStart = event => {
-      if (event.touches.length !== 1) { gesture = null; return; }
+      if (event.touches.length !== 1) { release(event.timeStamp, true); return; }
       const touch = event.touches[0];
       gesture = begin(touch.clientX, touch.clientY, event.timeStamp, event.target);
     };
@@ -943,7 +963,7 @@
       if (moveTo(touch.clientX, touch.clientY, event.timeStamp) && event.cancelable) event.preventDefault();
     };
     const onTouchEnd = event => {
-      if (gesture) release(event.timeStamp);
+      if (gesture) release(event.timeStamp, event.type === "touchcancel");
     };
     // A mouse can pull the grip too (a narrow desktop window, tests).
     const onPointerDown = event => {
@@ -962,7 +982,7 @@
         // The click that follows a pull is no tap on the grip.
         window.addEventListener("click", swallow => { swallow.stopPropagation(); swallow.preventDefault(); },
           { capture: true, once: true });
-        release(upEvent.timeStamp);
+        release(upEvent.timeStamp, upEvent.type === "pointercancel");
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
