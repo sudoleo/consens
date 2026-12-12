@@ -9,7 +9,9 @@ written answer ("Reviewing the answer…", Notes waiting), then their marks,
 Notes and Answers, with the chart it shared in the text and its spreadsheet
 under it, opening beside the chat. No score, no judge.
 """
+import os
 import re
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
@@ -21,6 +23,7 @@ from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F40
 def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
     requests = []
     context, page = _real_firebase_page(browser, phase4_server, initial_uid=None, path="/app?demo=1",
+        init_script="localStorage.setItem('theme', 'dark')" if width == 390 else None,
         before_goto=lambda page: page.on("request", lambda request: requests.append(request.url)))
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -38,6 +41,13 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
             return /Plan · \\d of 4 done/.test(activity?.textContent || '')
               && /python buy_vs_rent\\.py/.test(activity.textContent);
         }""", timeout=15000)
+        plan = page.locator("#agentAnswerActivity .agent-progress > .agent-plan")
+        expect(plan.locator("summary")).to_have_accessible_name("Plan · 2 of 4 done", timeout=15000)
+        expect(plan.locator('[aria-current="step"]')).to_have_text("Ask the other AIs for their view")
+        assert plan.locator("summary").bounding_box()["height"] >= 44
+        assert plan.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.locator("#agentAnswerActivity").screenshot(path=Path(folder) / f"plan-{width}.png")
         # The agent asks them once; then it writes, and they review exactly
         # that text: the row under it waits with Notes, the head says so.
         page.wait_for_function("""() => {

@@ -1500,28 +1500,36 @@
     if (details.open) scrollToEnd(output);
   }
 
-  // The agent's plan (agent_plan.py, update_plan), like Claude Code's todo
-  // list: its steps as a checklist, the latest pinned above the live
-  // progress, each change folded in the timeline. The steps are the model's
-  // words, data that stays untranslated; the line above them goes through App.t.
+  // Only the pinned plan gets a meter. The history keeps a compact summary.
+  // The steps are the model's words and stay untranslated.
   const planStates = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
   const hasPlan = item => item.kind === 'tool' && item.name === 'update_plan' && Array.isArray(item.items)
     && item.items.length > 0;
-  function planView(className) {
+  function planView(live = false) {
     const details = document.createElement('details');
-    details.className = className;
+    details.className = live ? 'agent-plan' : 'agent-activity-tool agent-plan';
+    details.open = live;
     const summary = document.createElement('summary');
     summary.className = 'agent-plan-head';
     summary.dataset.i18nSkip = '';
+    if (live) {
+      const title = document.createElement('span');
+      title.textContent = App.t('Plan');
+      const meter = document.createElement('span');
+      meter.className = 'agent-plan-meter';
+      meter.setAttribute('aria-hidden', 'true');
+      const count = document.createElement('span');
+      count.className = 'agent-plan-count';
+      summary.append(title, meter, count);
+    }
     const list = document.createElement('ol');
     list.className = 'agent-plan-list';
     list.translate = false;
     list.dataset.i18nSkip = '';
     details.append(summary, list);
-    summary.addEventListener('click', () => { details.dataset.chosen = ''; });
     return details;
   }
-  function updatePlan(details, item, open) {
+  function updatePlan(details, item) {
     const signature = stamp(item);
     if (details._signature === signature) return;
     details._signature = signature;
@@ -1529,19 +1537,40 @@
     const steps = item.items.slice(0, 20);
     details.dataset.status = item.status;
     const done = steps.filter(step => step.status === 'completed').length;
-    details.firstElementChild.textContent = item.status === 'failed' ? App.t('Plan not updated')
+    const summary = details.firstElementChild;
+    const list = details.lastElementChild;
+    const label = item.status === 'failed' ? App.t('Plan not updated')
       : App.t('Plan · {done} of {total} done', { done, total: steps.length });
-    details.lastElementChild.replaceChildren(...steps.map(step => {
-      const li = document.createElement('li');
+    const meter = summary.querySelector('.agent-plan-meter');
+    if (meter) {
+      summary.setAttribute('aria-label', label);
+      summary.lastElementChild.textContent = `${done} / ${steps.length}`;
+    } else {
+      summary.textContent = label;
+    }
+    // Plans are full snapshots without step IDs. Keep each slot in place as
+    // work advances, including while the reader has folded the list.
+    while (list.children.length > steps.length) {
+      list.lastElementChild.remove();
+      meter?.lastElementChild.remove();
+    }
+    steps.forEach((step, index) => {
+      if (!list.children[index]) {
+        list.append(document.createElement('li'));
+        meter?.append(document.createElement('span'));
+      }
+      const li = list.children[index];
       const status = planStates[step.status] ? step.status : 'pending';
       const text = String(step.content || '').slice(0, 200);
-      li.dataset.status = status;
-      li.textContent = text;
-      // The mark is drawn by CSS; a screen reader hears the state in words.
+      if (li.dataset.status !== status) {
+        li.dataset.status = status;
+        if (meter) meter.children[index].dataset.status = status;
+        if (meter && status === 'in_progress') li.setAttribute('aria-current', 'step');
+        else li.removeAttribute('aria-current');
+      }
+      if (li.textContent !== text) li.textContent = text;
       li.setAttribute('aria-label', `${App.t(planStates[status])}: ${text}`);
-      return li;
-    }));
-    if (!('chosen' in details.dataset)) details.open = open;
+    });
   }
 
   // A message the user sent into the running response (agent-chat.js
@@ -2090,8 +2119,9 @@
       if (pinned) {
         previewIds.add('plan');
         let node = view.previewNodes.get('plan');
-        if (!node) { node = planView('agent-plan'); view.previewNodes.set('plan', node); previewChanged = true; }
-        updatePlan(node, plan, true);
+        if (!node) { node = planView(true); view.previewNodes.set('plan', node); previewChanged = true; }
+        updatePlan(node, plan);
+        node.classList.toggle('is-working', running && !held && !waiting && !reconnecting && !saving);
         if (view.preview.firstElementChild !== node) view.preview.insertBefore(node, view.preview.firstElementChild);
       }
       let fold = view.previewNodes.get('vm-fold');
@@ -2215,7 +2245,7 @@
       if (!node) {
         node = item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
-          : hasPlan(item) ? planView('agent-activity-tool agent-plan')
+          : hasPlan(item) ? planView()
           : item.from_user ? userNote('agent-activity-update agent-user-note', item.text)
           : document.createElement(item.kind === 'progress' && !isThought(item) ? 'p' : 'div');
         if (!node.className) node.className = item.kind === "tool" ? "agent-activity-tool"
@@ -2232,7 +2262,7 @@
       } else if (node.classList.contains('agent-user-note')) {
         // The user's words, written once at creation.
       } else if (node.classList.contains('agent-plan')) {
-        if (hasPlan(item)) updatePlan(node, item === firstPlan ? plan || item : item, false);
+        if (hasPlan(item)) updatePlan(node, item === firstPlan ? plan || item : item);
       } else if (node.classList.contains('agent-activity-thought')) {
         updateThought(node, item);
         const name = item.summary_source === 'provider_summary' ? 'Reasoning summary' : 'Reasoning highlights';

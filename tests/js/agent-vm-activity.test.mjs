@@ -171,17 +171,22 @@ describe("VM calls in the activity", () => {
     expect(pinned).toHaveLength(1);
     expect(preview.firstElementChild).toBe(pinned[0]);
     expect(pinned[0].open).toBe(true);
-    expect(pinned[0].querySelector("summary").textContent).toBe("Plan · 1 of 3 done");
+    const summary = pinned[0].querySelector("summary");
+    expect(summary.querySelector(".agent-plan-count").textContent).toBe("1 / 3");
+    expect(summary.getAttribute("aria-label")).toBe("Plan · 1 of 3 done");
     const steps = [...pinned[0].querySelectorAll("li")];
     expect(steps.map(li => li.dataset.status)).toEqual(["completed", "in_progress", "pending"]);
     expect(steps[1].getAttribute("aria-label")).toBe("In progress: Fit the model");
+    expect(pinned[0].querySelector('[aria-current="step"]')).toBe(steps[1]);
+    expect([...summary.querySelectorAll(".agent-plan-meter > span")].map(el => el.dataset.status))
+      .toEqual(["completed", "in_progress", "pending"]);
     // The steps are the model's words: data, never translated.
     expect(pinned[0].querySelector(".agent-plan-list").hasAttribute("data-i18n-skip")).toBe(true);
     expect(preview.querySelectorAll(".agent-vm:not(.agent-vm-fold)")).toHaveLength(2);
     // A rejected update never replaces the plan in view.
     plan(3, ["completed", "completed", "completed"], { status: "failed" });
     activity.render(host, { running: true, status: "running", events });
-    expect(preview.querySelector(".agent-plan summary").textContent).toBe("Plan · 1 of 3 done");
+    expect(preview.querySelector(".agent-plan summary").getAttribute("aria-label")).toBe("Plan · 1 of 3 done");
     // The timeline keeps the plan once, folded, where it was first made, with
     // its latest state; a failed update keeps its own line.
     const saved = host.querySelectorAll(".agent-activity-content .agent-plan");
@@ -190,6 +195,23 @@ describe("VM calls in the activity", () => {
     expect(host.querySelector(".agent-activity-content").firstElementChild).toBe(saved[0]);
     expect(saved[0].querySelector("summary").textContent).toBe("Plan · 1 of 3 done");
     expect(saved[1].querySelector("summary").textContent).toBe("Plan not updated");
+    summary.click();
+    plan(4, ["completed", "completed", "in_progress"]);
+    activity.render(host, { running: true, status: "running", events });
+    expect(preview.firstElementChild).toBe(pinned[0]);
+    expect(pinned[0].open).toBe(false);
+    expect(summary.querySelector(".agent-plan-count").textContent).toBe("2 / 3");
+    expect(summary.querySelectorAll('.agent-plan-meter > [data-status="completed"]')).toHaveLength(2);
+    expect([...pinned[0].querySelectorAll('[aria-current="step"]')]).toEqual([steps[2]]);
+    activity.receive(events, { version: 1, kind: "tool", id: "p:5/tool", name: "update_plan",
+      status: "succeeded", items: [{ content: "Check the result", status: "completed" }] });
+    activity.render(host, { running: true, status: "running", events });
+    expect(summary.querySelectorAll(".agent-plan-meter > span")).toHaveLength(1);
+    expect(summary.getAttribute("aria-label")).toBe("Plan · 1 of 1 done");
+    expect(pinned[0].querySelectorAll("li")).toHaveLength(1);
+    expect(steps[0].textContent).toBe("Check the result");
+    expect(pinned[0].querySelector("[aria-current]")).toBeNull();
+    activity.dispose(host);
   });
 
   // vm_start_process & co.: a dev server or a long test run.
