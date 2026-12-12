@@ -9216,7 +9216,11 @@ Zeilen (`.agent-progress-note`): Die Live-Zeilen wachsen in langen Läufen
 nicht mehr endlos. Der Plan (`update_plan`, seit 2026-10-26) steht
 als `planView` angeheftet über den Live-Zeilen (neuester gültiger Plan, offen)
 und eingeklappt in der Zeitleiste, seit 2026-10-29 nur einmal an seiner ersten
-Stelle mit dem neuesten Stand (vorher je Änderung, UX-Audit A5). Ein Befehl
+Stelle mit dem neuesten Stand (vorher je Änderung, UX-Audit A5). Der Live-Plan
+zeigt auch zugeklappt Zähler und ein Segment pro Schritt. `updatePlan` behält
+die Zeilen je Position und die gewählte Aufklappstellung bei. Der aktuelle
+Schritt trägt `aria-current="step"`, sein Ring pulsiert nur während der Arbeit
+und bei erlaubter Bewegung. Ein Befehl
 mit Fehler sagt „Failed · code N“ in `--dispute` (`commandFailed`,
 `data-outcome`), eine Seitensuche steht als Zitat, eine geöffnete Seite mit
 Titel und Host (`vmTargetKind`, A8/A9; seit 2026-10-29 als Karte mit dem Bild der
