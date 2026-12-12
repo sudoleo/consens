@@ -22,6 +22,8 @@ from test_chat_history import FakeChatDatabase, FakeDocumentRef
 
 UID = "memory-edit-owner"
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
+# Keep same-day budget assertions away from the UTC date boundary.
+NOON = NOW.replace(hour=12, minute=0, second=0)
 NOTE = "Prefers short answers.\nGrew up in Kiel."
 FIRMA_X = {"id": "m00000a", "text": "Works at Firma X.", "group": "role"}
 TEA = {"id": "m00000b", "text": "Drinks tea, no coffee.", "group": None}
@@ -368,7 +370,7 @@ def _reserve(repo, request_id, fingerprint, now=NOW, **overrides):
                         config=config(**overrides), now=now)
 
 
-def _global_count(db, now=NOW):
+def _global_count(db, now):
     return db.documents[(memory_edit.GLOBAL_USAGE_COLLECTION, f"memory-edit-{now.date().isoformat()}")]["count"]
 
 
@@ -376,17 +378,17 @@ ADD_HANOVER = {"op": "add", "id": "", "text": "Lives in Hanover.", "group": "rol
 
 
 def test_the_same_request_is_recovered_under_a_new_lease_after_a_crash(db, repo):
-    first = _reserve(repo, "request-crash-0001", "1" * 64)
+    first = _reserve(repo, "request-crash-0001", "1" * 64, now=NOON)
     # Same id while the first worker may still be alive: stays processing.
-    assert _reserve(repo, "request-crash-0001", "1" * 64, now=NOW + timedelta(seconds=5))["existing"]
+    assert _reserve(repo, "request-crash-0001", "1" * 64, now=NOON + timedelta(seconds=5))["existing"]
 
-    later = NOW + timedelta(minutes=10)
+    later = NOON + timedelta(minutes=10)
     recovered = _reserve(repo, "request-crash-0001", "1" * 64, now=later)
     assert recovered["existing"] is False and recovered["lease_nonce"] != first["lease_nonce"]
     # The user's quota is charged once; the extra provider call counts only
     # against the global provider budget.
     assert usage(db)["day_count"] == 1
-    assert _global_count(db) == 2
+    assert _global_count(db, NOON) == 2
 
     entries = stored(db, "entries")
     arguments = dict(client_request_id="request-crash-0001", fingerprint="1" * 64, change=ADD_HANOVER,
@@ -405,6 +407,18 @@ def test_the_same_request_is_recovered_under_a_new_lease_after_a_crash(db, repo)
     assert repo.apply_decision(UID, lease_nonce=first["lease_nonce"], **arguments) == applied
     assert stored(db, "entries")["revision"] == 4
     assert usage(db)["in_flight_request"] is None
+
+
+def test_recovery_across_midnight_charges_each_provider_call_to_its_utc_day(db, repo):
+    start = NOON.replace(hour=23, minute=55)
+    later = start + timedelta(minutes=10)
+    _reserve(repo, "request-midnight", "1" * 64, now=start)
+    recovered = _reserve(repo, "request-midnight", "1" * 64, now=later)
+
+    assert recovered["existing"] is False
+    assert usage(db)["day_count"] == 1
+    assert _global_count(db, start) == 1
+    assert _global_count(db, later) == 1
 
 
 def test_a_second_crash_ends_the_request_as_interrupted(db, repo):
@@ -532,24 +546,24 @@ def test_retention_only_renames_the_deadline_of_a_list_edit_request(db, repo):
 
 def test_the_persistent_daily_budget_is_shared_by_repository_instances(db, repo):
     other_process = memory_edit.FirestoreMemoryEditRepository(db)
-    _reserve(repo, "request-budget-1", "b" * 64, memory_free_ai_edits_daily=1)
+    _reserve(repo, "request-budget-1", "b" * 64, now=NOON, memory_free_ai_edits_daily=1)
     with pytest.raises(memory_edit.MemoryEditError) as refused:
         other_process.reserve(UID, client_request_id="request-budget-2", fingerprint="c" * 64, tier="free",
-                              config=config(memory_free_ai_edits_daily=1), now=NOW + timedelta(seconds=46))
+                              config=config(memory_free_ai_edits_daily=1), now=NOON + timedelta(seconds=46))
     assert refused.value.code == "daily_limit"
 
 
 def test_one_edit_in_flight_and_the_minute_and_global_budgets(db, repo):
-    _reserve(repo, "request-budget-3", "d" * 64)
+    _reserve(repo, "request-budget-3", "d" * 64, now=NOON)
     with pytest.raises(memory_edit.MemoryEditError) as in_flight:
-        _reserve(repo, "request-budget-4", "e" * 64, now=NOW + timedelta(seconds=1))
+        _reserve(repo, "request-budget-4", "e" * 64, now=NOON + timedelta(seconds=1))
     assert in_flight.value.code == "edit_in_progress"
     with pytest.raises(memory_edit.MemoryEditError) as minute:
-        _reserve(repo, "request-budget-5", "f" * 64, now=NOW + timedelta(seconds=50), memory_ai_edits_per_minute=1)
+        _reserve(repo, "request-budget-5", "f" * 64, now=NOON + timedelta(seconds=50), memory_ai_edits_per_minute=1)
     assert minute.value.code == "minute_limit"
     with pytest.raises(memory_edit.MemoryEditError) as global_limit:
         repo.reserve("second-owner", client_request_id="request-budget-6", fingerprint="f" * 64, tier="free",
-                     config=config(memory_global_calls_daily=1), now=NOW + timedelta(seconds=1))
+                     config=config(memory_global_calls_daily=1), now=NOON + timedelta(seconds=1))
     assert global_limit.value.code == "global_limit"
 
 
