@@ -4,5 +4,12 @@
   "dismissed": { "completed": false, "ok": true },
   "refused": { "error": "too-large", "ok": false },
   "signedIn": { "idToken": "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20ifQ.c2lnbmF0dXJl", "ok": true },
-  "cancelled": { "error": "cancelled", "ok": false }
+  "cancelled": { "error": "cancelled", "ok": false },
+  "picked": {
+    "files": [
+      { "data": "SGFsbG8gV2VsdA==", "mime": "text/plain", "name": "notes.txt", "size": 10 },
+      { "mime": "image/jpeg", "name": "IMG_0001.jpeg", "size": 20971520 }
+    ],
+    "ok": true
+  }
 }

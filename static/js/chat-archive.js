@@ -1,7 +1,8 @@
 // =====================================================================
 // chat-archive.js
 // App.chatArchive: the archive of settled chats, "Archived chats" in the
-// account menu. Settle in a chat's menu (firebase.js settleBookmark) moves
+// account menu (on a phone in Settings, under Account). Settle in a chat's
+// menu (firebase.js settleBookmark) moves
 // a chat out of the sidebar list and into here; the server keeps the mark
 // (bookmarks.py settle_bookmark). This dialog lists the archive, the
 // latest settled first, finds a chat by its name or question, opens it,
@@ -346,8 +347,12 @@
 
   // ---- What is done with a chat ----------------------------------------------
 
+  // On a phone the archive opens from Settings (settings-phone.js): the
+  // chat is what comes next, so Settings goes with it.
   function openChat(id) {
     close();
+    const settings = document.getElementById("systemPromptModal");
+    if (App.modalDialog?.isOpen?.(settings)) App.modalDialog.close(settings);
     window.openBookmark?.(id);
   }
 

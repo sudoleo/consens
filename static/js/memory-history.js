@@ -344,7 +344,7 @@
     if (!review?.change_id || review.undone || !changed || !fresh) {
       if (hint.dataset.review !== "") {
         hint.dataset.review = "";
-        hint.replaceChildren(document.createTextNode("Every change from the last 30 days, with Undo."));
+        hint.replaceChildren(document.createTextNode("You can undo any change from the last 30 days."));
       }
       return;
     }

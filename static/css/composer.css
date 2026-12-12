@@ -18,10 +18,10 @@
      (a phone's start screen rests in it too, docked at the bottom)
 
    (+) is always the first control on the left, Send always last on the
-   right; nothing changes sides between states or modes. The mode is the
-   first group in the (+) menu, not a chip in the row.
+   right; nothing changes sides between states or modes. The mode is a
+   group in the (+) menu, after the ways to attach, not a chip in the row.
    The groups come from the markup (templates/index.html):
-     .composer-lead            (+) with its menu (mode, files, options)
+     .composer-lead            (+) with its menu (files, mode, options)
      .composer-tools           start screen only, from 701px: the workspace
                                written out; in a chat and on a phone it is in
                                the (+) menu
@@ -483,9 +483,13 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 }
 
 /* ---- The (+) menu ---------------------------------------------------------
-   One anatomy for every row, like the model menus: a 16px icon in the row's
-   ink, the label, and at the end either a value (Auto, Off) or a switch.
-   At most one short line under a label. No borders on hover, no glass, no
+   One menu in two shapes, the same items in the same order: the ways to
+   attach (.attach-menu-sources), the mode (.attach-menu-modes), then the
+   settings rows. In the desktop menu every item is a row like those of the
+   model menus: a 16px glyph in the row's ink, the name, at the end a value
+   (Auto, Off), a chevron or a switch. Only a mode keeps a line under its
+   name, because it explains a choice. On a phone the menu is a sheet
+   ("The (+) menu as a sheet" below). No borders on hover, no glass, no
    tier badges: files are open to every account, the rest is settings. */
 .chat-input-container .attach-menu {
   width: 300px;
@@ -497,11 +501,12 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   background: var(--well);
   box-shadow: var(--lift);
 }
-.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle) {
+.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode) {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 12px;
+  width: 100%;
   min-height: 40px;
   padding: 8px 10px;
   border: 0;
@@ -513,27 +518,28 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   font-weight: 400;
   line-height: 1.35;
   text-align: left;
+  cursor: pointer;
 }
-/* The grid above must not bring back a row the mode has hidden. */
-.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle)[hidden] { display: none; }
-.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle):is(:focus-visible, :focus-within) {
+/* The grid above must not bring back an item the mode has hidden. */
+.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode)[hidden] { display: none; }
+.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode):is(:focus-visible, :focus-within) {
   background: var(--hover);
   border-color: transparent;
 }
 @media (hover: hover) and (pointer: fine) {
-  .chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle):hover {
+  .chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode):hover {
     background: var(--hover);
     border-color: transparent;
   }
 }
-.chat-input-container .attach-menu .attach-menu-item:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle) > :is(svg, .attach-menu-toggle-icon) {
+.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-source, .attach-menu-mode):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode) > :is(svg, .attach-menu-toggle-icon) {
   grid-column: 1;
   width: 16px;
   height: 16px;
   color: var(--ink-2);
 }
-.chat-input-container .attach-menu .attach-menu-item > svg {
+.chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-source, .attach-menu-mode) > svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
@@ -541,20 +547,26 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   stroke-linejoin: round;
 }
 .chat-input-container .attach-menu .attach-menu-toggle-icon { background: var(--ink-2); }
-.chat-input-container .attach-menu :is(.attach-menu-label, .attach-menu-text, .attach-menu-toggle-text) { grid-column: 2; min-width: 0; }
-.chat-input-container .attach-menu :is(.attach-menu-text, .attach-menu-toggle-text) { display: flex; flex-direction: column; gap: 1px; }
-.chat-input-container .attach-menu :is(.attach-menu-label, .attach-menu-toggle-text .menu-switch-label) {
+.chat-input-container .attach-menu :is(.attach-menu-label, .attach-menu-source-label, .attach-menu-text, .menu-switch-label) { grid-column: 2; min-width: 0; }
+.chat-input-container .attach-menu .attach-menu-text { display: flex; flex-direction: column; gap: 1px; }
+.chat-input-container .attach-menu :is(.attach-menu-label, .attach-menu-source-label, .menu-switch-label) {
+  overflow: hidden;
   color: var(--ink);
   font-size: var(--font-size-ui);
   font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.chat-input-container .attach-menu :is(.attach-menu-hint, .attach-menu-toggle-sub) {
+/* .search-mode-label (the switch's) brings a height and a weight of its own. */
+.chat-input-container .attach-menu .menu-switch-label { display: block; min-height: 0; line-height: inherit; }
+.chat-input-container .attach-menu .attach-menu-hint {
   padding: 0;
   color: var(--ink-3);
   font-size: var(--font-size-xs);
   line-height: 1.4;
 }
-/* A value that opens a menu ends in a chevron, the way the pickers do. */
+/* A value that opens a menu or a view ends in a chevron, the way the
+   pickers do; the workspace's value is the chevron alone. */
 .chat-input-container .attach-menu .attach-menu-value {
   grid-column: 3;
   display: inline-flex;
@@ -564,6 +576,7 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   font-size: var(--font-size-xs);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .chat-input-container .attach-menu .attach-menu-item[aria-haspopup] .attach-menu-value::after {
   content: "";
@@ -579,9 +592,12 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 .chat-input-container .attach-menu .attach-menu-switch input:checked + .slider::before { transform: translateX(14px); }
 .chat-input-container .attach-menu .attach-menu-divider { height: 1px; margin: 5px 10px; background: var(--line); }
 
-/* The mode: three rows like the others, the current one ends in a check.
-   A disabled row keeps its place and says why under its name. */
-.chat-input-container .attach-menu .attach-menu-modes { display: flex; flex-direction: column; }
+/* The ways to attach and the modes: rows one under the other here. */
+.chat-input-container .attach-menu :is(.attach-menu-sources, .attach-menu-mode-track) { display: flex; flex-direction: column; }
+
+/* The mode: one row per mode, the current one ends in a check. A disabled
+   row keeps its place and says why under its name (the sheet says it
+   under the segment instead, .attach-menu-mode-reason). */
 .chat-input-container .attach-menu .attach-menu-modes[hidden],
 .chat-input-container .attach-menu .attach-menu-modes[hidden] + .attach-menu-mode-divider { display: none; }
 .chat-input-container .attach-menu .attach-menu-mode > svg { stroke-width: 1.5; }
@@ -591,10 +607,8 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 @media (hover: hover) and (pointer: fine) {
   .chat-input-container .attach-menu .attach-menu-mode:disabled:hover { background: transparent; }
 }
-.chat-input-container .attach-menu .attach-menu-badge {
-  margin-left: 6px; color: var(--ink-3); font-size: var(--font-size-micro, 11px); font-weight: 500;
-  letter-spacing: var(--tracking-wide, .02em); text-transform: uppercase;
-}
+.chat-input-container .attach-menu .attach-menu-mode .attach-menu-label { white-space: normal; }
+.chat-input-container .attach-menu .attach-menu-mode-reason { display: none; }
 .chat-input-container .attach-menu .attach-menu-check { grid-column: 3; width: 14px; height: 14px; }
 .chat-input-container .attach-menu .attach-menu-mode[aria-pressed="true"] .attach-menu-check {
   background: var(--ink); forced-color-adjust: none;
@@ -602,8 +616,110 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 @media (pointer: coarse) {
-  .chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle) { min-height: 48px; }
+  .chat-input-container .attach-menu :is(.attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode) { min-height: 48px; }
 }
+
+/* ---- The (+) menu as a sheet ------------------------------------------------
+   On a phone (popover.js "Sheets", overlays.css) the ways to attach are a
+   row of tiles at the top, a glyph over its word, sharing the width
+   equally (three on a phone, four with Drive; fewer where the device
+   offers fewer, never a gap at the end). The mode is a segment of two
+   halves; a disabled mode's reason stands as one quiet line under it. The
+   rows below take the one row of every sheet (52px, the glyph in its
+   column, the value or a chevron at the end, a hairline from the text's
+   edge). Tiles, segment and the rows' glyphs share the sheet's 20px edge. */
+.chat-input-container .attach-menu[data-sheet] .attach-menu-sources {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 4px 20px 0;
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-source {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 76px;
+  padding: 12px 4px 10px;
+  border-radius: var(--radius-lg);
+  background: var(--hover);
+  color: var(--ink);
+  text-align: center;
+  transition: background-color var(--dur-release) var(--ease-standard);
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-source[hidden] { display: none; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-source:active {
+  background: var(--selected);
+  transition: none;
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-source > svg {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-source-label {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.chat-input-container .attach-menu[data-sheet] .attach-menu-modes { padding: 4px 20px 0; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 12px;
+  background: var(--hover);
+}
+/* The current half: one surface that slides between the two. */
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 6px);
+  border-radius: 9px;
+  background: var(--well);
+  transition: translate var(--dur-state) var(--ease-standard);
+}
+.dark-mode .chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track::before { background: var(--selected); }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode-track[data-mode="compare"]::before { translate: calc(100% + 6px) 0; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: transparent;
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode[hidden] { display: none; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode:is(:focus-visible, :focus-within) { background: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  .chat-input-container .attach-menu[data-sheet] .attach-menu-mode:hover { background: transparent; }
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode :is(svg, .attach-menu-hint, .attach-menu-check) { display: none; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode .attach-menu-label {
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  white-space: nowrap;
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode[aria-pressed="true"] .attach-menu-label { font-weight: 600 !important; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode-reason {
+  display: block;
+  margin: 8px 4px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode-reason[hidden] { display: none; }
+.chat-input-container .attach-menu[data-sheet] .attach-menu-mode-reason[data-for="compare"] { text-align: end; }
 
 /* ---- Each setting in one place --------------------------------------------
    On a desktop start screen the row already opens the workspace and the
@@ -931,13 +1047,26 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   body.dark-mode {
     --composer-pill-radius: 26px;
   }
+  /* In the dark the pill stands by its tone alone: its hairline read as a
+     frame. Typing draws a faint one (focus, shell.css); a temporary chat
+     keeps its dashes. */
+  body.dark-mode {
+    --composer-edge: transparent;
+  }
+  body.dark-mode:not(.temporary-chat) .chat-input-container:focus-within {
+    border-color: var(--line-soft);
+  }
+  /* (+) is a glyph, as on a wide screen: Send stays the one filled control.
+     A disc in --raise showed in the light theme and vanished in the dark. */
   .chat-input-container .attach-trigger {
     width: 38px;
     height: 38px;
     min-width: 38px;
     min-height: 38px;
-    background: var(--raise);
     color: var(--ink);
+  }
+  .chat-input-container .attach-trigger:active {
+    background: var(--hover);
   }
   .chat-input-container .attach-trigger svg {
     width: 24px;
@@ -1148,4 +1277,12 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     transform: translate(-50%, calc(var(--dock-safe) - var(--keyboard-lift, 0px)));
   }
   body:not(.is-hero):not(.direct-comparison-preview) .input-section > .chat-input-container { margin-bottom: 0; }
+  /* The thread dissolves into the ground over 56px above the pill, on an
+     eased curve: over shell.css's 28px a line of text stood cut off at the
+     field's edge, and the fade's own start showed as one. */
+  body:not(.is-hero) .input-section::before {
+    top: -56px;
+    -webkit-mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .2) 16px, rgb(0 0 0 / .58) 32px, rgb(0 0 0 / .88) 46px, #000 56px);
+    mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .2) 16px, rgb(0 0 0 / .58) 32px, rgb(0 0 0 / .88) 46px, #000 56px);
+  }
 }

@@ -64,7 +64,27 @@
       // True if the person shared it, false if they closed the sheet.
       share: content => post("share", content, "").then(reply => reply.completed === true),
       ready: () => post("ready", {}, "").then(() => undefined),
+      // Files from the app's own picker: source "camera", "photos" or
+      // "files", at most `count`. WebKit tells the app neither an input's
+      // accept nor its capture, so only a request can name one of them.
+      // Resolves with File objects, [] when the person closed the picker.
+      // A file over `maxBytes` comes without its bytes, as {name, type,
+      // size}: enough to say it is too large. Rejects with "unsupported"
+      // where the source is missing (a camera in the simulator).
+      pickFiles: ({ source, count, maxBytes }) =>
+        post("pick-files", { source, count, maxBytes }, "The files couldn’t be opened. Try again.")
+          .then(reply => (Array.isArray(reply.files) ? reply.files : []).map(pickedFile)),
     });
+  }
+
+  function pickedFile(file) {
+    const name = String(file.name || "file");
+    const type = String(file.mime || "");
+    if (typeof file.data !== "string") return { name, type, size: Number(file.size) || 0 };
+    const binary = atob(file.data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new File([bytes], name, { type });
   }
 
   // The app accepts a bare media type: a charset or other parameter goes.
@@ -85,6 +105,10 @@
   }
 
   App.native = connect();
+  // The page inside the app: CSS leaves out what the app's own frame
+  // already gives (the legal line in the drawer, shell.css). A bridge this
+  // file does not speak counts as a browser, the careful side.
+  if (App.native) document.documentElement.classList.add("native-app");
 
   App.saveFile = function (blob, name) {
     if (App.native && App.native.can("save-file")) {

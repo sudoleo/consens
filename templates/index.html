@@ -293,10 +293,11 @@
         <p class="sidebar-quota-foot" id="quotaFoot" hidden></p>
       </div>
       <div class="sidebar-footer-row">
-        <!-- Am Handy steht fuer Gaeste hier, wo sonst das Konto steht, ein
-             Anmelden-Knopf (app-init.js oeffnet das Auth-Modal). -->
+        <!-- Am Handy steht fuer Gaeste ueber der Zeile Settings ein
+             Anmelden-Knopf (firebase.js oeffnet das Auth-Modal). -->
         <button type="button" id="drawerLoginButton" class="sidebar-login">Log in</button>
-        <!-- Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile
+        <!-- Ab 641 px; am Handy steht das Konto in den Einstellungen.
+             Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile
              ist eine Flaeche (die Adresse spannt ihre Trefferflaeche darueber,
              das Kuerzel bleibt ein eigener Knopf obenauf). Fuer Free steht
              Early access als schlichter Textlink in der Tarifzeile.
@@ -334,6 +335,9 @@
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </span>
+          {#- On a phone the glyph is a row of the drawer with its word, where
+              the account stood (shell.css); the account lives in Settings. -#}
+          <span class="sidebar-settings-label" aria-hidden="true">Settings</span>
         </button>
       </div>
       <!-- Fußzeile: eine Zeile. Links die rechtlichen Seiten als leise
@@ -478,69 +482,81 @@
         <textarea class="input-field" id="questionInput" rows="1" aria-label="Your question" placeholder="Enter your question"></textarea>
         <!-- Attachment-Menü (öffnet über dem Plus-Button) -->
         <div id="attachMenu" class="attach-menu" hidden>
-          <!-- One anatomy for every row (composer.css, "The (+) menu"):
-               icon · label (one short line under it at most) · value or
-               switch. The mode first (what consens does with the next
-               message), then files, then what shapes the next answer.
-               agent-mode.js renders one row per mode from App.runMode; the
-               select stays the value behind them (Settings mirrors it). An
-               open Agent chat cannot switch, so the group steps aside. -->
+          <!-- One menu, two shapes (composer.css, "The (+) menu"). On a phone
+               it is a sheet: the ways to attach as a row of tiles, the mode
+               as a segment, then rows of one line, a glyph, a name and a
+               value or a chevron. Elsewhere the same items in the same order
+               as rows; only the modes keep a line under their name there,
+               because it explains a choice. A tile is only shown where it
+               opens what it names (attachments.js attachSources). -->
+          <div class="attach-menu-sources" role="group" aria-label="Attach">
+            <button type="button" id="attachCameraOption" class="attach-menu-source" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8.5a2 2 0 0 1 2-2h2.2l1.5-2.5h5.6l1.5 2.5h2.2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+              <span class="attach-menu-source-label">Camera</span>
+            </button>
+            <button type="button" id="attachPhotosOption" class="attach-menu-source" aria-label="Add photos" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="15.5" cy="9.5" r="1.5"/><path d="m3.5 16.5 4.8-4.8a1.5 1.5 0 0 1 2.1 0l5.6 5.6"/><path d="m14 15.5 1.8-1.8a1.5 1.5 0 0 1 2.1 0l2.6 2.6"/></svg>
+              <span class="attach-menu-source-label">Photos</span>
+            </button>
+            <button type="button" id="attachUploadOption" class="attach-menu-source" aria-label="Add files">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
+              <span class="attach-menu-source-label">Files</span>
+            </button>
+            <!-- Agent chats only (agent-drive.js): a Drive file is just
+                 another file for the next message. -->
+            <button type="button" id="attachDriveOption" class="attach-menu-source" aria-label="Add from Google Drive" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 3.5h6.8l6.1 10.6-3.4 5.9H6l-3.5-5.9z"/><path d="m8.6 3.5 6.1 10.6h6.8M15.4 3.5 9.3 14.1 6 20"/></svg>
+              <span class="attach-menu-source-label">Drive</span>
+            </button>
+          </div>
+          <div class="attach-menu-divider"></div>
+          <!-- What consens does with the next message. agent-mode.js renders
+               one button per mode from App.runMode; the select stays the
+               value behind them (Settings mirrors it). With nothing to switch
+               to (an open Agent chat, an account without Agent) the group
+               steps aside. -->
           <div id="runModeControl" class="attach-menu-modes" role="group" aria-label="Mode">
             <select id="runModeSelect" aria-label="Mode" tabindex="-1" hidden>
               <option value="compare" data-description="Answers side by side.">Compare</option>
             </select>
           </div>
           <div class="attach-menu-divider attach-menu-mode-divider"></div>
-          <button type="button" id="attachUploadOption" class="attach-menu-item">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg>
-            <span class="attach-menu-text">
-              <span class="attach-menu-label">Add files</span>
-              <span id="attachMenuHint" class="attach-menu-hint">PDF, Word, text, images &middot; max. 5 MB</span>
-            </span>
-          </button>
-          <!-- Google as a source, Agent chats only (agent-drive.js, agent-google.js):
-               a Drive file is just another file for the next message; Gmail &
-               Calendar (inserted after this row) are read for the message. -->
-          <button type="button" id="attachDriveOption" class="attach-menu-item" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 3.5h6.8l6.1 10.6-3.4 5.9H6l-3.5-5.9z"/><path d="m8.6 3.5 6.1 10.6h6.8M15.4 3.5 9.3 14.1 6 20"/></svg>
-            <span class="attach-menu-text">
-              <span class="attach-menu-label">Add from Google Drive</span>
-              <span class="attach-menu-hint">Docs, Sheets, Slides, PDFs &middot; max. 5 MB</span>
-            </span>
-          </button>
-          <!-- The account's workspace live (workspace-view.js): in a chat the composer's tools live here. -->
-          <button type="button" id="attachWorkspaceOption" class="attach-menu-item workspace-only">
+          <!-- Gmail & Calendar (agent-google.js) comes in before the
+               workspace: read for the message, not attached to it. The
+               workspace opens the account's computer live (workspace-view.js);
+               in a chat the composer's tools live here. -->
+          <button type="button" id="attachWorkspaceOption" class="attach-menu-item workspace-only" aria-haspopup="dialog" aria-describedby="attachWorkspaceHint">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-            <span class="attach-menu-text">
-              <span class="attach-menu-label">Workspace</span>
-              <span class="attach-menu-hint">Watch and steer the agent’s browser</span>
-            </span>
+            <span class="attach-menu-label">Workspace</span><span class="attach-menu-value" aria-hidden="true"></span>
           </button>
-          <div class="attach-menu-divider"></div>
-          <!-- Reasoning lebt im (+)-Kontextmenü: im Agent-Modus der
-               Effort-Picker, sonst der Schalter darunter (für alle Stufen).
-               Im Feld steht die Stufe nur grau neben dem Chatmodell im Chip. -->
+          <span id="attachWorkspaceHint" hidden>Watch and steer the agent’s browser</span>
+          <!-- Reasoning: in Agent the chat model's level (it opens the chip's
+               menu, where the level also stands grey beside the model), in
+               Compare the switch below. -->
           <button type="button" id="agentReasoningMenuOption" class="attach-menu-item" aria-haspopup="listbox" hidden>
             <span class="attach-menu-toggle-icon" aria-hidden="true"></span>
             <span class="attach-menu-label">Reasoning</span><span id="agentReasoningMenuState" class="attach-menu-value">Auto</span>
           </button>
           <button type="button" id="agentComparisonMenuOption" class="attach-menu-item" aria-haspopup="listbox" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v14H4zM14 5h6v14h-6z"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.2 3 7.4 7 9 4-1.6 7-4.8 7-9V6Z"/><path d="m9 12 2.2 2.2 4.1-4.2"/></svg>
             <span class="attach-menu-label">Reviewers</span><span class="attach-menu-value" aria-hidden="true"></span>
           </button>
           <label class="attach-menu-toggle" for="reasoningToggle" title="Reasoning · Models think longer before they answer">
             <span class="attach-menu-toggle-icon" aria-hidden="true"></span>
-            <span class="attach-menu-toggle-text">
-              <span class="search-mode-label menu-switch-label">Reasoning</span>
-              <span class="attach-menu-toggle-sub">Slower, uses more of your allowance</span>
-            </span>
+            <span class="search-mode-label menu-switch-label">Reasoning</span>
             <span class="switch attach-menu-switch">
-              <input type="checkbox" id="reasoningToggle">
+              <input type="checkbox" id="reasoningToggle" aria-describedby="reasoningToggleHint">
               <span class="slider"></span>
             </span>
           </label>
+          <span id="reasoningToggleHint" hidden>Slower, uses more of your allowance</span>
         </div>
         <input type="file" id="attachFileInput" accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,image/png,image/jpeg,image/webp" multiple hidden>
+        <!-- Phones: Photos and Camera ask the browser for exactly that (an
+             image picker; capture opens the camera itself). In the iPhone
+             app the app opens them (App.native "pick-files"). -->
+        <input type="file" id="attachPhotoInput" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple hidden>
+        <input type="file" id="attachCameraInput" accept="image/png,image/jpeg,image/webp" capture="environment" hidden>
         <!-- Composer-Anatomie, fuer Compare und Agent dieselbe
              (Layout: static/css/composer.css, sonst nirgends):
              .composer-lead    links:  (+), darin der Modus (App.runMode)
@@ -1090,21 +1106,15 @@
               a guest, as the overview's first row; it opens Account. -#}
           <button type="button" id="settingsAccountRow" class="settings-account-row" hidden>
             <span class="settings-account-monogram email-icon" aria-hidden="true" data-i18n-skip></span>
-            <span class="settings-account-text">
-              <span class="settings-account-name" data-i18n-skip></span>
-              <span class="settings-account-email" data-i18n-skip></span>
-            </span>
+            <span class="settings-account-name" data-i18n-skip></span>
             <span class="settings-account-plan" data-i18n-skip></span>
           </button>
           <button type="button" id="settingsGuestRow" class="settings-account-row is-guest" hidden>
             <span class="settings-account-monogram" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 19.5c1.2-3.4 3.8-5.2 7-5.2s5.8 1.8 7 5.2"/></svg></span>
-            <span class="settings-account-text">
-              <span class="settings-account-name">Log in</span>
-              <span class="settings-account-email">Memory, your settings and your own API key are kept on your account.</span>
-            </span>
+            <span class="settings-account-name">Log in</span>
           </button>
-          {#- A row's glyph and the state line under its name show only on a
-              phone, where the list is the overview (settings-phone.js). -#}
+          {#- A row's glyph and its value show only on a phone, where the list
+              is the overview (settings-phone.js). -#}
           <div class="settings-nav" role="tablist" aria-label="Settings sections">
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabAgent"
               data-settings-tab="agentSettingsSection" aria-controls="agentSettingsSection"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></svg><span class="settings-nav-name">Agent</span><span class="settings-nav-value" data-i18n-skip></span></button>
@@ -1118,7 +1128,25 @@
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabAccount"
               data-settings-tab="accountSettingsSection" aria-controls="accountSettingsSection" hidden>Account</button>
           </div>
-          <button type="button" id="settingsHelpRow" class="settings-help-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><circle cx="12" cy="16.9" r=".4" class="is-filled"/></svg><span class="settings-nav-name">Help</span></button>
+          {#- Phone only: what the account sheet held, and the legal pages
+              (settings-phone.js). The two that leave the app carry an arrow
+              instead of the chevron. -#}
+          <div class="settings-side-group" id="settingsSharedGroup" hidden>
+            <button type="button" id="settingsSharedLinksRow" class="settings-side-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.8v10.7M8.2 7.4 12 3.8l3.8 3.6"/><path d="M8.6 10.5H7.4A1.9 1.9 0 0 0 5.5 12.4v5.7A1.9 1.9 0 0 0 7.4 20h9.2a1.9 1.9 0 0 0 1.9-1.9v-5.7a1.9 1.9 0 0 0-1.9-1.9h-1.2"/></svg><span class="settings-nav-name">Shared links</span></button>
+          </div>
+          <div class="settings-side-group">
+            <button type="button" id="settingsHelpRow" class="settings-side-row settings-help-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><circle cx="12" cy="16.9" r=".4" class="is-filled"/></svg><span class="settings-nav-name">Help</span></button>
+            <button type="button" id="settingsFeedbackRow" class="settings-side-row"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 5.5h15v10.5h-8.2l-4.3 3.5V16H4.5z"/></svg><span class="settings-nav-name">Send feedback</span></button>
+            <a id="settingsWebsiteRow" class="settings-side-row is-external" href="/?home" target="_blank" rel="noopener noreferrer"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span class="settings-nav-name">Website</span><svg class="settings-row-external" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg></a>
+            {% if repo_url %}
+            <a id="settingsSourceRow" class="settings-side-row is-external" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="is-filled" d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg><span class="settings-nav-name">GitHub</span><svg class="settings-row-external" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg></a>
+            {% endif %}
+          </div>
+          <nav class="settings-legal" aria-label="Legal">
+            <a href="/imprint" target="_blank" rel="noopener noreferrer">Imprint</a>
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" title="Privacy Policy">Privacy</a>
+            <a href="/terms" target="_blank" rel="noopener noreferrer" title="Terms of Use">Terms</a>
+          </nav>
           <div id="settingsHits" class="settings-hits" role="group" aria-label="Settings found" hidden></div>
           <p id="settingsHitsEmpty" class="settings-hits-empty" hidden>No setting matches your search.</p>
           </div>
@@ -1135,12 +1163,16 @@
               <h3 id="settingsAgentTitle">Agent</h3>
               <p>How consens works on your messages.</p>
             </div>
+            {#- One help sentence per setting, under its name on a desktop. A
+                phone shows rows only; a help marked data-settings-group-note
+                stands under its group there instead, the last one shown wins
+                (settings-phone.js). -#}
             <div class="settings-group">
               <div class="settings-section" data-settings-keywords="modus mode vergleich vergleichen compare nebeneinander side by side agent standard default">
                 <label for="runModeSetting" class="settings-switch-row settings-choice-row">
                   <span>
                     <strong>Mode</strong>
-                    <small>What consens does with a new message. Agent works in steps with research, files and tools; Compare shows the answers side by side. An open chat keeps its kind; the composer offers the same choice.</small>
+                    <small>What consens does when you start a new chat.</small>
                   </span>
                   <span class="settings-select">
                     <select id="runModeSetting">
@@ -1149,16 +1181,17 @@
                     </select>
                   </span>
                 </label>
-                <p class="settings-help-short" data-settings-footnote>What consens does with a new message. An open chat keeps its kind, and the composer offers the same choice.</p>
               </div>
-              {#- Who checks the Agent's work (account setting reviewers,
-                  agent-mode.js binds it). What a choice gives up stands
-                  under it (#reviewersNote), always in full. -#}
+            </div>
+            {#- Who checks the Agent's work (account setting reviewers,
+                agent-mode.js binds it). What a choice gives up stands under
+                it (#reviewersNote); on a phone it is the group's footnote. -#}
+            <div class="settings-group">
               <div class="settings-section" data-settings-keywords="prüfer prüfen prüfung reviewers review kontrolle check überprüfung sicherheit safety pausieren pause anhalten stoppen ausschalten abschalten aus off arbeitsplatz workspace kontingent allowance kosten cost">
                 <label for="reviewersSetting" class="settings-switch-row settings-choice-row">
                   <span>
                     <strong>Reviewers</strong>
-                    <small id="reviewersHelp">Other AIs follow the Agent’s work, mark doubtful passages in its answers and pause it when a step looks wrong.</small>
+                    <small id="reviewersHelp" data-settings-group-note>Other AIs check the Agent’s work and mark doubtful passages in its answers.</small>
                   </span>
                   <span class="settings-select">
                     <select id="reviewersSetting" aria-describedby="reviewersHelp reviewersNote">
@@ -1168,7 +1201,7 @@
                     </select>
                   </span>
                 </label>
-                <p id="reviewersNote" class="settings-reviewers-note" hidden></p>
+                <p id="reviewersNote" class="settings-reviewers-note" data-settings-group-note hidden></p>
               </div>
               {#- The user's own words to the reviewers (account setting
                   reviewer_instructions, sent with each reviewed message by
@@ -1179,7 +1212,7 @@
               <div class="settings-section settings-reviewer-instructions" id="reviewerInstructionsSetting" data-settings-page
                 data-settings-keywords="anweisung anweisungen instruction instructions prüfer reviewers prüfen review vorgabe vorgaben hinweis fokus focus schwerpunkt achten beachten immer always systemprompt system prompt prompt custom instructions eigene regeln rules">
                 <label class="settings-field-label" for="reviewerInstructionsInput">Instructions for the reviewers</label>
-                <p id="reviewerInstructionsHelp" data-settings-footnote>What the reviewers should always look out for. They read this with every message; the Agent never sees it.</p>
+                <p id="reviewerInstructionsHelp" data-settings-lead>What the reviewers should always look out for; the Agent never sees it.</p>
                 <textarea id="reviewerInstructionsInput" rows="2" maxlength="1000" spellcheck="true"
                   aria-describedby="reviewerInstructionsHelp reviewerInstructionsCount"
                   placeholder="Check every figure against a primary source. I live in Germany: mark advice that only holds elsewhere."></textarea>
@@ -1197,12 +1230,13 @@
                 <label for="findingsToAgentSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Pass notes to the agent</strong>
-                    <small>While it works, the Agent gets the reviewers’ clearest notes; once its answer stands, it goes through all of them and corrects a sentence or says why it stands.</small>
+                    <small>The Agent reads the reviewers’ notes and corrects a sentence or says why it stands.</small>
                   </span>
                   <input type="checkbox" id="findingsToAgentSwitch" checked>
                 </label>
-                <p class="settings-help-short" data-settings-footnote>The Agent reads the reviewers’ notes and corrects a sentence or says why it stands.</p>
               </div>
+            </div>
+            <div class="settings-group">
               {#- Off unless switched on (account setting detailed_progress):
                   agent-activity.js shows the Agent's live lines in full
                   instead of its calm line; app-ui.js binds the switch. -#}
@@ -1211,42 +1245,52 @@
                 <label for="detailedProgressSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Detailed progress</strong>
-                    <small>While the Agent works, each of its thoughts, commands and their output appears as it comes. Off: one calm line says what the Agent is doing, and the details are a click away.</small>
+                    <small>Shows each of the Agent’s thoughts, commands and outputs as they come.</small>
                   </span>
                   <input type="checkbox" id="detailedProgressSwitch">
                 </label>
-                <p class="settings-help-short" data-settings-footnote>Each of the Agent’s thoughts, commands and outputs appears at once. Switched off, one calm line shows what it is doing.</p>
               </div>
               {#- This device's, not the account's: the permission belongs to
                   the browser. run-notify.js shows the row only where a page
                   may notify (desktop browsers) and says what the browser
                   allows under it. -#}
               <div class="settings-section" id="runNotifySetting" hidden
-                data-settings-keywords="benachrichtigung benachrichtigungen mitteilung mitteilungen notification notifications bescheid fertig done ready hintergrund background tab browser glocke bell">
+                data-settings-keywords="benachrichtigung benachrichtigungen benachrichtigen mitteilung mitteilungen notification notifications notify bescheid fertig done ready hintergrund background tab browser glocke bell">
                 <label for="runNotifySwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Notify me when it’s done</strong>
-                    <small>On this device. When a message is answered or waits for you while consens.io is in the background, your browser shows a notification.</small>
+                    <small>Your browser tells you when a message is answered or waits for you.</small>
                   </span>
                   <input type="checkbox" id="runNotifySwitch" aria-describedby="runNotifyPermission">
                 </label>
-                <p id="runNotifyPermission" class="settings-run-notify-note"></p>
+                <p id="runNotifyPermission" class="settings-run-notify-note" data-settings-group-note></p>
               </div>
+            </div>
 
-              <!-- The account's workspace (workspace-view.js): one Linux computer for the Agent and you;
-                   last in its group, so the row hides without leaving a line behind. -->
-              <div class="settings-section workspace-only agent-workspace-settings" id="agentWorkspaceSettings" data-settings-keywords="workspace arbeitsplatz browser chrome vm linux shell terminal code internet web sign in anmelden login cookies zeit time">
-                <strong>Workspace</strong>
-                <small>The Agent and you share one Linux computer across your chats. Open it to watch the Agent’s browser, take it over and log in to sites yourself: the Agent then works there as you, asks before it sends, buys or deletes anything, and never types a password.</small>
-                <small id="agentVmTime" class="agent-vm-time" data-i18n-skip hidden></small>
+            {#- The account's workspace (workspace-view.js): one Linux
+                computer for the Agent and you. The script hides the whole
+                block without one, and adds its status and actions to the
+                setting. -#}
+            <div class="workspace-only agent-workspace-settings" id="agentWorkspaceSettings">
+              <h4 class="settings-group-title">Workspace</h4>
+              <div class="settings-group">
+                <div class="settings-section agent-workspace-setting" data-label="Workspace" data-settings-keywords="workspace arbeitsplatz browser chrome vm linux rechner computer shell terminal code internet web sign in anmelden login abmelden logout cookies zeit time minuten minutes öffnen open">
+                  <small data-settings-group-note>The Agent and you share one Linux computer across your chats.</small>
+                  <small id="agentVmTime" class="agent-vm-time" data-i18n-skip hidden></small>
+                  {#- A phone's row: today's time as its value. -#}
+                  <div class="settings-row settings-value-row">
+                    <span class="settings-row-text"><span class="settings-row-name">Time today</span></span>
+                    <span class="settings-row-value" id="agentVmTimeValue" data-i18n-skip></span>
+                  </div>
+                </div>
               </div>
             </div>
 
             <h4 class="settings-group-title">Compare</h4>
             <div class="settings-group">
-              <div class="settings-section" id="systemPromptSetting" data-settings-page data-settings-keywords="systemprompt system prompt prompt anweisungen instructions custom instructions vorgabe ton tone stil style vergleich vergleichen compare nebeneinander side by side">
+              <div class="settings-section" id="systemPromptSetting" data-settings-page data-settings-keywords="systemprompt system prompt prompt anweisung anweisungen instruction instructions custom instructions vorgabe ton tone stil style vergleich vergleiche vergleichen compare nebeneinander side by side">
                 <label class="settings-field-label" for="systemPromptInput">Instructions for Compare</label>
-                <p data-settings-footnote>Sent to every model when you compare answers side by side. The Agent doesn’t use them. Leave empty for the default.</p>
+                <p data-settings-lead>Sent to every model when you compare answers; the Agent doesn’t use them.</p>
                 <textarea id="systemPromptInput" class="systemPromptInputSytle" rows="7" maxlength="12000" placeholder="Your own instructions for Compare answers."></textarea>
                 <button id="saveSystemPromptBtn" class="btn save-prompt-btn">Save instructions</button>
               </div>
@@ -1282,12 +1326,12 @@
                 <label for="memoryAutoSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Let Agent update memory</strong>
-                    <small>Agent keeps what’s worth remembering from your chats and tidies up once a day. You see every change and can undo it.</small>
+                    <small data-settings-group-note>Agent keeps what’s worth remembering from your chats and tidies up once a day.</small>
                   </span>
                   <input type="checkbox" id="memoryAutoSwitch">
                 </label>
               </div>
-              <div class="settings-section memory-start-import" data-settings-keywords="import importieren chatgpt claude gemini einfügen paste übernehmen">
+              <div class="settings-section memory-start-import" data-settings-keywords="import importieren chatgpt claude gemini einfügen paste übernehmen assistent assistant ki ai">
                 <button type="button" class="memory-nav-row" id="memoryImportStart" aria-haspopup="dialog">
                   <span>
                     <strong>Import from another assistant</strong>
@@ -1351,7 +1395,7 @@
                   <summary class="memory-changes-summary">
                     <span>
                       <strong>Recently changed</strong>
-                      <small id="memoryChangesHint">Every change from the last 30 days, with Undo.</small>
+                      <small id="memoryChangesHint">You can undo any change from the last 30 days.</small>
                     </span>
                     <span class="chevron" aria-hidden="true"></span>
                   </summary>
@@ -1382,7 +1426,7 @@
                 <button type="button" class="memory-nav-row" id="memoryImportButton" aria-haspopup="dialog">
                   <span>
                     <strong>Import memories</strong>
-                    <small>Paste what another assistant knows about you. You choose what to keep.</small>
+                    <small>Paste what another assistant knows about you and choose what to keep.</small>
                   </span>
                   <span class="chevron" aria-hidden="true"></span>
                 </button>
@@ -1391,7 +1435,7 @@
                 data-settings-keywords="verbinden verbindung connect connection mcp claude code codex cursor token apps werkzeuge tools lesen read">
                 <div class="memory-section-head">
                   <strong>Connected apps</strong>
-                  <small>Claude Code, Codex or Cursor can read your memory. They can never change it.</small>
+                  <small data-settings-group-note>Claude Code, Codex or Cursor can read your memory but never change it.</small>
                 </div>
                 <ul id="memoryConnectionsList" class="memory-connections-list" aria-label="Connected apps" hidden></ul>
                 <p id="memoryConnectionsStatus" class="memory-inline-status" role="status" aria-live="polite"></p>
@@ -1404,7 +1448,7 @@
                 <div class="settings-switch-row">
                   <span>
                     <strong>Export</strong>
-                    <small>Everything in your memory, as a file.</small>
+                    <small>Saves everything in your memory as a file.</small>
                   </span>
                   <span class="memory-export-buttons">
                     <button type="button" class="memory-pill-btn" id="memoryExportMarkdown">Markdown</button>
@@ -1444,12 +1488,12 @@
               <!-- GitHub for the Agent's workspace (agent-github.js). -->
               <div class="settings-section agent-github-settings" id="agentGithubSettings" data-settings-page data-settings-keywords="github repository repo pull request code git">
                 <strong>GitHub</strong>
-                <small>Connect GitHub so the Agent can bring your repositories into its workspace and propose pull requests. You choose the repositories when you install the consens.io app on GitHub. Nothing goes to GitHub until you confirm a pull request, and the app’s key never reaches the workspace.</small>
+                <small>Connect GitHub so the Agent can bring your repositories into its workspace and propose pull requests.</small>
               </div>
               <!-- Where the workspace's browser is logged in, as the Agent noted it (agent-sign-ins.js). -->
-              <div class="settings-section agent-sign-ins-settings" id="agentSignInsSettings" data-settings-page data-settings-keywords="login logins logged in anmelden angemeldet eingeloggt anmeldungen browser websites seiten sites konten accounts whatsapp">
-                <strong>Logged in on the workspace browser</strong>
-                <small>Sites where the Agent found the workspace’s browser logged in. The Agent reads this list with every message. Removing a site only takes it off the list: to log out, do so on the site in the workspace, or log out everywhere under Agent.</small>
+              <div class="settings-section agent-sign-ins-settings" id="agentSignInsSettings" data-settings-page data-settings-keywords="login logins logged in anmelden angemeldet eingeloggt anmeldungen arbeitsplatz workspace browser websites seiten sites konten accounts whatsapp">
+                <strong>Logins in the workspace</strong>
+                <small>Sites the workspace’s browser is logged in to; removing one here doesn’t log it out.</small>
               </div>
             </div>
 
@@ -1459,7 +1503,7 @@
                 <label for="useOwnKeysSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Use your own API keys</strong>
-                    <small>Compare then runs on your OpenRouter account and is billed there; the Agent always uses your included allowance. Your key stays in this browser.</small>
+                    <small>Compare then runs on your OpenRouter account; the Agent always uses your included allowance.</small>
                   </span>
                   <input type="checkbox" id="useOwnKeysSwitch">
                 </label>
@@ -1469,7 +1513,7 @@
                 <div id="apiSettingsToggle" class="collapse-header" role="button" tabindex="0" aria-controls="apiSettingsArea" aria-expanded="false">
                   <div>
                     <h4>OpenRouter API key</h4>
-                    <p>Manage and test your OpenRouter credential.</p>
+                    <p>Your key stays in this browser.</p>
                   </div>
                   <span id="apiArrow" class="arrow" aria-hidden="true">&#9660;</span>
                 </div>
@@ -1519,20 +1563,6 @@
                 </div>
               </div>
 
-              {#- Off unless switched on (account setting raw_display):
-                  app-bootstrap.js sets html.raw-display, raw-display.css
-                  draws it; app-ui.js binds the switch. -#}
-              <div class="settings-section"
-                data-settings-keywords="raw roh html plain schlicht einfach simple design stil style schrift font times links knöpfe buttons ohne without css minimal retro">
-                <label for="rawDisplaySwitch" class="custom-checkbox-label settings-switch-row">
-                  <span>
-                    <strong>Raw HTML</strong>
-                    <small>Shows the app without its design: the browser’s own fonts, blue links and plain buttons. Everything stays where it is and works as before.</small>
-                  </span>
-                  <input type="checkbox" id="rawDisplaySwitch">
-                </label>
-              </div>
-
               {#- The language of this device (cookie consens_lang, docs/i18n.md).
                   The names of the languages stay in their own language. -#}
               {% set chosen_language = request.cookies.get('consens_lang', 'auto') %}
@@ -1540,7 +1570,7 @@
                 <label for="languageSelect" class="settings-switch-row settings-choice-row">
                   <span>
                     <strong>Language</strong>
-                    <small id="languageHelp">On this device. Questions and answers stay in the language you write.</small>
+                    <small id="languageHelp">Questions and answers stay in the language you write.</small>
                   </span>
                   <span class="settings-select">
                     <select id="languageSelect" aria-describedby="languageHelp">
@@ -1551,7 +1581,9 @@
                   </span>
                 </label>
               </div>
+            </div>
 
+            <div class="settings-group">
               {#- On unless switched off (account setting stream_animation):
                   stream-reveal.js reads it; app-ui.js binds the switch. -#}
               <div class="settings-section"
@@ -1559,7 +1591,7 @@
                 <label for="streamAnimationSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Streaming animation</strong>
-                    <small>While an answer is written, its letters fade in softly. Off: text appears as it arrives.</small>
+                    <small>Letters fade in softly while an answer is written.</small>
                   </span>
                   <input type="checkbox" id="streamAnimationSwitch" checked>
                 </label>
@@ -1572,24 +1604,24 @@
                 <label for="letterAnimationsSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Letter animations</strong>
-                    <small>Letters drift behind the empty start screen. Off: the start screen stays still.</small>
+                    <small>Letters drift behind the empty start screen.</small>
                   </span>
                   <input type="checkbox" id="letterAnimationsSwitch" checked>
                 </label>
               </div>
 
-              <div class="settings-section" data-settings-keywords="markierungen hervorhebung hervorhebungen highlights widersprüche contradictions uneinigkeit disagreements farben colors rot red grün green">
+              <div class="settings-section" data-settings-keywords="markierungen markierung hervorhebung hervorhebungen highlights widersprüche contradictions uneinigkeit disagreements prüfer reviewers anmerkungen notes farben colors rot red grün green">
                 <label for="consensusHighlightsSelect" class="settings-switch-row settings-choice-row">
                   <span>
                     <strong>Answer highlights</strong>
-                    <small id="consensusHighlightsHelp">Highlight the reviewers' notes and the models' disagreements in answers.</small>
+                    <small id="consensusHighlightsHelp">Marks the reviewers’ notes and the models’ disagreements in answers.</small>
                   </span>
                   <span class="settings-select">
                     <select id="consensusHighlightsSelect" aria-describedby="consensusHighlightsHelp">
                       <option value="all" data-description="Highlight all model checks. Agreement is not proof of correctness.">All checks</option>
-                      <option value="contradictions" data-description="Highlight model contradictions, including minor details.">Contradictions only</option>
-                      <option value="concerns" selected data-description="Highlight model contradictions, including minor details, and split model views.">Disagreements &amp; issues</option>
-                      <option value="critical" data-description="Highlight critical model contradictions (red).">Critical contradictions</option>
+                      <option value="contradictions" data-short="Contradictions" data-description="Highlight model contradictions, including minor details.">Contradictions only</option>
+                      <option value="concerns" selected data-short="Disagreements" data-description="Highlight model contradictions, including minor details, and split model views.">Disagreements &amp; issues</option>
+                      <option value="critical" data-short="Critical only" data-description="Highlight critical model contradictions (red).">Critical contradictions</option>
                       <option value="none" data-description="Answers show no highlights.">No highlights</option>
                     </select>
                   </span>
@@ -1602,11 +1634,10 @@
                 <label for="markLinesSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Underline highlights</strong>
-                    <small>Adds a line under each highlight: solid where a passage is wrong or contradicted, dashed where it is doubtful, incomplete or disputed, dotted where the models agreed. Helps when the colors are hard to tell apart.</small>
+                    <small>Adds a line under each highlight for when the colors are hard to tell apart.</small>
                   </span>
                   <input type="checkbox" id="markLinesSwitch">
                 </label>
-                <p class="settings-help-short" data-settings-footnote>Adds a line under each highlight: solid, dashed or dotted by its verdict. Helps when the colors are hard to tell apart.</p>
               </div>
             </div>
 
@@ -1614,24 +1645,24 @@
                 claim counts and an agreement score; new answers have neither. -#}
             <h4 class="settings-group-title">Older answers</h4>
             <div class="settings-group">
-              <div class="settings-section" data-settings-keywords="zahlen numbers anzahl count counts zählung behauptungen claims aussagen modelle models unterstützung support">
+              <div class="settings-section" data-settings-keywords="zahlen numbers anzahl count counts zählung zähler behauptungen claims aussagen modelle models unterstützung support ältere older">
                 <label for="claimCountsSwitch" class="custom-checkbox-label settings-switch-row">
                   <span>
                     <strong>Inline claim counts</strong>
-                    <small>Show model support counts next to claims. Counts are always available in claim details.</small>
+                    <small>Shows next to a claim how many models support it.</small>
                   </span>
                   <input type="checkbox" id="claimCountsSwitch">
                 </label>
               </div>
-              <div class="settings-section" data-settings-keywords="übereinstimmung agreement score punktzahl wert prozent percent urteil verdict zusammenfassung summary ausblenden hide">
+              <div class="settings-section" data-settings-keywords="übereinstimmung übereinstimmungswert agreement score punktzahl wert prozent percent urteil verdict zusammenfassung summary ausblenden hide ältere older">
                 <label for="agreementDisplaySelect" class="settings-switch-row settings-choice-row">
                   <span>
                     <strong>Agreement score</strong>
-                    <small>How much of the agreement verdict shows below an answer. Hidden keeps only the links to its differences, answers and sources.</small>
+                    <small>Sets how much of the agreement verdict shows below an answer.</small>
                   </span>
                   <span class="settings-select">
                     <select id="agreementDisplaySelect">
-                      <option value="full" data-description="The score and its summary stand below an answer.">Score and summary</option>
+                      <option value="full" data-short="Shown" data-description="The score and its summary stand below an answer.">Score and summary</option>
                       <option value="summary" data-description="Only the summary stands below an answer.">Summary only</option>
                       <option value="off" data-description="Only the links to differences, answers and sources stay.">Hidden</option>
                     </select>
@@ -1639,25 +1670,69 @@
                 </label>
               </div>
             </div>
+            <p class="settings-group-note">Only answers from the earlier comparison of models show these.</p>
+
+            {#- Off unless switched on (account setting raw_display):
+                app-bootstrap.js sets html.raw-display, raw-display.css
+                draws it; app-ui.js binds the switch. -#}
+            <div class="settings-group">
+              <div class="settings-section"
+                data-settings-keywords="raw roh pur pures html plain schlicht einfach simple design stil style schrift font times links knöpfe buttons ohne without css minimal retro">
+                <label for="rawDisplaySwitch" class="custom-checkbox-label settings-switch-row">
+                  <span>
+                    <strong>Raw HTML</strong>
+                    <small>Shows the app as plain HTML, in the browser’s own fonts and buttons.</small>
+                  </span>
+                  <input type="checkbox" id="rawDisplaySwitch">
+                </label>
+              </div>
+            </div>
           </section>
 
-          <section id="accountSettingsSection" class="settings-category" role="tabpanel" data-settings-keywords="konto account"
+          <section id="accountSettingsSection" class="settings-category settings-account-section" role="tabpanel" data-settings-keywords="konto account"
             aria-labelledby="settingsAccountTitle">
             <div class="settings-category-heading">
               <h3 id="settingsAccountTitle">Account</h3>
               <p>Manage permanent account actions.</p>
             </div>
-            {#- Phone only: logging out is a row here (settings-phone.js). -#}
+            {#- Phone only (settings-phone.js): who is signed in, then what the
+                account sheet of the drawer held. The plan opens the early-access
+                note; the allowance is a page with the drawer's card in it
+                (sidebar-quota.js draws both). -#}
             <div class="settings-phone-only">
-              <div id="settingsAccountIdentity" hidden data-i18n-skip>
+              <div id="settingsAccountIdentity" class="settings-account-identity" hidden data-i18n-skip>
                 <span class="settings-account-monogram email-icon" aria-hidden="true"></span>
                 <strong class="settings-account-name"></strong>
                 <span class="settings-account-email"></span>
-                <span class="settings-account-plan"></span>
               </div>
-              <button type="button" id="settingsLogoutRow" class="settings-row">
-                <span class="settings-row-text"><span class="settings-row-name">Log out</span></span>
-              </button>
+              <div class="settings-side-group">
+                <button type="button" id="settingsPlanRow" class="settings-row">
+                  <span class="settings-row-text"><span class="settings-row-name" data-i18n-context="account">Plan</span></span>
+                  <span class="settings-row-value settings-account-plan" data-i18n-skip></span>
+                </button>
+                <section id="settingsQuota" class="settings-section settings-quota-page" data-settings-page data-label="Daily allowance">
+                  <div class="quota-primary" hidden>
+                    <p class="quota-figure"><span class="quota-figure-value"></span><span class="quota-figure-unit">left today</span></p>
+                    <div class="quota-track" role="meter" aria-label="Allowance left today" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+                    <p class="quota-reset"></p>
+                  </div>
+                  <p class="quota-detail" hidden></p>
+                  <div class="quota-row" hidden>
+                    <span class="quota-row-label">Watches</span><span class="quota-row-value"></span>
+                  </div>
+                  <p class="sidebar-quota-foot" hidden></p>
+                </section>
+              </div>
+              <div class="settings-side-group">
+                <button type="button" id="settingsArchiveRow" class="settings-row">
+                  <span class="settings-row-text"><span class="settings-row-name">Archived chats</span></span>
+                </button>
+              </div>
+              <div class="settings-side-group">
+                <button type="button" id="settingsLogoutRow" class="settings-row">
+                  <span class="settings-row-text"><span class="settings-row-name">Log out</span></span>
+                </button>
+              </div>
             </div>
             <div class="settings-group">
               <div class="settings-section settings-danger-section" id="deleteAccountSetting" data-settings-page data-settings-row-tone="danger" data-settings-keywords="löschen delete entfernen remove kündigen cancel daten data dsgvo gdpr">

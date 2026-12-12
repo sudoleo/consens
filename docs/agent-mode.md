@@ -191,8 +191,8 @@ Modelle mit Namen und Grund), und schreibt die Antwort selbst.
 Seit 2026-10-31 hat der Agent keine eigenen Einstellungen mehr. Seit
 2026-11-02 (Max: Einstellungen auf den Agenten ausgerichtet, kein „Beta“ mehr)
 steht der Reiter Einstellungen → **Agent** für jedes Konto zuerst: Modus,
-Prüfer, ausführlicher Fortschritt, die Zeile des Arbeitsplatzes (mit der
-VM-Zeit des Tages, `#agentVmTime`; nur wo das Konto Agent nutzen kann und den
+Prüfer, ausführlicher Fortschritt, die Gruppe des Arbeitsplatzes (mit der
+VM-Zeit des Tages, `#agentVmTime`, am Handy `#agentVmTimeValue`; nur wo das Konto Agent nutzen kann und den
 Arbeitsplatz hat, `workspace-view.js` `syncSettings`, aus `/user_status`
 `vm_time`) und darunter „Compare“ mit dessen Anweisungen. GitHub steht unter
 Einstellungen → **Connections**. Bis dahin legte die

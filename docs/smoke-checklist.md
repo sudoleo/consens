@@ -59,7 +59,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Dialog „Gmail & Calendar“; die Offline-Browserfälle ersetzen keinen echten
       Providerlauf. Nur mit `GOOGLE_WRITES_ENABLED=1`: exakte Vorschau vor
       Senden/Terminspeichern.
-- [ ] Google Drive: (+) → „Add from Google Drive“ nur im Agent-Modus; echter
+- [ ] Google Drive: (+) → Kachel „Drive“ nur im Agent-Modus; echter
       Picker (Google-Konto wählen, Doc/Sheet/Slide/PDF), Chip „Google Drive“,
       Zustimmung vor dem Senden, Datei am gesendeten Turn; Wechsel nach
       Compare entfernt den Drive-Anhang mit Hinweis.
@@ -910,7 +910,12 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Composer bleiben neben der Sidebar sichtbar. Light/Dark, eingeklappte
       Navigation, Expand, Zweiervergleich und Fragewechsel prüfen; auf Touch
       bleiben Bedienelemente mindestens 44 px hoch, Schließen/Expand auch breit.
-- [ ] Anhänge: PDF/Text/Bild im neuen Chat über (+) → „Dateien hinzufügen“,
+- [ ] Handy-Browser (iOS Safari, Android Chrome): (+)-Blatt mit den Kacheln
+      Kamera, Fotos, Dateien (Drive im Agent-Modus mit Google); Kamera öffnet
+      direkt die Kamera, Dateien unter iOS direkt „Dateien“, Fotos die
+      Bildauswahl (iOS fragt dort noch Mediathek/Foto/Datei). Am Desktop nur
+      „Files“ mit allen Typen.
+- [ ] Anhänge: PDF/Text/Bild im neuen Chat über (+) → Kachel „Dateien“,
       die Chips stehen über der Frage im Feld;
       Vorschau und Entfernen separat per Tastatur/Touch erreichbar. Lange Namen
       und zwei Dateien passen in Light/Dark bei 390 px. Nach dem Senden stehen
@@ -1687,9 +1692,13 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Text und Link; Schließen zeigt keinen Fehler.
 - [ ] Ein Link zu einer fremden Seite (Seitenleiste → GitHub) öffnet ein
       Safari-Sheet, die App bleibt dahinter.
-- [ ] Anhängen: „Fotomediathek“, „Datei auswählen“, am Gerät auch „Foto
-      aufnehmen“ (fragt einmal nach der Kamera, auf Deutsch); zwei Fotos
-      kommen als `.jpeg` an.
+- [ ] Anhängen über die Kacheln im (+)-Blatt, ohne Zwischenfrage: „Fotos“
+      öffnet die Mediathek (höchstens so viele, wie noch passen, zwei Fotos
+      kommen als `.jpeg` an), „Dateien“ gleich „Dateien“, „Kamera“ am Gerät
+      die Kamera (fragt einmal, auf Deutsch), im Simulator „Dieses Gerät hat
+      keine Kamera.“. Ein PDF über 5 MB wird als zu groß genannt. Ein
+      `<input type="file">` anderswo fragt weiter zuerst „Fotomediathek“,
+      „Datei auswählen“, am Gerät „Foto aufnehmen“.
 - [ ] Eine Datei sichern (Anhang, Gedächtnis-Export) öffnet das Teilen-Sheet
       mit „In Dateien sichern“; Abbrechen zeigt keinen Fehler.
 - [ ] Dunkles Theme in der Seite → Statusleiste hell auf dunkel.

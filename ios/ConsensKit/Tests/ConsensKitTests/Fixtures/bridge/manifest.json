@@ -1,4 +1,4 @@
 {
-  "capabilities": ["appearance", "haptics", "keyboard", "open-external", "ready", "save-file", "share", "sign-in.google"],
+  "capabilities": ["appearance", "haptics", "keyboard", "open-external", "pick-files", "ready", "save-file", "share", "sign-in.google"],
   "version": 1
 }

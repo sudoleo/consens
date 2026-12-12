@@ -46,6 +46,19 @@ import WebKit
         #expect(quiet == true)
     }
 
+    /// The simulator has no camera: the page hears so instead of an empty
+    /// pick it would take for a closed camera.
+    @Test func aCameraTheDeviceDoesNotHaveIsRefused() async throws {
+        let shell = try await page()
+        let code =
+            try await shell.page.callJavaScript(
+                """
+                try { await App.native.pickFiles({ source: 'camera', count: 1, maxBytes: 1024 }); return 'picked'; }
+                catch (error) { return error.code; }
+                """) as? String
+        #expect(code == "unsupported")
+    }
+
     @Test func aRequestTheAppCannotReadIsRefused() async throws {
         let shell = try await page()
         let reply =

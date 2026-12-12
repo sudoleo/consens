@@ -470,6 +470,130 @@ def test_desktop_sidebar_controls_keep_their_original_layout(browser, phase4_ser
         context.close()
 
 
+# The left edges of what a phone's drawer draws (shell.css): the glyphs, the
+# group words, the chat titles and the legal line on one, the words after a
+# glyph (the search field's included) on another; the search glyph sits in
+# the glyph column.
+DRAWER_EDGES = """() => {
+  const box = selector => document.querySelector(selector).getBoundingClientRect();
+  // Where an element's words start: inside its padding.
+  const text = selector => {
+    const el = document.querySelector(selector);
+    return Math.round(el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+  };
+  const glyph = box('.sidebar-search-icon');
+  return {
+    glyphs: ['#newRunButton svg', '#mobileSidebarViews #viewSwitchWatches > svg', '#editSystemPromptBtn svg']
+      .map(selector => Math.round(box(selector).left))
+      .concat(['#bookmarksContainer .chat-list-heading', '#bookmarksContainer .bookmark > p', '.sidebar-footer-meta > a'].map(text)),
+    searchGlyph: Math.round(glyph.left + glyph.width / 2 - 11),
+    words: [text('#chatSearch'), text('#newRunButton > span'), text('#editSystemPromptBtn .sidebar-settings-label')],
+    rows: ['#newRunButton', '#mobileSidebarViews #viewSwitchWatches', '#editSystemPromptBtn']
+      .map(selector => Math.round(box(selector).height)),
+  };
+}"""
+
+
+@pytest.mark.parametrize('width,theme', [(320, 'light'), (390, 'dark')])
+def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser, phase4_server, width, theme):
+    """On a phone the account row leaves the drawer: Settings is its last row,
+    on the same edges as New chat. Settings opens on one-line rows, the
+    account first; Account holds the plan, the allowance, the archive and
+    Log out. The legal line stays in a browser's drawer, not in the app's."""
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access,
+        init_script=f"localStorage.setItem('theme','{theme}')")
+    try:
+        page.set_viewport_size({'width': width, 'height': 820})
+        page.route('**/bookmarks?*', lambda r: _json(r, {'bookmarks': [
+            {'id': 'first', 'title': 'Where does the race start?', 'query': 'Where does the race start?', 'mode': 'Agent'}],
+            'pinned': [], 'next_cursor': None}))
+        page.evaluate('() => window.loadBookmarks()')
+        page.locator('#toggleSidebarButton').click()
+        # Measured at rest, once the drawer has slid in.
+        page.wait_for_function("() => Math.abs(document.getElementById('appSidebar').getBoundingClientRect().left) < .01")
+        expect(page.locator('#bookmarksContainer .bookmark > p').first).to_be_visible()
+        for hidden in ('#accountIdentity', '#emailIcon', '#quotaTrigger', '#drawerLoginButton'):
+            expect(page.locator(hidden)).to_be_hidden()
+        settings = page.locator('#editSystemPromptBtn')
+        expect(settings).to_have_text('Settings')
+        edges = page.evaluate(DRAWER_EDGES)
+        assert len(set(edges['glyphs'] + [edges['searchGlyph']])) == 1 and edges['glyphs'][0] == 20, edges
+        assert len(set(edges['words'])) == 1 and edges['words'][0] == 56, edges
+        assert edges['rows'] == [52, 52, 52], edges
+        # The same row as New chat, edge to edge.
+        row, foot = page.locator('#newRunButton').bounding_box(), settings.bounding_box()
+        assert round(foot['x']) == round(row['x']) == 8 and round(foot['width']) == round(row['width']), (row, foot)
+        legal = page.locator('.sidebar-footer-meta')
+        expect(legal).to_be_visible()
+        page.evaluate("() => document.documentElement.classList.add('native-app')")
+        expect(legal).to_be_hidden()
+        page.evaluate("() => document.documentElement.classList.remove('native-app')")
+
+        settings.click()
+        dialog = page.locator('#systemPromptModal .settings-modal-content')
+        expect(dialog).to_have_attribute('data-settings-level', '0')
+        rows = ['#settingsAccountRow', '#settingsTabAgent', '#settingsTabMemory', '#settingsTabConnections',
+                '#settingsTabDisplay', '#settingsSharedLinksRow', '#settingsHelpRow', '#settingsFeedbackRow',
+                '#settingsWebsiteRow']
+        for selector in rows:
+            expect(page.locator(selector)).to_be_visible()
+        heights = page.evaluate("""rows => rows.map(selector => Math.round(document.querySelector(selector)
+          .getBoundingClientRect().height))""", rows)
+        # One line each: the account a little taller for its monogram.
+        assert heights[0] == 64 and all(height == 52 for height in heights[1:]), heights
+        expect(page.locator('#settingsTabDisplay .settings-nav-value')).to_have_text('Dark' if theme == 'dark' else 'Light')
+        expect(page.locator('#settingsTabAgent .settings-nav-value')).to_have_text('')
+        expect(page.locator('#settingsWebsiteRow .settings-row-external')).to_be_visible()
+        expect(page.locator('#settingsWebsiteRow .settings-row-chevron')).to_have_count(0)
+        expect(page.locator('#systemPromptModal .settings-legal a')).to_have_count(3)
+        page.locator('#systemPromptModal .settings-legal').scroll_into_view_if_needed()
+        expect(page.locator('#systemPromptModal .settings-legal')).to_be_visible()
+        no_overflow = page.evaluate("""() => [...document.querySelectorAll('#systemPromptModal .settings-side :is(.settings-nav-name, .settings-account-name, .settings-nav-value)')]
+          .filter(el => el.offsetParent && el.scrollWidth > el.clientWidth + 1).map(el => el.textContent)""")
+        assert no_overflow == [], no_overflow
+
+        page.locator('#settingsAccountRow').click()
+        expect(dialog).to_have_attribute('data-settings-level', '1')
+        for selector in ('#settingsAccountIdentity', '#settingsPlanRow', '#settingsArchiveRow', '#settingsLogoutRow',
+                         '[data-settings-open-page="settingsQuota"]', '#deleteAccountSetting'):
+            expect(page.locator(selector)).to_be_visible()
+        page.evaluate("""() => window.App.renderUsageDisplay({token_budget: {
+            limit: 660000, used: 250800, estimated: 0, reserved: 0, remaining: 409200,
+            revision: 3, day: '2099-01-01', run_estimates: {compare: 32000, consensus: 55000, deep_think: 150000}}})""")
+        quota = page.locator('[data-settings-open-page="settingsQuota"]')
+        expect(quota).to_contain_text('62%')
+        quota.click()
+        expect(dialog).to_have_attribute('data-settings-level', '2')
+        expect(page.locator('#settingsQuota .quota-figure-value')).to_have_text('62%')
+        page.locator('#settingsBackButton').click()
+        page.locator('#settingsArchiveRow').click()
+        expect(page.locator('#chatArchiveDialog')).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(page.locator('#chatArchiveDialog')).to_be_hidden()
+        expect(page.locator('#settingsArchiveRow')).to_be_focused()
+    finally:
+        context.close()
+
+
+def test_guest_phone_drawer_offers_log_in_over_settings(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, initial_uid=None)
+    try:
+        page.set_viewport_size({'width': 390, 'height': 820})
+        page.locator('#toggleSidebarButton').click()
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
+        login = page.locator('#drawerLoginButton')
+        settings = page.locator('#editSystemPromptBtn')
+        expect(login).to_be_visible()
+        expect(settings).to_be_visible()
+        assert login.bounding_box()['y'] + login.bounding_box()['height'] <= settings.bounding_box()['y']
+        settings.click()
+        expect(page.locator('#settingsGuestRow')).to_be_visible()
+        expect(page.locator('#settingsAccountRow')).to_be_hidden()
+        expect(page.locator('#settingsSharedGroup')).to_be_hidden()
+        expect(page.locator('#settingsFeedbackRow')).to_be_visible()
+    finally:
+        context.close()
+
 def test_mobile_actions_keep_dialogs_focus_and_new_chat_behavior(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
     try:

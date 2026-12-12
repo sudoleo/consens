@@ -110,15 +110,26 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         if page.locator("#sendButton").is_visible():
             assert page.locator("#sendButton").evaluate("el => getComputedStyle(el).backgroundClip") == "content-box"
 
+        # The (+) sheet: its tiles, the two halves of the mode and its rows.
+        page.locator("#attachTrigger").tap()
+        expect(page.locator("#attachMenu")).to_have_attribute("data-sheet", "in")
+        page.wait_for_function("() => !document.getElementById('attachMenu').getAnimations().length")
+        for selector in ("#attachUploadOption", '#runModeControl [data-value="agent"]',
+                         '#runModeControl [data-value="compare"]', "#agentReasoningMenuOption",
+                         "#agentComparisonMenuOption"):
+            assert_tappable(page, selector)
+        page.keyboard.press("Escape")
+        expect(page.locator("#attachMenu")).to_be_hidden()
+
         # The drawer, the phone's Chats screen (shell.css): the search field
-        # on top, New chat as a row. The address takes the room of the plan
-        # line under it (a Free plan's "Early access" link there keeps its own
-        # taps; the initial beside them opens the same menu). It draws no
-        # cross: the dim, a swipe or Escape close it.
+        # on top, New chat as a row, Settings as the last row where a larger
+        # screen has the account. It draws no cross: the dim, a swipe or
+        # Escape close it.
         page.locator("#toggleSidebarButton").tap()
         page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
-        for selector in ("#chatSearch", "#newRunButton", "#emailIcon", "#accountIdentity"):
+        for selector in ("#chatSearch", "#newRunButton", "#editSystemPromptBtn"):
             assert_tappable(page, selector)
+        expect(page.locator("#accountIdentity")).to_be_hidden()
         page.keyboard.press("Escape")
         expect(page.locator("#appSidebar")).to_have_attribute("inert", "")
 

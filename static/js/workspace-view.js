@@ -1506,15 +1506,16 @@
     const actions = node('div', 'agent-github-actions');
     actions.append(button('text-link agent-github-link', 'Open workspace', open),
       button('text-link agent-github-link', 'Log out everywhere', () => resetBrowser(status)));
-    host.append(status, actions);
+    (host.querySelector('.settings-section') || host).append(status, actions);
     host._workspace = true;
   }
-  // Settings › Agent ends with the workspace's row (GitHub is in Settings ›
-  // Connections): it is there for an account with Agent
-  // that has the workspace (/user_status vm_time, firebase.js), and says
-  // today's workspace time (agent_vm_time.py) in whole sentences, translated
-  // here (data-i18n-skip). firebase.js calls it when the account's status
-  // arrives, agent-chat.js whenever its shell renders.
+  // Settings › Agent ends with the workspace (GitHub is in Settings ›
+  // Connections): it is there for an account with Agent that has the
+  // workspace (/user_status vm_time, firebase.js), and says today's
+  // workspace time (agent_vm_time.py), translated here (data-i18n-skip): a
+  // whole sentence on a desktop, the value of the row "Time today" on a
+  // phone. firebase.js calls it when the account's status arrives,
+  // agent-chat.js whenever its shell renders.
   function syncSettings() {
     const time = App.vmTime || null;
     // The account's status arrived: its workspace wakes while the user is still elsewhere (warm).
@@ -1525,11 +1526,18 @@
     if (!line) return;
     const used = Math.round((Number(time?.used_seconds) || 0) / 60);
     const limit = Number(time?.limit_seconds) > 0 ? Math.round(time.limit_seconds / 60) : null;
+    const shown = limit === null ? used : Math.min(used, limit);
     const text = !time ? '' : limit === null
       ? App.t('Workspace time today: {used} min, no daily limit', { used })
-      : App.t('Workspace time today: {used} of {limit} min', { used: Math.min(used, limit), limit });
+      : App.t('Workspace time today: {used} of {limit} min', { used: shown, limit });
     line.hidden = !time;
     if (line.textContent !== text) line.textContent = text;
+    const value = document.getElementById('agentVmTimeValue');
+    if (!value) return;
+    const short = !time ? '' : limit === null
+      ? App.t('{used} min', { used }, 'workspace time')
+      : App.t('{used} of {limit} min', { used: shown, limit }, 'workspace time');
+    if (value.textContent !== short) value.textContent = short;
   }
 
   App.workspaceView = {

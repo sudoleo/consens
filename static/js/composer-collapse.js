@@ -191,6 +191,33 @@
     animationTimer = window.setTimeout(settleAnimation, ANIMATION_MS + 80);
   }
 
+  // In a chat the block's padding and the field's margin and padding change
+  // with the state as well. Resolved by the measurement below (without the
+  // animating class, so without their transitions) they jumped, and the
+  // field dropped 16px before it rose. They glide from where they stood.
+  const EDGES = [["", ["paddingTop", "paddingBottom"]], [".chat-input-container", ["marginTop", "paddingTop", "paddingBottom"]]];
+  function edgesOf(box) {
+    if (box !== composerBox()) return [];
+    return EDGES.map(function ([selector, properties]) {
+      const el = selector ? box.querySelector(selector) : box;
+      const style = el && getComputedStyle(el);
+      return el ? { el: el, values: properties.map(function (name) { return [name, style[name]]; }) } : null;
+    }).filter(Boolean);
+  }
+  // Pinned without a transition: the measurement already resolved the new
+  // values, and a transition back to the old ones would only turn round.
+  function pinEdges(edges) {
+    for (const edge of edges) {
+      edge.el.style.transition = "none";
+      for (const [name, value] of edge.values) edge.el.style[name] = value;
+    }
+  }
+  function releaseEdges(edges) {
+    for (const edge of edges) {
+      for (const [name] of edge.values) edge.el.style[name] = "";
+    }
+  }
+
   function animateToggle(applyState, collapsing) {
     const box = movingBox();
     // The step out of (or back to) the start screen animates the box itself
@@ -211,6 +238,7 @@
     // den aktuellen Wert — ein Umschalten waehrend der Bewegung setzt also
     // dort an, wo der Block gerade steht, statt zurueckzuspringen.
     const from = box.getBoundingClientRect().height;
+    const edges = edgesOf(box);
 
     applyState();
     // Erst ohne Inline-Hoehe, ohne die Animationsklassen und mit frisch
@@ -229,10 +257,16 @@
     box.style.height = `${from}px`;
     document.body.classList.add(ANIMATING_CLASS);
     if (collapsing) document.body.classList.add(COLLAPSING_CLASS);
+    pinEdges(edges);
     // Reflow, damit der Startwert zusammen mit der aktiven Transition als
     // "before-change style" feststeht — sonst springt der Block direkt aufs Ziel.
     void box.offsetHeight;
+    if (edges.length) {
+      for (const edge of edges) edge.el.style.transition = "";
+      void box.offsetHeight;
+    }
     box.style.height = `${to}px`;
+    releaseEdges(edges);
 
     settles = 0;
     window.clearTimeout(animationTimer);
@@ -413,7 +447,16 @@
   // again when the start docks once more, unless something was begun in the
   // field. A field the person opened stays open.
   let restsOnReturn = !wasDocked && isCollapsed();
+  // The keyboard changes what the block holds (shell.css: the note under
+  // the field gives way while typing). On a phone it comes a moment after
+  // the tap's focus opened the block: the glide turns toward the new height
+  // from where it is, instead of rising by the note (54px) and sinking back.
+  let typing = document.body.classList.contains("keyboard-open");
   new MutationObserver(function () {
+    if (typing !== document.body.classList.contains("keyboard-open")) {
+      typing = !typing;
+      if (animationTimer) settleAnimation();
+    }
     const pill = isCollapsed();
     // Compare's start (its cards) comes after the first paint's pill.
     if (pill && !isCollapsible()) syncBreakpoint();

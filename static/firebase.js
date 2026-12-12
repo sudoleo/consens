@@ -229,20 +229,6 @@ const authState = window.App.authState;
 let bookmarkViewEpoch = 0;
 let accountMenuDocumentClickHandler = null;
 
-// The account sheet's glyphs (a phone draws them, shell.css): one stroke
-// family with the drawer's rows; the source keeps GitHub's own mark.
-const accountGlyph = paths => `<svg class="account-menu-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-const ACCOUNT_MENU_GLYPHS = {
-  settings: accountGlyph('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>'),
-  links: accountGlyph('<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>'),
-  archive: accountGlyph('<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V8.5M10 12.5h4"/>'),
-  watches: accountGlyph('<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/>'),
-  feedback: accountGlyph('<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/>'),
-  source: '<svg class="account-menu-glyph" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
-  website: accountGlyph('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5Z"/>'),
-  logout: accountGlyph('<path d="M14.5 4.5h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4.5"/>'),
-};
-
 // A pending bookmark fetch owns only the view epoch it started in. Selecting
 // a live run or returning to the empty composer invalidates that fetch so its
 // late response cannot replace the newer projection.
@@ -731,49 +717,30 @@ onIdTokenChanged(auth, async (user) => {
         <div id="emailPopup" aria-label="Account" class="email-popup" role="menu" hidden>
           <div class="popup-content" role="none">
             <span class="user-email" role="none">
-              <span class="user-email-name"></span>
               <span class="user-email-address"></span>
               <!-- Die Aufloesung zur Farbe am Kuerzel: hier steht der Name der
                    Stufe. user-tier.js fuellt und blendet ihn (Free: leer). -->
               <span id="accountTierLabel" class="pro-badge account-tier-label" hidden></span>
             </span>
-            <!-- On a phone the menu is the account sheet: every row with its
-                 glyph, and Settings, Feedback and the source join it from the
-                 drawer's foot (shell.css hides them on a larger screen). -->
-            <button type="button" id="accountSettingsItem" class="top-bar-about account-menu-phone" role="menuitem" tabindex="-1" data-glyph="settings"><span>Settings</span></button>
-            <button type="button" id="sharedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1" data-glyph="links"><span>Shared links</span></button>
-            <button type="button" id="archivedChatsButton" class="top-bar-about" role="menuitem" tabindex="-1" data-glyph="archive"><span>Archived chats</span></button>
-            <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1" data-glyph="watches"><span>Watches</span></button>
-            <button type="button" id="accountFeedbackItem" class="top-bar-about account-menu-phone" role="menuitem" tabindex="-1" data-glyph="feedback"><span>Send feedback</span></button>
-            <a id="accountSourceItem" class="top-bar-about account-menu-phone" role="menuitem" tabindex="-1" target="_blank" rel="noopener noreferrer" hidden data-glyph="source"><span>GitHub</span></a>
+            <!-- A phone does not show this menu: its rows are in Settings
+                 (the overview and Account, settings-phone.js). -->
+            <button type="button" id="sharedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Shared links</span></button>
+            <button type="button" id="archivedChatsButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Archived chats</span></button>
+            <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Watches</span></button>
             <!-- The landing page for someone signed in: opening consens.io
                  itself leads into the app (routers/pages.py), and the app
                  shows no brand to click. "?home" says the page is meant. -->
-            <a id="websiteLink" class="top-bar-about" role="menuitem" tabindex="-1" href="/?home" target="_blank" rel="noopener noreferrer" data-glyph="website"><span>Website</span></a>
-            <div class="attach-menu-divider account-menu-phone" role="separator"></div>
-            <button type="button" id="logoutButton" class="top-bar-about" role="menuitem" tabindex="-1" data-glyph="logout"><span>Log out</span></button>
+            <a id="websiteLink" class="top-bar-about" role="menuitem" tabindex="-1" href="/?home" target="_blank" rel="noopener noreferrer"><span>Website</span></a>
+            <button type="button" id="logoutButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Log out</span></button>
           </div>
         </div>
       </div>
     `;
-    // The glyphs join after the markup, so its words stay plain runs for
-    // the dictionary (scripts/i18n.py reads the template, not the DOM).
-    loginContainer.querySelectorAll("[data-glyph]").forEach(item => {
-      item.insertAdjacentHTML("afterbegin", ACCOUNT_MENU_GLYPHS[item.dataset.glyph] || "");
-    });
     // Nutzerdaten nie in Markup interpolieren.
     const emailIcon = document.getElementById("emailIcon");
     const emailPopup = document.getElementById("emailPopup");
     emailIcon.textContent = emailInitial;
     emailPopup.querySelector(".user-email-address").textContent = user.email;
-    emailPopup.querySelector(".user-email-name").textContent = displayName || user.email.split("@")[0];
-    // The source as the drawer's foot links it (only with a known build).
-    const sourceLink = document.querySelector(".sidebar-footer-repo");
-    const accountSourceItem = document.getElementById("accountSourceItem");
-    if (sourceLink?.href && accountSourceItem) {
-      accountSourceItem.href = sourceLink.href;
-      accountSourceItem.hidden = false;
-    }
     // innerHTML hat #emailIcon gerade ersetzt: die Klasse, die die Kontostufe
     // traegt, ist mit dem alten Knoten weg und muss neu gesetzt werden.
     window.App?.accountTier?.render?.();
@@ -784,9 +751,7 @@ onIdTokenChanged(auth, async (user) => {
     const sharedLinksButton = document.getElementById("sharedLinksButton");
     const archivedChatsButton = document.getElementById("archivedChatsButton");
     const watchedLinksButton = document.getElementById("watchedLinksButton");
-    // Only the rows this screen shows: the phone's own are not drawn on a larger one.
-    const accountMenuItems = () => Array.from(emailPopup.querySelectorAll('[role="menuitem"]'))
-      .filter(item => item.getClientRects().length > 0);
+    const accountMenuItems = () => Array.from(emailPopup.querySelectorAll('[role="menuitem"]'));
     // Wer das Menue geoeffnet hat, bekommt beim Schliessen per Escape den Fokus
     // zurueck (Kuerzel oder die Adresse in der Fusszeile).
     let accountMenuOpener = emailIcon;
@@ -894,21 +859,6 @@ onIdTokenChanged(auth, async (user) => {
         window.App?.chatArchive?.open?.({ opener: accountMenuOpener });
       });
     }
-
-    document.getElementById("accountSettingsItem")?.addEventListener("click", e => {
-      e.stopPropagation();
-      setAccountMenuOpen(false);
-      document.getElementById("editSystemPromptBtn")?.click();
-    });
-    document.getElementById("accountFeedbackItem")?.addEventListener("click", e => {
-      e.stopPropagation();
-      setAccountMenuOpen(false);
-      window.App.feedback?.open?.({ currentTarget: accountMenuOpener });
-    });
-    accountSourceItem?.addEventListener("click", e => {
-      e.stopPropagation();
-      setAccountMenuOpen(false);
-    });
 
     if (watchedLinksButton) {
       watchedLinksButton.addEventListener("click", e => {
@@ -4309,9 +4259,13 @@ async function settleBookmark(bookmarkId, { keyboard = false } = {}) {
   }
   settlingBookmarks.delete(bookmarkId);
   trackAppEvent("app_bookmark_settled");
-  // Says where the chat went: nothing on screen points at the archive.
+  // Says where the chat went: nothing on screen points at the archive. A
+  // phone keeps it in Settings, under Account (settings-phone.js).
+  const phone = window.matchMedia?.("(max-width: 640px)").matches;
   const notice = window.App.toast?.({
-    message: "Chat settled. You’ll find it under Archived chats in the account menu.",
+    message: phone
+      ? "Chat settled. You’ll find it in Settings under Account › Archived chats."
+      : "Chat settled. You’ll find it under Archived chats in the account menu.",
     action: {
       label: "Undo",
       onAction: () => unarchiveBookmark(bookmarkId, { reopen: wasOpen, keyboard }).catch(error => {

@@ -3,21 +3,33 @@ import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// What `<input type="file">` opens: the choice Safari offers, then the
-/// photo library, the camera or Files. WebKit tells the app neither the
-/// input's `accept` nor its `capture`, so any file may be picked here and
-/// the page turns away what it cannot use (attachments.js). Photos come as
-/// JPEG or PNG, which every page takes, never as HEIC.
+/// The photo library, the camera and Files. An `<input type="file">` opens
+/// the choice Safari offers first: WebKit tells the app neither the input's
+/// `accept` nor its `capture`. The (+) menu names its picker instead
+/// (`pick-files`) and gets that one at once. Any file may be picked either
+/// way; the page turns away what it cannot use (attachments.js). Photos come
+/// as JPEG or PNG, which every page takes, never as HEIC.
 enum FilePicker {
     /// The files picked, as copies the page may read; empty if the person
     /// cancelled.
     static func pick(multiple: Bool) async -> [URL] {
-        switch await source() {
-        case .library: await library(multiple: multiple)
-        case .camera: await camera()
-        case .files: await files(multiple: multiple)
-        case nil: []
+        guard let source = await source() else { return [] }
+        return await pick(from: source, limit: multiple ? nil : 1)
+    }
+
+    /// The picker the page named, its files read for the page. The
+    /// simulator has no camera: that is refused, not an empty pick.
+    static func pick(_ request: FilePick) async -> BridgeReply {
+        if request.source == .camera, !UIImagePickerController.isSourceTypeAvailable(.camera) {
+            return .refused(.unsupported)
         }
+        let urls = await pick(from: request.source, limit: request.count)
+        // Read off the main thread: a few megabytes of base64 would hold
+        // the sheet's closing animation.
+        let files = await Task.detached {
+            urls.prefix(Bridge.maxPickCount).compactMap { try? PickedFile.read($0, maxBytes: request.maxBytes) }
+        }.value
+        return .picked(files)
     }
 
     /// Picked files stay until the next launch: the page may read one
@@ -26,24 +38,26 @@ enum FilePicker {
         try? FileManager.default.removeItem(at: picks)
     }
 
-    private enum Source {
-        case library
-        case camera
-        case files
-    }
-
     private static let picks = FileManager.default.temporaryDirectory.appending(
         path: "picks", directoryHint: .isDirectory)
 
-    private static func source() async -> Source? {
+    private static func pick(from source: FileSource, limit: Int?) async -> [URL] {
+        switch source {
+        case .photos: await library(limit: limit)
+        case .camera: await camera()
+        case .files: await files(multiple: limit != 1)
+        }
+    }
+
+    private static func source() async -> FileSource? {
         guard let host = Presenter.frontmost() else { return nil }
         return await withCheckedContinuation { continuation in
             let once = Once(continuation)
             let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-            @MainActor func offer(_ title: String, _ source: Source?, style: UIAlertAction.Style = .default) {
+            @MainActor func offer(_ title: String, _ source: FileSource?, style: UIAlertAction.Style = .default) {
                 sheet.addAction(UIAlertAction(title: title, style: style) { _ in once.resume(source) })
             }
-            offer(String(localized: "Photo Library"), .library)
+            offer(String(localized: "Photo Library"), .photos)
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
                 offer(String(localized: "Take Photo"), .camera)
             }
@@ -55,11 +69,12 @@ enum FilePicker {
 
     // MARK: Photo library
 
-    private static func library(multiple: Bool) async -> [URL] {
+    /// `limit` nil: as many as the person likes.
+    private static func library(limit: Int?) async -> [URL] {
         guard let host = Presenter.frontmost() else { return [] }
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
-        configuration.selectionLimit = multiple ? 0 : 1
+        configuration.selectionLimit = limit ?? 0
         configuration.preferredAssetRepresentationMode = .compatible
         let providers = await withCheckedContinuation { continuation in
             let picker = PHPickerViewController(configuration: configuration)

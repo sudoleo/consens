@@ -1,5 +1,7 @@
 /* ==========================================================================
-   Sidebar quota: the ring in the account footer and the panel above it.
+   Sidebar quota: the ring in the account footer and the panel above it,
+   and on a phone, where the drawer has no account footer, the same panel
+   as a page in Settings › Account (#settingsQuota, settings-phone.js).
 
    Both are a view of one number: today's token account, shared by Compare,
    Consensus, Reasoning runs and Agent (App.tokenBudget, token-budget.js). The
@@ -103,11 +105,32 @@
     setAttr(trigger, "aria-label", label);
   }
 
-  function renderPanel(view) {
-    var primary = el("quotaPrimary");
+  // The drawer's card by its ids; the page in Settings has the same parts
+  // by their classes.
+  function cardParts() {
+    return {
+      primary: el("quotaPrimary"), percent: el("quotaPercent"), track: el("quotaTrack"),
+      reset: el("quotaReset"), detail: el("quotaDetail"), watchRow: el("quotaRowWatch"),
+      watchValue: el("quotaWatchValue"), foot: el("quotaFoot"),
+    };
+  }
+
+  function pageParts() {
+    var page = el("settingsQuota");
+    if (!page) return null;
+    var part = function (selector) { return page.querySelector(selector); };
+    return {
+      primary: part(".quota-primary"), percent: part(".quota-figure-value"), track: part(".quota-track"),
+      reset: part(".quota-reset"), detail: part(".quota-detail"), watchRow: part(".quota-row"),
+      watchValue: part(".quota-row-value"), foot: part(".sidebar-quota-foot"),
+    };
+  }
+
+  function renderPanel(view, parts) {
+    var primary = parts.primary;
     setHidden(primary, !view);
-    var detail = el("quotaDetail");
-    var foot = el("quotaFoot");
+    var detail = parts.detail;
+    var foot = parts.foot;
     if (!view) {
       setHidden(detail, true);
       setText(detail, "");
@@ -119,8 +142,8 @@
       return;
     }
 
-    setText(el("quotaPercent"), view.percent);
-    var track = el("quotaTrack");
+    setText(parts.percent, view.percent);
+    var track = parts.track;
     if (track) {
       setAttr(track, "data-state", view.state);
       var fill = track.querySelector("i");
@@ -128,7 +151,7 @@
       if (fill && fill.style.getPropertyValue("--p") !== share) fill.style.setProperty("--p", share);
       setAttr(track, "aria-valuenow", String(Math.round(view.share * 100)));
     }
-    setText(el("quotaReset"), "Resets at " + view.reset.clock + " · in " + view.reset.relative);
+    setText(parts.reset, "Resets at " + view.reset.clock + " · in " + view.reset.relative);
 
     if (detail) {
       // The reader's unit is the allowance in percent; the euro figures
@@ -167,9 +190,9 @@
     }
   }
 
-  function renderWatches() {
-    var row = el("quotaRowWatch");
-    var value = el("quotaWatchValue");
+  function renderWatches(parts) {
+    var row = parts.watchRow;
+    var value = parts.watchValue;
     var watches = parseWatches();
     if (!row) return;
     setHidden(row, !watches);
@@ -180,8 +203,11 @@
     var api = tokens();
     var view = api ? api.view() : null;
     renderRing(view);
-    renderPanel(view);
-    renderWatches();
+    [cardParts(), pageParts()].forEach(function (parts) {
+      if (!parts) return;
+      renderPanel(view, parts);
+      renderWatches(parts);
+    });
 
     // Der Plan steht im Kopf des Panels. Pro und Plus sprechen ueber das
     // Badge daneben (user-tier.js), nur Free braucht das Textlabel.

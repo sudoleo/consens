@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
         let script = try BridgeManifest.current.injectionScript()
         #expect(
             script.contains(
-                #"{"capabilities":["appearance","haptics","keyboard","open-external","ready","save-file","share","sign-in.google"],"version":1}"#
+                #"{"capabilities":["appearance","haptics","keyboard","open-external","pick-files","ready","save-file","share","sign-in.google"],"version":1}"#
             ))
         #expect(script.contains(#"Object.defineProperty(window, "consensNative""#))
     }
@@ -105,6 +105,30 @@ import UniformTypeIdentifiers
         #expect(try BridgeRequest.decode(request).get() == .ready)
     }
 
+    @Test func pickFilesDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("pick-files") as? [String: Any])
+        let expected = try #require(fixture["expected"] as? [String: Any])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        let source = try #require((expected["source"] as? String).flatMap(FileSource.init(rawValue:)))
+        #expect(
+            try BridgeRequest.decode(request).get()
+                == .pickFiles(
+                    FilePick(
+                        source: source, count: try #require(expected["count"] as? Int),
+                        maxBytes: try #require(expected["maxBytes"] as? Int))))
+    }
+
+    @Test(arguments: [FileSource.camera, .photos, .files])
+    func everyPickerIsUnderstood(_ source: FileSource) throws {
+        let request = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "type": "pick-files",
+            "payload": ["source": source.rawValue, "count": Bridge.maxPickCount, "maxBytes": Bridge.maxFileBytes],
+        ])
+        #expect(
+            try BridgeRequest.decode(request).get()
+                == .pickFiles(FilePick(source: source, count: Bridge.maxPickCount, maxBytes: Bridge.maxFileBytes)))
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")
@@ -124,6 +148,10 @@ import UniformTypeIdentifiers
         var replies: [String: BridgeReply] = [
             "done": .done(), "completed": .done(completed: true), "dismissed": .done(completed: false),
             "refused": .refused(.tooLarge), "cancelled": .refused(.cancelled),
+            "picked": .picked([
+                PickedFile(name: "notes.txt", mime: "text/plain", size: 10, data: "SGFsbG8gV2VsdA=="),
+                PickedFile(name: "IMG_0001.jpeg", mime: "image/jpeg", size: 20 * 1024 * 1024, data: nil),
+            ]),
         ]
         let token = try #require(fixture["signedIn"]?["idToken"] as? String)
         replies["signedIn"] = .signedIn(idToken: token)
@@ -202,6 +230,42 @@ final class Preferences: PreferenceStore {
     ])
     func namesTheFileSoTheShareSheetKnowsIt(_ name: String, _ mime: String, _ fileName: String) {
         #expect(SharedFile(name: name, mime: mime, data: Data()).fileName == fileName)
+    }
+}
+
+@Suite struct PickedFileTests {
+    @Test func readsAPickForThePage() throws {
+        let url = try Self.write("Hallo Welt", as: "Bericht Q3.txt")
+        #expect(
+            try PickedFile.read(url, maxBytes: 1024)
+                == PickedFile(name: "Bericht Q3.txt", mime: "text/plain", size: 10, data: "SGFsbG8gV2VsdA=="))
+    }
+
+    @Test func leavesTheBytesOfAFileTooLargeBehind() throws {
+        let url = try Self.write("Hallo Welt", as: "photo.jpeg")
+        #expect(
+            try PickedFile.read(url, maxBytes: 9)
+                == PickedFile(name: "photo.jpeg", mime: "image/jpeg", size: 10, data: nil))
+    }
+
+    @Test(arguments: [
+        ("notes.md", "text/markdown"),
+        ("table.csv", "text/csv"),
+        ("Brief.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("Bild.webp", "image/webp"),
+        ("raw", "application/octet-stream"),
+    ])
+    func namesTheMediaTypeByTheExtension(_ name: String, _ mime: String) throws {
+        #expect(try PickedFile.read(try Self.write("x", as: name), maxBytes: 1024).mime == mime)
+    }
+
+    private static func write(_ text: String, as name: String) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name, directoryHint: .notDirectory)
+        try Data(text.utf8).write(to: url)
+        return url
     }
 }
 

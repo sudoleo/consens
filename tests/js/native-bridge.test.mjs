@@ -38,6 +38,14 @@ describe("native bridge", () => {
     expect(older.document.documentElement.classList.contains("launch-covered")).toBe(false);
   });
 
+  it("marks the page as inside the app only where the bridge speaks", () => {
+    const marked = setup => setup.document.documentElement.classList.contains("native-app");
+    expect(marked(loadScripts(["static/js/native-bridge.js"]))).toBe(false);
+    expect(marked(inApp())).toBe(true);
+    // An app this page does not understand gets the browser's page, legal line included.
+    expect(marked(inApp(replies.done, { ...fixture("manifest"), version: 2 }))).toBe(false);
+  });
+
   it("knows the capabilities the app announced, and no others", () => {
     const manifest = fixture("manifest");
     const { window } = inApp();
@@ -115,6 +123,29 @@ describe("native bridge", () => {
     });
     await new Promise(resolve => window.setTimeout(resolve, 0));
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("asks the app for one picker and hands its files on as the page reads them", async () => {
+    const { call, request } = fixture("pick-files");
+    const { window, postMessage } = inApp(replies.picked);
+    const files = await window.App.native.pickFiles(call);
+    expect(postMessage).toHaveBeenCalledWith(request);
+    expect(files[0]).toBeInstanceOf(window.File);
+    expect([files[0].name, files[0].type, files[0].size]).toEqual(["notes.txt", "text/plain", 10]);
+    const reader = new window.FileReader();
+    const read = new Promise(resolve => reader.addEventListener("load", () => resolve(reader.result)));
+    reader.readAsText(files[0]);
+    await expect(read).resolves.toBe("Hallo Welt");
+    // Too large for the page: no bytes, enough to say so.
+    expect(files[1]).toEqual({ name: "IMG_0001.jpeg", type: "image/jpeg", size: 20971520 });
+  });
+
+  it("hears a closed picker as no files and a missing camera as the app's reason", async () => {
+    const { call } = fixture("pick-files");
+    const closed = inApp(replies.done);
+    await expect(closed.window.App.native.pickFiles(call)).resolves.toEqual([]);
+    const { window } = inApp({ ok: false, error: "unsupported" });
+    await expect(window.App.native.pickFiles({ ...call, source: "camera" })).rejects.toMatchObject({ code: "unsupported" });
   });
 
   it("turns a refusal into an error with the app's reason", async () => {

@@ -20,6 +20,10 @@ def _shot(page, name):
     target = os.environ.get("AGENT_SCREENSHOTS")
     if target:
         Path(target).mkdir(parents=True, exist_ok=True)
+        # A phone's Settings slide between pages: the picture waits for them
+        # (the start screen's letters move on for good).
+        page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running'"
+                               " || !a.effect?.target?.closest?.('#systemPromptModal'))")
         page.screenshot(path=str(Path(target) / f"{name}.png"))
 
 
@@ -102,9 +106,13 @@ def test_agent_memory_opt_in_note_undo_and_settings_list(browser, phase4_server,
         page.locator("#settingsTabMemory").click()
         auto = page.locator("#memoryAutoSwitch")
         expect(auto).not_to_be_checked()
-        expect(page.locator("#memoryItemsEmpty")).to_be_visible()
-        # Its name, not its footnote: on a phone the words under a switch
-        # explain it and switch nothing (settings-phone.js).
+        # Nothing saved yet: a desktop says what memory is for; a phone shows
+        # only its rows, the switch's help as their footnote.
+        if width > 640:
+            expect(page.locator("#memoryItemsEmpty")).to_be_visible()
+        else:
+            expect(page.locator("#memorySettingsSection")).to_have_attribute("data-state", "empty")
+        # Its name switches it: a phone's row shows the name alone.
         page.locator("label[for='memoryAutoSwitch'] strong").click()
         expect(page.locator("#memoryStatus")).to_contain_text("Agent can now update your memory")
         assert puts[-1]["auto_memory"] is True and puts[-1]["expected_revision"] == 2

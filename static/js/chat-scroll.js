@@ -116,7 +116,15 @@
       // via scrollHeight: that is rounded, so a fractional layout (a question
       // at 292.625px) swapped the page height by 1px every frame.
       const bounds = column.getBoundingClientRect();
-      const after = Math.max(0, document.body.getBoundingClientRect().bottom - bounds.bottom)
+      // The room the app's keyboard adds under itself (composer-keyboard.js)
+      // counts as it will be, not as it is laid out: when it goes, the floor
+      // takes its place first, so the page is never a frame shorter (the
+      // browser clamped the offset, and the question Send had put at the
+      // top fell by the keyboard's height).
+      const laid = document.body.classList.contains("keyboard-room")
+        ? parseFloat(document.body.style.getPropertyValue("--keyboard-room")) || 0 : 0;
+      const room = App.composerKeyboard?.room?.() ?? laid;
+      const after = Math.max(0, document.body.getBoundingClientRect().bottom - bounds.bottom - laid) + room
         + (parseFloat(window.getComputedStyle(document.body).marginBottom) || 0);
       const head = question.getBoundingClientRect().top + window.scrollY - landing(question);
       // The page ends one viewport below headTop (a whole pixel), whatever the
@@ -135,8 +143,12 @@
         // Nothing taller left to hold: scrolling stops measuring (below).
         else if (peak <= content) peak = 0;
       }
-      // The column's own floor (shell.css) still holds on a short page.
-      next = `max(calc(100dvh - 10px), ${Math.max(0, height, peak)}px)`;
+      // The column's own floor (shell.css) still holds on a short page,
+      // the keyboard's room in it: a first question sent with the keyboard
+      // up left a page the room taller than the screen, and "Latest
+      // message" pointed at the blank under the keyboard.
+      const screen = room ? `calc(100dvh - 10px - ${room}px)` : "calc(100dvh - 10px)";
+      next = `max(${screen}, ${Math.max(0, height, peak)}px)`;
     }
     if (next !== floor) {
       floor = next;
@@ -304,6 +316,9 @@
     if (progress < 1) frame = window.requestAnimationFrame(step);
     else finish();
   }
+  // The offset the floor keeps in reach with or without the keyboard's
+  // room: the newest question at the top.
+  function floorTop() { return floor ? headTop() : null; }
   function changed() {
     updateReserve();
     if (!valid()) { pause(); return; }
@@ -359,6 +374,7 @@
     if (!valid()) return;
     cancelFrame();
     detach();
+    App.composerKeyboard?.anchor?.();
     jump = kind;
     destination = null;
     syncButton();
@@ -392,6 +408,7 @@
     if (!valid() || occupied()) { pendingPlace = null; return; }
     cancelFrame();
     detach();
+    App.composerKeyboard?.anchor?.();
     jump = "open";
     destination = null;
     place = pendingPlace || held;
@@ -443,5 +460,5 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, returnTo };
+  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, returnTo, floorTop };
 })();

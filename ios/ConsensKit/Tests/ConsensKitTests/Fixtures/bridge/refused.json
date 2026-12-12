@@ -15,5 +15,10 @@
   {"why": "share with a script address", "request": {"v": 1, "type": "share", "payload": {"text": "a", "url": "javascript:alert(1)"}}, "failure": "invalid"},
   {"why": "share with a title alone", "request": {"v": 1, "type": "share", "payload": {"title": "only a title", "text": "  "}}, "failure": "invalid"},
   {"why": "ready without a payload", "request": {"v": 1, "type": "ready"}, "failure": "invalid"},
-  {"why": "keyboard, which only the app sends", "request": {"v": 1, "type": "keyboard", "payload": {}}, "failure": "unsupported"}
+  {"why": "keyboard, which only the app sends", "request": {"v": 1, "type": "keyboard", "payload": {}}, "failure": "unsupported"},
+  {"why": "pick-files without a payload", "request": {"v": 1, "type": "pick-files"}, "failure": "invalid"},
+  {"why": "pick-files from a picker this app does not have", "request": {"v": 1, "type": "pick-files", "payload": {"source": "scanner", "count": 1, "maxBytes": 1024}}, "failure": "invalid"},
+  {"why": "pick-files for no file", "request": {"v": 1, "type": "pick-files", "payload": {"source": "files", "count": 0, "maxBytes": 1024}}, "failure": "invalid"},
+  {"why": "pick-files for more files than one pick may ask", "request": {"v": 1, "type": "pick-files", "payload": {"source": "files", "count": 11, "maxBytes": 1024}}, "failure": "invalid"},
+  {"why": "pick-files taking more than one file may carry", "request": {"v": 1, "type": "pick-files", "payload": {"source": "photos", "count": 1, "maxBytes": 67108865}}, "failure": "invalid"}
 ]

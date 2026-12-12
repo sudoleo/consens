@@ -288,6 +288,14 @@ html.raw-display .dark-mode {
     height: 32px !important;
   }
 
+  /* On a phone Settings is a row of the drawer, with its word (shell.css). */
+  @media (max-width: 640px) {
+    html.raw-display .sidebar-footer-row #editSystemPromptBtn {
+      width: 100% !important;
+      height: auto !important;
+    }
+  }
+
   /* Frameless, these chips stood flush with the field's edge and as wide
      as an icon; in a frame their words need room on both sides. */
   html.raw-display .chat-input-container .composer-agent-toggle {

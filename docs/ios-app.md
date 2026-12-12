@@ -218,8 +218,14 @@ App-Version**.
   `firebase.js`) macht daraus `App.native`: `null` im Browser, sonst
   `{version, can(name), saveFile(blob, name), openExternal(url),
   setAppearance('light'|'dark'), signInWithGoogle(), haptic(kind),
-  share(content), ready()}`. Jede Methode gibt ein Promise; eine Absage
+  share(content), ready(), pickFiles({source, count, maxBytes})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
+- Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
+  `native-app`. CSS lässt damit weg, was der Rahmen der App schon gibt: die
+  Rechtszeile „Impressum · Datenschutz · AGB“ unten in der Schublade
+  (`shell.css`; sie steht in der App unten in den Einstellungen). Eine App
+  mit einer Brücke, die die Seite nicht spricht, bekommt die Seite des
+  Browsers.
 - Immer da, auch im Browser: `App.haptic(kind)` (ohne die Fähigkeit nichts,
   nie `navigator.vibrate`; wirft nie; höchstens ein Impuls je 40 ms, dichter
   verschwimmen sie in der Taptic Engine) und `App.share({title, text, url})`
@@ -240,6 +246,7 @@ App-Version**.
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
 | `ready` | `{}` | `{}` | `native-bridge.js` sagt es selbst, sobald die Seite gemalt hat; die Abdeckung fällt |
+| `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
 
 Regeln:
@@ -290,10 +297,22 @@ Anmelden „accounts.google.com“ verwenden“).
 
 Eine `WebPage` zeigt für `<input type="file">` **keine** Auswahl, auch ohne
 eigenen `dialogPresenter`: Ohne `Dialogs.handleFileInputPrompt` bricht die
-Auswahl unsichtbar ab. `FilePicker` fragt zuerst Fotomediathek, Foto
+Auswahl unsichtbar ab. `FilePicker` fragt dort zuerst Fotomediathek, Foto
 aufnehmen (nur mit Kamera) oder Datei auswählen. `WKOpenPanelParameters`
-nennt unter iOS nur Mehrfachauswahl und Ordner, kein `accept`; die Seite
-prüft Typ und Größe selbst. Fotos kommen als JPEG oder PNG
+nennt unter iOS nur Mehrfachauswahl und Ordner, weder `accept` noch
+`capture`; die Seite prüft Typ und Größe selbst.
+
+Das (+)-Menü braucht deshalb die Brücke: Seine Kacheln Kamera, Fotos und
+Dateien fragen mit `pick-files` nach genau einem Picker, und
+`FilePicker.pick(_:)` öffnet ihn ohne Zwischenfrage (Kamera:
+`UIImagePickerController`, Fotos: `PHPickerViewController` mit
+`selectionLimit` = `count`, Dateien: `UIDocumentPickerViewController` als
+Kopie, dort ohne Obergrenze, die Seite nennt, was nicht mehr passt). Die
+Dateien liest `PickedFile.read` außerhalb des Main-Threads als Base64; eine
+Datei über `maxBytes` kommt nur mit Name und Größe, damit die Seite sie als
+zu groß nennt. Ohne Kamera (Simulator) antwortet die Brücke `unsupported`.
+Eine App ohne `pick-files` bekommt vom Web nur die Kachel „Files“, die das
+Feld mit der Zwischenfrage öffnet. Fotos kommen als JPEG oder PNG
 (`FileName.picked`), Kopien liegen bis zum nächsten Start in `tmp/picks`.
 
 ## Texte

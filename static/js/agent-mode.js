@@ -162,24 +162,31 @@
       });
   }
 
-  // The one mode selector (the first group in the (+) menu) and its mirror in
-  // Settings. Both are views of App.runMode: options the open chat cannot
-  // switch to stay visible but disabled with the reason, Agent only for
-  // accounts with access. renderComposerMode runs on every run status tick;
-  // the selector only changes when the mode, the open chat's family or the
-  // account changes.
+  // The one mode selector (in the (+) menu, after the ways to attach) and its
+  // mirror in Settings. Both are views of App.runMode: a mode the open chat
+  // cannot switch to stays visible but disabled with the reason, Agent only
+  // for accounts with access. renderComposerMode runs on every run status
+  // tick; the selector only changes when the mode, the open chat's family or
+  // the account changes.
+  //
+  // One button per mode in a track (composer.css): rows with their line of
+  // description in the desktop menu, two halves of a segment on a phone,
+  // where the description is the button's spoken one only and a disabled
+  // mode's reason stands as one quiet line under the segment.
   const MODE_ORDER = ["agent", "compare"];
   const MODE_ICONS = {
     agent: "M12 3.5 13.9 10l6.6 2-6.6 2L12 20.5 10.1 14l-6.6-2 6.6-2Z",
     compare: "M4 5h6v14H4zM14 5h6v14h-6z",
   };
   function renderModeRows(group, select, mode, available) {
-    let rows = group.querySelectorAll(".attach-menu-mode");
-    if (!rows.length) {
+    let track = group.querySelector(".attach-menu-mode-track");
+    if (!track) {
+      track = document.createElement("div");
+      track.className = "attach-menu-mode-track";
       for (const value of MODE_ORDER) {
         const row = document.createElement("button");
         row.type = "button";
-        row.className = "attach-menu-item attach-menu-mode";
+        row.className = "attach-menu-mode";
         row.dataset.value = value;
         const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         icon.setAttribute("viewBox", "0 0 24 24");
@@ -193,7 +200,10 @@
         label.className = "attach-menu-label";
         const hint = document.createElement("span");
         hint.className = "attach-menu-hint";
+        hint.id = `runModeHint-${value}`;
+        hint.setAttribute("aria-hidden", "true");
         text.append(label, hint);
+        row.setAttribute("aria-describedby", hint.id);
         const check = document.createElement("span");
         check.className = "attach-menu-check";
         check.setAttribute("aria-hidden", "true");
@@ -202,27 +212,31 @@
           window.App.closeAttachMenu?.();
           onRunModeChoice(value, "composer");
         });
-        group.append(row);
+        track.append(row);
       }
-      rows = group.querySelectorAll(".attach-menu-mode");
+      const reason = document.createElement("p");
+      reason.className = "attach-menu-mode-reason";
+      reason.setAttribute("aria-hidden", "true");
+      reason.hidden = true;
+      group.append(track, reason);
     }
-    for (const row of rows) {
+    let blocked = null;
+    for (const row of track.querySelectorAll(".attach-menu-mode")) {
       const value = row.dataset.value;
       const rule = available[value];
       const copy = window.App.runMode.copy(value);
       row.hidden = value === "agent" && !rule.visible;
       row.disabled = !rule.enabled;
       row.setAttribute("aria-pressed", String(value === mode));
-      const label = row.querySelector(".attach-menu-label");
-      label.textContent = copy.label;
-      if (copy.badge) {
-        const badge = document.createElement("span");
-        badge.className = "attach-menu-badge";
-        badge.textContent = copy.badge;
-        label.append(badge);
-      }
+      row.querySelector(".attach-menu-label").textContent = copy.label;
       row.querySelector(".attach-menu-hint").textContent = rule.enabled ? copy.description : rule.reason;
+      if (!row.hidden && !rule.enabled && rule.reason) blocked = { value, reason: rule.reason };
     }
+    track.dataset.mode = mode;
+    const reason = group.querySelector(".attach-menu-mode-reason");
+    reason.hidden = !blocked;
+    reason.textContent = blocked ? blocked.reason : "";
+    if (blocked) reason.dataset.for = blocked.value;
     select.title = `Mode: ${window.App.runMode.copy(mode).label}`;
   }
   let runModeSignature = "";
@@ -237,10 +251,10 @@
       select?.value, setting?.value]);
     if (signature === runModeSignature) return;
     // An open Agent chat offers nothing to switch to (its family is fixed on
-    // the server), so the group steps aside instead of dead rows.
-    // Settings still holds the choice for new chats.
+    // the server), nor does an account without Agent, so the group steps
+    // aside instead of dead rows. Settings still holds the choice for new chats.
     const control = document.getElementById("runModeControl");
-    if (control) control.hidden = !available.compare.enabled;
+    if (control) control.hidden = !available.compare.enabled || !available.agent.visible;
     if (select) {
       for (const option of Array.from(select.options)) {
         const rule = available[option.value];
@@ -309,16 +323,11 @@
     });
     const upload = document.getElementById("attachUploadOption");
     if (upload) upload.disabled = false;
-    const hint = document.getElementById("attachMenuHint");
-    if (hint) {
-      hint.dataset.uploadHint ||= hint.textContent;
-      hint.textContent = beta ? "PDF, Word, text, images · kept 30 days" : hint.dataset.uploadHint;
-    }
     const trigger = document.getElementById("attachTrigger");
     if (trigger) {
-      // The mode lives in this menu unless an open Agent chat has fixed it.
+      // The mode lives in this menu unless there is nothing to switch to.
       const modeShown = document.getElementById("runModeControl")?.hidden === false;
-      trigger.title = modeShown ? "Mode, files and options" : beta ? "Chat options" : "Add attachment";
+      trigger.title = modeShown ? "Mode, files and options" : "Chat options";
       trigger.setAttribute("aria-label", trigger.title);
     }
     const tools = document.getElementById("composerTools");
@@ -656,8 +665,8 @@
   // Who checks the Agent's work (account setting reviewers, Settings > Agent).
   // What a choice gives up stands under it, whole sentences only.
   const REVIEWER_NOTES = {
-    workspace: "Answers without the workspace are not reviewed. The reviewers start with the Agent’s first step in its workspace and follow the rest of that message. Uses less of your allowance.",
-    off: "Nobody checks the Agent’s work: mistakes in its answers stay unmarked, and nothing pauses it when a step goes against your goal or a page tries to steer it. What remains are the model’s own safeguards, consens.io’s fixed limits and your Stop button. Uses less of your allowance.",
+    workspace: "Answers without the workspace go unreviewed and use less of your allowance.",
+    off: "Nobody checks the Agent’s work or pauses it when a step goes wrong.",
   };
   // The switch in the Reviewers menu (model-picker.js) is this setting, not
   // a second one: off is "off", and on again is what it was before ("Only in

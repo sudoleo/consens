@@ -14,9 +14,19 @@ const MARKUP = `
   </section>
   <button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button>`;
 
-function boot({ mode = 'compare' } = {}) {
+// The phone's page in Settings › Account: the card's parts by their classes.
+const PAGE = `
+  <section id="settingsQuota">
+    <div class="quota-primary" hidden><span class="quota-figure-value"></span>
+      <div class="quota-track"><i></i></div><p class="quota-reset"></p></div>
+    <p class="quota-detail" hidden></p>
+    <div class="quota-row" hidden><span class="quota-row-value"></span></div>
+    <p class="sidebar-quota-foot" hidden></p>
+  </section>`;
+
+function boot({ mode = 'compare', page = false } = {}) {
   const ctx = loadScripts(['static/js/token-budget.js', 'static/js/sidebar-quota.js'], {
-    body: MARKUP,
+    body: MARKUP + (page ? PAGE : ''),
     before(w) {
       w.auth = { currentUser: { uid: 'u1' } };
       w.App = { runMode: { effective: () => mode } };
@@ -144,5 +154,22 @@ it('writes nothing when the account has not changed', () => {
   expect(observer.takeRecords().length).toBeGreaterThan(0);
   expect(d.getElementById('quotaPercent').textContent).toBe('54%');
   observer.disconnect();
+  dom.window.close();
+});
+
+it('draws the same allowance on the page a phone shows in Settings', () => {
+  const { d, w, dom } = boot({ page: true });
+  const page = d.getElementById('settingsQuota');
+  w.App.sidebarQuota.sync();
+  expect(page.querySelector('.quota-primary').hidden).toBe(true);
+  expect(page.querySelector('.sidebar-quota-foot').textContent).toBe('Loading your allowance…');
+  w.App.tokenBudget.apply({ limit: 660000, used: 500000, estimated: 0, reserved: 55000, remaining: 105000,
+    revision: 4, day: '2026-10-01', run_estimates: estimates });
+  expect(page.querySelector('.quota-primary').hidden).toBe(false);
+  expect(page.querySelector('.quota-figure-value').textContent).toBe(d.getElementById('quotaPercent').textContent);
+  expect(page.querySelector('.quota-track').dataset.state).toBe('low');
+  expect(page.querySelector('.quota-reset').textContent).toMatch(/^Resets at .+ · in /);
+  expect(page.querySelector('.sidebar-quota-foot').textContent).toContain('is held for a message still running.');
+  expect(page.querySelector('.quota-row-value').textContent).toBe('3 / 5');
   dom.window.close();
 });

@@ -658,18 +658,19 @@ describe("the workspace view", () => {
       .toBe("The workspace browser is logged out everywhere."));
   });
 
-  // Settings › Agent ends with the workspace's row (the tab is there for
-  // everyone): the row is there for an account with Agent
-  // that has the workspace (/user_status vm_time) and says today's
-  // workspace time.
-  it("shows the workspace row in Settings › Agent and says today's workspace time", () => {
+  // Settings › Agent ends with the workspace (the tab is there for
+  // everyone): it is there for an account with Agent that has the
+  // workspace (/user_status vm_time) and says today's workspace time, as a
+  // sentence on a desktop and as the value of a phone's row.
+  it("shows the workspace in Settings › Agent and says today's workspace time", () => {
     const env = setup({ prepare(window) {
       window.App.agentChat = { canUse: () => true };
     } });
     const { window, document } = env;
     const row = document.getElementById("agentWorkspaceSettings");
     const line = document.createElement("small"); line.id = "agentVmTime"; line.hidden = true;
-    row.append(line);
+    const value = document.createElement("span"); value.id = "agentVmTimeValue";
+    row.append(line, value);
     window.App.workspaceView.syncSettings();
     expect(row.hidden).toBe(true);
     expect(line.hidden).toBe(true);
@@ -678,9 +679,11 @@ describe("the workspace view", () => {
     expect(row.hidden).toBe(false);
     expect(line.hidden).toBe(false);
     expect(line.textContent).toBe("Workspace time today: 42 of 120 min");
+    expect(value.textContent).toBe("42 of 120 min");
     window.App.vmTime = { used_seconds: 90, limit_seconds: null };
     window.App.workspaceView.syncSettings();
     expect(line.textContent).toBe("Workspace time today: 2 min, no daily limit");
+    expect(value.textContent).toBe("2 min");
     // Without Agent there is no row, whatever the workspace.
     window.App.agentChat.canUse = () => false;
     window.App.workspaceView.syncSettings();

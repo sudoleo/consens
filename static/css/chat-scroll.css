@@ -26,15 +26,18 @@ body:is(.chat-scroll-following, .chat-scroll-attached) .container { overflow-anc
    words stay for a screen reader. It comes and goes gliding: leaving, it
    stays displayed until its fade has ended. */
 @media (max-width: 640px) {
+  /* On the pill's own surface: in the dark the ground drew a black hole
+     with a ring over the text. */
   .chat-scroll-latest {
     width: 40px; height: 40px; min-height: 40px; padding: 0; gap: 0; border-radius: 50%;
+    background: var(--composer-surface);
     transition: opacity var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out),
       display var(--dur-state) allow-discrete, color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
   }
   .chat-scroll-latest > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .chat-scroll-latest-icon { width: 20px; height: 20px; }
   .chat-scroll-latest[hidden] { opacity: 0; translate: 0 6px; }
-  .chat-scroll-latest:active { background: var(--raise); color: var(--ink); transition: none; }
+  .chat-scroll-latest:active { background-image: linear-gradient(var(--hover), var(--hover)); color: var(--ink); transition: none; }
   /* A target of 44px around the drawn 40. */
   .chat-scroll-latest::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
 }

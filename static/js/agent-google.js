@@ -305,30 +305,29 @@
       row.append(list, consentRow);
       input.after(row);
     }
-    // In the (+) menu next to the files: Drive adds a file, this row picks
-    // what the agent may read for the message.
-    const anchor = document.getElementById('attachDriveOption') || document.getElementById('agentComparisonMenuOption');
-    if (anchor && !document.getElementById('agentGoogleMenuOption')) {
+    // In the (+) menu the first row after the mode: Drive (a tile) adds a
+    // file, this row picks what the agent may read for the message. One
+    // line, its state as the value; which account is connected is spoken.
+    const before = document.getElementById('attachWorkspaceOption');
+    const after = before ? null : document.getElementById('agentComparisonMenuOption');
+    if ((before || after) && !document.getElementById('agentGoogleMenuOption')) {
       const option = node('button', '', 'attach-menu-item agent-google-menu-option');
       option.type = 'button'; option.id = 'agentGoogleMenuOption'; option.hidden = true;
       option.setAttribute('aria-haspopup', 'dialog');
       const state = node('span', 'Off', 'agent-google-menu-state attach-menu-value'); state.id = 'agentGoogleMenuState';
-      const text = node('span', '', 'attach-menu-text');
-      const sub = node('span', 'Read as sources', 'attach-menu-hint agent-google-menu-hint'); sub.id = 'agentGoogleMenuHint';
-      text.append(node('span', 'Gmail & Calendar', 'attach-menu-label'), sub);
-      option.append(svg('google', ''), text, state);
+      option.append(svg('google', ''), node('span', 'Gmail & Calendar', 'attach-menu-label'), state);
       option.addEventListener('click', event => {
         event.stopPropagation(); App.closeAttachMenu?.();
         const trigger = document.getElementById('attachTrigger');
         if (!uid()) { App.askToLogIn?.('Log in to use Gmail and Calendar.', {trigger, source: 'google'}); return; }
         open(trigger);
       });
-      anchor.after(option);
+      if (before) before.before(option); else after.after(option);
     }
   }
   function stateText() {
     if (!sourcesOn()) return 'Off';
-    if (gmailOn && calendarOn) return 'Gmail, Calendar';
+    if (gmailOn && calendarOn) return 'On';
     return gmailOn ? 'Gmail' : 'Calendar';
   }
   // The row appears only once the installation is known to offer Gmail and
@@ -339,16 +338,15 @@
     const show = (agent && known === true) || guestEntry('gmail');
     const option = document.getElementById('agentGoogleMenuOption');
     if (option && option.hidden === show) option.hidden = !show;
-    const text = stateText(), state = document.getElementById('agentGoogleMenuState');
-    if (state && state.textContent !== window.App.t(text)) state.textContent = text;
-    // Which Google account is connected, right where Google is picked.
+    // An account that lost its grant says so where its state stands.
     const linked = connections.accounts.filter(item => item.status === 'connected');
-    const sub = document.getElementById('agentGoogleMenuHint');
-    const subText = !linked.length ? (connections.accounts.length ? 'Reconnect to use' : 'Read as sources')
+    const reconnect = !linked.length && connections.accounts.length > 0;
+    const text = reconnect ? 'Reconnect' : stateText(), state = document.getElementById('agentGoogleMenuState');
+    if (state && state.textContent !== window.App.t(text)) state.textContent = text;
+    const subText = reconnect ? 'Reconnect to use' : !linked.length ? 'Read as sources'
       : linked.length === 1 ? `Connected · ${linked[0].email}` : `${linked.length} accounts connected`;
-    if (sub && sub.textContent !== window.App.t(subText)) sub.textContent = subText;
-    option?.classList.toggle('is-connected', linked.length > 0);
-    option?.setAttribute('aria-label', text === 'Off' ? `Gmail & Calendar: off. ${subText}` : `Gmail & Calendar: ${text}. ${subText}`);
+    option?.setAttribute('aria-label', text === 'Off' ? `Gmail & Calendar: off. ${subText}`
+      : reconnect ? `Gmail & Calendar. ${subText}` : `Gmail & Calendar: ${text}. ${subText}`);
   }
   function chip(icon, text, onOpen, removeLabel, onRemove, tone = '') {
     const wrap = node('span', '', `agent-google-chip${tone ? ' ' + tone : ''}`);

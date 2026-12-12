@@ -184,8 +184,14 @@
         if (open && focus === "first") window.App?.popover?.focusItem(menu, menuItems, 0);
         return;
       }
-      if (open) window.App?.popover?.opened(menu, { trigger: trigger });
-      else window.App?.popover?.closed(menu);
+      if (open) {
+        // A sheet draws a hairline over a row that follows a row not
+        // [hidden]; the workspace row is otherwise only gone by style.css
+        // (.workspace-only) and would put one over the first row.
+        const workspaceRow = document.getElementById("attachWorkspaceOption");
+        if (workspaceRow) workspaceRow.hidden = !document.body.classList.contains("viewer-has-workspace");
+        window.App?.popover?.opened(menu, { trigger: trigger });
+      } else window.App?.popover?.closed(menu);
       menu.hidden = !open;
       if (open) fitMenuToViewport();
       trigger.setAttribute("aria-expanded", String(open));
@@ -915,14 +921,68 @@
       else window.App?.showPopup?.("Log in to add files.");
     }
 
-    uploadOption.addEventListener("click", function () {
+    // The ways to attach, as the device offers them: a tile is only there if
+    // it opens what it names. A phone's browser opens its camera or its
+    // image picker straight from an input (capture, accept). In the iPhone
+    // app the app opens them itself (native-bridge.js "pick-files"): WebKit
+    // tells the app neither accept nor capture, so every input there opened
+    // the same question first. Without either (a desktop, an older app)
+    // there is Files alone, and it takes pictures too.
+    const cameraOption = document.getElementById("attachCameraOption");
+    const photosOption = document.getElementById("attachPhotosOption");
+    const photoInput = document.getElementById("attachPhotoInput");
+    const cameraInput = document.getElementById("attachCameraInput");
+    const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md,.csv,application/pdf," + DOCX_MIME + ",text/plain,text/markdown,text/csv";
+    function attachSources() {
+      const native = window.App?.native;
+      if (native) {
+        const picks = native.can("pick-files");
+        return { camera: picks, photos: picks, native: picks };
+      }
+      const capture = Boolean(cameraInput && photoInput && "capture" in HTMLInputElement.prototype);
+      return { camera: capture, photos: capture, native: false };
+    }
+    const sources = attachSources();
+    if (cameraOption) cameraOption.hidden = !sources.camera;
+    if (photosOption) photosOption.hidden = !sources.photos;
+    // Beside Photos and Camera, Files is for documents: iOS opens its file
+    // browser at once for those, but asks between the photo library, the
+    // camera and files first as soon as pictures are accepted.
+    if (sources.photos && !sources.native) fileInput.accept = DOCUMENT_ACCEPT;
+
+    function freeSlots() {
+      return ATTACH_MAX_FILES - window.pendingAttachments.length - pendingFileReads;
+    }
+
+    // source: "camera", "photos" or "files".
+    function pick(source) {
+      const telemetry = source === "files" ? "picker" : source;
       if (!canAttach()) {
-        showAttachmentSignIn("picker");
+        showAttachmentSignIn(telemetry);
         return;
       }
       setMenuOpen(false);
-      fileInput.click();
-    });
+      if (!sources.native) {
+        (source === "camera" ? cameraInput : source === "photos" ? photoInput : fileInput).click();
+        return;
+      }
+      if (freeSlots() <= 0) {
+        sayAttachmentProblem("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
+        return;
+      }
+      // The app sends a file over the largest one the page takes without its
+      // bytes; addFiles names it as too large.
+      window.App.native.pickFiles({ source: source, count: freeSlots(), maxBytes: IMAGE_MAX_INPUT_BYTES })
+        .then(function (files) { addFiles(files, { source: telemetry }); })
+        .catch(function (error) {
+          sayAttachmentProblem(error && error.code === "unsupported" && source === "camera"
+            ? "This device has no camera." : (error && error.message) || "The files couldn’t be opened. Try again.");
+        });
+    }
+
+    uploadOption.addEventListener("click", function () { pick("files"); });
+    cameraOption?.addEventListener("click", function () { pick("camera"); });
+    photosOption?.addEventListener("click", function () { pick("photos"); });
 
     function isDriveFile(att) {
       return Boolean(att && att.origin && att.origin.source === "google_drive");
@@ -1632,10 +1692,12 @@
       if (inputContainer) inputContainer.classList.remove("is-image-dragover");
     }
 
-    fileInput.addEventListener("change", function () {
-      const files = Array.from(fileInput.files || []);
-      fileInput.value = "";
-      addFiles(files, { source: "picker", imagesOnly: false });
+    [[fileInput, "picker"], [photoInput, "photos"], [cameraInput, "camera"]].forEach(function ([input, source]) {
+      input?.addEventListener("change", function () {
+        const files = Array.from(input.files || []);
+        input.value = "";
+        addFiles(files, { source: source, imagesOnly: false });
+      });
     });
 
     // Excel, Word and LibreOffice put a picture of the cells or the page next

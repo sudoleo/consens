@@ -150,8 +150,9 @@ def test_toolbar_reasoning_and_uploads_are_open_and_plan_gates_stay_calm(browser
             page.locator('#attachTrigger').click()
             expect(page.locator('label[for="reasoningToggle"]')).to_contain_text('Reasoning')
             page.locator('label[for="reasoningToggle"]').click()
+            # On a phone the menu is a sheet that may cover the (+).
             if page.locator('#attachMenu').is_visible():
-                page.locator('#attachTrigger').click()
+                page.keyboard.press('Escape')
             expect(page.locator('#attachMenu')).to_be_hidden()
 
         def choose_file():

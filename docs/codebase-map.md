@@ -87,7 +87,7 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
   (`GOOGLE_CLIENT_ID`, `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER`) oder `None`;
   kein Server-Secret, keine gespeicherte Verbindung. `GET /agent/google/connections`
   meldet zusätzlich `writes` und `drive`. `agent-drive.js` (Bundle nach
-  `agent-google.js`) zeigt `#attachDriveOption` im (+)-Menü nur im Agent-Modus bei
+  `agent-google.js`) zeigt die Kachel `#attachDriveOption` („Drive“) im (+)-Menü nur im Agent-Modus bei
   konfiguriertem Picker, holt per Google Identity Services ein kurzlebiges
   `drive.file`-Token (nur im Seitenspeicher), öffnet Googles Picker (`setAppId` =
   Projektnummer) und lädt die Datei im Browser (Docs → DOCX, Sheets → CSV der ersten
@@ -103,9 +103,11 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
   (`chatConsented`), der Server verlangt sie weiterhin pro Request. Die Checkbox
   „Share with the models in this chat“ erscheint, solange der Chat sie nicht hat
   (Gmail/Kalender aktiv, Drive-Datei im Entwurf oder Altchat mit `google_data`).
-- UI-Sprache: (+)-Menü „Add from Google Drive“ und „Gmail & Calendar · Read as
-  sources“ direkt unter „Add files“ (verbunden: „Connected · konto“ mit grünem
-  Punkt); Dialog „Gmail & Calendar“; Info-Chip „Private chat · Google data“.
+- UI-Sprache: (+)-Menü Kachel „Drive“ (vorgelesen „Add from Google Drive“) neben
+  „Files“, Zeile „Gmail & Calendar“ als erste nach dem Modus, rechts ihr Zustand
+  („Off“, „On“, „Gmail“, „Calendar“, „Reconnect“); welches Konto verbunden ist,
+  steht im `aria-label`. Dialog „Gmail & Calendar“; Info-Chip „Private chat ·
+  Google data“.
   Dokumentation: `docs/google-integrations-setup.md`.
 - Sichtbarkeit: `user_allowed(uid)` prüft `GOOGLE_TEST_USERS` (bestätigte
   consens-E-Mails, `*` = alle, leer = niemand; E-Mail per Firebase Admin, 5 min
@@ -311,7 +313,8 @@ version supersedes the old one and needs its own review. `GET .../actions` lists
 actions and Gmail evidence by `created_at` and returns the chat's `google_data`
 marker, which the `/agent` `final` event also carries.
 `agent-google.js` (+ `agent-google.css`) supplies the Google data dialog (opened
-only from the (+) menu row `#agentGoogleMenuOption`, which appears once the
+only from the (+) menu row `#agentGoogleMenuOption`, inserted before
+`#attachWorkspaceOption`, its state as the row's value, which appears once the
 installation reports Gmail/Calendar configured — no toolbar entry since
 2026-10-03; connections load when (+) opens), removable composer chips
 `#agentGoogleChips` with the per-chat consent `#googleDataConsent`, and the
@@ -1708,10 +1711,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tastaturfokus erhält die Menütaste Platz. Die
   Liste lädt beim Scrollen nach (`IntersectionObserver` auf
   `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Fuß: die
-  Kontozeile (Kürzel, Name, Stufe, Kontingent, Zahnrad) und die
-  Rechtszeile Impressum · Datenschutz · AGB; Feedback und GitHub stehen im
-  Kontoblatt. Gäste sehen statt der Kontozeile „Log in“
-  (`#drawerLoginButton`, `App.openAuthModal("login")`) neben dem Zahnrad.
+  Zeile „Settings“ (`#editSystemPromptBtn` mit seinem Wort
+  `.sidebar-settings-label`, 52 px wie New chat) statt der Kontozeile; Konto,
+  Stufe und Kontingent stehen am Handy in den Einstellungen (siehe „Settings
+  am Handy“), `.sidebar-account` und `#quotaTrigger` zeichnet die Schublade
+  nicht. Darunter im Browser die Rechtszeile Impressum · Datenschutz · AGB;
+  in der iPhone-App fehlt sie (`html.native-app`, `native-bridge.js`), dort
+  steht sie am Fuß der Einstellungen. Gäste sehen über „Settings“ ein
+  gefülltes „Log in“ (`#drawerLoginButton`, `App.openAuthModal("login")`).
+  Zwei linke Kanten (`test_mobile_navigation.py` misst sie): Glyphen,
+  Gruppenwörter, Chattitel und Rechtszeile bei 20 px (die Lupe mittig in
+  derselben 22-px-Spalte), die Wörter nach einer Glyphe und der Text im
+  Suchfeld bei 56 px.
 - **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
   Feedback-Dialog `#feedbackModal`; vorher teils in `app-init.js`, teils als
   `window.sendFeedback` in `firebase.js`. Gäste sehen statt des Formulars einen
@@ -2189,7 +2200,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) + Panel
   `#sidebarQuota`, für alle Modi dieselbe Ansicht von `App.tokenBudget`
-  (seit 2026-10-01). Der Ring ist ein ruhiges 20-px-Glyph mit 2-px-Strich und
+  (seit 2026-10-01). Am Handy zeichnet es dieselbe Ansicht in die Seite
+  `#settingsQuota` unter Settings › Account (`pageParts`, Teile über Klassen
+  statt IDs). Der Ring ist ein ruhiges 20-px-Glyph mit 2-px-Strich und
   **ohne Zahl im Inneren** (`pathLength=100`, Offset = verbrauchter Anteil);
   Prozentwert und Reset stehen im `title`/`aria-label` und im Panel. Panel:
   Kopf „Today's allowance" + Plan, eine Hauptzahl (`#quotaPercent` „62 %
@@ -2332,19 +2345,47 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bis 640 px Breite ist Settings ein Stapel aus drei Ebenen, Attribut
   `data-settings-level` an `.settings-modal-content`. Ebene 0 ist
   `.settings-side`: großer Titel, Suche, Kontozeile `#settingsAccountRow`
-  (Gast: `#settingsGuestRow` → `#settingsLoginButton`), die Reiter als Zeilen
-  mit Glyphe und Zustandssatz (`.settings-nav-value`, ganze übersetzbare Sätze)
-  und `#settingsHelpRow` (öffnet die Hilfe als Seite, `#helpButton` ist dort
-  aus). Getippt zeigt sie statt der Zeilen die flache Trefferliste
-  `#settingsHits` aus `App.settingsSearch`. Konto, Navigation und Hilfe stehen
-  in separaten Gruppen. Lange Werte für Sprache, Markierungen und
-  Übereinstimmung stehen unter dem Namen der Einstellung, die E-Mail-Adresse
-  nutzt auch die Spalte des Tarifs. Auf der Kontoseite zeigt
-  `#settingsAccountIdentity` vor Abmelden und Löschen dasselbe Konto und
-  denselben Tarif wie die Übersicht (`syncAccount`). Ein Treffer springt in seinen
+  (Kürzel, Name, Stufe; Gast: `#settingsGuestRow` „Log in“ →
+  `#settingsLoginButton`), dann Gruppen (`.settings-side-group`) mit
+  einzeiligen Zeilen: die Reiter mit Glyphe, rechts höchstens ein kurzer Wert
+  (`.settings-nav-value`: Display „Light“/„Dark“, Memory „Off“, sonst nichts),
+  `#settingsSharedLinksRow` (`openShareDialog("list")`, für Gäste samt Gruppe
+  aus), `#settingsHelpRow` (öffnet die Hilfe als Seite, `#helpButton` ist dort
+  aus), `#settingsFeedbackRow` (`App.feedback.open`) und die zwei Links nach
+  draußen `#settingsWebsiteRow`/`#settingsSourceRow` mit Pfeil
+  (`.settings-row-external`) statt Chevron; darunter leise die Rechtszeile
+  `.settings-legal`, an jedem Handy. Getippt zeigt sie statt der Zeilen die
+  flache Trefferliste `#settingsHits` aus `App.settingsSearch`. Die
+  Kontoseite (`#accountSettingsSection`, `.settings-phone-only`) zeigt oben
+  `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
+  (Stufe als Wert, öffnet `App.showAccessInfo`), „Daily allowance“
+  (`#settingsQuota`, eine Seite der Ebene 2, die `sidebar-quota.js` wie die
+  Karte füllt; die Zeile zeigt die Prozent), `#settingsArchiveRow`
+  (`App.chatArchive.open`; ein dort geöffneter Chat schließt Settings mit),
+  `#settingsLogoutRow` und Konto löschen; `syncAccount` hält Übersicht und
+  Kontoseite im Gleichschritt. Das Kontomenü der Seitenleiste gibt es am
+  Handy nicht mehr. Ein Treffer springt in seinen
   Bereich zur Einstellung. Ebene 1 ist `.settings-body` mit dem aktiven Panel,
   von rechts eingeschoben (WAAPI, `--ease-out`, 320 ms; reduzierte Bewegung:
-  sofort). Ebene 2 zeigt EIN Element eines Panels allein
+  sofort). Ein Panel besteht aus denselben eingerückten Gruppen wie Ebene 0
+  (`.settings-group`, Fläche `--ground`, Radius 20 px, darüber optional ein
+  leiser `h4.settings-group-title`), eine Zeile je Einstellung: Name links,
+  rechts Schalter, Wert (`.settings-row-value`, eine Zeile) oder Pfeil. Ein
+  Zustand oder eine Wahl steht ganz (bis zur halben Zeile, lange Optionen
+  mit Kurzform `data-short`), eigener Text des Nutzers (`.is-preview`,
+  Prüfer- und Vergleichs-Anweisungen) weicht dem Namen und endet mit
+  Ellipse. Die Hilfe unter dem Namen (`label small`) zeigt am Handy keine Zeile;
+  höchstens eine steht als Fußnote unter ihrer Gruppe: `buildNotes` legt nach
+  jeder Gruppe mit einer Quelle `[data-settings-group-note]` eine Kopie
+  `p.settings-group-note[data-settings-copy]` an (`data-i18n-skip`), und
+  `syncNotes` (in `refreshNow`, ein MutationObserver folgt den Quellen) nimmt
+  die letzte sichtbare Quelle mit Text, die nicht `data-settings-quiet` trägt
+  (so ersetzt `#reviewersNote` die Prüfer-Hilfe, sobald eine Wahl etwas
+  aufgibt; `run-notify.js` setzt `data-settings-quiet`, solange der Browser
+  nicht blockiert). Eine feste `p.settings-group-note` (Display, „Older
+  answers“) steht auf beiden Größen. Der Arbeitsplatz ist am Handy die Zeile
+  „Time today“ mit `#agentVmTimeValue` als Wert, am Desktop der Satz
+  `#agentVmTime` (beides `workspace-view.js` `syncSettings`). Ebene 2 zeigt EIN Element eines Panels allein
   (`.is-settings-page`, `.settings-body[data-settings-focus]`): die mit
   `data-settings-page` markierten (Prüfer-Anweisungen, Vergleichs-Anweisungen,
   „Recently changed“, „How it works“, GitHub, Anmeldungen, OpenRouter,
@@ -2354,8 +2395,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   select`, Thema) und pro Seite eine Zeile `button.settings-row` ein; Seiten-
   Zeilen stehen IN ihrem `.settings-section`, damit Desktop-Regeln zwischen
   Abschnitten weiter greifen, und zählen nicht als Suchtext. Eine Auswahl
-  öffnet ein Blatt (`App.popover`, `menuitemradio`), das den `<select>` setzt
-  und `change` feuert. Textseiten haben „Save“ (Kontext `settings bar`, dt.
+  öffnet ein Blatt (`App.popover`, `menuitemradio`) mit der Hilfe der
+  Einstellung als Satz über den Optionen, das den `<select>` setzt und
+  `change` feuert. Eine Seite trägt oben höchstens einen Satz, wozu sie da ist
+  (`[data-settings-lead]`). Textseiten haben „Save“ (Kontext `settings bar`, dt.
   „Sichern“) in der Leiste: Prüfer-Anweisungen speichern ohnehin selbst,
   Vergleichs-Anweisungen über `saveSystemPrompt` (auf Ebene 2 geht es danach
   zurück statt Settings zu schließen), Zurück verwirft dort wie das Schließen
@@ -2368,17 +2411,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Position bleibt. `App.settingsTabs.activate(id, {focus: true})` von außen
   öffnet direkt Ebene 1. Am Handy werden Reiter zu Knöpfen (keine
   Tab-Rollen) und Schalter zu `role=switch` (iPhone-Schalter, Haptik `light`);
-  zurück über 640 px stellt `syncRoles` das Tabs-Muster wieder her. Eine
-  Fußnote unter einer Einstellung hat am Handy höchstens drei Zeilen: wo der
-  Desktop-Text länger ist, steht in `templates/index.html` daneben eine
-  kurze Fassung `p.settings-help-short` (überall sonst `display: none`), und
-  der lange `label small` weicht ihr am Handy. Namen trennen erst ab 14
+  zurück über 640 px stellt `syncRoles` das Tabs-Muster wieder her. Am
+  Desktop hat jede Einstellung höchstens einen Satz Hilfe unter dem Namen;
+  dieselben Sätze speisen Suche, Fußnoten und Blätter. Namen trennen erst ab 14
   Buchstaben, je 7 davor und danach (`hyphenate-limit-chars` und die
   `-webkit-hyphenate-limit-*` von iOS). Der
   Zurück-Knopf schneidet sein Wort an der Zeilenhöhe 1.3, nicht 1 (sonst
   fehlten die Unterlängen). Der
   Desktop sieht nichts davon (alle Teile sind außerhalb der Media-Query
-  `display: none`). Styles: Ende von `components-modals.css`, Memory am Ende
+  `display: none`, die Fußnoten-Kopien ebenso). Styles: Ende von `components-modals.css`, Memory am Ende
   von `settings-memory.css`.
   Display → `#consensusHighlightsSelect` steuert Antwort- und Quellenmarkierungen
   über die Kontoeinstellung `consensus_highlights` (`none` oder ein Filter;
@@ -4404,8 +4445,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`layout.css`, `.container` 14 px plus 6 px des Body). Frage als Blase
   `--raise` rechts, höchstens 86 %, 17 px/1,45, Ecken 24 px, 20 px bis zur
   Antwort, 40 px vom Antwortende bis zur nächsten Frage. Kopf der Antwort
-  15 px `--ink-3`, die ganze Zeile 44 px Ziel, das Panel-Glyph ein eigenes
-  44-px-Ziel an der Kante; die Formen „wer prüfte“ stehen für 15 px in eigenen
+  15 px `--ink-3`, immer eine Zeile (kein Umbruch; nur mit Arbeitsplatz-Glyph
+  darf er umbrechen), die ganze Zeile 44 px Ziel. Am Ende ein zweites Ziel:
+  Nennen die Wörter die Prüfer nicht (Vergleich, Helfer), stehen ihre Marken
+  als überlappender Stapel (24 px, 8 px Überlappung, höchstens drei, unter
+  320 px Spalte zwei), und der Panel-Knopf liegt unsichtbar über dem Stapel:
+  ein Tipp auf die Gesichter öffnet die Aktivität mit jedem Modell (vorher
+  standen bis zu sechs Marken einzeln in einer eigenen zweiten Zeile). Ein
+  früherer Turn hat keinen Panel-Knopf: sein Stapel ist ein Ziel und gibt den
+  Tipp an die erste Marke (`agent-review.js` `stackTaps`), deren Notes oder
+  Leser mit Auswahl die anderen erreichen; für Tastatur und Screenreader
+  bleibt jede Marke ein eigener Knopf. Mit `.has-check-note` (die Wörter nennen
+  die Prüfer) steht das Panel-Glyph allein als 44-px-Ziel an der Kante; die
+  Formen „wer prüfte“ stehen für 15 px in eigenen
   Container-Queries (die Wörter haben die Spalte weniger 84 px); ab 392 px
   Spalte abwärts die kürzeste Form, unter 320 px „Geprüft“ allein (Notes
   zählt das Ergebnis). Gedrückt wechselt eine Zelle nur den Ton, ohne
@@ -4418,8 +4470,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und laufen in den 20 px am Rand per Maske aus; ihr Text beginnt an der
   Textkante. Absage/Grenze (`.run-blocked`) als ruhige Fläche über die
   Textbreite, Aktionen als Knöpfe über die Breite. „Neueste Nachricht“
-  (`chat-scroll.css`) ist am Handy ein runder 40-px-Knopf, der beim Gehen
-  ausblendet (`transition-behavior: allow-discrete`). Haptik über
+  (`chat-scroll.css`) ist am Handy ein runder 40-px-Knopf auf der Fläche des
+  Felds (`--composer-surface`), der beim Gehen ausblendet
+  (`transition-behavior: allow-discrete`). Das Feld (`composer.css`, Handy):
+  im Dunkeln ohne Haarlinie in Ruhe, beim Tippen `--line-soft` (temporäre
+  Chats behalten ihre Striche); (+) ist ein Glyph ohne Scheibe, gedrückt
+  `--hover`, Senden bleibt der eine gefüllte Knopf. Über dem Feld löst sich
+  der Thread auf 56 px in `--ground` auf (`.input-section::before`, Maske mit
+  weicher Kurve statt 28 px linear). Haptik über
   `App.haptic?.()`: Senden `medium`, Stopp `light` (`query-send.js`),
   Kopieren `success` (`answer-copy.js`), Tipp auf eine Marke `selection`
   (`agent-chat.js`).
@@ -4499,7 +4557,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   **Seit 2026-10-30 hält das Layout die Reserve, nicht eine Nachmessung:**
   `updateReserve()` schreibt dieses Seitenende als `min-height` der Spalte
   (`max(calc(100dvh - 10px), …px)`, Border-Box, Composer und Handy-Padding
-  liegen darin), die Reserve ist `flex: 1 0 0` und nimmt im selben Layout, was
+  liegen darin; der Platz der App-Tastatur, `App.composerKeyboard.room()`,
+  zählt in beiden Teilen mit, so wie er gleich sein wird, und `floorTop()`
+  nennt den Versatz, den der Boden auch ohne ihn hält: Eine erste Frage mit
+  offener Tastatur ließ sonst eine um den Platz zu lange Seite, und
+  „Neueste Nachricht“ zeigte auf den leeren Grund unter der Tastatur),
+  die Reserve ist `flex: 1 0 0` und nimmt im selben Layout, was
   der Turn davon übrig lässt. Vorher folgte ihre eigene Höhe dem Turn per
   ResizeObserver: Wurde der Turn am Seitenende kürzer, war die Seite ein Layout
   lang kürzer, der Browser klemmte `scrollY`, und der ganze Chat sprang um so
@@ -5507,7 +5570,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihn nicht zum Cursor scrollt. Ändert sich sein Inhalt unterwegs (der Text
   kommt erst nach dem Fokus), gleitet er am Ende zur echten Höhe
   (`settleAnimation`) statt zu springen (2026-11-06: der Sprung ließ einen
-  Tipp auf Senden ins Leere gehen). Der Tipp auf die Pille öffnet über den
+  Tipp auf Senden ins Leere gehen). Kommt die Tastatur (`keyboard-open`),
+  während er aufklappt, wendet er sofort zur neuen Höhe ohne den Hinweis
+  darunter, statt um ihn (54 px) zu weit zu steigen und zurückzusinken. Im
+  Chat gleiten auch Innenabstand des Blocks und Rand und Innenabstand des
+  Felds aus ihren alten Werten (`edgesOf`, `pinEdges`): die Messung hatte sie
+  ohne Übergang gesetzt, und das Feld sank 16 px, bevor es stieg. Der Tipp auf die Pille öffnet über den
   Fokus, den er dem Feld selbst gibt (`focusin`), auf der Pille neben dem Feld
   über einen Fokus in seinem Klick; `pointerdown` verwirft nur den Klick des
   Tipps. Ein Fokus schon in `pointerdown` öffnete in der iPhone-App (WebKit)
@@ -5615,8 +5683,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
   das Ende des Threads (Oberkante von `.chat-scroll-reserve`) per
   rAF-Scroll mit hoch und zurück. Bei Richtungswechsel zählt der tatsächlich
-  gescrollte Weg, bei Dauer 0 endet eine laufende Animation sofort.
-  Auf dem nicht angedockten Startbildschirm steigt der Block
+  gescrollte Weg, bei Dauer 0 endet eine laufende Animation sofort. Ein
+  Sprung des Threads (Senden, „Neueste Nachricht“, ein geöffneter Chat;
+  `chat-scroll.js` ruft `anchor()`) setzt den Platz neu: Was vorher mitfuhr,
+  gibt die sinkende Tastatur nicht zurück, und der Boden unter der neuesten
+  Frage (`chat-scroll.js` `floorTop`) hält sie oben. Der Platz zählt in
+  diesem Boden mit (`App.composerKeyboard.room()`); schrumpft er, wächst der
+  Boden vorher, wächst er, schrumpft der Boden danach (`setRoom` ruft
+  `App.chatScroll.changed`): Die Seite ist nie ein Bild lang kürzer, sonst
+  klemmte der Browser den Versatz, und die Frage fiel um die Tastaturhöhe
+  (gemessen 336 px). Auf dem nicht angedockten Startbildschirm steigt der Block
   nur so weit, dass das Feld frei bleibt (`body.keyboard-hero-rise`,
   `--keyboard-hero-room` am `.input-section`), auch wenn es wächst
   (`ResizeObserver` am Feld: ein Starter füllt es ohne `input`). Ein Feld in der Seite, das
@@ -5624,7 +5700,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tastatur, gilt wie in Safari dessen Meldung.
   `tests/js/composer-keyboard.test.mjs` (liest `keyboard.json` der
   Brücken-Fixtures).
-  Export `window.App.composerKeyboard.sync`.
+  Export `window.App.composerKeyboard` = `{sync, anchor, room}`.
 - **`composer-quote.js`** (seit 2026-08-17) — **„Ask about this"**: der in einer
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht
@@ -5708,13 +5784,9 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   (`#websiteLink`, `/?home`, neuer Tab) ist der Weg zur Landingpage für
   Angemeldete: `/` selbst führt sie in die App (`routers/pages.py`
   `_opens_the_app`), und die App zeigt keine Marke mehr, die man anklicken
-  könnte. Am Handy ist das Menü das Kontoblatt: Name über der Adresse, jede
-  Zeile mit Glyphe (`ACCOUNT_MENU_GLYPHS`, per `data-glyph` nach dem Markup
-  eingesetzt, damit die Wörter eigene Läufe fürs Wörterbuch bleiben), dazu
-  Settings (`#accountSettingsItem`, öffnet `#editSystemPromptBtn`), Send
-  feedback (`#accountFeedbackItem`) und GitHub (`#accountSourceItem`, Link
-  aus `.sidebar-footer-repo`), „Log out“ nach einem Abstand; diese drei
-  `.account-menu-phone` blendet `shell.css` ab 641 px aus. Ein geöffnetes Bookmark beendet den Hero-
+  könnte. Das Menü gibt es erst ab 641 px: Am Handy zeichnet die Schublade
+  keine Kontozeile, seine Einträge sind Zeilen in Settings (Übersicht und
+  Account, `settings-phone.js`). Ein geöffnetes Bookmark beendet den Hero-
   Leerzustand sofort. Bookmark-
   Jeder vom Server bestätigte Save (`upsertBookmarkMeta`, nicht das Laden der
   Liste) fordert für ein Bookmark ohne `title_source` `"generated"`/`"user"`
@@ -7447,8 +7519,9 @@ Nach Dispatch erfolgt keine automatische Rückgabe als ungesendete Nachricht:
 die bestehende reine Recovery bleibt für unklaren Serverstatus zuständig.
 
 Der Reiter „Agent“ (`#agentSettingsSection`, seit 2026-11-02 für jedes Konto
-zuerst, ohne „Beta“) endet mit der Zeile des Arbeitsplatzes (samt VM-Zeit des
-Tages, `#agentVmTime`); `workspace-view.js` `syncSettings` (aus `firebase.js`
+zuerst, ohne „Beta“) endet mit der Gruppe des Arbeitsplatzes (samt VM-Zeit des
+Tages, `#agentVmTime` als Satz, am Handy `#agentVmTimeValue` als Wert der
+Zeile „Time today“); `workspace-view.js` `syncSettings` (aus `firebase.js`
 und `agent-chat.js`) zeigt sie nur, wenn `agentChat.canUse()` gilt und
 `/user_status` `vm_time` meldet (das Konto hat den Arbeitsplatz). GitHub steht
 unter Connections. Bis
@@ -7914,6 +7987,7 @@ Die Evidenzzeile lässt `Sources` ohne Quelle weg (kein „Sources 0“). Archiv
 Agent-Turns setzen ihre Modell-Logos (`.agent-history-models`) neben
 `Thought for …` in die Aktivitätszeile, wie der Live-Turn (agent-delegation.js);
 eine eigene Zeile nur ohne Aktivität. Die Logos ruhen einfarbig (Farbe bei Hover).
+Am Handy sind sie ein Stapel und ein Ziel (`stackTaps`, siehe „Die Unterhaltung am Handy“).
 Ausfallgründe erscheinen nur als kurze Code-Phrase (`failureReason`).
 `Answers` zählt vollständige Antworten; die Details behalten auch Fehlermodelle.
 Alte Reviews werden aus ihren vorhandenen Judge-Metadaten erklärt.
@@ -9359,7 +9433,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Kreis) im Zeilenmenü vor Delete legt einen Chat ab, mit dem man fertig ist: `firebase.js settleBookmark`
   nimmt Zeile und Meta sofort aus der Liste (Zeile klappt wie beim Löschen zu), verlässt einen offenen
   Chat wie Delete (`leaveDeletedChat`), schickt `PATCH /bookmarks/{id}/archive` `{archived: true}` und
-  zeigt dann „Chat settled. You’ll find it under Archived chats in the account menu.“ mit Undo
+  zeigt dann „Chat settled. You’ll find it under Archived chats in the account menu.“ (am Handy:
+  „… in Settings under Account › Archived chats.“) mit Undo
   (`App.toast`; sonst zeigt nichts auf das Archiv); anders als Delete wartet nichts auf das Undo, das
   Archiv behält alles. Undo schickt `{archived: false}` und setzt die Zeile per `addListRows` an
   ihren Platz (Datum, Pin, Projekt; `chat-list.js` sortiert), ein vorher offener Chat öffnet wieder.
@@ -9367,7 +9442,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   „This chat no longer exists.“). Kein Settle, solange ein Lauf des Chats läuft
   (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
   `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`), „Archived chats“ im Kontomenü
-  (`#archivedChatsButton` zwischen Shared links und Watches): ein `<dialog id="chatArchiveDialog">`
+  (`#archivedChatsButton` zwischen Shared links und Watches; am Handy `#settingsArchiveRow` unter
+  Settings › Account, ein dort geöffneter Chat schließt Settings mit): ein `<dialog id="chatArchiveDialog">`
   über `App.modalDialog` mit der Oberfläche des Share-Dialogs (`.share-modal-content`, 560 px breit),
   oben verankert. Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sagt über der Liste, was dort
   liegt und wie ein Chat zurückkommt (`.chat-archive-lede`, nur bei nicht leerem Archiv), sucht in Name
@@ -10318,9 +10394,9 @@ mit, sonst entfernt der Reset ihre Werte.
   `composer-invite.js`). `pipeline()` gibt es nicht mehr.
 - `availability()` liefert je Modus (`agent`, `compare`) `enabled`/`reason`;
   der Wähler zeigt gesperrte Modi mit Grund statt sie zu verstecken, Agent nur
-  mit Zugang oder für einen Gast. In einem offenen Agent-Chat gibt es nichts zu
-  wählen: dort tritt `#runModeControl` (die Modusgruppe im (+)-Menü) zurück,
-  das (+) heißt dann „Chat options“.
+  mit Zugang oder für einen Gast. In einem offenen Agent-Chat und für ein Konto
+  ohne Agent gibt es nichts zu wählen: dort tritt `#runModeControl` (die
+  Modusgruppe im (+)-Menü) zurück, das (+) heißt dann „Chat options“.
 - Aenderungen laufen nur ueber `set(mode, {source})`, feuern
   `consensio:run-mode-change` und `app_run_mode_changed` (mode, previous, source).
 - Solange eine gespeicherte Agent-Wahl auf den Agent-Zugang des Kontos wartet,
@@ -10332,11 +10408,16 @@ mit, sonst entfernt der Reset ihre Werte.
   (`__consensioAuthState.known` falsch, weder Konto noch Gast): dort glitt das
   Feld bei jedem Reload eines angemeldeten Kontos nach unten und wieder hoch. Scheitert `/user_status`, setzt `firebase.js` den Zugang auf
   „nicht erlaubt“; der Wähler zeigt dann sichtbar Compare.
-- UI seit 2026-10-02: der Modus ist die ERSTE Gruppe im (+)-Menü
+- UI: der Modus ist die Gruppe nach den Anhang-Kacheln im (+)-Menü
   (`#runModeControl.attach-menu-modes`): `agent-mode.js::renderModeRows` baut
-  zwei Zeilen Agent · Compare (`.attach-menu-mode[data-value]`,
-  `aria-pressed`, Haken am aktuellen, gesperrte mit Grund, Agent mit „Beta“);
-  ein Klick ruft `onRunModeChoice` und schließt das Menü. `#runModeSelect`
+  in `.attach-menu-mode-track[data-mode]` zwei Knöpfe Agent · Compare
+  (`.attach-menu-mode[data-value]`, `aria-pressed`, Beschreibung bzw. Grund
+  der Sperre als `.attach-menu-hint` per `aria-describedby`). Am Desktop
+  Zeilen mit einer Zeile Beschreibung und Haken am aktuellen; im Handy-Blatt
+  ein Segment aus zwei Hälften ohne Beschreibung, der Grund eines gesperrten
+  Modus steht als eine leise Zeile darunter (`.attach-menu-mode-reason`,
+  `data-for` = der Modus). Ein Klick ruft `onRunModeChoice` und schließt das
+  Menü (ein Wechsel zu Compare zieht den Composer im DOM um). `#runModeSelect`
   bleibt versteckt im Container als Wert dahinter (Settings-Spiegel
   `#runModeSetting` mit Agent · Beta und Compare, Tests, `change`-Listener);
   eine Option eines unbekannten Modus entfernt `renderRunModeControl` aus
@@ -10368,10 +10449,19 @@ und Desktop ohne `.is-multiline`; aufgeklappt, mehrzeilig, auf dem
 Startbildschirm und mit sichtbarer Modusleiste bleibt die 20-px-Box. Der
 Radius wechselt mit der Auf-/Zuklapp-Bewegung. (+) steht nie woanders, Senden
 immer rechts außen. Alle Picker der Zeile teilen eine Optik (ruhiges Label mit
-Chevron). Das (+)-Menü `#attachMenu` hat seit
-2026-10-02 eine Zeilenanatomie (`composer.css`, „The (+) menu“): 16-px-Icon ·
-Label (höchstens eine kurze Zeile darunter) · Wert mit Chevron oder Schalter;
-„Add files“ ohne Stufen-Badge, Reviewers (Prüfer) zeigt die Anzahl. Ab 701 px
+Chevron). Das (+)-Menü `#attachMenu` (`composer.css`, „The (+) menu“) hat
+überall dieselbe Reihenfolge: Wege zum Anhängen (`.attach-menu-sources`:
+Kamera `#attachCameraOption`, Fotos `#attachPhotosOption`, Dateien
+`#attachUploadOption`, Drive `#attachDriveOption`), der Modus, dann einzeilige
+Zeilen Gmail & Calendar, Arbeitsplatz, Reasoning, Prüfer bzw. der
+Reasoning-Schalter: Glyphe · Name · Wert mit Chevron oder Schalter, ohne
+Untertitel (wo das Wort allein nicht reicht, liest ein Screenreader die
+frühere Zeile per `aria-describedby`). Am Desktop alles Zeilen (16-px-Icon),
+nur die Modi behalten eine Zeile Beschreibung. Am Handy ist es ein Blatt: die
+Wege als Reihe gleich breiter Kacheln (Glyphe über dem Wort, drei oder mit
+Drive vier), der Modus als Segment, die Zeilen in der Blattform von
+`overlays.css`. Kamera und Fotos gibt es nur, wo sie öffnen, was sie nennen
+(siehe „Anhänge“). Prüfer zeigt die Anzahl. Ab 701 px
 steht jede Einstellung nur einmal: Arbeitsplatz und Prüfer stehen
 auf dem Startbildschirm in der Reihe des Feldes (`#composerTools`,
 `#composerModelPicker`), das (+)-Menü trägt dort den Modus, Dateien und
@@ -10700,6 +10790,19 @@ Seitenschleife bei 24.000 Zeichen, keine Temp-Dateien). Timeout, Budget- oder
 Parserfehler gelten als „kein Text“ und führen zum bestehenden Hinweis bzw.
 nativen Versand. **Im klassischen Consensus landen in Firestore nie Datei-Bytes**, nur
 Metadaten (Name/Typ/Größe) — siehe `bookmarks.py::sanitize_attachment_meta`.
+Woher eine Datei kommt, zeigen die Kacheln des (+)-Menüs (`attachments.js`
+`attachSources`), jede nur, wo sie öffnet, was sie nennt: Im Browser eines
+Handys (`"capture" in HTMLInputElement.prototype`: iOS Safari, Chrome Android)
+öffnet „Camera“ `#attachCameraInput` (`capture="environment"`, direkt die
+Kamera), „Photos“ `#attachPhotoInput` (nur Bilder; iOS Safari fragt dort noch
+zwischen Mediathek, Foto aufnehmen und Datei) und „Files“ `#attachFileInput`
+mit nur noch den Dokument-Typen (iOS öffnet dafür gleich „Dateien“). In der
+iPhone-App öffnet die App selbst den genannten Picker (`App.native.pickFiles`,
+Fähigkeit `pick-files`, `docs/ios-app.md`), denn WebKit sagt der App weder
+`accept` noch `capture` eines Feldes; eine App ohne die Fähigkeit und jeder
+Desktop zeigen „Files“ allein mit allen Typen. Was die App liefert, geht durch
+dasselbe `addFiles` (Typ, Größe, Anzahl), eine Datei über 15 MB kommt ohne
+Bytes und wird als zu groß genannt.
 Bilder können zusätzlich zum Dateiauswahldialog per Paste im `#questionInput`
 angehängt werden; Text aus Excel, Word oder LibreOffice (nicht leeres
 `text/plain` plus `text/rtf` oder Office-HTML) bleibt Text, obwohl diese

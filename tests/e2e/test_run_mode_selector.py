@@ -28,7 +28,7 @@ def _shot(page, name):
 
 
 def choose(page, mode):
-    # The mode is the first group in the (+) menu.
+    # The mode is a group in the (+) menu, after the ways to attach.
     page.locator("#attachTrigger").click()
     page.locator(f'#runModeControl [data-value="{mode}"]').click()
     expect(page.locator("#runModeSelect")).to_have_value(mode)
@@ -93,7 +93,9 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         expect(page.locator(".composer-lead .model-picker-display")).to_have_count(0)
         expect(page.locator("#composerSourcesToggle")).to_have_count(0)
 
-        # The menu lists both with one-line descriptions, the current one checked.
+        # Both modes, the current one pressed: rows with a line of description
+        # on a desktop, a segment of two halves on a phone, where the
+        # description is only spoken.
         page.locator("#attachTrigger").click()
         expect(control).to_be_visible()
         options = control.locator(".attach-menu-mode")
@@ -102,7 +104,15 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         expect(control.locator('[data-value="compare"]')).to_have_attribute("aria-pressed", "true")
         # No "Beta" badge: the Agent is the product.
         expect(control.locator('[data-value="agent"] .attach-menu-label')).to_have_text("Agent")
-        expect(control.locator('[data-value="compare"] .attach-menu-hint')).to_contain_text("side by side")
+        expect(control.locator('[data-value="compare"]')).to_have_accessible_description(re.compile("side by side"))
+        hint = control.locator('[data-value="compare"] .attach-menu-hint')
+        if width <= 640:
+            expect(hint).to_be_hidden()
+            halves = [options.nth(i).bounding_box() for i in range(2)]
+            assert abs(halves[0]["y"] - halves[1]["y"]) < 1 and abs(halves[0]["width"] - halves[1]["width"]) < 1
+            assert min(halves[0]["height"], halves[1]["height"]) >= 44
+        else:
+            expect(hint).to_be_visible()
         menu = page.locator("#attachMenu").bounding_box()
         assert menu["x"] >= 0 and menu["x"] + menu["width"] <= width + 1
         _shot(page, f"{width}-{'dark' if dark else 'light'}-menu")
@@ -186,6 +196,8 @@ def test_without_agent_access_agent_is_not_offered_and_falls_back(browser, phase
     try:
         _signed_in(page, agent_access=False)
         expect(page.locator("#runModeSelect")).to_have_value("compare")
+        # Nothing to switch to: the (+) menu has no mode.
+        expect(page.locator("#runModeControl")).to_be_hidden()
         expect(page.locator('#runModeSelect option[value="agent"]')).to_have_count(0)
         expect(page.locator('#runModeSetting option[value="agent"]')).to_have_count(0)
         assert page.evaluate("App.runMode.effective()") == "compare"
@@ -206,7 +218,10 @@ def test_open_chat_keeps_its_family(browser, phase4_server):
         control = page.locator("#runModeControl")
         page.locator("#attachTrigger").click()
         expect(control.locator('[data-value="agent"]')).to_be_disabled()
-        expect(control.locator('[data-value="agent"]')).to_contain_text("Available in a new chat")
+        expect(control.locator('[data-value="agent"]')).to_have_accessible_description("Available in a new chat")
+        # A phone's segment says it once, under the mode it is about.
+        expect(control.locator(".attach-menu-mode-reason")).to_have_text("Available in a new chat")
+        expect(control.locator(".attach-menu-mode-reason")).to_have_attribute("data-for", "agent")
         expect(control.locator('[data-value="compare"]')).to_be_enabled()
         page.keyboard.press("Escape")
         page.evaluate("App.runMode.set('agent')")

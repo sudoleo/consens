@@ -1,5 +1,5 @@
-// Google Drive as a file source for Agent chats ((+) menu, "Add from Google
-// Drive"). Google's own picker shows the user's Drive; the browser fetches each
+// Google Drive as a file source for Agent chats (the (+) menu's tile "Drive",
+// "Add from Google Drive" to a screen reader). Google's own picker shows the user's Drive; the browser fetches each
 // picked file with a short-lived token that only reaches files picked here
 // (drive.file) and hands it to the composer as an ordinary attachment
 // (attachments.js addRemote). Nothing about Drive is stored: no grant on the

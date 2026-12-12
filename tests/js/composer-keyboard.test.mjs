@@ -128,6 +128,29 @@ describe("composer keyboard in the iPhone app", () => {
     window.close();
   });
 
+  it("leaves the question Send put at the top where it is when the keyboard goes", () => {
+    const { window, tell, body } = phone({ app: true });
+    let y = 500;
+    Object.defineProperty(window, "scrollY", { get: () => y });
+    Object.defineProperty(window.document.documentElement, "scrollHeight", { value: 3000 });
+    window.scrollTo = (_, next) => { y = next; };
+    window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
+    // The floor under the newest question (chat-scroll.js) grows before the
+    // room goes, never after: the page is never a frame shorter.
+    const roomWhenFloorMoved = [];
+    window.App.chatScroll = { floorTop: () => 2100, changed: () => roomWhenFloorMoved.push(body.classList.contains("keyboard-room")) };
+    tell({ ...comes.detail, duration: 0 });
+    expect(y).toBeGreaterThan(500);
+    // Send: the thread jumps to its new question, below what rode up.
+    window.App.composerKeyboard.anchor();
+    y = 2100;
+    tell({ ...goes.detail, duration: 0 });
+    expect(y).toBe(2100);
+    expect(body.classList.contains("keyboard-room")).toBe(false);
+    expect(roomWhenFloorMoved).toEqual([true, true]);
+    window.close();
+  });
+
   it("keeps the open state for exactly as long as the keyboard, focus or not", async () => {
     const { window, tell, body } = phone({ app: true });
     tell(comes.detail);

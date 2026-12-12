@@ -729,7 +729,7 @@ dialog.modal > .modal-content > .close-button {
   line-height: 1.3 !important;
 }
 
-[data-popover][data-sheet] :is(.attach-menu-hint, .attach-menu-toggle-sub, .attach-menu-value, .model-picker-preset-hint,
+[data-popover][data-sheet] :is(.attach-menu-hint, .attach-menu-value, .model-picker-preset-hint,
   .model-picker-option-description, .model-picker-group-count, .model-picker-requirement, .user-email) {
   color: var(--ink-3) !important;
   font-size: 15px !important;

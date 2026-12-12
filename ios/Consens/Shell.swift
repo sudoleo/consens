@@ -216,6 +216,8 @@ final class Shell {
         case .ready:
             uncover()
             return .done()
+        case .pickFiles(let request):
+            return await FilePicker.pick(request)
         }
     }
 

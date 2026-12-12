@@ -82,12 +82,13 @@ def test_drive_file_becomes_an_attachment_with_one_consent_per_chat(browser, pha
         page.route('**/agent', answer)
         page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
         _choose_mode(page, 'agent')
-        # The (+) menu offers Drive next to "Add files"; Gmail & Calendar stay
-        # away because this installation has not set them up.
+        # The (+) menu offers Drive beside Files; Gmail & Calendar stay away
+        # because this installation has not set them up.
         page.locator('#attachTrigger').click()
         option = page.locator('#attachDriveOption')
         expect(option).to_be_visible()
-        expect(option).to_contain_text('Add from Google Drive')
+        expect(option).to_have_text('Drive')
+        expect(option).to_have_accessible_name('Add from Google Drive')
         expect(page.locator('#agentGoogleMenuOption')).to_be_hidden()
         _snapshot(page, f'drive-menu-{width}')
         option.click()

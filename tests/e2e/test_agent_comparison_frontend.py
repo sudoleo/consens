@@ -448,6 +448,12 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         icons = page.locator('.agent-model-stack img').evaluate_all('(els) => els.map(e => e.getAttribute("src"))')
         page.wait_for_function("() => [...document.querySelectorAll('.agent-model-stack img')].every(img => img.complete && img.naturalWidth > 0)")
         assert page.locator('.agent-model-stack img').first.bounding_box()['width'] <= 15
+        if width <= 640:
+            # A phone's head stays one row: the marks stack as one target
+            # under the panel's toggle, three at most (two in a 280px column).
+            head = page.locator('#agentAnswer .agent-activity > summary').first.bounding_box()
+            assert head['height'] <= 44, head
+            expect(page.locator('#agentAnswer .agent-inline-model:visible')).to_have_count(3 if width > 320 else 2)
         assert any('kimi.svg' in src for src in icons)
         assert any('zai.svg' in src for src in icons)
         assert any('meta.svg' in src for src in icons)
@@ -591,7 +597,15 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         expect(history.locator('.agent-activity-insights')).to_contain_text('6 model answers')
         expect(history.locator('.agent-history-models img')).to_have_count(6)
         expect(history.locator('.src-ref[href="https://example.org/billing"]')).to_have_count(1)
-        history.locator('.agent-history-models button').last.click()
+        if width <= 640:
+            # A phone stacks three marks (two under a 320px column) as one
+            # target: it opens the first answer, and the reader's row of models the others.
+            expect(history.locator('.agent-history-models button:visible')).to_have_count(3 if width > 320 else 2)
+            history.locator('.agent-history-models .agent-model-stack').click()
+            expect(page.locator('#answerReaderModel')).to_have_value('OpenAI')
+            page.locator('#answerReaderModels button[data-provider="Meta"]').click()
+        else:
+            history.locator('.agent-history-models button').last.click()
         expect(page.locator('#answerReaderColumns')).to_contain_text('Recommendation')
         expect(page.locator('#answerReaderModel')).to_have_value('Meta')
         page.evaluate("async () => { await window.__switchE2EUser('account-b'); }")

@@ -262,7 +262,12 @@
     if (row.hidden) return;
     input.checked = enabled();
     input.disabled = state === "denied";
-    if (note) note.textContent = PERMISSION_NOTE[state] || "";
+    if (note) {
+      note.textContent = PERMISSION_NOTE[state] || "";
+      // A phone's footnote under the group (settings-phone.js) says only
+      // why the switch cannot be used.
+      note.toggleAttribute("data-settings-quiet", state !== "denied");
+    }
   }
 
   // The live line of the run on screen and the switch say the new state.

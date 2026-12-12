@@ -6,9 +6,12 @@
 // every row works the control it stands for.
 //
 //   level 0  the overview: large title, search, the account (or the way in
-//            for a guest), one row per section with its state, Help;
-//   level 1  a section: rows with a switch, a value or a chevron, the help
-//            text under each row as its footnote;
+//            for a guest), one row per section with at most a short value,
+//            Shared links, Help with feedback and the two links that leave
+//            the app, the legal line;
+//   level 1  a section: its settings in groups, one row each with a switch,
+//            a value or a chevron; under a group at most one footnote, a
+//            setting's help marked data-settings-group-note;
 //   level 2  a page inside a section: a long text, a service, deleting the
 //            account, a memory being written or edited. It is one element
 //            of the section shown alone (data-settings-page or a memory row),
@@ -21,8 +24,9 @@
 // more as a ghost (a clone without ids) that slides away while the body
 // becomes the page, as App.popover.turn does for sheets.
 //
-// A choice opens a sheet (App.popover) with one sentence per option; a
-// switch is the checkbox drawn as the iPhone's switch (components-modals.css).
+// A choice opens a sheet (App.popover) with the setting's help on top and
+// one sentence per option; a switch is the checkbox drawn as the iPhone's
+// switch (components-modals.css).
 // App.settingsTabs calls follow() whenever a section is chosen; links into
 // Settings (App.settingsTabs.activate with focus) open the section at once.
 //
@@ -35,20 +39,6 @@
   const SLOP = 10;
   const UNDER = 0.3;
 
-  // Whole lines, one per state: the overview names what a section is set to.
-  const AGENT_LINES = {
-    agent: {
-      always: "Agent · reviewers always",
-      workspace: "Agent · reviewers in the workspace",
-      off: "Agent · reviewers off",
-    },
-    compare: {
-      always: "Compare · reviewers always",
-      workspace: "Compare · reviewers in the workspace",
-      off: "Compare · reviewers off",
-    },
-  };
-  const DISPLAY_LINES = { light: "Light · {language}", dark: "Dark · {language}" };
   const THEMES = [
     { value: "light", label: "Light", description: "Dark text on a light background." },
     { value: "dark", label: "Dark", description: "Light text on a dark background." },
@@ -127,17 +117,22 @@
     return row;
   }
 
-  // The rows of the overview, and Memory's "Write one yourself", lead on.
+  // The rows of the overview and of Account, and Memory's "Write one
+  // yourself", lead on; a link out of the app has its arrow instead.
   function addChevrons() {
-    const rows = nodes.side.querySelectorAll(".settings-nav-item, .settings-help-row, .settings-account-row");
-    [...rows, document.getElementById("memoryWriteStart")].forEach(row => {
+    const rows = nodes.side.querySelectorAll(".settings-nav-item, .settings-side-row:not(.is-external), .settings-account-row");
+    const account = ["settingsPlanRow", "settingsArchiveRow", "memoryWriteStart"].map(id => document.getElementById(id));
+    [...rows, ...account].forEach(row => {
       if (row && !row.querySelector(":scope > .settings-row-chevron")) row.insertAdjacentHTML("beforeend", CHEVRON);
     });
   }
 
-  function setRow(row, { value = "", sub = null } = {}) {
+  // A value is a state or a choice, shown whole, unless it is the user's
+  // own text (is-preview), which gives way to the name and is cut short.
+  function setRow(row, { value = "", sub = null, own = false } = {}) {
     const valueNode = row.querySelector(".settings-row-value");
     if (valueNode.textContent !== value) valueNode.textContent = value;
+    row.classList.toggle("is-preview", own);
     const subNode = row.querySelector(".settings-row-sub");
     subNode.hidden = sub === null;
     if (sub !== null && subNode.textContent !== sub) subNode.textContent = sub;
@@ -172,12 +167,46 @@
     });
   }
 
+  // The footnote of a group: the copy of one of its settings' helps, which
+  // a desktop shows under the setting's name (data-i18n-skip: the words
+  // come translated).
+  function buildNotes() {
+    const groups = new Set(Array.from(nodes.body.querySelectorAll("[data-settings-group-note]"),
+      source => source.closest(".settings-group")).filter(Boolean));
+    groups.forEach(group => {
+      if (group.nextElementSibling?.hasAttribute("data-settings-copy")) return;
+      const note = document.createElement("p");
+      note.className = "settings-group-note";
+      note.hidden = true;
+      note.setAttribute("data-settings-copy", "");
+      note.setAttribute("data-i18n-skip", "");
+      group.after(note);
+    });
+  }
+
+  // The last help of the group that is shown and says something wins: what
+  // a choice gives up (#reviewersNote) comes after the setting's help. A
+  // module marks a help data-settings-quiet while it need not be said.
+  function syncNotes() {
+    nodes.body.querySelectorAll(".settings-group-note[data-settings-copy]").forEach(note => {
+      const sources = Array.from(note.previousElementSibling?.querySelectorAll("[data-settings-group-note]") || []);
+      const source = sources.reverse().find(node => !node.closest("[hidden]")
+        && !node.hasAttribute("data-settings-quiet") && textOf(node));
+      const text = source ? textOf(source) : "";
+      note.hidden = !text;
+      if (note.textContent !== text) note.textContent = text;
+    });
+  }
+
   function rowFor(target) {
     return nodes.body.querySelector(`[data-settings-open-page="${target.id}"]`);
   }
 
+  // A row's value is an option's short name where its whole one would be
+  // cut (data-short); the sheet names it in full.
   function selectValue(select) {
-    return textOf(select.selectedOptions?.[0]);
+    const option = select.selectedOptions?.[0];
+    return option?.dataset.short || textOf(option);
   }
 
   function dark() {
@@ -186,7 +215,7 @@
 
   function preview(field) {
     const text = (field?.value || "").replace(/\s+/g, " ").trim();
-    return text || t("None");
+    return { value: text || t("None"), own: Boolean(text) };
   }
 
   function githubConnected() {
@@ -198,16 +227,13 @@
     return Boolean(document.getElementById("openrouterKey")?.value.trim());
   }
 
-  function memoryLine() {
-    if (!window.auth?.currentUser) return t("Only with an account");
-    if (document.getElementById("memoryEnabledSwitch")?.checked === false
-      && document.getElementById("memorySettingsSection")?.dataset.state !== "loading") return t("Off");
-    const memory = App.userMemory?.snapshot?.();
-    if (!memory?.loaded) return "";
-    const count = memory.items.length;
-    if (!count) return t("No memories");
-    if (typeof App.t !== "function") return String(count);
-    return count === 1 ? App.t("1 memory", null, "memory count") : App.t("{count} memories", { count }, "memory count");
+  // The overview shows a value only where a word says the state: the theme,
+  // and Memory when it is switched off.
+  function memoryValue() {
+    if (!window.auth?.currentUser) return "";
+    const off = document.getElementById("memoryEnabledSwitch")?.checked === false
+      && document.getElementById("memorySettingsSection")?.dataset.state !== "loading";
+    return off ? t("Off") : "";
   }
 
   function refreshNow() {
@@ -225,30 +251,21 @@
     });
     nodes.body.querySelectorAll(".settings-row[data-settings-open-page]").forEach(row => {
       const id = row.dataset.settingsOpenPage;
-      if (id === "reviewerInstructionsSetting") setRow(row, { sub: preview(document.getElementById("reviewerInstructionsInput")) });
-      else if (id === "systemPromptSetting") setRow(row, { sub: preview(document.getElementById("systemPromptInput")) });
+      if (id === "reviewerInstructionsSetting") setRow(row, preview(document.getElementById("reviewerInstructionsInput")));
+      else if (id === "systemPromptSetting") setRow(row, preview(document.getElementById("systemPromptInput")));
       else if (id === "agentGithubSettings") setRow(row, { value: t(githubConnected() ? "Connected" : "Not connected") });
       else if (id === "ownKeySettings") setRow(row, { value: t(ownKey() ? "Connected" : "Not connected") });
     });
-    const lines = {
-      agentSettingsSection: () => {
-        const mode = document.getElementById("runModeSetting")?.value === "compare" ? "compare" : "agent";
-        const reviewers = document.getElementById("reviewersSetting")?.value;
-        return t(AGENT_LINES[mode][reviewers] || AGENT_LINES[mode].always);
-      },
-      memorySettingsSection: memoryLine,
-      connectionsSettingsSection: () => {
-        const names = [githubConnected() && "GitHub", ownKey() && "OpenRouter"].filter(Boolean);
-        return names.length ? names.join(", ") : t("None");
-      },
-      displaySettingsSection: () => t(DISPLAY_LINES[dark() ? "dark" : "light"],
-        { language: selectValue(document.getElementById("languageSelect")) }),
+    const values = {
+      memorySettingsSection: memoryValue,
+      displaySettingsSection: () => t(dark() ? "Dark" : "Light"),
     };
     nodes.nav.querySelectorAll("[data-settings-tab]").forEach(tab => {
-      const value = tab.querySelector(".settings-nav-value");
-      const line = lines[tab.dataset.settingsTab]?.() ?? "";
-      if (value && value.textContent !== line) value.textContent = line;
+      const node = tab.querySelector(".settings-nav-value");
+      const value = values[tab.dataset.settingsTab]?.() ?? "";
+      if (node && node.textContent !== value) node.textContent = value;
     });
+    syncNotes();
     syncAccount();
     syncBar();
   }
@@ -268,29 +285,43 @@
     return (parts.length > 1 ? first(parts[0]) + first(parts[parts.length - 1]) : first(name || user.email || "")).toUpperCase();
   }
 
+  // The overview's row, the head of Account and its rows: one account, one
+  // plan. Each host has the parts it shows.
   function syncAccount() {
     const user = window.auth?.currentUser || null;
     if (!nodes.accountRow || !nodes.guestRow) return;
     nodes.accountRow.hidden = !user;
     nodes.guestRow.hidden = Boolean(user);
+    const shared = document.getElementById("settingsSharedGroup");
+    if (shared) shared.hidden = !user;
     const identity = document.getElementById("settingsAccountIdentity");
     if (identity) identity.hidden = !user;
     const tier = App.normalizeTier ? App.normalizeTier(window.accountTier) : String(window.accountTier || "free");
     const email = user?.email || "";
     const name = (user?.displayName || "").trim() || email.split("@")[0];
     const planName = tier === "pro" ? "Pro" : tier === "plus" ? "Plus" : "Free";
-    for (const host of [nodes.accountRow, identity]) {
+    for (const host of [nodes.accountRow, identity, document.getElementById("settingsPlanRow")]) {
       if (!host) continue;
       const mark = host.querySelector(".settings-account-monogram");
-      mark.textContent = user ? monogram(user) : "";
-      mark.classList.toggle("is-pro", tier === "pro");
-      mark.classList.toggle("is-plus", tier === "plus");
-      host.querySelector(".settings-account-name").textContent = name;
-      host.querySelector(".settings-account-email").textContent = email;
+      if (mark) {
+        mark.textContent = user ? monogram(user) : "";
+        mark.classList.toggle("is-pro", tier === "pro");
+        mark.classList.toggle("is-plus", tier === "plus");
+      }
+      const nameNode = host.querySelector(".settings-account-name");
+      if (nameNode) nameNode.textContent = name;
+      const emailNode = host.querySelector(".settings-account-email");
+      if (emailNode) emailNode.textContent = email;
       const plan = host.querySelector(".settings-account-plan");
-      plan.textContent = user ? planName : "";
-      plan.classList.toggle("pro-badge", tier === "pro");
+      if (plan) {
+        plan.textContent = user ? planName : "";
+        plan.classList.toggle("pro-badge", tier === "pro");
+      }
     }
+    // The allowance as the drawer's card says it: a share in percent.
+    const quota = document.getElementById("settingsQuota");
+    const quotaRow = quota && rowFor(quota);
+    if (quotaRow) setRow(quotaRow, { value: (user && App.tokenBudget?.view?.()?.percent) || "" });
   }
 
   // ---- Roles: tabs on a desktop, a list of rows on a phone ----------------
@@ -615,6 +646,7 @@
     if (id === "theme") {
       return {
         title: nameOf(row),
+        lead: "",
         options: THEMES.map(theme => ({ value: theme.value, label: t(theme.label), description: t(theme.description) })),
         current: dark() ? "dark" : "light",
         pick: value => {
@@ -624,14 +656,19 @@
     }
     const select = document.getElementById(id);
     if (!select) return null;
+    const options = Array.from(select.options).filter(option => !option.hidden && !option.disabled).map(option => ({
+      value: option.value, label: textOf(option),
+      description: option.dataset.description
+        || (OPTION_HINTS[id]?.[option.value] ? t(OPTION_HINTS[id][option.value]) : ""),
+      lang: option.getAttribute("lang") || "",
+    }));
+    // The setting's help, unless a script made it the chosen option's
+    // sentence (consensus-insights.js), which the sheet shows there already.
+    const help = textOf(select.closest("label")?.querySelector("small"));
     return {
       title: nameOf(row),
-      options: Array.from(select.options).filter(option => !option.hidden && !option.disabled).map(option => ({
-        value: option.value, label: textOf(option),
-        description: option.dataset.description
-          || (OPTION_HINTS[id]?.[option.value] ? t(OPTION_HINTS[id][option.value]) : ""),
-        lang: option.getAttribute("lang") || "",
-      })),
+      lead: options.some(option => option.description === help) ? "" : help,
+      options,
       current: select.value,
       pick: value => {
         if (select.value === value) return;
@@ -656,6 +693,14 @@
     heading.setAttribute("aria-hidden", "true");
     heading.textContent = choice.title;
     menu.append(heading);
+    if (choice.lead) {
+      const lead = document.createElement("p");
+      lead.className = "settings-choice-lead";
+      lead.id = "settingsChoiceLead";
+      lead.textContent = choice.lead;
+      menu.setAttribute("aria-describedby", lead.id);
+      menu.append(lead);
+    }
     for (const option of choice.options) {
       const item = document.createElement("button");
       item.type = "button";
@@ -972,18 +1017,32 @@
 
   function onClick(event) {
     if (!phone()) return;
-    const row = event.target.closest?.(".settings-row, .settings-account-row, .settings-help-row");
+    const row = event.target.closest?.(".settings-row, .settings-account-row, .settings-side-row");
     if (row && nodes.dialog.contains(row)) {
+      // A link out of the app opens as a link does.
+      if (row.matches("a[href]")) return;
+      // The dialogs below stack over Settings and give the focus back to the
+      // row; Safari leaves a tapped button unfocused.
+      const opener = () => { try { row.focus({ preventScroll: true }); } catch (_) { /* gone */ } };
       if (row.dataset.settingsChoice) showChoice(row);
-      else if (row.dataset.settingsOpenPage) openPage(row);
+      else if (row.dataset.settingsOpenPage) {
+        // The allowance says when it returns ("in 3 h"): fresh as it opens,
+        // as the drawer's card is.
+        if (row.dataset.settingsOpenPage === "settingsQuota") App.sidebarQuota?.sync?.();
+        openPage(row);
+      }
       else if (row === nodes.accountRow) App.settingsTabs?.activate("accountSettingsSection", { via: "nav" });
       else if (row === nodes.guestRow) document.getElementById("settingsLoginButton")?.click();
       else if (row === nodes.helpRow) window.openHelpModal?.({ currentTarget: row });
+      else if (row.id === "settingsFeedbackRow") App.feedback?.open?.({ currentTarget: row });
+      else if (row.id === "settingsSharedLinksRow") { opener(); window.openShareDialog?.("list"); }
+      else if (row.id === "settingsPlanRow") { opener(); App.showAccessInfo?.(); }
+      else if (row.id === "settingsArchiveRow") App.chatArchive?.open?.({ opener: row });
       else if (row.id === "settingsLogoutRow") document.getElementById("logoutButton")?.click();
       return;
     }
-    // The words under a switch are its footnote, not a second switch.
-    if (event.target.closest?.(".custom-checkbox-label small, .settings-choice-row small")) event.preventDefault();
+    // The words under a switch (a page shows them) are not a second switch.
+    if (event.target.closest?.(".custom-checkbox-label small")) event.preventDefault();
   }
 
   function bind() {
@@ -1010,6 +1069,7 @@
     nodes.search = document.getElementById("settingsSearch");
 
     buildRows();
+    buildNotes();
     addChevrons();
     syncRoles();
     nodes.content.dataset.settingsLevel = "0";
@@ -1039,8 +1099,17 @@
       state.openedAt = performance.now();
       refresh();
     });
+    // A footnote follows its help, also when a module rewrites it. Only the
+    // notes change here: they stand outside what is watched, so writing
+    // them wakes nothing (the rows inside it are written by refresh).
+    const notes = new MutationObserver(syncNotes);
+    nodes.body.querySelectorAll("[data-settings-group-note]").forEach(source => {
+      notes.observe(source.closest(".settings-section") || source, { subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: ["hidden", "data-settings-quiet"] });
+    });
     window.addEventListener("consensio:auth-state", refresh);
     window.addEventListener("consensio:memory-changed", refresh);
+    window.addEventListener("consensio:token-budget", refresh);
     App.userSettings?.onChange?.("run_mode", refresh);
     App.userSettings?.onChange?.("reviewers", refresh);
     PHONE.addEventListener?.("change", () => {

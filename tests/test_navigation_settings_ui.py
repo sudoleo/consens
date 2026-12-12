@@ -506,7 +506,7 @@ def test_the_agent_is_the_first_settings_category_and_memory_the_second():
     # Compare's own instruction under its title, after the Agent's rows.
     compare = agent_panel.index('<h4 class="settings-group-title">Compare</h4>')
     assert agent_panel.index('id="systemPromptInput"') > compare > agent_panel.index('id="agentWorkspaceSettings"')
-    assert "The Agent doesn’t use them." in agent_panel
+    assert "the Agent doesn’t use them." in agent_panel
     # Connections: GitHub for the Agent, the own key for Compare.
     connections = settings[settings.index('id="connectionsSettingsSection"'):settings.index('id="displaySettingsSection"')]
     assert connections.index('id="agentGithubSettings"') < connections.index('id="useOwnKeysSwitch"')

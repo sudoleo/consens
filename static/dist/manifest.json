@@ -1,5 +1,5 @@
 {
-  "sources": "f2fb1a9d076d",
+  "sources": "af944a036b32",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -597,19 +597,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.c0efa34e88ca.js",
+      "src": "/static/dist/head.6660183ad901.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.198d08ece6d3.js",
+      "src": "/static/dist/auth.26fd4110f5ef.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.33912f4bb101.js",
+      "src": "/static/dist/firebase.205111b853e1.js",
       "module": true,
       "defer": false
     },
@@ -621,20 +621,20 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.c727dcbda795.js",
+      "src": "/static/dist/app.c659e8730dda.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.32b22a35953e.css",
+    "app": "/static/dist/app.3bd8341ae795.css",
     "landing": "/static/dist/landing.dec20480c899.css",
     "public": "/static/dist/public.4b8d0af93461.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "69f72cce9d5e",
+      "hash": "9a492b2b1ee5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -718,18 +718,18 @@
     }
   },
   "previous_assets": [
+    "app.32b22a35953e.css",
     "app.6bc836aeb863.css",
-    "app.b8dcf9c87735.css",
+    "app.c727dcbda795.js",
     "app.2db49bb1e633.js",
-    "app.fae606a590f8.js",
+    "auth.198d08ece6d3.js",
     "auth.48ec348f8329.js",
-    "auth.fdf13ea8645a.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
+    "firebase.33912f4bb101.js",
     "firebase.8f2e988da711.js",
-    "firebase.19391fcf1f1d.js",
+    "head.c0efa34e88ca.js",
     "head.b5f127d2de02.js",
-    "head.7afbaa1e1829.js",
     "landing.8697c1444dea.css",
     "landing.538d45092148.css",
     "public.db5f97e35be6.css",

@@ -110,9 +110,10 @@ describe('Google selection and consent',()=>{
     expect(d.getElementById('composerGoogleButton')).toBeNull();
     d.getElementById('attachTrigger').click();
     await vi.waitFor(()=>expect(option.hidden).toBe(false));
-    // Connected accounts show right in the row, with the green dot class.
-    expect(option.textContent).toContain('Connected · owner@example.org');
-    expect(option.classList.contains('is-connected')).toBe(true);
+    // One line: the name and its state; the connected account is spoken.
+    expect(option.querySelector('.attach-menu-hint')).toBeNull();
+    expect(d.getElementById('agentGoogleMenuState').textContent).toBe('Off');
+    expect(option.getAttribute('aria-label')).toBe('Gmail & Calendar: off. Connected · owner@example.org');
   });
   it('invites to read as sources while no account is connected',async()=>{
     const {window:w,document:d,state}=boot();
@@ -121,8 +122,18 @@ describe('Google selection and consent',()=>{
     d.getElementById('attachTrigger').click();
     const option=d.getElementById('agentGoogleMenuOption');
     await vi.waitFor(()=>expect(option.hidden).toBe(false));
-    expect(option.textContent).toContain('Read as sources');
-    expect(option.classList.contains('is-connected')).toBe(false);
+    expect(d.getElementById('agentGoogleMenuState').textContent).toBe('Off');
+    expect(option.getAttribute('aria-label')).toBe('Gmail & Calendar: off. Read as sources');
+  });
+  it('says Reconnect as the row\'s value when every account lost its grant',async()=>{
+    const {window:w,document:d,state}=boot();
+    state.connections=state.connections.map(item=>({...item,status:'reconnect'}));
+    w.App.agentGoogle.refreshControls();
+    d.getElementById('attachTrigger').click();
+    const option=d.getElementById('agentGoogleMenuOption');
+    await vi.waitFor(()=>expect(option.hidden).toBe(false));
+    await vi.waitFor(()=>expect(d.getElementById('agentGoogleMenuState').textContent).toBe('Reconnect'));
+    expect(option.getAttribute('aria-label')).toBe('Gmail & Calendar. Reconnect to use');
   });
   it('never offers the row on an installation without Gmail and Calendar',async()=>{
     const {window:w,document:d,state}=boot();

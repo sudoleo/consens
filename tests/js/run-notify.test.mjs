@@ -321,6 +321,13 @@ describe("the switch in Settings", () => {
       .toEqual([false, true, "Blocked in this browser’s site settings."]);
   });
 
+  // A phone's footnote (settings-phone.js) says only why the switch is locked.
+  it("leaves the footnote quiet while the switch can be used", () => {
+    const quiet = app => app.document.getElementById("runNotifyPermission").hasAttribute("data-settings-quiet");
+    expect([quiet(boot({ permission: "granted" })), quiet(boot()), quiet(boot({ permission: "denied" }))])
+      .toEqual([true, true, false]);
+  });
+
   it("asks the browser when switched on, and holds an off on this device", async () => {
     const app = boot();
     const { input } = parts(app);

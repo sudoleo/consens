@@ -2064,8 +2064,9 @@ p.memory-field-hint {
 
 /* --------------------------------------------------------------------------
    On a phone, Memory is a page of Settings (settings-phone.js,
-   components-modals.css): rows at 17px from a 20px edge, no cards; a
-   memory being written or edited is a page of its own, Delete at its foot.
+   components-modals.css): its groups inset like every section's, a row per
+   setting and per memory with its words at the rows' edge; a memory being
+   written or edited is a page of its own, Delete at its foot.
    -------------------------------------------------------------------------- */
 .memory-edit-delete {
   display: none;
@@ -2073,72 +2074,66 @@ p.memory-field-hint {
 
 @media (max-width: 640px) {
   #systemPromptModal[data-presentation="page"] .memory-panel {
-    --memory-inset: 20px;
+    --memory-inset: var(--settings-row-inset, 16px);
   }
 
   #systemPromptModal[data-presentation="page"] .memory-group.is-empty > .memory-card {
     border: 0;
+    background: var(--ground);
   }
 
+  /* The section's own hairlines stand (components-modals.css). */
   #systemPromptModal[data-presentation="page"] #memorySettingsSection .settings-group > .settings-section::before {
-    height: 1px;
-    background: var(--line-soft);
+    content: none;
   }
 
-  #systemPromptModal[data-presentation="page"] p.memory-lead {
-    padding: 8px 20px 12px;
-    color: var(--ink);
-    font-size: 15px;
-    line-height: 1.45;
+  /* Words under a group on the words' edge; a field and a box on the
+     groups' edge. */
+  #systemPromptModal[data-presentation="page"] :is(p.memory-status, .memory-profile-foot, .memory-search-empty) {
+    margin-inline: calc(var(--settings-inset) + var(--settings-row-inset));
   }
 
-  #systemPromptModal[data-presentation="page"] :is(p.memory-status, p.memory-paused-note, .memory-profile-foot, .memory-search, .memory-search-empty) {
-    margin-inline: 20px;
+  #systemPromptModal[data-presentation="page"] :is(p.memory-paused-note, .memory-search) {
+    margin-inline: var(--settings-inset);
   }
 
   #systemPromptModal[data-presentation="page"] p.memory-paused-note {
-    padding: 10px 14px;
+    padding: 10px var(--settings-row-inset);
     font-size: 13px;
   }
 
-  /* Write one, take them over, see what changed: rows that lead on. */
+  /* Write one, take them over, see what changed, connect: rows that lead on. */
   #systemPromptModal[data-presentation="page"] .memory-nav-row {
     min-height: 52px;
-    padding: 8px 0;
+    margin: 0 calc(-1 * var(--settings-row-inset));
+    width: calc(100% + 2 * var(--settings-row-inset));
+    padding: 0 14px 0 var(--settings-row-inset);
     --chevron-size: 14px;
   }
 
-  #systemPromptModal[data-presentation="page"] .memory-nav-row strong,
-  #systemPromptModal[data-presentation="page"] .memory-section-head strong {
+  #systemPromptModal[data-presentation="page"] .memory-nav-row strong {
     color: var(--ink);
     font-size: 17px;
     font-weight: var(--font-weight-regular);
     line-height: 1.3;
   }
 
-  #systemPromptModal[data-presentation="page"] .memory-nav-row small,
-  #systemPromptModal[data-presentation="page"] .memory-section-head small {
-    color: var(--ink-3);
-    font-size: 15px;
-    line-height: 1.35;
+  #systemPromptModal[data-presentation="page"] .memory-nav-row .chevron {
+    opacity: 0.7;
   }
 
   #systemPromptModal[data-presentation="page"] #memoryWriteStart .memory-add-plus {
     display: none;
   }
 
-
-  #systemPromptModal[data-presentation="page"] .memory-section-head {
-    padding: 12px 0 4px;
+  /* Without a connected app the group stays out, and with it its footnote. */
+  #systemPromptModal[data-presentation="page"] .memory-panel[data-state="empty"] .memory-transfer:not(:has(.memory-connection)) + .settings-group-note {
+    display: none;
   }
 
-  /* The memories: their groups under quiet headings, a hairline between. */
-  #systemPromptModal[data-presentation="page"] .memory-group > .settings-group-title {
-    margin: 30px 0 4px;
-  }
-
+  /* The memories: a hairline between them, from the words' edge. */
   #systemPromptModal[data-presentation="page"] .memory-row-main {
-    padding: 10px 8px 10px 20px;
+    padding: 10px 8px 10px var(--memory-inset);
   }
 
   #systemPromptModal[data-presentation="page"] .memory-row-text {
@@ -2168,31 +2163,16 @@ p.memory-field-hint {
     font-size: 17px;
   }
 
-  #systemPromptModal[data-presentation="page"] .memory-history {
-    margin-top: 30px;
-  }
-
-  #systemPromptModal[data-presentation="page"] .memory-transfer-title {
-    margin-top: 30px;
-  }
-
+  /* Export: its name, then the two files, in one row. */
   #systemPromptModal[data-presentation="page"] .memory-export .settings-switch-row {
-    padding: 10px 0 14px;
-  }
-
-  #systemPromptModal[data-presentation="page"] .memory-export .settings-switch-row strong {
-    font-size: 17px;
-    font-weight: var(--font-weight-regular);
-  }
-
-  #systemPromptModal[data-presentation="page"] .memory-export .settings-switch-row small {
-    color: var(--ink-3);
-    font-size: 15px;
+    flex-wrap: nowrap;
+    min-height: 52px;
+    gap: 12px;
   }
 
   #systemPromptModal[data-presentation="page"] .memory-pill-btn {
     min-height: 44px;
-    padding-inline: 16px;
+    padding-inline: 14px;
   }
 
   /* A memory written or edited: the field takes the page, its buttons under

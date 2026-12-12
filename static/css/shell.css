@@ -4678,7 +4678,8 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
    glyphs and the bar's edge. */
 .app-mobile-title,
 .sidebar-search-cancel,
-.sidebar-login { display: none; }
+.sidebar-login,
+.sidebar-settings-label { display: none; }
 
 @media (max-width: 640px) {
   .app-mobile-header {
@@ -4759,9 +4760,12 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
    Up to 640px the drawer is a screen of its own, sorted like a chat app's:
    the search field on top, New chat and Watches as rows, the projects, then
    the chats by day under headings that stay on top while the list scrolls;
-   the account and the legal line at the foot. The whole row is the target
-   (48-52px) and every glyph and word starts 20px from the edge. The tablet
-   (641-1099px) keeps the drawer above. */
+   Settings as the last row, the legal line under it in a browser. The
+   account lives in Settings. The whole row is the target (48-52px). Two
+   edges: glyphs, group words and chat titles start 20px from the screen's
+   edge (the search glyph centred in the same 22px column), the words after
+   a glyph, the field's included, at 56px. The tablet (641-1099px) keeps the
+   drawer above. */
 @media (max-width: 640px) {
   /* A sideways finger on the page opens the drawer (app-init.js
      bindDrawerSwipe): the page pans only up and down, a pinch still zooms.
@@ -4792,10 +4796,10 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
     opacity: 1; visibility: visible; transform: none; transition: none;
   }
   .sidebar-search-box:has(> input:disabled) { display: none; }
-  .sidebar-search-icon { left: 12px; width: 20px; height: 20px; }
+  .sidebar-search-icon { left: 13px; width: 20px; height: 20px; }
   .sidebar-search-box input,
   .sidebar-search-box input:focus {
-    flex: 1 1 auto; min-width: 0; height: 44px; min-height: 44px; padding: 0 12px 0 42px;
+    flex: 1 1 auto; min-width: 0; height: 44px; min-height: 44px; padding: 0 12px 0 48px;
     border-radius: var(--radius-pill); background: var(--well); box-shadow: none;
     font-size: var(--font-size-base);
   }
@@ -4868,29 +4872,29 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   }
   .sidebar #bookmarksLoadMore::after { margin-right: 120px; }
 
-  /* Foot: the account as one row, the legal line under it. It stands at
-     the end of the column, not over the list. */
+  /* Foot: Settings, a row like New chat at the end of the column, not over
+     the list. The account, its plan and its allowance are in Settings, so
+     the account row and the allowance ring are not drawn here. */
   .sidebar-settings {
-    position: static; width: auto; margin: 0; padding: 4px 0 0; border: 0;
+    position: static; width: auto; margin: 0; padding: 8px 0 0; border: 0;
     background: transparent;
   }
-  .sidebar-footer-row { min-height: 56px; gap: 0; padding: 0; }
-  .sidebar-account { margin: 0; padding: 6px 8px 6px 12px; gap: 12px; }
-  .sidebar-account .email-icon { width: 34px; height: 34px; }
-  .sidebar-account-meta { gap: 2px; }
-  #accountIdentity.account-identity {
-    padding-block: 14px; margin-block: -14px;
-    font-size: var(--font-size-base); font-weight: var(--font-weight-medium);
+  .sidebar-footer-row { flex-direction: column; align-items: stretch; gap: 8px; min-height: 0; padding: 0; }
+  .sidebar-footer-row > :is(.sidebar-account, .quota-trigger) { display: none; }
+  .sidebar-settings #editSystemPromptBtn {
+    display: flex; align-items: center; justify-content: flex-start; gap: 14px;
+    width: 100%; height: auto; min-height: 52px; margin: 0; padding: 0 12px;
+    border-radius: var(--radius-sm); color: var(--ink);
+    font: inherit; font-size: var(--font-size-base); font-weight: var(--font-weight-regular, 400);
+    line-height: var(--line-height-tight); text-align: left;
   }
-  .account-plan-line { position: relative; font-size: var(--font-size-ui); }
-  .account-plan-line #upgradeLink { padding-block: 15px; margin-block: -15px; }
-  .sidebar-footer-row .quota-trigger,
-  .sidebar-settings #editSystemPromptBtn { flex: none; width: 44px; height: 44px; }
+  .sidebar-settings .settings-icon svg { width: 22px; height: 22px; }
+  .sidebar-settings .sidebar-settings-label { display: block; }
 
-  /* A guest: Log in, filled, where the account would stand. */
+  /* A guest: Log in, filled, over Settings. */
   body.is-guest .sidebar-login {
-    display: flex; flex: 1 1 auto; align-items: center; justify-content: center;
-    height: 44px; margin: 0 4px 0 4px; padding: 0 16px;
+    display: flex; align-items: center; justify-content: center;
+    height: 44px; margin: 0; padding: 0 16px;
     border: 0; border-radius: var(--radius-pill);
     background: var(--button-bg); color: var(--button-text);
     font: inherit; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold);
@@ -4900,10 +4904,12 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   @media (hover: hover) and (pointer: fine) {
     body.is-guest .sidebar-login:hover { background: var(--button-bg-hover); }
   }
-  body.is-guest .sidebar-account { display: none; }
 
-  /* Legal line: Imprint · Privacy · Terms, quiet, always there. Feedback
-     and the source live in the account sheet on a phone. */
+  /* Legal line: Imprint · Privacy · Terms, quiet. In a browser it stays
+     in the drawer; the app shows it at the foot of Settings
+     (html.native-app, native-bridge.js). Feedback and the source are rows
+     in Settings on a phone. */
+  html.native-app .sidebar-footer-meta { display: none; }
   .sidebar-footer-meta { justify-content: flex-start; gap: 0; min-height: 44px; padding: 0 0 0 4px; font-size: var(--font-size-ui); }
   .sidebar-footer-meta > .sidebar-footer-link,
   .sidebar-footer-meta > .sidebar-footer-link:first-child { min-width: 44px; min-height: 44px; justify-content: flex-start; margin: 0; padding: 0 8px; color: var(--ink-3); }
@@ -4914,40 +4920,15 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .sidebar-footer-meta .sidebar-footer-icons { display: none; }
 }
 
-/* The phone's search field keeps its look under a mouse at this width too. */
+/* The phone's drawer keeps its look under a mouse at this width too. */
 @media (hover: hover) and (pointer: fine) {
   @media (max-width: 640px) {
     .sidebar-search-box input:hover { background: var(--well); box-shadow: none; }
+    /* Settings is a row here: it lights like New chat, its gear holds still. */
+    .sidebar-settings #editSystemPromptBtn:hover { background-color: var(--drawer-tint); color: var(--ink); }
+    .sidebar-settings #editSystemPromptBtn:hover .settings-icon { transform: none; }
   }
 }
-
-/* ---- The account sheet (firebase.js) -----------------------------------------
-   On a phone the account menu is a sheet: the name over the address, then
-   the rows with their glyphs, Settings, Feedback and the source among them,
-   and Log out after a gap. A larger screen keeps its menu of words. */
-/* The id: components-feedback.css shows every row with
-   `#emailPopup .top-bar-about { display: inline-flex !important }`. */
-#emailPopup.email-popup .top-bar-about[hidden] { display: none !important; }
-@media (min-width: 641px) {
-  #emailPopup.email-popup :is(.account-menu-glyph, .account-menu-phone, .user-email-name) { display: none !important; }
-}
-@media (max-width: 640px) {
-  #emailPopup[data-popover][data-sheet] .top-bar-about:not([hidden]) {
-    display: grid !important; align-items: center; justify-items: start; text-align: left; text-decoration: none;
-  }
-  [data-popover][data-sheet] .top-bar-about > .account-menu-glyph { justify-self: center; width: 22px; height: 22px; }
-  [data-popover][data-sheet] .top-bar-about > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  [data-popover][data-sheet] .user-email { flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 20px 14px !important; }
-  /* Log out after its gap starts a group of its own: no hairline over it. */
-  [data-popover][data-sheet] .attach-menu-divider + #logoutButton { background-image: none; }
-  [data-popover][data-sheet] .user-email-name {
-    color: var(--ink); font-size: 17px; font-weight: var(--font-weight-semibold); line-height: 1.3;
-  }
-  [data-popover][data-sheet] .user-email :is(.user-email-name, .user-email-address) {
-    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-}
-
 
 @media (hover: none) {
   .sidebar .bookmark[data-id]:not(.is-renaming, .is-pending, .run-entry):not(:has(.bookmark-menu-button:focus-visible)) {

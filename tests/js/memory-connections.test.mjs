@@ -36,7 +36,7 @@ describe("Connected apps", () => {
     expect(row.querySelector(".memory-connection-name").textContent).toBe("Claude Code");
     expect(row.querySelector(".memory-connection-meta").textContent).toMatch(/Connected .*Last used/);
     expect(row.querySelector("button").getAttribute("aria-label")).toBe("Remove connection: Claude Code");
-    expect($(ctx, "memoryConnections").textContent).toContain("They can never change it.");
+    expect($(ctx, "memoryConnections").textContent).toContain("can read your memory but never change it.");
   });
 
   it("shows the token once, with the three setups built for this site, and forgets it on close", async () => {

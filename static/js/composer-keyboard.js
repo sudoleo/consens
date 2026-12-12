@@ -57,7 +57,7 @@
 // For every layout: body.keyboard-open while a keyboard covers the page,
 // and --keyboard-inset on <body>, how far the keyboard reaches up from the
 // layout viewport's bottom (0px without one).
-// Exporte: window.App.composerKeyboard.sync
+// Exporte: window.App.composerKeyboard.sync, .anchor, .room
 // =====================================================================
 
 (function () {
@@ -290,10 +290,18 @@
   let carried = 0;
   let rideFrame = 0;
 
+  // The floor under the newest question (chat-scroll.js) ends the page a
+  // viewport below it with this room in it. Shrinking, the floor grows
+  // before the room goes; growing, it shrinks after: the page is never a
+  // frame shorter, which would clamp the offset and drop the thread.
   function setRoom(px) {
-    room = Math.max(0, Math.round(px));
+    const next = Math.max(0, Math.round(px));
+    const shrinks = next < room;
+    room = next;
+    if (shrinks) window.App.chatScroll?.changed?.();
     document.body.classList.toggle(ROOM_CLASS, room > 0);
     document.body.style.setProperty("--keyboard-room", `${room}px`);
+    if (!shrinks) window.App.chatScroll?.changed?.();
   }
 
   // Where the thread's content ends now (it ends where its reserved space
@@ -334,9 +342,11 @@
       target = top + amount;
     } else {
       // Back down by what rode up, and at least as far as the room that
-      // goes away demands.
+      // goes away demands; the floor under the newest question keeps it at
+      // the top (chat-scroll.js floorTop).
       const back = Math.min(carried, -delta);
-      const last = root.scrollHeight - window.innerHeight - (room - appCover);
+      const last = Math.max(root.scrollHeight - window.innerHeight - (room - appCover),
+        window.App.chatScroll?.floorTop?.() ?? 0);
       target = Math.max(0, Math.min(top - back, last));
     }
     ride(target, ms, easing, settle);
@@ -482,5 +492,11 @@
   window.addEventListener("pageshow", schedule);
   sync();
 
-  window.App.composerKeyboard = { sync: sync };
+  // A jump of the thread (Send, "Latest message", an opened chat;
+  // chat-scroll.js) sets the page's place anew: what rode up before it is
+  // not given back when the keyboard goes. The question Send had put at
+  // the top fell by the keyboard's height.
+  function anchor() { carried = 0; }
+
+  window.App.composerKeyboard = { sync: sync, anchor: anchor, room: () => room };
 })();

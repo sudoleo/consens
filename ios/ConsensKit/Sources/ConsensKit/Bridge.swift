@@ -20,6 +20,9 @@ public enum Bridge {
     /// fits many times over. Larger goes as a file (`save-file`).
     public static let maxShareText = 200_000
     public static let maxShareTitle = 1_000
+    /// The most files one pick may ask for. The page takes two per message;
+    /// the bound keeps a request from asking the app to read without end.
+    public static let maxPickCount = 10
 }
 
 public enum Capability: String, CaseIterable, Codable, Sendable {
@@ -29,6 +32,10 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
     case keyboard
     case openExternal = "open-external"
+    /// Files from the camera, the photo library or Files, as the page names
+    /// them: WebKit tells the app neither an input's `accept` nor its
+    /// `capture`, so an `<input type="file">` can only open the same choice.
+    case pickFiles = "pick-files"
     /// The page has painted its first finished frame; the app's cover goes.
     case ready
     case saveFile = "save-file"
@@ -74,6 +81,58 @@ public enum BridgeCommand: Equatable, Sendable {
     case share(SharedContent)
     /// The page stands as it will stay: the cover over it can go.
     case ready
+    /// One of the app's pickers at once, the files read for the page.
+    case pickFiles(FilePick)
+}
+
+/// The picker a pick opens.
+public enum FileSource: String, Codable, Sendable {
+    case camera
+    case photos
+    case files
+}
+
+public struct FilePick: Equatable, Sendable {
+    public let source: FileSource
+    /// How many files the page still takes. The photo library stops there;
+    /// Files cannot, and the page says what does not fit.
+    public let count: Int
+    /// A larger file comes without its bytes (`PickedFile.data`).
+    public let maxBytes: Int
+
+    public init(source: FileSource, count: Int, maxBytes: Int) {
+        self.source = source
+        self.count = count
+        self.maxBytes = maxBytes
+    }
+}
+
+/// A picked file as the page receives it. `data` is base64 and absent for a
+/// file over the pick's `maxBytes`: its name and size are enough for the
+/// page to say it is too large, and it does not cross the bridge for that.
+public struct PickedFile: Codable, Equatable, Sendable {
+    public let name: String
+    public let mime: String
+    public let size: Int
+    public let data: String?
+
+    public init(name: String, mime: String, size: Int, data: String?) {
+        self.name = name
+        self.mime = mime
+        self.size = size
+        self.data = data
+    }
+
+    /// Reads a copy the picker made. The media type comes from the
+    /// extension, as a browser's file input reports it.
+    public static func read(_ url: URL, maxBytes: Int) throws -> PickedFile {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        let name = FileName.safe(url.lastPathComponent)
+        guard size <= maxBytes else { return PickedFile(name: name, mime: mime, size: size, data: nil) }
+        let bytes = try Data(contentsOf: url)
+        return PickedFile(name: name, mime: mime, size: bytes.count, data: bytes.base64EncodedString())
+    }
 }
 
 public enum Appearance: String, Codable, Sendable {
@@ -182,6 +241,11 @@ public enum BridgeRequest {
         case Capability.ready.rawValue:
             guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
             return .success(.ready)
+        case Capability.pickFiles.rawValue:
+            guard let payload = try? decoder.decode(Body<PickFilesPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -230,6 +294,19 @@ public enum BridgeRequest {
         let kind: HapticKind
     }
 
+    private struct PickFilesPayload: Decodable {
+        let source: FileSource
+        let count: Int
+        let maxBytes: Int
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            guard (1...Bridge.maxPickCount).contains(count), (1...Bridge.maxFileBytes).contains(maxBytes) else {
+                return .failure(.invalid)
+            }
+            return .success(.pickFiles(FilePick(source: source, count: count, maxBytes: maxBytes)))
+        }
+    }
+
     private struct SharePayload: Decodable {
         let title: String?
         let text: String?
@@ -271,23 +348,29 @@ enum WebAddress {
 /// The answer to one request. `completed` says whether the person went
 /// through with it (a share sheet can be dismissed); it is absent where
 /// there is nothing to decide. `idToken` is Google's, for the page to sign
-/// in to Firebase with.
+/// in to Firebase with. `files` are a pick's, empty when the person closed
+/// the picker.
 public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
     public let idToken: String?
+    public let files: [PickedFile]?
     public let error: BridgeFailure?
 
     public static func done(completed: Bool? = nil) -> BridgeReply {
-        BridgeReply(ok: true, completed: completed, idToken: nil, error: nil)
+        BridgeReply(ok: true, completed: completed, idToken: nil, files: nil, error: nil)
     }
 
     public static func signedIn(idToken: String) -> BridgeReply {
-        BridgeReply(ok: true, completed: nil, idToken: idToken, error: nil)
+        BridgeReply(ok: true, completed: nil, idToken: idToken, files: nil, error: nil)
+    }
+
+    public static func picked(_ files: [PickedFile]) -> BridgeReply {
+        BridgeReply(ok: true, completed: nil, idToken: nil, files: files, error: nil)
     }
 
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
-        BridgeReply(ok: false, completed: nil, idToken: nil, error: failure)
+        BridgeReply(ok: false, completed: nil, idToken: nil, files: nil, error: failure)
     }
 
     public func json() throws -> Data {

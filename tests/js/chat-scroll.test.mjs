@@ -133,6 +133,21 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  // The app's keyboard adds its room under the page (composer-keyboard.js):
+  // the floor counts it as it will be, so it grows before the room goes.
+  it('ends the page one viewport below the question with the keyboard room in it', () => {
+    const app = boot({ askAt: 100 });
+    let room = 328;
+    app.window.App.composerKeyboard = { room: () => room };
+    app.grow(0);
+    expect(floorOf(app)).toBe('max(calc(100dvh - 10px - 328px), 572px)');
+    expect(app.window.App.chatScroll.floorTop()).toBe(100);
+    room = 0;
+    app.grow(0);
+    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 900px)');
+    app.dom.window.close();
+  });
+
   // The live lines are 20.8px tall: an end at the turn's own fraction moved
   // with every line, and at the end of the page every line that crossed a
   // pixel pulled the chat 1px down and back. The end does not depend on the

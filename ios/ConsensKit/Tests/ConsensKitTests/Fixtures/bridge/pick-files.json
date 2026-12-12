@@ -1,0 +1,9 @@
+{
+  "call": { "source": "photos", "count": 2, "maxBytes": 15728640 },
+  "request": {
+    "payload": { "count": 2, "maxBytes": 15728640, "source": "photos" },
+    "type": "pick-files",
+    "v": 1
+  },
+  "expected": { "source": "photos", "count": 2, "maxBytes": 15728640 }
+}

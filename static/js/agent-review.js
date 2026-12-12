@@ -1449,6 +1449,14 @@
     const count = auditCount(review.audit);
     return !count ? 'Review finished: no objections' : count === 1 ? 'Review finished: 1 note' : `Review finished: ${count} notes`;
   }
+  // A phone draws the marks as one overlapping stack that takes no taps of
+  // its own (agent-chat.css); the stack's tap is its first mark's.
+  function stackTaps(stack) {
+    stack.addEventListener('click', event => {
+      const first = stack.querySelector('.agent-inline-model:not(:disabled)');
+      if (event.target === stack && first && getComputedStyle(first).pointerEvents === 'none') first.click();
+    });
+  }
   // The reviewers beside "Thought for …" of a turn in the history, as the
   // live turn shows them (agent-delegation.js); each opens the notes.
   // While the review runs they wait, as its Notes do.
@@ -1458,7 +1466,7 @@
     const reviewers = review.audit?.reviewers || [];
     if (!activity || !reviewers.length) return;
     const models = node('span', 'agent-inline-models agent-history-models');
-    const stack = node('span', 'agent-model-stack'); models.append(stack);
+    const stack = node('span', 'agent-model-stack'); models.append(stack); stackTaps(stack);
     for (const reviewer of reviewers) {
       const name = reviewerName(reviewer);
       const button = node('button', 'agent-inline-model'); button.type = 'button';
@@ -1906,7 +1914,7 @@
       // (agent-delegation.js); a row of their own only without that line.
       const activity = body.parentElement?.querySelector(':scope > * > .agent-activity > summary');
       const models = node(activity ? 'span' : 'div', 'agent-inline-models agent-history-models');
-      const stack = node('span', 'agent-model-stack'); models.append(stack);
+      const stack = node('span', 'agent-model-stack'); models.append(stack); stackTaps(stack);
       const seen = new Set();
       for (const context of contexts) for (const answer of context.answers) {
         const key = answer.model || answer.label;

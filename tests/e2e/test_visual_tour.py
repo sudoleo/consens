@@ -243,6 +243,11 @@ def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=
         "localStorage.setItem('consensio.settingsReset', '2026-10-12');"
         f"localStorage.setItem('theme', {json.dumps(theme)});"
     )
+    if phone:
+        # A phone's browser opens its camera from a file input; Chromium has
+        # that only on Android. The (+) menu shows Camera and Photos then.
+        context.add_init_script(
+            "Object.defineProperty(HTMLInputElement.prototype, 'capture', {value: '', configurable: true});")
     if language:
         context.add_cookies([{"name": "consens_lang", "value": language, "url": server}])
     if init_script:
@@ -633,6 +638,12 @@ def _app_compare(browser, server, view, shoot):
     try:
         _soft_wait(page, "() => document.querySelectorAll('.is-preview .answer-reader-answer').length >= 2")
         shoot(page, "vorschau")
+        # The (+) menu in Compare: the mode's other half, Reasoning a switch.
+        page.click("#attachTrigger")
+        _soft_wait(page, "() => !document.getElementById('attachMenu').hidden")
+        shoot(page, "plus")
+        page.keyboard.press("Escape")
+        _soft_wait(page, "() => document.getElementById('attachMenu').hidden")
 
         # A run through the registry, like test_phase4_frontend: nothing is
         # sent, the projection is the real one.
@@ -712,12 +723,56 @@ def _app_compare(browser, server, view, shoot):
         context.close()
 
 
+# Settings with the workspace of an account that has one: its own group in
+# Agent, GitHub and the logins in Connections. Taken back before the tour
+# goes on, so the other states stay as they were.
+WORKSPACE_ON = """() => {
+  App.vmTime = { used_seconds: 2520, limit_seconds: 7200 };
+  document.body.classList.add('viewer-has-workspace');
+  App.workspaceView?.syncSettings();
+}"""
+WORKSPACE_OFF = """() => {
+  App.vmTime = null;
+  document.body.classList.remove('viewer-has-workspace');
+  App.workspaceView?.syncSettings();
+}"""
+# The end of a long section, once it scrolls.
+SCROLL_SETTINGS = """() => {
+  const body = document.getElementById('settingsBody');
+  if (body.scrollHeight <= body.clientHeight + 4) return false;
+  body.scrollTop = body.scrollHeight;
+  return true;
+}"""
+
+
+def _settings_desktop(browser, server, view, shoot):
+    language = "de" if view[2] == "dark" else "en"
+    context, page = _open(browser, server, view, language=language)
+    try:
+        page.set_default_timeout(6000)
+        page.evaluate(WORKSPACE_ON)
+        page.click("#editSystemPromptBtn")
+        for tab in ("Agent", "Memory", "Connections", "Display"):
+            page.click("#settingsTab" + tab)
+            shoot(page, "settings-" + tab.lower())
+    finally:
+        context.close()
+
+
 def _app_chrome(browser, server, view, shoot):
     if view[0] > 640:
+        _settings_desktop(browser, server, view, shoot)
         return
     language = "de" if view[2] == "dark" else "en"
     context, page = _open(browser, server, view, uid=None, language=language)
     try:
+        page.tap("#toggleSidebarButton")
+        shoot(page, "menu-guest")
+        page.tap("#editSystemPromptBtn")
+        shoot(page, "settings-guest")
+        page.tap("#closeSystemPromptModal")
+        if page.locator("#appSidebar.active").count():
+            page.keyboard.press("Escape")
         page.tap("#authTopLoginBtn")
         shoot(page, "login")
         page.tap("#authTabRegister")
@@ -725,9 +780,17 @@ def _app_chrome(browser, server, view, shoot):
     finally:
         context.close()
 
+    # Google set up, one account connected: the (+) sheet with Drive and
+    # Gmail & Calendar (app-start shows it without).
+    google = {"configured": True, "writes": False, "connections": [
+        {"id": "c1", "email": "tour@example.org", "status": "connected", "capabilities": ["gmail_read", "calendar_read"]}],
+        "drive": {"client_id": "tour.apps.googleusercontent.com", "api_key": "tour", "app_id": "1"}}
     context, page = _open(browser, server, view, language=language, routes={
         "**/bookmarks?*": lambda route: _json(route, {"bookmarks": CHATS, "next_cursor": None}),
         "**/api/my/starter-questions": lambda route: _json(route, {"status": "success", "questions": PREDICTED}),
+        "**/agent/google/connections": lambda route: _json(route, google),
+        "https://accounts.google.com/gsi/client": lambda route: route.fulfill(content_type="text/javascript", body="/* tour */"),
+        "https://apis.google.com/js/api.js": lambda route: route.fulfill(content_type="text/javascript", body="/* tour */"),
     })
     try:
         page.set_default_timeout(6000)
@@ -738,16 +801,44 @@ def _app_chrome(browser, server, view, shoot):
         for tab in ("Agent", "Memory", "Connections", "Display"):
             page.tap("#settingsTab" + tab)
             shoot(page, tab.lower())
+            if page.evaluate(SCROLL_SETTINGS):
+                shoot(page, tab.lower() + "-end")
             page.tap("#settingsBackButton")
+        # A choice's sheet and a text's page, then the sections once more
+        # with a workspace.
+        page.tap("#settingsTabAgent")
+        page.tap("[data-settings-choice='reviewersSetting']")
+        shoot(page, "agent-reviewers")
+        page.tap(".settings-choice-option[aria-checked='true']")
+        page.tap("[data-settings-open-page='reviewerInstructionsSetting']")
+        shoot(page, "agent-instructions")
+        page.tap("#settingsBackButton")
+        page.tap("#settingsBackButton")
+        page.evaluate(WORKSPACE_ON)
+        for tab in ("Agent", "Connections"):
+            page.tap("#settingsTab" + tab)
+            page.evaluate(SCROLL_SETTINGS)
+            shoot(page, tab.lower() + "-workspace")
+            page.tap("#settingsBackButton")
+        page.evaluate(WORKSPACE_OFF)
+        # A known allowance, as the server sends it after a run.
+        page.evaluate("""() => App.renderUsageDisplay({token_budget: {
+            limit: 660000, used: 250800, estimated: 0, reserved: 0, remaining: 409200, revision: 3,
+            day: '2099-01-01', run_estimates: {compare: 32000, consensus: 55000, deep_think: 150000}}})""")
         page.tap("#settingsAccountRow")
         shoot(page, "account")
         assert page.locator("#settingsBackButton .settings-back-label").evaluate(
             "el => el.scrollWidth <= el.clientWidth")
+        page.tap('[data-settings-open-page="settingsQuota"]')
+        shoot(page, "allowance")
+        page.tap("#settingsBackButton")
         page.tap("#settingsBackButton")
         page.tap("#closeSystemPromptModal")
         if page.locator("#appSidebar.active").count():
             page.keyboard.press("Escape")
         page.tap("#attachTrigger")
+        _soft_wait(page, "() => !document.getElementById('attachDriveOption').hidden"
+                         " && !document.getElementById('agentGoogleMenuOption')?.hidden")
         shoot(page, "plus")
         page.keyboard.press("Escape")
         page.tap("#questionInput")

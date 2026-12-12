@@ -98,8 +98,8 @@ def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width,
         # No Save button of its own (a phone's row only opens its page).
         assert row.locator("button:not(.settings-row)").count() == 0
         if phone:
-            # The words of the account in the row, one line.
-            expect(page.locator(f"{INSTRUCTIONS_ROW} .settings-row-sub")).to_have_text(WORDS)
+            # The words of the account as the row's value, cut short at the line's end.
+            expect(page.locator(f"{INSTRUCTIONS_ROW} .settings-row-value")).to_have_text(WORDS)
             open_field(page, phone)
             expect(field).to_be_focused()
             # Saving there is a word in the bar, there once something changed.
