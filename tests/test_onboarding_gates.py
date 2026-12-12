@@ -72,6 +72,7 @@ def test_verification_banner_offers_resend_and_recheck():
 def test_verification_link_returns_to_the_app_with_the_typed_question():
     firebase = read("static/firebase.js")
     app_init = read("static/js/app-init.js")
+    bootstrap = read("static/js/app-bootstrap.js")
     query_send = read("static/js/query-send.js")
 
     # Der Link fuehrt zurueck in die App, nicht in eine Firebase-Sackgasse.
@@ -80,18 +81,18 @@ def test_verification_link_returns_to_the_app_with_the_typed_question():
 
     # Tippen und Absenden sind zwei Rechte: warten heisst nicht schweigen.
     assert "window.userCanTypeQuestions" in app_init
-    assert "consensio.questionDraft.v1" in app_init
+    assert "consensio.questionDraft.v1" in bootstrap
     # Nur echte Tastenanschlaege sind ein Entwurf: der Auth-Callback leert den
     # Composer per clearResponseBoxes und feuert dabei ein programmatisches
     # input-Event - das wuerde den Entwurf sonst loeschen, bevor er gebraucht
     # wird.
-    assert "if (!event.isTrusted) return;" in app_init
+    assert "if (!event.isTrusted) return;" in bootstrap
     # Und weil derselbe Callback das Feld leert, muss der Entwurf danach
     # wieder hinein - nicht nur einmal beim Start.
     assert "window.App.restoreQuestionDraft" in app_init
     assert "window.App?.restoreQuestionDraft?.()" in firebase
     # Der Entwurf verschwindet mit dem echten Lauf.
-    assert "clearQuestionDraft" in app_init
+    assert "clearQuestionDraft" in bootstrap
     assert "window.App.clearQuestionDraft?.()" in query_send
 
 

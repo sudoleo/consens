@@ -3,14 +3,21 @@ import SwiftUI
 
 @main
 struct ConsensApp: App {
-    @State private var shell = Shell.launch()
+    private let shell: Shell?
+
+    init() {
+        // Start navigation while SwiftUI builds the first scene. A view's
+        // .task would wait for the web view and cover to be mounted.
+        shell = Self.hostsTests ? nil : Shell.launch()
+        shell?.start()
+    }
 
     var body: some Scene {
         WindowGroup {
-            if Self.hostsTests {
-                Color(.ground).ignoresSafeArea()
-            } else {
+            if let shell {
                 ShellView(shell: shell)
+            } else {
+                Color(.ground).ignoresSafeArea()
             }
         }
     }

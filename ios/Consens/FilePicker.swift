@@ -32,14 +32,26 @@ enum FilePicker {
         return .picked(files)
     }
 
-    /// Picked files stay until the next launch: the page may read one
-    /// long after the picker closed, when the message is sent.
+    /// WebKit can still be reading a file long after the picker closed.
+    /// Each launch has its own directory so that even a large cleanup can
+    /// overlap the first frame and a new pick without deleting that pick.
+    private static let picks = FileManager.default.temporaryDirectory.appending(
+        path: "picks/\(UUID().uuidString)", directoryHint: .isDirectory)
+
     static func removeEarlierPicks() {
-        try? FileManager.default.removeItem(at: picks)
+        Task.detached(priority: .utility) { [picks] in
+            clearEarlierPicks(keeping: picks)
+        }
     }
 
-    private static let picks = FileManager.default.temporaryDirectory.appending(
-        path: "picks", directoryHint: .isDirectory)
+    nonisolated static func clearEarlierPicks(keeping active: URL) {
+        let manager = FileManager.default
+        let folders = try? manager.contentsOfDirectory(
+            at: active.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        for folder in folders ?? [] where folder.lastPathComponent != active.lastPathComponent {
+            try? manager.removeItem(at: folder)
+        }
+    }
 
     private static func pick(from source: FileSource, limit: Int?) async -> [URL] {
         switch source {
@@ -150,8 +162,14 @@ enum FilePicker {
             objc_setAssociatedObject(picker, &CameraDelegate.key, delegate, .OBJC_ASSOCIATION_RETAIN)
             host.present(picker, animated: true)
         }
-        guard let data = image?.jpegData(compressionQuality: 0.9) else { return [] }
+        guard let image else { return [] }
         let url = newFolder().appending(path: "photo.jpg", directoryHint: .notDirectory)
+        return await savePhoto(image, at: url)
+    }
+
+    // Camera images can take longer to encode than the sheet takes to close.
+    @concurrent private static func savePhoto(_ image: SendableImage, at url: URL) async -> [URL] {
+        guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -188,7 +206,7 @@ enum FilePicker {
     private struct SendableImage: @unchecked Sendable {
         let image: UIImage
 
-        func jpegData(compressionQuality: CGFloat) -> Data? {
+        nonisolated func jpegData(compressionQuality: CGFloat) -> Data? {
             image.jpegData(compressionQuality: compressionQuality)
         }
     }

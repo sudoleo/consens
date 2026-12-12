@@ -1,6 +1,6 @@
 // Inviting the first question. Three jobs around the composer:
 //
-// 1. Guests type. Their Send keeps the question (draft, app-init.js) and
+// 1. Guests type. Their Send keeps the question (draft, app-bootstrap.js) and
 //    opens the sign-in; once the new session can run it, the question goes
 //    out by itself (afterAccessUpdate, called by updateQuestionInputAccess),
 //    in Agent as the guest saw it, or in the mode the guest chose.
@@ -159,6 +159,7 @@
 
   function init() {
     const input = field();
+    if (input && App.initComposerAutosize) App.resizeQuestionInput = App.initComposerAutosize(input);
     input?.addEventListener("paste", event => {
       const pasted = event.clipboardData?.getData("text") || "";
       if (pasted.trim().length >= PASTE_MIN_CHARS) source = "pasted";
@@ -181,6 +182,8 @@
       else window.addEventListener("load", count, { once: true });
     }
     window.addEventListener("hashchange", questionFromLink);
+    if (input && !input.disabled && App.composer && App.composerKeyboard
+        && !document.body.classList.contains("is-watch-view")) App.composerReady?.();
   }
 
   // The same link while the app is open: the address bar's keyword typed in

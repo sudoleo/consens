@@ -63,7 +63,10 @@ describe("render-blocking vendor scripts (F8)", () => {
       const script = tag(name);
       expect(script, name).toBeTruthy();
       expect(script).toMatch(/\sdefer[\s>]/);
-      expect(head.indexOf(script)).toBeLessThan(head.indexOf('script.group != "head"'));
+      const composer = head.indexOf('script.group == "auth"');
+      expect(composer).toBeGreaterThan(-1);
+      expect(head.indexOf(script)).toBeGreaterThan(composer);
+      expect(head.indexOf(script)).toBeLessThan(head.indexOf('script.group not in ("head", "auth")'));
     }
   });
 });

@@ -50,6 +50,7 @@ BUNDLE_PREFIX = "/i18n/"
 # translates it as it arrives (static/js/i18n.js). The reader's words are not
 # parsed at all (i18n.parse); this bounds what stays.
 MAX_TRANSLATED_PAGE_CHARS = 2_000_000
+_STARTER_MARKER = "<!--curated-starters-->"
 
 
 def _vary(headers: MutableHeaders, *names: str) -> None:
@@ -224,8 +225,16 @@ class I18nMiddleware:
         if language in i18n.TRANSLATED_LANGUAGES:
             canonical = f"{SITE_URL}{i18n.localized_path(page_path, language)}" if prefixed else ""
             if len(source) <= MAX_TRANSLATED_PAGE_CHARS:
+                # pick_curated already localizes these buttons. Keep the per-request
+                # sample out of the translation cache so the large shell is reusable.
+                sample = None
+                if page_path in ("/app", "/app/watches") and source.count(_STARTER_MARKER) == 2:
+                    before, sample, after = source.split(_STARTER_MARKER)
+                    source = before + _STARTER_MARKER + after
                 source = i18n.translate_html(source, language, link_prefix=i18n.LOCALE_PREFIX.get(language, ""),
                                              canonical=canonical)
+                if sample is not None:
+                    source = source.replace(_STARTER_MARKER, sample, 1)
             bundle = i18n.client_bundle(language)
             if bundle is not None:
                 source = _after_charset(source, f'<script src="{bundle.url}"></script>')

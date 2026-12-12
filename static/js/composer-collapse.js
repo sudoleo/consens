@@ -261,10 +261,9 @@
     // Reflow, damit der Startwert zusammen mit der aktiven Transition als
     // "before-change style" feststeht — sonst springt der Block direkt aufs Ziel.
     void box.offsetHeight;
-    if (edges.length) {
-      for (const edge of edges) edge.el.style.transition = "";
-      void box.offsetHeight;
-    }
+    // The destination style owns the transition. Restore it together
+    // with its target edges, avoiding an intermediate layout on focus.
+    for (const edge of edges) edge.el.style.transition = "";
     box.style.height = `${to}px`;
     releaseEdges(edges);
 
@@ -453,6 +452,7 @@
   // from where it is, instead of rising by the note (54px) and sinking back.
   let typing = document.body.classList.contains("keyboard-open");
   new MutationObserver(function () {
+    if (!window.document?.body) return;
     if (typing !== document.body.classList.contains("keyboard-open")) {
       typing = !typing;
       if (animationTimer) settleAnimation();
@@ -517,10 +517,10 @@
 
   function syncStartRoom() {
     roomFrame = 0;
-    const dock = composerBox();
-    const greeting = startGreeting();
+    const dock = dockedStart() ? composerBox() : null;
+    const greeting = dock && startGreeting();
     let yields = false;
-    if (dock && greeting && dockedStart()) {
+    if (greeting) {
       if (document.body.classList.contains("keyboard-open")) {
         const header = document.querySelector(".app-mobile-header");
         const lift = parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0;
@@ -538,7 +538,11 @@
   }
 
   function queueStartRoom() {
-    if (!roomFrame) roomFrame = window.requestAnimationFrame(syncStartRoom);
+    // No greeting is in the thread. Composer and body classes change
+    // throughout an answer and should not schedule a layout to find it.
+    if (roomFrame || !window.document?.body) return;
+    if (!dockedStart() && !document.body.classList.contains(YIELD_CLASS)) return;
+    roomFrame = window.requestAnimationFrame(syncStartRoom);
   }
 
   // The examples and the note leave or come back in one frame when the
@@ -550,9 +554,10 @@
     const open = document.body.classList.contains("keyboard-open");
     if (open === keyboardWasOpen) return;
     keyboardWasOpen = open;
+    if (!yieldedRoom || !dockedStart() || reducedMotion.matches
+      || !document.body.classList.contains("keyboard-moving")) return;
     const greeting = startGreeting();
-    if (!greeting || !yieldedRoom || !dockedStart() || reducedMotion.matches
-      || !document.body.classList.contains("keyboard-moving") || typeof greeting.animate !== "function") return;
+    if (typeof greeting?.animate !== "function") return;
     const body = getComputedStyle(document.body);
     const raw = body.getPropertyValue("--dur-keyboard").trim();
     const ms = (parseFloat(raw) || 0) * (raw.endsWith("ms") ? 1 : 1000);
@@ -572,6 +577,7 @@
   }
 
   new MutationObserver(function () {
+    if (!window.document?.body) return;
     glideGreeting();
     queueStartRoom();
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });

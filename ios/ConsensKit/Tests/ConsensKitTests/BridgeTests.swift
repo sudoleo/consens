@@ -157,8 +157,8 @@ import UniformTypeIdentifiers
         replies["signedIn"] = .signedIn(idToken: token)
         #expect(Set(replies.keys) == Set(fixture.keys))
         for (name, reply) in replies {
-            let encoded = try JSONSerialization.jsonObject(with: reply.json()) as? NSDictionary
-            #expect(encoded == fixture[name], "\(name)")
+            #expect(JSONSerialization.isValidJSONObject(reply.webObject))
+            #expect(reply.webObject as NSDictionary == fixture[name], "\(name)")
         }
     }
 }

@@ -373,8 +373,21 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         BridgeReply(ok: false, completed: nil, idToken: nil, files: nil, error: failure)
     }
 
-    public func json() throws -> Data {
-        try JSONEncoder.canonical.encode(self)
+    /// WebKit takes an object. A round trip through JSON would serialize
+    /// and parse every base64 photo again while the picker animates away.
+    public var webObject: [String: Any] {
+        var result: [String: Any] = ["ok": ok]
+        if let completed { result["completed"] = completed }
+        if let idToken { result["idToken"] = idToken }
+        if let error { result["error"] = error.rawValue }
+        if let files {
+            result["files"] = files.map { file in
+                var item: [String: Any] = ["name": file.name, "mime": file.mime, "size": file.size]
+                if let data = file.data { item["data"] = data }
+                return item
+            }
+        }
+        return result
     }
 }
 

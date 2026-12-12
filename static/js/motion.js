@@ -143,25 +143,32 @@
   // for base.css's --press-scale).
   const PRESSABLE = "button, [role='button'], [role='tab'], [role='switch'], [role='menuitem'], "
     + "[role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], summary";
+  const touch = window.matchMedia?.("(hover: none) and (pointer: coarse)");
   let pressed = null;
+  let releaseTiming;
 
-  function release() {
-    const element = pressed;
+  function release(event) {
+    if (!pressed || (event && event.pointerId !== pressed.pointerId)) return;
+    const { element } = pressed;
     pressed = null;
-    if (!element) return;
-    const from = getComputedStyle(element).boxShadow;
     element.removeAttribute("data-pressed");
-    const to = getComputedStyle(element).boxShadow;
-    if (reduced() || from === to || typeof element.animate !== "function") return;
-    element.animate([{ boxShadow: from }, { boxShadow: to }], { duration: ms("release"), easing: ease("out") });
+    if (reduced() || !element.isConnected || typeof element.animate !== "function") return;
+    // The implicit last frame is the control's own shadow, including
+    // focus changes. No read/write/read of its styles before the click.
+    element.animate([{ boxShadow: "var(--press-shadow)", offset: 0 }], releaseTiming);
   }
 
   function press(event) {
-    if (event.pointerType !== "touch" || !event.isPrimary) return;
+    if (event.pointerType !== "touch" || !event.isPrimary || !touch?.matches) return;
     release();
     const element = event.target.closest?.(PRESSABLE);
     if (!element || element.matches(":disabled, [aria-disabled='true'], [inert] *")) return;
-    pressed = element;
+    // Sheets and switches have their own feedback. A long press in the
+    // chat list opens the menu without tinting the row (layout.css).
+    if (element.closest("[data-sheet], #bookmarksContainer")
+        || element.matches("#systemPromptModal[data-presentation='page'] .settings-body input[role='switch']")) return;
+    releaseTiming ??= { duration: ms("release"), easing: ease("out") };
+    pressed = { element, pointerId: event.pointerId };
     element.setAttribute("data-pressed", "");
   }
 

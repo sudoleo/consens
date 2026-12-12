@@ -128,6 +128,19 @@ describe("composer keyboard in the iPhone app", () => {
     window.close();
   });
 
+  it("cancels the keyboard ride when a chat jump takes ownership", () => {
+    const { window, tell } = phone({ app: true });
+    const frames = new Map();
+    window.requestAnimationFrame = fn => { frames.set(1, fn); return 1; };
+    window.cancelAnimationFrame = id => frames.delete(id);
+    window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
+    tell(comes.detail);
+    expect(frames.size).toBe(1);
+    window.App.composerKeyboard.anchor();
+    expect(frames.size).toBe(0);
+    window.close();
+  });
+
   it("leaves the question Send put at the top where it is when the keyboard goes", () => {
     const { window, tell, body } = phone({ app: true });
     let y = 500;

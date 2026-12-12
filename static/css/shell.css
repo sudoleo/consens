@@ -4286,9 +4286,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     padding-top: calc(var(--app-mobile-header-height) + 12px);
   }
 
-  .sidebar:not(.active) { box-shadow: none; }
-  /* The mobile menu also covers Watches; shared dialogs remain above it. */
-  .sidebar.active { z-index: var(--z-header); }
+  /* The leading edge covers the header even before the finger lifts
+     and while closing. Row menus and dialogs still sit above it. */
+  .sidebar { z-index: calc(var(--z-header) + 2); }
 
   body.is-reading-chrome-hidden .app-mobile-header,
   body:has(.sidebar.active) .app-mobile-header {
@@ -4323,23 +4323,36 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
    mark inside the sidebar turns into a close mark: three lines fold into an X,
    so the control says what it will do.
    -------------------------------------------------------------------------- */
+/* Only the scrim opts into inheriting the drag position. A long thread
+   and every chat in the list can keep their existing computed styles. */
+@property --drawer-progress {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
 @media (max-width: 1099px) {
   body::after {
     content: "";
     position: fixed;
     inset: 0;
-    z-index: calc(var(--z-sidebar) - 1);
+    z-index: calc(var(--z-header) + 1);
     background: var(--scrim);
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity var(--dur-layer) var(--ease-standard), visibility 0s var(--ease-linear) var(--dur-layer);
+    transition: opacity var(--dur-sheet-out) var(--ease-out), visibility 0s var(--ease-linear) var(--dur-sheet-out);
   }
   body:has(.sidebar.active)::after {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity var(--dur-layer) var(--ease-standard), visibility 0s;
+    transition: opacity var(--dur-sheet-out) var(--ease-out), visibility 0s;
+  }
+  body:has(.sidebar.is-dragging)::after {
+    --drawer-progress: inherit;
+    opacity: var(--drawer-progress);
+    visibility: visible;
+    transition: none;
   }
   /* Nothing behind the dim pans: a swipe on it belongs to
      the menu (app-init.js). The dim is body's ::after, and a pseudo
@@ -4350,7 +4363,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
      up and down stay the list's own scroll, a pinch still zooms. While the
      finger holds it, it moves with the finger and nothing else. */
   .sidebar.active { touch-action: pan-y pinch-zoom; }
-  .sidebar.is-dragging { transition: none; }
+  .sidebar.is-dragging { transition: none; will-change: transform; }
   #sidebarToggleInner svg line {
     transform-box: view-box;
     transform-origin: 12px 12px;
@@ -4768,8 +4781,6 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .sidebar {
     width: min(86vw, 360px);
     padding: max(8px, env(safe-area-inset-top, 0px)) 8px max(4px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
-    transition: transform var(--dur-layer) var(--ease-out), background-color var(--dur-layer) var(--ease-standard),
-      box-shadow var(--dur-layer) var(--ease-standard);
   }
 
   /* Head: the search field. The close glyph is not drawn: the dim

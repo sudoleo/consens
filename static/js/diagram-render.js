@@ -1153,8 +1153,12 @@
   function start() {
     render(document);
     // The app and the public pages mark dark mode on <body> or <html>.
+    let lastTheme = themeName();
     const repaint = () => {
+      if (!window.document?.documentElement) return;
       const theme = themeName();
+      if (theme === lastTheme) return;
+      lastTheme = theme;
       document.querySelectorAll(".md-diagram.is-drawn").forEach(place => {
         if (place.dataset.drawn !== theme) fill(place);
       });

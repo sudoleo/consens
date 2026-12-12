@@ -88,10 +88,10 @@ final class Shell {
 
     func start() {
         guard watching == nil else { return }
-        FilePicker.removeEarlierPicks()
         watching = Task { [weak self] in await self?.reloadAfterCrashes() }
-        network.start { [weak self] in self?.networkReturned() }
         open(config.home)
+        network.start { [weak self] in self?.networkReturned() }
+        FilePicker.removeEarlierPicks()
     }
 
     /// "Try again" in the offline view.
@@ -114,9 +114,11 @@ final class Shell {
 
     private func open(_ url: URL) {
         loading?.cancel()
-        loading = Task { [weak self, page] in
+        let navigation = page.load(url)
+        loading = Task { [weak self] in
             do {
-                for try await event in page.load(url) where event == .committed {
+                for try await event in navigation where event == .committed {
+                    guard !Task.isCancelled else { return }
                     self?.arrived()
                 }
             } catch {
@@ -175,7 +177,8 @@ final class Shell {
     /// The keyboard's next move, for composer-keyboard.js. Dispatched as an
     /// event: a page that does not listen (an older web) is not bothered.
     private func tell(_ motion: KeyboardMotion) {
-        Task { [page] in
+        // Submit in the same main-actor turn as keyboardWillChangeFrame.
+        Task.immediate { [page] in
             _ = try? await page.callJavaScript(
                 "window.dispatchEvent(new CustomEvent(name, { detail }))",
                 arguments: ["name": KeyboardMotion.eventName, "detail": motion.detail])
@@ -191,6 +194,7 @@ final class Shell {
     func perform(_ command: BridgeCommand) async -> BridgeReply {
         switch command {
         case .appearance(let scheme):
+            guard appearance != scheme else { return .done() }
             appearance = scheme
             memory.remember(scheme)
             return .done()

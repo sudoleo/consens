@@ -1513,7 +1513,9 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
     height: 100%;
     padding: 12px;
     background: var(--sidebar-bg);
-    box-shadow: 16px 0 48px rgba(0, 0, 0, 0.18);
+    /* The border and the scrim separate the two surfaces. Moving the
+       drawer only transforms a layer, without repainting a blurred edge. */
+    transition: transform var(--dur-sheet-out) var(--ease-out);
     transform: translateX(-100%);
   }
 

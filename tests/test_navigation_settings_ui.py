@@ -342,7 +342,7 @@ def test_chat_textarea_does_not_keep_the_generic_inset_frame():
 def test_chat_textarea_grows_until_responsive_height_limit():
     template = read("templates/index.html")
     input_css = read("static/css/components-input.css")
-    app_init = read("static/js/app-init.js")
+    invite = read("static/js/composer-invite.js")
 
     assert 'id="questionInput" rows="1"' in template
     assert "resize: none;" in input_css
@@ -350,11 +350,10 @@ def test_chat_textarea_grows_until_responsive_height_limit():
     assert "max-height: 220px;" in input_css
     assert "@media (max-width: 1099px)" in input_css
     assert "max-height: 180px;" in input_css
-    # The autosize module owns listeners; initialization and the public trigger
-    # remain wired through app-init. Actual resizing is covered in JS/Chromium.
-    assert "window.App.initComposerAutosize(questionInput)" in app_init
-    assert "window.App.resizeQuestionInput = resizeQuestionInput" in app_init
-    assert position("static/js/composer-autosize.js") < position("static/js/app-init.js")
+    # Measuring the first edit must work before the Firebase module can run.
+    trigger = "App.resizeQuestionInput = App.initComposerAutosize(input)"
+    assert invite.index(trigger) < invite.index("App.composerReady")
+    assert position("composer-autosize.js") < position("composer-invite.js") < position("firebase.js")
 
 
 def test_hero_greeting_requires_agent_mode_and_available_space():
@@ -643,9 +642,11 @@ def test_logout_clears_the_loaded_run_and_aborts_active_streams():
     firebase = read("static/firebase.js")
     app_init = read("static/js/app-init.js")
 
-    assert "function resetLoadedRunAfterLogout()" in firebase
+    assert "function resetLoadedRunAfterLogout({ keepInput = false } = {})" in firebase
+    assert "const keepInput = !previousAuthUid && !authState.known;" in firebase
     assert 'window.App?.runRegistry?.clearAll?.("logout");' in firebase
-    assert "window.clearResponseBoxes?.({ silent: true });" in firebase
+    assert "window.clearResponseBoxes?.({ silent: true, keepInput });" in firebase
+    assert "if (inputBox && !options.keepInput)" in app_init
     assert "window.App?.watch?.resetAfterLogout?.();" in firebase
     assert "await signOut(auth);" in firebase
     logout = firebase.split("async function performLogout()", 1)[1].split(

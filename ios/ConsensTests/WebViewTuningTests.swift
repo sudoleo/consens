@@ -30,10 +30,31 @@ import WebKit
         // The soft overshoot at the ends stays the page's to give or not.
         #expect(webView.scrollView.bounces)
         #expect(webView.scrollView.keyboardDismissMode == .interactive)
+        #expect(!webView.scrollView.delaysContentTouches)
+        #expect(webView.scrollView.canCancelContentTouches)
     }
 }
 
 @Suite struct TestHostTests {
+    @Test func thePhoneCanUseAdaptiveFrameRates() {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool == true)
+    }
+
+    @Test func launchCleanupPreservesFilesPickedDuringLaunch() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        let active = root.appending(path: "active", directoryHint: .isDirectory)
+        let old = root.appending(path: "old", directoryHint: .isDirectory)
+        defer { try? manager.removeItem(at: root) }
+        for directory in [active, old] {
+            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data([1]).write(to: directory.appending(path: "photo"))
+        }
+        FilePicker.clearEarlierPicks(keeping: active)
+        #expect(!manager.fileExists(atPath: old.path))
+        #expect(try Data(contentsOf: active.appending(path: "photo")) == Data([1]))
+    }
+
     @Test func theTestHostLoadsNoPage() {
         #expect(ConsensApp.hostsTests)
     }

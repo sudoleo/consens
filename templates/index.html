@@ -58,6 +58,8 @@
   {% for script in frontend.scripts if script.group == "head" %}
   <script src="{{ script.src }}"></script>
   {% endfor %}
+  {# Fetch the field and the CSS at high priority even while the parser
+     waits for the head script. Their execution still follows document order. #}
   {# Same URL the stylesheet's Latin @font-face resolves to: the download
      starts with the HTML instead of after the CSS, so first paint usually has
      Inter. latin-ext and rest load only when a page contains their letters. #}
@@ -69,7 +71,10 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js">
-  <link rel="stylesheet" href="{{ frontend.style }}">
+  <link rel="stylesheet" href="{{ frontend.style }}" fetchpriority="high">
+  {% for script in frontend.scripts if script.group == "auth" %}
+  <script defer fetchpriority="high" src="{{ script.src }}"></script>
+  {% endfor %}
   {% include "partials/head_icons.html" %}
   <!-- Marked (Markdown -> HTML) and DOMPurify (HTML sanitizer). Deferred: no
        head script calls them, and deferred scripts and modules run in
@@ -85,11 +90,11 @@
         data-js="{{ asset_url('/static/vendor/katex/0.19.0/dist/katex.min.js') }}"
         data-auto-render="{{ asset_url('/static/vendor/katex/0.19.0/dist/contrib/auto-render.min.js') }}">
   {#
-    Everything below the local vendor libraries: the auth watchdog, the two ES modules
+    Below the local vendor libraries: the two ES modules
     and the deferred app group. Notes on individual files (load-order
     constraints included) live next to them in static/js/bundles.json.
   #}
-  {% for script in frontend.scripts if script.group != "head" %}
+  {% for script in frontend.scripts if script.group not in ("head", "auth") %}
   <script src="{{ script.src }}"{% if script.module %} type="module"{% endif %}{% if script.defer %} defer{% endif %}></script>
   {% endfor %}
   {% set content_hashed_app_assets = true %}
@@ -680,10 +685,10 @@
            vorhergesagte. Sichtbar nur im Hero und bei leerem Feld
            (composer.css). -->
       <div id="composerStarters" class="composer-starters" role="group" aria-label="Example questions">
-        {% for starter in starters %}
+        <!--curated-starters-->{% for starter in starters %}
         <button type="button" class="composer-starter" data-starter="{{ starter.key }}"
           data-question="{{ starter.question }}">{% include "partials/starter_icon.html" %}{{ starter.label }}</button>
-        {% endfor %}
+        {% endfor %}<!--curated-starters-->
       </div>
       <!-- Disclaimer + Legal-Links gehören zum Eingabebereich. Dadurch folgen
            sie dessen Hero-/Agent-Mode-Bewegung und bleiben immer darunter. -->

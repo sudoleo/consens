@@ -147,6 +147,43 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         context.close()
 
 
+@pytest.mark.parametrize("uid", [None, "account-a"], ids=["guest", "account"])
+def test_native_first_tap_types_before_firebase_and_survives_its_arrival(browser, phase4_server, uid):
+    """Stop the SDK download indefinitely, so this is a dependency test, not a stopwatch."""
+    context = _context(browser, 390, 844, mobile=True, uid=uid, init_script="""
+        window.__ready = [];
+        window.consensNative = {version: 1, capabilities: ["ready", "keyboard", "appearance"]};
+        window.webkit = {messageHandlers: {consens: {postMessage(request) {
+          if (request.type === "ready") __ready.push(document.readyState);
+          return Promise.resolve({ok: true});
+        }}}};
+    """)
+    page = context.new_page()
+    pending, errors = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _routes(page)
+    page.route("**/firebase-auth.js", lambda route: pending.append(route))
+    try:
+        page.goto(phase4_server + "/app", wait_until="commit")
+        page.wait_for_function("() => __ready.length === 1", timeout=5000)
+        assert page.evaluate("() => !window.auth && !!App.composer && !!App.composerKeyboard")
+        field = page.locator("#questionInput")
+        field.tap()
+        expect(field).to_be_focused()
+        page.keyboard.type("Ein erster Entwurf ", delay=10)
+        field.evaluate("el => el.setSelectionRange(4, 10)")
+        assert pending
+        pending[0].fulfill(content_type="application/javascript", body=FIREBASE_AUTH_STUB)
+        _settled(page)
+        expect(field).to_be_focused()
+        expect(field).to_have_value("Ein erster Entwurf ")
+        assert field.evaluate("el => [el.selectionStart, el.selectionEnd]") == [4, 10]
+        assert page.evaluate("() => __ready.length") == 1
+        assert not errors
+    finally:
+        context.close()
+
+
 def test_a_session_firebase_keeps_paints_the_account_before_firebase_answers(browser, phase4_server):
     """No guest page first after a sign-in that stored only Firebase's own user."""
     html = urllib.request.urlopen(phase4_server + "/app").read().decode("utf-8")
@@ -163,6 +200,27 @@ def test_a_session_firebase_keeps_paints_the_account_before_firebase_answers(bro
         frames = _frames(page)
         assert all(not frame["guestButtons"] and frame["demo"] == "-" for frame in frames), frames
         assert all(frame["agent"].startswith("chip:") and frame["greeting"] == "Get a second opinion. And a third." for frame in frames), frames
+    finally:
+        context.close()
+
+
+def test_model_access_arrives_while_session_cookie_is_still_pending(browser, phase4_server):
+    context = _context(browser, 390, 844, mobile=True, init_script="localStorage.setItem('id_token', 'cached');")
+    page = context.new_page()
+    pending = []
+    _routes(page)
+    page.route("**/confirm-registration", lambda route: pending.append(route))
+    try:
+        page.goto(phase4_server + "/app", wait_until="domcontentloaded")
+        page.wait_for_function("() => App.agentAccess?.allowed === true", timeout=5000)
+        assert len(pending) == 1
+        field = page.locator("#questionInput")
+        field.tap()
+        page.keyboard.type("Hallo")
+        _json(pending[0], {"status": "ok"})
+        _settled(page)
+        expect(field).to_be_focused()
+        expect(field).to_have_value("Hallo")
     finally:
         context.close()
 

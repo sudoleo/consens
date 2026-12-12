@@ -1,5 +1,5 @@
 {
-  "sources": "f0bfb60318ec",
+  "sources": "bbbee8518385",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -597,19 +597,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.cac3759664a7.js",
+      "src": "/static/dist/head.3a59322111f7.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.5140814cc5d5.js",
+      "src": "/static/dist/auth.e7970cc85749.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.1d6500d9c046.js",
+      "src": "/static/dist/firebase.d4b95857f908.js",
       "module": true,
       "defer": false
     },
@@ -621,20 +621,20 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.322a2b95c37f.js",
+      "src": "/static/dist/app.76e99880bea6.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.3dc63787c55f.css",
-    "landing": "/static/dist/landing.dec20480c899.css",
-    "public": "/static/dist/public.4b8d0af93461.css"
+    "app": "/static/dist/app.98b06681c2a3.css",
+    "landing": "/static/dist/landing.3395e09e4aac.css",
+    "public": "/static/dist/public.49eac7e6ccfa.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "7f2002c8e088",
+      "hash": "cdec2c032994",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -686,7 +686,7 @@
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "0eb26c971ec2",
+      "hash": "e3aab46c4725",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -701,7 +701,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "f085075c014a",
+      "hash": "b98c59019dfe",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -718,21 +718,21 @@
     }
   },
   "previous_assets": [
+    "app.3dc63787c55f.css",
     "app.3bd8341ae795.css",
-    "app.32b22a35953e.css",
+    "app.322a2b95c37f.js",
     "app.3b418e8e8a78.js",
-    "app.c659e8730dda.js",
+    "auth.5140814cc5d5.js",
     "auth.c8d48b59265d.js",
-    "auth.26fd4110f5ef.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
+    "firebase.1d6500d9c046.js",
     "firebase.205111b853e1.js",
-    "firebase.33912f4bb101.js",
+    "head.cac3759664a7.js",
     "head.6660183ad901.js",
-    "head.c0efa34e88ca.js",
+    "landing.dec20480c899.css",
     "landing.8697c1444dea.css",
-    "landing.538d45092148.css",
-    "public.db5f97e35be6.css",
-    "public.6384f56ad36c.css"
+    "public.4b8d0af93461.css",
+    "public.db5f97e35be6.css"
   ]
 }

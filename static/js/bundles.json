@@ -37,7 +37,7 @@
         },
         {
           "file": "static/js/composer-autosize.js",
-          "note": "App.sizeQuestionInput / App.initComposerAutosize. Head bundle so app-bootstrap.js can size a question waiting in the field before the first paint; app-init.js installs the listeners."
+          "note": "App.sizeQuestionInput / App.initComposerAutosize. Head bundle so app-bootstrap.js can size a question waiting in the field before the first paint; composer-invite.js installs the listeners before sign-in."
         },
         "static/js/app-bootstrap.js",
         "static/js/app-state.js",
@@ -69,8 +69,17 @@
       "name": "auth",
       "kind": "classic",
       "defer": true,
-      "note": "The layers every module opens (dialogs, popovers, notices, App.confirm) and the auth watchdog. Before firebase.js, which opens the login dialog while it evaluates (a Google redirect coming back) and builds the account menu.",
+      "note": "The first usable composer and keyboard, the shared layers (dialogs, popovers, notices, App.confirm) and the auth watchdog. Before firebase.js, which opens the login dialog while it evaluates (a Google redirect coming back) and builds the account menu.",
       "files": [
+        "static/js/composer-collapse.js",
+        {
+          "file": "static/js/composer-keyboard.js",
+          "note": "iOS Safari keeps the layout viewport under the keyboard; hangs the fixed thread composer from the visual viewport's bottom edge (body.keyboard-open, --keyboard-edge)."
+        },
+        {
+          "file": "static/js/composer-invite.js",
+          "note": "App.composerInvite: a guest's Send (query-send.js), the send after sign-in (app-init.js updateQuestionInputAccess), the example questions and the source of the ask event (app-core.js trackAsk). Initializes the composer before Firebase."
+        },
         {
           "file": "static/js/motion.js",
           "note": "App.motion: the motion tokens of foundation.css for script (ms, ease, reduced, leave). First: the overlay modules read it."
@@ -331,15 +340,6 @@
         {
           "file": "static/js/app-update.js",
           "note": "App.appUpdate: loads a newer deploy while the page is idle and unseen, then reopens the saved chat (window.openBookmark, consensio:auth-state)."
-        },
-        "static/js/composer-collapse.js",
-        {
-          "file": "static/js/composer-keyboard.js",
-          "note": "iOS Safari keeps the layout viewport under the keyboard; hangs the fixed thread composer from the visual viewport's bottom edge (body.keyboard-open, --keyboard-edge)."
-        },
-        {
-          "file": "static/js/composer-invite.js",
-          "note": "App.composerInvite: a guest's Send (query-send.js), the send after sign-in (app-init.js updateQuestionInputAccess), the example questions and the source of the ask event (app-core.js trackAsk). Called at runtime only."
         },
         {
           "file": "static/js/letter-clouds.js",

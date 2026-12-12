@@ -9,13 +9,19 @@ enum Presenter {
     /// Writes the file to a folder of its own and offers it in the share
     /// sheet ("Save to Files", AirDrop, Mail, ...). True if the person
     /// went through with it. The folder is gone once the sheet closes.
-    static func share(_ file: SharedFile) async throws -> Bool {
+    // A share can write and remove up to 64 MB. Only presenting the
+    // sheet needs the main actor.
+    @concurrent static func share(_ file: SharedFile) async throws -> Bool {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "share/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appending(path: file.fileName, directoryHint: .notDirectory)
         try file.data.write(to: url, options: [.atomic, .completeFileProtection])
+        return try await showFile(at: url)
+    }
+
+    private static func showFile(at url: URL) async throws -> Bool {
         guard let host = frontmost() else { throw PresenterError.noWindow }
         return await withCheckedContinuation { continuation in
             let once = Once(continuation)

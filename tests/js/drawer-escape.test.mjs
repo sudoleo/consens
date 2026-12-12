@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
 
@@ -53,6 +53,7 @@ async function bootNarrowApp() {
         matches: query.includes("max-width"),
         addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
       });
+      window.PointerEvent ??= window.MouseEvent;
       window.fetch = () => new Promise(() => {});
       window.HTMLCanvasElement.prototype.getContext = () => null;
       window.createStartDemoChip = () => {};
@@ -93,5 +94,74 @@ describe("Escape in the sidebar drawer", () => {
     expect(sidebar.classList.contains("active")).toBe(false);
     expect(errors).toEqual([]);
     window.close();
+  });
+});
+
+async function touchDrawer(right = 0) {
+  const { window, document, errors } = await bootNarrowApp();
+  const sidebar = document.getElementById("appSidebar");
+  const frames = new Map();
+  let next = 0;
+  window.requestAnimationFrame = fn => { frames.set(++next, fn); return next; };
+  window.cancelAnimationFrame = id => frames.delete(id);
+  const paint = () => {
+    const current = [...frames.values()];
+    frames.clear();
+    current.forEach(fn => fn(16));
+  };
+  const measure = vi.spyOn(sidebar, "getBoundingClientRect").mockReturnValue({ width: 300, right });
+  function touch(type, x, timeStamp, y = 400) {
+    const event = new window.Event("pointer" + type, { bubbles: true });
+    Object.defineProperty(event, "timeStamp", { value: timeStamp });
+    Object.assign(event, { clientX: x, clientY: y, pointerId: 2, isPrimary: true, pointerType: "touch" });
+    document.body.dispatchEvent(event);
+  }
+  return { sidebar, document, errors, touch, frames, paint, measure };
+}
+
+describe("the drawer follows the finger", () => {
+  it("writes the latest sample once per frame and releases from that point", async () => {
+    const { sidebar, document, errors, touch, frames, paint, measure } = await touchDrawer();
+    touch("down", 4, 0);
+    for (let x = 20; x <= 164; x += 2) touch("move", x, x);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(frames.size).toBe(1);
+    expect(sidebar.style.transform).toBe("");
+    paint();
+    expect(sidebar.style.transform).toBe("translateX(-150px)");
+    expect(document.body.style.getPropertyValue("--drawer-progress")).toBe("0.5");
+    touch("move", 180, 190);
+    touch("up", 180, 192);
+    paint();
+    expect(sidebar.style.transform).toBe("");
+    expect(document.body.style.getPropertyValue("--drawer-progress")).toBe("");
+    expect(sidebar.classList.contains("active")).toBe(true);
+    expect(document.activeElement.id).toBe("sidebarToggleInner");
+    expect(errors).toEqual([]);
+  });
+
+  it("picks up a moving panel at its visible edge and cancels without a stale frame", async () => {
+    const { sidebar, touch, paint } = await touchDrawer(70);
+    touch("down", 4, 0);
+    touch("move", 64, 20);
+    paint();
+    expect(sidebar.style.transform).toBe("translateX(-180px)");
+    touch("move", 194, 30);
+    touch("cancel", 194, 40);
+    paint();
+    expect(sidebar.style.transform).toBe("");
+    expect(sidebar.classList.contains("active")).toBe(false);
+  });
+
+  it("ignores an old flick, but accepts one large sample even before the next paint", async () => {
+    const { sidebar, touch } = await touchDrawer();
+    touch("down", 4, 0);
+    touch("move", 84, 16);
+    touch("up", 84, 250);
+    expect(sidebar.classList.contains("active")).toBe(false);
+    touch("down", 4, 500);
+    touch("move", 180, 520);
+    touch("up", 180, 540);
+    expect(sidebar.classList.contains("active")).toBe(true);
   });
 });

@@ -434,7 +434,9 @@
     return element.localName === "textarea" && !element.closest(MARKED_SELECTOR) && !inSkipped(element.parentElement);
   }
 
-  function translateContainer(element, deep) {
+  function translateContainer(element, deep, visited) {
+    if (visited?.has(element)) return;
+    visited?.add(element);
     if (skipped(element)) {
       if (fieldAttributesAllowed(element)) translateAttributes(element);
       return;
@@ -452,7 +454,7 @@
         continue;
       }
       flush();
-      if (deep && type === 1) translateContainer(child, true);
+      if (deep && type === 1) translateContainer(child, true, visited);
     }
     flush();
   }
@@ -494,13 +496,16 @@
         if (block) shallow.add(block);
       }
     }
+    // During parsing the observer sees both a parent and its descendants.
+    // Mark only elements actually visited, so UI inside skipped regions still runs.
+    const visited = deep.size && (deep.size > 1 || shallow.size) ? new Set() : null;
     for (const element of deep) {
-      if (element.isConnected && !skipped(element) && (element.matches(UI_SELECTOR) || !inSkipped(element.parentElement))) {
-        translateContainer(element, true);
+      if (!visited?.has(element) && element.isConnected && !skipped(element) && (element.matches(UI_SELECTOR) || !inSkipped(element.parentElement))) {
+        translateContainer(element, true, visited);
       }
     }
     for (const element of shallow) {
-      if (element.isConnected && !inSkipped(element)) translateContainer(element, false);
+      if (!visited?.has(element) && element.isConnected && !inSkipped(element)) translateContainer(element, false);
     }
     observer.takeRecords();
   }

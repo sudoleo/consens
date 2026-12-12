@@ -98,7 +98,8 @@ Prod-Firestore.
 
 ## Der Start
 
-Kein weißer Blitz, kein Sprung:
+`ConsensApp.init` startet die WebKit-Anfrage, während SwiftUI die erste
+Szene aufbaut. Das Aufräumen alter Anhänge läuft im Hintergrund.
 
 - **Startbildschirm** (`UILaunchScreen` in `ios/Config/Info.plist`): die
   Farbe `Ground` und das Zeichen in der Mitte, 56 pt breit
@@ -106,8 +107,10 @@ Kein weißer Blitz, kein Sprung:
 - **Abdeckung** (`Cover` in `OfflineView.swift`): dieselbe Fläche mit dem
   Zeichen an derselben Stelle (`Cover.markWidth`, `test_brand_assets.py`
   hält beide gleich). Sie steht über der WebView, bis die Seite `ready`
-  sagt (`native-bridge.js` nach `DOMContentLoaded` und zwei gemalten
-  Frames), und blendet dann in 220 ms aus. Kommt kein `ready` (eine ältere
+  sagt. `native-bridge.js` meldet dies zwei Animationsframes nach Einrichtung
+  von Eingabefeld und Tastatur, auch wenn Firebase noch lädt. Ab diesem
+  Moment erreichen Eingaben und VoiceOver die Seite. Die Abdeckung blendet
+  in 120 ms aus, bei „Bewegung reduzieren“ verschwindet sie sofort. Kommt kein `ready` (eine ältere
   Seite, ein Fehler im Skript), fällt sie spätestens 4 s nach dem Commit
   (`Shell.coverLimit`). Weil die Abdeckung das Zeichen eben in der Mitte
   gezeigt hat, lässt die Startseite ihr eigenes in der App weg
@@ -141,6 +144,10 @@ Was die App an der `WKWebView` hinter SwiftUIs `WebView` einstellt
 (`WebViewHost.swift`; SwiftUI reicht sie nicht heraus, `WebViewAnchor`
 sucht sie im Fenster):
 
+- **Berührung und Bildrate.** `delaysContentTouches = false` gibt den ersten
+  Kontakt sofort weiter. Beginnt eine Scrollgeste, darf sie den Tipp abbrechen.
+  `CADisableMinimumFrameDurationOnPhone` erlaubt Core Animation auf ProMotion
+  höhere Bildraten. Die tatsächliche Rate bestimmen iOS und WebKit.
 - **Die Seite bewegt sich nur auf und ab.** Zur Seite gibt sie nie nach
   (`alwaysBounceHorizontal = false`, die Seite ist nie breiter als der
   Bildschirm): ein schräger Wisch zieht sie nicht von den Rändern weg. Auf
@@ -313,7 +320,10 @@ Datei über `maxBytes` kommt nur mit Name und Größe, damit die Seite sie als
 zu groß nennt. Ohne Kamera (Simulator) antwortet die Brücke `unsupported`.
 Eine App ohne `pick-files` bekommt vom Web nur die Kachel „Files“, die das
 Feld mit der Zwischenfrage öffnet. Fotos kommen als JPEG oder PNG
-(`FileName.picked`), Kopien liegen bis zum nächsten Start in `tmp/picks`.
+(`FileName.picked`), jede Sitzung hat unter `tmp/picks` einen eigenen Ordner.
+Kamera-Konvertierung und Dateioperationen beim Teilen laufen außerhalb
+des Main Actors. Die Brücke gibt die Auswahl direkt als Objekt an WebKit
+zurück. Das spart eine weitere JSON-Kopie der Bilddaten.
 
 ## Texte
 

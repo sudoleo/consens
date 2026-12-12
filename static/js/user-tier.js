@@ -93,11 +93,12 @@
 
       // Pro-Optionen: nur fuer Pro entsperren.
       dropdown.querySelectorAll('option.premium-option').forEach(option => {
-        option.textContent = option.textContent
+        const label = option.textContent
           .replace(/^Pro:\s*/i, '')
           .replace(' (Pro only)', '')
           .trim();
-        option.disabled = !isPro;
+        if (option.textContent !== label) option.textContent = label;
+        if (option.disabled !== !isPro) option.disabled = !isPro;
       });
 
       // Falls die aktuell gewaehlte Option jetzt gesperrt ist, auf die erste
