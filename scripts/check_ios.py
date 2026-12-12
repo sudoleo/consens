@@ -27,7 +27,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 IOS = ROOT / "ios"
-SOURCES = ("Consens", "ConsensTests", "ConsensKit/Package.swift", "ConsensKit/Sources", "ConsensKit/Tests")
+SOURCES = (
+    "Consens", "ConsensTests", "ConsensUITests",
+    "ConsensKit/Package.swift", "ConsensKit/Sources", "ConsensKit/Tests",
+)
 # The CI's macOS image has the same device (.github/workflows/tests.yml, job ios).
 DESTINATION = "platform=iOS Simulator,name=iPhone 18 Pro"
 WARNING = re.compile(r"^(?P<path>/[^:\n]+\.swift):\d+:\d+: warning: .+$", re.M)

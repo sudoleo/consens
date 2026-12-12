@@ -1652,6 +1652,10 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       derselben Stelle, dann blendet die Seite ein; nie Weiß auf Dunkel,
       kein Sprung des Zeichens. Ausnahme, die iOS vorgibt: System hell,
       App dunkel zeigt erst den hellen Startbildschirm (docs/ios-app.md).
+- [ ] Nach einem Kaltstart als erste Aktion direkt ins Eingabefeld tippen,
+      Text eingeben, die Tastatur schließen und erneut tippen. Mehrmals
+      wiederholen, auch mit Doppeltipp zum Markieren. Die App bleibt offen,
+      der Entwurf erhalten und die Eingabe reagiert bei jedem Versuch.
 - [ ] Tastatur, auch am Gerät: keine Leiste mit Pfeilen und „Fertig“ über
       ihr; der Composer fährt im Takt der Tastatur, steht an ihrer Kante,
       ohne Lücke und ohne Sprung, Senden bleibt sichtbar, auf dem

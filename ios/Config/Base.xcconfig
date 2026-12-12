@@ -1,5 +1,5 @@
 // Settings every target and configuration shares (docs/ios-app.md).
-// Targets add theirs in Consens.xcconfig and ConsensTests.xcconfig.
+// Each target adds its own settings in the file named after it.
 
 SDKROOT = iphoneos
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator

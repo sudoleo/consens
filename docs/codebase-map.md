@@ -469,8 +469,11 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   Swift-Hülle um `https://www.consens.io/app` (SwiftUI `WebView`/`WebPage`,
   iOS 26, Swift 6, keine Fremdabhängigkeit). Logik im Swift-Package
   `ios/ConsensKit`; einziger Vertrag mit dem Web ist die Brücke
-  `App.native` (§8). Geprüft mit `dev.ps1 check ios`, in der CI im Job
-  `ios` auf macOS, nur wenn eine Änderung die App erreicht.
+  `App.native` (§8). `ShellScene` erzeugt `Shell` samt `WebPage` erst in der
+  `.task` der eingebundenen Szene und startet dann die Navigation. So ist UIKit
+  beim ersten Tipp für die Gestenzustellung bereit. `ConsensUITests` prüft
+  Kaltstart, Eingabe und erneutes Fokussieren im Simulator auf einer lokalen
+  Testseite. `dev.ps1 check ios` und der CI-Job `ios` führen den Test aus.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).

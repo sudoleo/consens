@@ -3,27 +3,40 @@ import SwiftUI
 
 @main
 struct ConsensApp: App {
-    private let shell: Shell?
-
-    init() {
-        // Start navigation while SwiftUI builds the first scene. A view's
-        // .task would wait for the web view and cover to be mounted.
-        shell = Self.hostsTests ? nil : Shell.launch()
-        shell?.start()
-    }
-
     var body: some Scene {
         WindowGroup {
-            if let shell {
-                ShellView(shell: shell)
-            } else {
+            if Self.hostsTests {
                 Color(.ground).ignoresSafeArea()
+            } else {
+                ShellScene()
             }
         }
     }
 
-    /// Under `xcodebuild test` the app only hosts ConsensTests: it loads no
-    /// page, so a test run never reaches consens.io and never leaves that
-    /// page's theme in the memory of the app the simulator starts next.
+    /// The hosted tests supply their own pages. The UI test launches a
+    /// separate app process with a loopback origin and the normal scene.
     static let hostsTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+}
+
+/// Construct WebPage only after SwiftUI has mounted the scene. Creating it
+/// during App.init can leave UIKit without a valid target for the first
+/// touch on a field. Deferring just the navigation is not sufficient.
+struct ShellScene: View {
+    @State private var shell: Shell?
+
+    var body: some View {
+        Group {
+            if let shell {
+                ShellView(shell: shell)
+            } else {
+                Cover(state: .starting, retry: {})
+            }
+        }
+        .task {
+            guard shell == nil else { return }
+            let instance = Shell.launch()
+            shell = instance
+            instance.start()
+        }
+    }
 }

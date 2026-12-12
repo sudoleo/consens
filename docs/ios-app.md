@@ -30,6 +30,7 @@ ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien än
 ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client)
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js)
+ios/ConsensUITests/       XCUITest mit eigenem App-Start und lokalem Eingabefeld
 ios/ConsensKit/           Swift-Package mit der Logik, ohne Simulator testbar (swift test)
 ios/.swift-format         Format: 4 Leerzeichen, 120 Zeichen
 static/js/native-bridge.js   die Web-Seite der Brücke
@@ -98,8 +99,13 @@ Prod-Firestore.
 
 ## Der Start
 
-`ConsensApp.init` startet die WebKit-Anfrage, während SwiftUI die erste
-Szene aufbaut. Das Aufräumen alter Anhänge läuft im Hintergrund.
+SwiftUI setzt zuerst `ShellScene` mit dem Startbild ins Fenster. Erst deren
+`.task` erzeugt `Shell` samt `WebPage` und startet sofort die Navigation.
+Entsteht die `WebPage` schon in `App.init`, kann UIKit unter iOS 27.2 beim
+ersten Tipp ins Eingabefeld in der Gestenerkennung abbrechen. Auch eine
+später gestartete Navigation schützt davor nicht. `@State` hält die Hülle
+über weitere Aufrufe derselben Szene hinweg. Das Aufräumen alter Anhänge
+läuft im Hintergrund.
 
 - **Startbildschirm** (`UILaunchScreen` in `ios/Config/Info.plist`): die
   Farbe `Ground` und das Zeichen in der Mitte, 56 pt breit
@@ -350,6 +356,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   Xcode): `swift format lint --strict`, `swift test` (ConsensKit) und
   `xcodebuild test` im Simulator „iPhone 18 Pro“. Jede Warnung in einer
   Swift-Datei unter `ios/` lässt die Prüfung scheitern.
+  `ConsensUITests` startet die Debug-App als eigenen Prozess. Eine kleine
+  HTML-Seite auf der Loopback-Adresse des Simulators stellt ein Textfeld
+  bereit. Der Test tippt hinein, schreibt, schließt das Feld und schreibt
+  erneut. Er nutzt den regulären App-Start mit `CONSENS_BASE_URL` und
+  braucht weder einen laufenden Dev-Server noch eine Anmeldung.
 - `check changed` startet sie, wenn sich etwas unter `ios/`,
   `static/js/native-bridge.js`, `dev.ps1` oder `scripts/check_ios.py`
   geändert hat (`IOS_READS` in `scripts/check_changed.py`). Die Dateinamen

@@ -18,16 +18,25 @@
 			remoteGlobalIDString = C0A5E5000000000000000010;
 			remoteInfo = Consens;
 		};
+		C0A5E5000000000000000048 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0A5E5000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0A5E5000000000000000010;
+			remoteInfo = Consens;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		C0A5E5000000000000000004 /* Consens.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Consens.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0A5E5000000000000000005 /* ConsensTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ConsensTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0A5E5000000000000000055 /* ConsensUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ConsensUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0A5E5000000000000000009 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		C0A5E500000000000000000A /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		C0A5E500000000000000000B /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		C0A5E500000000000000000C /* Consens.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Consens.xcconfig; sourceTree = "<group>"; };
 		C0A5E500000000000000000D /* ConsensTests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ConsensTests.xcconfig; sourceTree = "<group>"; };
+		C0A5E500000000000000004D /* ConsensUITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = ConsensUITests.xcconfig; sourceTree = "<group>"; };
 		C0A5E500000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -40,6 +49,11 @@
 		C0A5E5000000000000000007 /* ConsensTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = ConsensTests;
+			sourceTree = "<group>";
+		};
+		C0A5E5000000000000000057 /* ConsensUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ConsensUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -60,6 +74,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0A5E5000000000000000042 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -68,6 +89,7 @@
 			children = (
 				C0A5E5000000000000000006 /* Consens */,
 				C0A5E5000000000000000007 /* ConsensTests */,
+				C0A5E5000000000000000057 /* ConsensUITests */,
 				C0A5E5000000000000000008 /* Config */,
 				C0A5E5000000000000000003 /* Products */,
 			);
@@ -78,6 +100,7 @@
 			children = (
 				C0A5E5000000000000000004 /* Consens.app */,
 				C0A5E5000000000000000005 /* ConsensTests.xctest */,
+				C0A5E5000000000000000055 /* ConsensUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -90,6 +113,7 @@
 				C0A5E500000000000000000B /* Release.xcconfig */,
 				C0A5E500000000000000000C /* Consens.xcconfig */,
 				C0A5E500000000000000000D /* ConsensTests.xcconfig */,
+				C0A5E500000000000000004D /* ConsensUITests.xcconfig */,
 				C0A5E500000000000000000E /* Info.plist */,
 			);
 			path = Config;
@@ -144,6 +168,29 @@
 			productReference = C0A5E5000000000000000005 /* ConsensTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		C0A5E5000000000000000040 /* ConsensUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0A5E5000000000000000044 /* Build configuration list for PBXNativeTarget "ConsensUITests" */;
+			buildPhases = (
+				C0A5E5000000000000000041 /* Sources */,
+				C0A5E5000000000000000042 /* Frameworks */,
+				C0A5E5000000000000000043 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C0A5E5000000000000000047 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C0A5E5000000000000000057 /* ConsensUITests */,
+			);
+			name = ConsensUITests;
+			packageProductDependencies = (
+			);
+			productName = ConsensUITests;
+			productReference = C0A5E5000000000000000055 /* ConsensUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -158,6 +205,10 @@
 						CreatedOnToolsVersion = 27.2;
 					};
 					C0A5E5000000000000000020 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = C0A5E5000000000000000010;
+					};
+					C0A5E5000000000000000040 = {
 						CreatedOnToolsVersion = 27.2;
 						TestTargetID = C0A5E5000000000000000010;
 					};
@@ -183,6 +234,7 @@
 			targets = (
 				C0A5E5000000000000000010 /* Consens */,
 				C0A5E5000000000000000020 /* ConsensTests */,
+				C0A5E5000000000000000040 /* ConsensUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -196,6 +248,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C0A5E5000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C0A5E5000000000000000043 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -219,6 +278,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C0A5E5000000000000000041 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -226,6 +292,11 @@
 			isa = PBXTargetDependency;
 			target = C0A5E5000000000000000010 /* Consens */;
 			targetProxy = C0A5E5000000000000000028 /* PBXContainerItemProxy */;
+		};
+		C0A5E5000000000000000047 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0A5E5000000000000000010 /* Consens */;
+			targetProxy = C0A5E5000000000000000048 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -251,9 +322,23 @@
 			};
 			name = Debug;
 		};
+		C0A5E5000000000000000045 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0A5E500000000000000004D /* ConsensUITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
 		C0A5E5000000000000000026 /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = C0A5E500000000000000000D /* ConsensTests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		C0A5E5000000000000000046 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0A5E500000000000000004D /* ConsensUITests.xcconfig */;
 			buildSettings = {
 			};
 			name = Release;
@@ -289,6 +374,15 @@
 			buildConfigurations = (
 				C0A5E5000000000000000025 /* Debug */,
 				C0A5E5000000000000000026 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C0A5E5000000000000000044 /* Build configuration list for PBXNativeTarget "ConsensUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0A5E5000000000000000045 /* Debug */,
+				C0A5E5000000000000000046 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

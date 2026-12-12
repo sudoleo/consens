@@ -1,0 +1,68 @@
+import Network
+import XCTest
+
+#if DEBUG
+    /// The hosted tests create WebPage after launch. Only a separate process
+    /// exercises the real App initializer and UIKit's first touch dispatch.
+    final class FirstInputTests: XCTestCase {
+        @MainActor func testFirstTouchAfterLaunchAndRefocus() throws {
+            continueAfterFailure = false
+            let server = try serveInput()
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launch()
+            let field = app.textViews["Question"]
+            XCTAssertTrue(field.waitForExistence(timeout: 12))
+            field.tap()
+            field.typeText("1")
+            XCTAssertEqual(field.value as? String, "1")
+            app.buttons["Close"].tap()
+            XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 3))
+            field.tap()
+            // WebKit can put the caret on either side of the first character.
+            field.typeText("1")
+            XCTAssertEqual(field.value as? String, "11")
+            XCTAssertEqual(app.state, .runningForeground)
+        }
+
+        // Use the Debug build's ordinary local origin. No network outside the
+        // simulator, production data or extra launch paths in the app.
+        private func serveInput() throws -> NWListener {
+            let parameters = NWParameters.tcp
+            parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+            let server = try NWListener(using: parameters)
+            let ready = expectation(description: "Local page listening")
+            server.stateUpdateHandler = { state in
+                if case .ready = state { ready.fulfill() }
+            }
+            server.newConnectionHandler = { connection in
+                connection.start(queue: .global())
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
+                    guard data != nil else { return connection.cancel() }
+                    let body = """
+                        <!doctype html>
+                        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+                        <body style="padding-top:120px">
+                        <button id="dismiss" onclick="document.querySelector('textarea').blur()">Close</button>
+                        <p><textarea aria-label="Question" style="font-size:18px"
+                          onblur="document.getElementById('dismiss').textContent='Closed'"></textarea></p>
+                        <script>
+                        document.addEventListener('touchstart', () => {}, {passive:true});
+                        window.webkit.messageHandlers.consens.postMessage({v:1,type:'ready',payload:{}});
+                        </script>
+                        """
+                    let response =
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                        + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
+                    connection.send(
+                        content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                }
+            }
+            server.start(queue: .global())
+            wait(for: [ready], timeout: 5)
+            return server
+        }
+    }
+#endif

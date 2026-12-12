@@ -38,6 +38,16 @@
                ReferencedContainer = "container:Consens.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "C0A5E5000000000000000040"
+               BuildableName = "ConsensUITests.xctest"
+               BlueprintName = "ConsensUITests"
+               ReferencedContainer = "container:Consens.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

@@ -37,7 +37,7 @@ if ($Command -eq 'help') {
     Write-Host 'browser:  build:check + Playwright using a disposable Firestore emulator'
     Write-Host 'rules:    client SDK access checks using a disposable Firestore emulator'
     Write-Host '          browser and rules queue behind each other machine-wide (fixed ports): start, then wait'
-    Write-Host 'ios:      the iPhone app on a Mac with Xcode: swift format, ConsensKit tests, app tests in the simulator'
+    Write-Host 'ios:      the iPhone app on a Mac with Xcode: swift format, ConsensKit tests, app and UI tests in the simulator'
     Write-Host 'CI: pushes run backend/frontend and the dependency audit, and ios when a change reaches the app;'
     Write-Host '    browser-and-rules also runs nightly;'
     Write-Host '    full checks run when a PR becomes ready for review or by manual selection.'
