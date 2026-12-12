@@ -67,11 +67,10 @@
   font-size: var(--font-size-xs);
   font-weight: 400;
 }
-/* In a chat the files sit above the question (row: composer.css). */
-.chat-input-container > #attachmentBar:not([hidden]) {
-  padding-bottom: 8px;
-}
+/* The composer supplies the gap to the question. On a phone, keep files
+   a little inside the curve of the field without narrowing the text. */
 @media (max-width: 640px) {
+  .chat-input-container > #attachmentBar:not([hidden]) { margin-inline: 4px; padding: 2px 0 0; }
   #attachmentBar .attachment-chip { flex: 1 1 calc(50% - 4px); }
   #attachmentBar .attachment-chip:only-child { flex-grow: 0; flex-basis: 100%; }
   #attachmentBar .attachment-chip-preview { gap: 6px; padding-inline: 6px; }

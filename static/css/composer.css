@@ -47,7 +47,7 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: 6px;
-  row-gap: 8px;
+  row-gap: var(--space-1);
 }
 
 .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips) {
@@ -246,7 +246,7 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 .chat-input-container .attach-trigger,
 .chat-input-container .input-action-btn-primary { width: 36px; height: 36px; min-width: 36px; min-height: 36px; border-radius: 50%; }
 /* 44px to the finger, the drawing stays 36px. Send has no
-   pseudo-element to spare (::before is the house light, ::after the launch
+   pseudo-element to spare (::before is the reflection, ::after the launch
    ring), so its box grows by the hit area and draws its circle in the
    middle: the padding is the hit area, the margin gives the room back. */
 @media (pointer: coarse) {
@@ -343,10 +343,7 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
     flex: 1 1 0;
   }
   body:not(.is-hero, .direct-comparison-preview) .chat-input-container > .input-field {
-    min-height: 34px;
-    max-height: 180px;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    max-height: calc(7lh + 12px);
   }
   body:not(.is-hero, .direct-comparison-preview) .chat-input-container:not(.is-multiline) .composer-models { margin-left: 0; }
   /* One line means one line for the hint too, as on a collapsed phone:
@@ -461,10 +458,8 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field {
     order: 2;
     flex: 1 1 0;
-    min-height: 34px;
-    max-height: 34px;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    min-height: calc(1lh + 12px);
+    max-height: calc(1lh + 12px);
   }
   /* One line means one line for the hint too: a long one ("Sign in to start
      asking questions for free" at 320px) wrapped and showed half of its
@@ -988,19 +983,13 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   }
 }
 
-/* ---- The start field grows with the window --------------------------------
-   Beyond a 1440px window (layout.css, --hero-grow) the field's own sizes
-   follow the column: its padding and corners, the question's size and the
-   room it starts with, the words and marks of the row. (+) and Send keep
-   their 36px, as the 44px a finger gets. */
+/* Let the first line grow with the type, not with the width of the window.
+   Its left inset still matches the greeting and the first example. */
 @media (min-width: 1441px) {
   body.is-hero:not(.direct-comparison-active) .chat-input-container {
-    padding: calc(12px + var(--hero-grow) * 0.036) calc(14px + var(--hero-grow) * 0.054) calc(10px + var(--hero-grow) * 0.036);
-    border-radius: calc(var(--start-field-radius) + var(--hero-grow) * 0.036);
-    row-gap: calc(8px + var(--hero-grow) * 0.036);
+    padding-inline: calc(14px + var(--hero-grow) * 0.054);
   }
   body.is-hero:not(.direct-comparison-active) .chat-input-container .input-field {
-    min-height: calc(72px + var(--hero-grow) * 0.16);
     font-size: calc(var(--font-size-base) + var(--hero-grow) * 0.018);
   }
   body.is-hero:not(.direct-comparison-active) .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display,
@@ -1039,7 +1028,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    docked at the bottom, (+) on the left, the question at reading size (17px,
    which iOS does not zoom), Send or Demo on the right, both drawn 38px and
    44px to the finger (composer.css above). Touched, it opens upward: the
-   question on top, at most six lines before it scrolls, and under it one
+   question on top, at most five lines before it scrolls, and under it one
    row that never wraps, (+), the reviewers, the chat model (with its level
    from 420px) and Send fixed at the right; a long model name gives way
    first. */
@@ -1047,15 +1036,6 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   :root,
   body.dark-mode {
     --composer-pill-radius: 26px;
-  }
-  /* In the dark the pill stands by its tone alone: its hairline read as a
-     frame. Typing draws a faint one (focus, shell.css); a temporary chat
-     keeps its dashes. */
-  body.dark-mode {
-    --composer-edge: transparent;
-  }
-  body.dark-mode:not(.temporary-chat) .chat-input-container:focus-within {
-    border-color: var(--line-soft);
   }
   /* (+) is a glyph, as on a wide screen: Send stays the one filled control.
      A disc in --raise showed in the light theme and vanished in the dark. */
@@ -1073,19 +1053,29 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     width: 24px;
     height: 24px;
   }
+  /* Keep the same side and bottom insets when the keyboard opens. The
+     question gains one line above the two thumb targets, which stay put. */
+  .chat-input-container {
+    padding: 8px 6px 6px;
+  }
   .chat-input-container .input-field {
     font-size: var(--font-size-read);
-  }
-  body:not(.direct-comparison-preview) .chat-input-container > .input-field {
-    min-height: 44px;
-    max-height: calc(6lh + 16px);
-    padding-block: 8px;
+    line-height: max(22px, 1.25em);
+    padding-inline: 12px;
+    max-height: calc(5lh + 12px);
   }
   body.composer-collapsed:not(.direct-comparison-preview) .chat-input-container > .input-field {
     min-height: 38px;
     max-height: 38px;
-    padding-block: 6px;
+    padding-inline: 4px;
+    border-block-width: 8px;
   }
+}
+@media (max-width: 640px) and (max-height: 700px) {
+  .chat-input-container .input-field { max-height: calc(4lh + 12px); }
+}
+@media (max-width: 640px) and (max-height: 600px) {
+  .chat-input-container .input-field { max-height: calc(3lh + 12px); }
 }
 /* The level beside the chat model only where the name keeps about 90px:
    narrower, the level took it down to 57px ("Muse E…") at 320px. */

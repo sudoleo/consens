@@ -347,9 +347,9 @@ def test_chat_textarea_grows_until_responsive_height_limit():
     assert 'id="questionInput" rows="1"' in template
     assert "resize: none;" in input_css
     assert "overflow-y: hidden;" in input_css
-    assert "max-height: 220px;" in input_css
+    assert "max-height: calc(9lh + 12px);" in input_css
     assert "@media (max-width: 1099px)" in input_css
-    assert "max-height: 180px;" in input_css
+    assert "max-height: calc(7lh + 12px);" in input_css
     # Measuring the first edit must work before the Firebase module can run.
     trigger = "App.resizeQuestionInput = App.initComposerAutosize(input)"
     assert invite.index(trigger) < invite.index("App.composerReady")

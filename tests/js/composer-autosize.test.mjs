@@ -7,7 +7,7 @@ function boot({ width = 350, measure = () => 52 } = {}) {
   const frames = new Map();
   let sequence = 0, onResize;
   const app = loadScripts(["static/js/composer-autosize.js"], {
-    body: '<div class="chat-input-container"><textarea style="min-height:52px;max-height:180px" placeholder="Enter your question"></textarea></div>',
+    body: '<div class="chat-input-container"><textarea style="border:0;min-height:52px;max-height:180px" placeholder="Enter your question"></textarea></div>',
     before(window) {
       window.requestAnimationFrame = callback => {
         const id = ++sequence; frames.set(id, callback); return id;
@@ -66,7 +66,35 @@ describe('composer autosize', () => {
     app.dom.window.close();
   });
 
-  it('keeps the multiline form while editing and resets it only when empty', () => {
+  it('adds the fixed insets to the scrolling text exactly once', () => {
+    const app = boot({ measure: () => 44 });
+    app.field.style.minHeight = '34px';
+    app.field.style.borderTop = app.field.style.borderBottom = '6px solid transparent';
+    app.input('One\nTwo');
+    expect(app.field.style.height).toBe('56px');
+    app.dom.window.close();
+  });
+
+  it('folds a desktop follow-up only when it fits between the tools with room to spare', () => {
+    const app = boot({ width: 172, measure: (width, twin) => twin.value.length * 10 > width ? 74 : 52 });
+    app.window.matchMedia = query => ({ matches: query.includes('min-width') });
+    const row = app.field.parentElement;
+    row.style.columnGap = '6px';
+    app.field.style.fontSize = '16px';
+    row.insertAdjacentHTML('beforeend', '<div class="composer-lead"></div><div class="composer-models"></div>');
+    row.querySelector('.composer-lead').getBoundingClientRect = () => ({ right: 36, width: 36 });
+    row.querySelector('.composer-models').getBoundingClientRect = () => ({ left: 220, width: 100 });
+    app.input('x'.repeat(19));
+    expect(row.classList.contains('is-multiline')).toBe(true);
+    app.geometry(350);
+    app.input('x'.repeat(16));
+    expect(row.classList.contains('is-multiline')).toBe(true);
+    app.input('x'.repeat(15));
+    expect(row.classList.contains('is-multiline')).toBe(false);
+    app.dom.window.close();
+  });
+
+  it('keeps a stacked composer in its multiline form until empty', () => {
     let height = 52;
     const app = boot({ measure: () => height }); app.tick();
     height = 440; app.input('Several lines');
@@ -141,6 +169,7 @@ describe('composer autosize', () => {
     const app = boot({ measure: () => { measured++; return content; } });
     app.tick();
     Object.defineProperty(app.field, "clientHeight", { value: 52 });
+    Object.defineProperty(app.field, "offsetHeight", { value: 52 });
     Object.defineProperty(app.field, "scrollHeight", { get: () => content });
     for (let i = 1; i <= 20; i++) app.input("w".repeat(i));
     app.field.placeholder = "Send a follow-up";
@@ -171,7 +200,7 @@ describe('composer autosize', () => {
 
   it('sizes a field before anything is installed (app-bootstrap.js, first frame)', () => {
     const app = loadScripts(["static/js/composer-autosize.js"], {
-      body: '<div class="chat-input-container"><textarea style="min-height:52px;max-height:180px"></textarea></div>',
+      body: '<div class="chat-input-container"><textarea style="border:0;min-height:52px;max-height:180px"></textarea></div>',
       before(window) {
         Object.defineProperty(window.HTMLTextAreaElement.prototype, 'scrollHeight', {
           configurable: true, get() { return this.classList.contains('input-field-twin') ? 120 : 0; } });

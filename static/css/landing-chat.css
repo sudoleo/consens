@@ -520,7 +520,7 @@
   z-index: -1;
   border-radius: inherit;
   background: var(--lp-field);
-  box-shadow: var(--lp-field-lift), 0 0 0 1px var(--lp-field-line);
+  box-shadow: var(--lp-field-lift);
   transition: top var(--dur-state) var(--ease-standard), box-shadow var(--dur-state) var(--ease-standard);
 }
 /* One row: the tools stand beside the question instead of under it. */
@@ -541,8 +541,7 @@
 .lc-ask-short { display: none; }
 .lc-composer .lp-composer-models { order: 2; margin-left: 0; }
 .lc-composer .lp-run-chip { order: 3; margin-left: 0; }
-.lc-composer .lp-send { --glow: var(--light); order: 4; width: 36px; height: 36px; }
-.lc-composer .lp-send svg { width: 14px; height: 14px; }
+.lc-composer .lp-send { order: 4; width: 36px; height: 36px; }
 /* Two rows under the last line: the question, then the tools. */
 .lc-dock.is-end .lc-composer { flex-wrap: wrap; padding: 15px 12px 11px 18px; }
 .lc-dock.is-end .lp-composer-row { display: flex; margin-left: -8px; }
@@ -567,11 +566,11 @@
 .lc-composer:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
   .lc-composer:hover { transform: translateY(-2px); }
-  .lc-composer:hover::before { box-shadow: var(--lp-field-lift-hover), 0 0 0 1px var(--line); }
+  .lc-composer:hover::before { box-shadow: var(--lp-field-lift-hover); }
 }
-/* The face is a background and a shadow, which this mode drops. */
-@media (forced-colors: active) {
-  .lc-composer::before { border: 1px solid CanvasText; }
+/* Give the surface a clear edge if the shadow is hard to see or lost. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .lc-composer::before { border: 1px solid var(--ink); }
 }
 .lc .lc-foot {
   display: block;

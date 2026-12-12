@@ -369,6 +369,20 @@ def test_composer_and_landing_field_are_one_material():
     assert "--lp-field: var(--field)" in landing
 
 
+def test_send_arrow_stays_legible_when_the_warm_starlight_peaks():
+    css = read("send-glow.css")
+    button = ".send-glow:is(.input-action-btn-primary, .lp-send)"
+    light = block(css, button)
+    dark = block(css, ".dark-mode " + button)
+    clouds = (ROOT / "static/js/letter-clouds.js").read_text(encoding="utf-8")
+    assert light["--glow"] in clouds
+    ready = block(css, ".send-glow:is(.input-action-btn-primary:enabled, .lp-send.is-ready):not(.is-cancel-action)")
+    for theme in (light, dark):
+        disc, arrow = theme["--send-disc"], theme["--send-arrow"]
+        peak = mix(light["--glow"], percent(ready["--glow-wash"]), disc)
+        assert min(contrast(arrow, disc), contrast(arrow, peak)) >= 3
+
+
 def test_sources_are_one_component_in_the_app_and_on_public_pages():
     assert "@import url('./css/source-pill.css');" in (ROOT / "static" / "style.css").read_text(encoding="utf-8")
     assert "@import url('./source-pill.css');" in read("public-pages.css")

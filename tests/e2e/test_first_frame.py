@@ -522,7 +522,7 @@ def test_the_first_send_moves_the_field_in_one_movement(browser, phase4_server, 
         page.evaluate("() => { window.__stopField = true; }")
         rows = [row for row in page.evaluate("() => window.__field")]
         end = page.locator(".chat-input-container").bounding_box()
-        assert end["height"] < start["height"] - 40
+        assert start["height"] - end["height"] >= 40
         moving = [row for row in rows if (row[0], row[1]) != (round(start["y"]), round(start["height"]))]
         # Top goes down and height shrinks, frame by frame, never back.
         tops = [top for top, _ in moving]
