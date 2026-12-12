@@ -5578,28 +5578,28 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seitenfarbe, per `transform` um `--keyboard-lift` abzüglich `--dock-safe`
   angehoben wie im Chat, mit konstantem Innenabstand für die Safe Area) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
-  wenn das Feld leer ist. Über der Pille stehen im selben Block die Begrüßung,
-  die Beispielfragen (`#composerStarters`, 16 px in 52 px hohen Zeilen) und
-  der Hinweis. Der obere Außenabstand der Liste wächst mit der Bildschirmhöhe
-  und zählt so zum gemessenen Weg der Begrüßung beim Öffnen der Tastatur.
-  Tipp oder Fokus öffnet das Feld, dabei
-  gleitet die Box (`movingBox()`), nicht der Block; das (+)-Menü öffnet dort
-  nach oben wie im Chat. Konnten die Chatmodelle nicht laden, öffnet sich die
+  wenn das Feld leer ist. Über der Pille stehen die Beispielfragen
+  (`#composerStarters`, 16 px in 52 px hohen Zeilen) und der Hinweis.
+  Bis 640 px stellt `placeGreetings` die vorhandenen Begrüßungen neben
+  die `.input-section`, bei größeren Breiten wieder hinein. So bleibt
+  der Spruch an seinem Platz im Fenster, auch wenn sich Höhe und
+  Tastaturversatz des Felds gleichzeitig ändern. Beim Öffnen legt
+  `animateToggle` die Feldhöhe einmal fest und blendet die zusätzliche
+  Fläche von unten über `clip-path` ein. Das (+)-Menü öffnet nach oben.
+  Konnten die Chatmodelle nicht laden, öffnet sich die
   Pille für „Reload models“ in ihrer Zeile (`agent-chat.js`). Hat die Person
   das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
   und ebenso hinter einem Dialog, den es öffnet (Login eines Gasts). Ein `input` eines leeren,
   nicht fokussierten Feldes (die Seite meldet ein geleertes Feld) lässt die
   Pille stehen. Mit offener Tastatur gehen Liste und Hinweis (`composer.css`),
-  die Begrüßung steht über dem Feld; den Schritt dorthin und zurück macht sie
-  auf der Kurve der Tastatur (`glideGreeting`, Web Animation um die gemessene
-  Höhe von Liste und Hinweis, nur während `keyboard-moving`), Liste und
-  Hinweis zeigen sich beim Zurückkommen erst, wenn sie vorbei ist. Wo ein hohes
-  Feld sie unter die Kopfleiste schöbe, blendet sie aus
-  (`body.start-greeting-yields`, `syncStartRoom`). Die erste Frage
+  die Begrüßung bleibt stehen. Nur bei Platzmangel blendet sie aus
+  (`body.start-greeting-yields`). `syncStartRoom` vergleicht den Platz
+  mit der Zielkante des Felds, auch während einer Richtungsänderung.
+  Die erste Frage
   bewegt das Feld damit nicht mehr: es steht schon, wo der Chat es hat. Ein
   stehendes Zitat (`#composerQuote`) zählt wie ein Anhang als „Angefangenes“
-  und verhindert das automatische Zuklappen. Die Bewegung dazwischen animiert
-  die Höhe der `.input-section` (`body.composer-animating`, `shell.css`); der
+  und verhindert das automatische Zuklappen. Auf Tablets animiert
+  die Bewegung die Höhe der `.input-section` (`body.composer-animating`, `shell.css`); der
   Block clippt dabei mit `overflow: clip`, nicht `hidden`, damit der Browser
   ihn nicht zum Cursor scrollt. Ändert sich sein Inhalt unterwegs (der Text
   kommt erst nach dem Fokus), gleitet er am Ende zur echten Höhe
@@ -5729,7 +5729,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   klemmte der Browser den Versatz, und die Frage fiel um die Tastaturhöhe
   (gemessen 336 px). Auf dem nicht angedockten Startbildschirm steigt der Block
   nur so weit, dass das Feld frei bleibt (`body.keyboard-hero-rise`,
-  `--keyboard-hero-room` am `.input-section`), auch wenn es wächst
+  `--keyboard-hero-room` am `.input-section`). Beim Sperren endet die
+  laufende Bewegung. `KeyboardDelivery` und `composer-keyboard.js`
+  übernehmen beim Aufwachen nur die letzte gemeldete Höhe.
+  Das Feld darf auch wachsen
   (`ResizeObserver` am Feld: ein Starter füllt es ohne `input`). Ein Feld in der Seite, das
   die Tastatur decken würde, scrollt knapp darüber. Meldet WebKit doch eine
   Tastatur, gilt wie in Safari dessen Meldung.

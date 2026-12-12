@@ -144,8 +144,11 @@ Was die App an der `WKWebView` hinter SwiftUIs `WebView` einstellt
 (`WebViewHost.swift`; SwiftUI reicht sie nicht heraus, `WebViewAnchor`
 sucht sie im Fenster):
 
-- **Berührung und Bildrate.** `delaysContentTouches = false` gibt den ersten
-  Kontakt sofort weiter. Beginnt eine Scrollgeste, darf sie den Tipp abbrechen.
+- **Berührung und Bildrate.** `WebViewTuning` belässt die Zustellung und
+  das Abbrechen von Berührungen bei WebKit. Insbesondere bleiben
+  `delaysContentTouches` und die Verzögerungsregeln der Scrollgeste
+  unverändert. UIKit koordiniert dort ausstehende Gesten. Brückenantworten
+  und Tastaturmeldungen laufen erst nach dem synchronen Callback.
   `CADisableMinimumFrameDurationOnPhone` erlaubt Core Animation auf ProMotion
   höhere Bildraten. Die tatsächliche Rate bestimmen iOS und WebKit.
 - **Die Seite bewegt sich nur auf und ab.** Zur Seite gibt sie nie nach
@@ -181,7 +184,11 @@ sucht sie im Fenster):
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
-  Hardware-Tastatur tippt also weiter). Während der Finger die Tastatur
+  Hardware-Tastatur tippt also weiter). Der Fokus bleibt beim Sperren des
+  Geräts erhalten. `KeyboardDelivery` puffert bei inaktiver Szene nur
+  die letzte Tastaturkante und liefert beim Aktivieren eine geänderte
+  Höhe mit Dauer null. Die Seite verwirft beim Ausblenden laufende
+  Tastatur- und Scrollbewegungen. Während der Finger die Tastatur
   zieht, meldet iOS keine Rahmen, erst beim Loslassen das Ziel: Der Composer
   bleibt so lange stehen und sinkt dann in der Kurve der Tastatur. Ihm
   Bild für Bild nachzuliefern (Finger oder `keyboardLayoutGuide` mit

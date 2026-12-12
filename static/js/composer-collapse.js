@@ -23,9 +23,9 @@
 //
 // Am Handy (bis 640px) hat der leere Startbildschirm dieselbe Form wie der
 // Chat: das Feld steht unten als Pille und oeffnet sich beim Antippen
-// (composer.css "Phones: the start screen docks the field"). Dort waechst
-// und schrumpft die Box selbst, nicht der Block: ueber ihr stehen die
-// Beispielfragen und der Hinweis, und die sollen mitgleiten statt zu springen.
+// (composer.css "Phones: the start screen docks the field"). Die Tastatur
+// bewegt den Block per Transform. Die Begruessung bleibt neben dem Block
+// am Fenster verankert, unabhaengig von dessen Hoehe.
 // app-bootstrap.js setzt die Pille schon vor dem ersten Bild.
 // Exporte: window.App.composer.{collapse,expand,isCollapsed,isStartScreen}
 // =====================================================================
@@ -218,7 +218,14 @@
     }
   }
 
+  let phoneReveal = null;
+  function cancelReveal() {
+    phoneReveal?.cancel();
+    phoneReveal = null;
+  }
+
   function animateToggle(applyState, collapsing) {
+    cancelReveal();
     const box = movingBox();
     // The step out of (or back to) the start screen animates the box itself
     // (app-core.js glideComposer); a second height animation here would pull
@@ -231,6 +238,29 @@
     if (!box || reducedMotion.matches) {
       applyState();
       syncFieldHeight();
+      return;
+    }
+
+    // A phone can start lifting the keyboard in this same frame. Lay out
+    // the field once and reveal it from the resting bottom row. Animating
+    // height and padding here caused layout on every keyboard frame.
+    if (phoneQuery.matches) {
+      const field = composerBox()?.querySelector(".chat-input-container");
+      const before = !collapsing && field?.offsetHeight;
+      if (animationTimer) endAnimation();
+      applyState();
+      syncFieldHeight();
+      if (before && field.animate && !document.hidden) {
+        const extra = field.offsetHeight - before;
+        if (extra > 1) {
+          const clip = inset => ({ clipPath: "inset(" + inset + " round var(--composer-pill-radius))" });
+          phoneReveal = field.animate([
+            clip(extra + "px 0 0"),
+            clip("-4px")
+          ], { duration: window.App.motion?.ms("state") ?? 200,
+            easing: window.App.motion?.ease("out") || "ease-out" });
+        }
+      }
       return;
     }
 
@@ -390,6 +420,7 @@
   document.addEventListener("input", function (event) {
     const input = questionField();
     if (event.target !== input) return;
+    if (event.isTrusted && input?.value) cancelReveal();
     if (dockedStart() && !input.value && document.activeElement !== input) return;
     expand();
   }, true);
@@ -489,102 +520,62 @@
     settleAnimation();
   });
 
-  // ---- Room on the phone's start screen --------------------------------------
-  // The greeting stands in the docked block, over the examples and the note.
-  // With the keyboard up those two give way (composer.css), and the greeting
-  // stands over the field. Where a tall field would push it under the header,
-  // it gives way too (body.start-greeting-yields). Measured for where the
-  // block ends up: its bottom follows the keyboard on a transition
-  // (--keyboard-lift from composer-keyboard.js), so the greeting's place
-  // comes from the block's height.
+  // A fixed descendant would still move with the dock's keyboard transform.
+  // On phones, keep the same headings beside it. Put them back for desktop.
   const YIELD_CLASS = "start-greeting-yields";
+  const dock = composerBox();
+  const greetings = Array.from(dock?.querySelectorAll(":scope > .hero-greeting") || []);
   let roomFrame = 0;
-  // How far the greeting drops when the examples and the note give way:
-  // measured while they stand, as they are gone once the keyboard is up.
-  let yieldedRoom = 0;
-  let keyboardWasOpen = document.body.classList.contains("keyboard-open");
-
-  function startGreeting() {
-    return Array.from(document.querySelectorAll(".hero-greeting"))
-      .find(function (el) { return el.getClientRects().length; });
+  function placeGreetings() {
+    if (phoneQuery.matches) dock.before(...greetings);
+    else if (greetings[0].parentNode !== dock) dock.prepend(...greetings);
+    queueStartRoom();
   }
 
-  function outerHeight(el) {
-    if (!el || !el.getClientRects().length) return 0;
-    const style = getComputedStyle(el);
-    return el.offsetHeight + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
-  }
-
+  // Fade in place if the field would cover the heading. Measure the final
+  // position, independent of the transform at the time we happen to read it.
   function syncStartRoom() {
     roomFrame = 0;
-    const dock = dockedStart() ? composerBox() : null;
-    const greeting = dock && startGreeting();
+    if (!window.document?.body) return;
+    const greeting = dockedStart() && greetings.find(el => el.getClientRects().length);
     let yields = false;
     if (greeting) {
-      if (document.body.classList.contains("keyboard-open")) {
-        const header = document.querySelector(".app-mobile-header");
-        const lift = parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0;
-        const safe = parseFloat(getComputedStyle(dock).getPropertyValue("--dock-safe")) || 0;
-        const top = window.innerHeight - lift + safe - dock.offsetHeight + greeting.offsetTop;
-        yields = Boolean(header) && top < header.getBoundingClientRect().bottom + 8;
-      } else {
-        yieldedRoom = outerHeight(document.getElementById("composerStarters"))
-          + outerHeight(dock.querySelector(":scope > .app-footer"));
-      }
+      const header = document.querySelector(".app-mobile-header");
+      const bounds = greeting.getBoundingClientRect();
+      const open = document.body.classList.contains("keyboard-open");
+      const lift = open ? parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0 : 0;
+      const safe = open ? parseFloat(getComputedStyle(dock).getPropertyValue("--dock-safe")) || 0 : 0;
+      const first = open ? dock.querySelector(".chat-input-container") : document.getElementById("composerStarters");
+      const edge = window.innerHeight - lift + safe - dock.offsetHeight + (first?.offsetTop || 0);
+      yields = (header && bounds.top < header.getBoundingClientRect().bottom + 8) || bounds.bottom + 8 > edge;
     }
-    if (document.body.classList.contains(YIELD_CLASS) !== yields) {
-      document.body.classList.toggle(YIELD_CLASS, yields);
-    }
+    document.body.classList.toggle(YIELD_CLASS, Boolean(yields));
   }
 
   function queueStartRoom() {
-    // No greeting is in the thread. Composer and body classes change
-    // throughout an answer and should not schedule a layout to find it.
     if (roomFrame || !window.document?.body) return;
     if (!dockedStart() && !document.body.classList.contains(YIELD_CLASS)) return;
     roomFrame = window.requestAnimationFrame(syncStartRoom);
   }
 
-  // The examples and the note leave or come back in one frame when the
-  // keyboard does, while the block rides on the keyboard's curve. The
-  // greeting takes that step on the same curve, so it moves once, with the
-  // field. Only while the keyboard moves (keyboard-moving): where the block
-  // itself jumps (no curve to ride), so does the greeting.
-  function glideGreeting() {
-    const open = document.body.classList.contains("keyboard-open");
-    if (open === keyboardWasOpen) return;
-    keyboardWasOpen = open;
-    if (!yieldedRoom || !dockedStart() || reducedMotion.matches
-      || !document.body.classList.contains("keyboard-moving")) return;
-    const greeting = startGreeting();
-    if (typeof greeting?.animate !== "function") return;
-    const body = getComputedStyle(document.body);
-    const raw = body.getPropertyValue("--dur-keyboard").trim();
-    const ms = (parseFloat(raw) || 0) * (raw.endsWith("ms") ? 1 : 1000);
-    if (!ms) return;
-    const from = (open ? -1 : 1) * yieldedRoom;
-    greeting.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], {
-      duration: ms, easing: body.getPropertyValue("--ease-keyboard").trim() || "ease-out"
-    });
-    if (open) return;
-    // Coming back, the examples and the note stand where the greeting still
-    // passes on its way up: they show once it has gone by.
-    const dock = composerBox();
-    [document.getElementById("composerStarters"), dock && dock.querySelector(":scope > .app-footer")]
-      .forEach(function (el) {
-        if (el) el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: ms });
-      });
+  if (greetings.length) {
+    placeGreetings();
+    phoneQuery.addEventListener?.("change", placeGreetings);
+    new MutationObserver(queueStartRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    new MutationObserver(queueStartRoom).observe(dock, { attributes: true, attributeFilter: ["style"] });
+    if (typeof ResizeObserver === "function") {
+      const observer = new ResizeObserver(queueStartRoom);
+      observer.observe(dock);
+      for (const heading of greetings) observer.observe(heading);
+    }
+    window.addEventListener("resize", queueStartRoom, { passive: true });
   }
-
-  new MutationObserver(function () {
-    if (!window.document?.body) return;
-    glideGreeting();
-    queueStartRoom();
-  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  if (composerBox()) {
-    new MutationObserver(queueStartRoom).observe(composerBox(), { attributes: true, attributeFilter: ["style"] });
-  }
-  window.addEventListener("resize", queueStartRoom, { passive: true });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      cancelReveal();
+      if (animationTimer) endAnimation();
+    } else queueStartRoom();
+  });
 
   window.App.composer = {
     collapse: collapse,
@@ -598,6 +589,7 @@
   // den Weg zurueck gleiten laesst; ein eigener Klick-Listener animierte die
   // Hoehe gegen dieses Gleiten.
   window.addEventListener("pageshow", function () {
+    if (dock?.contains(document.activeElement)) return;
     if (dockedStart()) collapse();
     else if (isStartScreen()) expand();
   });

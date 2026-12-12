@@ -186,8 +186,10 @@ body.is-hero .input-section {
 }
 /* A new line of text lowers the field's bottom softly; its top stays. Only
    typing glides (composer-autosize.js sets every other height at once). */
-body.is-hero .chat-input-container > .input-field {
-  transition: height var(--dur-press) var(--ease-out);
+@media (min-width: 641px) {
+  body.is-hero .chat-input-container > .input-field {
+    transition: height var(--dur-press) var(--ease-out);
+  }
 }
 /* A composer notice ("Loading chat models…", an unreachable account) takes
    the place of the examples instead of pushing them and the note down. */
@@ -247,7 +249,7 @@ body.is-hero .input-section .send-glow { --glow: #9daec2; }
   .hero-mark {
     top: auto;
     bottom: calc(100% + 20px);
-    left: calc(20px + env(safe-area-inset-left, 0px));
+    left: 0;
     right: auto;
     transform: none;
     width: 56px;
@@ -352,14 +354,18 @@ body.is-hero .hero-greeting {
   }
 }
 
-/* Keep the greeting in the keyboard's moving block. The flexible space
-   belongs to the examples so it leaves with them (composer-collapse.js). */
+/* Phone: a viewport anchor over the three 52px examples, note and pill.
+   Its position is independent of the keyboard, current text and list size. */
 @media (max-width: 640px) {
   body.is-hero:not(.direct-comparison-active) .hero-greeting {
-    position: static;
-    order: -3;
-    margin: 0 0 20px;
-    padding: 0 4px;
+    position: fixed;
+    bottom: calc(max(302px, 60svh - 78px) + env(safe-area-inset-bottom, 0px));
+    left: calc(20px + env(safe-area-inset-left, 0px));
+    right: calc(20px + env(safe-area-inset-right, 0px));
+    z-index: 6;
+    margin: 0;
+    padding: 0;
+    transition: opacity var(--dur-press) var(--ease-out), visibility var(--dur-press) var(--ease-linear);
     font-size: var(--hero-greeting-size, var(--font-size-xl));
     line-height: 1.22;
     letter-spacing: var(--tracking-tight);
@@ -368,6 +374,9 @@ body.is-hero .hero-greeting {
     opacity: 1;
     visibility: visible;
     transform: none;
+  }
+  html.native-app body.is-hero:not(.direct-comparison-active) .hero-greeting {
+    bottom: max(57svh, calc(302px + env(safe-area-inset-bottom, 0px)));
   }
   body.is-hero:not(.direct-comparison-active) .hero-greeting > span { display: block; }
   body:not(.is-hero) .hero-greeting { transition: none; }

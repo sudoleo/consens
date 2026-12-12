@@ -1112,12 +1112,12 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    To 640px the empty start screen is the chat before its first message:
    the field rests where a chat keeps it, as the same pill, at the safe
    area's edge plus 8px (composer-collapse.js keeps the state, app-bootstrap.js
-   sets it for the first paint). Over it, from the top: the greeting, the
-   examples as a short quiet list, then the note: one group at the foot, in
-   the thumb's reach (components-input.css places the greeting). The first
+   sets it for the first paint). Above it the examples and the note are
+   within the thumb's reach. The greeting stands on its own above them
+   (components-input.css). The first
    question moves nothing at the foot of the screen. There are no letter
-   clouds here (letter-clouds.js). The keyboard moves the whole block
-   by transform so each frame can run without laying out the page. */
+   clouds here (letter-clouds.js). A keyboard transform lifts the field
+   while the heading stays anchored to the viewport beside the dock. */
 @media (max-width: 640px) {
   .input-section { --dock-safe: env(safe-area-inset-bottom, 0px); }
   body.is-hero:not(.direct-comparison-active) .container { container-type: normal; }
@@ -1152,15 +1152,14 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     display: none;
   }
 
-  /* The keyboard animation measures the list including both margins.
-     Leave the extra space to the greeting only on tall displays. */
+  /* The heading has its own viewport anchor. Keep the examples at the foot. */
   body.is-hero:not(.direct-comparison-active) .composer-starters {
     flex-direction: column;
     flex-wrap: nowrap;
     justify-content: flex-start;
     align-items: stretch;
     gap: 0;
-    margin: clamp(0px, 60svh - 380px, 208px) 0 14px;
+    margin: 0 0 14px;
     padding: 0;
     overflow: visible;
   }
@@ -1203,12 +1202,9 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     margin-right: 13px;
     vertical-align: -5px;
   }
-  /* With the keyboard up every line above the field belongs to the
-     question: the examples go, and the note (below); the greeting stands
-     over the field. composer-collapse.js lets it take that step on the
-     keyboard's curve. Where a tall field would push it under the header,
-     it fades instead (start-greeting-yields, measured there). */
-  body.is-hero.keyboard-open:not(.direct-comparison-active) .input-section > .composer-starters { display: none; }
+  /* The heading stays put. Only fade it if there is no room above the field. */
+  /* Do not bring rows back halfway down the screen on dismissal. */
+  body.is-hero:is(.keyboard-open, .keyboard-moving):not(.direct-comparison-active) .input-section > .composer-starters { display: none; }
   body.is-hero.start-greeting-yields:not(.direct-comparison-active) .hero-greeting {
     visibility: hidden;
     opacity: 0;
@@ -1232,7 +1228,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     text-align: left;
     text-wrap: pretty;
   }
-  body.is-hero.keyboard-open:not(.direct-comparison-active) .input-section > .app-footer { display: none; }
+  body.is-hero:is(.keyboard-open, .keyboard-moving):not(.direct-comparison-active) .input-section > .app-footer { display: none; }
 
   /* The field rests at the foot as in a chat, so its (+) menu opens upward
      as there (shell.css), over the list, and ends below the header. */
@@ -1251,19 +1247,8 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     transform: translateY(var(--viewport-drop, 0px));
   }
 
-  /* Opening and closing: the box itself grows and shrinks (composer-collapse.js
-     writes its height), its bottom on the block's foot, so the list and the
-     note over it glide with it. Its row of controls stays on the bottom
-     edge, as while the first question glides (.is-morphing). */
-  body.is-hero.composer-animating:not(.direct-comparison-active) .chat-input-container {
-    align-content: flex-end;
-    overflow: clip;
-    transition:
-      height var(--dur-state) var(--ease-out),
-      padding var(--dur-state) var(--ease-out),
-      border-radius var(--dur-state) var(--ease-out),
-      box-shadow var(--dur-layer) var(--ease-standard);
-  }
+  /* Keep the moving surface ready in the app, even after a lock/unlock. */
+  html.native-app .input-section { will-change: transform; }
 }
 /* In a chat the keyboard leaves 8px of air too (shell.css lifts the block),
    the same as on the start screen. Opened, the field grows upward from the

@@ -10,7 +10,7 @@ final class KeyboardRelay {
     private let tell: (KeyboardMotion) -> Void
     private let dismissed: () -> Void
     private var observers: [NSObjectProtocol] = []
-    private var told: Double?
+    private var delivery = KeyboardDelivery()
 
     /// `dismissed`: the keyboard went away and the page no longer has the
     /// keyboard focus (pulled down with the chat), while its field still
@@ -22,6 +22,16 @@ final class KeyboardRelay {
         Self.detach(webView)
         let center = NotificationCenter.default
         observers = [
+            center.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: .main) {
+                [weak self] note in
+                guard let scene = note.object as? UIWindowScene else { return }
+                MainActor.assumeIsolated {
+                    guard let self, scene === self.webView?.window?.windowScene,
+                        let motion = self.delivery.resume()
+                    else { return }
+                    self.tell(motion)
+                }
+            },
             center.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) {
                 [weak self] note in
                 let info = Info(note)
@@ -39,7 +49,9 @@ final class KeyboardRelay {
     }
 
     private func keyboardDidHide() {
-        guard let webView else { return }
+        // Locking the phone also hides the keyboard. It is not a request
+        // to end editing or collapse a draft on return.
+        guard let webView, webView.window?.windowScene?.activationState == .foregroundActive else { return }
         // A hardware keyboard hides the software one while typing goes on:
         // the web view then keeps the focus, and the field stays.
         var queue: [UIView] = [webView]
@@ -78,10 +90,10 @@ final class KeyboardRelay {
         let view = webView.convert(webView.bounds, to: window)
         let height = KeyboardMotion.overlap(
             viewMinY: view.minY, viewMaxY: view.maxY, keyboardMinY: keyboard.minY, keyboardMaxY: keyboard.maxY)
-        // The keyboard reports again when only its suggestions change size.
-        guard told != height.rounded() else { return }
-        told = height.rounded()
-        tell(KeyboardMotion(height: height, duration: info.duration, curve: info.curve))
+        let motion = KeyboardMotion(height: height, duration: info.duration, curve: info.curve)
+        if let next = delivery.receive(motion, active: window.windowScene?.activationState == .foregroundActive) {
+            tell(next)
+        }
     }
 
     nonisolated private struct Info: Sendable {
@@ -94,5 +106,28 @@ final class KeyboardRelay {
             duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0
             curve = (note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.intValue ?? 7
         }
+    }
+}
+
+/// A lock/unlock can hide and restore the keyboard while WebKit is suspended.
+/// Deliver at most the final edge, without replaying elapsed animation time.
+struct KeyboardDelivery {
+    private var lastHeight: Double?
+    private var pending: KeyboardMotion?
+
+    mutating func receive(_ motion: KeyboardMotion, active: Bool) -> KeyboardMotion? {
+        guard active else {
+            pending = motion
+            return nil
+        }
+        pending = nil
+        guard lastHeight != motion.height.rounded() else { return nil }
+        lastHeight = motion.height.rounded()
+        return motion
+    }
+
+    mutating func resume() -> KeyboardMotion? {
+        guard let pending else { return nil }
+        return receive(KeyboardMotion(height: pending.height, duration: 0, curve: pending.curve), active: true)
     }
 }
