@@ -126,7 +126,7 @@ def test_the_mark_beside_the_wordmark_is_inline():
         text = read(template)
         assert "brand_mark(" in text, template
         assert "favicon.png" not in text, template
-    for sheet in ("static/css/public-pages.css", "static/css/landing.css", "static/css/auth-modal.css"):
+    for sheet in ("static/css/public-nav.css", "static/css/auth-modal.css"):
         css = re.sub(r"/\*.*?\*/", "", read(sheet), flags=re.S)
         rules = re.findall(r"([^{}]*(?:app-favicon|auth-mark|brand-mark)[^{}]*)\{([^}]*)\}", css)
         assert rules, sheet
@@ -142,7 +142,7 @@ def test_the_organization_logo_shows_on_a_white_page():
 
 
 def test_link_cards_use_the_lockup_of_the_site():
-    css = read("static/css/public-pages.css")
+    css = read("static/css/public-nav.css")
     brand_rule = re.search(r"\.brand \{([^}]*)\}", css).group(1)
     mark_rule = re.search(r"\.brand \.brand-mark \{([^}]*)\}", css).group(1)
     assert "gap: 9px" in brand_rule and "--font-weight-semibold" in brand_rule and "--tracking-tight" in brand_rule

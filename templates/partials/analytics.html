@@ -18,6 +18,7 @@
 {% if content_hashed_app_assets | default(false) %}
 <script src="{{ asset_url('/static/js/analytics-opt-out.js') }}"></script>
 {% else %}
-<script src="{{ asset_url('/static/js/analytics-opt-out.js') }}"></script>
+{# Both public scripts defer in order. The opt-out always runs before Umami. #}
+<script defer src="{{ asset_url('/static/js/analytics-opt-out.js') }}"></script>
 {% endif %}
 <script defer src="https://cloud.umami.is/script.js" data-website-id="30bf073f-bcd0-49a1-9754-ce060829715b" data-domains="consens.io,www.consens.io" data-do-not-track="true" data-exclude-search="true" data-exclude-hash="true" data-before-send="consensioBeforeSend"></script>

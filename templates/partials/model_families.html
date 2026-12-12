@@ -1,0 +1,15 @@
+{# Display the same model families as the app and the home page.
+   A provider's label is sometimes the product name rather than the lab. #}
+{% set labs = {
+  "mistral": "Mistral AI", "gemini": "Google", "grok": "xAI",
+  "kimi": "Moonshot AI", "glm": "Z.ai", "qwen": "Alibaba"
+} %}
+<div class="model-grid">
+  {% for key, provider in providers.items() %}
+  <article class="model-card">
+    <img src="{{ provider.icon_url }}" width="32" height="32" loading="lazy" alt="">
+    <p class="provider" data-i18n-skip>{{ labs.get(key, provider.label) }}</p>
+    <h3 data-i18n-skip>{{ provider.title }}</h3>
+  </article>
+  {% endfor %}
+</div>

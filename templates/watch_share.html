@@ -24,15 +24,7 @@
   <link rel="stylesheet" href="{{ asset_url('/static/css/public-pages.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/public-shell.css') }}">
   {% include "partials/head_icons.html" %}
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem("theme");
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
-        document.documentElement.classList.add("dark-mode");
-      }
-    })();
-  </script>
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
   <script defer src="{{ asset_url('/static/js/consensus-anchor.js') }}"></script>
   {% include "partials/katex.html" %}
   {% include "partials/answer_blocks.html" %}

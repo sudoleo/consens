@@ -10,18 +10,10 @@
 <link rel="stylesheet" href="{{ asset_url('/static/css/public-pages.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/public-shell.css') }}">
   {% include "partials/head_icons.html" %}
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem("theme");
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
-        document.documentElement.classList.add("dark-mode");
-      }
-    })();
-  </script>
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
   {% include "partials/analytics.html" %}
 </head>
-<body>
+<body class="reading-page">
   {% include "partials/public_nav.html" %}
 
   <main id="main" class="page-shell">
@@ -44,9 +36,8 @@
 
       <section class="legal-panel">
         <h2>1. Controller</h2>
-        <p><strong>Max Plack</strong><br>Lutherstraße 79<br>30171 Hannover<br>Germany</p>
-        <p>Email: <a href="mailto:contact@consens.io">contact@consens.io</a>.
-          Also see the <a href="/imprint">Imprint</a>. The project is privately operated in Germany and currently not monetised.</p>
+        <p>The controller is the operator of consens.io. The <a href="/imprint#provider">Imprint</a> lists the controller’s full name and postal address.</p>
+        <p>For privacy requests, email <a href="mailto:contact@consens.io">contact@consens.io</a>. The project is privately operated in Germany and currently not monetised.</p>
       </section>
 
       <section class="legal-panel">

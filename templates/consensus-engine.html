@@ -83,15 +83,7 @@
     ]
   }
   </script>
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem("theme");
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
-        document.documentElement.classList.add("dark-mode");
-      }
-    })();
-  </script>
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
   {% include "partials/analytics.html" %}
 </head>
 <body class="ce-page">
@@ -520,7 +512,6 @@
         const button = document.getElementById(id);
         if (!button) return;
         button.addEventListener("click", () => {
-          sessionStorage.setItem("skipLandingRedirect", "1");
           if (window.umami && typeof window.umami.track === "function") {
             window.umami.track(id === "navCtaButton" ? "consensus_engine_nav_open_app" : "consensus_engine_hero_open_app");
           }

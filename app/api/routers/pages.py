@@ -190,8 +190,10 @@ def landing(request: Request):
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["Vary"] = "Cookie, Sec-Fetch-Site"
         return response
-    response = templates.TemplateResponse(request=request, name="landing.html",
-                                          context={"live_watch_path": landing_live_watch()})
+    response = templates.TemplateResponse(request=request, name="landing.html", context={
+        "live_watch_path": landing_live_watch(),
+        "providers": cfg.PROVIDERS,
+    })
     # The same URL answers signed-in entries with a redirect.
     response.headers["Vary"] = "Cookie, Sec-Fetch-Site"
     return response
@@ -227,11 +229,11 @@ def terms(req: Request):
 
 @router.get("/about", response_class=HTMLResponse)
 def about(req: Request):
-    return templates.TemplateResponse(request=req, name="about.html")
+    return templates.TemplateResponse(request=req, name="about.html", context={"providers": cfg.PROVIDERS})
 
 @router.get("/ai-model-comparison", response_class=HTMLResponse)
 def ai_model_comparison(req: Request):
-    return templates.TemplateResponse(request=req, name="ai-model-comparison.html")
+    return templates.TemplateResponse(request=req, name="ai-model-comparison.html", context={"providers": cfg.PROVIDERS})
 
 @router.get("/consensus-engine", response_class=HTMLResponse)
 def consensus_engine_page(req: Request):

@@ -151,25 +151,16 @@ def test_model_pulse_inverts_all_monochrome_provider_logos_in_dark_mode():
 
 
 def test_meta_muse_is_present_across_public_provider_surfaces():
-    landing = read("templates/landing.html")
-    about = read("templates/about.html")
-    comparison = read("templates/ai-model-comparison.html")
     engine = read("templates/consensus-engine.html")
     app = read("templates/index.html")
     share = read("templates/share.html")
 
-    for page in (landing, about, comparison):
-        assert "meta.svg" in page
-        assert "Muse" in page
     assert "GLM, Meta Muse, Qwen, and MiMo" in engine
     assert "Meta Muse" in app
     assert "'GLM', 'Meta'" in share
 
 
 def test_qwen_is_present_across_public_provider_surfaces():
-    for page in ("landing", "about", "ai-model-comparison"):
-        text = read(f"templates/{page}.html")
-        assert "qwen.svg" in text and "Qwen" in text, page
     assert "Alibaba Qwen" in read("templates/index.html")
     assert "Alibaba/Qwen" in read("templates/privacy.html")
     assert "Alibaba/Qwen" in read("templates/terms.html")
@@ -177,30 +168,20 @@ def test_qwen_is_present_across_public_provider_surfaces():
 
 
 def test_mimo_is_present_across_public_provider_surfaces():
-    for page in ("landing", "about", "ai-model-comparison"):
-        text = read(f"templates/{page}.html")
-        assert "xiaomi.svg" in text and "MiMo" in text, page
     assert "Xiaomi MiMo" in read("templates/index.html")
     assert "Xiaomi/MiMo" in read("templates/privacy.html")
     assert "Xiaomi/MiMo" in read("templates/terms.html")
     assert "'Qwen', 'Xiaomi'" in read("templates/share.html")
-    for css in ("landing", "model-pulse", "public-pages"):
+    assert ".dark-mode .lc-families img { filter: brightness(0) invert(1)" in read("static/css/landing-chat.css")
+    for css in ("model-pulse", "public-pages"):
         assert 'img[src*="xiaomi"]' in read(f"static/css/{css}.css"), css
 
 
 def test_kimi_and_glm_are_present_across_public_provider_surfaces():
-    landing = read("templates/landing.html")
-    about = read("templates/about.html")
-    comparison = read("templates/ai-model-comparison.html")
     engine = read("templates/consensus-engine.html")
     app = read("templates/index.html")
     share = read("templates/share.html")
 
-    for page in (landing, about, comparison):
-        assert "kimi.svg" in page
-        assert "zai.svg" in page
-        assert "Kimi" in page
-        assert "GLM" in page
     assert "Kimi, GLM," in engine
     assert "Moonshot AI/Kimi" in app
     assert "Z.ai/GLM" in app

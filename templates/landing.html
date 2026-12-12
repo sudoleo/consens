@@ -24,7 +24,6 @@
   <meta name="twitter:image" content="https://www.consens.io{{ asset_url('/static/og-home-v2.png') }}">
   <meta name="twitter:image:alt" content="One AI does the work. Several check it. | consens.io">
   <title>The AI Agent Other AI Models Check | consens.io</title>
-  <link rel="stylesheet" href="{{ asset_url('/static/css/landing.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/landing-chat.css') }}">
   {% include "partials/head_icons.html" %}
   {#- Die Entitaet hinter der Domain steht in app/core/seo_entity.py und wird
@@ -55,35 +54,34 @@
     ]
   }
   </script>
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem("theme");
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
-        document.documentElement.classList.add("dark-mode");
-      }
-    })();
-  </script>
-  {% include "partials/analytics.html" %}
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
 </head>
 <body class="lc-page">
+  {% set public_nav_event = "landing_nav_open_app" %}
   {% include "partials/public_nav.html" %}
 
   {% set film_language = 'de' if request.state.language is defined and request.state.language == 'de' else 'en' %}
   <main id="main" class="lc">
-    <!-- ============================================================ INTRO
-         What the product is, in one line: the film below shows it at work.
-         Above the claim, what kind of thing it is, as Apple names a product
-         over its headline: an agent harness. -->
     <header class="lc-intro" id="product">
       {% from "partials/brand.html" import brand_mark %}
       <div class="lc-sky" aria-hidden="true">
-        <img class="lc-orbit" src="{{ asset_url('/static/brand/stardust.webp') }}" width="2880" height="960" alt="">
+        <img class="lc-orbit" src="{{ asset_url('/static/brand/stardust.webp') }}" width="2880" height="960" fetchpriority="high" alt="">
         {{ brand_mark("lc-symbol", width=140, height=100, silver=true) }}
       </div>
-      <p class="lp-eyebrow lp-hero-kind">Agent harness</p>
-      <h1 class="lp-hero-claim"><span>One AI does the work.</span> <span>Several check it.</span></h1>
-      <a class="lc-intro-hint" href="#harness">See where the AIs disagree.<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></a>
+      <div class="lc-pitch">
+        <p class="lp-hero-kind">Agent harness</p>
+        <h1 class="lp-hero-claim"><span>One AI does the work.</span> <span>Several check it.</span></h1>
+        <div class="lc-actions">
+          <a id="landingField" class="lc-action" href="/app?focus=1" data-umami-event="landing_hero_open_app">Ask a question</a>
+          <a class="lc-intro-hint" href="#harness">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M10 8.6a.6.6 0 0 1 .9-.5l5 3.4a.6.6 0 0 1 0 1l-5 3.4a.6.6 0 0 1-.9-.5Z" fill="currentColor"/>
+            </svg>
+            <span>Watch the demo</span>
+          </a>
+        </div>
+      </div>
     </header>
 
     <svg class="lc-cutout" width="0" height="0" aria-hidden="true">
@@ -93,27 +91,37 @@
         </clipPath>
       </defs>
     </svg>
-    <div class="lc-films">
-      <div class="lc-part" id="harness">
-        <span class="lc-anchor" id="watch" data-desktop="33.5" data-phone="31.5" aria-hidden="true"></span>
-        <div class="lc-captions" id="review">
-          <div class="lc-caption" aria-hidden="false">
-            <h2 class="lc-h2" id="review-title">Spot hidden costs in an offer.</h2>
-            <p class="lc-summary" id="review-summary">Renew your plan or buy the phone outright? The reviewers spot a final payment the agent missed. The agent recalculates and a Watch tracks the price.</p>
+    <section class="lc-films" id="harness" aria-label="Product demo">
+      {# Chapter links land at the top of the player in both orientations. #}
+      <span class="lc-anchor" id="watch" aria-hidden="true"></span>
+      <span class="lc-anchor" id="sources" aria-hidden="true"></span>
+      <span class="lc-anchor" id="workspace" aria-hidden="true"></span>
+      <div class="lc-theatre">
+        <div class="lc-guide" id="review">
+          <div class="lc-captions">
+            <div class="lc-caption">
+              <h2 class="lc-h2" id="review-title">A second look at the price.</h2>
+              <p class="lc-summary" id="review-summary">Claude and DeepSeek spot a €150 final payment. The agent recalculates. Buying the phone outright saves €100.</p>
+            </div>
+            <div class="lc-caption">
+              <h2 class="lc-h2" id="watch-title">When the price drops.</h2>
+              <p class="lc-summary" id="watch-summary">A Watch checks the price every morning and lets you know when the phone costs less than €700.</p>
+            </div>
+            <div class="lc-caption">
+              <h2 class="lc-h2" id="sources-title">Go straight to the source.</h2>
+              <p class="lc-summary" id="sources-summary">A day on Venus lasts 243 Earth days. Or is it 117? See why the reviewers cite both ESA and NASA.</p>
+            </div>
+            <div class="lc-caption">
+              <h2 class="lc-h2" id="workspace-title">Where did you lose time?</h2>
+              <p class="lc-summary" id="workspace-summary">The agent turns two rides from a CSV file into an interactive chart. One climb cost you 96 seconds.</p>
+            </div>
           </div>
-          <div class="lc-caption" aria-hidden="true">
-            <h2 class="lc-h2" id="sources-title">Other AIs spot errors. The agent fixes them.</h2>
-            <p class="lc-summary" id="sources-summary">The models check ESA and NASA sources. The agent corrects the time between sunrises on Venus from 243 to 117 Earth days.</p>
+          <div class="lc-chapters" role="group" aria-label="Video chapters">
+            <button type="button" data-chapter="harness" data-desktop="0" data-phone="0" aria-controls="demo-video" aria-pressed="true">Review</button>
+            <button type="button" data-chapter="watch" data-desktop="33.5" data-phone="31.5" aria-controls="demo-video" aria-pressed="false">Watch</button>
+            <button type="button" data-chapter="sources" data-desktop="46" data-phone="44" aria-controls="demo-video" aria-pressed="false">Sources</button>
+            <button type="button" data-chapter="workspace" data-desktop="65" data-phone="59" aria-controls="demo-video" aria-pressed="false">Data</button>
           </div>
-          <div class="lc-caption" aria-hidden="true">
-            <h2 class="lc-h2" id="workspace-title">Turn data into an interactive chart.</h2>
-            <p class="lc-summary" id="workspace-summary">The agent uses Python to compare two rides in a CSV file. Explore the elevation profile to see where you lost time.</p>
-          </div>
-        </div>
-        <div class="lc-chapters" role="group" aria-label="Video chapters">
-          <button type="button" data-desktop="0" data-phone="0" aria-controls="demo-video" aria-pressed="true">Review</button>
-          <button type="button" data-desktop="46" data-phone="44" aria-controls="demo-video" aria-pressed="false">Sources</button>
-          <button type="button" data-desktop="65" data-phone="59" aria-controls="demo-video" aria-pressed="false">Workspace</button>
         </div>
         {% set base = '/static/landing/films/' ~ film_language ~ '/demo' %}
         <figure class="lc-film" aria-labelledby="review-title">
@@ -127,7 +135,7 @@
                      data-desktop="{{ asset_url(base ~ '.mp4') }}" data-phone="{{ asset_url(base ~ '-phone.mp4') }}"></video>
             </div>
             <div class="lc-status" aria-hidden="true">
-              <span data-i18n-skip>9:41</span><i></i>
+              <span data-i18n-skip>9:41</span><span class="lc-camera"></span>
               <svg viewBox="0 0 74 14" fill="currentColor">
                 <path d="M1 9h3v4H1zM6 7h3v6H6zM11 4h3v9h-3zM16 1h3v12h-3z"/>
                 <path d="M23 4q9-8 18 0l-2 2q-7-6-14 0zm3.3 3.2q5.7-5 11.4 0l-2 2q-3.7-3-7.4 0zM30 10.5q2-2 4 0l-2 2.4z"/>
@@ -147,84 +155,83 @@
             </button>
             <input type="range" min="0" max="1" value="0" step="0.1" aria-label="Video position" disabled>
             <span class="lc-clock" data-i18n-skip></span>
-            <button type="button" class="lc-expand" aria-label="Full screen">
+            <button type="button" class="lc-expand" aria-label="Full screen" aria-pressed="false">
               <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
                 <path d="M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5"/>
               </svg>
             </button>
           </div>
           <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '.mp4') }}">Open video</a>
+          <a class="lp-link lc-fallback lc-fallback-phone" href="{{ asset_url(base ~ '-phone.mp4') }}">Open video</a>
         </figure>
+      </div>
+      <div class="lc-film-meta">
         {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
         <details class="lc-credits"><summary>About the demo</summary>
           <p>This demo uses a fictional account, simulated replies and sample data.</p>
         </details>
       </div>
-    </div>
+    </section>
 
-    <div class="lc-thread">
-      <!-- ======================================================= MODELS
-           The reader chooses which AI works and which AIs check. A new
-           model family gets its mark here when it comes to the app. -->
-      <section class="lc-part lc-models" id="models">
-      <header class="lc-beat">
-        <p class="lp-eyebrow">Models</p>
-        <h2 class="lc-h2">You pick the team.</h2>
-      </header>
-      <div class="lp-logos">
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/chatgpt.png') }}" alt="OpenAI ChatGPT"></span><span>ChatGPT</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="Anthropic Claude"></span><span>Claude</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/gemini-icon.png') }}" alt="Google Gemini"></span><span>Gemini</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/mistral.png') }}" alt="Mistral AI"></span><span>Mistral</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="DeepSeek"></span><span>DeepSeek</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/grok.png') }}" alt="xAI Grok"></span><span>Grok</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/kimi.svg') }}" alt="Moonshot AI Kimi"></span><span>Kimi</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/zai.svg') }}" alt="Z.ai GLM"></span><span>GLM</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/meta.svg') }}" alt="Meta Muse"></span><span>Muse</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/qwen.svg') }}" alt="Alibaba Qwen"></span><span>Qwen</span></div>
-        <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/xiaomi.svg') }}" alt="Xiaomi MiMo"></span><span>MiMo</span></div>
+    <section class="lc-example dark-mode" aria-labelledby="example-title">
+      <img class="lc-venus" src="{{ asset_url('/static/landing/venus.webp') }}" width="1774" height="887" loading="lazy" decoding="async" alt="">
+      <h2 class="lc-question" id="example-title">How long is a solar day on Venus?</h2>
+      <p class="lc-answer" aria-hidden="true"><s>243</s> <strong>117 Earth days</strong></p>
+      <p class="lc-read">Corrected from 243 to 117 Earth days.</p>
+      <details class="lc-proof">
+        <summary>See the correction <span class="lc-plus" aria-hidden="true"></span></summary>
+        <div class="lc-evidence">
+          <p>In this example, the agent used the length of a rotation. Two reviewers checked the answer against the sources.</p>
+          <div class="lc-review">
+            <img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="24" height="24" loading="lazy">
+            <div>
+              <strong>Claude</strong>
+              <p>Venus takes 243 Earth days to spin once relative to the stars.</p>
+            </div>
+            <a data-i18n-skip href="https://blogs.esa.int/venustransit/2012/05/31/venus-and-earth-worlds-apart/">ESA</a>
+          </div>
+          <div class="lc-review">
+            <img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="" width="24" height="24" loading="lazy">
+            <div>
+              <strong>DeepSeek</strong>
+              <p>A solar day runs from one sunrise to the next. On Venus that takes about 117 Earth days.</p>
+            </div>
+            <a data-i18n-skip href="https://science.nasa.gov/earth/climate-change/nasa-climate-modeling-suggests-venus-may-have-been-habitable/">NASA</a>
+          </div>
+          <a class="lc-replay" href="#sources">See it in the demo</a>
+        </div>
+      </details>
+    </section>
+
+    <section class="lc-models" id="models" aria-labelledby="team-title">
+      <h2 class="lc-h2" id="team-title">You pick the team.</h2>
+      <p class="lc-lede">Pick one model to answer. Combine reviewers from different model families to check its work.</p>
+      <ul class="lc-families" data-i18n-skip>
+        {% for provider in providers.values() %}
+        <li>
+          <img src="{{ provider.icon_url }}" width="32" height="32" alt="" loading="lazy">
+          {{ provider.title }}
+        </li>
+        {% endfor %}
+      </ul>
+      <a class="lp-link" href="/ai-model-comparison">Model guide</a>
+      <p class="lc-access">Some models require Pro. Only selected accounts have access for now. There is no subscription to buy yet.</p>
+    </section>
+
+    <section class="lc-end" aria-labelledby="start-title">
+      <img class="lc-horizon" src="{{ asset_url('/static/brand/horizon.webp') }}" width="2400" height="480" loading="lazy" alt="">
+      <h2 class="lc-h2" id="start-title">Try it with your own question.</h2>
+      <div class="lc-actions">
+        <a class="lc-action" href="/app?focus=1" data-umami-event="landing_bottom_open_app">Ask a question</a>
+        <a class="lp-link" href="/app?demo=1" data-umami-event="landing_try_demo">Try a sample chat</a>
       </div>
-      </section>
-
-      <!-- ============================================================ END -->
-      <header class="lc-beat lc-beat--end">
-        <img class="lc-horizon" src="{{ asset_url('/static/brand/horizon.webp') }}" width="2400" height="480" loading="lazy" alt="">
-        <h2 class="lc-h2">Try it with your own question.</h2>
-      </header>
-    </div>
-
-    <!-- The field of the app, docked under the intro and model list and
-         at rest under the last line. While it rides along it is one row
-         high, as the composer of /app; at rest it stands in two rows
-         (landing-chat.js, once the mark under the dock is in view). It is the
-         one call to action of the page: a click opens /app with the caret in
-         the real composer (?focus=1). Its name is the words it shows (WCAG
-         2.5.3): the marks and the arrow are pictures. One row on a phone has
-         no room for the question, so it shows the placeholder of the composer
-         in /app there (landing-chat.css draws one of the two). -->
-    <div class="lc-dock">
-      <a id="landingField" class="lp-composer lc-composer" href="/app?focus=1"
-         data-umami-event="landing_hero_open_app">
-        <span class="lp-composer-text"><span class="lc-ask">What would you want a second opinion on?</span><span class="lc-ask-short">Enter your question</span></span>
-        <span class="lp-composer-row">
-          <span class="lp-icon-btn" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          </span>
-          {% with marks_in_link = true %}{% include "partials/composer_marks_mockup.html" %}{% endwith %}
-          <span class="lp-run-chip">2 AIs cross-check</span>
-          <span class="lp-send send-glow is-ready" aria-hidden="true">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5.5M6 11.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-          </span>
-        </span>
-      </a>
-    </div>
-    <span class="lc-dock-rest" aria-hidden="true"></span>
-
-    <p class="lp-composer-foot lc-foot">Please avoid personal or sensitive data. AI models can make mistakes.</p>
+      <p class="lc-foot">Please avoid personal or sensitive data. AI models can make mistakes.</p>
+    </section>
   </main>
 
   {% include "partials/public_footer.html" %}
 
   <script defer src="{{ asset_url('/static/js/landing-chat.js') }}"></script>
+  {% include "partials/analytics.html" %}
 </body>
 </html>

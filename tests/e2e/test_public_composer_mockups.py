@@ -1,11 +1,11 @@
-"""The public landing page, product film and app composer previews."""
+"""The public product tour, its navigation and the hand-off to the app."""
 from pathlib import Path
 import re
 
 import pytest
 from playwright.sync_api import expect
 
-from test_phase4_frontend import phase4_server  # noqa: F401
+from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
 
 
 def scroll_to(page, selector, share):
@@ -25,7 +25,7 @@ def scroll_to(page, selector, share):
     (1440, False, False), (1440, True, False), (390, False, False),
     (320, True, False), (390, True, True),
 ])
-def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, width, dark, reduced):
+def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_server, width, dark, reduced):
     context = browser.new_context(viewport={'width': width, 'height': 900},
         reduced_motion='reduce' if reduced else 'no-preference')
     context.add_init_script("localStorage.setItem('theme', '" + ('dark' if dark else 'light') + "')")
@@ -36,107 +36,60 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
     try:
         page.goto(phase4_server + '/', wait_until='networkidle')
         page.evaluate('() => document.fonts.ready')
-        field = page.locator('#landingField')
-        # The field opens the app with the caret in the composer. It is the
-        # one way into the app besides the bar's button.
-        expect(field).to_have_attribute('href', '/app?focus=1')
-        expect(page.locator('main a[href^="/app"]')).to_have_count(1)
-        # No chat model chip, so no reasoning level either: in /app it stands
-        # beside the model's name. The mode lives in the (+) menu.
-        expect(field.locator('svg path[d^="M12 5.5a3 3"]')).to_have_count(0)
-        expect(field.locator('.lp-mode-chip')).to_have_count(0)
-        # Daily's two reviewers (Claude and DeepSeek, the app's default)
-        # before their words, no chevron: the words are no picker of their own.
-        models = field.locator('.lp-composer-models')
-        expect(models.locator('img')).to_have_count(2)
-        assert models.evaluate('el => [...el.querySelectorAll("img")].every(img => img.complete && img.naturalWidth > 0)')
-        assert models.evaluate('el => el.nextElementSibling.classList.contains("lp-run-chip")')
-        expect(field.locator('.lp-run-chip')).to_have_text('2 AIs cross-check')
-        expect(field.locator('.lp-run-chip i')).to_have_count(0)
-        # A phone leaves the count to the reviewers' words and shows no marks.
-        if width > 640:
-            expect(models).to_be_visible()
-        else:
-            expect(models).to_be_hidden()
-        # While it rides along the field is one row high, as the composer of
-        # /app: (+), the question, Send, and nothing in it is cut.
-        dock = page.locator('.lc-dock')
-        ended = re.compile(r'(^|\s)is-end(\s|$)')
-        expect(dock).not_to_have_class(ended)
-        centres = field.evaluate("""el => ['.lp-icon-btn', '.lp-composer-text', '.lp-send']
-            .map(selector => { const r = el.querySelector(selector).getBoundingClientRect(); return r.top + r.height / 2; })""")
-        assert max(centres) - min(centres) <= 2, centres
-        assert field.bounding_box()['height'] <= 58
-        assert field.locator('.lp-composer-text').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-        # A phone has no room in that row for the question and the
-        # reviewers' words: it shows the placeholder of the app's composer.
-        if width > 600:
-            expect(field.locator('.lp-run-chip')).to_be_visible()
-            expect(field.locator('.lc-ask')).to_be_visible()
-            expect(field.locator('.lc-ask-short')).to_be_hidden()
-        else:
-            expect(field.locator('.lp-run-chip')).to_be_hidden()
-            expect(field.locator('.lc-ask')).to_be_hidden()
-            expect(field.locator('.lc-ask-short')).to_have_text('Enter your question')
-        # The room the two rows will take is the thread's until then.
-        box = field.bounding_box()
-        above = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.id || null',
-            [box['x'] + box['width'] / 2, box['y'] - 12])
-        assert above != 'landingField'
-        places = """() => ({ footer: Math.round(document.querySelector('footer').getBoundingClientRect().top + scrollY),
-            page: document.documentElement.scrollHeight })"""
-        riding = page.evaluate(places)
-
-        def docked():
-            return field.evaluate("""el => { const r = el.getBoundingClientRect();
-                return r.bottom <= innerHeight && r.bottom > innerHeight - 60 && r.left >= 0 && r.right <= innerWidth; }""")
-
-        # The composer gives way to the film controls between intro and models.
-        assert docked()
-        box = field.bounding_box()
-        hit = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.id',
-            [box['x'] + box['width'] / 2, box['y'] + 24])
-        assert hit == 'landingField'
-        page.locator('.lc-intro-hint').click()
-        page.wait_for_function("""() => {
-            const chapter = document.querySelector('#review .lc-h2').getBoundingClientRect();
-            return chapter.top >= document.querySelector('.lp-nav').getBoundingClientRect().bottom
-                && chapter.top < innerHeight / 3 && location.hash === '#harness';
+        ask = page.get_by_role('link', name='Ask a question', exact=True)
+        expect(ask).to_have_count(2)
+        expect(ask.first).to_have_attribute('href', '/app?focus=1')
+        expect(ask.last).to_have_attribute('href', '/app?focus=1')
+        expect(page.get_by_role('link', name='Try a sample chat')).to_have_attribute('href', '/app?demo=1')
+        expect(page.locator('#demo-video[src]')).to_have_count(0)
+        expect(page.locator('.lc-orbit')).to_have_attribute('src', re.compile(r'/stardust\.webp'))
+        page.locator('.lc-orbit').evaluate("image => image.decode()")
+        assert page.evaluate("""() => {
+            const box = selector => document.querySelector(selector).getBoundingClientRect();
+            const logo = box('.lc-symbol'), sky = box('.lc-orbit');
+            const centered = r => Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1;
+            return centered(logo) && centered(sky) && logo.bottom < box('h1').top &&
+                Math.abs(sky.top + sky.height / 2 - logo.top - logo.height / 2) < 1 &&
+                box('#landingField').bottom < innerHeight && box('.lc-intro-hint').bottom < innerHeight;
         }""")
-        scroll_to(page, '#review', .2)
-        expect(dock).to_have_class(re.compile(r'\bis-away\b'))
-        expect(field).to_be_hidden()
         output = Path('test-results/public-composer-mockups')
         output.mkdir(parents=True, exist_ok=True)
         suffix = f'{width}-{"dark" if dark else "light"}-{"still" if reduced else "motion"}'
-        # At the end it rests under the last line of the page, in two rows:
-        # the question above the tools, with the reviewers' words at every
-        # width. It grew into room the dock had kept: nothing else moved.
+        page.screenshot(path=str(output / f'hero-{suffix}.png'))
+        page.locator('.lc-intro-hint').click()
+        page.wait_for_function("""() => location.hash === '#harness' &&
+            Math.abs(document.getElementById('harness').getBoundingClientRect().top -
+                document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
+        expect(page.locator('.lc-toggle')).to_be_in_viewport()
+        expect(page.locator('[data-chapter="harness"]')).to_have_attribute('aria-pressed', 'true')
+        if reduced:
+            expect(page.locator('#demo-video[src]')).to_have_count(0)
+        scroll_to(page, '.lc-example', .1)
+        page.locator('.lc-proof summary').click()
+        expect(page.locator('.lc-review a')).to_have_text(['ESA', 'NASA'])
+        page.locator('.lc-replay').click()
+        expect(page.locator('video')).to_have_attribute('aria-labelledby', 'sources-title')
+        page.wait_for_function("""() => Math.abs(document.getElementById('harness').getBoundingClientRect().top -
+            document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
+        scroll_to(page, '#models', .1)
+        expect(page.locator('.lc-families li')).to_have_count(11)
+        for family in page.locator('.lc-families li').all():
+            expect(family).to_be_visible()
+            family.locator('img').evaluate("image => image.decode()")
+        expect(page.locator('.lc-access')).to_contain_text('There is no subscription to buy yet.')
+        expect(page.locator('#models a')).to_have_attribute('href', '/ai-model-comparison')
         page.evaluate("window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'})")
-        expect(dock).to_have_class(ended)
-        page.wait_for_function("""() => { const field = document.getElementById('landingField');
-            return !field.classList.contains('is-placing')
-                && getComputedStyle(field.querySelector('.lp-send')).translate === 'none'; }""")
-        expect(field.locator('.lc-ask')).to_be_visible()
-        expect(field.locator('.lc-ask-short')).to_be_hidden()
-        expect(field.locator('.lp-run-chip')).to_be_visible()
-        assert field.evaluate("""el => el.querySelector('.lp-composer-text').getBoundingClientRect().bottom
-            <= el.querySelector('.lp-icon-btn').getBoundingClientRect().top + 1""")
         expect(page.locator('.lc-foot')).to_be_visible()
         page.wait_for_function("() => document.querySelector('.lc-horizon').naturalWidth > 0")
-        assert page.evaluate(places) == riding
-        field.screenshot(path=str(output / f'at-rest-{suffix}.png'))
         assert page.evaluate("""() => {
-            const last = document.querySelector('.lc-beat--end').getBoundingClientRect();
-            const field = document.getElementById('landingField').getBoundingClientRect();
+            const last = document.querySelector('#start-title').getBoundingClientRect();
+            const actions = document.querySelector('.lc-end .lc-actions').getBoundingClientRect();
             const footer = document.querySelector('footer').getBoundingClientRect();
             const notice = document.querySelector('.lc-foot').getBoundingClientRect();
-            return last.bottom <= field.top && field.bottom <= notice.top
-                && notice.bottom <= footer.top && field.top - last.bottom < 80;
+            return last.bottom <= actions.top && actions.bottom <= notice.top
+                && notice.bottom <= footer.top && actions.top - last.bottom < 80;
         }""")
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), page.evaluate("""() => [...document.querySelectorAll('body *')].filter(el => {
-            const r = el.getBoundingClientRect(); return r.width && r.right > innerWidth + 1;
-        }).slice(0, 12).map(el => ({tag:el.tagName, cls:el.className, right:el.getBoundingClientRect().right}))""")
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         page.goto(phase4_server + '/consensus-engine', wait_until='networkidle')
         expect(page.locator('.public-product-result')).to_be_visible()
         expect(page.locator('.lp-composer-models')).to_have_count(0)
@@ -171,9 +124,9 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('#benchmark')).to_have_count(0)
         expect(page.locator('.lp-live-pulse')).to_have_count(0)
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
-        expect(page.locator('.lc-chapters button')).to_have_count(3)
-        expect(page.locator('.lc-caption')).to_have_count(3)
-        expect(page.locator('#models .lp-logo')).to_have_count(11)
+        expect(page.locator('.lc-chapters button')).to_have_count(4)
+        expect(page.locator('.lc-caption')).to_have_count(4)
+        expect(page.locator('#models .lc-families li')).to_have_count(11)
         expect(page.locator('#review-summary')).to_contain_text('final payment')
         expect(page.locator('.lc-credits')).to_contain_text('simulated replies and sample data')
         expect(page.locator('.lc-credits a')).to_have_count(0)
@@ -216,7 +169,7 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
             device = page.locator('.lc-device')
             top = device.evaluate('el => el.getBoundingClientRect().top + scrollY')
             source = video.get_attribute("src")
-            for index, name in [(1, 'sources'), (2, 'workspace'), (0, 'review')]:
+            for index, name in [(2, 'sources'), (3, 'workspace'), (1, 'watch'), (0, 'review')]:
                 button = page.locator('.lc-chapters button').nth(index)
                 button.click()
                 expect(video).to_have_attribute("aria-labelledby", name + "-title")
@@ -305,7 +258,7 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
             });
             const top = read();
             const marks = [];
-            for (const id of ['review', 'watch']) {
+            for (const id of ['harness', 'watch']) {
                 location.hash = id;
                 const part = document.getElementById(id);
                 window.scrollTo({top: part.getBoundingClientRect().top + scrollY, behavior: 'instant'});
@@ -316,9 +269,102 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
         }""")
         top, harness, watch = boxes
         # The Watch link addresses a cue within the same player.
-        assert top['current'] == [product] and harness['current'] == ['Harness'] and watch['current'] == ['Watches']
+        assert top['current'] == [product] and harness['current'] == ['Demo'] and watch['current'] == ['Watches']
         assert watch['boxes'] == top['boxes'] == harness['boxes']
         # The invisible second line does not reach the accessible name.
         expect(page.get_by_role('link', name=product, exact=True)).to_have_count(1)
+    finally:
+        context.close()
+
+
+def test_ask_opens_the_real_guest_composer_without_sending(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, initial_uid=None)
+    try:
+        page.goto(phase4_server + '/')
+        page.locator('#landingField').click()
+        expect(page.locator('#questionInput')).to_be_focused()
+        expect(page.locator('#questionInput')).to_be_empty()
+        expect(page).to_have_url(phase4_server + '/app')
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize('width', [390, 1280])
+def test_without_scripts_every_summary_and_the_right_movie_remain_available(browser, phase4_server, width):
+    context = browser.new_context(viewport={'width': width, 'height': 850}, java_script_enabled=False)
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + '/de/#watch')
+        for caption in page.locator('.lc-caption').all():
+            expect(caption).to_be_visible()
+        expect(page.locator('.lc-chapters')).to_be_hidden()
+        fallback = page.get_by_role('link', name='Video öffnen')
+        expect(fallback).to_have_count(1)
+        suffix = '-phone' if width == 390 else ''
+        assert f'/films/de/demo{suffix}.mp4' in fallback.get_attribute('href')
+        expect(page.locator('.lc-families li').last).to_be_visible()
+        expect(page.locator('.lc-access')).to_contain_text('Ein Abo gibt es noch nicht.')
+        page.locator('.lc-proof summary').click()
+        expect(page.locator('.lc-review').first).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_watch_deep_link_is_localized_and_respects_reduced_motion(browser, phase4_server):
+    context = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, reduced_motion='reduce')
+    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + '/de/#watch')
+        expect(page.locator('#watch-summary')).to_contain_text('Eine Watch prüft')
+        expect(page.locator('#watch-summary')).to_be_in_viewport()
+        expect(page.locator('#demo-video[src]')).to_have_count(0)
+        expect(page.locator('.lc-toggle')).to_have_accessible_name('Video abspielen')
+        summary = page.locator('.nav-menu > summary')
+        # A locator click scrolls the sticky summary into the centre of
+        # the viewport first. Tap its actual on-screen position instead.
+        box = summary.bounding_box()
+        before = page.evaluate("scrollY")
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        assert page.evaluate("scrollY") == before
+        expect(page.locator('.nav-menu-panel a[aria-current]')).to_have_text('Watches')
+        page.keyboard.press('Escape')
+        expect(summary).to_be_focused()
+        expect(page.locator('.nav-menu-panel')).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_landscape_keeps_the_galaxy_and_both_actions_above_the_fold(browser, phase4_server):
+    context = browser.new_context(viewport={'width': 844, 'height': 390}, has_touch=True)
+    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + '/de/')
+        expect(page.locator('.lc-symbol')).to_be_in_viewport(ratio=1)
+        expect(page.locator('.lc-orbit')).to_be_visible()
+        expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
+        expect(page.locator('.lc-intro-hint')).to_be_in_viewport(ratio=1)
+        expect(page.locator('#demo-video[src]')).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize('width', [320, 1024])
+def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, width):
+    context = browser.new_context(viewport={'width': width, 'height': 830})
+    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
+    page = context.new_page()
+    try:
+        for path in ('/de/privacy', '/de/terms', '/de/imprint', '/de/about', '/de/ai-model-comparison'):
+            page.goto(phase4_server + path)
+            page.evaluate("() => document.fonts.ready")
+            expect(page.locator('h1')).to_be_visible()
+            assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
+                [...document.querySelectorAll('h1,h2,.model-card')].every(element =>
+                    element.getBoundingClientRect().right <= innerWidth &&
+                    element.scrollWidth <= element.clientWidth + 1)"""), path
+        page.locator('.page-header a[href="/de/#harness"]').click()
+        expect(page.locator('#review-summary')).to_be_in_viewport()
     finally:
         context.close()

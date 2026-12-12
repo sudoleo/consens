@@ -745,10 +745,6 @@
 }
 
 @media (max-width: 560px) {
-  .ce-page .lp-nav-links a:not(.lp-nav-cta) {
-    display: none;
-  }
-
   .ce-hero-section {
     padding: 28px 0 30px;
   }

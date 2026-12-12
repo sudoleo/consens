@@ -36,6 +36,7 @@ def test_public_styles_share_the_app_aligned_token_layer():
     # Nested imports are unversioned; the entry URL's content hash covers them.
     token_import = re.compile(r"@import url\('\./public-tokens\.css'\);")
     assert token_import.search(read("static/css/landing.css"))
+    assert token_import.search(read("static/css/landing-chat.css"))
     assert token_import.search(read("static/css/public-pages.css"))
 
     app_tokens = read("static/css/variables.css")
@@ -249,16 +250,16 @@ def test_landing_navigation_has_a_direct_watch_cue():
     landing = read("templates/landing.html")
     navigation = read("templates/partials/public_nav.html")
 
-    assert 'id="watch" data-desktop="33.5" data-phone="31.5"' in landing
+    assert 'id="watch"' in landing
+    assert 'data-chapter="watch" data-desktop="33.5" data-phone="31.5"' in landing
     assert 'href="/#watch">Watches</a>' in navigation
-    # The two parts the bar marks (public-nav.js trackSections).
-    assert '<div class="lc-part" id="harness">' in landing
-    assert '["watch", "harness"]' in read("static/js/public-nav.js")
+    assert '<section class="lc-films" id="harness"' in landing
+    assert 'href="/#harness">Demo</a>' in navigation
 
 
 def test_landing_price_watch_has_an_optional_live_example():
     landing = read("templates/landing.html")
-    intro = landing.split('id="review-summary"', 1)[1].split("</p>", 1)[0]
+    intro = landing.split('id="watch-summary"', 1)[1].split("</p>", 1)[0]
     assert "Watch" in intro and "/100" not in intro
     assert '{% if live_watch_path %}' in landing and 'href="{{ live_watch_path }}"' in landing
 
@@ -277,11 +278,12 @@ def test_smooth_scrolling_starts_only_after_the_page_has_arrived():
     on by public-nav.js once the page has loaded; anchors land under the bar."""
     nav = read("templates/partials/public_nav.html")
     assert "asset_url('/static/js/public-nav.js')" in nav
-    for sheet in ("static/css/landing.css", "static/css/public-pages.css"):
-        css = re.sub(r"/\*.*?\*/", "", read(sheet), flags=re.S)
-        assert not re.search(r"(?m)^html\s*\{[^}]*scroll-behavior:\s*smooth", css), sheet
-        assert re.search(r"html\.is-scroll-smooth\s*\{\s*scroll-behavior:\s*smooth", css), sheet
-        assert re.search(r"html\s*\{\s*scroll-padding-top:\s*54px", css), sheet
+    for sheet in ("static/css/landing.css", "static/css/landing-chat.css", "static/css/public-pages.css"):
+        assert "@import url('./public-nav.css')" in read(sheet)
+    css = re.sub(r"/\*.*?\*/", "", read("static/css/public-nav.css"), flags=re.S)
+    assert not re.search(r"(?m)^html\s*\{[^}]*scroll-behavior:\s*smooth", css)
+    assert re.search(r"html\.is-scroll-smooth\s*\{\s*scroll-behavior:\s*smooth", css)
+    assert re.search(r"html\s*\{\s*scroll-padding-top:\s*54px", css)
     script = read("static/js/public-nav.js")
     assert 'classList.add("is-scroll-smooth")' in script
     assert 'addEventListener("load", enableSmoothScroll)' in script
@@ -292,11 +294,12 @@ def test_every_bar_link_keeps_the_width_of_its_semibold_self():
     twitched sideways while scrolling into Watches. Each bar link carries its
     own text as data-label; an invisible semibold line reserves the width."""
     nav = read("templates/partials/public_nav.html")
-    bar = nav.split('<div class="nav-links', 1)[1].split("<details", 1)[0]
+    assert nav.count("{{ sections() }}") == 2
+    bar = nav.split("{% macro sections() -%}", 1)[1].split("{%- endmacro %}", 1)[0]
     links = re.findall(r"<a ([^>]*)>([^<]+)</a>", bar)
-    # Product, Harness, Watches, Topics, Questions: the Benchmark stands in
+    # Product, Demo, Watches, Topics, Questions: the Benchmark stands in
     # the footer (it measures the engine, not how the app answers).
-    assert [text for _, text in links] == ["Product", "Harness", "Watches", "Topics", "Questions"]
+    assert [text for _, text in links] == ["Product", "Demo", "Watches", "Topics", "Questions"]
     for attributes, text in links:
         assert f'data-label="{text}"' in attributes, text
     tokens = re.sub(r"/\*.*?\*/", "", read("static/css/public-tokens.css"), flags=re.S)

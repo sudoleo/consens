@@ -1,37 +1,47 @@
+@import url('./public-tokens.css');
+@import url('./public-nav.css');
+@import url('./product-base.css');
+
 .lc-page { background: var(--ground); }
-.lc-page .lp-nav,
-.lc-page .lp-footer { background: var(--ground); }
 
-.lc {
-  --lc-col: min(720px, calc(100% - 2 * var(--page-gutter)));
-  position: relative;
-}
-
-/* --------------------------------------------------------------------------
-   Intro: svh, never dvh (see landing.css).
-   -------------------------------------------------------------------------- */
 .lc-intro {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  position: relative;
-  min-height: calc(100svh - 54px);
-  padding: 32px var(--page-gutter) max(114px, 16svh);
-  overflow: clip;
+  min-height: min(940px, calc(96svh - 54px));
+  padding: clamp(68px, 10svh, 112px) var(--page-gutter);
   background: radial-gradient(ellipse 52% 42% at 50% 30%, color-mix(in srgb, var(--ink-3) 9%, transparent), transparent);
   text-align: center;
 }
-.lc-intro .lp-eyebrow {
-  margin-bottom: 14px;
-  font-size: var(--font-size-xs);
+.lc-pitch { position: relative; }
+.lp-hero-kind {
+  margin: 0 0 clamp(12px, 1.8svh, 22px);
   color: var(--ink-3);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
   letter-spacing: .12em;
+  text-transform: uppercase;
 }
+.lp-hero-claim {
+  margin: 0;
+  font-size: clamp(1.875rem, min(9.2vw, 9.6svh), 6.25rem);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.05;
+  letter-spacing: -.038em;
+  text-wrap: balance;
+}
+:lang(de) .lp-hero-claim { font-size: clamp(2.125rem, min(11.9vw, 9.6svh), 6.25rem); }
+.lp-hero-claim span { display: block; }
+.lp-hero-claim span:last-child { color: var(--ink-3); }
 .lc-sky {
   position: relative;
-  width: clamp(64px, min(14svh, 17vw), 138px);
-  margin-bottom: clamp(36px, 6svh, 72px);
+  width: clamp(68px, min(15svh, 22vw), 152px);
+  margin-bottom: clamp(42px, 7svh, 84px);
   pointer-events: none;
 }
 .lc-symbol {
@@ -47,12 +57,12 @@
   top: 50%;
   left: 50%;
   translate: -50% -50%;
-  width: 1250%;
+  width: 1220%;
   max-width: none;
   height: auto;
   mix-blend-mode: multiply;
   filter: invert(1) hue-rotate(180deg) saturate(1.6);
-  opacity: .62;
+  opacity: .67;
   mask-image: radial-gradient(ellipse closest-side, #000 44%, transparent),
     linear-gradient(#000 52%, transparent 70%);
   mask-composite: intersect;
@@ -66,75 +76,176 @@
   .lc-orbit { animation: lcUnfold var(--dur-beat) var(--ease-out); }
 }
 @keyframes lcUnfold {
-  from { opacity: 0; scale: .85; }
+  from { scale: .92; }
 }
-@media (forced-colors: active), (max-height: 540px) {
+@media (max-height: 430px) {
+  .lc-intro { padding-block: 22px; min-height: calc(100svh - 54px); }
+  .lc-sky { width: clamp(44px, 14svh, 64px); margin-bottom: 20px; }
+  .lc-intro .lc-actions { margin-top: 12px; }
+  .lp-hero-kind { margin-bottom: 8px; }
+}
+@media (forced-colors: active) {
   .lc-sky { display: none; }
 }
-@media (hover: hover) and (pointer: fine) {
-  .lc-intro-hint:hover { color: var(--ink); }
-}
-.lc-intro-hint:focus-visible { outline: var(--focus-ring); outline-offset: 6px; }
-.lc-intro-hint {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  text-decoration: none;
-  gap: 8px;
-  margin: clamp(22px, 3.4vh, 34px) 0 0;
-  color: var(--ink-3);
-  font-size: var(--font-size-sm);
-}
-/* A drawing in the line's own colour, not a masked surface: it keeps its
-   colour in contrast mode without a rule of its own. */
-.lc-intro-hint svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .lc-intro-hint svg { animation: lcNod var(--dur-beat) var(--ease-standard) var(--dur-beat); }
-}
-@keyframes lcNod { 50% { transform: translateY(5px); } }
-
-/* --------------------------------------------------------------------------
-   The thread
-   -------------------------------------------------------------------------- */
-.lc-thread {
+.lc-actions {
   display: flex;
-  flex-direction: column;
-  width: var(--lc-col);
-  margin: 0 auto;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px clamp(18px, 2.3vw, 32px);
+  margin-top: clamp(20px, 3.8svh, 40px);
 }
-/* A chapter, and the part of the page the bar marks: a box as tall as what
-   it holds, laid out like the thread it is a piece of. */
-.lc-part { display: flex; flex-direction: column; min-width: 0; }
-
-/* The chapter title shares the left edge of the answer below it. */
-.lc-beat {
-  margin: clamp(76px, 12svh, 128px) 0 clamp(26px, 4svh, 40px);
+.lc-action, .lc-intro-hint, .lc-evidence a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  font-weight: var(--font-weight-medium);
+  font-size: clamp(.9375rem, 1.2vw, 1.0625rem);
+  letter-spacing: -.015em;
+  border-radius: var(--radius-pill);
+}
+.lc-action {
+  padding: 8px clamp(18px, 2vw, 26px);
+  background: var(--ink);
+  color: var(--ground);
+}
+.lc-intro-hint { gap: 8px; }
+.lc-intro-hint svg { width: 21px; height: 21px; }
+.lc-example {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+  background: #000;
+  color: var(--ink);
+  text-align: center;
+  padding: clamp(60px, 7vw, 100px) var(--page-gutter) clamp(210px, 22vw, 450px);
+}
+.lc-venus {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 38%;
+  width: min(2240px, max(100%, 920px));
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+  max-width: none;
+  height: auto;
+  z-index: -1;
+  pointer-events: none;
+}
+.lc-proof {
+  margin: 12px auto 0;
+  width: min(100%, 690px);
+}
+.lc-proof summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  width: fit-content;
+  margin-inline: auto;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-base);
+  color: #f0c998;
+}
+.lc-proof summary::-webkit-details-marker { display: none; }
+.lc-question {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.4vw, 2rem);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+  color: #e0dcd8;
+  text-wrap: balance;
+  letter-spacing: -.02em;
+}
+.lc-answer {
+  font-size: clamp(2.25rem, 6vw, 5rem);
+  letter-spacing: -.04em;
+  line-height: 1.12;
+  margin: 14px 0 0;
+}
+.lc-answer strong { font-weight: var(--font-weight-semibold); }
+.lc-answer s {
+  color: #b7aca3;
+  margin-right: .1em;
+  text-decoration-thickness: .055em;
+}
+.lc-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lc-proof .lc-plus {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+.lc-proof .lc-plus::before, .lc-proof .lc-plus::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 8px;
+  height: 1.5px;
+  background: currentColor;
+}
+.lc-proof .lc-plus::after { transform: rotate(90deg); }
+.lc-proof[open] .lc-plus::after { transform: none; }
+.lc-evidence {
+  max-width: 590px;
+  margin: 16px auto 0;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-reading);
+  color: #ccc;
+}
+.lc-evidence p { margin: 0; text-wrap: pretty; }
+.lc-evidence > p { margin: 0 0 24px; }
+.lc-review {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  padding-block: 18px;
+  border-top: 1px solid var(--line);
   text-align: left;
 }
-.lc-beat .lp-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
-  color: var(--ink-3);
-  font-size: var(--font-size-xs);
+.lc-review img { object-fit: contain; }
+.lc-review strong { color: var(--ink); font-weight: var(--font-weight-semibold); }
+.lc-review a { align-self: center; min-width: 48px; }
+.lc-evidence a { color: var(--ink); text-decoration: underline; text-underline-offset: .26em; }
+.lc-replay { margin-top: 12px; }
+@media (hover: hover) and (pointer: fine) {
+  .lc-action:hover { opacity: .88; }
+  .lc-intro-hint:hover span, .lc-proof summary:hover { text-decoration: underline; text-underline-offset: .22em; }
+  .lc-evidence a:hover { color: #f0c998; }
 }
-.lc-models .lp-eyebrow::before,
-.lc-beat .lp-eyebrow::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, var(--line), transparent);
+@media (prefers-reduced-motion: no-preference) {
+  .lc-proof[open] .lc-evidence { animation: lc-in var(--dur-layer) var(--ease-out); }
+  .lc-proof .lc-plus::after, .lc-action, .lc-intro-hint {
+    transition: transform var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
+  }
+  .lc-action:active, .lc-intro-hint:active { transform: scale(var(--press-scale)); }
 }
-.lc-models .lp-eyebrow::before { transform: scaleX(-1); }
+@keyframes lc-in { from { opacity: 0; transform: translateY(6px); } }
+@media (forced-colors: active) {
+  .lc-venus { display: none; }
+  .lc-example { padding-bottom: 48px; }
+  .lc-action { border: 1px solid; }
+  .lc-proof .lc-plus::before, .lc-proof .lc-plus::after { background: ButtonText; forced-color-adjust: none; }
+}
+@media (max-width: 359px) {
+  .lc-actions { gap: 6px 14px; }
+  .lc-action, .lc-intro-hint { font-size: .875rem; }
+  .lc-action { padding-inline: 14px; }
+}
 
 .lc-h2 {
   margin: 0;
@@ -145,12 +256,13 @@
   letter-spacing: -.04em;
   text-wrap: balance;
 }
-.lc-beat--end, .lc-models .lc-beat { text-align: center; }
-.lc-beat--end {
+.lc-end {
   position: relative;
   margin-top: clamp(116px, 16vw, 202px);
-  margin-bottom: clamp(14px, 3vh, 26px);
+  text-align: center;
+  padding-inline: var(--page-gutter);
 }
+.lc-actions .lp-link { font-size: clamp(.9375rem, 1.2vw, 1.0625rem); }
 .lc-horizon {
   position: absolute;
   pointer-events: none;
@@ -172,72 +284,136 @@
 
 .lc-cutout { position: absolute; pointer-events: none; }
 .lc-films {
-  width: min(100%, 1400px, max(880px, 123svh));
-  margin-inline: auto;
+  position: relative;
+  padding: clamp(56px, 8svh, 116px) 0 clamp(36px, 6svh, 76px);
+  background: var(--side);
 }
-.lc-anchor { height: 0; }
-.lc-captions, .lc-chapters {
-  margin-inline: max(var(--page-gutter), 7%);
-}
-.lc-captions {
+.lc-anchor { position: absolute; inset: 0 0 auto; height: 0; }
+.lc-theatre {
   display: grid;
-  padding-top: clamp(26px, 5svh, 64px);
+  align-items: center;
+  grid-template-columns: minmax(300px, .75fr) minmax(0, 2fr);
+  column-gap: clamp(18px, 3vw, 56px);
+  margin-inline: auto;
+  width: min(1380px, calc(100% - 2 * max(var(--page-gutter), 4vw)));
 }
+.lc-guide { padding-left: clamp(0px, 2vw, 32px); }
+.lc-captions { display: grid; }
 .lc-caption {
-  grid-area: 1 / 1;
-  align-self: start;
+  text-align: left;
+  min-width: 0;
+  align-self: center;
 }
+.lc-caption + .lc-caption { margin-top: 30px; }
+.lc-enabled .lc-caption { grid-area: 1 / 1; margin: 0; }
 .lc-caption[aria-hidden="true"] { visibility: hidden; opacity: 0; }
-.lc-captions .lc-h2 { font-size: clamp(1.65rem, 3vw, 2.6rem); }
+.lc-captions .lc-h2 { font-size: clamp(2.125rem, 3.2vw, 3.25rem); }
 .lc-summary {
-  margin: 14px 0 0;
+  margin: 18px 0 0;
   color: var(--ink-2);
-  font-size: clamp(1rem, 1.4vw, 1.125rem);
-  line-height: 1.52;
-  max-width: 76ch;
+  font-size: clamp(1rem, 1.28vw, 1.1875rem);
+  line-height: 1.5;
   text-wrap: pretty;
 }
-.lc-chapters {
-  display: flex;
-  gap: clamp(16px, 3.2vw, 42px);
-  margin-top: 20px;
-  color: var(--ink-3);
-  border-bottom: 1px solid var(--line);
-  visibility: hidden;
-}
-.lc-enabled .lc-chapters { visibility: visible; }
+.lc-chapters { display: none; margin-top: 32px; }
+.lc-enabled .lc-chapters { display: grid; }
 .lc-chapters button {
   position: relative;
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 0;
+  min-width: 0;
+  min-height: 58px;
   font: inherit;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
+  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.025em;
   background: none;
   border: none;
-  color: inherit;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
   cursor: pointer;
 }
 .lc-chapters button[aria-pressed="true"] { color: var(--ink); }
-.lc-chapters button[aria-pressed="true"]::after {
+.lc-chapters button::before {
   content: "";
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;
-  background: currentColor;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.lc-chapters button[aria-pressed="true"]::before { transform: scaleX(1); }
+.lc-chapters button::after {
+  content: attr(data-clock);
+  content: attr(data-clock) / "";
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  font-size: var(--font-size-sm);
+  letter-spacing: 0;
 }
 .lc-chapters button:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) {
   .lc-chapters button:hover { color: var(--ink); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Keep the outgoing heading painted until its replacement has faded in. */
-  .lc-caption {
-    transition: opacity var(--dur-state) var(--ease-standard), visibility var(--dur-state) var(--ease-standard);
+  .lc-caption, .lc-explainer p {
+    transition: opacity var(--dur-layer) var(--ease-standard), visibility var(--dur-layer) var(--ease-standard);
   }
   .lc-chapters button { transition: color var(--dur-state) var(--ease-standard); }
+  .lc-chapters button::before { transition: transform var(--dur-layer) var(--ease-out); }
 }
 .lc-film { margin: 0; min-width: 0; }
+.lc-film-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 24px;
+  flex-wrap: wrap;
+  margin: 12px auto 0;
+  width: var(--page-width);
+}
+.lc-credits { color: var(--ink-3); font-size: var(--font-size-sm); text-align: center; }
+.lc-credits summary { cursor: pointer; width: fit-content; margin-inline: auto; padding-block: 12px; }
+.lc-credits p { margin: .25em auto 0; text-wrap: balance; }
+.lc-live { font-size: var(--font-size-sm); }
+@media (max-width: 999px) {
+  .lc-films { padding: clamp(28px, 5svh, 64px) 0 28px; }
+  .lc-theatre {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .lc-guide { padding-inline: var(--page-gutter); }
+  .lc-caption { text-align: center; }
+  .lc-summary { max-width: 60ch; margin: 12px auto 0; text-wrap: balance; }
+  .lc-chapters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: min(100%, 520px);
+    margin: 16px auto 0;
+  }
+  .lc-chapters button {
+    justify-content: center;
+    font-size: clamp(.8125rem, 3.45vw, 1rem);
+    min-height: 44px;
+    letter-spacing: 0;
+  }
+  .lc-chapters button::after { display: none; }
+  .lc-film { width: min(100%, 114svh); margin-inline: auto; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .lc-captions .lc-h2 { font-size: clamp(1.5rem, 6.7vw, 2rem); }
+  .lc-summary { font-size: .9375rem; line-height: 1.4; max-width: 44ch; }
+  .lc-film { width: 100%; }
+  .lc-film.lc-interactive:not(:fullscreen) {
+    display: flex;
+    flex-direction: column;
+  }
+  .lc-interactive:not(:fullscreen) .lc-tools { order: -1; margin: 4px auto 12px; }
+  .lc-film-meta { margin-top: 4px; }
+}
+
 .lc-device { position: relative; isolation: isolate; }
 .lc-screen {
   position: relative;
@@ -272,11 +448,6 @@
 }
 .lc-explainer p { grid-area: 1 / 1; margin: 0; }
 .lc-explainer p[aria-hidden="true"] { visibility: hidden; opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .lc-explainer p {
-    transition: opacity var(--dur-layer) var(--ease-standard), visibility var(--dur-layer) var(--ease-standard);
-  }
-}
 .lc-interactive .lc-tools {
   display: flex;
   align-items: center;
@@ -326,10 +497,7 @@
 }
 .lc-tools :focus-visible, .lc-credits summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .lc-fallback { display: block; width: fit-content; margin: auto; }
-.lc-credits { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.6; margin: 9px auto 0; max-width: var(--lc-col); text-align: center; }
-.lc-credits summary { cursor: pointer; width: fit-content; margin-inline: auto; }
-.lc-credits p { margin: .75em auto 0; }
-.lc-live { margin: 16px auto 0; }
+.lc-fallback-phone { display: none; }
 .lc-film:fullscreen { background: #050505; display: grid; align-content: center; justify-items: center; }
 .lc-film:fullscreen .lc-device { width: min(100%, calc((100vh - 88px) * 1.6)); }
 .lc-film:fullscreen .lc-screen { clip-path: none; }
@@ -341,15 +509,10 @@
 /* The phone video fills the safe area between the status bar and home indicator.
    Match the picture media query so the poster and player always agree. */
 @media (max-width: 720px) and (orientation: portrait) {
-  .lc-captions, .lc-chapters { margin-inline: var(--page-gutter); }
-  .lc-chapters { gap: 12px; justify-content: space-between; margin-top: 14px; }
-  .lc-chapters button { font-size: clamp(.76rem, 3.6vw, .9rem); }
-  .lc-captions .lc-h2 { font-size: 1.65rem; }
-  .lc-captions .lc-summary { font-size: .96rem; }
-  .lc-films .lc-summary { margin-top: 14px; }
-  .lc-film { margin-top: 24px; }
+  .lc-fallback { display: none; }
+  .lc-fallback-phone { display: block; }
   .lc-film .lc-device {
-    width: min(84%, 356px, max(258px, calc((100svh - 194px) * .474)));
+    width: min(82%, 350px, max(255px, 36svh));
     margin-inline: auto;
     container-type: inline-size;
     filter: drop-shadow(0 14px 16px #0002);
@@ -386,7 +549,7 @@
     padding-left: 2cqw;
   }
   .lc-status svg { width: 17cqw; }
-  .lc-status i {
+  .lc-camera {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
@@ -431,8 +594,9 @@
     transform: translateX(-50%);
   }
   .lc-interactive .lc-explainer { width: min(92%, 360px); margin-top: 14px; }
+  .lc-review { grid-template-columns: 22px 1fr; gap: 0 12px; }
+  .lc-review a { grid-column: 2; justify-self: start; justify-content: start; }
   .lc-interactive .lc-tools { width: min(92%, 345px); gap: 8px; }
-  .lc-credits { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-screen video { transition: none; }
@@ -441,152 +605,64 @@
   .lc-tools input { appearance: auto; }
 }
 
-/* --------------------------------------------------------------------------
-   The model families: a few quiet lines of marks before the last line of
-   the page. landing.css draws a mark and its name (.lp-logo); here they
-   stand in the column of the thread, centred, as many to a line as fit.
-   -------------------------------------------------------------------------- */
-.lc-models .lp-logos { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
-.lc-models .lp-logo { width: 104px; gap: 10px; padding: 14px 4px; }
-.lc-models .lp-logo-mark { height: 30px; }
-.lc-models .lp-logo-mark img { height: 26px; }
-
-/* --------------------------------------------------------------------------
-   The field, docked under the thread as in /app. The thread runs out softly
-   behind it instead of being cut by its edge.
-
-   While it rides along it is one row high, as the composer of /app under a
-   chat: (+), the question, the reviewers, Send. Under the last line of the
-   page it stands in two rows (.is-end, set by landing-chat.js; without
-   script it stays one row). The dock keeps the room the taller form takes
-   (--lc-rise, measured by the script) above the one-row field, so the field
-   grows into room that is already there and nothing on the page moves.
-   -------------------------------------------------------------------------- */
-.lc-dock {
-  position: sticky;
-  bottom: 0;
-  z-index: 20;
-  padding: calc(10px + var(--lc-rise, 0px)) 0 max(16px, env(safe-area-inset-bottom));
-  /* The kept room lies over the thread: a click there is the thread's. */
-  pointer-events: none;
-  /* On its way between the forms the question reaches past the field for a
-     few frames; on a phone that would widen the page and let it pan. */
-  overflow-x: clip;
-}
-.lc-dock.is-end { padding-top: 10px; }
-/* Keep the field in flow and out of the way of the film controls. */
-.lc-dock.is-away:not(:focus-within) { opacity: 0; visibility: hidden; }
-@media (prefers-reduced-motion: no-preference) {
-  .lc-dock { transition: opacity var(--dur-state) var(--ease-standard), visibility var(--dur-state) var(--ease-standard); }
-}
-.lc-dock::before {
-  content: "";
-  position: absolute;
-  top: calc(var(--lc-rise, 0px) - 40px);
-  right: 0;
-  bottom: 0;
-  left: 0;
-  background: linear-gradient(to top, var(--ground) calc(100% - 52px), transparent);
-  pointer-events: none;
-  transition: top var(--dur-state) var(--ease-standard);
-}
-.lc-dock.is-end::before { top: -40px; }
-/* Where the dock comes to rest: in view only once the field has left the
-   foot of the window for its place under the last line. */
-.lc-dock-rest { display: block; height: 1px; margin-top: -1px; }
-
-.lc-composer {
-  flex-wrap: nowrap;
-  width: var(--lc-col);
+.lc-models {
+  width: min(840px, var(--page-width));
   margin: 0 auto;
-  padding: 9px 10px;
-  background: none;
-  box-shadow: none;
-  isolation: isolate;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: transform var(--dur-state) var(--ease-standard);
+  padding-top: clamp(64px, 8vw, 124px);
+  text-align: center;
 }
-/* The face of the field is drawn apart from its box: between the two forms
-   the box has its new size at once, and the face grows to it from where the
-   old edge stood (--lc-from, set by landing-chat.js for the first frame). */
-.lc-composer::before {
-  content: "";
-  position: absolute;
-  top: var(--lc-from, 0px);
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--lp-field);
-  box-shadow: var(--lp-field-lift);
-  transition: top var(--dur-state) var(--ease-standard), box-shadow var(--dur-state) var(--ease-standard);
-}
-/* One row: the tools stand beside the question instead of under it. */
-.lc-composer .lp-composer-row { display: contents; }
-.lc-composer .lp-icon-btn { order: 0; }
-/* The words of an empty field: its placeholder, in the second ink, cut with
-   an ellipsis where the row is too short, as the one-row field of /app. */
-.lc-composer .lp-composer-text {
-  order: 1;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
+.lc-lede {
+  max-width: 54ch;
+  margin: 18px auto 0;
   color: var(--ink-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.lc-ask-short { display: none; }
-.lc-composer .lp-composer-models { order: 2; margin-left: 0; }
-.lc-composer .lp-run-chip { order: 3; margin-left: 0; }
-.lc-composer .lp-send { order: 4; width: 36px; height: 36px; }
-/* Two rows under the last line: the question, then the tools. */
-.lc-dock.is-end .lc-composer { flex-wrap: wrap; padding: 15px 12px 11px 18px; }
-.lc-dock.is-end .lp-composer-row { display: flex; margin-left: -8px; }
-.lc-dock.is-end .lp-composer-text {
-  order: 0;
-  flex: 1 1 100%;
-  overflow: visible;
-  padding-bottom: 8px;
-  white-space: normal;
-}
-.lc-dock.is-end .lp-composer-models { margin-left: auto; }
-/* Each part glides from its place in one form to its place in the other.
-   The script puts it back where it stood (.is-placing, no transition) and
-   lets go. */
-.lc-composer :is(.lp-composer-text, .lp-icon-btn, .lp-composer-models, .lp-run-chip, .lp-send) {
-  transition: translate var(--dur-state) var(--ease-standard);
-}
-.lc-composer.is-placing::before,
-.lc-composer.is-placing :is(.lp-composer-text, .lp-icon-btn, .lp-composer-models, .lp-run-chip, .lp-send) {
-  transition: none;
-}
-.lc-composer:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
-@media (hover: hover) and (pointer: fine) {
-  .lc-composer:hover { transform: translateY(-2px); }
-  .lc-composer:hover::before { box-shadow: var(--lp-field-lift-hover); }
-}
-/* Give the surface a clear edge if the shadow is hard to see or lost. */
-@media (prefers-contrast: more), (forced-colors: active) {
-  .lc-composer::before { border: 1px solid var(--ink); }
-}
-.lc .lc-foot {
-  display: block;
-  padding: 0 var(--page-gutter) clamp(36px, 7vh, 72px);
-  font-size: var(--font-size-xs);
   line-height: 1.5;
   text-wrap: balance;
 }
-
-@media (max-width: 600px) {
-  /* Two rows on a phone are the question and one row of tools: (+), the
-     reviewers' words, Send. The reviewers' marks give way (landing.css), so
-     their words move to the right end, beside Send. */
-  .lc-composer .lp-composer-row .lp-run-chip { margin-left: auto; padding-inline: 6px; }
-  /* The one row has no room here for the reviewers' words, nor for the
-     question: it shows the placeholder of the composer in /app instead. */
-  .lc-dock:not(.is-end) :is(.lp-run-chip, .lc-ask) { display: none; }
-  .lc-dock:not(.is-end) .lc-ask-short { display: inline; }
+.lc-families {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  list-style: none;
+  padding: 0;
+  margin: clamp(36px, 5vw, 56px) auto 22px;
+  max-width: 760px;
+  row-gap: 30px;
+}
+.lc-families li {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: calc(100% / 6);
+  color: var(--ink-3);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: -.015em;
+}
+.lc-families img {
+  object-fit: contain;
+  filter: brightness(0);
+  opacity: .73;
+}
+.dark-mode .lc-families img { filter: brightness(0) invert(1); opacity: .85; }
+.lc-models .lp-link { font-size: var(--font-size-base); }
+.lc-access {
+  margin: 8px auto 0;
+  max-width: 64ch;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--ink-3);
+  text-wrap: balance;
+}
+@media (max-width: 640px) {
+  .lc-families { row-gap: 26px; }
+  .lc-families li { width: 25%; gap: 8px; font-size: .8125rem; }
+  .lc-families img { width: 26px; height: 26px; }
+}
+.lc-foot {
+  margin: 18px 0 0;
+  padding-bottom: clamp(42px, 8svh, 90px);
+  font-size: var(--font-size-sm);
+  color: var(--ink-3);
+  line-height: 1.5;
+  text-wrap: balance;
 }

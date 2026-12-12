@@ -215,7 +215,7 @@ def test_public_stylesheets_are_served_as_their_bundle_while_it_is_current(monke
     if not assets.MANIFEST_FILE.exists():
         pytest.skip("no build output; run npm run build")
 
-    for entry in ("/static/css/landing.css", "/static/css/public-pages.css"):
+    for entry in ("/static/css/landing-chat.css", "/static/css/landing.css", "/static/css/public-pages.css"):
         url = assets.asset_url(entry)
         assert re.fullmatch(r"/static/dist/[a-z-]+\.[0-9a-f]{12}\.css", url), url
         css = (assets.ROOT / url.lstrip("/")).read_text(encoding="utf-8")

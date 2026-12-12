@@ -192,6 +192,7 @@ def test_the_browser_decides_only_between_our_languages(header, expected):
 def client(small_catalog):
     app = FastAPI()
 
+    @app.get("/model-pulse", response_class=HTMLResponse)
     @app.get("/about", response_class=HTMLResponse)
     def about():
         return PAGE
@@ -220,10 +221,23 @@ def test_a_german_browser_is_sent_to_the_german_address(client):
     assert '<link rel="alternate" hreflang="x-default" href="https://www.consens.io/about">' in english.text
 
 
-def test_the_german_address_serves_german_with_the_dictionary_script(client):
+def test_the_german_address_serves_static_text_without_a_blocking_dictionary(client):
     response = client.get("/de/about")
     assert response.status_code == 200
     assert response.headers["content-language"] == "de"
+    assert "Neuer Chat" in response.text
+    assert "/i18n/" not in response.text
+
+
+def test_a_long_static_page_still_gets_the_browser_fallback(client, monkeypatch):
+    monkeypatch.setattr("app.core.i18n_middleware.MAX_TRANSLATED_PAGE_CHARS", 8)
+    response = client.get("/de/about")
+    assert "/i18n/de." in response.text and "New chat" in response.text
+
+
+def test_dynamic_pages_keep_the_dictionary_as_the_first_script(client):
+    assert "/i18n/de." in client.get("/app", headers={"Accept-Language": "de"}).text
+    response = client.get("/de/model-pulse")
     assert "Neuer Chat" in response.text
     bundle = re.search(r'<script src="(/i18n/de\.[0-9a-f]{12}\.js)"></script>', response.text)
     assert bundle, "the dictionary is the first script of <head>"

@@ -16,9 +16,9 @@ HTML before gzip):
   localized page is redirected to its ``/de`` address; crawlers send no
   Accept-Language and keep the English one.
 * Every HTML response in German is translated by ``i18n.translate_html``,
-  gets the browser dictionary as the first script of ``<head>`` and
-  ``Content-Language: de``. Localized pages list their alternates (hreflang)
-  in both languages.
+  with the browser dictionary as the first script of ``<head>`` for pages
+  that render text on the client. All get ``Content-Language: de``. Localized
+  pages list their alternates (hreflang) in both languages.
 * ``/i18n/<lang>.<hash>.js`` is that browser dictionary plus
   ``static/js/i18n.js``.
 
@@ -46,6 +46,13 @@ from app.core.site import OAUTH_CALLBACK_PATHS, SITE_URL
 PASS_THROUGH = ("/static/", "/__/", "/api/", "/admin", "/health", html_page.PATH_PREFIX, *OAUTH_CALLBACK_PATHS)
 COOKIE_MAX_AGE = 365 * 24 * 3600
 BUNDLE_PREFIX = "/i18n/"
+# All copy on these pages comes from the template, including alternative
+# states of controls. New pages opt in only once their scripts do the same.
+# /model-pulse, for instance, renders new text after a fetch.
+SERVER_TEXT_PATHS = frozenset({
+    "/", "/about", "/ai-model-comparison", "/benchmark", "/consensus-engine",
+    "/imprint", "/privacy", "/terms",
+})
 # A longer page goes out in English with the browser dictionary, which
 # translates it as it arrives (static/js/i18n.js). The reader's words are not
 # parsed at all (i18n.parse); this bounds what stays.
@@ -224,7 +231,8 @@ class I18nMiddleware:
             return body
         if language in i18n.TRANSLATED_LANGUAGES:
             canonical = f"{SITE_URL}{i18n.localized_path(page_path, language)}" if prefixed else ""
-            if len(source) <= MAX_TRANSLATED_PAGE_CHARS:
+            server_rendered = len(source) <= MAX_TRANSLATED_PAGE_CHARS
+            if server_rendered:
                 # pick_curated already localizes these buttons. Keep the per-request
                 # sample out of the translation cache so the large shell is reusable.
                 sample = None
@@ -235,9 +243,10 @@ class I18nMiddleware:
                                              canonical=canonical)
                 if sample is not None:
                     source = source.replace(_STARTER_MARKER, sample, 1)
-            bundle = i18n.client_bundle(language)
-            if bundle is not None:
-                source = _after_charset(source, f'<script src="{bundle.url}"></script>')
+            if not server_rendered or page_path not in SERVER_TEXT_PATHS:
+                bundle = i18n.client_bundle(language)
+                if bundle is not None:
+                    source = _after_charset(source, f'<script src="{bundle.url}"></script>')
         if localized:
             source = source.replace("</head>", f"  {i18n.alternate_links(page_path, SITE_URL)}\n</head>", 1)
         return source.encode("utf-8")

@@ -740,9 +740,9 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       bzw. ohne Einstellung dem System-Theme.
 - [ ] Desktop und Mobile haben keinen horizontalen Overflow; Focus States sind
       auf Links, Buttons und Formularfeldern klar sichtbar.
-- [ ] Agreement-Verdict, Claim-/Difference-Marker und Focus-Wash sind in App,
-      Landing und Consensus-Engine-Mockup visuell identisch; Änderungen kommen
-      aus `components-consensus-visuals.css`, ohne Drift einer Landing-Kopie.
+- [ ] Agreement-Verdict, Claim-/Difference-Marker und Focus-Wash stimmen
+      in App und Consensus-Engine-Mockup überein. Änderungen kommen aus
+      `components-consensus-visuals.css`.
 
 ## Admin
 - [ ] Overview (Startseite von `/admin`): „Needs you“ nennt gemeldete, noch
@@ -891,20 +891,21 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Inline-Marker halten ihre Karte fest, deren „Contradictions“ öffnet die
       richtige Karte im Leser. Automatisiert: `tests/e2e/test_agent_comparison_frontend.py`
       (`test_differences_reader_stays_calm_with_missing_models`).
-- [ ] Landing als Chat (`/`, `/de/`): Unter dem Hero läuft eine Spalte, das
-      Eingabefeld ist die ganze Seite über unten angedockt, eine Zeile hoch
-      wie in der App (am Handy mit „Enter your question“), und ruht am Ende
-      zweizeilig unter „Try it with your own question.“; beim Wechsel der Form
-      verschiebt sich sonst nichts. Ein Klick öffnet `/app` mit dem Cursor im
-      Feld. Beim Scrollen erscheinen die Stücke über dem Feld,
-      nichts darunter verschiebt sich. Im Kapitel „Review“ steht zuerst der
-      ganze Plan mit „Reviewing the answer…“, dann treten vier Tage zurück,
-      die rote Marke zieht sich über „The Stelvio Pass.“, die Notiz kommt
-      darunter, und erst danach die Korrektur. Die Watch-Karte wechselt beim
-      Weiterscrollen von „Start Watch“ zu „Watch running“ und zurück. Reduced
-      Motion und abgeschaltetes JavaScript zeigen die ganze Seite im
-      Endzustand. Hell/Dunkel, Deutsch, 390 px und 320 px ohne seitliches
-      Scrollen; die Leiste markiert „Harness“ und „Watches“.
+- [ ] Auf `/` und `/de/` steht das silberne Zeichen vor der Galaxie.
+      „Frage stellen“ öffnet den echten Composer mit Fokus. „Demo ansehen“
+      springt zum Player. Erst bei der Wiedergabe lädt das passende Video.
+      Prüfen, Watch, Quellen und Daten schalten Bild und Beschriftung
+      gemeinsam um. `/#watch` und `/de/#sources` direkt öffnen und drehen.
+      Eine manuelle Pause übersteht Wegscrollen und Zurückkehren.
+- [ ] Bei reduzierter Bewegung und im Datensparmodus bleibt die Vorschau
+      bis zum Start stehen. Ohne JavaScript sind alle vier Texte, der direkte
+      Videolink, die aufklappbare Korrektur und alle Modellfamilien erreichbar.
+      Den Links zu ESA und NASA und zurück ins Quellenkapitel folgen.
+      Am Seitenende startet „Beispielchat starten“ die Demo in der App.
+- [ ] Die Modellübersicht, Über-Seite und Rechtstexte bleiben bei 320 px
+      ohne horizontalen Überlauf lesbar. Auf breiten Bildschirmen stehen
+      Abschnittstitel und Text nebeneinander. Das Menü schließt bei Escape
+      und gibt den Fokus an den Menüknopf zurück.
 - [ ] Modellantwort-Sidebar mit sechs Antworten: 520–720 px Dockbreite ab
       1400 px, ruhige einzeilige Kopfzeile und 14-px-Lesetext. Chat und
       Composer bleiben neben der Sidebar sichtbar. Light/Dark, eingeklappte
@@ -2377,9 +2378,3 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Sidebar-Fuß in EINER Zeile: Imprint · Privacy · Terms links, Feedback-
       und GitHub-Zeichen rechts; das Kontingent-Glyph ist ein Kuchen im Ring
       (kein offener Bogen, der wie ein Ladekreisel aussieht).
-- [ ] Landing: H1 „Several models answer. See where they disagree.“ auf
-      Desktop zweizeilig (deutsch „Mehrere KIs antworten.“, dreizeilig);
-      Composer-Mockups ohne Moduschip und ohne graue (+)-Fläche;
-      der Modell-Chip nennt das echte Default-Modell des Agents.
-- [ ] Demo und Landing erzählen die Wärmepumpen-Frage (1978, alte Heizkörper),
-      43/100, „55 °C“ bricht nie zwischen Zahl und Einheit um.
