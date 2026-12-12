@@ -112,10 +112,11 @@ MODEL_ANSWER_BATCH_SIZE = 100
 # beide Endpoints schreiben nach Firestore, ohne dass je ein Modell laeuft. Ohne
 # Deckel kann ein eingeloggtes Konto beliebig viele Dokumente anlegen -- reines
 # Speicherwachstum auf Kosten des Betreibers, und der Abandoned-Sweep raeumt
-# nichts weg (er setzt haengende Turns nur auf "failed"). Beide Werte liegen weit
-# ueber jeder echten Nutzung: 200 gespeicherte Unterhaltungen und 500 Fragen in
-# EINER Unterhaltung erreicht niemand versehentlich.
-MAX_CHATS_PER_OWNER = 200
+# nichts weg (er setzt haengende Turns nur auf "failed"). Der Deckel ist ein
+# Netz gegen Missbrauch, keine Grenze fuer echte Nutzung: 200 Chats erreicht
+# taeglicher Gebrauch in wenigen Monaten, und dann hiesse es, von Hand zu
+# loeschen. Archivierte Chats zaehlen mit, sie liegen weiter in Firestore.
+MAX_CHATS_PER_OWNER = 2000
 MAX_TURNS_PER_CHAT = 500
 # The app context of an Agent question (date, reference time, selected model):
 # a few hundred characters, bounded so a turn document stays small.

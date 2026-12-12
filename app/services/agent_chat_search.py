@@ -27,8 +27,9 @@ from app.core.observability import safe_exception
 from app.services.agent_tools import ReadOnlyTool
 
 TOOL_NAME = "search_chats"
-# Chats a search looks through, newest first: the account keeps at most 200
-# (chat_store.MAX_CHATS_PER_OWNER), so this is all of them.
+# Chats a search looks through, newest first. An account may keep far more
+# (chat_store.MAX_CHATS_PER_OWNER); every search reads these documents, so
+# it stops at the newest 200.
 SEARCH_CHATS = 200
 RESULTS = 10
 QUESTION_CHARS = 300

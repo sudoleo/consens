@@ -157,7 +157,7 @@ class Database:
 
 
 def test_bookmark_quota_counts_merges_and_rejects_oversize(monkeypatch):
-    assert persistence_guard.MAX_BOOKMARKS_PER_USER == 500
+    assert persistence_guard.MAX_BOOKMARKS_PER_USER == 5000
     # The chat cap is the limit users meet, before a run. The bookmark cap
     # refuses only after it, so it leaves as much room again for bookmarks
     # without a chat (181 chats + 87 older bookmarks hit 250).

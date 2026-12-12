@@ -5418,7 +5418,7 @@ fortgesetzte; ihre öffentlichen Seiten bleiben, wie sie zuletzt waren
 
 `search_chats` (`agent_chat_search.py`, `ChatSearch`) gibt der Agent in
 eigenen Account-Turns (`account_budget_only`), in jedem Modus. Mit `query`
-sucht es in den bis zu 200 Chats des Kontos (`SEARCH_CHATS`, nach
+sucht es in den neuesten 200 Chats des Kontos (`SEARCH_CHATS`, nach
 `updated_at`) in Titel, Startdatum (`YYYY-MM-DD`) und letzter Frage (jedes Wort
 muss vorkommen, Groß-/Kleinschreibung egal) und nennt höchstens 10
 (`RESULTS`) mit Titel, Start, Zahl der Nachrichten, erster und letzter Frage

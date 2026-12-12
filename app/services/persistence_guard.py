@@ -24,9 +24,11 @@ USAGE_COLLECTION = "persistence_usage"
 # chat (Compare saves, older answers) count too. At 250 an account with 181
 # chats and 87 older bookmarks got no sidebar entry for a finished Agent
 # answer.
-MAX_BOOKMARKS_PER_USER = 500
+MAX_BOOKMARKS_PER_USER = 5000
 MAX_BOOKMARK_DOCUMENT_BYTES = 750_000
-MAX_BOOKMARK_BYTES_PER_USER = 25_000_000
+# A daily user's bookmarks average about 14 kB, so 5000 of them need some
+# 70 MB; the byte cap must not be the wall the count cap no longer is.
+MAX_BOOKMARK_BYTES_PER_USER = 250_000_000
 FEEDBACK_COOLDOWN_SECONDS = 30
 MAX_FEEDBACK_PER_UTC_DAY = 10
 VOTES_COLLECTION = "model_votes"
