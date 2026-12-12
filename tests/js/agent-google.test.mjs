@@ -12,7 +12,7 @@ function boot({chatId='',googleData=false,googleConsent=false,writes=false,drive
     let agent=true;
     w.App={agentChat:{isSelected:()=>agent,canUse:()=>true},showPopup:vi.fn(),
       attachments:{hasDriveFiles:()=>state.driveFiles,removeDriveFiles:vi.fn(()=>{const had=state.driveFiles;state.driveFiles=false;return had?1:0;})},
-      runRegistry:{visible:()=>null,isExecuting:()=>false,getSelectedConversationBasis:()=>chatId?{chatId,currentTurn:{}}:null}};
+      runRegistry:{visible:()=>null,isExecuting:()=>false,getSelectedConversationIdentity:()=>chatId?{chatId,googleData:false}:null}};
     state.setAgent=value=>{agent=value;};
     w.updateQuestionInputAccess=vi.fn();
     w.fetch=vi.fn(async(url,options={})=>({ok:true,json:async()=>{
@@ -85,7 +85,7 @@ describe('Google selection and consent',()=>{
     // A final event can carry the consent before the actions list arrives.
     const other='9'.repeat(32);
     w.App.agentGoogle.noteGoogleData(other,true,true);
-    w.App.runRegistry.getSelectedConversationBasis=()=>({chatId:other,currentTurn:{}});
+    w.App.runRegistry.getSelectedConversationIdentity=()=>({chatId:other,googleData:false});
     expect(w.App.agentGoogle.consent()).toBe(true);
   });
   it('treats a Drive file like Google data: consent first, Agent chats only',async()=>{
@@ -277,7 +277,7 @@ describe('Action cards',()=>{
     expect(w.fetch.mock.calls.filter(([url])=>url.endsWith('/actions'))).toHaveLength(1);
     // A first message creates a new chat: nothing to read until it finishes.
     const fresh='9'.repeat(32),run={runId:'r1',basis:null,config:{executionMode:'agent'},metadata:{chatId:fresh}};
-    w.App.runRegistry={visible:()=>run,isExecuting:()=>true,getSelectedConversationBasis:()=>null};
+    w.App.runRegistry={visible:()=>run,isExecuting:()=>true,getSelectedConversationIdentity:()=>null};
     w.fetch.mockClear();
     w.App.agentGoogle.refreshControls();
     expect(d.querySelector('.agent-action-card')).toBeNull();

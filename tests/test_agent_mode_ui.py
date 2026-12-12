@@ -172,5 +172,7 @@ def test_answer_disclosure_is_restored_for_saved_answers():
     firebase = (ROOT / "static" / "firebase.js").read_text(encoding="utf-8")
 
     assert "function render()" in footer
-    assert "window.App?.consensusFooter?.render?.();" in firebase
+    saved = firebase.split("function renderSavedResponses(", 1)[1].split("function loadSingleBookmarkUI(", 1)[0]
+    assert "window.App.consensusFooter?.render?.();" in saved
+    assert "window.App.consensusFooter?.clear?.();" in saved
     assert "consensusPipeline" not in firebase

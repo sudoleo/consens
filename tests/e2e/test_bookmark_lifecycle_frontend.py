@@ -362,6 +362,13 @@ def test_open_bookmark_stands_at_its_newest_question_without_a_ride(browser, pha
         page.evaluate("() => window.openBookmark('long')")
         page.wait_for_function("() => document.getElementById('threadAskText')?.textContent.includes('short follow-up')")
         page.wait_for_timeout(900)
+        # Only the current surface owns the answer. Hidden panels must
+        # not repeat all of the work of rendering the long Agent turn.
+        if mode == 'Agent':
+            expect(page.locator('#agentAnswerBody')).to_contain_text('Paragraph 64.')
+            expect(page.locator('#consensusAnswerBody')).to_be_empty()
+        else:
+            expect(page.locator('#consensusAnswerBody')).to_contain_text('Paragraph 64.')
         landing = page.evaluate(LANDING)
         assert abs(page.evaluate("document.getElementById('threadAsk').getBoundingClientRect().top") - landing) < 3
         assert page.evaluate('scrollY') > 500

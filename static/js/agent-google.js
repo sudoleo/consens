@@ -106,7 +106,7 @@
   }
   function currentChatId() {
     const registry = App.runRegistry;
-    const basis = registry?.getSelectedConversationBasis?.({includeHistory: false});
+    const basis = registry?.getSelectedConversationIdentity?.();
     if (basis?.chatId) return basis.chatId;
     const visible = registry?.visible?.();
     return visible?.config?.executionMode === 'agent' ? visible.metadata?.chatId || '' : '';
@@ -114,8 +114,8 @@
   function chatUsesGoogle(chatId) {
     if (!chatId) return false;
     if (googleDataHints.has(chatId)) return googleDataHints.get(chatId);
-    const basis = App.runRegistry?.getSelectedConversationBasis?.({includeHistory: false});
-    return Boolean(basis?.chatId === chatId && basis.currentTurn?.agent_settings?.google_data);
+    const basis = App.runRegistry?.getSelectedConversationIdentity?.();
+    return Boolean(basis?.chatId === chatId && basis.googleData);
   }
   function account() { return connections.accounts.find(item => item.id === chosen) || null; }
   function can(item, capability) { return Boolean(item?.capabilities?.includes(capability)); }

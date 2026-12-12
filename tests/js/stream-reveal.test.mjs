@@ -49,6 +49,33 @@ const ANSWER = "Yes. For most adults, a brisk 30-minute walk on most days lowers
   + "but real amount, about 4 to 5 mmHg systolic. The strongest evidence comes from a 2023 meta-analysis.";
 
 describe("stream-reveal: the pace of a streamed answer", () => {
+  it("indexes only the growing end after a long answer catches up", () => {
+    const { window, el, reveal, paint, run, lit } = boot();
+    const prefix = "A paragraph with **important** points.\n\n".repeat(50);
+    reveal.stream(el, prefix + "Last words", paint);
+    const first = el.querySelector("p");
+    expect(first.textContent).toBe("A paragraph with important points.");
+    const walk = window.TreeWalker.prototype.nextNode;
+    let visits = 0;
+    const spy = vi.spyOn(window.TreeWalker.prototype, "nextNode").mockImplementation(function () {
+      const node = walk.call(this);
+      if (node && first.contains(node)) visits++;
+      return node;
+    });
+    const text = prefix + "Last words and *more*.\n\nNext paragraph.";
+    reveal.stream(el, text, paint);
+    run(1800);
+    spy.mockRestore();
+    expect(visits).toBe(0);
+    expect(el.querySelector("p")).toBe(first);
+    expect(el.querySelectorAll("p")).toHaveLength(52);
+    expect(el.querySelector("em").textContent).toBe("more");
+    expect(el.lastElementChild.textContent).toBe("Next paragraph.");
+    reveal.settle(el, text, () => window.morphMarkdown(el, text));
+    run(1200);
+    expect(lit()).toBe(0);
+  });
+
   it("is off without the Highlight API or with reduced motion", () => {
     expect(boot().reveal.active()).toBe(true);
     expect(boot({ highlights: false }).reveal.active()).toBe(false);

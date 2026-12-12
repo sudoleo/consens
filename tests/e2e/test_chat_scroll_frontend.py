@@ -467,6 +467,10 @@ def test_typing_fast_in_the_composer_keeps_a_reader_further_up_still(browser, ph
         assert 0 < start < page.evaluate("document.scrollingElement.scrollHeight - innerHeight - 200")
         page.evaluate("""() => {
           window.__moved = [];
+          window.__hintChanges = [];
+          const field = document.getElementById('questionInput');
+          new MutationObserver(changes => __hintChanges.push(...changes.map(c => c.attributeName)))
+            .observe(field, {attributes:true, attributeFilter:['placeholder','aria-disabled','disabled']});
           const tick = () => {
             if (scrollY !== window.__start) __moved.push(scrollY);
             if (!window.__stop) requestAnimationFrame(tick);
@@ -478,6 +482,7 @@ def test_typing_fast_in_the_composer_keeps_a_reader_further_up_still(browser, ph
         page.wait_for_timeout(300)
         page.evaluate("window.__stop = true")
         assert page.evaluate("__moved") == []
+        assert page.evaluate("__hintChanges") == []
         assert page.evaluate("scrollY") == start
         assert page.locator("#questionInput").input_value() == "kannst du diese aussage mit bildern belegen?"
         assert not errors

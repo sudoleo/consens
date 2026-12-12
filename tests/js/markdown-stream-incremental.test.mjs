@@ -44,6 +44,24 @@ describe("incremental streamed Markdown", () => {
     expect(parsed).toBeLessThan(long.length * 5);
   });
 
+  it("sanitizes unseen blocks together while preserving the visible paragraph", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    window.renderMarkdownStream(el, "Already here.");
+    const first = el.firstElementChild;
+    const sanitize = window.DOMPurify.sanitize;
+    let calls = 0;
+    window.DOMPurify.sanitize = (...args) => { calls++; return sanitize(...args); };
+    const text = "Already here.\n\n" + "A paragraph with **content**.\n\n".repeat(75) + "End.\n";
+    window.renderMarkdownStream(el, text);
+    expect(el.firstElementChild).toBe(first);
+    expect(el.querySelectorAll("strong")).toHaveLength(75);
+    expect(calls).toBe(3); // visible paragraph, backlog, open tail
+    const full = document.createElement("div");
+    window.injectMarkdown(full, text, []);
+    expect(el.innerHTML).toBe(full.innerHTML);
+  });
+
   it("shows an opened bold span as bold before its closing asterisks arrive", () => {
     const { window, document } = boot();
     const el = document.createElement("div");
@@ -233,6 +251,23 @@ describe("incremental streamed Markdown", () => {
     + "## For renting\n\n- You can move when the job asks\n- No repairs to pay for\n- The capital stays free\n\n"
     + "## How to compare\n\nCount every cost, not only the rate.\n";
   const SECTIONS = "It depends.\n\n## For buying\n\n- Wealth\n- Safety\n\nOne more thing about buying.\n\n## Next\n\nDone.\n";
+
+  it("looks ahead to a pair only once across a backlog of paragraphs", () => {
+    const { window, document } = boot();
+    const el = document.createElement("div");
+    const lexer = window.marked.lexer;
+    let passes = 0;
+    window.marked.lexer = (text, ...args) => {
+      // After the pair, a new lookahead includes the last two blocks for
+      // context. Only one pass should ever include the paragraph backlog.
+      if (text.includes("A paragraph.") && text.includes("## For buying")) passes++;
+      return lexer(text, ...args);
+    };
+    window.renderMarkdownStream(el, "A paragraph.\n\n".repeat(35) + PAIR);
+    expect(passes).toBe(1);
+    expect(el.querySelectorAll(".md-facing-side")).toHaveLength(2);
+    expect(el.textContent).toContain("Count every cost");
+  });
 
   it("holds two sections as quiet rows until they stand side by side, then never moves them", () => {
     const { window, document } = boot();

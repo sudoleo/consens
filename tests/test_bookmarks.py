@@ -980,7 +980,9 @@ def test_bookmark_frontend_restores_every_turn_and_keeps_a_context_fallback():
     assert "Some earlier messages of this chat could not be displayed." in firebase
     assert "followup?.offer?.(" not in firebase
     assert "markContinuationUnavailable" not in firebase
-    assert "window.App?.followup?.showExchange?.(displayQuestion, consensusText, continuationTurn);" in firebase
+    assert "renderSavedResponses(bookmark, displayQuestion, continuationTurn);" in firebase
+    assert 'const text = bookmark.responses.consensus || "";' in firebase
+    assert "window.App.followup?.showExchange?.(displayQuestion, text, continuationTurn);" in firebase
     assert "window.App.bookmarkSession" in firebase
     assert "question: displayQuestion" in firebase
     assert "buildStoredAgreement(differencesData)" in history

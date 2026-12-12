@@ -773,12 +773,16 @@
       button.dataset.icon = state;
       button.innerHTML = stop ? STOP_ICON : SEND_ICON;
     }
-    button.disabled = false;
-    button.setAttribute("aria-disabled", "false");
     button.classList.toggle("is-cancel-action", stop);
-    button.title = steer ? steer.title : running ? "Cancel this run" : "Send question";
-    button.setAttribute("aria-label", button.title);
-    if (!running) window.updateQuestionInputAccess?.();
+    if (!running && window.updateQuestionInputAccess) {
+      window.updateQuestionInputAccess();
+      return;
+    }
+    if (button.disabled) button.disabled = false;
+    if (button.getAttribute("aria-disabled") !== "false") button.setAttribute("aria-disabled", "false");
+    const title = window.App.t(steer ? steer.title : running ? "Cancel this run" : "Send question");
+    if (button.title !== title) button.title = title;
+    if (button.getAttribute("aria-label") !== title) button.setAttribute("aria-label", title);
   }
 
   function syncSendButtonRunning() {

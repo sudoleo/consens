@@ -297,8 +297,8 @@
   }
 
   function chatRows(id) {
-    return [...document.querySelectorAll("#bookmarksContainer .bookmark")]
-      .filter(row => App.chatList?.projectOf?.(row) === id);
+    const projectOf = App.chatList.projectLookup();
+    return [...document.querySelectorAll("#bookmarksContainer .bookmark")].filter(row => projectOf(row) === id);
   }
 
   // ---- Chats of a project --------------------------------------------------

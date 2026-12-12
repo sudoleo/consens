@@ -420,8 +420,11 @@
 
   function getSelectedConversationIdentity() {
     if (!selectedConversationBasis) return null;
-    const { bookmarkId, executionMode } = selectedConversationBasis;
-    return { bookmarkId, executionMode };
+    // Only scalars. The input gate and scroll handlers run while reading
+    // large answers and must never copy the transcript or its work log.
+    const { bookmarkId, executionMode, chatId, continuationUnavailable, currentTurn } = selectedConversationBasis;
+    return { bookmarkId, executionMode, chatId, continuationUnavailable,
+      googleData: Boolean(currentTurn?.agent_settings?.google_data) };
   }
 
   function pruneSavedAgentRuns() {

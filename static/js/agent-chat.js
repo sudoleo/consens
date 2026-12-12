@@ -46,7 +46,7 @@
 
   function selectionKey() {
     const context = registry.visible();
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = registry.getSelectedConversationIdentity();
     return `${catalogOwner}:${context?.metadata.chatId || context?.basis?.chatId || basis?.chatId || (context ? `run:${context.runId}` : "draft")}`;
   }
   // Where the next message's settings come from: this session's pick for
@@ -56,10 +56,10 @@
   // "agent_model") or the catalog default.
   function preferredSource() {
     const context = registry.visible();
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
-    const saved = context?.consensus.completedTurn?.agent_settings || context?.metadata.agentSettings || basis?.currentTurn?.agent_settings;
     const session = selections.get(selectionKey());
     if (session) return { value: session, source: "session" };
+    const saved = context?.consensus.completedTurn?.agent_settings || context?.metadata.agentSettings
+      || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn?.agent_settings;
     if (context && registry.isExecuting(context.runId)) return { value: context.config.agentSettings || saved, source: "run" };
     if (saved) return { value: saved, source: "chat" };
     const preferred = App.userSettings.get("agent_model");
@@ -385,7 +385,7 @@
   function chatFamily() {
     const context = registry.visible();
     if (context) return context.config.executionMode === "agent" ? "agent" : "consensus";
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = registry.getSelectedConversationIdentity();
     if (basis) return basis.executionMode === "agent" ? "agent" : "consensus";
     return null;
   }
@@ -665,7 +665,7 @@
     const entering = !body.dataset.markdown?.trim() && Boolean(text.trim());
     if (entering) body._countedShapes = null;
     body.dataset.markdown = text;
-    body.dataset.renderMode = mode;
+    if (body.dataset.renderMode !== mode) body.dataset.renderMode = mode;
     const reveal = App.streamReveal?.active() ? App.streamReveal : null;
     if (mode === 'stream') {
       const paint = shown => window.renderMarkdownStream(body, shown, { decorate: streamSourcePills });
@@ -1210,7 +1210,7 @@
     if (!hasValidComparisonSelection()) {
       return { message: comparisonRequirement('send'), action: 'compare', label: 'Choose models' };
     }
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = registry.getSelectedConversationIdentity();
     if (basis && (!basis.chatId || basis.continuationUnavailable)) return { message: 'Reopen this saved chat before continuing.' };
     // Google data needs the chat's consent (agent-google.js owns the rules).
     try {
@@ -1222,7 +1222,7 @@
   // "2 items need your review" after a run left external writes waiting.
   function pendingReviewCount() {
     const context = registry.visible();
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = registry.getSelectedConversationIdentity();
     const chatId = context?.metadata.chatId || basis?.chatId;
     if (!chatId || selectedMode() !== 'agent' || (context && registry.isExecuting(context.runId))) return 0;
     const count = Number(App.agentGoogle?.pendingCount?.(chatId));
@@ -1240,7 +1240,7 @@
     }
     // Bookmark dot and tab title follow the conversation on screen.
     const context = registry.visible();
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = registry.getSelectedConversationIdentity();
     const bookmarkId = context?.bookmark.id || basis?.bookmarkId;
     document.querySelectorAll('.bookmark.needs-review').forEach(row => {
       if (count && row.dataset.id === bookmarkId) return;
@@ -1441,7 +1441,7 @@
     // Until access is known, a session expected in Agent keeps Agent's words
     // (seeded before the first paint in app-bootstrap.js), as the greeting does.
     if (!looksAgent() || window.userCanAskQuestions?.() === false) return;
-    const basis = registry.getSelectedConversationBasis({ includeHistory: false });
+    const basis = registry.getSelectedConversationIdentity();
     // While a card waits above it, the field says what it does now: words go
     // to the agent with the card's answer (steer), or, for a key, into the
     // card's key field. Short enough for a phone beside the reviewers
@@ -2912,6 +2912,15 @@
       timer = null;
       const wordsOnly = !activityDirty;
       activityDirty = false;
+      // The visible answer's frame already painted this batch. Replaying
+      // it through the registry would wake the sidebar, composer, history
+      // and scroll controller for identical text. A delayed frame, review,
+      // reset or activity transition still gets its full projection.
+      if (wordsOnly && registry.isVisible(context.runId) && !context.metadata.answerCheckText
+          && !context.metadata.agentReview?.versions?.length && context.consensus.streamText.trim()) {
+        const answer = document.getElementById("agentAnswerBody");
+        if (answer?.dataset.renderMode === "stream" && answer.dataset.markdown === context.consensus.streamText) return;
+      }
       if (wordsOnly) paintOnly = context.runId;
       try { registry.update(context.runId, () => {}); } finally { paintOnly = null; }
     };
@@ -3630,11 +3639,6 @@
       runNoticeAction(event.currentTarget.dataset.action);
     });
     document.getElementById('agentReviewAction')?.addEventListener('click', () => revealPendingReview());
-    document.getElementById('questionInput')?.addEventListener('input', () => {
-      if (selectedMode() === 'agent') window.updateQuestionInputAccess?.();
-      // Text while a response runs turns Stop into Send (query-send.js).
-      App.syncSendButtonRunning?.();
-    });
     render();
   });
 })();

@@ -590,6 +590,17 @@ function nestModelHeadings(root) {
   });
 }
 
+// Lookahead and rendering must agree about block boundaries, even when
+// the very first packet of an answer already contains an SVG diagram.
+function ensureMarkdownExtensions() {
+  const marked = window.marked;
+  ensureTaskMarkers(marked);
+  ensureDoubleTildeStrike(marked);
+  ensurePictureRefs(marked);
+  ensureDiagramBlocks(marked);
+  ensureFootnotes(marked);
+}
+
 // Markdown -> sanitized nodes of this document, parsed once: DOMPurify hands
 // over its own DOM instead of a string that would be parsed again for the
 // media check and once more for the page.
@@ -609,11 +620,7 @@ function renderMarkdownFragment(md, { growing = false } = {}) {
     return plainTextFragment(prepared);
   }
   try {
-    ensureTaskMarkers(window.marked);
-    ensureDoubleTildeStrike(window.marked);
-    ensurePictureRefs(window.marked);
-    ensureDiagramBlocks(window.marked);
-    ensureFootnotes(window.marked);
+    ensureMarkdownExtensions();
     let fragment = window.DOMPurify.sanitize(parseMarkdown(prepared, growing),
       { ...MODEL_HTML_CONFIG, RETURN_DOM_FRAGMENT: true });
     if (typeof fragment === "string") {
@@ -1302,6 +1309,7 @@ function streamHold(text, from) {
 // from raw ran ahead after Go or Makefile code, and a held heading showed
 // half.
 function lexedBlocks(text, base = 0) {
+  ensureMarkdownExtensions();
   const at = markedPositions(text);
   const blocks = [];
   let position = 0;
@@ -1421,7 +1429,7 @@ function pendingSections(text) {
 // Renders `md` into `el`, reusing the blocks of the previous call when `md`
 // only grew. Returns the number of characters that were parsed.
 function renderMarkdownStream(el, md, { decorate } = {}) {
-  el.setAttribute("data-i18n-skip", "");
+  if (!el.hasAttribute("data-i18n-skip")) el.setAttribute("data-i18n-skip", "");
   md = String(md || "");
   let state = el._markdownStream;
   // Anyone else writing into the element (a full render, a review re-render)
@@ -1432,13 +1440,19 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
       starts: [], decided: new Map() };
   }
   let parsed = 0;
-  let shown, held;
+  // These boundaries are absolute offsets in this chunk. A backlog can
+  // contain hundreds of paragraphs before a heading or diagram. Look ahead
+  // once, then resume only when we have consumed a pair of facing sections.
+  const limit = streamHold(md, state.committed);
+  let shown, held, pair;
   for (;;) {
-    const back = state.starts.length > 1 ? state.starts[state.starts.length - 2] : 0;
-    const ahead = sectionsAhead(md, state.committed, back, state.decided);
-    held = ahead.hold === -1 ? "" : md.slice(ahead.hold);
-    shown = md.slice(0, Math.min(streamHold(md, state.committed), ahead.hold === -1 ? md.length : ahead.hold));
-    const pair = ahead.pair;
+    if (pair === undefined || (pair && state.committed >= pair.end)) {
+      const back = state.starts.length > 1 ? state.starts[state.starts.length - 2] : 0;
+      const ahead = sectionsAhead(md, state.committed, back, state.decided);
+      held = ahead.hold === -1 ? "" : md.slice(ahead.hold);
+      shown = md.slice(0, Math.min(limit, ahead.hold === -1 ? md.length : ahead.hold));
+      pair = ahead.pair;
+    }
     let end;
     if (pair && state.committed === pair.start) {
       end = pair.end;
@@ -1448,6 +1462,16 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
       if (pair && state.committed < pair.start && (end === -1 || end > pair.start)) end = pair.start;
     }
     if (end === -1 || end > shown.length) break;
+    // Previously unseen blocks can share one parse and sanitization.
+    // Keep individual boundaries for the next lookahead. A visible tail
+    // and a facing pair each keep their own morph and decoration.
+    state.starts.push(state.committed);
+    while (!state.tail.length && (!pair || end < pair.start)) {
+      const next = nextStreamBlockEnd(shown, end);
+      if (next === -1 || (pair && next > pair.start)) break;
+      state.starts.push(end);
+      end = next;
+    }
     const block = shown.slice(state.committed, end);
     // The block the reader saw growing becomes final in its own nodes. The
     // shown tail may already hold what follows the block (a heading under a
@@ -1458,7 +1482,6 @@ function renderMarkdownStream(el, md, { decorate } = {}) {
     morphNodes(el, state.tail.slice(0, final.length), final);
     state.tail = kept;
     parsed += block.length;
-    state.starts.push(state.committed);
     state.committed = end;
     state.committedText = shown.slice(0, end);
   }

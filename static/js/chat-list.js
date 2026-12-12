@@ -10,9 +10,8 @@
 // firebase.js and run-view.js add, settle and remove rows wherever a chat
 // appears; none of them knows about headings. This module watches the list
 // and puts the headings, and the pinned rows, where they belong after every
-// change, so a row that arrives any way is grouped the same way. A pass
-// that finds everything in place writes nothing, which also ends the
-// observer's echo of its own writes.
+// change, so a row that arrives any way is grouped the same way. Its own
+// writes are already accounted for when the pass ends.
 //
 // A row keeps the time it had when it joined the list (data-list-time): a
 // follow-up saves its chat with a new time, and the chat stays where the
@@ -55,20 +54,32 @@
 
   // The group of a chat saved at `value`, seen from `now`. Ranks grow with
   // age, so the list's order is the groups' order.
+  // Calendar boundaries and localized labels are shared by all rows
+  // in one pass. Midnight and a change of time zone start fresh.
+  function groupsAt(now) {
+    const today = dayStart(now), yesterday = dayStart(now, 1);
+    const week = dayStart(now, 7), month = dayStart(now, 30);
+    const date = new Date(now);
+    const older = new Map();
+    return value => {
+      const time = toTime(value);
+      if (time === null) return null;
+      if (time >= today) return TODAY;
+      if (time >= yesterday) return YESTERDAY;
+      if (time >= week) return WEEK;
+      if (time >= month) return MONTH;
+      const day = new Date(time);
+      const year = day.getFullYear();
+      const sameYear = year === date.getFullYear();
+      const key = sameYear ? "month-" + day.getMonth() : "year-" + year;
+      if (!older.has(key)) older.set(key, sameYear
+        ? { key, label: App.format.month(day), rank: 10 + date.getMonth() - day.getMonth() }
+        : { key, label: String(year), rank: 100 + date.getFullYear() - year });
+      return older.get(key);
+    };
+  }
   function groupOf(value, now = Date.now()) {
-    const time = toTime(value);
-    if (time === null) return null;
-    if (time >= dayStart(now)) return TODAY;
-    if (time >= dayStart(now, 1)) return YESTERDAY;
-    if (time >= dayStart(now, 7)) return WEEK;
-    if (time >= dayStart(now, 30)) return MONTH;
-    const day = new Date(time);
-    const today = new Date(now);
-    if (day.getFullYear() === today.getFullYear()) {
-      return { key: `month-${day.getMonth()}`, label: App.format.month(day), rank: 10 + today.getMonth() - day.getMonth() };
-    }
-    const year = day.getFullYear();
-    return { key: `year-${year}`, label: String(year), rank: 100 + today.getFullYear() - year };
+    return groupsAt(now)(value);
   }
 
   function isRow(node) {
@@ -144,7 +155,7 @@
     const pinnedAt = row => toTime(metas.get(row.dataset.id)?.pinned_at) ?? 0;
     const pinned = free.filter(row => metas.get(row.dataset.id)?.pinned === true)
       .sort((a, b) => pinnedAt(b) - pinnedAt(a));
-    const others = free.filter(row => !pinned.includes(row)).sort(byTime);
+    const others = free.filter(row => metas.get(row.dataset.id)?.pinned !== true).sort(byTime);
 
     // While the search field has words every project is open, and a project
     // shows where its name or one of its chats matches (filterBookmarks
@@ -177,10 +188,11 @@
       setClass(row, "is-folded", false);
     }
 
+    const groupFor = groupsAt(now);
     const sections = [];
     if (pinned.length) sections.push({ group: PINNED, rows: pinned });
     for (const row of others) {
-      const group = groupOf(Number(row.dataset.listTime), now) || TODAY;
+      const group = groupFor(Number(row.dataset.listTime)) || TODAY;
       const last = sections[sections.length - 1];
       if (last && last.group.key === group.key) last.rows.push(row);
       else sections.push({ group, rows: [row] });
@@ -192,10 +204,11 @@
     const leading = [];
     const trailing = [];
     const staleProjects = [];
+    const wantedProjects = new Set(projectNodes);
     for (const node of children) {
       if (isRow(node)) continue;
       if (isProjectNode(node)) {
-        if (!projectNodes.includes(node)) staleProjects.push(node);
+        if (!wantedProjects.has(node)) staleProjects.push(node);
         continue;
       }
       if (node.classList.contains(HEADING)) {
@@ -235,6 +248,10 @@
       container.insertBefore(node, current);
       moved = true;
     });
+    // This pass covered all pending row changes and the headings it just
+    // wrote. Focus handlers below can enqueue fresh changes of their own.
+    observer?.takeRecords();
+    watchMore();
     if (moved && active && active !== document.activeElement && active.isConnected && container.contains(active)) {
       active.focus({ preventScroll: true });
     }
@@ -247,14 +264,11 @@
     // Rows coming and going, and a row hidden or shown (search, Undo); not
     // what happens inside a row (a run's status words, a title settling).
     observer = new MutationObserver(records => {
-      if (records.some(record => record.target === container || record.target.parentElement === container)) {
-        sync();
-        watchMore();
-      }
+      if (records.some(record => record.target === container
+          || (record.target.parentElement === container && isRow(record.target) && record.type === "attributes"))) sync();
     });
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
     sync();
-    watchMore();
   }
 
   // ---- On a phone: more chats as the list ends, a long press for the menu --
@@ -354,12 +368,12 @@
   else watch();
   scheduleMidnight();
 
-  // The project a chat row stands in (filterBookmarks searches its name).
-  function projectOfRow(row) {
+  // Snapshot per search or project operation. A run can gain saved
+  // metadata in place, so never reuse this across operations.
+  function projectLookup(metas = new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]))) {
     const known = new Set((App.chatProjects?.ordered?.() || []).map(project => project.id));
-    const meta = (window.bookmarksData || []).find(item => item?.id === row?.dataset?.id);
-    return row ? projectOf(row, meta, known) : null;
+    return row => projectOf(row, metas.get(row.dataset.id), known);
   }
 
-  App.chatList = Object.freeze({ sync, groupOf, toTime, projectOf: projectOfRow });
+  App.chatList = Object.freeze({ sync, groupOf, toTime, projectLookup });
 })();

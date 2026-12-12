@@ -53,7 +53,17 @@
     root.style.setProperty('--sidebar-gutter', `${gutter}px`);
   }
   measureGutter();
-  window.addEventListener('resize', measureGutter);
+  // The phone keyboard and collapsing browser bars only change height.
+  // Never insert and measure a scrollbar probe during those animations.
+  let measuredWidth = window.innerWidth;
+  let measuredScale = window.devicePixelRatio;
+  window.addEventListener('resize', () => {
+    if (measuredWidth === window.innerWidth && measuredScale === window.devicePixelRatio) return;
+    measuredWidth = window.innerWidth;
+    measuredScale = window.devicePixelRatio;
+    measureGutter();
+    apply();
+  });
   let preferred = stored() ?? DEFAULT_WIDTH;
   function clamp(px) {
     const { min, max } = bounds();
@@ -143,7 +153,6 @@
       event.preventDefault();
       keys[event.key]();
     });
-    window.addEventListener('resize', apply);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, { once: true });

@@ -3847,37 +3847,49 @@ describe("single-model agent chat", () => {
 
   // The first words get their own frame: when a frame painted only into an
   // answer that streamed already, they waited for the 100-ms projection.
-  it('projects the first words of an answer in their frame, the words after them on the beat', async () => {
-    const { window: w, document: d, dom } = boot();
-    await selectAgent(w);
-    w.renderMarkdownStream = vi.fn((el, md) => { el.textContent = md; });
-    w.resetMarkdownStream = vi.fn();
-    const frames = [];
-    w.requestAnimationFrame = fn => frames.push(fn);
-    // As run-view.js: every update of the run on screen projects it.
-    w.App.runRegistry.setProjector(context => context && w.App.agentChat.project(context));
-    let handlers, resolve;
-    w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(r => { resolve = r; }); });
-    d.getElementById('questionInput').value = 'Question';
-    const pending = w.App.agentChat.send();
-    await vi.waitFor(() => expect(handlers).toBeDefined());
-    const body = d.getElementById('agentAnswerBody');
-    const projections = vi.spyOn(w.App.agentChat, 'project');
-    handlers.delta.append('First words.');
-    expect(body.textContent).toBe('');
-    expect(frames).toHaveLength(1);
-    frames.shift()(16);
-    expect(body.textContent).toBe('First words.');
-    expect(projections).toHaveBeenCalledTimes(1);
-    handlers.delta.append(' More.');
-    frames.shift()(32);
-    expect(body.textContent).toBe('First words. More.');
-    expect(projections).toHaveBeenCalledTimes(1);
-    await vi.waitFor(() => expect(projections).toHaveBeenCalledTimes(2));
-    resolve({ ok: true, data: { response: 'First words. More.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
-      turn: { id: 'b'.repeat(32), consensus: 'First words. More.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
-    await pending;
-    dom.window.close();
+  it('projects the first words immediately and only replays a batch if a frame was delayed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { window: w, document: d, dom } = boot();
+      await selectAgent(w);
+      w.renderMarkdownStream = vi.fn((el, md) => { el.textContent = md; });
+      w.resetMarkdownStream = vi.fn();
+      const frames = [];
+      w.requestAnimationFrame = fn => frames.push(fn);
+      // As run-view.js: every update of the run on screen projects it.
+      w.App.runRegistry.setProjector(context => context && w.App.agentChat.project(context));
+      let handlers, resolve;
+      w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(r => { resolve = r; }); });
+      d.getElementById('questionInput').value = 'Question';
+      const pending = w.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const body = d.getElementById('agentAnswerBody');
+      const projections = vi.spyOn(w.App.agentChat, 'project');
+      handlers.delta.append('First words.');
+      expect(body.textContent).toBe('');
+      expect(frames).toHaveLength(1);
+      frames.shift()(16);
+      expect(body.textContent).toBe('First words.');
+      expect(projections).toHaveBeenCalledTimes(1);
+      handlers.delta.append(' More.');
+      frames.shift()(32);
+      expect(body.textContent).toBe('First words. More.');
+      expect(projections).toHaveBeenCalledTimes(1);
+      // Already painted. Even after the 100 ms fallback no second projection.
+      await vi.advanceTimersByTimeAsync(150);
+      expect(projections).toHaveBeenCalledTimes(1);
+      // Simulate a throttled frame. The fallback still presents the batch.
+      handlers.delta.append(' Last.');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(body.textContent).toBe('First words. More. Last.');
+      expect(projections).toHaveBeenCalledTimes(2);
+      resolve({ ok: true, data: { response: 'First words. More. Last.', chat_id: 'a'.repeat(32), turn_id: 'b'.repeat(32),
+        turn: { id: 'b'.repeat(32), consensus: 'First words. More. Last.', execution_mode: 'agent' }, bookmark_meta: { id: 'saved' } } });
+      await pending;
+      dom.window.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('hands streamed text to stream-reveal where it can draw, and lets the full render follow its last word', async () => {

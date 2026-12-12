@@ -44,24 +44,31 @@
     return twin;
   }
 
-  function measure(input) {
+  function measure(input, width) {
     const styles = window.getComputedStyle(input);
     const mirror = twinFor(input);
-    for (const name of SIZING) mirror.style.setProperty(name, styles.getPropertyValue(name));
-    mirror.style.width = `${input.getBoundingClientRect().width}px`;
-    // An empty field is as tall as its hint (scrollHeight includes it).
-    mirror.placeholder = input.value ? "" : input.placeholder;
-    mirror.value = input.value;
+    // Reading the live style between writes to the twin forces the
+    // browser to flush styles while the field grows.
+    const values = SIZING.map(name => styles.getPropertyValue(name));
     const minHeight = Number.parseFloat(styles.minHeight) || 52;
     const maxHeight = Number.parseFloat(styles.maxHeight) || 220;
+    SIZING.forEach((name, i) => {
+      if (mirror.style.getPropertyValue(name) !== values[i]) mirror.style.setProperty(name, values[i]);
+    });
+    const targetWidth = width + "px";
+    if (mirror.style.width !== targetWidth) mirror.style.width = targetWidth;
+    // An empty field is as tall as its hint (scrollHeight includes it).
+    const hint = input.value ? "" : input.placeholder;
+    if (mirror.placeholder !== hint) mirror.placeholder = hint;
+    if (mirror.value !== input.value) mirror.value = input.value;
     const contentHeight = mirror.scrollHeight;
     return { minHeight, maxHeight, contentHeight, nextHeight: Math.max(minHeight, Math.min(contentHeight, maxHeight)) };
   }
 
   // instant: no glide (first paint, a width or state change); only typing
   // lets the field grow softly.
-  function apply(input, instant) {
-    const measured = measure(input);
+  function apply(input, instant, width) {
+    const measured = measure(input, width);
     const height = `${Math.ceil(measured.nextHeight)}px`;
     const overflow = measured.contentHeight > measured.maxHeight + 1 ? "auto" : "hidden";
     if (input.style.overflowY !== overflow) input.style.overflowY = overflow;
@@ -82,9 +89,10 @@
     // Not shown (Watches hides the chat column): at width 0 the twin set
     // every word on its own line and the multiline form stayed after the
     // way back. The width observer measures again once the field returns.
-    if (!input.getBoundingClientRect().width) return null;
+    const width = input.getBoundingClientRect().width;
+    if (!width) return null;
     const instant = options.instant !== false;
-    const measured = apply(input, instant);
+    const measured = apply(input, instant, width);
     const container = input.closest(".chat-input-container");
     if (!container) return measured;
 
@@ -107,7 +115,7 @@
       // Die neue Breite ergibt eine andere Zeilenzahl — ohne zweite
       // Messung bliebe die Hoehe der alten Form bis zum naechsten
       // Tastendruck stehen.
-      return apply(input, true);
+      return apply(input, true, input.getBoundingClientRect().width);
     }
     return measured;
   }

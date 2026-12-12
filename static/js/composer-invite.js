@@ -167,9 +167,6 @@
       // Emptied by hand: what comes next is typed. Emptied by a send or a new
       // chat (no keystroke): trackAsk still has to read the source.
       if (event.isTrusted && !input.value.trim()) source = "typed";
-      // A guest's Send depends on the text; signed in, Agent's own listener
-      // (agent-chat.js) and the run gate keep it.
-      if (App.isGuestComposer?.()) window.updateQuestionInputAccess?.();
     });
     document.getElementById("composerStarters")?.addEventListener("click", event => {
       const button = event.target.closest?.(".composer-starter");

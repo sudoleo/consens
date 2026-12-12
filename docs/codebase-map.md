@@ -3904,7 +3904,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
   `pending`, seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
-  unter „Agent-Laufoberfläche“. `active()` ist nur mit CSS Custom Highlight API,
+  unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
+  der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
+  Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
+  berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
+  und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
+  fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
+  sichtbare Absatz behält seine eigenen Knoten.
+  `active()` ist nur mit CSS Custom Highlight API,
   ohne `prefers-reduced-motion` und ohne ausgeschaltete Kontoeinstellung
   `stream_animation` (Settings → Display → Streaming animation, seit 2026-11-13;
   davor hing das Licht mit an `letter_animations`) wahr; sonst malt `agent-chat.js` wie vorher jeden Frame, was angekommen ist.
@@ -4258,7 +4265,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `app-bootstrap.js` einen wartenden Entwurf vor dem ersten Paint groessen kann.
   `App.initComposerAutosize` (app-init.js) installiert die Input-/Viewport- und
   Placeholder-Listener; `App.resizeQuestionInput()` bleibt der explizite,
-  synchrone Trigger. Tippen misst einmal pro Frame (rAF, nach allen
+  synchrone Trigger. Beim Tippen prüft `app-init.js` über `syncSendAccess`
+  nur den Sendezustand, im laufenden Chat übernimmt `syncSendButtonRunning`.
+  Kontoänderungen setzen weiterhin Feldrechte und Platzhalter über
+  `updateQuestionInputAccess`. Tippen misst einmal pro Frame (rAF, nach allen
   Schreibzugriffen des Tasks, Apple-Audit D3) und darf im Hero weich wachsen
   (`transition: height` nur fuer `body.is-hero`); jede andere Hoehe wird ohne
   Transition gesetzt.
@@ -4628,10 +4638,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   starten es nie.
   Gespeicherte Ansichten binden die
   Animation an Bookmark und Auth-Generation; neue Auswahl und Leseinteraktionen
-  brechen sie ab. `getSelectedConversationIdentity()` liest dafür nur ID/Modus,
+  brechen sie ab. `getSelectedConversationIdentity()` liefert Chat- und
+  Bookmark-ID, Modus, Fortsetzbarkeit und Google-Daten-Flag für Scrollen und Eingabe,
   ohne den gespeicherten Antwort-/Reviewtext pro Animationsframe zu kopieren.
   Recovery, Direktvergleich und Hintergrundläufe erzwingen keinen
-  Sprung. Das Sprungziel wird pro Frame neu gemessen (Frage setzt sich,
+  Sprung. `updateReserve()` liefert aus derselben Messung die Zielposition
+  der Frage. Das Sprungziel wird pro Frame neu gemessen (Frage setzt sich,
   History wird angehängt, Composer klappt ein). `run-view.js` bindet die
   Projektion an Run und Account.
   Wheel/Touch/Scrolltasten/Pointer und Textauswahl unterbrechen sofort, auch vor
@@ -5736,6 +5748,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   API-Key-Test. Die FAQ-Fragen im Help-Dialog werden beim Start zu echten
   `button.faq-question` in ihrer `h3` (APG-Accordion, `aria-expanded`/
   `aria-controls`), damit die Tastatur sie erreicht. Die Bookmark-Suche filtert
+  vollständig geladene Chats synchron in einem Durchgang. `chatList.projectLookup`
+  nutzt denselben Metadatenindex für die Suche nach Projektzugehörigkeit.
+  Bei weiteren Seiten filtert die Suche schon während des Ladens und erneut
   nach dem `await` auf `loadAllBookmarkMetadata` mit dem aktuellen Feldwert
   (Audit F6). Bis 768 px erzeugt Enter im Composer immer einen Absatz; nur
   Desktop-Enter sendet. Der Sidebar-Eintrag „Models“ zeigt Gästen einen kurzen
@@ -9336,7 +9351,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   wegen einer echten Änderung neu (`loadSingleBookmarkUI(..., {keepComposer: true})`),
   bleiben die inzwischen getippte Folgefrage und das Zitat seit 2026-11-03 auch,
   und ihre Anhänge (`showBookmarkAttachments(meta, {keepComposer})` leert den
-  Composer dann nicht).
+  Composer dann nicht). Für Agent-Chats leert `renderSavedResponses` die
+  alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
   Sonst zeigt `showChatOpening` sofort Frage (aus der Listen-Meta) und
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und
@@ -9381,7 +9397,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   days, Previous 30 days, dann Monat, dann Jahr; Kalendertage, Mitternacht
   plant einen neuen Durchlauf). Die Module, die Zeilen anlegen (`firebase.js`,
   `run-view.js`), wissen nichts von Überschriften; ein Durchlauf ohne Abweichung
-  schreibt nichts (Ende des Observer-Echos), bewegt nur Knoten am falschen Platz
+  schreibt nichts. Der Observer reagiert auf Änderungen der direkten Kinder
+  und der Zeilenattribute. `sync()` verwirft die eigenen Mutationen vor der
+  Fokusrückgabe, bewegt nur Knoten am falschen Platz
   und gibt einer bewegten fokussierten Zeile den Fokus zurück. Jede Zeile behält
   die Zeit, mit der sie in die Liste kam (`data-list-time`): ein Follow-up
   speichert mit neuer Zeit, der Chat bleibt bis zum nächsten Laden stehen; ein
@@ -16011,7 +16029,10 @@ die dieser sichtbare Lauf schon streamt), getrennt vom 100-ms-Takt der übrigen
 Projektion; ein Frame über 8 ms rückt den nächsten um das Doppelte hinaus.
 Die ersten Wörter einer Antwort (`#agentAnswerBody` noch ohne Text) projiziert
 derselbe Frame sofort ganz (`flush()`, seit 2026-11-05, P6); vorher warteten
-sie auf den 100-ms-Takt. Alle weiteren Wörter behalten ihn.
+sie auf den 100-ms-Takt. Sind nur Wörter hinzugekommen und hat der Frame sie
+schon an die sichtbare Antwort übergeben, entfällt die doppelte Projektion
+über das Register. Bei verzögertem Frame, Aktivität oder Review greift der
+100-ms-Takt weiterhin.
 Sobald die Review den gestreamten Text als Version hält („settled“), rendert
 `project` ihn vollständig (`morphMarkdown` mit `streamSourcePills`, in die
 gezeigten Knoten und mit `keepTextSelection`) – auch eine Antwort, die mit

@@ -104,6 +104,24 @@ describe("App.runRegistry", () => {
     dom.window.close();
   });
 
+  it("exposes only the selected chat flags and keys used during input and scrolling", () => {
+    const { registry, dom } = bootRegistry();
+    expect(registry.getSelectedConversationIdentity()).toBeNull();
+    registry.selectConversationBasis({
+      chatId: "c1", bookmarkId: "b1", continuationUnavailable: true,
+      currentTurn: { execution_mode: "agent", agent_settings: { google_data: true }, log: ["work"] },
+      historyTurns: [{ question: "First" }],
+    });
+    expect(registry.getSelectedConversationIdentity()).toEqual({
+      chatId: "c1", bookmarkId: "b1", continuationUnavailable: true, executionMode: "agent", googleData: true,
+    });
+    registry.selectConversationBasis({ chatId: "c2" });
+    expect(registry.getSelectedConversationIdentity()).toMatchObject({
+      chatId: "c2", continuationUnavailable: false, executionMode: "consensus", googleData: false,
+    });
+    dom.window.close();
+  });
+
   // A renamed chat showed its old name in the sidebar
   // while a follow-up ran, because the next run took it from the basis.
   it("gives the open chat's bases the new name of a renamed chat", () => {

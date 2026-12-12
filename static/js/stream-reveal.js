@@ -196,16 +196,35 @@
   // look comes into view letter by letter from now on, at the pace of the
   // text and within LEAD_MS; `age` false shows it at once.
   function measure(state, now, age) {
-    const nodes = [];
-    const starts = [];
-    let text = "";
-    const walker = document.createTreeWalker(state.body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // Markdown only morphs its open tail. Keep the offsets of committed
+    // blocks, including any letters in them that are still fading. A new
+    // stream, reset or full render always reindexes the whole answer.
+    const stream = state.body._markdownStream;
+    const fixed = state.fixed;
+    const reuse = fixed && fixed.stream === stream && fixed.last.parentNode === state.body;
+    const { nodes, starts } = state;
+    nodes.length = starts.length = reuse ? fixed.count : 0;
+    const offset = reuse ? fixed.length : 0;
+    let text = state.text.slice(0, offset);
+    const tail = stream?.tail[0];
+    const append = node => {
       nodes.push(node);
       starts.push(text.length);
       text += node.data;
+    };
+    if (!reuse) state.fixed = null;
+    let node = reuse ? fixed.last.nextSibling : state.body.firstChild;
+    let growing = false;
+    for (; node; node = node.nextSibling) {
+      if (node === tail) growing = true;
+      if (node.nodeType === Node.TEXT_NODE) append(node);
+      else {
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        for (let child = walker.nextNode(); child; child = walker.nextNode()) append(child);
+      }
+      if (stream && !growing) state.fixed = { stream, last: node, count: nodes.length, length: text.length };
     }
-    const kept = text.startsWith(state.text) ? state.text.length : sharedLength(state.text, text);
+    const kept = offset + sharedLength(state.text.slice(offset), text.slice(offset));
     state.spans = state.spans.filter(span => span.from < kept).map(span => ({ ...span, to: Math.min(span.to, kept) }));
     if (age && text.length > kept) {
       const length = text.length - kept;
@@ -218,8 +237,6 @@
       state.nextLetterAt = start + length * letter;
     }
     state.text = text;
-    state.nodes = nodes;
-    state.starts = starts;
     state.writes = state.body._markdownWrites;
   }
 

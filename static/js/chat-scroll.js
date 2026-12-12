@@ -51,10 +51,9 @@
   }
   // The question lands where a first question sits on an unscrolled page:
   // below the column's top padding and its own top margin.
-  function landing(question) {
-    const column = container();
+  function landing(question, column = container(), bounds = column?.getBoundingClientRect()) {
     if (!column) return 0;
-    return column.getBoundingClientRect().top + window.scrollY
+    return bounds.top + window.scrollY
       + (parseFloat(window.getComputedStyle(column).paddingTop) || 0)
       + (parseFloat(window.getComputedStyle(question).marginTop) || 0);
   }
@@ -110,6 +109,7 @@
     }
     if (reserve.parentNode !== column) column.append(reserve);
     const question = head();
+    let target = null;
     let next = "";
     if (question && !document.body.classList.contains("is-hero") && column.getClientRects().length) {
       // What follows the column in the body, measured in layout pixels. Not
@@ -126,7 +126,8 @@
       const room = App.composerKeyboard?.room?.() ?? laid;
       const after = Math.max(0, document.body.getBoundingClientRect().bottom - bounds.bottom - laid) + room
         + (parseFloat(window.getComputedStyle(document.body).marginBottom) || 0);
-      const head = question.getBoundingClientRect().top + window.scrollY - landing(question);
+      const head = question.getBoundingClientRect().top + window.scrollY - landing(question, column, bounds);
+      target = Math.max(0, Math.round(head));
       // The page ends one viewport below headTop (a whole pixel), whatever the
       // turn's height and fraction (20.8px lines), down to the layout's own
       // unit (1/64px): a floor a fraction too tall would scroll by that fraction.
@@ -154,6 +155,9 @@
       floor = next;
       column.style.minHeight = next;
     }
+    // A taller floor never changes the question's top. Use the same
+    // geometry for the ride instead of reading layout after the write.
+    return target;
   }
   function contentEnd() {
     return reserve?.isConnected ? reserve.getBoundingClientRect().bottom + window.scrollY : null;
@@ -172,10 +176,10 @@
   function away() { return !valid() || !!jump || attached || occupied() || maxTop() - window.scrollY <= NEAR_END; }
   function syncButton() {
     if (button) {
-      if (away()) { button.hidden = true; farSince = null; }
+      if (away()) { if (!button.hidden) button.hidden = true; farSince = null; }
       else if (button.hidden && !showFrame) showFrame = window.requestAnimationFrame(showWhenFar);
     }
-    document.body.classList.toggle("chat-scroll-following", !!valid() && !!jump);
+    document.body.classList.toggle("chat-scroll-following", !!jump && !!valid());
   }
   function showWhenFar(now) {
     showFrame = 0;
@@ -281,11 +285,12 @@
   function step(now) {
     frame = 0;
     if (!valid() || !jump || occupied()) { pause(); return; }
-    updateReserve();
+    const questionTop = updateReserve();
+    const limit = maxTop();
     if (jump === "open") {
       // No ride: the position is written as it is, in every frame of the
       // short settle, and only when the question actually moved.
-      const target = Math.min(placeTop() ?? headTop() ?? maxTop(), maxTop());
+      const target = Math.min(placeTop() ?? questionTop ?? limit, limit);
       if (Math.abs(target - window.scrollY) > .5) write(target);
       if (started === null) started = now;
       if (now - started < OPEN_SETTLE_MS) frame = window.requestAnimationFrame(step);
@@ -297,13 +302,13 @@
     // "Latest message" keeps the content end it was pressed for in view: text
     // streaming in meanwhile must not stretch the jump into following, while
     // a composer that grows (focus on narrow screens) still moves the end.
-    let goal = jump === "head" ? headTop() ?? maxTop() : maxTop();
+    let goal = jump === "head" ? questionTop ?? limit : limit;
     if (jump === "latest") {
       const end = contentEnd();
       if (destination === null) destination = end;
-      if (end !== null && destination !== null) goal = maxTop() - (end - destination);
+      if (end !== null && destination !== null) goal = limit - (end - destination);
     }
-    const target = Math.min(goal, maxTop());
+    const target = Math.min(goal, limit);
     const y = window.scrollY;
     if (Math.abs(target - y) <= 1 || motion.matches) {
       if (Math.abs(target - y) > .5) write(target);
@@ -364,6 +369,9 @@
       pause();
       context = eligible ? next : null;
       peak = 0;
+    } else if (button?.isConnected && reserve?.isConnected) {
+      // run-view calls changed() once the projection has actually written.
+      return;
     }
     ensure();
     syncButton();
@@ -413,8 +421,9 @@
     destination = null;
     place = pendingPlace || held;
     pendingPlace = null;
-    updateReserve();
-    const target = Math.min(placeTop() ?? headTop() ?? maxTop(), maxTop());
+    const questionTop = updateReserve();
+    const limit = maxTop();
+    const target = Math.min(placeTop() ?? questionTop ?? limit, limit);
     if (Math.abs(target - window.scrollY) > .5) write(target);
     started = window.performance.now();
     syncButton();
@@ -456,7 +465,9 @@
     if (document.hidden) pause();
     else if (openWhenShown) opened();
   });
-  window.addEventListener("consensio:run-registry-change", () => { if (!valid()) project(null); else changed(); });
+  // A registry event comes before the DOM update. Only a change of
+  // ownership matters here; run-view and ResizeObserver see the new size.
+  window.addEventListener("consensio:run-registry-change", () => { if (context && !valid()) project(null); });
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }

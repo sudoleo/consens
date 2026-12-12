@@ -2388,6 +2388,7 @@ function bookmarkMeta(bookmark) {
 }
 
 function upsertBookmarkMeta(bookmark, {
+  page = null,
   prepend = true,
   runId = null,
   writeType = "model",
@@ -2410,7 +2411,8 @@ function upsertBookmarkMeta(bookmark, {
     window.App.bookmarkSession?.noteSavedMeta?.(meta);
   }
   if (!window.bookmarksData) window.bookmarksData = [];
-  const existingIndex = window.bookmarksData.findIndex(item => item.id === meta.id);
+  const existingIndex = page ? (page.positions.get(meta.id) ?? -1)
+    : window.bookmarksData.findIndex(item => item.id === meta.id);
   // A saved write changed the chat: its remembered view is out of date.
   if (nameIt) bookmarkViewCache.delete(meta.id);
   if (existingIndex >= 0) {
@@ -2421,8 +2423,11 @@ function upsertBookmarkMeta(bookmark, {
     updateBookmarkDOM(meta);
   } else {
     if (prepend) window.bookmarksData.unshift(meta);
-    else window.bookmarksData.push(meta);
-    addBookmarkToDOM(meta, { prepend });
+    else {
+      page?.positions.set(meta.id, window.bookmarksData.length);
+      window.bookmarksData.push(meta);
+    }
+    addBookmarkToDOM(meta, { prepend, page });
   }
   if (runId) window.App.bookmarkUi?.finalizeRun?.(window.App.runRegistry?.get?.(runId));
   // A save confirmed by the server names its conversation once; the list
@@ -3071,6 +3076,66 @@ async function loadBookmarkConversation(bookmarkId) {
 // Chat and turn IDs the server issues (chat_store.py): 32 hex characters.
 const SERVER_ID = /^[0-9a-f]{32}$/;
 
+// A saved Agent turn is already rendered by agent-chat.js when the registry
+// selects it. Clear the previous comparison without parsing a second copy
+// of the answer and all reviewer transcripts into hidden panels.
+function renderSavedResponses(bookmark, displayQuestion, continuationTurn) {
+  const agent = bookmark.mode === "Agent" && window.App.agentChat?.isSelected?.();
+  const renderContent = (container, text) => {
+    if (!container) return;
+    if (agent || !text) {
+      if (container.hasChildNodes()) container.replaceChildren();
+    } else if (window.injectMarkdown) {
+      window.injectMarkdown(container, text);
+    } else if (typeof renderMarkdownSafe === "function") {
+      container.innerHTML = renderMarkdownSafe(text);
+    } else {
+      container.textContent = text;
+    }
+  };
+
+  for (const pref of window.App.modelPrefs || []) {
+    const box = document.getElementById(pref.responseId);
+    renderContent(box?.querySelector(".collapsible-content"), bookmark.responses[pref.key]);
+  }
+  window.resetConsensusInsights?.();
+  const response = document.getElementById("consensusResponse");
+  window.resetCredibilityFrame?.(response?.querySelector(".consensus-differences"));
+  const body = window.App.consensusBodyEl(response);
+  const differences = response?.querySelector(".consensus-differences p");
+  const text = bookmark.responses.consensus || "";
+  if (agent) {
+    body?.replaceChildren();
+    differences?.replaceChildren();
+    window.hideConsensusOutput?.();
+    window.App.consensusFooter?.clear?.();
+    window.updateAgentModeUI?.();
+    return;
+  }
+
+  // Claim marks need the answer in place. Only older answers with [S1]
+  // tags carry source references, never a bare number in Consensus prose.
+  body.dataset.sourceReferences = /\[S\d/i.test(text) ? "legacy" : "none";
+  renderContent(body, text);
+  const data = bookmark.responses.differences_data;
+  const included = bookmarkModelKeys().filter(name => (bookmark.responses[name] || "").trim()).length;
+  if (!data || typeof data !== "object" || !window.renderConsensusInsights?.(data, included, { sources: [] })) {
+    // Older chats can have only the free-text analysis.
+    window.App.differencesPanel?.expandForFallback?.();
+    const detail = bookmark.responses.differences || "";
+    window.applyCredibilityFrame?.(differences, detail);
+    renderContent(differences, window.colorizeCredibility?.(detail) ?? detail);
+  }
+  if (text.trim()) {
+    window.revealConsensusOutput?.();
+    window.updateAgentModeUI?.();
+    window.App.consensusFooter?.render?.();
+    window.App.followup?.showExchange?.(displayQuestion, text, continuationTurn);
+  } else {
+    window.hideConsensusOutput?.();
+  }
+}
+
 function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = {}) {
     const materialized = materializeConversationBookmark(sourceBookmark, conversationTurns);
     const bookmark = materialized.bookmark;
@@ -3137,103 +3202,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     }
 
     if (bookmark && bookmark.responses) {
-        
-        // HELPER: Nutzt die globale Funktion injectMarkdown (markdown-stream.js),
-        // um Markdown korrekt zu rendern, Copy-Buttons hinzuzufügen etc.
-        const renderContent = (container, text) => {
-            if (!container) return;
-            
-            const content = text || "";
-            
-            if (window.injectMarkdown) {
-                // Nutzt die Logik aus markdown-stream.js (Marked + DOMPurify + Copy Buttons)
-                window.injectMarkdown(container, content);
-            } else {
-                // Fallback, falls injectMarkdown noch nicht geladen ist
-                // (nutzt die lokale renderMarkdownSafe Funktion von oben in firebase.js)
-                container.innerHTML = typeof renderMarkdownSafe === "function" 
-                                      ? renderMarkdownSafe(content) 
-                                      : content;
-            }
-        };
-
-        // Funktion für die Modell-Boxen
-        const setModelContent = (id, text) => {
-            const el = document.getElementById(id);
-            if (el) {
-                const contentArea = el.querySelector(".collapsible-content");
-                renderContent(contentArea, text);
-            }
-        };
-
-        (window.App?.modelPrefs || []).forEach(pref => {
-            setModelContent(pref.responseId, bookmark.responses[pref.key]);
-        });
-
-        // --- Konsens Boxen ---
-        // Strukturierten Zustand (Verdict, Karten, Badges) eines früheren Laufs
-        // zuerst zurücksetzen, damit das geladene Bookmark nicht dessen Reste zeigt.
-        window.resetConsensusInsights?.();
-        const consensusDiv = document.getElementById("consensusResponse");
-        if (window.resetCredibilityFrame) {
-            window.resetCredibilityFrame(consensusDiv?.querySelector(".consensus-differences"));
-        }
-
-        const consensusText = bookmark.responses["consensus"] || "";
-
-        // WICHTIG: Die Konsens-Antwort zuerst rendern – die Claim-Badges
-        // (Modell-Zustimmung) verankern sich am Text der Hauptantwort.
-        const conMain = window.App.consensusBodyEl(consensusDiv);
-        // Consensus prose carries no source references,
-        // so a numeric [1] in it never picks up a citation (as in the live
-        // run). Older answers with [S1] tags keep their citations.
-        conMain.dataset.sourceReferences = /\[S\d/i.test(consensusText || '') ? 'legacy' : 'none';
-        renderContent(conMain, consensusText);
-
-        // --- Differences Box ---
-        const conDiff = document.querySelector("#consensusResponse .consensus-differences p");
-
-        // Strukturierte Ansicht (Verdict, Modellvergleich-Karten, Claim-Badges)
-        // exakt wie nach einer echten Query rendern – sofern das Bookmark die
-        // strukturierten differences_data enthält. Sonst Freitext-Fallback.
-        const differencesData = bookmark.responses["differences_data"];
-        const includedCount = bookmarkModelKeys()
-            .filter(name => (bookmark.responses[name] || "").trim()).length;
-
-        let structuredRendered = false;
-        if (window.renderConsensusInsights && differencesData && typeof differencesData === "object") {
-            structuredRendered = window.renderConsensusInsights(differencesData, includedCount, {sources: []});
-        }
-
-
-        if (!structuredRendered) {
-            // Freitext-Fallback (ältere Bookmarks ohne differences_data),
-            // inkl. optionaler Credibility-Badges (Farben). Das Panel bleibt
-            // dann sichtbar aufgeklappt - der Freitext ist die einzige Analyse.
-            window.App.differencesPanel?.expandForFallback?.();
-            let diffText = bookmark.responses["differences"] || "";
-            if (window.applyCredibilityFrame) {
-                window.applyCredibilityFrame(conDiff, diffText);
-            }
-            if (window.colorizeCredibility) {
-                diffText = window.colorizeCredibility(diffText);
-            }
-            renderContent(conDiff, diffText);
-        }
-
-        // Konsens-Bereich genau wie nach einer echten Anfrage einblenden – aber nur,
-        // wenn das Bookmark tatsächlich einen Konsens enthält. So erscheint der
-        // (rahmenlose) Bereich sichtbar und funktional (Copy, Quellen-Links).
-        if (consensusText.trim()) {
-            window.revealConsensusOutput?.();
-            // A saved answer has no run that would draw its footer, so it is
-            // drawn here: "Compare answers" and the drawers stand under it.
-            window.updateAgentModeUI?.();
-            window.App?.consensusFooter?.render?.();
-            window.App?.followup?.showExchange?.(displayQuestion, consensusText, continuationTurn);
-        } else {
-            window.hideConsensusOutput?.();
-        }
+        renderSavedResponses(bookmark, displayQuestion, continuationTurn);
 
         // Der Reasoning-Schalter beschreibt den NAECHSTEN Lauf und bleibt beim
         // Laden eines Bookmarks unangetastet -- auch fuer alte Bookmarks mit
@@ -3361,6 +3330,17 @@ function shownBookmarkRows(container) {
     && node.style.display !== "none").length;
 }
 
+// One synchronous page, one index. Runs can settle or be removed between
+// requests, so neither the array positions nor the row set outlive the page.
+function appendBookmarkPage(items) {
+  if (!items.length) return;
+  const page = {
+    positions: new Map((window.bookmarksData || []).map((meta, index) => [meta.id, index])),
+    rows: new Set(Array.from(document.querySelectorAll("#bookmarksContainer .bookmark"), row => row.dataset.id)),
+  };
+  for (const item of items) upsertBookmarkMeta(item, { prepend: false, nameIt: false, page });
+}
+
 async function loadBookmarks({ append = false, loadAll = false } = {}) {
   if (!auth.currentUser || bookmarksLoading) return false;
   const requestUser = auth.currentUser;
@@ -3395,7 +3375,7 @@ async function loadBookmarks({ append = false, loadAll = false } = {}) {
     }
     let extraPages = 0, more = false;
     do {
-      const before = shownBookmarkRows(container);
+      const before = loadAll ? 0 : shownBookmarkRows(container);
       // 35 statt 30: auf einem grossen Monitor stand der "Load more"-Button
       // sonst dauerhaft unter einer Liste, die ohnehin komplett sichtbar war.
       const path = "/bookmarks?limit=35" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
@@ -3408,18 +3388,20 @@ async function loadBookmarks({ append = false, loadAll = false } = {}) {
       // before the list shows (chat-projects.js, bounded wait).
       const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects) : null;
       const skeleton = container?.querySelector(".bookmarks-skeleton");
-      const shown = new Set(container?.children || []);
+      const shown = append ? null : new Set(container?.children || []);
       // The pinned chats come with the first page whatever their age; one
       // that comes again with its own page keeps its one row.
-      [...(data.pinned || []), ...(data.bookmarks || [])]
-        .forEach(item => upsertBookmarkMeta(item, { prepend: false, nameIt: false }));
+      appendBookmarkPage([...(data.pinned || []), ...(data.bookmarks || [])]);
       if (projectChats) {
         await projectChats;
         if (!isCurrentAuthenticatedUser(requestUid, requestGeneration) || requestId !== bookmarksLoadRequestId) return false;
       }
       // Date headings and pinned rows in place before the page fades in,
       // so the headings arrive with their rows (chat-list.js).
-      window.App.chatList?.sync?.();
+      // A search can still be loading pages. New rows must match the
+      // current term before the browser paints them.
+      if (loadAll) window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "", { pending: true });
+      else window.App.chatList?.sync?.();
       if (!append && container) revealLoadedBookmarks(container, skeleton, shown);
       else skeleton?.remove();
       bookmarksNextCursor = data.next_cursor || null;
@@ -3519,9 +3501,15 @@ function activeBookmarkId() {
   return registry?.getSelectedConversationIdentity?.()?.bookmarkId || "";
 }
 function syncActiveBookmark(bookmarkId = activeBookmarkId()) {
-  document.querySelectorAll("#bookmarksContainer .bookmark").forEach(row => {
+  const container = document.getElementById("bookmarksContainer");
+  if (!container) return;
+  // A run can report progress many times a second. Only the old and
+  // new selection can change, even with thousands of loaded chats.
+  const current = ".bookmark.is-active";
+  const selector = bookmarkId ? current + ', .bookmark[data-id="' + CSS.escape(bookmarkId) + '"]' : current;
+  container.querySelectorAll(selector).forEach(row => {
     const active = Boolean(bookmarkId) && row.dataset.id === bookmarkId;
-    if (row.classList.contains("is-active") === active) return;
+    if (row.classList.contains("is-active") === active && row.hasAttribute("aria-current") === active) return;
     row.classList.toggle("is-active", active);
     if (active) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
   });
@@ -3714,8 +3702,9 @@ window.openBookmark = async function (bookmarkId) {
   }
 };
 
-window.loadAllBookmarkMetadata = async function () {
-  if (!bookmarksNextCursor) return true;
+// A fully loaded list needs one synchronous filter pass and no busy state.
+window.loadAllBookmarkMetadata = function () {
+  if (!bookmarksNextCursor || bookmarksLoading) return null;
   return loadBookmarks({ append: true, loadAll: true });
 };
 
@@ -4496,14 +4485,15 @@ function settleRunRow(row, bookmark, runId) {
   if (hadFocus) label.focus({ preventScroll: true });
 }
 
-function addBookmarkToDOM(bookmark, { prepend = true } = {}) {
+function addBookmarkToDOM(bookmark, { prepend = true, page = null } = {}) {
   const container = document.getElementById("bookmarksContainer");
   if (!container) return;
 
   // Prüfen, ob das Bookmark schon existiert (Update-Fall), um Duplikate zu vermeiden.
   // Ein Pending-Eintrag bleibt dabei absichtlich gesperrt.
-  const existing = document.querySelector(`.bookmark[data-id="${bookmark.id}"]`);
+  const existing = page ? page.rows.has(bookmark.id) : document.querySelector(`.bookmark[data-id="${bookmark.id}"]`);
   if (existing) return;
+  page?.rows.add(bookmark.id);
 
   const div = createReadyBookmarkRow(bookmark);
 
@@ -4537,8 +4527,7 @@ function finalizeRegistryRunBookmark(context) {
 // Chats that come outside the pages (a project's, chat-projects.js): each
 // once, placed by chat-list.js, filtered like the rest.
 function addListRows(items) {
-  (Array.isArray(items) ? items : []).forEach(item => upsertBookmarkMeta(item, { prepend: false, nameIt: false }));
-  window.App.chatList?.sync?.();
+  appendBookmarkPage(Array.isArray(items) ? items : []);
   syncActiveBookmark();
   window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
 }

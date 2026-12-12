@@ -262,21 +262,6 @@
           const guest = isGuestComposer();
           const unverified = hasUnverifiedSession();
           document.body.classList.toggle("is-guest", guest);
-          const selectedModelCount = window.App.getSelectedModelCount?.() || 0;
-          const agent = window.App.agentChat?.isSelected?.();
-          const agentBlocker = agent ? window.App.agentChat.sendBlocker() : null;
-          const hasMinimumModels = agent
-            ? !agentBlocker
-            : selectedModelCount >= 2;
-          // Files alone are a message too: they go out under their names.
-          const hasMessage = !agent || Boolean(String(window.App.quote?.compose?.(questionInput?.value || '') ?? questionInput?.value ?? '').trim())
-            || Boolean(window.App.attachments?.messageText?.());
-          // A stored Agent choice waits for the account's Agent access instead
-          // of sending as Compare in the moment before it arrives.
-          const mode = window.App.agentChat?.modeState?.();
-          const modePending = window.App.runMode?.preference?.() === "agent" && !mode?.family && mode?.pending === true;
-          const canStartRun = canAsk && hasMinimumModels && hasMessage && !modePending;
-          const sendButton = document.getElementById("sendButton");
           const postDemoLoginPrompt = document.getElementById("postDemoLoginPrompt");
 
           // A stored session still being restored keeps the words the field
@@ -306,13 +291,49 @@
             }
           }
 
+          const canStartRun = syncSendAccess(canAsk, guest, unverified);
+          if (canAsk && postDemoLoginPrompt && !postDemoLoginPrompt.hidden) {
+            postDemoLoginPrompt.hidden = true;
+            postDemoLoginPrompt.classList.remove("is-visible");
+          }
+          // Agent owns the follow-up and running hints, after the default.
+          window.App.agentChat?.syncComposer?.();
+          // A question sent as a guest goes out once the new session can run it.
+          window.App.composerInvite?.afterAccessUpdate?.(canStartRun);
+
+          return canStartRun;
+        };
+
+        // Typing affects Send, never the session, the Agent's cards or the
+        // follow-up placeholder. Keep the decision synchronous for Enter.
+        questionInput?.addEventListener("input", () => {
+          if (window.isRunActive?.()) window.App.syncSendButtonRunning?.();
+          else syncSendAccess(window.userCanAskQuestions(), isGuestComposer(), hasUnverifiedSession());
+        });
+
+        function syncSendAccess(canAsk, guest, unverified) {
+          const agent = window.App.agentChat?.isSelected?.();
+          const agentBlocker = agent ? window.App.agentChat.sendBlocker() : null;
+          const hasMinimumModels = agent
+            ? !agentBlocker
+            : (window.App.getSelectedModelCount?.() || 0) >= 2;
+          // Files alone are a message too: they go out under their names.
+          const hasMessage = !agent || Boolean(String(window.App.quote?.compose?.(questionInput?.value || '') ?? questionInput?.value ?? '').trim())
+            || Boolean(window.App.attachments?.messageText?.());
+          // A stored Agent choice waits for the account's Agent access instead
+          // of sending as Compare in the moment before it arrives.
+          const mode = window.App.agentChat?.modeState?.();
+          const modePending = window.App.runMode?.preference?.() === "agent" && !mode?.family && mode?.pending === true;
+          const canStartRun = canAsk && hasMinimumModels && hasMessage && !modePending;
+          const sendButton = document.getElementById("sendButton");
           // A guest's Send asks for the sign-in (composer-invite.js), so it
           // works as soon as there is something to send.
           const guestCanSend = guest && Boolean(questionInput?.value.trim());
           // While a response runs, the button is query-send.js's (Stop, or Send into it).
           if (sendButton && !sendButton.classList.contains("is-cancel-action") && !window.isRunActive?.()) {
-            const couldSend = !sendButton.disabled;
-            sendButton.disabled = !canStartRun && !guestCanSend;
+            const disabled = !canStartRun && !guestCanSend;
+            const changed = sendButton.disabled !== disabled;
+            if (changed) sendButton.disabled = disabled;
             // The light flares once when the question becomes sendable
             // (send-glow.css send-glow-ignite); the class goes with the
             // flare, so the breathing (shell.css) takes over again.
@@ -322,9 +343,8 @@
                 if (event.animationName === "send-glow-ignite") sendButton.classList.remove("is-igniting");
               });
             }
-            if (sendButton.disabled) sendButton.classList.remove("is-igniting");
-            else if (!couldSend) sendButton.classList.add("is-igniting");
-            sendButton.title = !canAsk
+            if (changed) sendButton.classList.toggle("is-igniting", !disabled);
+            const title = !canAsk
               ? unverified
                 ? "Confirm your email address to start this run"
                 : guest
@@ -335,25 +355,14 @@
               : hasMinimumModels
                 ? "Send question"
                 : "Select at least two models to compare";
-            sendButton.setAttribute("aria-label", sendButton.title);
-            sendButton.setAttribute("aria-disabled", String(sendButton.disabled));
+            const label = window.App.t(title);
+            if (sendButton.title !== label) sendButton.title = label;
+            if (sendButton.getAttribute("aria-label") !== label) sendButton.setAttribute("aria-label", label);
+            if (sendButton.getAttribute("aria-disabled") !== String(disabled)) sendButton.setAttribute("aria-disabled", String(disabled));
           }
-
-          if (canAsk && postDemoLoginPrompt) {
-            postDemoLoginPrompt.hidden = true;
-            postDemoLoginPrompt.classList.remove("is-visible");
-          }
-
-          // Nach einer Antwort traegt das Feld den Follow-up-Platzhalter.
-          // Diese Funktion laeuft nach jedem Auth-Update und wuerde ihn sonst
-          // wieder mit dem Standardtext ueberschreiben.
-          window.App?.followup?.syncInputLock?.();
-          window.App.agentChat?.syncComposer?.();
-          // A question sent as a guest goes out once the new session can run it.
-          window.App.composerInvite?.afterAccessUpdate?.(canStartRun);
 
           return canStartRun;
-        };
+        }
 
         // The first call follows the draft's restore below.
         // Login unreachable (auth-bootstrap.js): no session is coming, so the
@@ -757,7 +766,7 @@
             if (event.clientX <= EDGE) return "edge";
             // The page itself (the start screen's empty ground), the thread or the Watches page.
             if (target !== document.body && !target.closest(".container, .watch-page")) return "";
-            if (target.closest("pre, table, [data-own-swipe]") || scrollsSideways(target)) return "";
+            if (target.closest("pre, table, [data-own-swipe]")) return "";
             // A selection being made or changed keeps its finger.
             if (document.getSelection && !document.getSelection().isCollapsed) return "";
             return "thread";
@@ -788,7 +797,7 @@
             drag = null;
             if (event.pointerType !== "touch" || !usesOverlaySidebar()) return;
             const start = { id: event.pointerId, x: event.clientX, y: event.clientY,
-              width: sidebar.getBoundingClientRect().width || 1, moving: false, offset: 0,
+              target: event.target, moving: false, offset: 0,
               lastX: event.clientX, lastT: event.timeStamp, velocity: 0, dim: null };
             if (!sidebar.classList.contains("active")) {
               const from = opensFrom(event);
@@ -818,6 +827,10 @@
                 drag = null;
                 return;
               }
+              // A tap or vertical scroll needs no layout read. Only a
+              // horizontal gesture needs the drawer and scrollable widths.
+              if (drag.opening === "thread" && scrollsSideways(drag.target)) { drag = null; return; }
+              drag.width = sidebar.getBoundingClientRect().width || 1;
               drag.moving = true;
               drag.start = dx;
               try { sidebar.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
@@ -840,7 +853,7 @@
               if (drag.dim) drag.dim.currentTime = (drag.offset / drag.width) * 1000;
               return;
             }
-            drag.offset = Math.min(0, dx + SLOP);
+            drag.offset = Math.max(-drag.width, Math.min(0, dx + SLOP));
             if (!drag.follow) return;
             sidebar.style.transform = `translateX(${drag.offset}px)`;
             if (drag.dim) drag.dim.currentTime = Math.min(1, -drag.offset / drag.width) * 1000;
@@ -1059,11 +1072,11 @@
         // schlossen sonst die offene Sidebar, während man in ihrer Suche tippt.
         let sidebarOverlayMode = null;
         function checkWindowSize() {
-          const sidebar = document.querySelector(".sidebar");
-          syncThreadComposerReserve();
-          if (!sidebar) return;
           const overlay = usesOverlaySidebar();
-          if (overlay === sidebarOverlayMode) return;
+          if (overlay === sidebarOverlayMode && typeof ResizeObserver === "function") return;
+          syncThreadComposerReserve();
+          const sidebar = document.querySelector(".sidebar");
+          if (!sidebar || overlay === sidebarOverlayMode) return;
           sidebarOverlayMode = overlay;
 
           if (overlay) {
@@ -1448,13 +1461,20 @@
           // The name and the question it was asked as: a generated name
           // rarely has the words a person remembers. And its project's name
           // (chat-projects.js): a project's name finds all of its chats.
-          const questions = new Map((window.bookmarksData || []).map(meta => [meta?.id, meta?.query || ""]));
-          const projects = window.App.chatProjects;
-          const projectName = el => projects?.nameOf?.(window.App.chatList?.projectOf?.(el)) || "";
-          document.querySelectorAll("#bookmarksContainer .bookmark").forEach(el => {
-            const text = `${el.querySelector("p")?.textContent || ""}\n${questions.get(el.dataset.id) || ""}\n${projectName(el)}`.toLowerCase();
-            const match = !q || text.includes(q);
-            el.style.display = match ? "" : "none";
+          const metas = q && new Map((window.bookmarksData || []).map(meta => [meta?.id, meta]));
+          const projectOf = q && window.App.chatList?.projectLookup?.(metas);
+          const matchesQuery = row => {
+            const title = row.querySelector("p")?.textContent || "";
+            if (title.toLowerCase().includes(q)) return true;
+            const question = metas.get(row.dataset.id)?.query || "";
+            if (String(question).toLowerCase().includes(q)) return true;
+            const project = projectOf?.(row);
+            return Boolean(project && window.App.chatProjects?.nameOf(project)?.toLowerCase().includes(q));
+          };
+          container?.querySelectorAll(".bookmark").forEach(el => {
+            const match = !q || matchesQuery(el);
+            const display = match ? "" : "none";
+            if (el.style.display !== display) el.style.display = display;
             if (match && !el.classList.contains("is-undo-pending")) matches += 1;
           });
           let empty = document.getElementById("bookmarksSearchEmpty");
@@ -1467,8 +1487,8 @@
             }
             empty.textContent = `No chats match “${shown}”`;
             if (empty.parentElement !== container) container.prepend(empty);
-            empty.hidden = false;
-          } else if (empty) {
+            if (empty.hidden) empty.hidden = false;
+          } else if (empty && !empty.hidden) {
             empty.hidden = true;
           }
           // Projects open while the field has words and fold again after it
@@ -1527,11 +1547,15 @@
             window.filterBookmarks("");
             return;
           }
-          searchesInFlight += 1;
-          this.setAttribute("aria-busy", "true");
+          const loading = window.loadAllBookmarkMetadata?.();
+          if (!loading) {
+            window.filterBookmarks(this.value, { pending: searchesInFlight > 0 });
+            return;
+          }
+          if (++searchesInFlight === 1) this.setAttribute("aria-busy", "true");
           window.filterBookmarks(this.value, { pending: true });
           try {
-            await window.loadAllBookmarkMetadata?.();
+            await loading;
           } finally {
             searchesInFlight -= 1;
             if (!searchesInFlight) this.removeAttribute("aria-busy");

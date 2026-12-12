@@ -46,6 +46,33 @@ function type(window, input, value) {
 }
 
 describe("bookmark search", () => {
+  it("filters a loaded list once, with bounded metadata reads per row", async () => {
+    const { window, document } = await bootApp({ body: BODY });
+    const container = document.getElementById("bookmarksContainer");
+    let reads = 0;
+    const count = 60;
+    window.bookmarksData = Array.from({ length: count }, (_, i) => {
+      const id = "row-" + i;
+      const row = document.createElement("div");
+      row.className = "bookmark";
+      row.dataset.id = id;
+      container.append(row);
+      return { get id() { reads++; return id; }, query: i === 47 ? "Unique question" : "Question" };
+    });
+    await settle(window);
+    reads = 0;
+    window.loadAllBookmarkMetadata = () => null;
+    const filter = vi.spyOn(window, "filterBookmarks");
+    const input = document.getElementById("chatSearch");
+    type(window, input, "unique");
+    await settle(window);
+    expect(visibleIds(document)).toEqual(["row-47"]);
+    expect(filter).toHaveBeenCalledTimes(1);
+    expect(reads).toBeLessThan(count * 5);
+    expect(input.hasAttribute("aria-busy")).toBe(false);
+    window.close();
+  });
+
   it("filters by the current term after a slow metadata load, not by the term it started with", async () => {
     const { window, document, errors } = await bootApp({ body: BODY });
     let finishFirstLoad;
