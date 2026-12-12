@@ -149,7 +149,7 @@
   right: 0;
   bottom: 0;
   background-color: var(--slider-bg);
-  transition: var(--dur-layer) var(--ease-standard);
+  transition: var(--switch-track-transition);
   border-radius: var(--radius-xl);
 }
 
@@ -161,7 +161,7 @@
   left: 3px;
   bottom: 3px;
   background-color: white;
-  transition: var(--dur-layer) var(--ease-standard);
+  transition: var(--switch-knob-transition);
   border-radius: 50%;
 }
 

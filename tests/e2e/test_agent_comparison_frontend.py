@@ -99,8 +99,11 @@ def test_reviewers_switch_in_their_menu_is_the_account_setting(browser, phase4_s
         page.wait_for_function(saved)
         assert account['settings'].get('reviewers') == 'off'
 
+        page.emulate_media(reduced_motion="reduce")
         page.keyboard.press('Enter')
         expect(control).to_have_attribute('aria-checked', 'true')
+        assert control.evaluate("""e => ['::before','::after'].every(part =>
+            getComputedStyle(e, part).transitionDuration === '0s')""")
         expect(words).to_have_text(re.compile('cross-check'))
         _snapshot(page, f"reviewers-switch-on{'-dark' if dark else ''}")
         assert page.evaluate("() => App.activeConsensusPresetId()") == preset

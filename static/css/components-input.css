@@ -867,9 +867,7 @@ body:not(.dark-mode) .chat-input-container::before {
   mask-size: contain;
 }
 
-/* The switch in the (+) menu: flat, no glass and no gloss.
-   A grey track, a white knob, the house green when on. .attach-menu prefix
-   to override the base .switch size (50px). */
+/* The (+) menu has a smaller version of the switch in Settings. */
 .attach-menu .attach-menu-switch {
   flex: 0 0 auto;
   width: 46px;
@@ -880,7 +878,7 @@ body:not(.dark-mode) .chat-input-container::before {
 .attach-menu-switch .slider {
   overflow: hidden;
   border: 0;
-  background: color-mix(in srgb, var(--ink) 16%, var(--well));
+  background: var(--switch-off);
   box-shadow: none;
 }
 
@@ -895,16 +893,12 @@ body:not(.dark-mode) .chat-input-container::before {
 }
 
 .attach-menu-switch input:checked + .slider {
-  /* The house green, flat: an "on" switch is a state, not a light. */
-  background: var(--agree);
+  background: var(--switch-on);
 }
 
 .attach-menu-switch input:checked + .slider::before {
+  background: var(--switch-on-knob);
   transform: translateX(20px);
-}
-
-.dark-mode .attach-menu-switch .slider {
-  background: color-mix(in srgb, var(--ink) 22%, var(--well));
 }
 
 /* ==========================================================================

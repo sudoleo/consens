@@ -382,20 +382,34 @@ def test_touch_fields_are_large_enough_that_ios_does_not_zoom(browser, phase4_se
         context.close()
 
 
-def test_menu_island_carries_the_watches_hint_until_watches_opens(browser, phase4_server):
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_menu_island_carries_the_watches_hint_until_watches_opens(browser, phase4_server, theme):
     context, page = _real_firebase_page(browser, phase4_server,
-        init_script="localStorage.setItem('theme','light');localStorage.setItem('consensio.watchViewSwitchHint.seen.v1','true')")
+        init_script=f"localStorage.setItem('theme','{theme}');localStorage.setItem('consensio.watchViewSwitchHint.seen.v1','true')")
     try:
         page.set_viewport_size({'width': 390, 'height': 820})
         dot = "() => getComputedStyle(document.getElementById('toggleSidebarButton'), '::after').content"
         assert page.evaluate(dot) == 'none'
         page.evaluate("document.getElementById('viewSwitchWatches').classList.add('has-watch-pulse')")
         assert page.evaluate(dot) != 'none'
-        assert page.evaluate("getComputedStyle(document.getElementById('toggleSidebarButton'), '::after').backgroundColor") \
-            == 'rgb(33, 120, 99)'
+        mark = """id => {
+          const style = getComputedStyle(document.getElementById(id), '::after');
+          return [style.backgroundColor, style.width, style.height];
+        }"""
+        color, width, height = page.evaluate(mark, "toggleSidebarButton")
+        assert width == height == "7px"
+        assert color == page.evaluate("""() => {
+          const probe = document.createElement('span');
+          probe.style.backgroundColor = 'var(--watch-hint)';
+          document.body.append(probe);
+          const expected = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return expected;
+        }""")
         page.locator('#toggleSidebarButton').click()
         expect(page.locator('#mobileSidebarViews #viewSwitchWatches')).to_be_visible()
         assert page.evaluate("getComputedStyle(document.getElementById('viewSwitchWatches'), '::after').content") != 'none'
+        assert page.evaluate(mark, "viewSwitchWatches")[0] == color
         # Popovers of the islands sit above the fade but never above the
         # open sidebar that covers the islands.
         page.evaluate("""() => { const probe = document.createElement('span');

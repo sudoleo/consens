@@ -86,7 +86,7 @@
 .view-switch-btn.is-active { color: var(--ink); cursor: default; }
 .view-switch-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .view-switch-btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
-/* Something new under Watches: a small green point beside the word, not an
+/* Something new under Watches: a small point beside the word, not an
    expanding ring (in a still frame a ring reads as a rendering fault). It
    appears twice and leaves; with reduced motion it simply stays until the
    page is opened (watch.js removes the class there). */
@@ -98,7 +98,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--agree);
+  background: var(--watch-hint);
   pointer-events: none;
   animation: watchSwitchPulse var(--dur-beat) var(--ease-out) 2;
 }
@@ -1004,11 +1004,11 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  background: var(--switch-off);
   cursor: pointer;
-  transition: background-color var(--dur-state) var(--ease-standard);
+  transition: var(--switch-track-transition);
 }
-.wd-switch[aria-checked="true"] { background: var(--agree); }
+.wd-switch[aria-checked="true"] { background: var(--switch-on); }
 .wd-switch:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .wd-switch-knob {
   position: absolute;
@@ -1019,9 +1019,9 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
-  transition: transform var(--dur-state) var(--ease-out);
+  transition: var(--switch-knob-transition);
 }
-.wd-switch[aria-checked="true"] .wd-switch-knob { transform: translateX(18px); }
+.wd-switch[aria-checked="true"] .wd-switch-knob { background: var(--switch-on-knob); transform: translateX(18px); }
 /* Open chat stays in reach while the panel scrolls. */
 .wd-detail-actions {
   position: sticky;

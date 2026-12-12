@@ -42,23 +42,26 @@
   --glow-rim: 58%;
 }
 
-/* Both the real button and its landing-page preview use the warm star
-   from letter-clouds.js over graphite or pale grey. The stop state keeps
-   its quiet fill. Use background-color so the touch inset still clips it. */
+/* The arrow, the Watches hint and the switches share Send's graphite,
+   pale grey and the warm star from letter-clouds.js. */
+:root {
+  --orbit-light: #e3c391;
+  --orbit-disc: #252525;
+  --orbit-arrow: #fff3da;
+}
+.dark-mode {
+  --orbit-disc: #e9e8e4;
+  --orbit-arrow: #27231d;
+}
 .send-glow:is(.input-action-btn-primary, .lp-send) {
-  --glow: #e3c391;
-  --send-disc: #252525;
-  --send-arrow: #fff3da;
+  --glow: var(--orbit-light);
 }
-.dark-mode .send-glow:is(.input-action-btn-primary, .lp-send) {
-  --send-disc: #e9e8e4;
-  --send-arrow: #27231d;
-}
+/* Keep background-clip on the touch target when changing the fill. */
 .send-glow:is(.input-action-btn-primary:enabled, .lp-send.is-ready):not(.is-cancel-action) {
-  background-color: var(--send-disc);
-  color: var(--send-arrow);
-  --glow-wash: 56%;
-  --glow-rim: 86%;
+  background-color: var(--orbit-disc);
+  color: var(--orbit-arrow);
+  --glow-wash: 50%;
+  --glow-rim: 78%;
   --glow-rest: .72;
   --glow-rise: 16%;
 }

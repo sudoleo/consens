@@ -2144,8 +2144,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `tests/e2e/test_mobile_navigation.py` bildet die Regel nach und meldet
   „kept from before“. Popover an den Inseln (`.consensus-actions-menu`)
   liegen darüber. Der einmalige Watches-Hinweis
-  (`#viewSwitchWatches.has-watch-pulse`) erscheint mobil als ruhiger grüner Punkt
-  am Menü-Knopf und am Watches-Reiter der Sidebar, bis Watches geöffnet wurde.
+  (`#viewSwitchWatches.has-watch-pulse`) erscheint am Handy als ruhiger Punkt
+  (7 px) am Menü-Knopf und am Watches-Reiter der Sidebar, bis Watches geöffnet
+  wurde. Beide verwenden wie der Desktop-Reiter `--watch-hint`. Der Ton und die
+  eingeschalteten Schalter (`--switch-on`, `--switch-on-knob` in `variables.css`)
+  folgen dem Senden-Knopf (`--orbit-*` in `send-glow.css`). Bei reduzierter
+  Bewegung wechseln Schalter direkt in die neue Position. Die Statusfarben
+  für Watch-Ergebnisse und Modellübereinstimmung bleiben davon unabhängig.
   Alle Icons teilen Tinte (`--ink`), 22-px-Glyphen und
   44 × 44 px Touchflächen; auf Touch-Geräten bleibt keine Hover-Fläche stehen.
   `mobile-header.js` lädt nach `consensus-actions.js` und verschiebt

@@ -1183,32 +1183,6 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
   color: var(--ink-3);
 }
 
-/* The switches in the (+) menu use the shared agreement green: on means
-   on, it does not need to shout. */
-.attach-menu-switch input:checked + .slider {
-  background: var(--agree);
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.attach-menu-switch input:checked + .slider::before {
-  background: #ffffff;
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.attach-menu-switch .slider {
-  background: var(--line);
-  border-color: transparent;
-  box-shadow: none;
-}
-
-.attach-menu-switch .slider::before {
-  background: var(--ground);
-  border-color: transparent;
-  box-shadow: none;
-}
-
 /* ---- The run that did not happen -----------------------------------------
    Steht im Thread dort, wo gleich die Antwort stuende. Er blinkt nicht und er
    verschwindet nicht von selbst — eine Absage, die nach 600 ms wieder weg
@@ -4149,17 +4123,16 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   /* Watches lives in the menu on a phone. Until it has been opened once, the
-     discovery hint that marks it on desktop marks the menu instead: a still
-     green point, the Watches colour, where the way to it starts. */
+     same point marks the menu and the Watches button inside it. */
   body:has(#viewSwitchWatches.has-watch-pulse) .app-mobile-header .sidebar-toggle::after {
     content: "";
     position: absolute;
     top: 8px;
     right: 8px;
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: var(--agree);
+    background: var(--watch-hint);
     box-shadow: 0 0 0 2px var(--ground);
     pointer-events: none;
   }
