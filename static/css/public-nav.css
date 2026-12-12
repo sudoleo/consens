@@ -37,7 +37,7 @@
   .nav-menu > summary:hover { background: var(--hover); }
 }
 .nav-menu > summary:focus-visible { outline: var(--focus-ring); outline-offset: -4px; border-radius: var(--radius-sm); }
-.nav-menu > summary svg { width: 22px; height: 22px; }
+.nav-menu > summary .nav-menu-icon { width: 24px; height: 24px; }
 /* 44px to the finger: the bare mark keeps its place (its
    middle stays 12px in from the edge of the bar), only the empty box grows;
    the brand and "Open app" keep their drawing and reach out to 44px. */
@@ -50,10 +50,13 @@
 .nav-menu > summary line {
   transform-box: view-box;
   transform-origin: 12px 12px;
-  transition: transform var(--dur-layer) var(--ease-out);
+  transition: transform var(--dur-layer) var(--ease-out), stroke-dashoffset var(--dur-layer) var(--ease-out);
 }
-.nav-menu[open] > summary line:nth-child(1) { transform: rotate(45deg) translateY(3px); }
-.nav-menu[open] > summary line:nth-child(2) { transform: rotate(-45deg) translateY(-3px); }
+.nav-menu[open]:not(.is-closing) > summary line:first-child { transform: rotate(45deg) translateY(3.5px); }
+.nav-menu[open]:not(.is-closing) > summary line:last-child {
+  transform: rotate(-45deg) translateY(-3.5px);
+  stroke-dashoffset: 0;
+}
 
 .nav-menu-panel {
   position: absolute;
@@ -88,7 +91,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .nav-menu[open] .nav-menu-panel { animation: nav-menu-in var(--dur-state) var(--ease-out); }
   .nav-menu.is-closing .nav-menu-panel { animation: nav-menu-out var(--dur-state) var(--ease-in) forwards; }
-  .nav-menu[open].is-closing > summary line:nth-child(n) { transform: none; }
 }
 @keyframes nav-menu-in {
   from { opacity: 0; transform: translateY(-4px); }

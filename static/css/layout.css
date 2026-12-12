@@ -700,9 +700,8 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   }
 }
 
-/* Sidebar mark: a panel with its left rail, not a burger. Open and closed
-   toggles draw the same glyph at the same size, so it does not jump. */
-.sidebar-panel-icon {
+/* Both desktop toggles hand off the same mark at the same size. */
+.nav-menu-icon {
   display: block;
   width: 20px;
   height: 20px;

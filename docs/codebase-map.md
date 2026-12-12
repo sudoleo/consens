@@ -852,8 +852,9 @@ Die öffentliche Navigation hat bis 700 px ein Menü (`<details class="nav-menu"
 in `partials/public_nav.html`, Stil in `static/css/public-nav.css`, importiert
 von `landing.css` und `public-pages.css`); ab derselben Breite verschwinden
 die Textlinks (eine Grenze für beide Seitenfamilien). Das Menü ist ein
-rahmenloses Zwei-Strich-Zeichen rechts außen hinter dem CTA (`order: 1`),
-offen kreuzen sich die Striche zum X; der CTA bleibt die einzige Fläche.
+rahmenloses Zwei-Strich-Zeichen rechts außen hinter dem CTA (`order: 1`).
+Es verwendet wie die App `partials/menu_icon.html`. Beim Öffnen verlängert
+sich der untere Strich, beide kreuzen sich zum symmetrischen X.
 Seit 2026-10-20 trägt die Leiste auf allen öffentlichen Seiten denselben CTA
 „Open app“ (keine Seitenvarianten mehr, nur `public_nav_event`) und lädt
 `static/js/public-nav.js`: Das Menü schließt bei Tipp daneben, Link, Escape
@@ -1599,7 +1600,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Letztes) — der eine Tooltip (`.global-tooltip`, `role=tooltip`) für `title`
   und `data-tooltip`: Zeiger nach 500 ms (beim Weiterziehen sofort), Fokus,
   den eine Taste bewegt hat (ein Fokus, den die App nach Tipp oder Klick
-  selbst setzt, etwa auf das Panel-Glyph des geöffneten Menüs, zeigt keinen:
+  selbst setzt, etwa auf das Menüsymbol des geöffneten Menüs, zeigt keinen:
   unter dem Finger blieb „Collapse sidebar“ sonst stehen); unter dem Finger
   nie (seit 2026-12-11: nur `pointerType` mouse/pen). Auf einem Bildschirm
   ohne Hover (`(hover: none)`, das Handy) zählt nur Tab als Taste: die
@@ -2007,7 +2008,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **Sidebar-Kopf in einer Zeile (seit 2026-11-20, Max' Wahl aus zwei
   Entwürfen)** — `.sidebar-head` (`templates/index.html`, `shell.css`) ist die
   erste Zeile der Sidebar: `#newRunButton`, dann `#bookmarkSearchTrigger`
-  (Lupe) und `#sidebarToggleInner` (Panel-Glyph) als Glyphen-Paar außerhalb
+  (Lupe) und `#sidebarToggleInner` (Menüsymbol) als Glyphen-Paar außerhalb
   der Tönung von New chat. Die App trägt keine Marke mehr, weder in der
   Sidebar noch neben dem schwebenden Toggle noch im Handy-Kopf (Max: die
   Adresszeile nennt sie schon); `#logoLink`, `.brand-float` und die
@@ -2015,7 +2016,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `toggleBookmarks`, `bookmarks_collapsed`) gibt es nicht mehr. Die Liste
   beginnt mit ihren Gruppen (Projects, Today, …); ein unsichtbares
   `<h2>Chats</h2>` ordnet sie für Screenreader ein. Die Suche legt ihr Feld
-  `.sidebar-search-box` über die Zeile bis vor das Panel-Glyph
+  `.sidebar-search-box` über die Zeile bis vor das Menüsymbol
   (`.sidebar-head.is-searching`, `--head-tools` = Platz des Glyphs), damit
   sich die Leiste auch während der Suche schließen lässt; Zeile und Lupe
   darunter sind dann `visibility: hidden`, das verborgene Feld ebenso (beides
@@ -2036,7 +2037,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Capture, `body.is-resizing-sidebar` schaltet Transitions und Textauswahl ab),
   Doppelklick = 260px und Speicher löschen, Pfeiltasten ±10 (Shift ±40),
   Pos1/Ende = Grenzen. Grenzen 230px (darunter passt „Neuer Chat“ nicht mehr
-  neben Lupe und Panel-Glyph der Kopfzeile) bis min(480px, 40 % des Fensters); ein
+  neben Lupe und Menüsymbol der Kopfzeile) bis min(480px, 40 % des Fensters); ein
   schmaleres Fenster deckelt nur die Anzeige, die gewählte Breite bleibt
   gespeichert. Neue Stellen, die neben der Sidebar Platz rechnen, nutzen
   `var(--sidebar-width)` statt 260px. Seit 2026-10-29 misst dasselbe Skript vor
@@ -2049,12 +2050,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Glyphen-Spalte 22px, Wortspalte 50px, eine rechte Kante).
 - **Ein einziger Sidebar-Toggle** — `.app-nav-float .sidebar-toggle` erscheint
   nur bei geschlossener Sidebar, `#sidebarToggleInner` sitzt rechts in der
-  Kopfzeile `.sidebar-head`. Beide zeichnen dasselbe Panel-Icon (`.sidebar-panel-icon`,
-  Rechteck mit linker Schiene statt Burger, 20 px, flacher Hover).
+  Kopfzeile `.sidebar-head`. Beide verwenden `partials/menu_icon.html`
+  (`.nav-menu-icon`) mit zwei linksbündigen Strichen und runden Enden.
+  Am Desktop sind beide 20 px groß. Am Handy liegt das 26-px-Symbol
+  in einer 44-px-Tippfläche, im offenen Tablet-Menü erscheint ein X.
   `shell.css` blendet den schwebenden per `body:not(:has(.sidebar.collapsed))`
   (Overlay ≤1099px: `body:has(.sidebar.active)`) aus. **Ein- und Ausklappen ab
   1100 px (seit 2026-10-20, Apple-Audit C3):** es gibt nie zwei
-  Panel-Glyphen. Der schwebende Toggle liegt bei offener Leiste genau auf
+  Menüsymbole. Der schwebende Toggle liegt bei offener Leiste genau auf
   `#sidebarToggleInner` (`left: sidebar-width - 46px`) und ist dort
   `visibility: hidden` statt `display: none`; beim Schließen tritt der innere
   sofort ab und der schwebende gleitet (`left`, `--dur-layer`,
@@ -4488,7 +4491,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Tipp an die erste Marke (`agent-review.js` `stackTaps`), deren Notes oder
   Leser mit Auswahl die anderen erreichen; für Tastatur und Screenreader
   bleibt jede Marke ein eigener Knopf. Mit `.has-check-note` (die Wörter nennen
-  die Prüfer) steht das Panel-Glyph allein als 44-px-Ziel an der Kante; die
+  die Prüfer) steht das Menüsymbol allein als 44-px-Ziel an der Kante; die
   Formen „wer prüfte“ stehen für 15 px in eigenen
   Container-Queries (die Wörter haben die Spalte weniger 84 px); ab 392 px
   Spalte abwärts die kürzeste Form, unter 320 px „Geprüft“ allein (Notes

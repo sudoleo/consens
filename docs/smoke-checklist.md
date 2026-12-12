@@ -950,7 +950,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
 - [ ] Frischer `/app`-Load passt ohne vertikales Scrollen in den Desktop-
       Viewport; der Consensus-Picker hat keinen horizontalen Scrollbalken.
 - [ ] Frischer `/app`-Load: keine Topbar und keine Marke; der Sidebar-Kopf
-      ist eine Zeile (New chat, Lupe, Panel-Glyph),
+      ist eine Zeile (New chat, Lupe, Menüsymbol),
       eingeloggter Account (Name/Plan + Avatar) und Settings im Sidebar-Footer.
       Ausgeloggt stehen Login/Sign-up nur oben rechts; die Sidebar zeigt kein
       zweites Login-Feld. Das Account-Popup hat in Light und Dark einen
@@ -980,9 +980,9 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Modellwechsel bleiben die neu gerenderten Icons anklickbar.
       Bei offener Desktop-Sidebar bleibt das Eingabefeld in der Viewport-Mitte.
 - [ ] Sidebar-Kopf (2026-11-20): Lupe oder Ctrl+K legt das Suchfeld über die
-      Zeile, das Panel-Glyph bleibt daneben bedienbar; Escape schließt und der
+      Zeile, das Menüsymbol bleibt daneben bedienbar; Escape schließt und der
       Fokus steht auf der Lupe; ein leeres Feld schließt beim Wegtabben. Als
-      Gast fehlt die Lupe, New chat reicht bis vor das Panel-Glyph und ändert
+      Gast fehlt die Lupe, New chat reicht bis vor das Menüsymbol und ändert
       beim Laden seine Breite nicht. Am Handy das Menü öffnen: kein Tooltip
       „Collapse sidebar“ unter dem Finger; mit Tab am Desktop erscheint er.
 - [ ] Am Handy steht die Suche über der Chatliste. Einstellungen, Watches

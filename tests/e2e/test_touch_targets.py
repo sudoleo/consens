@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 
 from test_phase4_frontend import _json, _real_firebase_page, phase4_server  # noqa: F401
 from test_agent_chat_frontend import CATALOG
+from test_model_answer_reader import reader_screenshot
 
 # The tappable extent of an element along its centre row and column: how far
 # from the middle a tap still lands on the element (or inside it).
@@ -174,6 +175,10 @@ def test_login_dialog_and_public_bar_take_a_finger(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, initial_uid=None, has_touch=True)
     try:
         page.set_viewport_size({"width": 320, "height": 700})
+        menu = page.locator("#toggleSidebarButton .nav-menu-icon")
+        expect(menu).to_be_visible()
+        app_mark = menu.evaluate("svg => svg.outerHTML")
+        assert page.locator("#sidebarToggleInner .nav-menu-icon").evaluate("svg => svg.outerHTML") == app_mark
         page.locator("#authTopLoginBtn").tap()
         expect(page.locator("#loginModal")).to_be_visible()
         # The sheet rises from below the screen; the dialog itself never
@@ -197,5 +202,19 @@ def test_login_dialog_and_public_bar_take_a_finger(browser, phase4_server):
         page.set_viewport_size({"width": 390, "height": 780})
         for selector in (".site-nav .brand", ".nav-menu > summary", ".site-nav .nav-cta"):
             assert_tappable(page, selector)
+
+        # The lower stroke extends to match the upper one as they cross.
+        summary = page.locator(".nav-menu > summary")
+        assert summary.locator("svg").evaluate("svg => svg.outerHTML") == app_mark
+        lower = summary.locator("line").last
+        expect(lower).to_have_css("stroke-dashoffset", "5.5px")
+        reader_screenshot(page, "public-menu")
+        summary.tap()
+        expect(page.locator(".nav-menu-panel")).to_be_visible()
+        expect(lower).to_have_css("stroke-dashoffset", "0px")
+        reader_screenshot(page, "public-menu-open")
+        summary.tap()
+        expect(page.locator(".nav-menu-panel")).to_be_hidden()
+        expect(lower).to_have_css("stroke-dashoffset", "5.5px")
     finally:
         context.close()

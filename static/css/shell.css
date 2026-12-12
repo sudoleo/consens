@@ -134,7 +134,7 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
   }
 }
 
-/* The head is one row: New chat, then the search glyph and the panel glyph,
+/* The head is one row: New chat, then the search glyph and the menu glyph,
    the two glyphs outside New chat's tint. No brand: the address bar names
    the product, and a mark that left with the open panel would look lost
    beside the floating toggle. */
@@ -344,7 +344,7 @@ body.is-hero:not(:has(#watchDashboard:not([hidden]))) .sidebar-new-run {
   justify-self: center;
 }
 
-/* Search is a glyph in the head, the same square as the panel glyph and
+/* Search is a glyph in the head, the same square as the menu glyph and
    close to it like a toolbar pair. Clicking it (or Ctrl/Cmd+K, app-init.js)
    lays the field over the row. A guest has no chats to search:
    body.is-guest is set before the first paint (app-bootstrap.js), so the
@@ -394,7 +394,7 @@ body.is-guest .sidebar-search-box {
   }
 }
 
-/* The field takes the row's place up to the panel glyph, which stays: the
+/* The field takes the row's place up to the menu glyph, which stays: the
    sidebar can still be closed while searching. Hidden, it is out of the
    tab order too, and so is the row beneath it while it shows. */
 .sidebar-search-box {
@@ -4130,7 +4130,6 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     outline-offset: -3px;
   }
 
-  /* The panel glyph has more whitespace in its viewBox than the other icons. */
   @media (hover: hover) and (pointer: fine) {
     .app-mobile-header .sidebar-toggle:hover {
       background: var(--hover);
@@ -4376,14 +4375,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
      finger holds it, it moves with the finger and nothing else. */
   .sidebar.active { touch-action: pan-y pinch-zoom; }
   .sidebar.is-dragging { transition: none; will-change: transform; }
-  #sidebarToggleInner svg line {
-    transform-box: view-box;
-    transform-origin: 12px 12px;
-    transition: transform var(--dur-layer) var(--ease-out), opacity var(--dur-state) var(--ease-standard);
+  /* The drawer's own button closes it. The floating menu mark is hidden. */
+  #sidebarToggleInner .nav-menu-icon line { transform-origin: 12px 12px; }
+  #sidebarToggleInner .nav-menu-icon line:first-child { transform: rotate(45deg) translateY(3.5px); }
+  #sidebarToggleInner .nav-menu-icon line:last-child {
+    transform: rotate(-45deg) translateY(-3.5px);
+    stroke-dashoffset: 0;
   }
-  .sidebar.active #sidebarToggleInner svg line:nth-child(1) { transform: rotate(45deg) translateY(6px); }
-  .sidebar.active #sidebarToggleInner svg line:nth-child(2) { opacity: 0; }
-  .sidebar.active #sidebarToggleInner svg line:nth-child(3) { transform: rotate(-45deg) translateY(-6px); }
 }
 
 /* ---- Mobile menu: touch size and one left edge ----------------------------
@@ -4523,7 +4521,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
    - a glyph column at 22px: the row glyphs (18px), the group words and the
      chat titles start there;
    - a word column at 50px: the row words;
-   - one right edge at 22px: the panel glyph, the "+" of Projects and every
+   - one right edge at 22px: the menu glyph, the "+" of Projects and every
      tint of the list (which reaches into the scrollbar room it keeps,
      --sidebar-gutter from sidebar-resize.js);
    - steps of 4 and 8: the head 40 with New chat's row of 36 in it, 16, the
@@ -4531,7 +4529,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 @media (min-width: 1100px) {
   .sidebar { gap: 0; }
 
-  /* Head: the panel glyph keeps the place the floating toggle hands over. */
+  /* Head: the menu glyph keeps the place the floating toggle hands over. */
   .sidebar-head { min-height: 40px; padding-right: 3px; }
   .sidebar-search-box { --head-tools: 43px; }
 
@@ -4570,7 +4568,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     position: absolute;
     inset: var(--hit-slop);
   }
-  /* The panel glyph stands 2px beside the search glyph and takes its own
+  /* The menu glyph stands 2px beside the search glyph and takes its own
      taps. */
   .sidebar-search-trigger::after { right: 0; }
   /* The name needs nothing here: its hit area is the whole account row
@@ -4709,13 +4707,10 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .app-mobile-header {
     padding-inline: max(9px, env(safe-area-inset-left, 0px)) max(9px, env(safe-area-inset-right, 0px));
   }
-  .app-mobile-header .sidebar-panel-icon { width: 26px; height: 26px; }
+  .app-mobile-header .nav-menu-icon { width: 26px; height: 26px; }
   .app-mobile-header :is(.sidebar-toggle, .mobile-new-run, .consensus-actions-toggle):active {
     background: var(--raise);
   }
-  /* The Watches hint sits on the panel glyph's corner, not beside it. */
-  body:has(#viewSwitchWatches.has-watch-pulse) .app-mobile-header .sidebar-toggle::after { top: 11px; right: 11px; }
-
   .app-mobile-header .app-mobile-title {
     position: absolute;
     /* The bar's own padding: level with the glyphs under the status bar. */
