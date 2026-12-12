@@ -2122,7 +2122,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Window-Scroll, auch auf der Watch-Seite), liegt `--ground` deckend hinter
   dem ganzen Kopf und läuft 20 px darunter aus (`::before`, ohne Blur; seit
   2026-10-20, Apple-Audit F13: vorher war der Grund schon 24 px unter der
-  Oberkante halb durchsichtig, und die Zeile zwischen den Knöpfen blieb lesbar). **Safari-Leisten (seit 2026-10-18):**
+  Oberkante halb durchsichtig, und die Zeile zwischen den Knöpfen blieb lesbar).
+  In der nativen App läuft der Chattext wie unten am Eingabefeld dezent unter
+  den Kopf. Der Verlauf endet über dem Titel im deckenden Grund und bleibt bei
+  reduzierter Transparenz wie im Browser. **Safari-Leisten (seit 2026-10-18):**
   iPhone-Safari (iOS 26, kein `theme-color` mehr) färbt die Streifen hinter
   Statusleiste und unterer Leiste nach dem fixierten Kasten an der Kante
   (WebKit `fixedContainerEdges`: Mitte der Kante 4 px innen treffen, ohne
@@ -2604,7 +2607,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `.thread-history-answer`) oder Modellantwort das app-native Kontextmenü **Ask about
   this | Remember | Correct memory** an (die erste Aktion gehört
   `composer-quote.js` und braucht kein Konto; ohne Konto bleiben die beiden
-  Memory-Aktionen samt Trenner weg). Der Dialog besitzt Quellvorschau, Fokusfalle,
+  Memory-Aktionen samt Trenner weg). Bis 480 px stehen die Aktionen als
+  Text ohne Symbole nebeneinander und können an Wortgrenzen umbrechen
+  (`components-memory-edit.css`). Der Dialog besitzt Quellvorschau, Fokusfalle,
   Escape-/Backdrop-Schließen, zustandsabhängige Copy und Undo über die
   gemeinsame Hinweis-Zeile (`App.toast`); mobil erscheint er als Bottom-Sheet. `POST /api/my/memory/edit`
   akzeptiert `client_request_id`, Quelltyp, markierten Text, `intent=add|correct`
@@ -11733,7 +11738,9 @@ eine volle Linie in `--ground`, damit zwischen den Strichen die Seite statt des
 Felds steht; die volle Haarlinie blendet aus; der Beobachter bleibt, damit der
 ausblendende Rand der wachsenden Box folgt; Kontrastmodus: gestrichelter
 `border` in `CanvasText`, `foundation.css`), im Chat `#temporaryChatNote` unter
-dem Feld. `agent-chat.js` `send`: erste Nachricht `start()` → Token an
+dem Feld nur im Browser. Die native App zeigt den Modus über den
+gestrichelten Feldrand und die Sprechblase mit Tipp-Hinweis oben.
+`agent-chat.js` `send`: erste Nachricht `start()` → Token an
 `metadata.temporaryToken`, `config.temporary`, `POST /chats` mit `temporary`,
 `adopt(token, chatId)` (verlassen inzwischen → sofort löschen; ersetzt ein
 zweiter Anlauf einen schon angelegten Chat, geht der erste); Folge- und
@@ -16366,7 +16373,11 @@ das Panel-Symbol (`.agent-sidebar-toggle`, `aria-label` „Activity · n“,
 als Sheet mit Scrim, Fokusfalle und Escape, am Handy (≤ 640 px) als ganze Seite
 von unten (Leiste mit Titel in der Mitte, Kreuz rechts, „Stop“ links; jeder
 Aufruf eine Zeile im Raster der Blätter, Details klappen an Ort und Stelle
-auf; `agent-chat.css`), ab 1200 px daneben; offen rückt
+auf; `agent-chat.css`), ab 1200 px daneben. In der nativen App steht der
+Zugang „Aktivität · n“ als Textknopf am Anfang der aufgeklappten
+`.agent-activity-history`. Die Modell-Icons bleiben direkt erreichbar.
+`release` und `removeInline` entfernen den Knopf beim Turnwechsel.
+Offen rückt
 die Spalte nach links (`body.agent-sidebar-open`), statt unter der Leiste zu
 liegen. Offen bleibt sie nur, solange sie steht: eine Folgefrage im Chat der
 offenen Leiste (`openChat`, Apple-Audit A9) behält sie mit „Starting…“, bis ihr

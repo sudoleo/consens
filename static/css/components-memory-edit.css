@@ -78,6 +78,19 @@
   background: var(--line);
 }
 
+/* Leave the width to the labels on a phone. Longer translations can take
+   a second line without pushing the last action out of the measured menu. */
+@media (max-width: 480px) {
+  .memory-selection-menu { gap: 0; padding: 0 var(--space-1); }
+  .memory-selection-action {
+    min-width: min-content; min-height: 44px; padding: var(--space-1) clamp(4px, 5vw - 12px, 8px);
+    justify-content: center; white-space: normal; line-height: 1.3; font-weight: var(--font-weight-medium);
+  }
+  .memory-selection-action span { text-wrap: balance; }
+  .memory-selection-action svg { display: none; }
+  .memory-selection-divider { flex: none; }
+}
+
 .memory-edit-backdrop {
   position: fixed;
   inset: 0;
