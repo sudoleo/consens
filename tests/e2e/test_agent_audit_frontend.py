@@ -111,11 +111,14 @@ def stand_first_at(events):
 
 
 def open_audit_page(browser, server, width, dark, events, *, hang_live=False, before_send=None, question=QUESTION,
-                    lang="en", stand_first=False):
-    def german(page):
+                    lang="en", stand_first=False, native=False):
+    def setup(page):
+        if native:
+            page.add_init_script("""window.consensNative = {version: 1, capabilities: []};
+                window.webkit = {messageHandlers: {consens: {postMessage: async () => ({ok:true})}}};""")
         if lang == "de":
             page.context.add_cookies([{"name": "consens_lang", "value": "de", "url": server}])
-    context, page = _real_firebase_page(browser, server, has_touch=width < 700, before_goto=german)
+    context, page = _real_firebase_page(browser, server, has_touch=width < 700, before_goto=setup)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_viewport_size({"width": width, "height": 900})
@@ -178,6 +181,39 @@ def finished_events():
     events += [("delta", {"text": ANSWER}), ("answer_check", {}), ("review", {"review": review("running", "running")}),
                ("review", {"review": review()}), ("final", final)]
     return events
+
+
+def test_native_activity_opens_from_the_review_history(browser, phase4_server):
+    context, page, errors = open_audit_page(browser, phase4_server, 369, False, finished_events(),
+        native=True, lang="de", before_send=lambda page: page.locator("#temporaryChatButton").tap())
+    try:
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        expect(page.locator("#temporaryChatButton")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#temporaryChatNote")).to_be_hidden()
+        summary = page.locator("#agentAnswerActivity .agent-activity > summary")
+        expect(summary.locator(".agent-sidebar-toggle")).to_have_count(0)
+        link = page.locator("#agentAnswerActivity .agent-activity-history .agent-sidebar-toggle")
+        expect(link).to_be_hidden()
+        expect(summary).to_be_visible()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("The arena floor")
+        page.wait_for_function("() => document.body.matches('.composer-collapsed:not(.composer-gliding, .composer-animating)')")
+        if os.environ.get("AGENT_SCREENSHOTS"):
+            page.wait_for_timeout(1800)
+            _snapshot(page, "native-review")
+        summary.locator(".agent-activity-title").tap()
+        expect(link).to_be_visible()
+        expect(link).to_contain_text("Aktivität")
+        assert link.bounding_box()["height"] >= 44
+        page.wait_for_function("""() => !document.getElementById('agentAnswerActivity')
+            .getAnimations({subtree:true}).some(a => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity)""")
+        _snapshot(page, "native-review-open")
+        link.tap()
+        expect(page.locator("#agentSidebar")).to_be_visible()
+        page.locator(".agent-sidebar-close").tap()
+        expect(link).to_be_focused()
+        assert errors == []
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True)])

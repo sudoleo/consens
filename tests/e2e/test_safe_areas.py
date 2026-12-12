@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 
 from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
 from test_mobile_navigation import seed_long_answer
+from test_model_answer_reader import reader_screenshot
 
 
 def _phone(browser, server, viewport, insets):
@@ -55,6 +56,19 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
         page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.removeProperty('visibility')")
         low, high = image.getextrema()
         assert high - low <= 6, (low, high)
+
+        # The same line passes faintly behind the native header. The top
+        # edge by the status bar stays opaque.
+        page.evaluate("document.documentElement.classList.add('native-app')")
+        reader_screenshot(page, "native-header")
+        page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.visibility = 'hidden'")
+        image = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("L")
+        low, high = image.getextrema()
+        assert 6 < high - low < 110, (low, high)
+        page.evaluate("""() => {
+            document.querySelector('#mobileChatTitle .app-mobile-title-text').style.removeProperty('visibility');
+            document.documentElement.classList.remove('native-app');
+        }""")
 
         # A notice stands above the composer, clear of the home indicator.
         page.evaluate("() => App.toast({message: 'Chat deleted', duration: 60000})")

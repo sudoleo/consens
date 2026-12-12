@@ -1,7 +1,10 @@
 """A finger's selection gets the same menu: on a phone a
 selection in the answer shows "Ask about this" without any mouseup, under the
 selection handle and clear of the system's own menu above it."""
+import pytest
 from playwright.sync_api import expect
+
+from test_agent_chat_frontend import _snapshot
 
 from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
 from test_touch_targets import _agent_answer_with_sources, _pro_account
@@ -51,5 +54,28 @@ def test_a_touch_selection_brings_the_menu_and_asks_about_it(browser, phase4_ser
         expect(menu).to_be_visible()
         page.evaluate("() => getSelection().removeAllRanges()")
         expect(menu).to_be_hidden()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [320, 369])
+def test_german_selection_actions_fit_on_a_phone(browser, phase4_server, width):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, before_goto=lambda page:
+        page.context.add_cookies([{"name": "consens_lang", "value": "de", "url": phase4_server}]))
+    try:
+        page.set_viewport_size({"width": width, "height": 800})
+        _pro_account(page)
+        _agent_answer_with_sources(page)
+        page.locator("#agentAnswerBody p").first.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
+        page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "race", "Monaco"])
+        menu = page.locator("#memorySelectionMenu")
+        correct = menu.get_by_role("button", name="Gedächtnis korrigieren")
+        expect(correct).to_be_visible()
+        assert menu.evaluate('''el => el.scrollWidth <= el.clientWidth + 1
+            && [...el.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)''')
+        assert menu.get_by_role("button", name="Merken").locator("span").bounding_box()["height"] < 20
+        _snapshot(page, f"selection-de-{width}")
+        correct.tap()
+        expect(page.locator("#memoryEditBackdrop")).to_be_visible()
     finally:
         context.close()
