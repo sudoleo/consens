@@ -298,7 +298,7 @@
         "static/js/agent-memory.js",
         {
           "file": "static/js/agent-watch.js",
-          "note": "App.agentWatch: the Watch card under an Agent answer. Uses App.watchFields; agent-chat.js renders it, the Watch pill (watch.js) reads a chat's Watches from it at runtime."
+          "note": "App.agentWatch: the Watch card under an Agent answer. Uses App.watchFields, App.watchComposer.schedulePicker and App.confirm; agent-chat.js renders it, the Watch pill (watch.js) reads a chat's Watches from it at runtime."
         },
         {
           "file": "static/js/agent-github.js",

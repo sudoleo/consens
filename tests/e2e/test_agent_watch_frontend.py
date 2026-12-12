@@ -1,4 +1,4 @@
-"""A Watch the Agent prepared, in the built /app: card under the answer, Change, Start, End.
+"""A Watch the Agent prepared, in the built /app: inline schedule, Start, End.
 
 A Watch runs the Agent again in its chat (agent_watches.py).
 Writer-free like the other Phase-4 browser tests: every API response comes
@@ -26,7 +26,7 @@ def _shot(page, name):
         page.screenshot(path=str(Path(target) / f"{name}.png"))
 
 
-@pytest.mark.parametrize("width,dark", [(1280, False), (390, True)])
+@pytest.mark.parametrize("width,dark", [(1280, False), (390, True), (320, False)])
 def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_server, width, dark):
     context, page = _real_firebase_page(browser, phase4_server, has_touch=width < 700)
     errors, creates, stops = [], [], []
@@ -98,24 +98,18 @@ def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_
         expect(card).to_be_visible()
         expect(card).to_have_attribute("data-state", "proposal")
         expect(card.locator(".agent-watch-question")).to_have_text(TASK)
-        expect(card.locator(".agent-watch-goal")).to_have_text("Done when: " + GOAL)
+        expect(card.locator(".agent-watch-goal")).to_have_text("Goal · " + GOAL)
         expect(card.locator(".agent-watch-settings")).to_have_text("Daily at 08:00")
-        # watch-card.css: the glyph in its round left of the words, the task
-        # the headline, the start the app's one filled button; on a phone
-        # across the card at a sheet's primary height.
-        look = page.evaluate("""() => {
-          const card = document.querySelector('#agentAnswer .agent-watch-card');
-          const glyph = card.querySelector('.agent-watch-glyph').getBoundingClientRect();
-          const task = card.querySelector('.agent-watch-question');
-          const start = card.querySelector('.agent-watch-start');
-          return { glyphRight: glyph.right, taskLeft: task.getBoundingClientRect().left, glyph: glyph.width,
-                   taskSize: getComputedStyle(task).fontSize, startHeight: start.getBoundingClientRect().height,
-                   startRadius: getComputedStyle(start).borderTopLeftRadius };
-        }""")
-        assert look["glyph"] == 32 and look["taskLeft"] - look["glyphRight"] == 12, look
-        phone = width < 641
-        assert look["taskSize"] == "16px" and look["startRadius"] == ("14px" if phone else "10px"), look
-        assert look["startHeight"] in ((50,) if phone else (36, 44)), look
+        # The task gets the answer's full left edge, with the schedule and
+        # Start side by side even on a narrow phone.
+        task = card.locator(".agent-watch-question").bounding_box()
+        change = card.get_by_role("button", name="Change schedule, Daily at 08:00")
+        start = card.get_by_role("button", name="Start Watch")
+        when_box, start_box = change.bounding_box(), start.bounding_box()
+        assert abs(task["x"] - card.bounding_box()["x"]) < 1
+        assert when_box["x"] + when_box["width"] < start_box["x"]
+        assert abs(when_box["y"] - start_box["y"]) < 1
+        assert min(start_box["height"], when_box["height"]) >= (44 if width < 641 else 40)
         # The card sits under the answer it is introduced by.
         answer_box = page.locator("#agentAnswerBody").bounding_box()
         card_box = card.bounding_box()
@@ -123,25 +117,46 @@ def test_agent_watch_card_starts_the_prepared_watch_and_ends_it(browser, phase4_
         assert card_box["x"] + card_box["width"] <= width + .5
         _shot(page, f"agent-watch-card-{width}-{'dark' if dark else 'light'}")
 
-        # Change: the account's intervals and a time.
-        card.get_by_role("button", name="Change").click()
-        expect(card.locator(".agent-watch-interval option")).to_have_count(2)
-        card.locator(".agent-watch-time").fill("07:30")
-        card.locator(".agent-watch-time").dispatch_event("change")
+        # Only the account's intervals. The day and time survive closing
+        # the editor and no request goes out until Start.
+        change.click()
+        expect(card.get_by_role("radio")).to_have_count(2)
+        card.get_by_role("radio", name="Weekly").click()
+        card.get_by_role("radio", name="Friday").click()
+        card.locator("input.wc-time").fill("07:23")
+        card.locator("input.wc-time").dispatch_event("change")
+        expect(card.locator(".agent-watch-settings")).to_have_text("Weekly on Friday at 07:23")
+        assert card.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
         _shot(page, f"agent-watch-change-{width}-{'dark' if dark else 'light'}")
+        card.get_by_role("radio", name="Friday").press("Escape")
+        expect(card.locator(".agent-watch-change")).to_be_focused()
+        expect(card.locator(".agent-watch-schedule")).to_be_hidden()
+        assert not creates
 
         card.get_by_role("button", name="Start Watch").click()
         expect(card).to_have_attribute("data-state", "watching")
         expect(card.locator(".agent-watch-title")).to_have_text("Watch running")
-        expect(card.locator(".agent-watch-settings")).to_contain_text("next run")
+        expect(card.locator(".agent-watch-cadence")).to_have_text("Weekly on Friday at 07:23")
+        expect(card.locator(".agent-watch-next")).to_contain_text("Next check")
+        expect(card.locator(".agent-watch-change")).to_be_hidden()
         assert len(creates) == 1
         created = creates[0]
         assert (created["chat_id"], created["turn_id"]) == (chat_id, turn_id)
-        assert (created["interval"], created["run_time"]) == ("daily", "07:30") and "task" not in created
+        assert (created["interval"], created["run_weekday"], created["run_time"]) == ("weekly", "friday", "07:23")
+        assert "task" not in created and "goal" not in created
         _shot(page, f"agent-watch-started-{width}-{'dark' if dark else 'light'}")
 
         card.get_by_role("button", name="End Watch").click()
+        confirm = page.locator("#appConfirmDialog")
+        expect(confirm).to_be_visible()
+        confirm.get_by_role("button", name="Cancel").click()
+        expect(confirm).to_be_hidden()
+        assert not stops
+        card.get_by_role("button", name="End Watch").click()
+        confirm.get_by_role("button", name="End Watch").click()
         expect(card).to_have_attribute("data-state", "ended")
+        expect(card.locator(".agent-watch-cadence")).to_be_hidden()
+        expect(card.locator(".agent-watch-actions")).to_be_hidden()
         expect(card.locator(".agent-watch-title")).to_have_text("Watch ended")
         assert len(stops) == 1
         assert not errors, errors

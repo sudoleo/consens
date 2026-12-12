@@ -270,17 +270,18 @@ def test_landing_watch_card_uses_the_words_of_the_app_card():
     card = read("static/js/agent-watch.js")
     assert "@import url('./watch-card.css');" in read("static/css/landing.css")
     for name in ("agent-watch-card", "agent-watch-glyph", "agent-watch-head", "agent-watch-title",
-                 "agent-watch-settings", "agent-watch-question", "agent-watch-goal", "agent-watch-actions",
+                 "agent-watch-settings", "agent-watch-cadence", "agent-watch-next",
+                 "agent-watch-question", "agent-watch-goal", "agent-watch-actions",
                  "agent-watch-start", "agent-watch-change", "agent-watch-end"):
         assert f'class="{name}"' in chapter, name
         assert f"'{name}'" in card, name
-    for label in ("Start Watch", "Change", "End Watch", "Watch running", "Done when: ", "next run "):
+    for label in ("New Watch", "Start Watch", "End Watch", "Watch running", "Goal · ", "Next check "):
         assert label in chapter, label
         assert label in card, label
     # The card stands in its running state without script, and the script
     # only chooses which of the two sets of words shows.
     assert 'data-watch data-state="watching"' in chapter
-    assert chapter.count('data-when="proposal"') == 4 and chapter.count('data-when="watching"') == 3
+    assert chapter.count('data-when="proposal"') == 3 and chapter.count('data-when="watching"') == 4
 
 
 def test_landing_heights_in_the_page_flow_ignore_the_browser_bar():

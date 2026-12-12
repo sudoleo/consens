@@ -18,11 +18,11 @@ async function settle() {
 
 function boot({ watches = [], intervals = ["daily", "weekly"], active_count = 0, active_limit = 2, create = null } = {}) {
   const server = { watches, calls: [] };
-  const harness = loadScripts(["static/js/watch-fields.js", "static/js/agent-watch.js"], {
+  const harness = loadScripts(["static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js"], {
     body: '<div id="agentAnswer"><div id="agentAnswerBody">The answer.</div></div>',
     before(window) {
       window.auth = { currentUser: { uid: "watch-user", getIdToken: async () => "token" } };
-      window.App = { trackAppEvent: vi.fn() };
+      window.App = { trackAppEvent: vi.fn(), confirm: vi.fn().mockResolvedValue(true), haptic: vi.fn() };
       window.fetch = async (url, options = {}) => {
         const body = options.body ? JSON.parse(options.body) : null;
         server.calls.push({ url, method: options.method || "GET", body });
@@ -68,28 +68,36 @@ describe("Agent Watch card", () => {
     expect(card().previousElementSibling.id).toBe("agentAnswerBody");
     expect(card().dataset.state).toBe("proposal");
     expect(text(".agent-watch-question")).toBe(TASK);
-    expect(text(".agent-watch-goal")).toBe("Done when: Registration is open");
+    expect(text(".agent-watch-goal")).toBe("Goal · Registration is open");
     expect(text(".agent-watch-settings")).toBe("Daily at 08:00");
     expect(card().querySelector(".agent-watch-start").disabled).toBe(false);
     expect(card().querySelector(".agent-watch-end").hidden).toBe(true);
   });
 
-  it("is built for watch-card.css alone, which the landing shares", async () => {
-    // The landing shows the same card without the app's sheets: no app-wide
-    // button class may carry its look, and the state and when it runs share
-    // the quiet line above the task.
-    const { render, card } = boot();
-    render({ proposal: PROPOSAL });
+  it("opens from the schedule and keeps the selected day and exact time across Escape and a refresh", async () => {
+    const { window, document, server, render, card, text } = boot();
+    render({ proposal: { ...PROPOSAL, interval: "weekly", run_weekday: "tuesday", run_time: "08:17" } });
     await settle();
-    expect([...card().children].map(child => child.className)).toEqual(["agent-watch-glyph", "agent-watch-head",
-      "agent-watch-question", "agent-watch-goal", "agent-watch-schedule", "agent-watch-status", "agent-watch-actions"]);
-    expect([...card().querySelector(".agent-watch-head").children].map(child => child.className))
-      .toEqual(["agent-watch-title", "agent-watch-settings"]);
-    expect(card().querySelector(".agent-watch-glyph").getAttribute("aria-hidden")).toBe("true");
-    expect([...card().querySelectorAll(".agent-watch-glyph svg > *")].map(shape => shape.getAttribute("class")))
-      .toEqual(["agent-watch-eye", "agent-watch-pupil", "agent-watch-tick"]);
-    expect([...card().querySelectorAll(".agent-watch-actions button")].map(button => button.className))
-      .toEqual(["agent-watch-start", "agent-watch-resume", "agent-watch-change", "agent-watch-end"]);
+    const change = card().querySelector(".agent-watch-change");
+    const editor = document.getElementById(change.getAttribute("aria-controls"));
+    expect(text(".agent-watch-title")).toBe("New Watch");
+    expect(change.getAttribute("aria-label")).toContain("Weekly on Tuesday at 08:17");
+    expect(editor.hidden).toBe(true);
+    change.click();
+    expect(editor.hidden).toBe(false);
+    expect(document.activeElement.dataset.interval).toBe("weekly");
+    expect(editor.querySelector('.wc-day[aria-checked="true"]').dataset.weekday).toBe("tuesday");
+    const friday = editor.querySelector('[data-weekday="friday"]');
+    friday.click();
+    friday.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(editor.hidden).toBe(true);
+    expect(document.activeElement).toBe(change);
+    expect(text(".agent-watch-settings")).toBe("Weekly on Friday at 08:17");
+    await window.App.agentWatch.load(CHAT, { force: true });
+    change.click();
+    expect(editor.querySelector(".wc-time").value).toBe("08:17");
+    expect(friday.getAttribute("aria-checked")).toBe("true");
+    expect(server.calls.every(call => call.method === "GET")).toBe(true);
   });
 
   it("starts with only the chat, the turn and the schedule", async () => {
@@ -104,7 +112,10 @@ describe("Agent Watch card", () => {
       timezone: window.Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" });
     expect(card().dataset.state).toBe("watching");
     expect(text(".agent-watch-title")).toBe("Watch running");
-    expect(text(".agent-watch-settings")).toMatch(/^Daily at 08:00 · next run /);
+    expect(text(".agent-watch-cadence")).toBe("Daily at 08:00");
+    expect(text(".agent-watch-next")).toMatch(/^Next check /);
+    expect(card().querySelector(".agent-watch-change").hidden).toBe(true);
+    expect(window.App.haptic).toHaveBeenCalledWith("success");
     expect(card().querySelector(".agent-watch-start").hidden).toBe(true);
     expect(window.App.trackAppEvent).toHaveBeenCalledWith("app_watch_created",
       expect.objectContaining({ source: "agent", has_goal: true, interval: "daily" }));
@@ -152,19 +163,36 @@ describe("Agent Watch card", () => {
     expect(card().querySelector(".agent-watch-settings").textContent).toBe("Every 6 hours");
     card().querySelector(".agent-watch-change").click();
     expect(card().querySelector(".agent-watch-change").getAttribute("aria-expanded")).toBe("true");
-    const select = card().querySelector(".agent-watch-interval");
-    const time = card().querySelector(".agent-watch-time");
-    expect([...select.options].map(option => option.value)).toEqual(["every_6_hours", "daily", "weekly"]);
-    expect(time.hidden).toBe(true);
-    select.value = "weekly";
-    select.dispatchEvent(new window.Event("change"));
-    expect(time.hidden).toBe(false);
-    time.value = "07:30";
+    const visible = card().querySelectorAll(".wc-segment:not([hidden])");
+    expect([...visible].map(button => button.dataset.interval)).toEqual(["every_6_hours", "daily", "weekly"]);
+    const time = card().querySelector(".wc-time");
+    expect(time.closest(".wc-time-row").hidden).toBe(true);
+    card().querySelector('[data-interval="weekly"]').click();
+    expect(time.closest(".wc-time-row").hidden).toBe(false);
+    card().querySelector('[data-weekday="friday"]').click();
+    time.value = "07:23";
     time.dispatchEvent(new window.Event("change"));
     card().querySelector(".agent-watch-start").click();
     await settle();
     const post = server.calls.find(call => call.method === "POST");
-    expect([post.body.interval, post.body.run_time]).toEqual(["weekly", "07:30"]);
+    expect([post.body.interval, post.body.run_weekday, post.body.run_time]).toEqual(["weekly", "friday", "07:23"]);
+    expect(post.body).not.toHaveProperty("task");
+    expect(post.body).not.toHaveProperty("goal");
+    expect(card().querySelector(".agent-watch-schedule").hidden).toBe(true);
+  });
+
+  it("keeps a running Watch untouched when ending is cancelled", async () => {
+    const { window, render, server, card } = boot();
+    render({ proposal: PROPOSAL });
+    await settle();
+    card().querySelector(".agent-watch-start").click();
+    await settle();
+    window.App.confirm.mockResolvedValueOnce(false);
+    card().querySelector(".agent-watch-end").click();
+    await settle();
+    expect(window.App.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true, confirmLabel: "End Watch" }));
+    expect(card().dataset.state).toBe("watching");
+    expect(server.calls.some(call => call.url.endsWith("/stop"))).toBe(false);
   });
 
   it("says what the last run found and ends a running Watch", async () => {
@@ -176,7 +204,8 @@ describe("Agent Watch card", () => {
     await settle();
     expect(card().dataset.state).toBe("watching");
     expect(text(".agent-watch-goal")).toBe("Runs until you end it");
-    expect(text(".agent-watch-status")).toMatch(/: Registration is open\.$/);
+    expect(text(".agent-watch-last")).toMatch(/^Last check · /);
+    expect(text(".agent-watch-status")).toBe("Registration is open.");
     card().querySelector(".agent-watch-end").click();
     await settle();
     expect(server.calls.some(call => call.url === "/agent/watches/w1/stop" && call.method === "POST")).toBe(true);
@@ -184,7 +213,9 @@ describe("Agent Watch card", () => {
     expect(text(".agent-watch-title")).toBe("Watch ended");
     expect(card().dataset.ended).toBe("user");
     expect(card().querySelector(".agent-watch-end").hidden).toBe(true);
-    expect(card().querySelector(".agent-watch-settings").hidden).toBe(true);
+    expect(card().querySelector(".agent-watch-goal").hidden).toBe(true);
+    expect(card().querySelector(".agent-watch-cadence").hidden).toBe(true);
+    expect(card().querySelector(".agent-watch-next").hidden).toBe(true);
   });
 
   it("marks a Watch that reached its goal, for its green tick", async () => {
@@ -197,7 +228,7 @@ describe("Agent Watch card", () => {
     expect(card().dataset.state).toBe("ended");
     expect(card().dataset.ended).toBe("goal");
     expect(text(".agent-watch-title")).toBe("Watch reached its goal");
-    expect(text(".agent-watch-status")).toMatch(/: Registration opened this morning\.$/);
+    expect(text(".agent-watch-status")).toBe("Registration opened this morning.");
     expect(card().querySelector(".agent-watch-status").dataset.tone).toBe("");
   });
 
@@ -244,7 +275,7 @@ describe("Agent Watch card", () => {
     expect(text(".agent-watch-title")).toBe("Watch paused");
     // "Watch paused" and Resume say it; the line says what the last run did
     // (a run that paused it says why there).
-    expect(text(".agent-watch-status")).toMatch(/: nothing new\.$/);
+    expect(text(".agent-watch-status")).toBe("Nothing new.");
     expect(card().querySelector(".agent-watch-resume").hidden).toBe(false);
     expect(card().querySelector(".agent-watch-end").hidden).toBe(false);
     card().querySelector(".agent-watch-resume").click();
@@ -256,6 +287,7 @@ describe("Agent Watch card", () => {
     card().querySelector(".agent-watch-end").click();
     await settle();
     expect(card().dataset.state).toBe("watching");
+    expect(card().querySelector(".agent-watch-last").hidden).toBe(true);
     expect(text(".agent-watch-status")).toBe("The server is busy. Try again in a moment.");
     expect(card().querySelector(".agent-watch-status").dataset.tone).toBe("error");
   });
@@ -267,6 +299,7 @@ describe("Agent Watch card", () => {
     await settle();
     expect(taken.card().dataset.state).toBe("taken");
     expect(taken.card().querySelector(".agent-watch-start").disabled).toBe(true);
+    expect(taken.card().querySelector(".agent-watch-change").hidden).toBe(true);
     expect(taken.text(".agent-watch-status")).toBe("This chat already has a Watch. End it first to start this one.");
     const full = boot({ active_count: 2, active_limit: 2 });
     full.render({ proposal: PROPOSAL });

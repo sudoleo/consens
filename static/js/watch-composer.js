@@ -99,7 +99,7 @@
 
   // --- how often: the segments, the weekday, the time --------------------------
 
-  function schedulePicker({ schedule = {}, allowed = ['daily', 'weekly'], sheet = false, onChange = () => {} } = {}) {
+  function schedulePicker({ schedule = {}, allowed = ['daily', 'weekly'], sheet = false, precise = false, onChange = () => {} } = {}) {
     const id = 'wcPick' + (++serial);
     const state = normalizeSchedule(schedule);
     let permitted = allowed.length ? allowed : ['daily', 'weekly'];
@@ -114,9 +114,10 @@
     days.setAttribute('aria-label', App.t('Day'));
     const timeRow = node('div', 'wc-time-row');
     const timeLabel = node('label', 'wc-time-label', sheet ? 'Time' : 'At');
-    // The app's 24-hour clock everywhere (app-text.js time), never the
-    // browser's "08:00 AM": a list every half hour, the Watch's own time in it.
-    const time = node('select', 'wc-time');
+    // Keep minute precision in the Agent's inline editor, including the
+    // phone's native time wheel. Other pickers offer half-hour presets.
+    const time = node(precise ? 'input' : 'select', 'wc-time');
+    if (precise) time.type = 'time';
     time.id = id + '-time';
     time.setAttribute('data-i18n-skip', '');
     timeLabel.htmlFor = time.id;
@@ -168,7 +169,10 @@
       }));
     }
     time.addEventListener('change', () => {
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value)) return;
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value)) {
+        time.value = state.time;
+        return;
+      }
       state.time = time.value;
       sync(true);
     });
@@ -216,7 +220,7 @@
       });
       days.hidden = state.interval !== 'weekly';
       timeRow.hidden = !TIMED.has(state.interval);
-      fillTimes();
+      if (!precise) fillTimes();
       if (time.value !== state.time) time.value = state.time;
       note.textContent = lockedNote(permitted);
       note.hidden = sheet || !note.textContent;

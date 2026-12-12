@@ -2,7 +2,7 @@
 // A Watch runs the Agent again on a schedule in this chat
 // (agent_watches.py): the card shows its task, its goal and when it runs,
 // and Start sends only the chat, the turn and the schedule to POST
-// /agent/watches, which reads the task from the saved turn. "Change" opens
+// /agent/watches, which reads the task from the saved turn. The schedule opens
 // how often and when; a running Watch says when it runs next and what its
 // last run found, and "End" stops it. The card belongs to a completed answer,
 // which points to it; agent-chat.js passes the saved turn's proposal only
@@ -33,7 +33,15 @@
     if (task.length < MIN_TASK) return null;
     const interval = INTERVALS.includes(proposal.interval) ? proposal.interval : 'daily';
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(proposal.run_time || '') ? proposal.run_time : '';
-    const weekday = interval === 'weekly' && WEEKDAYS.includes(proposal.run_weekday) ? proposal.run_weekday : '';
+    let weekday = '';
+    if (interval === 'weekly') {
+      // Without a weekday the server starts at the next local occurrence
+      // (agent_watches.next_run). Show that day selected in the editor.
+      const now = new Date();
+      const [hour, minute] = (time || DEFAULT_TIME).split(':').map(Number);
+      if (hour * 60 + minute <= now.getHours() * 60 + now.getMinutes()) now.setDate(now.getDate() + 1);
+      weekday = WEEKDAYS.includes(proposal.run_weekday) ? proposal.run_weekday : App.watchComposer.weekdayToday(now);
+    }
     return { task, goal: line(proposal.goal), interval, run_time: TIMED.has(interval) ? time || DEFAULT_TIME : '', run_weekday: weekday };
   }
 
@@ -173,29 +181,36 @@
     if (chatId && !event.detail.loaded && !event.detail.card) load(chatId, { force: true });
   });
 
-  function scheduleControls(view) {
-    const row = node('div', 'agent-watch-schedule');
-    row.hidden = true;
-    const interval = node('select', 'agent-watch-interval');
-    interval.setAttribute('aria-label', App.t('How often'));
-    const time = node('input', 'agent-watch-time');
-    time.type = 'time';
-    time.setAttribute('aria-label', App.t('Time'));
-    interval.addEventListener('change', () => { view.choice.interval = interval.value; sync(view); });
-    time.addEventListener('change', () => { if (time.value) view.choice.run_time = time.value; sync(view); });
-    row.append(interval, time);
-    Object.assign(view, { scheduleRow: row, intervalInput: interval, timeInput: time });
-    return row;
+  // Only an open proposal needs an editor. Keep the same picker across
+  // refreshes so a change of time, focus or day survives a chat update.
+  function syncPicker(view, allowed) {
+    if (!view.picker) {
+      view.picker = App.watchComposer.schedulePicker({
+        schedule: view.choice, allowed, sheet: true, precise: true,
+        onChange(choice) {
+          if (choice.interval !== view.choice.interval || choice.run_weekday !== view.choice.run_weekday) App.haptic?.('selection');
+          view.choice = choice;
+          sync(view);
+        },
+      });
+      view.scheduleRow.append(view.picker.element);
+      if (view.proposal.goal) view.scheduleRow.append(node('p', 'agent-watch-hint', App.t('This Watch stops automatically when it reaches its goal.')));
+    } else if (view.allowed !== allowed.join(',')) {
+      view.picker.setAllowed(allowed);
+      view.picker.set(view.choice);
+    }
+    view.allowed = allowed.join(',');
+    view.choice = view.picker.value();
   }
 
   function create(key) {
     const card = node('section', 'agent-watch-card');
     const title = node('span', 'agent-watch-title');
-    // The state and when it runs share the quiet line above the task.
-    const settings = node('span', 'agent-watch-settings');
-    settings.setAttribute('data-i18n-skip', '');
-    const head = node('p', 'agent-watch-head');
-    head.append(title, settings);
+    const head = node('div', 'agent-watch-head');
+    const cadence = node('span', 'agent-watch-cadence');
+    cadence.setAttribute('data-i18n-skip', '');
+    title.setAttribute('aria-live', 'polite');
+    head.append(glyph(), title, cadence);
     title.id = `agentWatchTitle${serial += 1}`;
     card.setAttribute('aria-labelledby', title.id);
     // The task, its goal and a run's finding are the model's words: the
@@ -204,20 +219,44 @@
     task.setAttribute('data-i18n-skip', '');
     const goal = node('p', 'agent-watch-goal');
     goal.setAttribute('data-i18n-skip', '');
+    const last = node('p', 'agent-watch-last');
+    last.setAttribute('data-i18n-skip', '');
     const status = node('p', 'agent-watch-status');
     status.setAttribute('role', 'status');
     status.setAttribute('data-i18n-skip', '');
-    const view = { key, card, title, task, goal, settings, status, proposal: null, choice: null,
+    const settings = node('span', 'agent-watch-settings');
+    settings.setAttribute('data-i18n-skip', '');
+    const next = node('span', 'agent-watch-next');
+    next.setAttribute('data-i18n-skip', '');
+    const scheduleRow = node('div', 'agent-watch-schedule wc-level');
+    scheduleRow.id = 'agentWatchSchedule' + serial;
+    scheduleRow.hidden = true;
+    const view = { key, card, title, task, goal, cadence, settings, next, scheduleRow, last, status, proposal: null, choice: null,
       chatId: '', turnId: '', busy: false, message: '', changing: false };
-    // Styled by watch-card.css alone, which the landing shares: no app-wide
-    // button class, so the card looks the same wherever it stands.
+    view.change = button('agent-watch-change', '', () => {
+      view.changing = !view.changing;
+      sync(view);
+      if (view.changing) view.picker.focus({ preventScroll: true });
+    });
+    const chevron = node('span', 'chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    view.change.append(settings, chevron);
+    view.change.setAttribute('aria-controls', scheduleRow.id);
+    view.change.setAttribute('aria-expanded', 'false');
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !view.changing || view.busy || event.defaultPrevented) return;
+      event.stopPropagation();
+      event.preventDefault();
+      view.changing = false;
+      sync(view);
+      view.change.focus({ preventScroll: true });
+    });
     view.start = button('agent-watch-start', 'Start Watch', () => start(view));
-    view.change = button('agent-watch-change', 'Change', () => { view.changing = !view.changing; sync(view); });
     view.end = button('agent-watch-end', 'End Watch', () => act(view, 'stop'));
     view.resume = button('agent-watch-resume', 'Resume', () => act(view, 'resume'));
     const actions = node('div', 'agent-watch-actions');
-    actions.append(view.start, view.resume, view.change, view.end);
-    card.append(glyph(), head, task, goal, scheduleControls(view), status, actions);
+    actions.append(view.change, next, scheduleRow, view.start, view.resume, view.end);
+    card.append(head, task, goal, last, status, actions);
     return view;
   }
 
@@ -230,29 +269,10 @@
     if (anchor.nextElementSibling !== card) anchor.after(card);
   }
 
-  function fillIntervals(view, allowed) {
-    const select = view.intervalInput;
-    const wanted = allowed.join(',');
-    if (select.dataset.options !== wanted) {
-      select.replaceChildren(...allowed.map(value => {
-        const option = node('option', '', scheduleLabel({ interval: value, run_time: '' }));
-        option.value = value;
-        return option;
-      }));
-      select.dataset.options = wanted;
-    }
-    select.value = view.choice.interval;
-  }
-
-  function lastRunLine(watch) {
-    const last = watch.last_run;
+  function lastRunLine(last) {
     if (!last?.at) return '';
-    const at = ago(last.at);
-    if (['finding', 'needs_you', 'done'].includes(last.outcome) && last.summary) {
-      return App.t('Last run {when}: {summary}', { when: at, summary: last.summary });
-    }
-    if (last.outcome === 'quiet') return App.t('Last run {when}: nothing new.', { when: at });
-    return App.t('Last run {when} did not finish.', { when: at });
+    if (['finding', 'needs_you', 'done'].includes(last.outcome) && last.summary) return last.summary;
+    return last.outcome === 'quiet' ? App.t('Nothing new.') : App.t('The check did not finish.');
   }
 
   // This card's Watch: the one started from its turn, or the same task in its
@@ -282,46 +302,53 @@
     const full = !own && !other && Boolean(data) && data.active_count >= data.active_limit;
     const state = own ? ({ active: 'watching', paused: 'paused' }[own.status] || 'ended')
       : other ? 'taken' : full ? 'full' : 'proposal';
+    const offer = state === 'proposal';
+    const running = state === 'watching' || state === 'paused';
+    if (!offer) view.changing = false;
+    if (view.changing) syncPicker(view, allowed);
     view.card.dataset.state = state;
     view.card.dataset.ended = state === 'ended' ? own.ended || '' : '';
     view.card.setAttribute('aria-busy', String(view.busy));
-    view.title.textContent = state === 'watching' ? App.t('Watch running') : state === 'paused' ? App.t('Watch paused')
-      : state === 'ended' ? App.t(own.ended === 'goal' ? 'Watch reached its goal' : 'Watch ended') : App.t('Watch');
+    const title = state === 'watching' ? App.t('Watch running') : state === 'paused' ? App.t('Watch paused')
+      : state === 'ended' ? App.t(own.ended === 'goal' ? 'Watch reached its goal' : 'Watch ended') : App.t('New Watch');
+    if (view.title.textContent !== title) view.title.textContent = title;
     const shownWatch = own || { ...proposal, ...view.choice, timezone: timezone() };
     view.task.textContent = shownWatch.task || proposal.task;
     const goal = line(shownWatch.goal);
-    view.goal.textContent = goal ? App.t('Done when: {goal}', { goal }) : App.t('Runs until you end it');
+    view.goal.hidden = state === 'ended';
+    view.goal.textContent = goal ? App.t('Goal · {goal}', { goal }) : App.t('Runs until you end it');
     const schedule = scheduleLabel(shownWatch);
-    view.settings.textContent = state === 'watching' && own.next_run_at
-      ? App.t('{schedule} · next run {when}', { schedule, when: when(own.next_run_at) }) : schedule;
-    view.settings.hidden = state === 'ended';
-    // What just went wrong comes first, then what the last run did; a run
-    // that paused the Watch says why there (needs_you). "Watch paused" and
-    // Resume say the rest.
-    view.status.textContent = state === 'proposal' ? view.message
-      : state === 'watching' || state === 'paused' || state === 'ended' ? view.message || lastRunLine(own)
-        : state === 'taken' ? App.t('This chat already has a Watch. End it first to start this one.')
-          : App.t('All your Watches are in use. End one in its chat first.');
+    view.cadence.textContent = schedule;
+    view.cadence.hidden = offer || state === 'ended';
+    view.settings.textContent = schedule;
+    view.settings.hidden = !offer;
+    view.change.setAttribute('aria-label', App.t('Change schedule, {schedule}', { schedule }));
+    const next = state === 'watching' && when(own.next_run_at);
+    view.next.hidden = !next;
+    view.next.textContent = next ? App.t('Next check {when}', { when: next }) : '';
+    // A refusal takes the place of the previous result. Its timestamp
+    // must not suggest the new error happened on the previous check.
+    const last = !view.message && own?.last_run;
+    view.last.hidden = !last?.at;
+    view.last.textContent = last?.at ? App.t('Last check · {when}', { when: ago(last.at) }) : '';
+    view.status.textContent = state === 'taken' ? App.t('This chat already has a Watch. End it first to start this one.')
+      : state === 'full' ? App.t('All your Watches are in use. End one in its chat first.')
+        : view.message || lastRunLine(last);
     view.status.hidden = !view.status.textContent;
     view.status.dataset.tone = view.message && view.status.textContent === view.message ? 'error' : '';
-    const offer = state === 'proposal' || state === 'full' || state === 'taken';
     view.start.hidden = !offer;
-    view.start.disabled = view.busy || state !== 'proposal';
+    view.start.disabled = view.busy || !offer;
     view.start.textContent = App.t(view.busy && offer ? 'Starting…' : 'Start Watch');
     view.change.hidden = !offer;
-    view.change.disabled = view.busy;
-    const expanded = view.changing && offer;
+    view.change.disabled = view.busy || !offer;
+    const expanded = view.changing;
     const changed = view.change.getAttribute('aria-expanded') !== String(expanded);
     view.change.setAttribute('aria-expanded', String(expanded));
-    view.end.hidden = state !== 'watching' && state !== 'paused';
+    view.scheduleRow.inert = view.busy || !expanded;
+    view.end.hidden = !running;
     view.end.disabled = view.busy;
     view.resume.hidden = state !== 'paused';
     view.resume.disabled = view.busy;
-    if (expanded) {
-      fillIntervals(view, allowed);
-      view.timeInput.hidden = !TIMED.has(view.choice.interval);
-      view.timeInput.value = view.choice.run_time || DEFAULT_TIME;
-    }
     if (changed) {
       if (App.disclosure?.panel) App.disclosure.panel(view.scheduleRow, expanded);
       else view.scheduleRow.hidden = !expanded;
@@ -333,11 +360,11 @@
     // Its runs go to the models: the account's one yes first (ai-consent.js),
     // as before a chat's Send; "Not now" starts nothing.
     if (App.aiConsent && !(await App.aiConsent.ensure())) return;
-    if (view.busy) return;
+    if (view.busy || view.card.dataset.state !== 'proposal') return;
     const timed = TIMED.has(view.choice.interval);
     const payload = { chat_id: view.chatId, turn_id: view.turnId, interval: view.choice.interval,
       run_time: timed ? view.choice.run_time || DEFAULT_TIME : '',
-      run_weekday: view.choice.interval === 'weekly' ? view.proposal.run_weekday : '', timezone: timezone() };
+      run_weekday: view.choice.interval === 'weekly' ? view.choice.run_weekday : '', timezone: timezone() };
     view.busy = true;
     view.message = '';
     sync(view);
@@ -347,12 +374,14 @@
       chats.set(view.chatId, { ...current, watches: [data.watch, ...current.watches],
         active_count: current.active_count + 1 });
       view.changing = false;
+      App.haptic?.('success');
       App.trackAppEvent?.('app_watch_created', { interval: data.watch.interval, source: 'agent',
         has_goal: Boolean(data.watch.goal), goal_source: data.watch.goal ? 'suggested' : 'none' });
     } catch (error) {
       // Refused for want of the consent: the next Start asks.
       App.aiConsent?.refused?.(error);
-      view.message = App.t('Watch not started. {reason}', { reason: App.userError(error, { fallback: 'Try again.' }) });
+      App.haptic?.('error');
+      view.message = App.t('Watch not started. {reason}', { reason: App.t(App.userError(error, { fallback: 'Try again.' })) });
     } finally {
       view.busy = false;
       // From then on the chat's Watches decide (another tab, a run that ended it).
@@ -365,6 +394,11 @@
   async function act(view, action) {
     const own = ownWatch(view, chats.get(view.chatId)?.watches || []);
     if (view.busy || !own || !['active', 'paused'].includes(own.status)) return;
+    if (action === 'stop') {
+      const confirmed = await App.confirm({ title: App.t('End this Watch?'),
+        body: App.t('It stops looking. Its chat and what it found stay.'), confirmLabel: App.t('End Watch'), danger: true });
+      if (!confirmed || view.busy || !view.card.isConnected || view.watchId !== own.id) return;
+    }
     view.busy = true;
     view.message = '';
     sync(view);
@@ -372,7 +406,7 @@
       const data = await request(`/agent/watches/${encodeURIComponent(own.id)}/${action}`, { method: 'POST' });
       window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { watch: data.watch, card: true } }));
     } catch (error) {
-      view.message = App.userError(error, { fallback: 'Try again.' });
+      view.message = App.t(App.userError(error, { fallback: 'Try again.' }));
     } finally {
       view.busy = false;
       await load(view.chatId, { force: true });
@@ -395,7 +429,7 @@
       view = create(key);
       views.set(body, view);
       shown.add(view);
-      view.choice = { interval: value.interval, run_time: value.run_time };
+      view.choice = { interval: value.interval, run_time: value.run_time, run_weekday: value.run_weekday };
     }
     view.proposal = value;
     view.chatId = String(chatId || '');

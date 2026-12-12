@@ -29,7 +29,7 @@ async function settle(window) {
 
 function boot() {
   const harness = loadScripts(
-    ["static/js/i18n.js", "static/js/app-text.js", "static/js/watch-fields.js", "static/js/agent-watch.js"],
+    ["static/js/i18n.js", "static/js/app-text.js", "static/js/watch-fields.js", "static/js/watch-composer.js", "static/js/agent-watch.js"],
     {
       body: '<main><div id="agentAnswer"><div id="agentAnswerBody">Die Antwort.</div></div></main>',
       before(window) {
@@ -57,6 +57,18 @@ describe("Watch schedules in German", () => {
       .toBe("Jeden Freitag um 08:30 (UTC)");
   });
 
+  it("translates a failed start without touching the model's own words", async () => {
+    const { window, document } = boot();
+    const proposal = { task: "Check whether registration has opened.", interval: "daily" };
+    window.App.agentWatch.render(document.getElementById("agentAnswerBody"), { key: "run-1", proposal, chatId: "c", turnId: "t" });
+    await settle(window);
+    window.fetch = async () => ({ ok: false, status: 503, json: async () => ({ detail: { error: "Try again." } }) });
+    document.querySelector(".agent-watch-start").click();
+    await settle(window);
+    expect(document.querySelector(".agent-watch-status").textContent).toBe("Watch nicht gestartet. Versuch es noch einmal.");
+    expect(document.querySelector(".agent-watch-question").textContent).toBe(proposal.task);
+  });
+
   // The Agent card starts a Watch that runs the Agent
   // (agent-watch.js): its schedule, the line around the goal and its state
   // are German, the task and the goal stay as the model wrote them.
@@ -69,7 +81,7 @@ describe("Watch schedules in German", () => {
     const card = document.querySelector(".agent-watch-card");
     expect(card.querySelector(".agent-watch-settings").textContent).toMatch(/^Jeden Dienstag um 09:00/);
     expect(card.querySelector(".agent-watch-question").textContent).toBe(proposal.task);
-    expect(card.querySelector(".agent-watch-goal").textContent).toBe("Fertig, wenn: Registration is open");
+    expect(card.querySelector(".agent-watch-goal").textContent).toBe("Ziel · Registration is open");
     expect(card.querySelector(".agent-watch-start").textContent).toBe("Watch starten");
     window.App.agentWatch.render(document.getElementById("agentAnswerBody"), { key: "run-2", chatId: "c", turnId: "t",
       proposal: { ...proposal, goal: "", interval: "every_6_hours" } });

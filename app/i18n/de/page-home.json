@@ -439,8 +439,8 @@
   "Tell me when the Stelvio opens.": "Sag mir Bescheid, wenn das Stilfser Joch öffnet.",
   "The agent prepares a Watch": "Der Agent bereitet eine Watch vor",
   "Check whether the Stelvio Pass is open.": "Prüfe, ob das Stilfser Joch offen ist.",
-  "Done when: the pass is open in both directions": "Fertig, wenn: der Pass in beide Richtungen offen ist",
-  "<0>Start Watch</0> <1>Change</1> <2>End Watch</2>": "<0>Watch starten</0> <1>Ändern</1> <2>Watch beenden</2>",
+  "Goal · The pass is open in both directions": "Ziel · Der Pass ist in beide Richtungen offen",
+  "<0><1>Daily at 08:00</1><2/></0> <3>Next check tomorrow at 08:00</3> <4>Start Watch</4> <5>End Watch</5>": "<0><1>Täglich um 08:00</1><2/></0> <3>Nächste Prüfung morgen, 08:00</3> <4>Watch starten</4> <5>Watch beenden</5>",
   "4 weeks later": "4 Wochen später",
   "What the Watch found": "Was die Watch gefunden hat",
   "Watch · 08:00": "Watch · 08:00",
@@ -449,6 +449,6 @@
   "The Stelvio Pass road <0>Photo, cropped: <1/> · <2/></0>": "Die Straße zum Stilfser Joch <0>Foto, beschnitten: <1/> · <2/></0>",
   "Sent to you by email and Telegram.": "Per E-Mail und Telegram an dich geschickt.",
   "See a live Watch": "Eine laufende Watch ansehen",
-  "<0>Watch</0><1>Daily at 08:00</1> <2>Watch running</2><3>Daily at 08:00 · next run tomorrow at 08:00</3>": "<0>Watch</0><1>Täglich um 08:00</1> <2>Watch läuft</2><3>Täglich um 08:00 · nächster Lauf morgen um 08:00</3>",
+  "<0>New Watch</0> <1>Watch running</1> <2>Daily at 08:00</2>": "<0>Neue Watch</0> <1>Watch läuft</1> <2>Täglich um 08:00</2>",
   "Explore Topics": "Themen entdecken"
 }
