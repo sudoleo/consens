@@ -265,7 +265,8 @@ describe("the calm live view", () => {
     activity.receive(events, { version: 1, kind: "progress", id: "steer:1", from_user: true, text: "Also look at Austria." });
     render();
     expect(preview().firstElementChild.classList.contains("agent-plan")).toBe(true);
-    expect(preview().querySelector(".agent-plan summary").textContent).toBe("Plan · 1 of 2 done");
+    expect(preview().firstElementChild.classList.contains("is-working")).toBe(true);
+    expect(preview().querySelector(".agent-plan summary").getAttribute("aria-label")).toBe("Plan · 1 of 2 done");
     // What the user wrote is their message in the turn, above the lines, not one of them.
     expect(preview().querySelector(".agent-user-note")).toBeNull();
     expect(host.querySelector(".agent-user-messages .agent-user-message-text").textContent).toBe("Also look at Austria.");
@@ -275,6 +276,7 @@ describe("the calm live view", () => {
     render();
     expect(status()).toBeUndefined();
     expect(preview().querySelector(".agent-hold-step")).not.toBeNull();
+    expect(preview().firstElementChild.classList.contains("is-working")).toBe(false);
     activity.dispose(host);
   });
 

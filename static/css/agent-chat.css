@@ -1541,13 +1541,13 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-hold-step-state { color: var(--ink-3); font-size: var(--font-size-xs); }
 .agent-hold-step[data-state="waiting"] .agent-hold-step-state { color: var(--partial); }
 .agent-user-note-who { margin-right: .5em; color: var(--ink-3); }
-/* The agent's plan (agent-activity.js planView, update_plan): its steps as a
-   quiet checklist under one line, pinned open above the live progress and
-   folded in the timeline. A ring for a step to do, a filled dot for the one
-   under way, the answer checklists' tick (shell.css) for a done one, in the
-   quiet ink; monochrome like the trace. */
+/* The timeline keeps its small checklist. The pinned copy has room for a
+   full-width touch target and a segment for each step, even when folded. */
 .agent-plan { color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
-.agent-progress > .agent-plan { margin: 0 0 var(--trace-gap); }
+.agent-progress > .agent-plan {
+  max-width: 36rem; margin: 0 0 var(--trace-gap);
+  font-size: var(--font-size-sm); line-height: 1.5;
+}
 .agent-progress > .agent-plan:last-child { margin-bottom: 0; }
 .agent-plan > summary {
   display: flex; align-items: baseline; gap: .5em; width: fit-content; list-style: none; cursor: pointer;
@@ -1598,6 +1598,55 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-plan-list > li[data-status="completed"]::before {
   left: 0; top: .42em; width: .85em; height: .85em; border: 0; border-radius: 0; background: currentColor;
   -webkit-mask: var(--task-check-mask) center / contain no-repeat; mask: var(--task-check-mask) center / contain no-repeat;
+}
+.agent-progress .agent-plan > summary {
+  box-sizing: border-box; width: 100%; min-height: 44px; align-items: center;
+  padding-block: var(--space-2); gap: var(--space-2);
+}
+.agent-progress .agent-plan > summary::before { content: none; }
+.agent-progress .agent-plan-head > :first-child { color: var(--ink); font-weight: var(--font-weight-medium); }
+.agent-plan-count { white-space: nowrap; font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; }
+.agent-plan-meter { display: flex; width: min(30%, 5rem); gap: 3%; margin-left: auto; margin-right: var(--space-1); }
+.agent-plan-meter > span { flex: 1; height: 3px; background: var(--line); border-radius: var(--radius-pill); }
+.agent-plan-meter > [data-status="completed"] { background: var(--ink); }
+
+.agent-progress .agent-plan-list { margin: var(--space-1) 0 0; }
+.agent-progress .agent-plan-list > li {
+  padding-left: 31px; color: var(--ink-3); text-wrap: pretty;
+}
+/* Join the first lines of successive steps, including across wrapped text. */
+.agent-progress .agent-plan-list > li:not(:last-child) {
+  padding-bottom: var(--space-3);
+  background: linear-gradient(var(--line), var(--line)) 9px calc(.75em + 11px) / 1px calc(100% - 22px) no-repeat;
+}
+.agent-progress .agent-plan-list > li::before {
+  left: 4px; top: calc(.75em - 5.5px); width: 11px; height: 11px;
+}
+.agent-progress .agent-plan-list > li[data-status="completed"]::before {
+  left: 3px; top: calc(.75em - 6.5px); width: 13px; height: 13px; z-index: 1;
+}
+.agent-progress .agent-plan-list > li:is([data-status="completed"], [aria-current])::after {
+  content: ""; position: absolute; left: 0; top: calc(.75em - 9.5px); width: 19px; height: 19px;
+  border-radius: 50%; background: var(--line-soft);
+}
+.agent-progress .agent-plan-list > li[aria-current] { color: var(--ink); font-weight: var(--font-weight-medium); }
+.agent-progress .agent-plan-list > li[aria-current]::before {
+  left: 5px; top: calc(.75em - 4.5px); width: 9px; height: 9px; border: 0; color: var(--ink);
+}
+.agent-progress .agent-plan-list > li[aria-current]::after {
+  background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .agent-plan.is-working li[aria-current]::after {
+    animation: activity-dot-breathe var(--dur-beat) var(--ease-standard) infinite;
+  }
+  .agent-plan-meter > span { transition: background-color var(--dur-state) var(--ease-standard); }
+  .agent-plan > summary::after { transition: transform var(--dur-state) var(--ease-standard); }
+}
+@media (forced-colors: active) {
+  .agent-plan-meter { display: none; }
+  .agent-plan-count { margin-left: auto; }
+  .agent-progress .agent-plan-list > li[aria-current]::before { border: 4px solid CanvasText; }
 }
 /* The end of the history: how the notes came about and the model it ran on,
    in the quietest ink, one line each. */
@@ -2250,34 +2299,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
     font-weight: var(--font-weight-medium);
   }
 
-  /* The connector follows wrapped steps and stops at the last marker. */
-  .agent-progress > .agent-plan { font-size: 0.9375rem; line-height: 1.5; }
-  .agent-progress > .agent-plan > summary { font-weight: var(--font-weight-medium); }
-  .agent-progress .agent-plan-list { margin-top: 12px; }
-  .agent-progress .agent-plan-list > li { padding-left: 26px; }
-  .agent-progress .agent-plan-list > li:not(:last-child) { padding-bottom: 12px; }
-  .agent-progress .agent-plan-list > li:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    top: calc(.75em + 9px);
-    bottom: calc(9px - .75em);
-    left: 7px;
-    width: 1px;
-    background: var(--line);
-  }
-  .agent-progress .agent-plan-list > li::before {
-    left: 3px; top: calc(.75em - 4.5px); width: 9px; height: 9px;
-  }
-  .agent-progress .agent-plan-list > li[data-status="completed"]::before {
-    left: 0; top: calc(.75em - 7.5px); width: 15px; height: 15px;
-  }
-  .agent-progress .agent-plan-list > li[data-status="in_progress"] {
-    --agent-ink: var(--ink);
-    font-weight: var(--font-weight-medium);
-  }
-  .agent-progress .agent-plan-list > li[data-status="in_progress"]::before {
-    box-shadow: 0 0 0 4px var(--raise);
-  }
+  .agent-progress > .agent-plan { font-size: 0.9375rem; }
 
   /* The answer's text. */
   .agent-answer > .consensus-answer-body, .thread-history-answer-body { line-height: 1.55; }
