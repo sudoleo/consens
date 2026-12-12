@@ -79,7 +79,7 @@
     // chat's title and other helpers run on models of their own
     // (privacy.html #providers).
     const choice = await App.firstRun.ask({ providers: providers() });
-    if (!choice) return false;
+    if (!choice || currentUid() !== uid) return false;
     if (!(await record())) {
       App.toast?.({ message: t("Your consent could not be saved. Try again."), tone: "error" });
       return false;
@@ -87,6 +87,7 @@
     if (account.uid === uid) {
       account.given = true;
       App.firstRun.apply(choice);
+      if (choice.audio) await App.dictation?.saveConsent(true);
     }
     return true;
   }

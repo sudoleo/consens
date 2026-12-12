@@ -572,7 +572,7 @@
                                Chip ("DeepSeek V4.1 Flash Auto",
                                model-picker.js); Compares Chip
                                nennt kein Modell und zeigt keine Denkstufe
-             .input-actions-container rechts aussen: Demo und Senden -->
+             .input-actions-container rechts aussen: Diktat, Demo und Senden -->
         <div class="composer-lead">
           <button type="button" id="attachTrigger" class="attach-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="attachMenu" title="Mode, files and options" aria-label="Mode, files and options">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -629,6 +629,20 @@
         </div>
         <!-- Actions bottom right -->
         <div class="input-actions-container">
+          <button type="button" class="dictation-button" id="dictate" hidden aria-label="Dictate" title="Dictate" data-processor="{{ asset_url('/static/audio/dictation.js') }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
+          </button>
+          <div class="dictation-bar" hidden>
+            <button type="button" class="dictation-button" id="dictationCancel" aria-label="Cancel dictation" title="Cancel dictation">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+            </button>
+            <span id="dictationStatus" role="status"></span>
+            <span id="dictationMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span id="dictationTime" role="timer"></span>
+            <button type="button" class="dictation-button" id="dictationStop" aria-label="Stop and transcribe" title="Stop and transcribe">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+            </button>
+          </div>
           <!-- "Try the demo": an onboarding offer that takes Send's place
                while the field is empty, once per browser (demo.js). In the
                template, not added by the module, so the first frame already
@@ -1732,6 +1746,13 @@
               </div>
             </div>
             <div class="settings-group">
+              <div class="settings-section" id="dictationSetting" data-settings-page data-settings-keywords="diktieren diktat mikrofon dictation microphone" hidden>
+                <div>
+                  <h4>Dictation</h4>
+                  <p>Stop sharing new recordings with OpenAI via OpenRouter. You can allow dictation again from the microphone.</p>
+                </div>
+                <button type="button" id="revokeDictation" class="btn">Withdraw permission</button>
+              </div>
               <div class="settings-section settings-danger-section" id="deleteAccountSetting" data-settings-page data-settings-row-tone="danger" data-settings-keywords="löschen delete entfernen remove kündigen cancel daten data dsgvo gdpr">
                 <div>
                   <h4>Delete account</h4>

@@ -10,7 +10,7 @@
 //
 //   const choice = await App.firstRun.ask({ providers });
 //     null                the X, Escape or the backdrop: nothing was agreed
-//     { view, memory }    agreed; view is a key of VIEWS
+//     { view, memory, audio? }    audio is present only for an explicit opt-in
 //   App.firstRun.apply(choice)   writes the choice to the account
 //
 // A view is a reading habit, not a list of features: someone who has not
@@ -132,6 +132,19 @@
     return button;
   }
 
+  function option(id, title, detail) {
+    const row = element("label", "first-run-memory");
+    const words = element("span", "first-run-memory-words");
+    words.append(element("strong", "", title), element("small", "", detail));
+    const toggle = element("span", "switch");
+    const input = element("input");
+    input.type = "checkbox";
+    input.id = id;
+    toggle.append(input, element("span", "slider"));
+    row.append(words, toggle);
+    return row;
+  }
+
   function build() {
     if (dialog?.isConnected) return dialog;
     dialog = element("dialog", "modal confirm-dialog first-run-dialog");
@@ -162,17 +175,8 @@
     const caption = element("p", "first-run-caption");
     caption.setAttribute("aria-live", "polite");
 
-    const memory = element("label", "first-run-memory");
-    const memoryWords = element("span", "first-run-memory-words");
-    memoryWords.append(
-      element("strong", "", t("Remember what matters to you")),
-      element("small", "", t("So you never have to explain yourself twice.")));
-    const toggle = element("span", "switch");
-    const memoryInput = element("input");
-    memoryInput.type = "checkbox";
-    memoryInput.id = "firstRunMemory";
-    toggle.append(memoryInput, element("span", "slider"));
-    memory.append(memoryWords, toggle);
+    const memory = option("firstRunMemory", t("Remember what matters to you"),
+      t("So you never have to explain yourself twice."));
 
     const next = element("button", "btn-pro first-run-next", t("Continue"));
     next.type = "button";
@@ -205,7 +209,9 @@
     const accept = element("button", "btn-pro confirm-accept", t("Agree and start"));
     accept.type = "button";
     accept.dataset.answer = "true";
-    consent.append(title, body, providers, note, accept);
+    const audio = option("firstRunAudioConsent", t("Allow dictation (optional)"), "");
+    audio.id = "firstRunAudio";
+    consent.append(title, body, providers, note, audio, accept);
 
     content.append(closeButton(), setup, consent);
     dialog.append(content);
@@ -241,6 +247,7 @@
     return {
       view: Object.prototype.hasOwnProperty.call(VIEWS, view) ? view : DEFAULT_VIEW,
       memory: dialog.querySelector("#firstRunMemory").checked,
+      ...(dialog.querySelector("#firstRunAudioConsent").checked ? { audio: true } : {}),
     };
   }
 
@@ -303,6 +310,10 @@
     node.querySelector("#firstRunMemory").checked = false;
     const setup = steps.includes("setup");
     const consent = steps.includes("consent");
+    const audio = node.querySelector("#firstRunAudio");
+    audio.hidden = !consent || !App.dictation?.offerConsent();
+    audio.querySelector("input").checked = false;
+    if (!audio.hidden) audio.querySelector("small").textContent = App.dictation.disclosure();
     node.classList.toggle("has-consent", consent);
     node.querySelector(".first-run-next").textContent = consent ? t("Continue") : t("Done");
     showView();

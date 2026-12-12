@@ -19,6 +19,23 @@
         }
       }
     },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens nutzt das Mikrofon, damit du deine Frage diktieren und anschließend bearbeiten kannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens uses your microphone to turn your speech into an editable question."
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "comment" : "Shown when the app first asks for the camera.",
       "extractionState" : "manual",

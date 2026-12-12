@@ -392,6 +392,12 @@ _TIER_FLAGS_DEFAULT = {"tier": TIER_FREE, "pro": False, "admin": False}
 AI_CONSENT_FIELD = "ai_consent"
 AI_CONSENT_VERSION = "2026-11-06"
 AI_CONSENT_REQUIRED = "ai_consent_required"
+AUDIO_CONSENT_VERSION = "openai-v1"
+
+
+def audio_allowed(data: dict) -> bool:
+    record = data.get("audio_consent")
+    return isinstance(record, dict) and record.get("version") == AUDIO_CONSENT_VERSION
 
 
 def _ai_consent_given(data: dict) -> bool:
@@ -410,6 +416,7 @@ def _compute_tier_flags(data: dict) -> dict:
         "admin": role == "admin",
         # Im selben Dokument wie die Stufe: die Pruefung kostet keinen Read.
         "ai_consent": _ai_consent_given(data),
+        "audio_consent": audio_allowed(data),
     }
 
 
@@ -475,6 +482,11 @@ def is_user_admin(uid: str) -> bool:
         # des Admin-Dashboards; ohne das Flag bleibt der Mock-User Non-Admin.
         return os.environ.get("MOCK_ADMIN") == "1"
     return _get_tier_flags(uid)["admin"]
+
+def has_audio_consent(uid: str) -> bool:
+    """Display hint only. The reservation reads the current consent in its transaction."""
+    return _get_tier_flags(uid).get("audio_consent", False)
+
 
 def has_ai_consent(uid: str) -> bool:
     """Ob das Konto der Weitergabe seiner Fragen an KI-Anbieter zugestimmt hat.

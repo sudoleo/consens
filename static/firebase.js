@@ -317,6 +317,7 @@ function clearAuthenticatedUiState() {
   window.App.state.set("isUserPro", false, "userTier");
   window.App.tokenBudget?.clear?.();
   window.App?.aiConsent?.clear?.();
+  window.App?.dictation?.setAccount(null);
 
   ["watchUsageDisplay", "countdownDisplay"]
     .forEach(id => {
@@ -447,6 +448,7 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       window.App.agentAccess = { uid: user.uid, allowed: data.agent_access === true };
       // Whether its questions may go to the AI providers yet (ai-consent.js).
       window.App.aiConsent?.set?.(user.uid, data.ai_consent);
+      window.App.dictation?.setAccount(user.uid, data.dictation, data.audio_consent);
       window.App.agentChat?.render?.();
 
       // A) Der saubere Weg (falls vorhanden):

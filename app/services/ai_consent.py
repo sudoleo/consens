@@ -18,7 +18,7 @@ from app.core import security
 from app.services import persistence_guard
 
 
-def record(uid: str, *, db, now: datetime | None = None) -> None:
+def record(uid: str, *, db, audio: bool | None = None, now: datetime | None = None) -> None:
     """Note the consent in the current version. Raises
     AccountDeletionInProgress for an account that is being deleted."""
     now = now or datetime.now(timezone.utc)
@@ -26,9 +26,12 @@ def record(uid: str, *, db, now: datetime | None = None) -> None:
     def operation(transaction):
         # A deleted account must not regain a user document through this field.
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=transaction)
-        transaction.set(db.collection("users").document(uid), {
-            security.AI_CONSENT_FIELD: {"version": security.AI_CONSENT_VERSION, "at": now},
-        }, merge=True)
+        # A text agreement never grants audio access, or vice versa.
+        if audio is None:
+            fields = {security.AI_CONSENT_FIELD: {"version": security.AI_CONSENT_VERSION, "at": now}}
+        else:
+            fields = {"audio_consent": {"version": security.AUDIO_CONSENT_VERSION, "at": now} if audio else None}
+        transaction.set(db.collection("users").document(uid), fields, merge=True)
 
     persistence_guard._run_transaction(db, operation)
     # The tier cache holds the flag: the next check of this process sees it now.
