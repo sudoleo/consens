@@ -1201,6 +1201,15 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
    the last stops at its dot. A ring in the page colour around every dot
    cuts the rail there. */
 .agent-activity-history { display: flow-root; margin-top: 8px; }
+.agent-activity-link:not([hidden]) {
+  display: flex; align-items: center; gap: var(--space-2); min-height: 44px;
+  padding: 0; border: 0; background: transparent; color: var(--ink-2);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
+}
+.agent-activity-link .chevron { --chevron-turn: -90deg; }
+.agent-activity-link:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+html.native-app .agent-answer-activity:not(:has(.agent-vm)) .agent-inline-controls { display: none; }
+html.native-app .agent-answer-activity:not(:has(.agent-vm)) .agent-inline-models:not(:has(.agent-inline-model)) { display: none; }
 .agent-activity-timeline { --activity-gap: var(--trace-gap); --activity-dot: 5px; }
 .agent-activity-content { margin: 0; overflow-wrap: anywhere; }
 .agent-activity-content[hidden] { display: none; }
@@ -2286,6 +2295,14 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .agent-answer-activity:not(:has(.agent-vm)) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-toggle::after { content: ""; position: absolute; inset: -10px -4px; }
   .agent-answer-activity:not(:has(.agent-vm)) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-toggle > svg { display: none; }
   .agent-answer-activity:not(:has(.agent-vm)) .agent-activity:not(.has-check-note) .agent-inline-models:has(> .agent-model-stack > .agent-inline-model):has(.agent-sidebar-toggle) .agent-sidebar-toggle:active { background: var(--hover); }
+  /* The native panel link is inside the disclosure. Keep the whole stack a
+     single tap while its individual buttons stay reachable by keyboard. */
+  html.native-app .agent-activity > summary .agent-inline-models:not(.agent-history-models) .agent-model-stack:not(:empty) {
+    position: relative; min-width: 44px; min-height: 44px; justify-content: center;
+  }
+  html.native-app .agent-activity > summary .agent-inline-models:not(.agent-history-models) .agent-model-stack::after {
+    content: ""; position: absolute; inset: 0;
+  }
   /* An earlier turn has no panel toggle: the stack is one target and hands
      its tap to the first mark (agent-review.js stackTaps), whose notes or
      reader reach the others; each mark stays its own button to a keyboard

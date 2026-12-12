@@ -200,6 +200,12 @@
   // back by itself once it closed (a reload, another chat and back).
   let openChat = "";
   const panelShown = () => Boolean(sidebar && !sidebar.hidden && !sidebar.classList.contains("is-leaving"));
+  function removeInline() {
+    // In the native app the panel button lives outside the model stack.
+    inline?._toggle?.remove();
+    inline?.remove();
+    inline = null;
+  }
   function resetOwner() {
     if (owner === uid() && ownerUser === window.auth?.currentUser && ownerGeneration === App.authState?.generation) return;
     owner = uid();
@@ -209,8 +215,7 @@
     views.clear(); current = null; openChat = "";
     if (sidebar) { sidebar.hidden = true; clearRows(); App.agentWorkLog?.reset(sidebar._workLog); }
     if (scrim) scrim.hidden = true;
-    if (inline) inline.remove();
-    inline = null;
+    removeInline();
     document.body.classList.remove("agent-sidebar-open", "agent-sidebar-sheet");
   }
   function get(chatId, turnId) {
@@ -481,7 +486,7 @@
     document.body.classList.remove("agent-sidebar-open", "agent-sidebar-sheet");
     if (manual) {
       render();
-      const trigger = returnFocus?.isConnected ? returnFocus : inline?.querySelector(".agent-sidebar-toggle");
+      const trigger = returnFocus?.isConnected ? returnFocus : inline?._toggle;
       // Focus returns without scrolling: the trigger sits at the top of the
       // answer, and the reader may be far below it.
       trigger?.focus({ preventScroll: true });
@@ -519,7 +524,7 @@
       : agent?.kind === "comparison" ? agent.comparison_id : null;
     const context = comparisonId && App.agentReview?.contextFor?.(null, comparisonId);
     if (!context) return false;
-    const trigger = inline?.querySelector(".agent-sidebar-toggle");
+    const trigger = returnFocus?.isConnected ? returnFocus : inline?._toggle;
     if (agent.kind === "check") {
       return Boolean(context.check) && App.answerReader?.openContext(context, { section: "differences", trigger }) !== false;
     }
@@ -779,7 +784,8 @@
     const activity = document.getElementById("agentAnswerActivity");
     const inlineHost = activity?.querySelector("summary") || activity;
     if (inlineHost && (!inline || inline.parentElement !== inlineHost)) {
-      inline?.remove(); inline = node("span", "agent-inline-models"); inlineHost.append(inline);
+      removeInline();
+      inline = node("span", "agent-inline-models"); inlineHost.append(inline);
       inline.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); });
     }
     const inlineSignature = JSON.stringify([view.key, view.closed, (view.seed || []).length, shownLog(view),
@@ -787,6 +793,7 @@
     if (inline && inline.dataset.signature !== inlineSignature) {
       inline.dataset.signature = inlineSignature;
       if (inline._viewKey !== view.key) {
+        inline._toggle?.remove();
         inline._viewKey = view.key;
         inline._buttons = new Map();
         inline._stack = node("span", "agent-model-stack");
@@ -808,10 +815,21 @@
         const controls = node("span", "agent-inline-controls");
         const toggle = node("button", "agent-sidebar-toggle"); toggle.type = "button";
         toggle.setAttribute("aria-controls", "agentSidebar");
-        // A window with its right column, rounded like the app's other glyphs.
-        toggle.append(svg([["rect", { x: "1.75", y: "2.75", width: "12.5", height: "10.5", rx: "2.25" }],
-          ["path", { d: "M9.75 2.75v10.5" }], ["rect", { class: "agent-glyph-fill", x: "9.75", y: "2.75", width: "4.5",
-            height: "10.5" }]]));
+        const history = App.native && activity?.querySelector(".agent-activity-history");
+        if (history) {
+          toggle.classList.add("agent-activity-link");
+          const chevron = node("span", "chevron");
+          chevron.setAttribute("aria-hidden", "true");
+          toggle.append(node("span"), chevron);
+          history.prepend(toggle);
+          inline._stack.addEventListener("click", event => {
+            if (event.target === event.currentTarget) event.currentTarget.firstElementChild?.click();
+          });
+        } else {
+          toggle.append(svg([["rect", { x: "1.75", y: "2.75", width: "12.5", height: "10.5", rx: "2.25" }],
+            ["path", { d: "M9.75 2.75v10.5" }], ["rect", { class: "agent-glyph-fill", x: "9.75", y: "2.75", width: "4.5",
+              height: "10.5" }]]));
+        }
         toggle.addEventListener("click", () => view.closed ? show(null, toggle) : hide(true));
         inline._toggle = toggle;
         // The workspace once the run worked there (workspace-view.js):
@@ -825,7 +843,8 @@
           ["path", { d: "M5.75 13.75h4.5M8 11v2.75" }]]));
         workspace.addEventListener("click", () => App.workspaceView?.open());
         inline._workspace = workspace;
-        controls.append(workspace, toggle);
+        controls.append(workspace);
+        if (!history) controls.append(toggle);
         inline.replaceChildren(inline._stack, controls);
       }
       const models = new Map();
@@ -878,7 +897,8 @@
       // In the page's language, also for a screen reader.
       const activityLabel = App.t("Activity · {n}", { n: App.format.number(rowsFor(view).length) });
       inline._toggle.setAttribute("aria-label", activityLabel);
-      inline._toggle.title = activityLabel;
+      if (inline._toggle.classList.contains("agent-activity-link")) setText(inline._toggle.firstElementChild, activityLabel);
+      else inline._toggle.title = activityLabel;
       inline._toggle.setAttribute("aria-expanded", String(!view.closed));
     }
     // A running turn of a chat whose panel is open shows it before its first
@@ -1007,7 +1027,7 @@
     // It never opens here by itself.
     if (!spec?.turnId && spec?.running && owner && spec.chatId && spec.chatId === openChat && panelShown()) {
       if (current) prefs(current);
-      current = null; inline?.remove(); inline = null;
+      current = null; removeInline();
       clearRows();
       App.agentWorkLog?.render(sidebar._workLog, null);
       setText(sidebar.querySelector(".agent-sidebar-progress"), "Starting…");
@@ -1018,7 +1038,7 @@
       syncTimer();
       return;
     }
-    if (!spec?.chatId || !spec?.turnId || !owner) { current = null; inline?.remove(); inline = null; hide(); syncTimer(); return; }
+    if (!spec?.chatId || !spec?.turnId || !owner) { current = null; removeInline(); hide(); syncTimer(); return; }
     const view = get(spec.chatId, spec.turnId);
     const changed = current !== view;
     const wasRunning = view.running;
@@ -1076,7 +1096,7 @@
     resetOwner();
     if (!spec) {
       if (!current?.local) return;
-      views.delete(current.key); current = null; inline?.remove(); inline = null; hide(); syncTimer(); return;
+      views.delete(current.key); current = null; removeInline(); hide(); syncTimer(); return;
     }
     let view = views.get("demo");
     if (!view || view.turnId !== spec.turnId) {

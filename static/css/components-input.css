@@ -297,7 +297,8 @@ body.project-armed .hero-greeting-project { display: block; }
   text-align: left;
 }
 .temporary-chat-note[hidden],
-body.is-hero .temporary-chat-note { display: none; }
+body.is-hero .temporary-chat-note,
+html.native-app .temporary-chat-note { display: none; }
 body.is-hero .hero-greeting {
   transition: opacity var(--dur-layer) var(--ease-standard), transform var(--dur-layer) var(--ease-standard), visibility var(--dur-layer) var(--ease-linear);
 }

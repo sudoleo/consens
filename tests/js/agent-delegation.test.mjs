@@ -801,6 +801,28 @@ describe("Agent sidebar", () => {
     expect(segments[1].dataset.state).toBe("done");
     dom.window.close();
   });
+  it("keeps the native activity link with just the current turn inside its disclosure", () => {
+    const { window: w, document: d, dom } = boot();
+    w.App.native = {};
+    d.getElementById("agentAnswerActivity").innerHTML =
+      '<details class="agent-activity"><summary></summary><div class="agent-activity-history"></div></details>';
+    const api = w.App.agentDelegation;
+    receive(w, agent());
+    api.project({ chatId, turnId, running: true });
+    const link = d.querySelector(".agent-activity-history .agent-sidebar-toggle");
+    expect(link.textContent).toBe("Activity · 1");
+    expect(d.querySelector("summary .agent-sidebar-toggle")).toBeNull();
+    expect(d.querySelector("summary .agent-inline-model")).not.toBeNull();
+    api.project({ chatId, turnId, running: true });
+    expect(d.querySelectorAll(".agent-sidebar-toggle")).toHaveLength(1);
+    api.release();
+    expect(link.isConnected).toBe(false);
+    api.project({ chatId, turnId, running: true });
+    api.project(null);
+    expect(d.querySelector(".agent-sidebar-toggle")).toBeNull();
+    dom.window.close();
+  });
+
   it("shows progress at the model icons instead of a separate light line", () => {
     const answer = (id, seq, status) => ({ ...agent(seq, status, id), kind: "comparison", title: "Independent answer",
       model: { model: `test/${id[0]}`, label: id[0] } });

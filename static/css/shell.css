@@ -4089,6 +4089,18 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
   .app-mobile-header.is-scrolled::before { opacity: 1; }
 
+  /* Mirror the composer's fade in the app. Anchor the stops to the lower
+     edge so a taller status bar never changes the contrast behind the title. */
+  @media not (prefers-reduced-transparency: reduce) {
+    html.native-app body:not(.is-hero) .app-mobile-header::before {
+      bottom: -12px;
+      --header-fade: linear-gradient(to top, transparent, rgb(0 0 0 / .22) 12px,
+        rgb(0 0 0 / .88) 30px, rgb(0 0 0 / .96) 42px, #000 68px);
+      -webkit-mask-image: var(--header-fade);
+      mask-image: var(--header-fade);
+    }
+  }
+
   .app-mobile-header .app-nav-float,
   body:has(.sidebar.collapsed) .app-mobile-header .app-nav-float {
     position: static;
