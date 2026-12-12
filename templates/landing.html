@@ -73,11 +73,8 @@
         <h1 class="lp-hero-claim"><span>One AI does the work.</span> <span>Several check it.</span></h1>
         <div class="lc-actions">
           <a id="landingField" class="lc-action" href="/app?focus=1" data-umami-event="landing_hero_open_app">Ask a question</a>
-          <a class="lc-intro-hint" href="#harness">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6"/>
-              <path d="M10 8.6a.6.6 0 0 1 .9-.5l5 3.4a.6.6 0 0 1 0 1l-5 3.4a.6.6 0 0 1-.9-.5Z" fill="currentColor"/>
-            </svg>
+          <a class="lc-film-link" href="#harness">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="#lc-play-icon"/></svg>
             <span>Watch the demo</span>
           </a>
         </div>
@@ -86,6 +83,10 @@
 
     <svg class="lc-cutout" width="0" height="0" aria-hidden="true">
       <defs>
+        <g id="lc-play-icon">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M10 8.6a.6.6 0 0 1 .9-.5l5 3.4a.6.6 0 0 1 0 1l-5 3.4a.6.6 0 0 1-.9-.5Z" fill="currentColor"/>
+        </g>
         <clipPath id="lc-laptop" clipPathUnits="objectBoundingBox">
           <path d="M.1237 .8778V.119Q.1237 .0856 .1448 .0856H.8552Q.8763 .0856 .8763 .119V.8778H.928Q.9303 .8778 .9303 .8802V.888Q.9303 .9045 .9095 .9045H.852V.908H.789V.9045H.211V.908H.148V.9045H.0905Q.0697 .9045 .0697 .888V.8802Q.0697 .8778 .072 .8778Z"/>
         </clipPath>
@@ -101,19 +102,19 @@
           <div class="lc-captions">
             <div class="lc-caption">
               <h2 class="lc-h2" id="review-title">A second look at the price.</h2>
-              <p class="lc-summary" id="review-summary">Claude and DeepSeek spot a €150 final payment. The agent recalculates. Buying the phone outright saves €100.</p>
+              <p class="lc-summary" id="review-summary">Claude and DeepSeek spot a €150 final payment. Buying the phone outright saves €100.</p>
             </div>
             <div class="lc-caption">
               <h2 class="lc-h2" id="watch-title">When the price drops.</h2>
-              <p class="lc-summary" id="watch-summary">A Watch checks the price every morning and lets you know when the phone costs less than €700.</p>
+              <p class="lc-summary" id="watch-summary">A Watch checks daily and alerts you when the price drops below €700.</p>
             </div>
             <div class="lc-caption">
               <h2 class="lc-h2" id="sources-title">Go straight to the source.</h2>
-              <p class="lc-summary" id="sources-summary">A day on Venus lasts 243 Earth days. Or is it 117? See why the reviewers cite both ESA and NASA.</p>
+              <p class="lc-summary" id="sources-summary">Is a day on Venus 243 or 117 Earth days? Two models check the ESA and NASA sources.</p>
             </div>
             <div class="lc-caption">
               <h2 class="lc-h2" id="workspace-title">Where did you lose time?</h2>
-              <p class="lc-summary" id="workspace-summary">The agent turns two rides from a CSV file into an interactive chart. One climb cost you 96 seconds.</p>
+              <p class="lc-summary" id="workspace-summary">The agent compares two rides from a CSV file. One climb cost you 96 seconds.</p>
             </div>
           </div>
           <div class="lc-chapters" role="group" aria-label="Video chapters">
@@ -173,34 +174,36 @@
       </div>
     </section>
 
-    <section class="lc-example dark-mode" aria-labelledby="example-title">
-      <img class="lc-venus" src="{{ asset_url('/static/landing/venus.webp') }}" width="1774" height="887" loading="lazy" decoding="async" alt="">
-      <h2 class="lc-question" id="example-title">How long is a solar day on Venus?</h2>
-      <p class="lc-answer" aria-hidden="true"><s>243</s> <strong>117 Earth days</strong></p>
-      <p class="lc-read">Corrected from 243 to 117 Earth days.</p>
-      <details class="lc-proof">
-        <summary>See the correction <span class="lc-plus" aria-hidden="true"></span></summary>
-        <div class="lc-evidence">
-          <p>In this example, the agent used the length of a rotation. Two reviewers checked the answer against the sources.</p>
-          <div class="lc-review">
-            <img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="24" height="24" loading="lazy">
-            <div>
-              <strong>Claude</strong>
-              <p>Venus takes 243 Earth days to spin once relative to the stars.</p>
-            </div>
-            <a data-i18n-skip href="https://blogs.esa.int/venustransit/2012/05/31/venus-and-earth-worlds-apart/">ESA</a>
-          </div>
-          <div class="lc-review">
-            <img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="" width="24" height="24" loading="lazy">
-            <div>
-              <strong>DeepSeek</strong>
-              <p>A solar day runs from one sunrise to the next. On Venus that takes about 117 Earth days.</p>
-            </div>
-            <a data-i18n-skip href="https://science.nasa.gov/earth/climate-change/nasa-climate-modeling-suggests-venus-may-have-been-habitable/">NASA</a>
-          </div>
-          <a class="lc-replay" href="#sources">See it in the demo</a>
+    <section class="lc-example" id="correction" aria-labelledby="example-title">
+      <div class="lc-result">
+        <h2 class="lc-question" id="example-title">How long is a solar day on Venus?</h2>
+        <p class="lc-answer" aria-hidden="true">
+          <s>243</s>
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <strong>117 Earth days</strong>
+        </p>
+        <p class="lc-read">Corrected from 243 to 117 Earth days.</p>
+      </div>
+      <div class="lc-evidence">
+        <div class="lc-review">
+          <img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="24" height="24" loading="lazy">
+          <strong>Claude</strong>
+          <p>Venus takes 243 Earth days to spin once relative to the stars.</p>
+          <a data-i18n-skip href="https://blogs.esa.int/venustransit/2012/05/31/venus-and-earth-worlds-apart/">ESA</a>
         </div>
-      </details>
+        <div class="lc-review">
+          <img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="" width="24" height="24" loading="lazy">
+          <strong>DeepSeek</strong>
+          <p>A solar day runs from one sunrise to the next. On Venus that takes about 117 Earth days.</p>
+          <a data-i18n-skip href="https://science.nasa.gov/earth/climate-change/nasa-climate-modeling-suggests-venus-may-have-been-habitable/">NASA</a>
+        </div>
+      </div>
+      <a class="lc-film-link lc-replay" href="#sources">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="#lc-play-icon"/></svg>
+        <span>Watch the correction</span>
+      </a>
     </section>
 
     <section class="lc-models" id="models" aria-labelledby="team-title">

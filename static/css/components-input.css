@@ -215,7 +215,7 @@ body.is-hero .input-section:has(> .agent-composer-notice:not([hidden])) > .compo
      whispered. One step below it in size, the field stays the main thing. */
   font-size: var(--hero-greeting-size, clamp(1.375rem, 2.4vw, 1.75rem));
   font-weight: var(--font-weight-semibold);
-  letter-spacing: -0.025em;
+  letter-spacing: var(--tracking-hero);
   line-height: var(--line-height-heading);
   text-wrap: balance;
   color: var(--text-color);
@@ -327,7 +327,6 @@ body.is-hero .hero-greeting {
 @media (max-width: 679px) {
   .hero-greeting {
     margin-bottom: 14px;
-    letter-spacing: -0.012em;
   }
 }
 /* From the width where the examples are a grid (composer.css) the start
@@ -347,7 +346,6 @@ body.is-hero .hero-greeting {
     margin-bottom: calc(26px + var(--hero-grow) * 0.072);
     padding-left: var(--hero-edge);
     line-height: 1.08;
-    letter-spacing: -0.04em;
     text-align: left;
     text-wrap: wrap;
   }
@@ -367,7 +365,6 @@ body.is-hero .hero-greeting {
     transition: opacity var(--dur-press) var(--ease-out), visibility var(--dur-press) var(--ease-linear);
     font-size: var(--hero-greeting-size, var(--font-size-xl));
     line-height: 1.22;
-    letter-spacing: var(--tracking-tight);
     text-align: left;
     text-wrap: wrap;
     opacity: 1;
@@ -375,6 +372,7 @@ body.is-hero .hero-greeting {
     transform: none;
   }
   html.native-app body.is-hero:not(.direct-comparison-active) .hero-greeting {
+    letter-spacing: var(--tracking-tight);
     bottom: max(57svh, calc(302px + env(safe-area-inset-bottom, 0px)));
   }
   /* A third line in the small phone's privacy note raises all three

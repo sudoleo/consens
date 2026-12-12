@@ -746,7 +746,11 @@ die Textur vor der Schrift aus. Beide Farbschemata nutzen dasselbe Bild.
 `#product` nennt „Agent harness“ über dem Titel „One AI does the work.
 Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“. Die Markenkarte
 `og-home-v2.png` stammt aus `og_image.BRAND_HEADLINE`. `#landingField`
-öffnet den Composer. Der zweite Link führt direkt zum Film.
+öffnet den Composer. Die Navigation und der Einstieg füllen zusammen
+mindestens die sichtbare Fensterhöhe (100 svh). Beim Scrollen oder über
+„Demo ansehen“ gelangt man zum Film.
+Der Titel und die Begrüßung in der Web-App teilen sich die Schriftstärke
+und den Buchstabenabstand (`--tracking-hero` in `typography.css`).
 Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe, am
 Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
 (`html.launch-covered`, [ios-app.md](ios-app.md) „Abdeckung“).
@@ -769,7 +773,10 @@ erscheint nur bei gesetztem `live_watch_path`.
   `demo.mp4` und der eigenen mobilen Aufnahme `demo-phone.mp4` gehört je
   ein WebP des ersten Bildes. Die Media Query des `picture` gilt auch für das
   Video (Hochformat bis 720 px). `landing-chat.css` zeichnet den iPhone-Rahmen.
-  Im Desktopfilm ist der Mac enthalten.
+  Der Desktopfilm enthält den Laptop samt Rand und steht zentriert unter
+  Text und Kapiteln. Seine Breite ist auf 970 px begrenzt, davon entfallen
+  rund 835 px auf den Laptop. In schmalen oder niedrigen Fenstern stehen
+  die Bedienelemente über dem Gerät.
 - Kapitelanfänge stehen in `templates/landing.html` in
   Sekunden an den Knöpfen (`data-desktop`, `data-phone`).
   Beim Neuschnitt die Werte je Format und die gleichnamigen Vorschaubilder
@@ -783,9 +790,9 @@ erscheint nur bei gesetztem `live_watch_path`.
   pausiert es beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
   reduzierter Bewegung oder Datensparmodus startet nur ein Klick den Film.
   Ohne Skript bleiben Vorschau, Text und Videolink.
-- Das aufklappbare Venusbeispiel (`.lc-proof`) führt zu den Originalquellen
-  der ESA und NASA und zurück zu `#sources`. `static/landing/venus.webp`
-  ist eine Illustration. Der Inhalt funktioniert auch ohne JavaScript.
+- Das Beispiel unter `#correction` zeigt beide Anmerkungen und die Links
+  zu ESA und NASA auch ohne JavaScript. Der Link zur Korrektur im Film
+  führt direkt zum Kapitel `#sources`.
 - `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
   und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
