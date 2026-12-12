@@ -1340,7 +1340,20 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 }
 .dictation-button:focus-visible { outline: var(--focus-ring); }
 @media (pointer: coarse) {
-  .dictation-button::before { content: ""; position: absolute; inset: -4px -3px; }
+  .dictation-button::before { content: ""; position: absolute; inset: var(--hit-slop); }
+  /* Send reaches 4px into the 6px gap. Leave the microphone its own 4px. */
+  #dictate { margin-right: 2px; }
+}
+@media (max-width: 360px) {
+  /* Make room for the German hint in the closed pill. Send returns as
+     soon as the field opens or there is something to send. */
+  body.composer-collapsed .chat-input-container:has(> #questionInput:placeholder-shown)
+    #dictate:not([hidden]) ~ #sendButton[data-icon="send"]:disabled { display: none; }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  /* The touch gap beside (+) replaces the model row's auto margin.
+     Keep the microphone and Send at the edge even without start tools. */
+  .chat-input-container > .input-actions-container:has(> #dictate:not([hidden])) { margin-left: auto; }
 }
 @media (hover: hover) and (pointer: fine) {
   .chat-input-container .dictation-button:hover { background: var(--hover); }
