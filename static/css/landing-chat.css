@@ -267,12 +267,32 @@
 .lc-ready video { opacity: 1; }
 .lc-interactive .lc-screen { cursor: pointer; }
 .lc-status { display: none; }
-.lc-tools, .lc-interactive .lc-fallback { display: none; }
+.lc-explainer, .lc-tools, .lc-interactive .lc-fallback { display: none; }
+/* Share one row so opening Notes never shifts the player or its controls. */
+.lc-interactive .lc-explainer {
+  position: relative;
+  display: grid;
+  align-items: center;
+  width: min(94%, 760px);
+  margin: -4.7% auto 0;
+  color: var(--ink);
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(.9rem, 1.28vw, 1.125rem);
+  line-height: 1.45;
+}
+.lc-explainer p { grid-area: 1 / 1; margin: 0; }
+.lc-explainer p[aria-hidden="true"] { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .lc-explainer p {
+    transition: opacity var(--dur-layer) var(--ease-standard), visibility var(--dur-layer) var(--ease-standard);
+  }
+}
 .lc-interactive .lc-tools {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: -2.7% auto 0;
+  margin: 0 auto;
   position: relative;
   color: var(--ink-3);
   width: min(76%, 520px);
@@ -322,8 +342,9 @@
 .lc-credits p { margin: .75em auto 0; }
 .lc-live { margin: 16px auto 0; }
 .lc-film:fullscreen { background: #050505; display: grid; align-content: center; justify-items: center; }
-.lc-film:fullscreen .lc-device { width: min(100%, calc((100vh - 60px) * 1.6)); }
+.lc-film:fullscreen .lc-device { width: min(100%, calc((100vh - 88px) * 1.6)); }
 .lc-film:fullscreen .lc-screen { clip-path: none; }
+.lc-film:fullscreen .lc-explainer { color: white; margin-top: 0; }
 .lc-film:fullscreen .lc-tools { color: white; margin-top: 0; --ink: white; --line: #ffffff3d; }
 .lc-film:fullscreen .lc-device::before { display: none; }
 .lc-expand[hidden] { display: none; }
@@ -344,7 +365,7 @@
     container-type: inline-size;
     filter: drop-shadow(0 14px 16px #0002);
   }
-  .lc-film:fullscreen .lc-device { width: min(96vw, 43svh); }
+  .lc-film:fullscreen .lc-device { width: min(96vw, 43svh, calc((100svh - 112px) * .48)); }
   .lc-device::before {
     inset: 0;
     filter: none;
@@ -420,7 +441,8 @@
     left: 50%;
     transform: translateX(-50%);
   }
-  .lc-interactive .lc-tools { width: min(92%, 345px); gap: 8px; margin-top: 14px; }
+  .lc-interactive .lc-explainer { width: min(92%, 360px); margin-top: 14px; }
+  .lc-interactive .lc-tools { width: min(92%, 345px); gap: 8px; }
   .lc-credits { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {

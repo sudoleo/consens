@@ -25,6 +25,10 @@ const PAGE = `
         <picture><source media="(max-width: 720px) and (orientation: portrait)"></picture>
         <video data-desktop="demo.mp4" data-phone="demo-phone.mp4"></video>
       </div>
+      <div class="lc-explainer">
+        <p data-desktop="26.2" data-phone="22.8" data-end-desktop="30.3" data-end-phone="27.6" aria-hidden="true">Notes</p>
+        <p data-desktop="56.8" data-phone="48.7" data-end-desktop="63.5" data-end-phone="54.5" aria-hidden="true">Sources</p>
+      </div>
       <button class="lc-toggle"></button><input type="range" disabled>
       <span class="lc-clock"></span><button class="lc-expand"></button><a class="lc-fallback"></a>
     </figure>
@@ -120,6 +124,32 @@ describe("landing movie and composer", () => {
     expect(movie.currentTime).toBe(65);
     expect(movie.getAttribute("src")).toBe("demo.mp4");
     expect(document.querySelector(".lc-fallback").getAttribute("href")).toBe("demo.mp4");
+  });
+
+  it.each([false, true])("only explains the visible Notes panel, phone=%s", phone => {
+    const { document, window, mobile, videos: [movie], view, settle } = page({ phone });
+    view(.9);
+    settle();
+    const active = () => [...document.querySelectorAll('.lc-explainer p[aria-hidden="false"]')].map(el => el.textContent);
+    const tick = time => {
+      movie.currentTime = time;
+      movie.dispatchEvent(new window.Event("timeupdate"));
+      return active();
+    };
+    expect(tick(21)).toEqual([]);
+    expect(tick(24)).toEqual(phone ? ["Notes"] : []);
+    expect(tick(29)).toEqual(phone ? [] : ["Notes"]);
+    expect(tick(31)).toEqual([]);
+    expect(tick(phone ? 50 : 59)).toEqual(["Sources"]);
+    expect(tick(phone ? 55 : 64)).toEqual([]);
+    expect(tick(0)).toEqual([]);
+    const slider = document.querySelector(".lc-film input");
+    slider.value = phone ? 24 : 29;
+    slider.dispatchEvent(new window.Event("input"));
+    expect(active()).toEqual(["Notes"]);
+    mobile.matches = !phone;
+    mobile.dispatchEvent(new window.Event("change"));
+    expect(active()).toEqual([]);
   });
 
   it("keeps the active caption in sync through seeks, Watch links and the loop", () => {

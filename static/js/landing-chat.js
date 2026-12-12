@@ -84,6 +84,7 @@
   const expand = figure.querySelector(".lc-expand");
   const chapters = [...demo.querySelectorAll(".lc-chapters button")];
   const captions = [...demo.querySelectorAll(".lc-caption")];
+  const explanations = [...figure.querySelectorAll(".lc-explainer p")];
   const watch = document.getElementById("watch");
   const variant = el => phone.matches ? el.dataset.phone : el.dataset.desktop;
   const at = el => Number(variant(el));
@@ -111,6 +112,16 @@
     return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
   }
 
+  function explain(time) {
+    for (const cue of explanations) {
+      const end = Number(phone.matches ? cue.dataset.endPhone : cue.dataset.endDesktop);
+      const active = time >= at(cue) && time < end;
+      if (active !== (cue.getAttribute("aria-hidden") === "false")) {
+        cue.setAttribute("aria-hidden", String(!active));
+      }
+    }
+  }
+
   function progress() {
     if (!Number.isFinite(video.duration) || !video.duration) return;
     slider.max = String(video.duration);
@@ -118,6 +129,7 @@
     slider.value = String(video.currentTime);
     slider.style.setProperty("--progress", (100 * video.currentTime / video.duration) + "%");
     output.textContent = clock(Math.ceil(video.duration - video.currentTime));
+    explain(video.currentTime);
     showChapter(chapters.filter(button => at(button) <= video.currentTime).length - 1);
     // The Watch is a cue within the first chapter. Its fragment stays in
     // the URL even after playback moves on to the sources.
@@ -177,6 +189,7 @@
       video.load();
     }
     pending = at(keepWatch ? watch : chapter);
+    explain(pending);
     figure.classList.remove("lc-ready", "lc-playing");
     figure.classList.add("lc-interactive");
     demo.classList.add("lc-enabled");

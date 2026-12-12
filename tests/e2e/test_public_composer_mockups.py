@@ -225,6 +225,19 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
                 assert cue <= video.evaluate('el => el.currentTime') < cue + 2
             page.locator('.lc-toggle').click()
             assert video.evaluate("el => el.paused")
+            hint = page.locator('.lc-explainer p[aria-hidden="false"]')
+            controls = page.locator('.lc-tools')
+            controls_top = controls.evaluate('el => el.getBoundingClientRect().top + scrollY')
+            for moment, word in [
+                (24 if width == 390 else 28, 'Anmerkungen' if lang == 'de' else 'Notes'),
+                (50 if width == 390 else 59, 'Quelle' if lang == 'de' else 'source'),
+            ]:
+                video.evaluate('(el, time) => { el.currentTime = time; }', moment)
+                expect(hint).to_have_count(1)
+                expect(hint).to_contain_text(word)
+                assert abs(controls.evaluate('el => el.getBoundingClientRect().top + scrollY') - controls_top) < 1
+            video.evaluate('el => { el.currentTime = 0; }')
+            expect(hint).to_have_count(0)
     finally:
         context.close()
 

@@ -753,8 +753,13 @@ Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 
 Unter `#product` enthält `#harness` einen stummen Produktfilm mit Beispieldaten.
-Die drei Kapitel zeigen eine überprüfte Reiseplanung samt Watch, eine anhand
-von Quellen korrigierte Antwort und eine Datenauswertung im Arbeitsplatz.
+Im ersten Kapitel korrigiert der Agent die Reiseroute nach einem Prüfhinweis.
+Die Anmerkungen zeigen die Änderung samt Begründung. Erst danach bittet
+die Nutzerin um eine Watch für die Passöffnung. Die weiteren Kapitel zeigen
+eine anhand von Quellen korrigierte Antwort und eine Datenauswertung im Arbeitsplatz.
+Unter dem Gerät blendet `.lc-explainer` beim Öffnen der Anmerkungen
+kurze Erklärungen ein. Die Zeitfenster stehen pro Aufnahme in der Vorlage,
+`landing-chat.js` folgt der Wiedergabe auch beim Springen und beim Formatwechsel.
 Die Navigation springt mit `#watch` zur Watch im ersten Kapitel.
 `public-nav.js` folgt der Wiedergabe über `#watch[data-current]`. Nur mit
 `live_watch_path` folgt ein Link zu einer kuratierten öffentlichen Watch.
