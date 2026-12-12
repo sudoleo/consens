@@ -1168,14 +1168,12 @@ Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
 iPhone-App, und `App.saveFile`; seit 2026-12-10), `app-bootstrap.js`, `app-state.js`,
 `auth-session-state.js`, `run-registry.js`, `watch-state.js` und
 `error-reporter.js` (Gruppe
-`head`, render-blockierend, weil sie den First Paint seeden), dann lokale Vendor-Libs
-(`marked`, `DOMPurify`, KaTeX + Auto-Render; alle `defer`, seit 2026-10-15 auch
-marked und DOMPurify: kein Head-Skript ruft sie, und deferred Skripte und Module
-laufen in Dokumentreihenfolge, also vor `firebase.js` und der `app`-Gruppe), der same-origin
-`email-verify.js` als inhaltsadressierte `window.App.emailVerification`-Brücke,
-die Gruppe `auth` (deferred) mit den Ebenen-Modulen `motion.js`,
-`modal-dialog.js`, `popover.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`, `dictation.js`, dem
-`auth-bootstrap.js`-Watchdog, `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte) und `chat-archive.js` (Archiv erledigter Chats) vor
+`head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
+die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
+und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
+`modal-dialog.js`, `popover.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
+`marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
 Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 `app-ui.js` und die Feature-Module unter `static/js/` in fester Reihenfolge,
@@ -1293,8 +1291,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ohne App nichts, nie `navigator.vibrate`, wirft nie, höchstens ein Impuls je
   40 ms) und **`App.share({title, text, url})`** → `Promise<boolean>` (das
   Teilen-Sheet der App, sonst `navigator.share`, sonst `false`; lehnt nie ab).
-  Sagt der App nach `DOMContentLoaded` und zwei Frames `ready`, damit ihre
-  Abdeckung fällt. `App.saveFile(blob, name)` ist **der eine
+  `App.composerReady()` meldet einmalig nach zwei Animationsframes `ready`,
+  sobald `composer-invite.js` das Feld eingerichtet hat. Damit nimmt die
+  App den ersten Tipp auch bei ausstehendem Firebase-Download an.
+  `DOMContentLoaded` bleibt der Rückfall. `app-bootstrap.js` sichert schon
+  die erste Eingabe eines Gastes. Ein erstes Gastergebnis erhält Text und
+  Auswahl im Feld, Abmeldung und Kontowechsel leeren es weiterhin. `App.saveFile(blob, name)` ist **der eine
   Weg, eine Datei zu sichern**: in der App das Teilen-Sheet, im Browser ein
   Download über ein verstecktes `<a download>`. Downloads in
   `attachments.js`, `agent-workspace.js`, `agent-google.js` und
@@ -1578,7 +1580,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   lesen Dauer und Kurve hier. Unter dem Finger (seit 2026-12-11) setzt es
   `data-pressed` auf das berührte Bedienelement (eine Tonstufe sofort,
   `foundation.css` „Touch“) und lässt sie beim Loslassen in `--dur-release`
-  ausgleiten; ein leerer `touchstart`-Listener lässt WebKit `:active` unter
+  ausgleiten. Die Animation geht vom Druckschatten zum aktuellen Stil des
+  Knopfes über, ohne beim Loslassen das Layout abzufragen. Ein leerer
+  `touchstart`-Listener lässt WebKit `:active` unter
   dem Finger zeichnen. `foundation.css` setzt dort auch `touch-action:
   manipulation` auf Bedienelemente und nimmt Chrom (Knöpfe, Leisten,
   Schublade, Blätter, Hinweiszeile) die Textauswahl und das Link-Menü;
@@ -1674,15 +1678,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sie (Capture: ein offener Dialog oder ein Popover bekommt Escape zuerst,
   das Umbenennen-Feld und seit 2026-10-31 die Chatsuche behalten ihr eigenes
   Escape; das nächste schließt die Schublade).
-  Seit 2026-10-20 (Apple-Audit F11, `bindDrawerSwipe`) folgt sie einem
-  Finger nach links (Pointer-Events `pointerType: "touch"`, auf der Leiste
-  oder dem abgedunkelten Rest): die Leiste per Inline-`transform`
-  (`.sidebar.is-dragging` ohne Transition), das Dimm (`body::after`) per
-  pausierter Web Animation; ab einem Drittel Weg oder einem Wisch schließt sie
-  (`closeOverlaySidebar`, Fokus zurück an den Menüknopf), sonst gleitet sie
-  zurück; Leiste und Dimm laufen von der Fingerstelle weiter (für das Dimm
-  eine eigene Animation, weil eine abgebrochene Script-Animation ihren Wert
-  keiner CSS-Transition übergibt). `touch-action: pan-y pinch-zoom` an der
+  `bindDrawerSwipe` führt Leiste und Abdunklung mit dem Finger.
+  Erst eine seitliche Bewegung misst die Breite und übernimmt bei einem
+  Richtungswechsel die sichtbare Position. Pro Frame setzt ein gemeinsamer
+  rAF `transform` und `--drawer-progress` für `body::after`. Ab einem Drittel
+  Weg oder mit Schwung schließt die Leiste. Beim Loslassen laufen Leiste
+  und Abdunklung mit `--dur-sheet-out` und `--ease-out` vom selben Stand
+  weiter. `touch-action: pan-y pinch-zoom` an der
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
   trotzdem.
@@ -1757,7 +1759,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   iOS-Einstellungen; Ablauf unter „Settings am Handy“ im Layout-Abschnitt.
   Ordnet und kleidet nur die Steuerelemente und IDs des Desktops, eine zweite
   Logik gibt es nicht.
-- **`model-picker.js`** — In der mobilen Anbieterliste steht das gewählte
+- **`model-picker.js`** — Beim Start synchronisiert `initCustomModelPicker`
+  nur den sichtbaren Knopf. Die Optionen entstehen beim Öffnen, unveränderte
+  Beschriftungen bleiben stehen. In der mobilen Anbieterliste steht das gewählte
   Modell unter seinem Anbieter. Der Kopf mit dem Rückweg bleibt beim Scrollen
   unter dem Griff stehen. `renderBackRow` stellt den Fokus anhand des
   `data-focus-key` auf der besuchten Zeile wieder her, auch wenn ein anderes
@@ -4270,8 +4274,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `head`-Bundle (vor `app-bootstrap.js`): `App.sizeQuestionInput(input,
   {instant})` misst und setzt die Hoehe ohne Listener, damit
   `app-bootstrap.js` einen wartenden Entwurf vor dem ersten Paint groessen kann.
-  `App.initComposerAutosize` (app-init.js) installiert die Input-/Viewport- und
-  Placeholder-Listener; `App.resizeQuestionInput()` bleibt der explizite,
+  `App.initComposerAutosize` (zuerst in `composer-invite.js`) installiert
+  die Listener pro Feld genau einmal. Start, Eingabe und Breitenänderung
+  teilen einen Frame. Passt der Text in die Mindesthöhe, genügt bei der
+  Eingabe ein Vergleich von `clientHeight` und `scrollHeight` ohne Zwilling.
+  `App.resizeQuestionInput()` bleibt der explizite,
   synchrone Trigger. Beim Tippen prüft `app-init.js` über `syncSendAccess`
   nur den Sendezustand, im laufenden Chat übernimmt `syncSendButtonRunning`.
   Kontoänderungen setzen weiterhin Feldrechte und Platzhalter über
@@ -4596,8 +4603,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Nachmessung kürzt es auf `max(Inhaltshöhe, Fensterunterkante)` (das
   Fenster in seiner größten Höhe bei dieser Breite, `tallest`, damit
   einklappende Handy-Leisten das Seitenende nicht über sich finden); auch
-  nach dem Lauf, wachsen tut es nur, solange er arbeitet. Auch jedes
-  Scrollen misst nach, solange `peak` gesetzt ist: Nach dem Lauf kommt
+  nach dem Lauf, wachsen tut es nur, solange er arbeitet. Beim Scrollen
+  wird nur nachgemessen, wenn `peak` tatsächlich Platz unter dem Inhalt
+  reserviert (`holdingSpace`). Nach dem Lauf kommt
   keine Änderung mehr, und wer hoch- und wieder runterscrollte, fand das
   Weiß unter dem Turn sonst wieder. Ist nach dem Lauf nichts Höheres mehr zu
   halten (`peak` ≤ Inhaltshöhe), fällt `peak` auf 0, und das Scrollen misst
@@ -5706,7 +5714,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   rAF-Scroll mit hoch und zurück. Bei Richtungswechsel zählt der tatsächlich
   gescrollte Weg, bei Dauer 0 endet eine laufende Animation sofort. Ein
   Sprung des Threads (Senden, „Neueste Nachricht“, ein geöffneter Chat;
-  `chat-scroll.js` ruft `anchor()`) setzt den Platz neu: Was vorher mitfuhr,
+  `chat-scroll.js` ruft `anchor()`) beendet sofort die laufende
+  Tastaturbewegung und setzt den Platz neu. Was vorher mitfuhr,
   gibt die sinkende Tastatur nicht zurück, und der Boden unter der neuesten
   Frage (`chat-scroll.js` `floorTop`) hält sie oben. Der Platz zählt in
   diesem Boden mit (`App.composerKeyboard.room()`); schrumpft er, wächst der
@@ -5833,7 +5842,10 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   ein. `onIdTokenChanged` richtet eine Sitzung (UID + Auth-Generation) nur
   einmal ein; der stündliche Token-Refresh erneuert nur noch das
   Session-Cookie (`/confirm-registration`) statt Status, Usage, Watches und
-  Account-Menü neu zu laden. `/usage` läuft beim Start nur noch, wenn
+  Account-Menü neu zu laden. Beim normalen Start laufen das Cookie,
+  `/user_status` und die Kontoeinstellungen parallel. Status und Einstellungen
+  haben jeweils ein eigenes Token. Der Rückweg zu einem privaten Link wartet
+  auf das Cookie. `/usage` läuft beim Start nur noch, wenn
   `/user_status` scheiterte (gleiche Nutzlast). Beide Anfragen gehen sofort
   los, ihre Antworten wendet `firebase.js` aber erst nach
   `DOMContentLoaded` an (`appStarted`, seit 2026-10-29): Das Modul läuft vor

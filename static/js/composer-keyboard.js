@@ -154,11 +154,13 @@
       document.body.style.setProperty("--keyboard-inset", `${reach}px`);
     }
     const section = composer();
+    const next = open ? Array.from(document.querySelectorAll(LAYERS)) : [];
     for (const layer of layers) {
+      if (next.includes(layer)) continue;
       layer.style.removeProperty("--keyboard-top");
       layer.style.removeProperty("--keyboard-height");
     }
-    layers = open ? Array.from(document.querySelectorAll(LAYERS)) : [];
+    layers = next;
     if (open) {
       section?.style.setProperty("--keyboard-lift", `${Math.round(lift)}px`);
       for (const layer of layers) {
@@ -185,9 +187,11 @@
   // than PANNED_HOLD_MS, the composer follows by offsetTop and the state is
   // reported once, with both, so the analysis tells which one it was.
   function panned(candidate) {
-    const top = viewport.offsetTop;
-    const inset = window.innerHeight - viewport.height;
-    if (!candidate || (top <= PANNED_MIN_PX && inset <= PANNED_MIN_PX)) {
+    // Reading the viewport after the app has lifted the dock would flush
+    // layout. Only a browser with no keyboard needs this Safari check.
+    const top = candidate ? viewport.offsetTop : 0;
+    const inset = candidate ? window.innerHeight - viewport.height : 0;
+    if (top <= PANNED_MIN_PX && inset <= PANNED_MIN_PX) {
       pannedSince = 0;
       clearTimeout(holdTimer);
       pan(0);
@@ -257,6 +261,10 @@
     const detail = event.detail || {};
     const height = Number(detail.height);
     if (!Number.isFinite(height)) return;
+    // Capture the thread and viewport before changing any keyboard CSS.
+    // The pending focus frame is superseded by this synchronous message.
+    const end = threadEnd();
+    const view = readViewport();
     const was = appCover;
     appCover = Math.max(0, height);
     let ms = Number(detail.duration);
@@ -272,11 +280,10 @@
       clearTimeout(moveTimer);
       document.body.classList.remove(MOVING_CLASS);
     }
-    const end = threadEnd();
+    syncViewport(view);
     if (appCover > room) setRoom(appCover);
-    sync();
     carry(appCover - was, end, ms, easing);
-    if (appCover > KEYBOARD_MIN_PX) reveal(root.clientHeight - appCover);
+    if (appCover > KEYBOARD_MIN_PX) reveal(view.layoutHeight - appCover);
   }
 
   // Safari lets the visible part pan over the page down to what the keyboard
@@ -296,6 +303,7 @@
   // frame shorter, which would clamp the offset and drop the thread.
   function setRoom(px) {
     const next = Math.max(0, Math.round(px));
+    if (next === room) return;
     const shrinks = next < room;
     room = next;
     if (shrinks) window.App.chatScroll?.changed?.();
@@ -329,8 +337,12 @@
   }
 
   function carry(delta, end, ms, easing) {
-    cancelAnimationFrame(rideFrame);
-    const settle = () => { if (appCover < room) setRoom(appCover); };
+    if (rideFrame) cancelAnimationFrame(rideFrame);
+    rideFrame = 0;
+    const settle = () => {
+      rideFrame = 0;
+      if (appCover < room) setRoom(appCover);
+    };
     if (!delta || end === null) { settle(); return; }
     const top = window.scrollY;
     let target;
@@ -413,12 +425,16 @@
     if (below > 0) window.scrollBy({ top: below, behavior: window.App?.scrollBehavior?.() || "auto" });
   }
 
-  function sync() {
-    frame = 0;
+  function readViewport() {
     // Hineingezoomt schrumpft das sichtbare Viewport auch ohne Tastatur.
     const unzoomed = Math.abs((viewport.scale || 1) - 1) < 0.01;
     const layoutHeight = root.clientHeight;
-    const covered = layoutHeight - viewport.height;
+    return { layoutHeight, covered: layoutHeight - viewport.height, unzoomed };
+  }
+
+  function syncViewport({ layoutHeight, covered, unzoomed }) {
+    if (frame) window.cancelAnimationFrame(frame);
+    frame = 0;
     if (appKeyboard && !(unzoomed && covered > KEYBOARD_MIN_PX)) {
       // The app's word alone: nothing pans, the keyboard covers appCover of
       // the layout viewport's bottom for as long as it is up.
@@ -441,8 +457,10 @@
     panned(media.matches && unzoomed && !open && !typing());
   }
 
+  function sync() { syncViewport(readViewport()); }
+
   function schedule() {
-    if (!frame) frame = window.requestAnimationFrame(sync);
+    if (!frame) frame = window.requestAnimationFrame(() => { frame = 0; sync(); });
   }
 
   // A tap into a field: if this device's keyboard is known, the composer
@@ -496,7 +514,14 @@
   // chat-scroll.js) sets the page's place anew: what rode up before it is
   // not given back when the keyboard goes. The question Send had put at
   // the top fell by the keyboard's height.
-  function anchor() { carried = 0; }
+  function anchor() {
+    // An explicit chat jump owns scrolling from this point. A remaining
+    // keyboard frame would otherwise keep pulling it back to the old turn.
+    if (rideFrame) cancelAnimationFrame(rideFrame);
+    rideFrame = 0;
+    carried = 0;
+    if (appCover < room) setRoom(appCover);
+  }
 
   window.App.composerKeyboard = { sync: sync, anchor: anchor, room: () => room };
 })();

@@ -3,12 +3,12 @@
 //
 // Head bundle (render-blocking, no DOM work at load): app-bootstrap.js sizes
 // a question that waits in the field before the first paint
-// (App.sizeQuestionInput). app-init installs the listeners once
-// (App.initComposerAutosize); App.resizeQuestionInput remains the public
-// trigger.
+// (App.sizeQuestionInput). Early input and the full app share a single
+// set of listeners (App.initComposerAutosize) and an explicit trigger
+// (App.resizeQuestionInput).
 //
-// The text is measured in a hidden twin with the field's sizing styles, not
-// in the field itself. Measuring the field at height 0 made it, and the page
+// Changes in height are measured in a hidden twin with the field's sizing
+// styles. Measuring the field at height 0 made it, and the page
 // with it, a moment shorter on every key press (a reader at the end of a long
 // chat was pulled up by the scroll clamp), and it gave the height no start
 // value to glide from: the start field grows downward in one soft step per
@@ -46,12 +46,17 @@
 
   function measure(input, width) {
     const styles = window.getComputedStyle(input);
-    const mirror = twinFor(input);
+    const minHeight = Number.parseFloat(styles.minHeight) || 52;
+    const maxHeight = Number.parseFloat(styles.maxHeight) || 220;
+    // The closed phone pill always holds one line. The hint is clipped
+    // there, and expanding it measures the open field afresh.
+    if (!input.value && minHeight === maxHeight) {
+      return { minHeight, maxHeight, contentHeight: minHeight, nextHeight: minHeight };
+    }
     // Reading the live style between writes to the twin forces the
     // browser to flush styles while the field grows.
     const values = SIZING.map(name => styles.getPropertyValue(name));
-    const minHeight = Number.parseFloat(styles.minHeight) || 52;
-    const maxHeight = Number.parseFloat(styles.maxHeight) || 220;
+    const mirror = twinFor(input);
     SIZING.forEach((name, i) => {
       if (mirror.style.getPropertyValue(name) !== values[i]) mirror.style.setProperty(name, values[i]);
     });
@@ -84,12 +89,14 @@
     return measured;
   }
 
+  const measuredWidths = new WeakMap();
   function sizeQuestionInput(input, options = {}) {
     if (!input || !input.isConnected) return null;
     // Not shown (Watches hides the chat column): at width 0 the twin set
     // every word on its own line and the multiline form stayed after the
     // way back. The width observer measures again once the field returns.
     const width = input.getBoundingClientRect().width;
+    measuredWidths.set(input, width);
     if (!width) return null;
     const instant = options.instant !== false;
     const measured = apply(input, instant, width);
@@ -115,7 +122,9 @@
       // Die neue Breite ergibt eine andere Zeilenzahl — ohne zweite
       // Messung bliebe die Hoehe der alten Form bis zum naechsten
       // Tastendruck stehen.
-      return apply(input, true, input.getBoundingClientRect().width);
+      const nextWidth = input.getBoundingClientRect().width;
+      measuredWidths.set(input, nextWidth);
+      return apply(input, true, nextWidth);
     }
     return measured;
   }
@@ -131,22 +140,46 @@
     return box.height > 0 && box.top >= top - 1 && box.bottom <= bottom + 1;
   }
 
+  // While the field already sits at its minimum, it can only grow.
+  // Read its existing layout once. A fit needs no copy into the twin
+  // and no second layout. Growth, a transition or any taller field still
+  // uses the twin so shrinking never moves the caret or the page.
+  function fitsAtMinimum(field) {
+    if (!field.value || field.style.overflowY !== "hidden") return false;
+    const minimum = parseFloat(window.getComputedStyle(field).minHeight);
+    const height = field.clientHeight;
+    return height > 0 && height === Math.ceil(minimum)
+      && field.style.height === Math.ceil(minimum) + "px" && field.scrollHeight <= height;
+  }
+
+  const installed = new WeakMap();
   window.App.initComposerAutosize = function (questionInput) {
     if (!questionInput) return () => {};
-    const resizeQuestionInput = () => sizeQuestionInput(questionInput);
+    if (installed.has(questionInput)) return installed.get(questionInput);
+    let measureFrame = null, instant = false;
+    const resizeQuestionInput = () => {
+      if (measureFrame !== null) cancelAnimationFrame(measureFrame);
+      measureFrame = null;
+      instant = false;
+      return sizeQuestionInput(questionInput);
+    };
+    installed.set(questionInput, resizeQuestionInput);
 
     // Typing measures once per frame, before it is painted and after every
     // other write of the task: sending clears the field in the same click
     // that builds the thread, and a measurement in between forced the whole
     // new layout once more.
-    let inputFrame = null;
-    questionInput.addEventListener("input", () => {
-      if (inputFrame !== null) return;
-      inputFrame = requestAnimationFrame(() => {
-        inputFrame = null;
-        sizeQuestionInput(questionInput, { instant: false });
+    function schedule(immediateHeight) {
+      instant ||= immediateHeight;
+      if (measureFrame !== null) return;
+      measureFrame = requestAnimationFrame(() => {
+        measureFrame = null;
+        const now = instant;
+        instant = false;
+        if (now || !fitsAtMinimum(questionInput)) sizeQuestionInput(questionInput, { instant: now });
       });
-    });
+    }
+    questionInput.addEventListener("input", () => schedule(false));
 
     // Typing never moves the conversation. Chrome brings the caret into view
     // as if the sticky composer stood at the page's end, so a reader further
@@ -170,34 +203,25 @@
       window.scrollTo({ top: typingTop, left: window.scrollX, behavior: "instant" });
     }, { passive: true });
     window.addEventListener("resize", resizeQuestionInput, { passive: true });
-    // Empty textarea scrollHeight includes its placeholder. Only a new hint
-    // counts: the same words written again (the Agent's composer does it on
-    // every key press) re-measured at once and cut the soft growth short.
+    // Only an empty textarea takes its height from the hint. A hint
+    // updated behind a draft must not interrupt its growth.
     let placeholder = questionInput.placeholder;
     new MutationObserver(() => {
-      if (questionInput.placeholder === window.App.t(placeholder)) return;
+      if (questionInput.placeholder === (window.App.t?.(placeholder) ?? placeholder)) return;
       placeholder = questionInput.placeholder;
-      resizeQuestionInput();
+      if (!questionInput.value) resizeQuestionInput();
     }).observe(questionInput, { attributes: true, attributeFilter: ["placeholder"] });
 
     // A viewport or sidebar change can animate the available width after the
     // window resize event. Re-measure each actual width, including its final
     // value. Ignore height-only notifications from our own writes.
-    let previousWidth = questionInput.getBoundingClientRect().width;
-    let widthFrame = null;
     if (typeof ResizeObserver === "function") {
-      new ResizeObserver(() => {
-        const width = questionInput.getBoundingClientRect().width;
-        if (width === previousWidth) return;
-        previousWidth = width;
-        if (widthFrame !== null) return;
-        widthFrame = requestAnimationFrame(() => {
-          widthFrame = null;
-          resizeQuestionInput();
-        });
-      }).observe(questionInput);
+      new ResizeObserver(entries => {
+        const width = entries?.[0]?.borderBoxSize?.[0]?.inlineSize ?? questionInput.getBoundingClientRect().width;
+        if (width !== measuredWidths.get(questionInput)) schedule(true);
+      }).observe(questionInput, { box: "border-box" });
     }
-    requestAnimationFrame(resizeQuestionInput);
+    schedule(true);
     return resizeQuestionInput;
   };
 })();

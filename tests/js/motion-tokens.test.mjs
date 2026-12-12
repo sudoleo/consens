@@ -291,3 +291,33 @@ describe("disclosures (C11)", () => {
     vi.restoreAllMocks();
   });
 });
+
+describe("touch feedback", () => {
+  it("releases without a synchronous style read and only for the pressing finger", () => {
+    const { window, document } = loadScripts(["static/js/motion.js"], {
+      body: '<button id="send"></button><div id="bookmarksContainer"><button id="row"></button></div>',
+      before(w) { w.matchMedia = query => ({ matches: query.includes("pointer: coarse") }); },
+    });
+    function touch(button, type, pointerId = 1) {
+      const event = new window.Event("pointer" + type, { bubbles: true });
+      Object.assign(event, { pointerType: "touch", isPrimary: pointerId === 1, pointerId });
+      button.dispatchEvent(event);
+    }
+    const button = document.getElementById("send");
+    button.animate = vi.fn();
+    touch(button, "down");
+    const styles = vi.spyOn(window, "getComputedStyle");
+    touch(button, "up", 2);
+    expect(button.hasAttribute("data-pressed")).toBe(true);
+    touch(button, "up");
+    expect(button.hasAttribute("data-pressed")).toBe(false);
+    expect(button.animate).toHaveBeenCalledWith(
+      [{ boxShadow: "var(--press-shadow)", offset: 0 }], expect.objectContaining({ duration: 160 }));
+    const row = document.getElementById("row");
+    touch(row, "down");
+    expect(row.hasAttribute("data-pressed")).toBe(false);
+    touch(row, "cancel");
+    expect(styles).not.toHaveBeenCalled();
+    styles.mockRestore();
+  });
+});

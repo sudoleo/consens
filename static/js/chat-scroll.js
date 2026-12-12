@@ -87,6 +87,9 @@
   // they fold, the activity opened once) left a screen of white under the
   // turn to scroll into.
   let floor = "", peak = 0, tallest = 0;
+  // Only a peak holding space under the reader can shrink on scroll.
+  // Normal streaming growth is observed on the column and the reserve.
+  let holdingSpace = false;
   // The turn's own height: the column without the room the reserve fills.
   // The column alone holds its floor, and a floor measured into the next
   // floor would never let go.
@@ -109,6 +112,7 @@
     }
     if (reserve.parentNode !== column) column.append(reserve);
     const question = head();
+    holdingSpace = false;
     let target = null;
     let next = "";
     if (question && !document.body.classList.contains("is-hero") && column.getClientRects().length) {
@@ -141,8 +145,8 @@
         // Down to the layout's unit, like the end above.
         if (!hold) peak = Math.min(peak, Math.max(content, Math.floor((tallest - after - bounds.top) * 64) / 64));
         if (working) peak = Math.max(peak, content);
-        // Nothing taller left to hold: scrolling stops measuring (below).
         else if (peak <= content) peak = 0;
+        holdingSpace = peak > content;
       }
       // The column's own floor (shell.css) still holds on a short page,
       // the keyboard's room in it: a first question sent with the keyboard
@@ -172,22 +176,27 @@
   // reach (up to SHOW_FAR) the wait ends; the next scroll or layout change
   // starts it again, instead of a check in every frame while idle.
   const SHOW_FAR = 160, SHOW_AFTER_MS = 500;
-  let farSince = null, showFrame = 0;
-  function away() { return !valid() || !!jump || attached || occupied() || maxTop() - window.scrollY <= NEAR_END; }
+  let showTimer = 0;
+  function distanceToEnd() {
+    return !valid() || jump || attached || occupied() ? 0 : maxTop() - window.scrollY;
+  }
   function syncButton() {
     if (button) {
-      if (away()) { if (!button.hidden) button.hidden = true; farSince = null; }
-      else if (button.hidden && !showFrame) showFrame = window.requestAnimationFrame(showWhenFar);
+      const distance = distanceToEnd();
+      if (distance <= SHOW_FAR) {
+        if (showTimer) window.clearTimeout(showTimer);
+        showTimer = 0;
+        if (!button.hidden && distance <= NEAR_END) button.hidden = true;
+      } else if (button.hidden && !showTimer) {
+        // Scroll and resize events cancel the wait. Only the deadline
+        // needs a fresh measurement, not every frame of a half-second.
+        showTimer = window.setTimeout(() => {
+          showTimer = 0;
+          if (distanceToEnd() > SHOW_FAR) button.hidden = false;
+        }, SHOW_AFTER_MS);
+      }
     }
     document.body.classList.toggle("chat-scroll-following", !!jump && !!valid());
-  }
-  function showWhenFar(now) {
-    showFrame = 0;
-    if (!button || !button.hidden) return;
-    if (away() || maxTop() - window.scrollY <= SHOW_FAR) { farSince = null; return; }
-    if (farSince === null) farSince = now;
-    if (now - farSince >= SHOW_AFTER_MS) { button.hidden = false; farSince = null; return; }
-    showFrame = window.requestAnimationFrame(showWhenFar);
   }
   function pause() {
     jump = null;
@@ -209,7 +218,7 @@
   // after the run (its row, a card) still belongs to it: the following ends
   // ATTACH_TAIL_MS later.
   const ATTACH_EASE_MS = 90, ATTACH_TAIL_MS = 1500;
-  let attached = false, attachFrame = 0, attachLast = 0, attachEnd = 0, attachY = 0;
+  let attached = false, attachFrame = 0, attachLast = 0, attachTimer = 0, attachY = 0;
   function working() {
     return Boolean(context?.runId && App.runRegistry?.isExecuting?.(context.runId));
   }
@@ -217,11 +226,12 @@
     if (!attached) return;
     attached = false;
     if (attachFrame) window.cancelAnimationFrame(attachFrame);
-    attachFrame = 0;
+    if (attachTimer) window.clearTimeout(attachTimer);
+    attachFrame = attachTimer = 0;
     document.body.classList.remove("chat-scroll-attached");
   }
   function attach() {
-    attached = true; attachLast = 0; attachEnd = 0; attachY = window.scrollY;
+    attached = true; attachLast = 0; attachY = window.scrollY;
     document.body.classList.add("chat-scroll-attached");
     follow();
   }
@@ -232,9 +242,13 @@
     attachFrame = 0;
     if (!attached) return;
     if (!valid() || occupied()) { detach(); syncButton(); return; }
-    if (!working()) {
-      if (!attachEnd) attachEnd = now + ATTACH_TAIL_MS;
-      else if (now >= attachEnd) { detach(); syncButton(); return; }
+    if (!working() && !attachTimer) {
+      // Late content still asks follow() for a frame. While nothing
+      // changes there is no need to measure the page to keep time.
+      attachTimer = window.setTimeout(() => {
+        attachTimer = 0;
+        if (!working()) { detach(); syncButton(); }
+      }, ATTACH_TAIL_MS);
     }
     const end = maxTop(), y = window.scrollY, gap = end - y;
     if (gap > .5) {
@@ -243,8 +257,7 @@
       write(Math.min(end, Math.ceil(y + step)));
     }
     attachLast = gap > .5 ? now : 0;
-    // The frames go on while there is an end to reach or a tail to end.
-    if (gap > .5 || attachEnd) attachFrame = window.requestAnimationFrame(followStep);
+    if (gap > .5) attachFrame = window.requestAnimationFrame(followStep);
   }
   function preserveAbove(element, anchor = null) {
     if (!element?.isConnected || !valid() || occupied() || window.scrollY <= 0) return null;
@@ -450,7 +463,7 @@
   const ATTACH_SLACK = 8;
   window.addEventListener("scroll", () => {
     if (attached && window.scrollY < attachY - ATTACH_SLACK) detach();
-    if (peak) updateReserve();
+    if (holdingSpace) updateReserve();
     syncButton();
   }, { passive: true });
   let width = window.innerWidth;

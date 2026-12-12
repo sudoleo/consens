@@ -12,6 +12,7 @@ function boot({ width = 350, measure = () => 52 } = {}) {
       window.requestAnimationFrame = callback => {
         const id = ++sequence; frames.set(id, callback); return id;
       };
+      window.cancelAnimationFrame = id => frames.delete(id);
       window.ResizeObserver = class {
         constructor(callback) { onResize = callback; }
         observe() {}
@@ -107,6 +108,47 @@ describe('composer autosize', () => {
     expect(measured).toBe(0);
     app.tick();
     expect(measured).toBe(1);
+    app.dom.window.close();
+  });
+
+  it('shares one measurement across early startup, app init, typing and a width change', () => {
+    let measured = 0;
+    const app = boot({ measure: () => { measured++; return 52; } });
+    expect(app.window.App.initComposerAutosize(app.field)).toBe(app.resize);
+    app.type("x"); app.geometry(320); app.tick();
+    expect(measured).toBe(1);
+    app.type("xy"); app.geometry(300); app.tick();
+    expect(measured).toBe(2);
+    app.type("xyz"); app.resize(); app.tick();
+    expect(measured).toBe(3);
+    app.dom.window.close();
+  });
+
+  it('opens the fixed height phone pill without creating a measurement field before focus', () => {
+    const app = boot({ measure: () => 76 });
+    app.field.style.minHeight = app.field.style.maxHeight = '38px';
+    app.tick();
+    expect(app.document.querySelector('.input-field-twin')).toBeNull();
+    expect(app.field.style.height).toBe('38px');
+    app.field.style.maxHeight = '180px';
+    app.resize();
+    expect(app.field.style.height).toBe('76px');
+    app.dom.window.close();
+  });
+
+  it('keeps single line edits out of the twin and measures the first wrap', async () => {
+    let measured = 0, content = 52;
+    const app = boot({ measure: () => { measured++; return content; } });
+    app.tick();
+    Object.defineProperty(app.field, "clientHeight", { value: 52 });
+    Object.defineProperty(app.field, "scrollHeight", { get: () => content });
+    for (let i = 1; i <= 20; i++) app.input("w".repeat(i));
+    app.field.placeholder = "Send a follow-up";
+    await Promise.resolve();
+    expect(measured).toBe(1);
+    content = 76;
+    app.input("w".repeat(21));
+    expect(app.field.style.height).toBe("76px");
     app.dom.window.close();
   });
 

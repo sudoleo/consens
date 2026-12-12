@@ -34,6 +34,25 @@ async function settle(window) {
 }
 
 describe("i18n.js on a German page", () => {
+  it("visits a nested block only once per mutation batch, including UI inside content", async () => {
+    const { window, document } = germanPage("<main></main>");
+    const panel = document.createElement("section");
+    document.querySelector("main").append(panel);
+    const button = document.createElement("button");
+    panel.append(button);
+    button.textContent = "Schedule";
+    const content = document.createElement("div");
+    content.dataset.i18nSkip = "";
+    panel.append(content);
+    const control = document.createElement("div");
+    control.dataset.i18nUi = "";
+    control.textContent = "New chat";
+    content.append(control);
+    await settle(window);
+    expect(button.textContent).toBe("Plan");
+    expect(control.textContent).toBe("Neuer Chat");
+  });
+
   it("translates what a script writes, text and attributes", async () => {
     const { window, document } = germanPage("<main></main>");
     const button = document.createElement("button");

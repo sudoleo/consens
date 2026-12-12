@@ -8,6 +8,7 @@ import WebKit
 /// `KeyboardRelay`). Until the page has painted, the cover stands over it.
 struct ShellView: View {
     let shell: Shell
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -22,18 +23,20 @@ struct ShellView: View {
                 .webViewContentBackground(.hidden)
                 .ignoresSafeArea(.keyboard)
                 .background(WebViewAnchor { shell.adopt($0) })
+                .allowsHitTesting(shell.phase == .ready)
+                .accessibilityHidden(shell.phase != .ready)
             if shell.phase != .ready {
                 Cover(
                     state: shell.phase == .offline ? .offline(retrying: shell.retrying) : .starting, retry: shell.retry
                 )
-                // Appears at once (the launch screen or a blank page is
-                // behind it), goes in a fade: nothing slides here.
+                // A disappearing cover may still be on screen when the
+                // first tap arrives. Only the offline button takes taps.
+                .allowsHitTesting(shell.phase == .offline)
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
-        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: shell.phase)
-        .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.22), value: shell.retrying)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.phase)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.retrying)
         .preferredColorScheme(shell.appearance.map { $0 == .dark ? .dark : .light })
-        .task { shell.start() }
     }
 }

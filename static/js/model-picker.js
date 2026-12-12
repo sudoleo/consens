@@ -506,6 +506,13 @@
     return select?._customModelPicker || null;
   }
 
+  // Model and tier updates often leave the chip unchanged. Rewriting the
+  // same attributes also wakes the translation observer each time.
+  function syncPickerLabel(node, attribute, value) {
+    const current = node.getAttribute(attribute);
+    if (current !== value && current !== window.App.t(value)) node.setAttribute(attribute, value);
+  }
+
   function syncCustomModelPicker(select) {
     const state = getModelPickerState(select);
     if (!state) return;
@@ -582,10 +589,10 @@
     if (state.displayButton) {
       // The comparison models stay open to change while the chat model is
       // locked (a running message); only both locked disable the chip.
-      state.displayButton.disabled = select.disabled
-        && !(state.companion && !state.companion.disabled);
+      const disabled = select.disabled && !(state.companion && !state.companion.disabled);
+      if (state.displayButton.disabled !== disabled) state.displayButton.disabled = disabled;
       const text = state.displayButton.querySelector(".model-picker-display-text");
-      text.textContent = displayLabel;
+      if (text.textContent !== displayLabel && text.textContent !== window.App.t(displayLabel)) text.textContent = displayLabel;
       // Gone, not hidden, without a level: the chip's text is its words alone.
       // A word space stands between name and level: the flex chip draws
       // none, but its text reads "Name Level" like its spoken name (WCAG
@@ -602,12 +609,14 @@
         }
         if (levelNode.textContent !== window.App.t(level)) levelNode.textContent = level;
       }
-      state.displayButton.title = displayTitle;
-      state.displayButton.setAttribute("aria-label", ariaLabel);
-      state.displayButton.setAttribute('aria-haspopup', state.menu.getAttribute('role'));
+      syncPickerLabel(state.displayButton, "title", displayTitle);
+      syncPickerLabel(state.displayButton, "aria-label", ariaLabel);
+      const role = state.menu.getAttribute("role");
+      if (state.displayButton.getAttribute("aria-haspopup") !== role) state.displayButton.setAttribute("aria-haspopup", role);
     }
 
-    if (!state.displayButton) state.host.setAttribute("aria-label", `Choose model: ${displayLabel}`);
+    if (!state.displayButton) syncPickerLabel(state.host, "aria-label", `Choose model: ${displayLabel}`);
+    if (!state.menu.firstElementChild) return;
     // The setting is the account's: a change from Settings or another tab
     // reaches an open menu too.
     state.menu.querySelectorAll(".model-picker-switch").forEach(syncReviewersSwitch);
@@ -617,7 +626,7 @@
     state.menu.querySelectorAll(".model-picker-option[data-value]").forEach(item => {
       const isSelected = item.dataset.value === select.value;
       item.classList.toggle("is-selected", isSelected);
-      item.setAttribute("aria-selected", String(isSelected));
+      if (item.getAttribute("aria-selected") !== String(isSelected)) item.setAttribute("aria-selected", String(isSelected));
     });
   }
 
@@ -1695,7 +1704,9 @@
       if (event.relatedTarget && !host.contains(event.relatedTarget)) collapseExpandedModelPicker(select);
     });
     select.addEventListener("change", () => syncCustomModelPicker(select));
-    renderCustomModelPicker(select);
+    // Opening the menu always draws its current level. Only the chip is
+    // visible at startup, so leave the options and their handlers until then.
+    syncCustomModelPicker(select);
     applyPendingLinks(select);
   }
 

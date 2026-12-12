@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Let Core Animation use the full range of ProMotion refresh rates.
+	     iOS picks the cadence for each interaction and power state. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<!-- The origin whose /app the shell shows (ConsensKit AppConfig). A debug
 	     build may override it with the CONSENS_BASE_URL environment variable. -->
 	<key>ConsensBaseURL</key>

@@ -91,6 +91,7 @@
      ghost buttons, menu rows, list rows. --selected is the next step
      (pressed, the current row, the chosen segment). */
   --hover: color-mix(in srgb, var(--ink) var(--hover-mix, 6%), transparent);
+  --press-shadow: inset 0 0 0 100vmax var(--hover);
   --selected: color-mix(in srgb, var(--ink) var(--selected-mix, 10%), transparent);
   /* The same steps for a control that is FILLED with --raise at rest (a
      neutral pill, a chip): opaque, one step above its own tone. A wash
@@ -197,7 +198,7 @@
   /* A sheet's rows step on their own (overlays.css "Sheets"); the chat
      list's rows take no step under a finger (layout.css says why). */
   [data-pressed]:not([data-sheet] *, #bookmarksContainer *) {
-    box-shadow: inset 0 0 0 100vmax var(--hover) !important;
+    box-shadow: var(--press-shadow) !important;
   }
 
   .input-action-btn-primary {

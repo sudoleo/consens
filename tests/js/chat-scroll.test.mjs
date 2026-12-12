@@ -10,7 +10,7 @@ function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false
   // The run itself; `executing` also keeps the floor in the geometry below,
   // which outlasts the run as in the layout.
   let working = executing;
-  const frames = new Map();
+  const frames = new Map(), timers = new Map();
   let visible = { runId: "one", config: { executionMode: mode, agentMode: true } };
   let basis = null;
   const result = loadScripts(["static/js/app-core.js", "static/js/chat-scroll.js"], {
@@ -28,6 +28,8 @@ function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false
       window.performance.now = () => now;
       window.requestAnimationFrame = fn => { const id = ++serial; frames.set(id, fn); return id; };
       window.cancelAnimationFrame = id => frames.delete(id);
+      window.setTimeout = (fn, delay) => { const id = ++serial; timers.set(id, { fn, at: now + delay }); return id; };
+      window.clearTimeout = id => timers.delete(id);
       window.scrollTo = vi.fn(({ top }) => { y = top; window.dispatchEvent(new window.Event("scroll")); });
       window.ResizeObserver = class { constructor(fn) { resize = fn; } observe() {} };
     }
@@ -49,7 +51,19 @@ function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false
   document.querySelector(".chat-scroll-reserve").getBoundingClientRect = () => ({ top: height - y,
     bottom: (executing ? Math.max(height, floor()) : height) - y });
   return { ...result, frames,
-    tick(count = 40) { for (let i = 0; i < count; i++) { now += 16; const current = [...frames.values()]; frames.clear(); current.forEach(fn => fn(now)); } },
+    tick(count = 40) {
+      for (let i = 0; i < count; i++) {
+        now += 16;
+        for (const [id, timer] of timers) {
+          if (timer.at > now) continue;
+          timers.delete(id);
+          timer.fn();
+        }
+        const current = [...frames.values()];
+        frames.clear();
+        current.forEach(fn => fn(now));
+      }
+    },
     grow(amount) { height += amount; resize(); },
     moveAsk(to) { ask = to; },
     wheel(delta = -100) { result.window.dispatchEvent(new result.window.WheelEvent("wheel", { deltaY: delta })); },
@@ -177,6 +191,18 @@ describe("conversation scroll", () => {
     app.show({ runId: 'two', config: { executionMode: 'agent', agentMode: true } });
     app.grow(0);
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 2900px)');
+    app.dom.window.close();
+  });
+
+  it("does not remeasure a full running column on each scroll or poll while Latest waits", () => {
+    const app = boot({ askAt: 100, executing: true });
+    app.grow(0);
+    const measure = vi.spyOn(app.document.querySelector(".container"), "getBoundingClientRect");
+    for (let y = 0; y < 1200; y += 20) app.scroll(y);
+    expect(measure).not.toHaveBeenCalled();
+    expect(app.frames.size).toBe(0);
+    app.tick(40);
+    expect(app.document.querySelector(".chat-scroll-latest").hidden).toBe(false);
     app.dom.window.close();
   });
 

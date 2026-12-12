@@ -198,23 +198,46 @@
   document.addEventListener("visibilitychange", () => { if (document.hidden) rememberLook(); });
 
   // ---- The question waiting in the field -----------------------------------
-  // Same record as app-init.js (QUESTION_DRAFT_KEY): a guest's question that
-  // waits for the sign-in stands in the field from the first frame instead of
-  // arriving with the app bundle.
-  function waitingDraft() {
-    const stored = read("consensio.questionDraft.v1") || "";
-    let draft = null;
-    try { draft = JSON.parse(stored); } catch (_) { /* a plain string from before 2026-10-16 */ }
+  // A guest or an unverified account can type before the main bundle or
+  // Firebase arrives. Keep the very first edit, including clearing a draft.
+  const DRAFT_KEY = "consensio.questionDraft.v1";
+  const DRAFT_MAX_AGE = 24 * 60 * 60 * 1000;
+  let pageDraft;
+  function saveQuestionDraft(value, link = false) {
+    const text = String(value || "").trim().slice(0, 20000);
+    const record = text ? JSON.stringify({ text, at: Date.now(), ...(link ? { link } : {}) }) : null;
+    try {
+      if (record) window.localStorage.setItem(DRAFT_KEY, record);
+      else window.localStorage.removeItem(DRAFT_KEY);
+      pageDraft = undefined;
+    } catch (_) { pageDraft = record; }
+  }
+  function waitingDraft(first = false) {
+    const stored = pageDraft === undefined ? read(DRAFT_KEY) : pageDraft;
+    if (!stored) return "";
+    let draft;
+    try { draft = JSON.parse(stored); } catch (_) { return stored; }
     if (!draft || typeof draft.text !== "string") return typeof draft === "string" ? draft : stored;
-    // A link's question kept for a guest (below) belongs to the page the
-    // link opened: a reload or the next visit starts empty. A guest's Send
-    // keeps it again as an ordinary draft (composer-invite.js).
-    if (draft.link) {
-      try { window.localStorage.removeItem("consensio.questionDraft.v1"); } catch (_) { /* private mode */ }
+    // A link belongs to this visit only, unless the guest sent it.
+    if ((first && draft.link) || !(Date.now() - Number(draft.at) <= DRAFT_MAX_AGE)) {
+      saveQuestionDraft("");
       return "";
     }
-    return Date.now() - Number(draft.at) <= 24 * 60 * 60 * 1000 ? draft.text : "";
+    return draft.text;
   }
+  window.App.saveQuestionDraft = value => saveQuestionDraft(value);
+  window.App.clearQuestionDraft = () => saveQuestionDraft("");
+  window.App.restoreQuestionDraft = function () {
+    const input = document.getElementById("questionInput");
+    if (!input || input.value.trim()) return;
+    const draft = waitingDraft();
+    if (!draft) return;
+    input.value = draft;
+    requestAnimationFrame(() => window.App.resizeQuestionInput?.());
+    if (window.App.questionLink?.filled) window.App.questionLink.showStart(input);
+    window.syncDemoChipState?.();
+    window.updateQuestionInputAccess?.();
+  };
 
   // ---- A question brought by the address -----------------------------------
   // /app#q=<text> is the one way in from outside: a browser's search
@@ -502,7 +525,16 @@
     const input = once("input", document.getElementById("questionInput"));
     if (input) {
       if (agentLook || guestExpected()) input.placeholder = window.App.askPlaceholder();
-      const waiting = !input.value && waitingDraft();
+      const waiting = !input.value && waitingDraft(true);
+      input.addEventListener("input", event => {
+        if (!event.isTrusted) return;
+        // A signed-in draft belongs only to this field. Do not copy it to
+        // shared browser storage while a remembered session is restoring.
+        if (window.auth?.currentUser?.emailVerified
+            || (!window.auth?.currentUser && window.App.expectedSession().verified)) {
+          if (pageDraft || read(DRAFT_KEY)) saveQuestionDraft("");
+        } else saveQuestionDraft(input.value);
+      });
       // What already stands in the field, or waits for it, is never replaced.
       const linked = !input.value && !waiting && linkEntry ? linkEntry : "";
       if (linked) {
@@ -512,9 +544,7 @@
         // restoreQuestionDraft): kept as one for this page (`link`, see
         // waitingDraft), the question survives that.
         if (!window.App.expectedSession().verified) {
-          try {
-            window.localStorage.setItem("consensio.questionDraft.v1", JSON.stringify({ text: linked, at: Date.now(), link: true }));
-          } catch (_) { /* private mode */ }
+          saveQuestionDraft(linked, true);
         }
       }
       const draft = waiting || linked;

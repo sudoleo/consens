@@ -167,12 +167,12 @@ async function openLogoutConfirm() {
   if (confirmed) performLogout();
 }
 
-function resetLoadedRunAfterLogout() {
+function resetLoadedRunAfterLogout({ keepInput = false } = {}) {
   // A response belongs to the authenticated session that loaded it. Abort
   // active streams first so a late SSE event cannot render it again after the
   // DOM and share/bookmark context have been cleared.
   window.App?.runRegistry?.clearAll?.("logout");
-  window.clearResponseBoxes?.({ silent: true });
+  window.clearResponseBoxes?.({ silent: true, keepInput });
   window.clearPreparedBookmarkShareResult?.();
   window.App.state.set("currentEvidenceSources", [], "evidence");
   window.App.state.set("consensusCitationMeta", null, "consensus");
@@ -449,7 +449,6 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       // Whether its questions may go to the AI providers yet (ai-consent.js).
       window.App.aiConsent?.set?.(user.uid, data.ai_consent);
       window.App.dictation?.setAccount(user.uid, data.dictation, data.audio_consent);
-      window.App.agentChat?.render?.();
 
       // A) Der saubere Weg (falls vorhanden):
       if (typeof window.updateUserTierUI === "function") {
@@ -498,6 +497,22 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
   return loaded;
 }
 
+// Also refreshes the session cookie used when returning to private links.
+async function confirmRegistration(token) {
+  try {
+    const res = await fetch("/confirm-registration", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id_token: token })
+    });
+    if (!res.ok) console.warn("Registration Check Failed:", await res.json());
+    return res.ok;
+  } catch (err) {
+    console.error("Error during confirm-registration:", err);
+    return false;
+  }
+}
+
 // The signed-in user object (with its uid + auth generation) whose UI this
 // tab already set up. Firebase keeps the same User instance across its token
 // refreshes; a new sign-in brings a new one.
@@ -507,6 +522,10 @@ onIdTokenChanged(auth, async (user) => {
   const loginContainer = document.getElementById("loginContainer");
   const usageOptions   = document.getElementById("usageOptions");
   const previousAuthUid = authState.uid;
+  // A first guest result can arrive in the middle of typing. Preserve the
+  // actual textarea (selection, composition, whitespace). A logout or an
+  // account switch still clears the previous session unconditionally.
+  const keepInput = !previousAuthUid && !authState.known;
   const generation = setActiveAuthIdentity(user?.emailVerified ? user.uid : null);
 
   if (user) {
@@ -533,7 +552,7 @@ onIdTokenChanged(auth, async (user) => {
       if (generation !== authState.generation) return;
 
       try { localStorage.removeItem("id_token"); } catch (_) {}
-      resetLoadedRunAfterLogout();
+      resetLoadedRunAfterLogout({ keepInput });
       clearAuthenticatedUiState();
       if (previousAuthUid) clearLocalProviderKeys();
       window.App.userSettings.stop();
@@ -627,30 +646,15 @@ onIdTokenChanged(auth, async (user) => {
       window.updateQuestionInputAccess();
     }
 
-    let sessionCookieSet = false;
-    try {
-      // Dieser Call übernimmt die Arbeit für ALLE Login-Arten (Google, Email, Reload)
-      const res = await fetch("/confirm-registration", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id_token: token })
-      });
-      sessionCookieSet = res.ok;
-      
-      if (!res.ok) {
-        const errData = await res.json();
-        console.warn("Registration Check Failed:", errData);
+    const registration = confirmRegistration(token);
+    // Private links need the session cookie before navigating away.
+    if (SIGNED_IN_RETURN) {
+      const sessionCookieSet = await registration;
+      if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
+      if (sessionCookieSet) {
+        window.location.replace(SIGNED_IN_RETURN);
+        return;
       }
-    } catch (err) {
-      console.error("Error during confirm-registration:", err);
-    }
-    // Signed out or switched while waiting: a newer run owns the page.
-    if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
-    // Sent here to sign in by a private page (/app?next=/s/...): the session
-    // cookie it needs is set now, so go back to it.
-    if (sessionCookieSet && SIGNED_IN_RETURN) {
-      window.location.replace(SIGNED_IN_RETURN);
-      return;
     }
 
     // Firebase refreshes the ID token hourly and fires this handler again
@@ -661,10 +665,11 @@ onIdTokenChanged(auth, async (user) => {
     const sessionKey = { user, key: `${user.uid}:${generation}` };
     if (initializedAuthSession?.user === user && initializedAuthSession.key === sessionKey.key) return;
 
-    // The account's settings (run mode, models, display): loaded beside the
-    // status check, applied by the modules as they arrive.
+    // Settings and status each use their own bearer token. Apply them as
+    // they arrive, without adding the cookie request to the critical path
+    // for the model picker. Keep the cookie barrier for the rest of sign-in.
     window.App.userSettings.start({ uid: user.uid, getToken: () => user.getIdToken() });
-    const statusLoaded = await checkUserStatusOnLoad(user, token, generation);
+    const [statusLoaded] = await Promise.all([checkUserStatusOnLoad(user, token, generation), registration]);
     if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
 
     // 2) /usage carries the same tier and token account as /user_status; it
@@ -903,7 +908,7 @@ onIdTokenChanged(auth, async (user) => {
         // Cleanup bei Logout
         initializedAuthSession = null;
         hideEmailVerificationGate();
-        resetLoadedRunAfterLogout();
+        resetLoadedRunAfterLogout({ keepInput });
         clearAuthenticatedUiState();
         if (previousAuthUid) clearLocalProviderKeys();
         window.App.userSettings.stop();
@@ -915,8 +920,7 @@ onIdTokenChanged(auth, async (user) => {
         if (typeof window.updateQuestionInputAccess === "function") {
           window.updateQuestionInputAccess();
         }
-        // Guests type too: resetLoadedRunAfterLogout() just emptied the
-        // composer, and a question written before a reload belongs back in it.
+        // Restore a waiting draft only if the field is still empty.
         window.App?.restoreQuestionDraft?.();
         loginContainer.innerHTML = "";
         loginContainer.hidden = true;

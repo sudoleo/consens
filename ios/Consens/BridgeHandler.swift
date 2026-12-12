@@ -18,7 +18,9 @@ final class BridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
         let request = decode(message)
-        Task {
+        // Haptics and the first ready frame are time-sensitive. Start in
+        // this callback and yield only for commands that actually wait.
+        Task.immediate {
             let reply: BridgeReply
             switch request {
             case .success(let command):
@@ -26,7 +28,7 @@ final class BridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
             case .failure(let failure):
                 reply = .refused(failure)
             }
-            replyHandler(Self.object(reply), nil)
+            replyHandler(reply.webObject, nil)
         }
     }
 
@@ -40,10 +42,5 @@ final class BridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
             let json = try? JSONSerialization.data(withJSONObject: message.body)
         else { return .failure(.invalid) }
         return BridgeRequest.decode(json)
-    }
-
-    private static func object(_ reply: BridgeReply) -> Any? {
-        guard let json = try? reply.json() else { return nil }
-        return try? JSONSerialization.jsonObject(with: json)
     }
 }

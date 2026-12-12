@@ -15,10 +15,8 @@
 // App.haptic(kind) are always there, for every module: the app's share sheet
 // and Taptic Engine, navigator.share or nothing in a browser.
 //
-// The app covers the page with its launch picture until the page says it
-// stands (`ready`): once the deferred bundles have run (DOMContentLoaded,
-// where app-bootstrap.js finishes the first-paint state) and that state has
-// been painted. Without the word the app lifts the cover after a few seconds.
+// The app keeps its launch image until the field and its keyboard can take
+// the first tap. An unavailable account must not hold that frame back.
 (function () {
   "use strict";
   const App = (window.App = window.App || {});
@@ -167,14 +165,18 @@
     }
   };
 
-  // Tells the app once the first finished frame stands: the deferred
-  // bundles have run and the frame after has been painted.
+  // The first local deferred bundle wires typing before Firebase, Markdown
+  // or the rest of the app. The second frame lets WebKit present the first.
+  // Pages without a chat field (Watches) keep the document-ready fallback.
+  let scheduled = false;
   function sayReady() {
-    if (!App.native || !App.native.can("ready")) return;
+    if (scheduled || !App.native?.can("ready")) return;
+    scheduled = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       App.native.ready().catch(() => {});
     }));
   }
+  App.composerReady = sayReady;
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sayReady, { once: true });
   else sayReady();
 

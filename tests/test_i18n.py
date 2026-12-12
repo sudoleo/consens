@@ -75,6 +75,19 @@ def test_a_page_is_translated_segment_by_segment(small_catalog):
     assert '<a href="/de/about#team">' in out and '<a href="/app">' in out
 
 
+@pytest.mark.parametrize("path", ["/app", "/app/watches"])
+def test_app_shell_reuses_translation_without_reusing_the_random_sample(small_catalog, path):
+    middleware = I18nMiddleware(None)
+    marker = "<!--curated-starters-->"
+    for sample in ("Äpfel &amp; Birnen", "Windkraft"):
+        button = f'<button data-question="{sample}?">{sample}</button>'
+        page = f"<html><body><p>New chat</p><div>{marker}{button}{marker}</div></body></html>"
+        out = middleware._page(page.encode(), "de", path, False, False).decode()
+        assert f"<p>Neuer Chat</p><div>{button}</div>" in out
+    assert len(i18n._translated_cache) == 1
+    assert all("data-question" not in shell for shell in i18n._translated_cache.values())
+
+
 def test_fields_options_and_context(small_catalog):
     small_catalog.exact["agent freedom|Settings"] = "Frei"
     out = i18n.translate_html(

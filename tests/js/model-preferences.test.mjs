@@ -88,6 +88,30 @@ function pref(window, key) {
   return window.App.modelPrefs.find(entry => entry.key === key);
 }
 
+it("syncs a chip without building hidden rows or rewriting unchanged labels", () => {
+  const { window } = boot();
+  const select = window.document.querySelector("#openaiModelSelect");
+  const host = window.document.createElement("div");
+  host.className = "model-picker-wrapper";
+  select.before(host);
+  host.append(select);
+  window.App.initCustomModelPicker(select);
+  const { menu, displayButton } = select._customModelPicker;
+  expect(displayButton.textContent).toBe("A");
+  expect(menu.childElementCount).toBe(0);
+  const observer = new window.MutationObserver(() => {});
+  observer.observe(host, { subtree: true, childList: true, attributes: true });
+  window.syncCustomModelPickers();
+  expect(observer.takeRecords()).toHaveLength(0);
+  observer.disconnect();
+  select.value = "openai-b";
+  window.syncCustomModelPickers();
+  expect(displayButton.textContent).toBe("B");
+  displayButton.click();
+  expect(menu.querySelectorAll(".model-picker-option")).toHaveLength(3);
+  expect(menu.querySelector('[aria-selected="true"]').dataset.value).toBe("openai-b");
+});
+
 describe("the demo's preset", () => {
   it("shows Balanced without making it the visitor's choice", () => {
     const { window, settings } = boot();

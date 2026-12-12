@@ -180,9 +180,6 @@
         const defaultQuestionPlaceholder = "Enter your question";
         const lockedQuestionPlaceholder = "Log in to start asking questions for free.";
 
-        const resizeQuestionInput = window.App.initComposerAutosize(questionInput);
-        window.App.resizeQuestionInput = resizeQuestionInput;
-
         function hasVerifiedSession() {
           return Boolean(window.auth?.currentUser?.emailVerified);
         }
@@ -369,81 +366,6 @@
         // field stops waiting for one and says why it is locked.
         window.addEventListener("consensio:auth-unavailable", () => window.updateQuestionInputAccess());
 
-        // --- Frage-Entwurf ueber den Bestaetigungs-Umweg retten ------------
-        // Wer auf den Link im Postfach klickt, verlaesst diese Seite. Kaeme er
-        // mit leerem Feld zurueck, waere die Bestaetigung eine Strafe fuer den
-        // Versuch, etwas zu fragen. Gespeichert wird nur, solange der Lauf
-        // nicht starten kann — ein verifizierter Nutzer braucht keinen
-        // Zwischenspeicher, und alte Fragen sollen nicht wieder auftauchen.
-        const QUESTION_DRAFT_KEY = "consensio.questionDraft.v1";
-        // Whole, never cut: a pasted answer to check runs to the Agent limit
-        // (8,000 characters), and a guest's question goes out by itself after
-        // the sign-in only when the field holds exactly what was sent.
-        const QUESTION_DRAFT_MAX_CHARS = 20000;
-        // A detour through the mailbox takes minutes, not days; on a shared
-        // device the next visitor should not find someone's unsent question.
-        const QUESTION_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-        function storeQuestionDraft(value) {
-          // Private/gehaertete Browser: dann haelt nur die Seiten-Ablage.
-          const text = String(value || "").trim().slice(0, QUESTION_DRAFT_MAX_CHARS);
-          writeStored(QUESTION_DRAFT_KEY, text ? JSON.stringify({ text, at: Date.now() }) : null);
-        }
-
-        function readQuestionDraft() {
-          const stored = readStored(QUESTION_DRAFT_KEY) || "";
-          let draft = null;
-          try { draft = JSON.parse(stored); } catch (_) { /* a plain string of the older format */ }
-          if (!draft || typeof draft.text !== "string") return stored;
-          if (!(Date.now() - Number(draft.at) <= QUESTION_DRAFT_MAX_AGE_MS)) {
-            storeQuestionDraft("");
-            return "";
-          }
-          return draft.text;
-        }
-
-        window.App.clearQuestionDraft = function () {
-          storeQuestionDraft("");
-        };
-        // A guest's Send keeps the question for the way through the sign-in,
-        // also one an example filled in (no keystroke, so no input below).
-        window.App.saveQuestionDraft = function (value) {
-          storeQuestionDraft(value);
-        };
-
-        // Nur ECHTE Tastenanschlaege sind ein Entwurf. Programmatische
-        // input-Events (clearResponseBoxes beim Auth-Wechsel, Demo-Tippen)
-        // haetten den Entwurf sonst geloescht, bevor er gebraucht wurde.
-        questionInput?.addEventListener("input", event => {
-          if (!event.isTrusted) return;
-          // Signed in, the field needs no stand-in: a draft left from before
-          // the sign-in goes with the first keystroke instead of coming back
-          // on every start after it was deleted by hand.
-          if (window.userCanAskQuestions()) {
-            if (readStored(QUESTION_DRAFT_KEY)) storeQuestionDraft("");
-            return;
-          }
-          storeQuestionDraft(questionInput.value);
-        });
-
-        // Idempotent: fuellt nur ein leeres Feld. Wird beim Start UND nach
-        // jedem Auth-Wechsel aufgerufen (firebase.js), weil der Auth-Callback
-        // den Composer ueber resetLoadedRunAfterLogout() leert — und genau
-        // dieser Callback laeuft, wenn der Nutzer nach der Bestaetigung
-        // zurueckkommt.
-        window.App.restoreQuestionDraft = function () {
-          if (!questionInput || questionInput.value.trim()) return;
-          const draft = readQuestionDraft();
-          if (!draft) return;
-          questionInput.value = draft;
-          requestAnimationFrame(resizeQuestionInput);
-          // On this page that is the question a link brought (app-bootstrap.js).
-          if (window.App.questionLink?.filled) window.App.questionLink.showStart(questionInput);
-          window.syncDemoChipState?.();
-          // A guest's Send follows the text it now has.
-          window.updateQuestionInputAccess?.();
-        };
-
         window.App.restoreQuestionDraft();
         // Only now, with the draft back in the field: after the sign-in's
         // reload the account's status can be in before this start, and a
@@ -625,6 +547,7 @@
         let composerWasMoving = false;
         let wasHero = document.body.classList.contains("is-hero");
         new MutationObserver(() => {
+          if (!window.document?.body) return;
           const moving = MOVING_COMPOSER.some(name => document.body.classList.contains(name));
           const hero = document.body.classList.contains("is-hero");
           if ((composerWasMoving && !moving) || hero !== wasHero) requestAnimationFrame(syncThreadComposerReserve);
@@ -722,20 +645,30 @@
           const phone = window.matchMedia?.("(max-width: 640px)");
           let drag = null;
 
-          // The dim goes on from where the finger left it, to the state the
-          // class change gives it, in the menu's own time; the page's CSS
-          // takes over when it ends (a cancelled script animation does not
-          // hand its value to a CSS transition).
-          function settleDim(dim, to) {
-            if (!dim) return;
-            const from = Number(getComputedStyle(document.body, "::after").opacity);
-            dim.cancel();
-            if (window.App.motion?.reduced?.() || !Number.isFinite(from)) return;
-            try {
-              document.body.animate([{ opacity: from, visibility: "visible" }, { opacity: to, visibility: "visible" }],
-                { pseudoElement: "::after", duration: window.App.motion?.ms?.("layer") || 320,
-                  easing: window.App.motion?.ease?.("standard") || "ease" });
-            } catch (_) { /* the dim simply takes its state */ }
+          // Pointer samples can arrive faster than the screen paints. Keep
+          // velocity and the release decision current for every sample, but
+          // write the drawer and its scrim together just once per frame.
+          function paint(swipe) {
+            swipe.frame = 0;
+            if (swipe !== drag) return;
+            // Only interrupt a running transition when its replacement
+            // position is ready. A release before this frame has no writes.
+            if (!swipe.painted) {
+              sidebar.classList.add("is-dragging");
+              swipe.painted = true;
+            }
+            const x = swipe.position - swipe.width;
+            sidebar.style.transform = "translateX(" + x + "px)";
+            document.body.style.setProperty("--drawer-progress", String(swipe.position / swipe.width));
+          }
+          function stopFollowing(swipe) {
+            if (swipe.frame) window.cancelAnimationFrame(swipe.frame);
+            if (!swipe.painted) return;
+            // Keep this and the final class change in the same style pass.
+            // A read in between sends both layers back toward the old state.
+            sidebar.classList.remove("is-dragging");
+            sidebar.style.removeProperty("transform");
+            document.body.style.removeProperty("--drawer-progress");
           }
           // A finger that moved makes no tap; should a browser still send the
           // click of this gesture, it lands nowhere. The next real tap counts.
@@ -771,14 +704,6 @@
             if (document.getSelection && !document.getSelection().isCollapsed) return "";
             return "thread";
           }
-          function followDim(from, to) {
-            try {
-              const dim = document.body.animate([{ opacity: from, visibility: "visible" }, { opacity: to, visibility: "visible" }],
-                { pseudoElement: "::after", duration: 1000, fill: "both", easing: "linear" });
-              dim.pause();
-              return dim;
-            } catch (_) { return null; }
-          }
           function openOverlaySidebar() {
             sidebar.classList.add("active");
             sidebar.classList.remove("collapsed");
@@ -789,16 +714,12 @@
             // here left the menu stuck half way, with no finger to end it.
             // A new first finger ends a swipe whose end was lost.
             if (!event.isPrimary) return;
-            if (drag?.moving) {
-              sidebar.classList.remove("is-dragging");
-              sidebar.style.removeProperty("transform");
-              settleDim(drag.dim, drag.opening ? 0 : 1);
-            }
+            if (drag?.moving) stopFollowing(drag);
             drag = null;
             if (event.pointerType !== "touch" || !usesOverlaySidebar()) return;
             const start = { id: event.pointerId, x: event.clientX, y: event.clientY,
-              target: event.target, moving: false, offset: 0,
-              lastX: event.clientX, lastT: event.timeStamp, velocity: 0, dim: null };
+              target: event.target, moving: false, frame: 0,
+              lastX: event.clientX, lastT: event.timeStamp, velocity: 0 };
             if (!sidebar.classList.contains("active")) {
               const from = opensFrom(event);
               if (from) drag = { ...start, opening: from };
@@ -830,34 +751,32 @@
               // A tap or vertical scroll needs no layout read. Only a
               // horizontal gesture needs the drawer and scrollable widths.
               if (drag.opening === "thread" && scrollsSideways(drag.target)) { drag = null; return; }
-              drag.width = sidebar.getBoundingClientRect().width || 1;
-              drag.moving = true;
-              drag.start = dx;
-              try { sidebar.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
-              // "Reduce motion": the menu does not travel (it fades,
-              // motion.css); the swipe still opens or closes it.
+              // A new swipe may catch a menu that is still in motion.
+              // Pick it up at its visible edge. Keep movement beyond the
+              // threshold even if a busy frame delivered only one sample.
+              const bounds = sidebar.getBoundingClientRect();
+              drag.width = bounds.width || 1;
               drag.follow = !window.App.motion?.reduced?.();
-              if (!drag.follow) return;
-              sidebar.classList.add("is-dragging");
-              drag.dim = drag.opening ? followDim(0, 1) : followDim(1, 0);
+              // Reduced motion fades in place, even a closed panel has
+              // its full width on screen.
+              drag.origin = drag.follow ? Math.max(0, Math.min(drag.width, bounds.right))
+                : drag.opening ? 0 : drag.width;
+              drag.moving = true;
+              drag.start = drag.opening === "thread" ? 2 * SLOP : drag.opening ? SLOP : -SLOP;
+              try { sidebar.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
             }
             if (event.timeStamp > drag.lastT) {
               drag.velocity = (event.clientX - drag.lastX) / (event.timeStamp - drag.lastT);
               drag.lastX = event.clientX;
               drag.lastT = event.timeStamp;
             }
-            if (drag.opening) {
-              drag.offset = Math.max(0, Math.min(drag.width, dx - drag.start));
-              if (!drag.follow) return;
-              sidebar.style.transform = `translateX(${drag.offset - drag.width}px)`;
-              if (drag.dim) drag.dim.currentTime = (drag.offset / drag.width) * 1000;
-              return;
-            }
-            drag.offset = Math.max(-drag.width, Math.min(0, dx + SLOP));
-            if (!drag.follow) return;
-            sidebar.style.transform = `translateX(${drag.offset}px)`;
-            if (drag.dim) drag.dim.currentTime = Math.min(1, -drag.offset / drag.width) * 1000;
-          }, true);
+            const position = Math.max(0, Math.min(drag.width, drag.origin + dx - drag.start));
+            if (position === drag.position) return;
+            drag.position = position;
+            if (!drag.follow || drag.frame) return;
+            const swipe = drag;
+            swipe.frame = window.requestAnimationFrame(() => paint(swipe));
+          }, { capture: true, passive: true });
           function release(event) {
             if (!drag || event.pointerId !== drag.id) return;
             const ended = drag;
@@ -872,21 +791,17 @@
               }
               return;
             }
-            const lifted = event.type === "pointerup";
-            sidebar.classList.remove("is-dragging");
-            sidebar.style.removeProperty("transform");
+            stopFollowing(ended);
             swallowNextClick();
-            if (ended.opening) {
-              const travelled = ended.offset / ended.width;
-              const open = lifted && (travelled > 1 / 3 || (ended.velocity > 0.5 && travelled > 0.05));
-              settleDim(ended.dim, open ? 1 : 0);
-              if (open) { openOverlaySidebar(); snapped(); }
-              return;
-            }
-            const travelled = -ended.offset / ended.width;
-            const close = lifted && (travelled > 1 / 3 || (ended.velocity < -0.5 && travelled > 0.05));
-            settleDim(ended.dim, close ? 0 : 1);
-            if (close) { closeOverlaySidebar(); snapped(); }
+            if (event.type !== "pointerup") return;
+            // A finger that stopped before it lifted has no fling left.
+            const travelled = ended.opening ? ended.position / ended.width : 1 - ended.position / ended.width;
+            const velocity = ended.opening ? ended.velocity : -ended.velocity;
+            const flick = event.timeStamp - ended.lastT < 100 && velocity > 0.5 && travelled > 0.05;
+            if (travelled <= 1 / 3 && !flick) return;
+            if (ended.opening) openOverlaySidebar();
+            else closeOverlaySidebar();
+            snapped();
           }
           document.addEventListener("pointerup", release, true);
           document.addEventListener("pointercancel", release, true);
@@ -1864,7 +1779,7 @@
           }
 
           const inputBox = document.getElementById("questionInput");
-          if (inputBox) {
+          if (inputBox && !options.keepInput) {
             inputBox.value = "";
             inputBox.dispatchEvent(new Event("input", { bubbles: true }));
             window.syncDemoChipState?.();
