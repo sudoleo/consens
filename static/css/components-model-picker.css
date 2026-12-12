@@ -544,8 +544,7 @@
 
 /* The account setting reviewers, small as the menu's own text: the button
    is the hit area, the track and knob are drawn inside it, so the track's
-   right edge meets the labels' 10px inset. On takes the house green, as
-   the Watch switch does (components-watch.css .wd-switch). */
+   right edge meets the labels' 10px inset. */
 .model-picker-switch {
   position: relative;
   flex: none;
@@ -568,8 +567,8 @@
   left: 6px;
   width: 28px;
   height: 16px;
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
-  transition: background-color var(--dur-state) var(--ease-standard);
+  background: var(--switch-off);
+  transition: var(--switch-track-transition);
 }
 .model-picker-switch::after {
   top: 9px;
@@ -578,10 +577,10 @@
   height: 12px;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
-  transition: transform var(--dur-state) var(--ease-out);
+  transition: var(--switch-knob-transition);
 }
-.model-picker-switch[aria-checked="true"]::before { background: var(--agree); }
-.model-picker-switch[aria-checked="true"]::after { transform: translateX(12px); }
+.model-picker-switch[aria-checked="true"]::before { background: var(--switch-on); }
+.model-picker-switch[aria-checked="true"]::after { background: var(--switch-on-knob); transform: translateX(12px); }
 .model-picker-switch:focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;

@@ -896,9 +896,9 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   margin: 0;
   border: 0;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  background: var(--switch-off);
   cursor: pointer;
-  transition: background-color var(--dur-state) var(--ease-standard);
+  transition: var(--switch-track-transition);
 }
 
 #systemPromptModal .settings-body .custom-checkbox-label input[type="checkbox"]::after {
@@ -913,14 +913,15 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   background: #fff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, .18);
   transform: none;
-  transition: transform var(--dur-state) var(--ease-out);
+  transition: var(--switch-knob-transition);
 }
 
 #systemPromptModal .settings-body .custom-checkbox-label input[type="checkbox"]:checked {
-  background: var(--agree);
+  background: var(--switch-on);
 }
 
 #systemPromptModal .settings-body .custom-checkbox-label input[type="checkbox"]:checked::after {
+  background: var(--switch-on-knob);
   transform: translateX(var(--switch-travel));
 }
 
@@ -940,7 +941,7 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   }
 
   #systemPromptModal .settings-body .custom-checkbox-label input[type="checkbox"]::after {
-    background: ButtonText;
+    background: ButtonText !important;
     forced-color-adjust: none;
   }
 }

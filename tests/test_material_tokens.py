@@ -372,15 +372,31 @@ def test_composer_and_landing_field_are_one_material():
 def test_send_arrow_stays_legible_when_the_warm_starlight_peaks():
     css = read("send-glow.css")
     button = ".send-glow:is(.input-action-btn-primary, .lp-send)"
-    light = block(css, button)
-    dark = block(css, ".dark-mode " + button)
+    light = block(css, ":root")
+    dark = block(css, ".dark-mode")
+    assert block(css, button)["--glow"] == "var(--orbit-light)"
     clouds = (ROOT / "static/js/letter-clouds.js").read_text(encoding="utf-8")
-    assert light["--glow"] in clouds
+    assert light["--orbit-light"] in clouds
     ready = block(css, ".send-glow:is(.input-action-btn-primary:enabled, .lp-send.is-ready):not(.is-cancel-action)")
     for theme in (light, dark):
-        disc, arrow = theme["--send-disc"], theme["--send-arrow"]
-        peak = mix(light["--glow"], percent(ready["--glow-wash"]), disc)
+        disc, arrow = theme["--orbit-disc"], theme["--orbit-arrow"]
+        peak = mix(light["--orbit-light"], percent(ready["--glow-wash"]), disc)
         assert min(contrast(arrow, disc), contrast(arrow, peak)) >= 3
+
+
+def test_watches_hint_and_on_switches_keep_contrast_in_both_themes():
+    css = read("send-glow.css")
+    base = block(css, ":root")
+    for surface, palette in [(LIGHT, base), (DARK, {**base, **block(css, ".dark-mode")})]:
+        def shade(name):
+            amount = re.fullmatch(r"color-mix\(in srgb, var\(--orbit-light\) (\d+%), var\(--orbit-disc\)\)", surface[name])
+            assert amount, surface[name]
+            return mix(palette["--orbit-light"], percent(amount[1]), palette["--orbit-disc"])
+
+        hint, track = shade("--watch-hint"), shade("--switch-on")
+        knob = surface["--switch-on-knob"].replace("var(--orbit-arrow)", palette["--orbit-arrow"])
+        assert min(contrast(hint, surface[bg]) for bg in ("--ground", "--side", "--raise")) >= 3
+        assert min(contrast(track, knob), contrast(track, surface["--well"])) >= 3
 
 
 def test_sources_are_one_component_in_the_app_and_on_public_pages():

@@ -73,9 +73,7 @@
      answer reader, sheets). One colour, sharp, never a blur. */
   --scrim: rgba(18, 19, 21, 0.32);
 
-  /* The house light (see send-glow.css). It belongs to the path a question
-     takes: the send control, the run that answers it and the agreement that
-     comes back. Nothing else carries it. */
+  /* The agreement colour follows a run through to its result. */
   --light: var(--agree);
   --light-core: color-mix(in srgb, var(--agree) 88%, white);
 }
@@ -424,6 +422,8 @@ html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-she
   .cx-sheet-fold::after,
   .agent-google-empty .agent-google-row > .agent-google-btn::after,
   #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after,
+  #viewSwitchWatches.has-watch-pulse::after,
+  .app-mobile-header .sidebar-toggle::after,
   .wc-row::after,
   .wc-level-chevron,
   dialog.wd-detail .wd-setting > .wd-pill::after {
@@ -448,19 +448,27 @@ html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-she
   }
 
   /* The switch: a drawn track, a knob in text colour, on in Highlight. */
+  .wd-switch,
+  .admin-switch input,
   .slider {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }
+  .wd-switch-knob,
+  .admin-switch input::before,
   .slider::before {
     forced-color-adjust: none;
     background-color: CanvasText !important;
   }
+  .wd-switch[aria-checked="true"],
+  .admin-switch input:checked,
   input:checked + .slider {
     forced-color-adjust: none;
     background-color: Highlight !important;
     outline-color: Highlight;
   }
+  .wd-switch[aria-checked="true"] .wd-switch-knob,
+  .admin-switch input:checked::before,
   input:checked + .slider::before {
     background-color: HighlightText !important;
   }
