@@ -539,7 +539,10 @@
         }
 
         if (threadComposer && typeof ResizeObserver === "function") {
-          const threadComposerObserver = new ResizeObserver(syncThreadComposerReserve);
+          // The column and its scroll reserve are themselves observed.
+          // Writing their padding during delivery triggers a resize loop
+          // when WebKit opens the keyboard over a short conversation.
+          const threadComposerObserver = new ResizeObserver(() => requestAnimationFrame(syncThreadComposerReserve));
           threadComposerObserver.observe(threadComposer);
         }
         // The end of a move: its final height (the observer kept quiet).

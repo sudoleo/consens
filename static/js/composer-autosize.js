@@ -66,14 +66,16 @@
     const hint = input.value ? "" : input.placeholder;
     if (mirror.placeholder !== hint) mirror.placeholder = hint;
     if (mirror.value !== input.value) mirror.value = input.value;
-    const contentHeight = mirror.scrollHeight;
+    // scrollHeight includes padding, but not the fixed top and bottom
+    // insets. The live field is sized border-box.
+    const inset = (parseFloat(mirror.style.borderTopWidth) || 0) + (parseFloat(mirror.style.borderBottomWidth) || 0);
+    const contentHeight = mirror.scrollHeight + inset;
     return { minHeight, maxHeight, contentHeight, nextHeight: Math.max(minHeight, Math.min(contentHeight, maxHeight)) };
   }
 
   // instant: no glide (first paint, a width or state change); only typing
   // lets the field grow softly.
-  function apply(input, instant, width) {
-    const measured = measure(input, width);
+  function apply(input, instant, measured) {
     const height = `${Math.ceil(measured.nextHeight)}px`;
     const overflow = measured.contentHeight > measured.maxHeight + 1 ? "auto" : "hidden";
     if (input.style.overflowY !== overflow) input.style.overflowY = overflow;
@@ -89,6 +91,51 @@
     return measured;
   }
 
+  // Only the desktop thread trades a single row for the full text width.
+  // Read the gap the narrow field would occupy between the two controls.
+  // Measuring at the expanded width instead would flip the layout back
+  // and forth. Leave a character or two of room before folding it back.
+  function inlineThread() {
+    return window.matchMedia?.("(min-width: 1100px)").matches
+      && !document.body.matches(".is-hero, .direct-comparison-preview");
+  }
+
+  function fitsBetweenControls(input, container) {
+    const lead = container.querySelector(".composer-lead")?.getBoundingClientRect();
+    const models = container.querySelector(".composer-models")?.getBoundingClientRect();
+    const end = models?.width ? models : container.querySelector(".input-actions-container")?.getBoundingClientRect();
+    if (!lead?.width || !end?.width) return false;
+    const gap = parseFloat(getComputedStyle(container).columnGap) || 0;
+    const spare = parseFloat(getComputedStyle(input).fontSize) || 16;
+    const width = end.left - lead.right - gap * 2 - spare;
+    if (width <= 0) return false;
+    const narrow = measure(input, width);
+    return narrow.contentHeight <= narrow.minHeight + 1;
+  }
+
+  // The tool row stays against the bottom edge while the text moves above
+  // it. Keep the actual textarea and its selection at the new size.
+  const reshaping = new WeakMap();
+  function changeRow(input, container, multiline, instant) {
+    const animate = !instant && container.animate && !document.hidden
+      && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      && !document.body.classList.contains("composer-gliding");
+    const from = animate ? container.getBoundingClientRect().height : 0;
+    reshaping.get(container)?.cancel();
+    container.classList.toggle(MULTILINE, multiline);
+    const width = input.getBoundingClientRect().width;
+    measuredWidths.set(input, width);
+    const measured = apply(input, true, measure(input, width));
+    if (from) {
+      const to = container.getBoundingClientRect().height;
+      const frame = height => ({ height: height + "px", alignContent: "flex-end" });
+      reshaping.set(container, container.animate([frame(from), frame(to)], {
+        duration: window.App.motion?.ms("press") ?? 120, easing: window.App.motion?.ease("out") || "ease-out",
+      }));
+    }
+    return measured;
+  }
+
   const measuredWidths = new WeakMap();
   function sizeQuestionInput(input, options = {}) {
     if (!input || !input.isConnected) return null;
@@ -99,34 +146,19 @@
     measuredWidths.set(input, width);
     if (!width) return null;
     const instant = options.instant !== false;
-    const measured = apply(input, instant, width);
+    const measured = measure(input, width);
     const container = input.closest(".chat-input-container");
-    if (!container) return measured;
+    if (!container) return apply(input, instant, measured);
 
-    // Ab der zweiten Zeile bekommt der Text die ganze Breite und die
-    // Knopfzeile rutscht darunter (Optik in composer.css, nur Desktop —
-    // Mobile ist aufgeklappt ohnehin schon so gebaut).
-    //
-    // Zurueck geht es NUR beim leeren Feld, und das ist Absicht: das
-    // Umschalten aendert die Breite des Feldes, und derselbe Text
-    // braucht breit oft eine Zeile weniger als schmal. Eine Bedingung,
-    // die selbst von dieser Breite abhaengt, wuerde in diesem
-    // Zwischenbereich bei jedem Tastendruck zwischen beiden Formen
-    // hin- und herspringen. Leer/nicht leer ist in beiden Breiten
-    // dasselbe und damit der einzige stabile Ausstieg.
-    const isMultiline = container.classList.contains(MULTILINE);
-    const wantsMultiline = input.value.length > 0 &&
-      (isMultiline || measured.nextHeight > measured.minHeight + 1);
-    if (wantsMultiline !== isMultiline) {
-      container.classList.toggle(MULTILINE, wantsMultiline);
-      // Die neue Breite ergibt eine andere Zeilenzahl — ohne zweite
-      // Messung bliebe die Hoehe der alten Form bis zum naechsten
-      // Tastendruck stehen.
-      const nextWidth = input.getBoundingClientRect().width;
-      measuredWidths.set(input, nextWidth);
-      return apply(input, true, nextWidth);
+    const multiline = container.classList.contains(MULTILINE);
+    const needsRoom = measured.nextHeight > measured.minHeight + 1;
+    if (!inlineThread()) {
+      // The text already owns the full width. Keep its growth transition.
+      container.classList.toggle(MULTILINE, !!input.value && (needsRoom || multiline));
+      return apply(input, instant, measured);
     }
-    return measured;
+    const wide = !!input.value && (needsRoom || (multiline && !fitsBetweenControls(input, container)));
+    return wide === multiline ? apply(input, instant, measured) : changeRow(input, container, wide, instant);
   }
   window.App.sizeQuestionInput = sizeQuestionInput;
 
@@ -146,9 +178,11 @@
   // uses the twin so shrinking never moves the caret or the page.
   function fitsAtMinimum(field) {
     if (!field.value || field.style.overflowY !== "hidden") return false;
+    // A wide, one-line draft may now fit between the controls.
+    if (field.parentElement.classList.contains(MULTILINE) && inlineThread()) return false;
     const minimum = parseFloat(window.getComputedStyle(field).minHeight);
     const height = field.clientHeight;
-    return height > 0 && height === Math.ceil(minimum)
+    return height > 0 && field.offsetHeight === Math.ceil(minimum)
       && field.style.height === Math.ceil(minimum) + "px" && field.scrollHeight <= height;
   }
 

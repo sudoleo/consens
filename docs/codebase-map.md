@@ -850,13 +850,12 @@ nimmt der Demo-Knopf den Platz des Senden-Knopfs ein (`components-misc.css`:
 `#sendButton[data-icon="send"]` ist ausgeblendet, solange der Chip sichtbar
 ist; im Lauf als Stopp-Knopf, beim Tippen, im Agent-Modus und im
 eingeklappten Handy-Composer steht Senden wie immer da).
-Seit 2026-10-01 tragen die Bedienelemente, die eine Frage an die Modelle
-schicken, ein Licht von unten aus `static/css/send-glow.css` (ebenfalls in
-`landing.css` und `static/style.css` importiert): ein `::before` mit
-Hausgrün (`--agree`) als Schimmer und beleuchteter Unterkante, links unten am
-hellsten. Klasse `send-glow` auf `#sendButton`, `.lp-send` (im angedockten Feld
-der Landing) und „Try the demo“ (`static/demo.js`). Zustände stehen beim
-Bedienelement: in `shell.css` steigt und sinkt das Licht am Senden-Knopf seit
+Das Licht am Senden-Knopf kommt aus `static/css/send-glow.css`, gemeinsam
+für `#sendButton` in der App und `.lp-send` im angedockten Feld der Website.
+Die warme Sternfarbe der Buchstabenanimation (`letter-clouds.js`) liegt als
+Reflex unten links auf dem Kreis. Der Pfeil wechselt je nach Theme zwischen
+Elfenbein und Graphit. „Try the demo“ behält das Hausgrün. Die Bewegung
+steht beim Bedienelement. In `shell.css` steigt und sinkt das Licht seit
 2026-10-31 im halben Takt (`send-glow-wait`, Grenzen per `--glow-rest`/
 `--glow-rise`), schwach, solange das Feld leer ist, heller mit Text, Hover am
 hellsten; ohne Bewegung steht es (leer halb so stark). Beim Stopp-Knopf atmet
@@ -1863,9 +1862,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   lokalen Token `--chat-surface` ab (seit 2026-10-20 = `--raise`); die Karte
   einer Marke (Vorschau und festgehaltene Karte) trägt seit 2026-10-23 ihre
   eigene Fläche `--cx-card-bg`, eine Stufe heller als die Seite
-  (`components-consensus-insights.css`). Der Composer ist seit 2026-10-20 das
-  gehobene Feld `--field` (= `--well`) mit `--field-line` und `--field-lift`
-  (aktiv `--field-lift-active`) aus `variables.css`/`public-tokens.css`:
+  (`components-consensus-insights.css`). Den Composer heben Fläche und Schatten ab.
+  Eine Kontur gibt es im temporären Chat (gestrichelt) und bei erhöhtem
+  Kontrast. `--field`, `--field-lift` und `--field-lift-active` aus
+  `variables.css` und `public-tokens.css` ergeben
   dasselbe Material wie das Startseiten-Feld (`--lp-field*` in `landing.css`
   sind Aliasse), deckend, ohne Blur (Apple-Audit G8); `--composer-*` sind
   Aliasse darauf. Desktop bleibt
@@ -4286,11 +4286,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nur den Sendezustand, im laufenden Chat übernimmt `syncSendButtonRunning`.
   Kontoänderungen setzen weiterhin Feldrechte und Platzhalter über
   `updateQuestionInputAccess`. Tippen misst einmal pro Frame (rAF, nach allen
-  Schreibzugriffen des Tasks, Apple-Audit D3) und darf im Hero weich wachsen
-  (`transition: height` nur fuer `body.is-hero`); jede andere Hoehe wird ohne
-  Transition gesetzt.
-  CSS-Min-/Maxhoehe bestimmen Wachstum und internen Scrollbereich. Mehrzeilige
-  Eingaben behalten ihre Form bis zum Leeren. Ein ResizeObserver verfolgt zudem
+  Schreibzugriffen des Tasks, Apple-Audit D3). Der Start wächst beim Tippen
+  zeilenweise. Im Desktop-Chat wechselt ein langer Entwurf über die Werkzeuge.
+  Zum Zurückwechseln misst der Zwilling den Text im freien Platz zwischen (+)
+  und Modellwahl mit einem Geviert Reserve. So bleibt die Form an der
+  Umbruchkante stabil. Nur beim Tippen gleitet die Hülle zwischen den Formen
+  (außer bei reduzierter Bewegung). Ein ResizeObserver verfolgt zudem
   die tatsaechliche Feldbreite waehrend Sidebar-/Viewport-Transitionen und misst
   pro Animationsframe hoechstens einmal nach. Reine Hoehenmeldungen werden
   ignoriert, damit eigene Schreibzugriffe keine Schleife erzeugen. So bleibt
@@ -4707,10 +4708,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   oeffnen im Thread nach **oben** in Richtung des gelesenen Ergebnisses; im
   Hero normalerweise nach unten. Der Modell-Picker passt Richtung, Position
   und Maximalhoehe an den tatsaechlichen freien Viewport an. Das Fragefeld wächst über
-  `composer-autosize.js::resizeQuestionInput()` automatisch mit seinem Inhalt: bis
-  220 px auf Desktop bzw. 180 px auf Mobile; danach scrollt nur noch die
-  Textarea. Programmatische Leerungen/Füllungen lösen dafür ein `input`-Event
-  aus. Der vorhandene `ResizeObserver` zieht die mobile Thread-Reserve bei
+  `composer-autosize.js::resizeQuestionInput()` automatisch mit seinem Inhalt
+  bis zu neun Zeilen am Desktop-Start und sieben im Desktop-Chat. Am Handy bleiben je
+  nach Fensterhöhe drei, vier oder fünf ganze Zeilen sichtbar. Feste Ränder
+  halten den Text beim Scrollen von den Knöpfen fern. Programmatische
+  Leerungen/Füllungen lösen ein `input`-Event aus. Der `ResizeObserver` zieht
+  die mobile Thread-Reserve im nächsten Animationsframe nach
   jeder Höhenänderung mit. Menüs der Composer-Picker setzt
   `fitComposerPicker()` in den sichtbaren Viewport, ohne horizontalen
   Dokument-Scroll. Wo die Teile des Composers stehen, regelt allein

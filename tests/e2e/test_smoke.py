@@ -215,26 +215,29 @@ def test_question_input_grows_and_caps_on_desktop_and_mobile(app_page):
     _settle_field(app_page)
     desktop = input_box.evaluate(
         """el => ({
-          height: el.getBoundingClientRect().height,
+          lineHeight: parseFloat(getComputedStyle(el).lineHeight),
           scrollHeight: el.scrollHeight,
           clientHeight: el.clientHeight,
           overflowY: getComputedStyle(el).overflowY,
         })"""
     )
-    assert desktop["height"] == 220
+    assert desktop["clientHeight"] == round(9 * desktop["lineHeight"])
     assert desktop["scrollHeight"] > desktop["clientHeight"]
     assert desktop["overflowY"] == "auto"
 
-    app_page.set_viewport_size({"width": 390, "height": 844})
-    _settle_field(app_page)
-    mobile = input_box.evaluate(
-        """el => ({
-          height: el.getBoundingClientRect().height,
-          overflowY: getComputedStyle(el).overflowY,
-        })"""
-    )
-    assert round(mobile["height"]) == 180
-    assert mobile["overflowY"] == "auto"
+    # No slivers of the following line peek out above the tools.
+    for width, height, lines in [(320, 568, 3), (375, 667, 4), (390, 844, 5)]:
+        app_page.set_viewport_size({"width": width, "height": height})
+        _settle_field(app_page)
+        mobile = input_box.evaluate(
+            """el => ({
+              textHeight: el.clientHeight,
+              lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+              overflowY: getComputedStyle(el).overflowY,
+            })"""
+        )
+        assert mobile["textHeight"] == round(lines * mobile["lineHeight"])
+        assert mobile["overflowY"] == "auto"
 
     input_box.fill("")
     _wait_for_composer_width(app_page)
@@ -423,10 +426,15 @@ def test_desktop_long_question_takes_the_full_width_and_drops_the_buttons(app_pa
     app_page.set_viewport_size({"width": 1440, "height": 900})
     app_page.evaluate("() => window.exitHeroMode()")
     app_page.wait_for_timeout(200)
+    # Gleicher Inhalt vor und nach dem langen Entwurf. Im leeren Feld
+    # nimmt das Demo-Angebot einen Teil der Textbreite ein.
+    field = app_page.locator("#questionInput")
+    field.fill("And tomorrow?")
+    app_page.wait_for_timeout(250)
     one_row = _desktop_row_geometry(app_page)
-
-    app_page.locator("#questionInput").click()
-    app_page.locator("#questionInput").type(LONG_QUESTION)
+    assert one_row["multiline"] is False
+    field.select_text()
+    field.type(LONG_QUESTION)
     app_page.wait_for_timeout(250)
     grown = _desktop_row_geometry(app_page)
 
@@ -441,7 +449,14 @@ def test_desktop_long_question_takes_the_full_width_and_drops_the_buttons(app_pa
     # Modelle und Senden stehen rechts.
     assert grown["attach"]["x"] < grown["picker"]["x"] < grown["send"]["x"]
 
-    # Zurueck zur einen Zeile, sobald das Feld leer ist.
+    # Auch ein kurzer Rest passt wieder neben die Werkzeuge.
+    field.fill("And tomorrow?")
+    app_page.wait_for_timeout(200)
+    shrunk = _desktop_row_geometry(app_page)
+    assert shrunk["multiline"] is False
+    assert shrunk["field"] == one_row["field"]
+    assert shrunk["send"] == one_row["send"]
+
     app_page.evaluate(
         """() => {
           const q = document.getElementById("questionInput");
@@ -460,7 +475,7 @@ def test_desktop_composer_does_not_flip_forms_while_editing(app_page):
     """Die Umschaltung aendert die Breite des Feldes, und derselbe Text braucht
     breit oft eine Zeile weniger als schmal. Haengt der Ausstieg an der
     Zeilenzahl, springt der Composer im Grenzbereich bei JEDEM Tastendruck hin
-    und her — deshalb steigt er erst beim leeren Feld wieder aus."""
+    und her. Entscheidend ist der Platz zwischen den Werkzeugen."""
     app_page.set_viewport_size({"width": 1440, "height": 900})
     app_page.evaluate("() => window.exitHeroMode()")
     app_page.wait_for_timeout(200)
@@ -492,7 +507,7 @@ def test_desktop_composer_does_not_flip_forms_while_editing(app_page):
           step();
         })"""
     )
-    # Genau EIN Wechsel: mehrzeilig -> aus, beim letzten Zeichen.
+    # Sobald der Text wieder zwischen die Werkzeuge passt, bleibt er dort.
     assert flips <= 1, f"Composer springt zwischen den Formen: {flips} Wechsel"
     assert _desktop_row_geometry(app_page)["multiline"] is False
 

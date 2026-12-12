@@ -24,7 +24,7 @@ const BODY = `
   <div class="input-section">
     <p class="hero-greeting">Get a second opinion. And a third.</p>
     <div class="chat-input-container">
-      <textarea id="questionInput" placeholder="Enter your question"></textarea>
+      <textarea id="questionInput" style="border:6px solid transparent" placeholder="Enter your question"></textarea>
       <div class="composer-models">
         <div id="agentModelControls" class="agent-model-controls" hidden>
           <div class="select-wrapper agent-model-picker"><select id="agentModelDropdown" aria-label="Chat model"><option value="">Loading models…</option></select></div>
@@ -197,7 +197,7 @@ describe("the composer's first frame (B1, B2, B13)", () => {
     const { document } = paint({ storage: { "consensio.questionDraft.v1": draft } });
     const field = document.getElementById("questionInput");
     expect(field.value).toBe("Is a heat pump worth it in a 1970s house?");
-    expect(field.style.height).toBe("96px");
+    expect(field.style.height).toBe("108px"); // 96px text plus both 6px insets
     expect(document.getElementById("sendButton").disabled).toBe(false);
     const stale = JSON.stringify({ text: "Old question", at: Date.now() - 2 * 24 * 60 * 60 * 1000 });
     expect(paint({ storage: { "consensio.questionDraft.v1": stale } }).document.getElementById("questionInput").value).toBe("");

@@ -896,7 +896,6 @@ body.dark-mode {
      36px round controls, so its ends are concentric with (+) and Send. */
   --composer-pill-radius: 25px;
   --composer-surface: var(--field);
-  --composer-edge: var(--field-line);
   --composer-shadow: var(--field-lift);
   --composer-shadow-active: var(--field-lift-active);
   --composer-halo: var(--ground);
@@ -904,7 +903,8 @@ body.dark-mode {
 .chat-input-container,
 body:not(.dark-mode) .chat-input-container {
   background: var(--composer-surface);
-  border: 1px solid var(--composer-edge);
+  /* Keep the same inset for the fitted dashes of a temporary chat. */
+  border: 1px solid transparent;
   border-radius: var(--radius-xl);
   box-shadow: var(--composer-shadow);
   backdrop-filter: none;
@@ -913,20 +913,23 @@ body:not(.dark-mode) .chat-input-container {
 .chat-input-container::before {
   display: none;
 }
-/* Typing is what focus looks like, as on the landing page: the hairline
-   darkens one step and the lift deepens. */
+/* The field lifts on focus. On a dark page the raised surface also
+   lightens slightly, where a deeper shadow alone is hard to see. */
 .chat-input-container:focus-within {
-  border-color: var(--line);
   box-shadow: var(--composer-shadow-active);
 }
-/* On the empty start screen the field is the one thing to do, so it stands
-   out a little, the way Apple raises what matters: by depth, never by a
-   ring or a glow. It floats a step higher (a wider, softer shadow, the
-   --field-lift-start pair in variables.css), and in the dark theme it is a
-   shade lighter, as raised surfaces are there. A state of the page, not of
-   the pointer: there before anyone clicks; focus deepens the lift a step as
-   everywhere; it settles into the chat's field when the chat begins (the
-   field's own background and shadow transitions). */
+body.dark-mode .chat-input-container:focus-within {
+  background-color: var(--field-start);
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  body:not(.temporary-chat) .chat-input-container {
+    border-color: var(--ink-3);
+  }
+  body:not(.temporary-chat) .chat-input-container:focus-within {
+    border-color: var(--ink);
+  }
+}
+/* A little more depth under the one field on the start screen. */
 body.is-hero .chat-input-container {
   --start-field-radius: 26px;
   border-radius: var(--start-field-radius);
@@ -936,18 +939,13 @@ body.is-hero .chat-input-container {
 body.is-hero .chat-input-container:focus-within {
   box-shadow: var(--field-lift-start-active);
 }
-/* A temporary chat (body.temporary-chat, temporary-chat.js): the hairline
-   turns dashed, the one mark the chat carries from the start screen to its
-   end. Not the browser's dashes (short, busy): one SVG line on the rim, the
-   same hairline weight, round ends, its dashes fitted to the rim's length
-   so the pattern closes on itself (temporary-chat.js fitEdge). The solid
-   edge fades out as the dashes fade in. Under the dashes a solid line in
-   the page's ground covers the field's outermost pixel, so between the
-   dashes the page shows, not the field: in the dark theme too the dashes
-   are the field's edge. A dashed line reads lighter than a solid one, so it
-   is a step darker, and focus darkens it one step more, as it does the
-   solid edge. Windows' contrast themes draw a plain dashed border instead
-   (foundation.css). */
+body.dark-mode.is-hero .chat-input-container:focus-within {
+  background-color: color-mix(in srgb, var(--field-start) 98%, white);
+}
+/* Only a temporary chat gets an edge. temporary-chat.js fits an SVG
+   path to the rounded corners, so the dashes meet. The surface ends at
+   the padding box to leave the page visible in the gaps. Contrast
+   themes get a system-colour dashed border (foundation.css). */
 .chat-input-container > .composer-dashed-edge {
   position: absolute;
   inset: 0;
@@ -992,17 +990,17 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
 /* The box around the question. Where each part inside it sits (field,
    (+), mode, models, Send) is decided in composer.css alone. */
 .chat-input-container {
-  padding: 12px 14px 10px;
+  padding: 10px 14px 8px;
   min-height: 0;
 }
 
+/* A line of writing plus a fixed inset, even when scrolling. Padding would
+   scroll with the text and show the top of an extra line above the controls. */
 .chat-input-container .input-field {
-  min-height: 52px;
-}
-/* The start screen invites a longer question: the field there starts a
-   little taller. In a thread it stays compact (a phone's keyboard). */
-body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field {
-  min-height: 72px;
+  line-height: max(22px, 1.3em);
+  padding-block: 0;
+  border-block: 6px solid transparent;
+  min-height: calc(1lh + 12px);
 }
 
 /* Chips inside the well lift by one step, so they stay legible against it. */
@@ -1049,13 +1047,15 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
 }
 
 .input-action-btn-primary svg {
-  width: 17px;
-  height: 17px;
+  width: 19px;
+  height: 19px;
   transition: transform var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out);
 }
 
 .input-action-btn-primary:disabled {
-  background: color-mix(in srgb, var(--ink) 30%, var(--bg-color));
+  background-color: color-mix(in srgb, var(--ink) 10%, var(--composer-surface));
+  color: color-mix(in srgb, var(--ink) 56%, var(--composer-surface));
+  opacity: 1;
   cursor: default;
 }
 
@@ -1099,27 +1099,6 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
    to its brightest. While the models work it stays on the pale stop button
    and breathes slowly in place (below): something is running, without a
    spinner and without anything travelling round the rim. */
-.input-action-btn-primary.send-glow:not(.is-cancel-action) {
-  --glow-wash: 62%;
-  --glow-rim: 100%;
-  --glow-rest: 0.4;
-  --glow-rise: 26%;
-}
-.dark-mode .input-action-btn-primary.send-glow:not(.is-cancel-action) {
-  --glow-wash: 54%;
-  --glow-rim: 100%;
-}
-.input-action-btn-primary.send-glow:disabled {
-  --glow-wash: 46%;
-  --glow-rim: 96%;
-  --glow-rest: 0.08;
-  --glow-rise: 20%;
-}
-.dark-mode .input-action-btn-primary.send-glow:disabled {
-  --glow-wash: 50%;
-  --glow-rim: 88%;
-}
-/* Without motion the light simply stands, half as strong while nothing can go. */
 .input-action-btn-primary.send-glow:disabled::before {
   opacity: 0.6;
 }
@@ -1141,7 +1120,7 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
   @media (hover: hover) and (pointer: fine) {
     .input-action-btn-primary.send-glow:not(:disabled):not(.is-cancel-action):hover {
       --glow-rest: 1;
-      --glow-rise: 30%;
+      --glow-rise: 20%;
     }
   }
 }
@@ -1158,7 +1137,7 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
 
 @media (prefers-reduced-motion: no-preference) {
   .input-action-btn-primary.send-glow.is-cancel-action::before {
-    /* The house light breathes at half the beat: slow and deliberate. */
+    /* The stop light breathes at half the beat. */
     animation: send-glow-breathe calc(var(--dur-beat) * 2) var(--ease-standard) infinite;
   }
 }

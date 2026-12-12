@@ -172,7 +172,7 @@ body.is-hero .container {
    lower (shell.css). */
 @media (min-width: 641px) and (min-height: 501px) {
   body.is-hero:not(.direct-comparison-active) .container {
-    --hero-lift: calc(131px + var(--hero-grow) * 0.2);
+    --hero-lift: calc(109px + var(--hero-grow) * 0.1);
     --hero-top: 78px;
   }
 }
@@ -184,8 +184,8 @@ body.is-hero .container {
 body.is-hero .input-section {
   transform: translateY(var(--hero-shift));
 }
-/* A new line of text lowers the field's bottom softly; its top stays. Only
-   typing glides (composer-autosize.js sets every other height at once). */
+/* The start field grows down, keeping its top in place. In a dock the
+   caret must already be in view in the first frame after a line break. */
 @media (min-width: 641px) {
   body.is-hero .chat-input-container > .input-field {
     transition: height var(--dur-press) var(--ease-out);
@@ -230,7 +230,6 @@ body.is-hero .input-section:has(> .agent-composer-notice:not([hidden])) > .compo
 }
 .hero-greeting > span { display: block; }
 .hero-greeting > span + span { color: var(--ink-3); }
-body.is-hero .input-section .send-glow { --glow: #9daec2; }
 .hero-mark { display: none; }
 @media (min-height: 680px) {
   .hero-mark {
@@ -539,13 +538,12 @@ body:not(.dark-mode) .chat-input-container::before {
   text-align: left;
   vertical-align: top;
   font-family: inherit;
-  min-height: 80px;
-  max-height: 220px;
+  max-height: calc(9lh + 12px);
 }
 
 @media (max-width: 1099px) {
   .chat-input-container .input-field {
-    max-height: 180px;
+    max-height: calc(7lh + 12px);
   }
 }
 

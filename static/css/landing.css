@@ -54,15 +54,13 @@ img { display: block; max-width: 100%; }
    the section it sits in, would make the thing the visitor is meant to reach
    for the quietest surface on a page whose one call to action is that field.
    So the field is the one raised object here: near white in light, a step lighter than
-   the canvas in dark, with the hairline and the soft lift that separate it
-   from whichever section tone it lands in.
+   the canvas in dark. A soft shadow lifts it from the section below.
    -------------------------------------------------------------------------- */
 /* The material itself is the raised field of public-tokens.css (--field*),
    the same tokens the /app composer uses. */
 :root,
 .dark-mode {
   --lp-field: var(--field);
-  --lp-field-line: var(--field-line);
   --lp-field-lift: var(--field-lift);
   --lp-field-lift-hover: var(--field-lift-active);
 }
@@ -477,7 +475,7 @@ main > .lp-section + .lp-section::before {
   border: 0;
   border-radius: var(--radius-xl);
   background: var(--lp-field);
-  box-shadow: var(--lp-field-lift), 0 0 0 1px var(--lp-field-line);
+  box-shadow: var(--lp-field-lift);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   transition: box-shadow var(--dur-state) var(--ease-standard);
@@ -566,10 +564,6 @@ main > .lp-section + .lp-section::before {
 
 /* The light below Send (send-glow.css), as in /app (shell.css): it breathes
    while the field is empty and turns brighter once there is a question. */
-.lp-send.send-glow { --glow-wash: 46%; --glow-rim: 96%; --glow-rest: 0.08; --glow-rise: 20%; }
-.lp-send.send-glow.is-ready { --glow-wash: 62%; --glow-rim: 100%; --glow-rest: 0.4; --glow-rise: 26%; }
-.dark-mode .lp-send.send-glow { --glow-wash: 50%; --glow-rim: 88%; }
-.dark-mode .lp-send.send-glow.is-ready { --glow-wash: 54%; --glow-rim: 100%; }
 .lp-send.send-glow::before { opacity: 0.6; }
 .lp-send.send-glow.is-ready::before { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
@@ -579,7 +573,7 @@ main > .lp-section + .lp-section::before {
   }
   .lp-send.send-glow svg { animation: send-arrow-float calc(var(--dur-beat) * 2) var(--ease-standard) infinite; }
 }
-.lp-send svg { width: 13px; height: 13px; }
+.lp-send svg { width: 19px; height: 19px; }
 
 .lp-composer-foot {
   margin: 0;
