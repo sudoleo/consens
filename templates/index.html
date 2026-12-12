@@ -293,7 +293,7 @@
         <p class="sidebar-quota-foot" id="quotaFoot" hidden></p>
       </div>
       <div class="sidebar-footer-row">
-        <!-- Am Handy steht fuer Gaeste ueber der Zeile Settings ein
+        <!-- Am Handy steht fuer Gaeste ueber der Werkzeugleiste ein
              Anmelden-Knopf (firebase.js oeffnet das Auth-Modal). -->
         <button type="button" id="drawerLoginButton" class="sidebar-login">Log in</button>
         <!-- Ab 641 px; am Handy steht das Konto in den Einstellungen.
@@ -335,9 +335,6 @@
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </span>
-          {#- On a phone the glyph is a row of the drawer with its word, where
-              the account stood (shell.css); the account lives in Settings. -#}
-          <span class="sidebar-settings-label" aria-hidden="true">Settings</span>
         </button>
       </div>
       <!-- Fußzeile: eine Zeile. Links die rechtlichen Seiten als leise
@@ -986,7 +983,7 @@
   <dialog id="shareModal" class="modal" aria-labelledby="shareModalTitle">
     <div class="modal-content share-modal-content">
       <button type="button" class="close close-button" id="closeShareModal" aria-label="Close dialog"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-      <h2 id="shareModalTitle">Share this answer publicly</h2>
+      <h2 id="shareModalTitle" tabindex="-1">Share this answer publicly</h2>
       <div id="shareModalBody"></div>
     </div>
   </dialog>
@@ -1017,7 +1014,7 @@
   <dialog id="attachmentViewerModal" class="modal attachment-viewer-dialog" aria-labelledby="attachmentViewerTitle">
     <div class="modal-content attachment-viewer">
       <div class="attachment-viewer-head">
-        <span id="attachmentViewerTitle" class="attachment-viewer-title" data-i18n-skip></span>
+        <span id="attachmentViewerTitle" tabindex="-1" class="attachment-viewer-title" data-i18n-skip></span>
         <span id="attachmentViewerCount" class="attachment-viewer-count" aria-live="polite" hidden></span>
         <button type="button" id="attachmentViewerClose" class="attachment-viewer-close close-button" aria-label="Close preview"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       </div>

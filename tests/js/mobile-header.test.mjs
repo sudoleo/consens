@@ -10,7 +10,7 @@ function boot(mobile = true) {
   const env = loadScripts(['static/js/mobile-header.js'], {
     body:`<header><button id="toggleSidebarButton"></button><nav id="viewSwitch"><button class="view-switch-btn">Watches</button></nav>
       <div id="mobileConversationActions"><button id="mobileNewRunButton"></button></div></header>
-      <aside class="sidebar"><button id="newRunButton"></button><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div></aside>
+      <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div class="sidebar-footer-row"></div></aside>
       <section id="consensusOutput"><div id="consensusAnswerBody">A completed answer.</div>
         <footer id="runProvenance"><span id="before"></span><span id="consensusFooterActions"><button id="action">Share</button><button class="consensus-actions-toggle" aria-label="Citation and copy options"></button></span><span id="after"></span></footer></section>
       <div id="watchDashboard" hidden></div>`,
@@ -29,11 +29,14 @@ describe('mobile action placement', () => {
     resize(true);
     expect(actions.parentElement.id).toBe('mobileConversationActions');
     expect(views.parentElement.id).toBe('mobileSidebarViews');
+    expect(document.querySelector('.sidebar-footer-row #viewSwitch')).toBe(views);
+    expect(document.querySelector('.sidebar-footer-row #newRunButton')).not.toBeNull();
     document.getElementById('action').click();expect(listener).toHaveBeenCalledOnce();
     resize(false);
     expect(actions.previousElementSibling.id).toBe('before');
     expect(actions.nextElementSibling.id).toBe('after');
     expect(views.parentElement.tagName).toBe('HEADER');
+    expect(document.querySelector('.sidebar-head #newRunButton')).not.toBeNull();
     expect(document.querySelectorAll('#action')).toHaveLength(1);
     expect(actions.hidden).toBe(false);
   });

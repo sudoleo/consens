@@ -470,10 +470,8 @@ def test_desktop_sidebar_controls_keep_their_original_layout(browser, phase4_ser
         context.close()
 
 
-# The left edges of what a phone's drawer draws (shell.css): the glyphs, the
-# group words, the chat titles and the legal line on one, the words after a
-# glyph (the search field's included) on another; the search glyph sits in
-# the glyph column.
+# Search, group words and chat titles share an edge. The actions live below
+# the list and stay in reach when it scrolls.
 DRAWER_EDGES = """() => {
   const box = selector => document.querySelector(selector).getBoundingClientRect();
   // Where an element's words start: inside its padding.
@@ -483,11 +481,9 @@ DRAWER_EDGES = """() => {
   };
   const glyph = box('.sidebar-search-icon');
   return {
-    glyphs: ['#newRunButton svg', '#mobileSidebarViews #viewSwitchWatches > svg', '#editSystemPromptBtn svg']
-      .map(selector => Math.round(box(selector).left))
-      .concat(['#bookmarksContainer .chat-list-heading', '#bookmarksContainer .bookmark > p', '.sidebar-footer-meta > a'].map(text)),
+    glyphs: ['#bookmarksContainer .chat-list-heading', '#bookmarksContainer .bookmark > p', '.sidebar-footer-meta > a'].map(text),
     searchGlyph: Math.round(glyph.left + glyph.width / 2 - 11),
-    words: [text('#chatSearch'), text('#newRunButton > span'), text('#editSystemPromptBtn .sidebar-settings-label')],
+    searchText: text('#chatSearch'),
     rows: ['#newRunButton', '#mobileSidebarViews #viewSwitchWatches', '#editSystemPromptBtn']
       .map(selector => Math.round(box(selector).height)),
   };
@@ -496,8 +492,8 @@ DRAWER_EDGES = """() => {
 
 @pytest.mark.parametrize('width,theme', [(320, 'light'), (390, 'dark')])
 def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser, phase4_server, width, theme):
-    """On a phone the account row leaves the drawer: Settings is its last row,
-    on the same edges as New chat. Settings opens on one-line rows, the
+    """Settings, Watches and New chat share a single bottom row.
+    Settings opens on one-line rows, the
     account first; Account holds the plan, the allowance, the archive and
     Log out. The legal line stays in a browser's drawer, not in the app's."""
     context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access,
@@ -515,18 +511,24 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         for hidden in ('#accountIdentity', '#emailIcon', '#quotaTrigger', '#drawerLoginButton'):
             expect(page.locator(hidden)).to_be_hidden()
         settings = page.locator('#editSystemPromptBtn')
-        expect(settings).to_have_text('Settings')
+        expect(settings).to_have_accessible_name('Settings')
+        expect(page.locator('#viewSwitchWatches')).to_have_accessible_name('Watches')
         edges = page.evaluate(DRAWER_EDGES)
         assert len(set(edges['glyphs'] + [edges['searchGlyph']])) == 1 and edges['glyphs'][0] == 20, edges
-        assert len(set(edges['words'])) == 1 and edges['words'][0] == 56, edges
-        assert edges['rows'] == [52, 52, 52], edges
-        # The same row as New chat, edge to edge.
-        row, foot = page.locator('#newRunButton').bounding_box(), settings.bounding_box()
-        assert round(foot['x']) == round(row['x']) == 8 and round(foot['width']) == round(row['width']), (row, foot)
+        assert edges['searchText'] == 56, edges
+        assert edges['rows'] == [46, 44, 44], edges
+        new_chat = page.locator('.sidebar-footer-row #newRunButton').bounding_box()
+        watch = page.locator('.sidebar-footer-row #viewSwitchWatches').bounding_box()
+        gear = settings.bounding_box()
+        assert gear['x'] + gear['width'] <= watch['x'] < watch['x'] + watch['width'] <= new_chat['x']
+        assert abs(gear['y'] - new_chat['y']) <= 1 and gear['y'] == watch['y']
+        listing = page.locator('.sidebar-content').bounding_box()
+        assert new_chat['y'] >= listing['y'] + listing['height']
         legal = page.locator('.sidebar-footer-meta')
         expect(legal).to_be_visible()
         page.evaluate("() => document.documentElement.classList.add('native-app')")
         expect(legal).to_be_hidden()
+        reader_screenshot(page, f"drawer-{width}-{theme}")
         page.evaluate("() => document.documentElement.classList.remove('native-app')")
 
         settings.click()
@@ -575,6 +577,39 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         context.close()
 
 
+def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_within_reach(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access, has_touch=True,
+        init_script="""window.consensNative = {version: 1, capabilities: ['save-file']};
+          window.webkit = {messageHandlers: {consens: {postMessage: async () => ({ok:true})}}};""")
+    try:
+        page.set_viewport_size({'width': 390, 'height': 820})
+        seed_long_answer(page)
+        page.wait_for_function("() => document.body.matches('.composer-collapsed:not(.composer-gliding, .composer-animating)')")
+        expect(page.locator('html.native-app .input-section')).to_have_css('background-color', 'rgba(0, 0, 0, 0)')
+        assert page.locator('.chat-input-container').evaluate(
+            "el => getComputedStyle(el).backgroundColor.endsWith('0.93)')")
+        reader_screenshot(page, 'native-thread')
+        page.locator('#toggleSidebarButton').tap()
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
+        page.evaluate("""async () => {
+            await App.chatProjects.adopt([{id:'p_aaaaaaaaaaaa',name:'Pelikan Test'}]);
+            App.chatList.sync();
+        }""")
+        project = page.locator('.chat-project-toggle')
+        expect(project).to_be_visible()
+        expect(page.locator('.chat-projects-add svg')).to_be_hidden()
+        expect(page.locator('.chat-project .bookmark-menu-button')).to_have_css('opacity', '0')
+        reader_screenshot(page, 'native-projects')
+        project.dispatch_event('pointerdown', {'pointerType': 'touch', 'isPrimary': True, 'pointerId': 4})
+        create = page.locator('.bookmark-menu [data-action="create"]')
+        expect(create).to_be_visible()
+        project.dispatch_event('pointercancel', {'pointerType': 'touch', 'pointerId': 4})
+        create.tap()
+        expect(page.locator('.chat-project.is-draft input')).to_be_focused()
+    finally:
+        context.close()
+
+
 def test_guest_phone_drawer_offers_log_in_over_settings(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, initial_uid=None)
     try:
@@ -599,6 +634,8 @@ def test_mobile_actions_keep_dialogs_focus_and_new_chat_behavior(browser, phase4
     try:
         page.set_viewport_size({'width':390,'height':820})
         seed_insights(page)
+        # A prepared result makes the confirmation actionable without a network request.
+        page.evaluate("window.App.state.set('lastShareResultId', 'ready', 'share')")
         header=page.locator('.app-mobile-header')
         cite=header.locator('.consensus-actions-toggle')
         menu=page.locator('#consensusActionsMenuGlobal')
@@ -612,6 +649,11 @@ def test_mobile_actions_keep_dialogs_focus_and_new_chat_behavior(browser, phase4
         share_item.click()
         expect(menu).to_be_hidden()
         expect(page.locator('#shareModal')).to_be_visible()
+        expect(page.locator('#shareModalTitle')).to_be_focused()
+        expect(page.locator('#shareModal .sheet-grip')).to_have_css('outline-style', 'none')
+        reader_screenshot(page, "mobile-share")
+        page.keyboard.press('Shift+Tab')
+        expect(page.locator('#closeShareModal')).to_be_focused()
         page.keyboard.press('Escape')
         expect(cite).to_be_focused()
         cite.click()

@@ -322,6 +322,20 @@ describe("composer attachment tray", () => {
     expect(body.querySelector(".attachment-viewer-actions")).toBeNull();
   });
 
+  it("uses the iPhone sharing sheet for a stored picture, also after cancelling removal", async () => {
+    const { window, document } = boot();
+    const blob = new window.Blob(["RIFF"], { type: "image/webp" });
+    window.App.native = { can: key => key === "save-file", saveFile: vi.fn(async () => true) };
+    window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob, mime: blob.type })), removeFile: vi.fn() };
+    window.App.attachments.openStored({ fileId: "a".repeat(32), name: "chart.webp", mime: blob.type });
+    await vi.waitFor(() => expect(document.querySelector(".picture-actions .is-share")?.textContent).toBe("Share file"));
+    document.querySelector(".picture-actions .is-quiet").click();
+    document.querySelector(".picture-actions .is-quiet").click();
+    expect(window.App.agentWorkspace.removeFile).not.toHaveBeenCalled();
+    document.querySelector(".picture-actions .is-share").click();
+    await vi.waitFor(() => expect(window.App.native.saveFile).toHaveBeenCalledWith(blob, "chart.webp"));
+  });
+
   // The pictures of a collage page through like a gallery.
   it("pages through a gallery of pictures with the arrows and the keys", async () => {
     const { window, document } = boot();

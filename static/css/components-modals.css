@@ -1810,8 +1810,11 @@ dialog#chatArchiveDialog[open] { display: flex; }
      consent in calm words, one filled button across the sheet, Copy as a
      word under it, the other ways as rows. The cross and the grip close;
      Cancel says nothing they do not. */
+  /* On open, announce the title. The draggable grip spans the sheet and
+     would draw its focus outline as a rule across the entire page. */
+  #shareModalTitle, #attachmentViewerTitle { outline: none; }
   #shareModal[data-presentation="sheet"] .share-modal-content h2 {
-    padding: 0 44px 0 0;
+    padding: 0;
     border: 0;
   }
 

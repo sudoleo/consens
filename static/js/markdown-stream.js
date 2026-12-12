@@ -815,7 +815,7 @@ function tableHtml(rows) {
 // The line stands after `place`: the table's scroll region, or the shape
 // drawn from the table.
 function addTableTools(place, cells) {
-  if (!place?.parentNode || !cells.text.length || place.parentElement?.closest("td, th")) return;
+  if (!place?.parentNode || !cells?.text.length || place.parentElement?.closest("td, th")) return;
   const doc = place.ownerDocument || document;
   const line = doc.createElement("div");
   line.className = "md-block-tools md-table-tools";
@@ -871,7 +871,8 @@ function enhanceMarkdownTables(root) {
   tables.forEach((table, index) => {
     if (table.closest(".markdown-table-wrap")) return;
     const shapes = window.AnswerShapes;
-    const cells = tableCells(table);
+    // The app renders the same shapes without the browser's export row.
+    const cells = window.App?.native ? null : tableCells(table);
     const parent = table.parentNode;
     const before = table.previousSibling;
     if (shapes?.replaceTable(table)) {

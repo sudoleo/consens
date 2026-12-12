@@ -121,13 +121,10 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         page.keyboard.press("Escape")
         expect(page.locator("#attachMenu")).to_be_hidden()
 
-        # The drawer, the phone's Chats screen (shell.css): the search field
-        # on top, New chat as a row, Settings as the last row where a larger
-        # screen has the account. It draws no cross: the dim, a swipe or
-        # Escape close it.
+        # The drawer keeps the search on top and the main actions below the list.
         page.locator("#toggleSidebarButton").tap()
         page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
-        for selector in ("#chatSearch", "#newRunButton", "#editSystemPromptBtn"):
+        for selector in ("#chatSearch", "#newRunButton", "#viewSwitchWatches", "#editSystemPromptBtn"):
             assert_tappable(page, selector)
         expect(page.locator("#accountIdentity")).to_be_hidden()
         page.keyboard.press("Escape")

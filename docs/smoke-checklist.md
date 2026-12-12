@@ -985,15 +985,15 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Gast fehlt die Lupe, New chat reicht bis vor das Panel-Glyph und ändert
       beim Laden seine Breite nicht. Am Handy das Menü öffnen: kein Tooltip
       „Collapse sidebar“ unter dem Finger; mit Tab am Desktop erscheint er.
-- [ ] Mobile Sidebar (ChatGPT-Sprache, 2026-10-18): New chat und Watches sind
-      schlichte Zeilen mit Glyph, getönt nur die aktuelle Ansicht (leerer
-      Start → New chat, Watch-Seite → Watches, offener Chat → seine Zeile).
-      Die Lupe steht neben New chat in der Kopfzeile; jede Chat-Zeile trägt ein
-      gedämpftes ···, Antippen zeigt „Delete“, erst das zweite löscht. Die Liste
-      läuft oben/unten weich aus, keine Trennlinien. Bei 320–1099 px,
-      Light/Dark und Tastaturbedienung bleiben New chat, Watches, Suche und
-      Chats erreichbar; aus Watches führt New chat zurück. Beim Vergrößern auf
-      Desktop kehrt die Navigation als schwebender Switch zurück.
+- [ ] Am Handy steht die Suche über der Chatliste. Einstellungen, Watches
+      und „Neuer Chat“ bleiben unten erreichbar. Langes Drücken öffnet
+      die Chat- und Projektmenüs. Ein Tipp auf „Projekte“ startet einen
+      Entwurf. Auf dem Tablet und Desktop kehren die Aktionen an ihren Platz
+      zurück. Aus Watches führt „Neuer Chat“ zurück zum Eingabefeld.
+- [ ] In der iPhone-App läuft Text dezent hinter das Eingabefeld. Tabellen
+      haben keine Exportzeile. Die Bildvorschau hält die Grafik frei und
+      öffnet das Systemmenü zum Teilen. Beim Öffnen der Vorschau und des
+      Teilen-Dialogs liegt der Fokus auf dem Titel.
 - [ ] Mobile Gast-Kopfleiste: Log in und Sign up öffnen den jeweiligen Auth-Dialog;
       New chat erscheint erst angemeldet. Beide Buttons wirken flach und bleiben
       auch bei 320 px neben den Aktionen einer fertigen Antwort ohne Überlappung

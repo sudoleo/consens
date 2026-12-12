@@ -384,12 +384,30 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
         body.scroll_into_view_if_needed()
         _snapshot(page, f"agent-picture-collage-{width}-{'dark' if dark else 'light'}")
         # The viewer opens on the clicked picture and pages through the line.
+        if width == 390:
+            page.evaluate("""() => {
+                App.native = {can: name => name === 'save-file',
+                    saveFile: async (blob, name) => { window.savedPicture = name; }};
+            }""")
         body.locator('.md-picture[data-picture="p2"] .agent-vm-picture-open').click()
         viewer = page.locator("#attachmentViewerModal")
         expect(viewer).to_be_visible()
         expect(page.locator("#attachmentViewerTitle")).to_have_text("Picture d")
         expect(page.locator("#attachmentViewerCount")).to_have_text("2 / 4")
         expect(viewer.locator("a.attachment-viewer-source")).to_have_text("site-d.example")
+        if width == 390:
+            expect(page.locator("#attachmentViewerTitle")).to_be_focused()
+            expect(page.locator("#attachmentViewerClose")).to_have_css("outline-style", "none")
+            viewer.get_by_role("button", name="Share file").click()
+            page.wait_for_function("() => window.savedPicture === 'picture-d.webp'")
+            image = viewer.locator(".attachment-viewer-image").bounding_box()
+            for item in viewer.locator(".attachment-viewer-nav, .picture-actions > button").all():
+                box = item.bounding_box()
+                assert box['width'] >= 44 and box['height'] >= 44
+                assert box['y'] >= image['y'] + image['height']
+            viewer.get_by_role("button", name="Remove from chat").click()
+            expect(viewer.locator(".attachment-viewer-confirm")).to_be_visible()
+            viewer.get_by_role("button", name="Cancel").click()
         page.locator("#attachmentViewerNext").click()
         expect(page.locator("#attachmentViewerCount")).to_have_text("3 / 4")
         page.keyboard.press("ArrowRight")
