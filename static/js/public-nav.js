@@ -14,7 +14,7 @@
  *    does `html.is-scroll-smooth` (landing.css, public-pages.css) switch the
  *    glide on for in-page links.
  * 3. On the landing page the bar marks the section you are in: "Watches"
- *    while #watch fills the screen, "Harness" while #harness does, "Product"
+ *    at the Watch cue, "Harness" in the rest of the demo and "Product"
  *    everywhere else.
  */
 (function () {
@@ -150,6 +150,8 @@
     if (!links.length || !marked.length) return;
     var current = "";
     var frame = 0;
+    var watch = document.getElementById("watch");
+    var movie = document.getElementById("demo-video");
 
     function update() {
       frame = 0;
@@ -159,6 +161,10 @@
         var box = element.getBoundingClientRect();
         if (box.top <= middle && box.bottom > middle) section = element.id;
       });
+      if (section === "harness" && watch && movie) {
+        var watching = movie.readyState ? watch.hasAttribute("data-current") : window.location.hash === "#watch";
+        if (watching) section = "watch";
+      }
       if (section === current) return;
       current = section;
       links.forEach(function (link) {
@@ -170,6 +176,10 @@
     window.addEventListener("scroll", function () {
       if (!frame) frame = window.requestAnimationFrame(update);
     }, { passive: true });
+    if (movie && watch) {
+      new MutationObserver(update).observe(watch, { attributes: true, attributeFilter: ["data-current"] });
+    }
+    window.addEventListener("hashchange", update);
     window.addEventListener("resize", update, { passive: true });
     update();
   }

@@ -1,4 +1,4 @@
-"""The public landing page, product films and app composer previews."""
+"""The public landing page, product film and app composer previews."""
 from pathlib import Path
 import re
 
@@ -171,11 +171,11 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('#benchmark')).to_have_count(0)
         expect(page.locator('.lp-live-pulse')).to_have_count(0)
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
-        assert page.locator('section.lc-part').evaluate_all("els => els.map(el => el.id)") == [
-            "review", "refinement", "sources", "workspace", "watch", "models"]
+        expect(page.locator('.lc-chapters button')).to_have_count(3)
+        expect(page.locator('.lc-caption')).to_have_count(3)
         expect(page.locator('#models .lp-logo')).to_have_count(11)
         expect(page.locator('.lc-credit a[href^="https://commons.wikimedia.org/wiki/File:"]')).to_have_count(3)
-        expect(page.locator('.lc-film video')).to_have_count(5)
+        expect(page.locator('.lc-film video')).to_have_count(1)
         for device in page.locator('.lc-device').all():
             device.scroll_into_view_if_needed()
             poster = device.locator('picture img')
@@ -197,25 +197,33 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
     try:
         page.goto(phase4_server + ('/de/' if lang == 'de' else '/'))
         expect(page.locator('html')).to_have_attribute('lang', lang)
-        expect(page.locator('.lc-film')).to_have_count(5)
-        for figure in page.locator('.lc-film').all():
-            video = figure.locator('video')
-            base = f"/static/landing/films/{lang}/" + figure.get_attribute("data-film")
-            expect(video).to_have_attribute("lang", lang)
-            assert base + ".mp4" in video.get_attribute("data-desktop")
-            assert base + "-phone.mp4" in video.get_attribute("data-phone")
-            assert base + ".webp" in figure.locator("img").get_attribute("src")
-            assert base + "-phone.webp" in figure.locator("source").get_attribute("srcset")
+        expect(page.locator('.lc-film')).to_have_count(1)
+        video = page.locator('#demo-video')
+        base = f"/static/landing/films/{lang}/demo"
+        expect(video).to_have_attribute("lang", lang)
+        assert base + ".mp4" in video.get_attribute("data-desktop")
+        assert base + "-phone.mp4" in video.get_attribute("data-phone")
+        assert base + ".webp" in page.locator(".lc-film img").get_attribute("src")
+        assert base + "-phone.webp" in page.locator(".lc-film source").get_attribute("srcset")
         expect(page.locator('.lc-film video[src]')).to_have_count(0)
-        page.locator('#sources .lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
-        video = page.locator('#sources video')
+        page.locator('.lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
         suffix = "-phone" if width == 390 else ""
-        expected = f"/static/landing/films/{lang}/sources{suffix}.mp4"
-        expect(video).to_have_attribute("src", re.compile(re.escape(expected)))
-        expect(page.locator('.lc-film video[src]')).to_have_count(1)
+        expect(video).to_have_attribute("src", re.compile(re.escape(base + suffix + ".mp4")))
         if video.evaluate("el => !!el.canPlayType('video/mp4; codecs=\"avc1.640028\"')"):
-            expect(page.locator('#sources .lc-film')).to_have_class(re.compile('lc-playing'))
-            page.locator('#sources .lc-toggle').click()
+            expect(page.locator('.lc-film')).to_have_class(re.compile('lc-playing'))
+            device = page.locator('.lc-device')
+            top = device.evaluate('el => el.getBoundingClientRect().top + scrollY')
+            source = video.get_attribute("src")
+            for index, name in [(1, 'sources'), (2, 'workspace'), (0, 'review')]:
+                button = page.locator('.lc-chapters button').nth(index)
+                button.click()
+                expect(video).to_have_attribute("aria-labelledby", name + "-title")
+                expect(page.locator(f'#{name}-title')).to_be_visible()
+                assert video.get_attribute("src") == source
+                assert abs(device.evaluate('el => el.getBoundingClientRect().top + scrollY') - top) < 1
+                cue = float(button.get_attribute('data-phone' if width == 390 else 'data-desktop'))
+                assert cue <= video.evaluate('el => el.currentTime') < cue + 2
+            page.locator('.lc-toggle').click()
             assert video.evaluate("el => el.paused")
     finally:
         context.close()
@@ -264,6 +272,7 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
             const top = read();
             const marks = [];
             for (const id of ['review', 'watch']) {
+                location.hash = id;
                 const part = document.getElementById(id);
                 window.scrollTo({top: part.getBoundingClientRect().top + scrollY, behavior: 'instant'});
                 await frame(); await frame();
@@ -272,8 +281,7 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
             return [top, ...marks];
         }""")
         top, harness, watch = boxes
-        # The chapters of the agent at work are one part of the page, the
-        # Watch another.
+        # The Watch link addresses a cue within the same player.
         assert top['current'] == [product] and harness['current'] == ['Harness'] and watch['current'] == ['Watches']
         assert watch['boxes'] == top['boxes'] == harness['boxes']
         # The invisible second line does not reach the accessible name.

@@ -12,16 +12,22 @@ const PAGE = `
 <a id="navCtaButton" href="/app">Open app</a>
 <main>
   <div class="lc-films">
-    ${["trip", "watch"].map(name => `
-      <figure class="lc-film" data-film="${name}">
-        <div class="lc-device">
-          <picture><source media="(max-width: 720px) and (orientation: portrait)"></picture>
-          <video data-desktop="${name}.mp4" data-phone="${name}-phone.mp4"></video>
-          <div class="lc-status"><span>9:41</span></div>
-        </div>
-        <button class="lc-toggle"></button><input type="range" disabled>
-        <span class="lc-clock"></span><button class="lc-expand"></button><a class="lc-fallback"></a>
-      </figure>`).join("")}
+    <span id="watch" data-desktop="33.5" data-phone="31.5"></span>
+    <div class="lc-chapters">
+      <button data-desktop="0" data-phone="0" aria-pressed="true">Review</button>
+      <button data-desktop="46" data-phone="44" aria-pressed="false">Sources</button>
+      <button data-desktop="65" data-phone="59" aria-pressed="false">Workspace</button>
+    </div>
+    ${["review", "sources", "workspace"].map(name => `
+      <div class="lc-caption"><h2 id="${name}-title"></h2><p id="${name}-summary"></p></div>`).join("")}
+    <figure class="lc-film">
+      <div class="lc-device">
+        <picture><source media="(max-width: 720px) and (orientation: portrait)"></picture>
+        <video data-desktop="demo.mp4" data-phone="demo-phone.mp4"></video>
+      </div>
+      <button class="lc-toggle"></button><input type="range" disabled>
+      <span class="lc-clock"></span><button class="lc-expand"></button><a class="lc-fallback"></a>
+    </figure>
   </div>
   <div class="lc-dock"><a id="landingField" href="/app?focus=1"><span class="lp-composer-text">Field</span><span class="lp-send"></span></a></div>
   <span class="lc-dock-rest"></span>
@@ -57,7 +63,8 @@ function page({ reduced = false, phone = false, saveData = false } = {}) {
   const videos = [...window.document.querySelectorAll("video")];
   for (const video of videos) {
     Object.defineProperty(video, "paused", { value: true, writable: true });
-    Object.defineProperty(video, "duration", { value: 27 });
+    Object.defineProperty(video, "duration", { value: 85 });
+    Object.defineProperty(video, "readyState", { value: 1 });
     video.play = async () => { video.paused = false; video.dispatchEvent(new window.Event("playing")); };
     video.pause = () => { video.paused = true; video.dispatchEvent(new window.Event("pause")); };
     video.load = () => { video.currentTime = 0; };
@@ -75,56 +82,82 @@ function page({ reduced = false, phone = false, saveData = false } = {}) {
 
 const rests = (isIntersecting, top = 900) => ({ isIntersecting, boundingClientRect: { top } });
 
-describe("landing films and composer", () => {
-  it("skips films passed on a jump and pauses playback outside the viewport", () => {
-    const { videos: [trip, watch], view, settle } = page();
-    view(.8, 0);
-    view(0, .9);
+describe("landing movie and composer", () => {
+  it("avoids loading on a fast scroll and respects an explicit pause", () => {
+    const { videos: [movie], view, settle } = page();
+    view(.8);
+    view(0);
     settle();
-    expect(trip.hasAttribute("src")).toBe(false);
-    expect(watch.getAttribute("src")).toBe("watch.mp4");
-    expect(watch.paused).toBe(false);
-    expect(watch.muted).toBe(true);
-    view(.84, .1);
+    expect(movie.hasAttribute("src")).toBe(false);
+    view(.9);
     settle();
-    expect(watch.paused).toBe(true);
-    expect(trip.paused).toBe(false);
-    trip.click();
-    view(0, 0);
-    view(.9, 0);
+    expect(movie.getAttribute("src")).toBe("demo.mp4");
+    expect(movie.paused).toBe(false);
+    expect(movie.muted).toBe(true);
+    view(0);
+    expect(movie.paused).toBe(true);
+    view(.9);
     settle();
-    expect(trip.paused).toBe(true);
+    expect(movie.paused).toBe(false);
+    movie.click();
+    view(0);
+    view(.9);
+    settle();
+    expect(movie.paused).toBe(true);
   });
 
-  it("switches video and fallback together on rotation", () => {
-    const { document, window, mobile, videos: [trip], view, settle } = page({ phone: true });
+  it("preserves the chapter on rotation and switches the fallback too", () => {
+    const { document, window, mobile, videos: [movie], view, settle } = page({ phone: true });
     view(.85);
     settle();
-    expect(trip.getAttribute("src")).toBe("trip-phone.mp4");
+    expect(movie.getAttribute("src")).toBe("demo-phone.mp4");
+    document.querySelectorAll(".lc-chapters button")[2].click();
+    expect(movie.currentTime).toBe(59);
     mobile.matches = false;
     mobile.dispatchEvent(new window.Event("change"));
     settle();
-    expect(trip.getAttribute("src")).toBe("trip.mp4");
-    expect(document.querySelector(".lc-fallback").getAttribute("href")).toBe("trip.mp4");
+    movie.dispatchEvent(new window.Event("loadedmetadata"));
+    expect(movie.currentTime).toBe(65);
+    expect(movie.getAttribute("src")).toBe("demo.mp4");
+    expect(document.querySelector(".lc-fallback").getAttribute("href")).toBe("demo.mp4");
+  });
+
+  it("keeps the active caption in sync through seeks, Watch links and the loop", () => {
+    const { document, window, videos: [movie], view, settle } = page();
+    view(.9);
+    settle();
+    const tabs = document.querySelectorAll(".lc-chapters button");
+    tabs[1].click();
+    expect(movie.currentTime).toBe(46);
+    expect(movie.getAttribute("aria-labelledby")).toBe("sources-title");
+    window.location.hash = "watch";
+    window.dispatchEvent(new window.Event("hashchange"));
+    expect(movie.currentTime).toBe(33.5);
+    expect(document.getElementById("watch").hasAttribute("data-current")).toBe(true);
+    expect(tabs[0].getAttribute("aria-pressed")).toBe("true");
+    for (const [time, index] of [[84, 2], [0, 0]]) {
+      movie.currentTime = time;
+      movie.dispatchEvent(new window.Event("timeupdate"));
+      expect(tabs[index].getAttribute("aria-pressed")).toBe("true");
+      expect(document.getElementById("watch").hasAttribute("data-current")).toBe(false);
+    }
   });
 
   it("leaves reduced motion and data saver viewers in control of playback and seeking", () => {
     for (const mode of [{ reduced: true }, { saveData: true }]) {
-      const { window, document, videos: [, watch], view, settle } = page(mode);
-      view(0, .9);
+      const { window, document, videos: [movie], view, settle } = page(mode);
+      view(.9);
       settle();
-      expect(watch.hasAttribute("src")).toBe(false);
-      const figure = document.querySelector('[data-film="watch"]');
-      figure.querySelector(".lc-toggle").click();
-      expect(watch.paused).toBe(false);
-      watch.dispatchEvent(new window.Event("loadedmetadata"));
-      const slider = figure.querySelector("input");
+      expect(movie.hasAttribute("src")).toBe(false);
+      document.querySelector(".lc-toggle").click();
+      expect(movie.paused).toBe(false);
+      movie.dispatchEvent(new window.Event("loadedmetadata"));
+      const slider = document.querySelector("input");
       expect(slider.disabled).toBe(false);
-      slider.value = "22";
+      slider.value = "80";
       slider.dispatchEvent(new window.Event("input"));
-      expect(watch.currentTime).toBe(22);
-      expect(figure.querySelector(".lc-clock").textContent).toBe("0:05");
-      expect(figure.querySelector(".lc-status span").textContent).toBe("15:41");
+      expect(movie.currentTime).toBe(80);
+      expect(document.querySelector(".lc-clock").textContent).toBe("0:05");
     }
   });
 

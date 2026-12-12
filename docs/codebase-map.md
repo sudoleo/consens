@@ -736,7 +736,7 @@ Navigation beschränkt sich auf Product, Harness, Watches, Topics, Questions und
 die App-CTA (Benchmark seit 2026-11-01 nur noch im Footer,
 `tests/test_public_design_system.py` hält die fünf Links); Model guide, About,
 Benchmark und „Consensus engine“ (vorher „How consensus works“) liegen im Footer. Die Landingpage
-(`templates/landing.html`) zeigt fünf Produktfilme. Über der h1 steht als
+(`templates/landing.html`) zeigt einen Produktfilm mit drei Kapiteln. Über der h1 steht als
 Produktname „Agent harness“ (`.lp-hero-kind`), die h1 lautet „One AI does the
 work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Titel
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
@@ -752,27 +752,33 @@ Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
 `brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 
-Unter `#product` zeigt das Jinja-Makro `film` fünf stumme Aufnahmen mit
-Beispieldaten. Die Navigation markiert `#harness` (Reiseplanung in `#review`,
-Busfahrplan in `#refinement`, Quellenprüfung in `#sources`, Tourenvergleich
-in `#workspace`) und `#watch` (Festivaltickets). Nur mit `live_watch_path`
-folgt ein Link zu einer kuratierten öffentlichen Watch. Die Bildnachweise
-der Reise stehen in `.lc-credits`. Unter den Filmen zeigt `#models` die
-Modellfamilien der App als Marken (`.lp-logos`).
+Unter `#product` enthält `#harness` einen stummen Produktfilm mit Beispieldaten.
+Die drei Kapitel zeigen eine überprüfte Reiseplanung samt Watch, eine anhand
+von Quellen korrigierte Antwort und eine Datenauswertung im Arbeitsplatz.
+Die Navigation springt mit `#watch` zur Watch im ersten Kapitel.
+`public-nav.js` folgt der Wiedergabe über `#watch[data-current]`. Nur mit
+`live_watch_path` folgt ein Link zu einer kuratierten öffentlichen Watch.
+Die Bildnachweise der Reise stehen in `.lc-credits`. Unter dem Film zeigt
+`#models` die Modellfamilien der App als Marken (`.lp-logos`).
 
-- `request.state.language` bestimmt das Verzeichnis unter
-  `static/landing/films/{de,en}/`. Zu jedem Clip gehören MP4 und WebP
-  im Desktopformat und als eigene mobile Aufnahme (`-phone`). Im Hochformat
-  bis 720 px gilt für Video und Vorschau die Media Query des `picture`.
-  `landing-chat.css` zeichnet den iPhone-Rahmen. Im Desktopfilm ist der
-  Mac bereits enthalten. Ohne Skript bleiben Vorschau, Text und Videolink.
-- `static/js/landing-chat.js` setzt die Videoquelle erst beim Abspielen.
-  Ein IntersectionObserver startet höchstens einen sichtbaren Film und
-  pausiert ihn beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
+- `request.state.language` wählt `static/landing/films/{de,en}/`. Zu
+  `demo.mp4` und der eigenen mobilen Aufnahme `demo-phone.mp4` gehört je
+  ein WebP des ersten Bildes. Die Media Query des `picture` gilt auch für das
+  Video (Hochformat bis 720 px). `landing-chat.css` zeichnet den iPhone-Rahmen.
+  Im Desktopfilm ist der Mac enthalten.
+- Kapitelanfänge und Watch-Einstieg stehen in `templates/landing.html` in
+  Sekunden an den Knöpfen und am Anker (`data-desktop`, `data-phone`).
+  Beim Neuschnitt die Werte je Format und die gleichnamigen Vorschaubilder
+  prüfen. `static/js/landing-chat.js` setzt bei einem Kapitelwechsel die Zeit
+  im selben Video. `timeupdate` hält Auswahl und Überschrift auch beim Spulen
+  und beim Neustart synchron. Die Beschriftungen belegen dieselbe Grid-Zelle,
+  damit sich der Bildschirm bei längeren Übersetzungen nicht verschiebt.
+- Erst beim Abspielen erhält das Video eine Quelle. Ein IntersectionObserver
+  pausiert es beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
   reduzierter Bewegung oder Datensparmodus startet nur ein Klick den Film.
-  Der Scrollweg bestimmt keine Abspielposition.
+  Ohne Skript bleiben Vorschau, Text und Videolink.
 - Das angedockte Feld (`#landingField`, Link auf `/app?focus=1`) bleibt
-  bei der Einleitung und den Modellen sichtbar. Über den Filmen gibt
+  bei der Einleitung und den Modellen sichtbar. Über dem Film gibt
   `.lc-dock.is-away` die Bedienelemente frei, außer bei Tastaturfokus.
 - Das angedockte Feld wechselt die Form, sobald die Marke unter dem Dock
   (`.lc-dock-rest`) im Fenster ist, das Dock also an seinem Platz unter der

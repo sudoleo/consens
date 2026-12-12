@@ -245,24 +245,22 @@ def test_watch_page_leads_with_one_state_line_and_keeps_the_curve_off_phones():
     assert ".wp-evidence li { min-width: 0; max-width: 100%; }" in public_css
 
 
-def test_landing_navigation_marks_the_watch_chapter():
+def test_landing_navigation_has_a_direct_watch_cue():
     landing = read("templates/landing.html")
     navigation = read("templates/partials/public_nav.html")
 
-    assert '<section class="lc-part" id="watch">' in landing
-    assert "05 · Watch" in landing
+    assert 'id="watch" data-desktop="33.5" data-phone="31.5"' in landing
     assert 'href="/#watch">Watches</a>' in navigation
     # The two parts the bar marks (public-nav.js trackSections).
     assert '<div class="lc-part" id="harness">' in landing
     assert '["watch", "harness"]' in read("static/js/public-nav.js")
 
 
-def test_landing_watch_film_has_a_summary_and_an_optional_live_example():
-    chapter = read("templates/landing.html").split('<section class="lc-part" id="watch">', 1)[1].split("</section>", 1)[0]
-    assert "/100" not in chapter
-    assert 'id="watch-title"' in chapter and 'id="watch-summary"' in chapter
-    assert "{{ film('watch', 'watch') }}" in chapter
-    assert '{% if live_watch_path %}' in chapter and 'href="{{ live_watch_path }}"' in chapter
+def test_landing_watch_is_in_the_trip_with_an_optional_live_example():
+    landing = read("templates/landing.html")
+    intro = landing.split('id="review-summary"', 1)[1].split("</p>", 1)[0]
+    assert "Watch" in intro and "/100" not in intro
+    assert '{% if live_watch_path %}' in landing and 'href="{{ live_watch_path }}"' in landing
 
 
 def test_landing_heights_in_the_page_flow_ignore_the_browser_bar():

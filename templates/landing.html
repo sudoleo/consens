@@ -70,48 +70,9 @@
   {% include "partials/public_nav.html" %}
 
   {% set film_language = 'de' if request.state.language is defined and request.state.language == 'de' else 'en' %}
-  {% macro film(clip, chapter) %}
-  {% set base = '/static/landing/films/' ~ film_language ~ '/' ~ clip %}
-  <figure class="lc-film" aria-labelledby="{{ chapter }}-title" data-film="{{ clip }}">
-    <div class="lc-device">
-      <div class="lc-screen">
-        <picture>
-          <source media="(max-width: 720px) and (orientation: portrait)" srcset="{{ asset_url(base ~ '-phone.webp') }}">
-          <img width="1952" height="1220" loading="lazy" decoding="async" alt="" src="{{ asset_url(base ~ '.webp') }}">
-        </picture>
-        <video playsinline muted loop preload="none" lang="{{ film_language }}" aria-labelledby="{{ chapter }}-title" aria-describedby="{{ chapter }}-summary"
-               data-desktop="{{ asset_url(base ~ '.mp4') }}" data-phone="{{ asset_url(base ~ '-phone.mp4') }}"></video>
-      </div>
-      <div class="lc-status" aria-hidden="true">
-        <span data-i18n-skip>9:41</span><i></i>
-        <svg viewBox="0 0 74 14" fill="currentColor">
-          <path d="M1 9h3v4H1zM6 7h3v6H6zM11 4h3v9h-3zM16 1h3v12h-3z"/>
-          <path d="M23 4q9-8 18 0l-2 2q-7-6-14 0zm3.3 3.2q5.7-5 11.4 0l-2 2q-3.7-3-7.4 0zM30 10.5q2-2 4 0l-2 2.4z"/>
-          <rect x="46" y="1" width="24" height="12" rx="3.5" stroke="currentColor" fill="none" opacity=".65"/>
-          <rect x="48" y="3" width="20" height="8" rx="2"/><path d="M72 5q3 2 0 4Z"/>
-        </svg>
-      </div>
-    </div>
-    <div class="lc-tools">
-      <button type="button" class="lc-toggle">
-        <span class="lc-play"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.6Q3 .8 4.7 1.8l8.4 5.3q1.5.9 0 1.8l-8.4 5.3Q3 15.2 3 13.4Z"/></svg><span>Play video</span></span>
-        <span class="lc-pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span>Pause video</span></span>
-      </button>
-      <input type="range" min="0" max="1" value="0" step="0.1" aria-label="Video position" disabled>
-      <span class="lc-clock" data-i18n-skip></span>
-      <button type="button" class="lc-expand" aria-label="Full screen">
-        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-          <path d="M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5"/>
-        </svg>
-      </button>
-    </div>
-    <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '.mp4') }}">Open video</a>
-  </figure>
-  {% endmacro %}
-
   <main id="main" class="lc">
     <!-- ============================================================ INTRO
-         What the product is, in one line: the films below show it at work.
+         What the product is, in one line: the film below shows it at work.
          Above the claim, what kind of thing it is, as Apple names a product
          over its headline: an agent harness. -->
     <header class="lc-intro" id="product">
@@ -134,57 +95,68 @@
     </svg>
     <div class="lc-films">
       <div class="lc-part" id="harness">
-
-      <section class="lc-part" id="review">
-        <header class="lc-beat lc-beat--first">
-          <p class="lp-eyebrow">01 · Example</p>
-          <h2 class="lc-h2" id="review-title">Five days in South Tyrol.</h2>
-          <p class="lc-summary" id="review-summary">An AI plans the trip. Claude flags a pass that may still be closed. You change the route and ask for an alert when it opens.</p>
-        </header>
-        {{ film('trip', 'review') }}
-        <details class="lc-credits"><summary>About the demos</summary>
-          <p>These silent demos show the app with a fictional account, simulated replies and sample data.</p>
+        <span class="lc-anchor" id="watch" data-desktop="33.5" data-phone="31.5" aria-hidden="true"></span>
+        <div class="lc-captions" id="review">
+          <div class="lc-caption" aria-hidden="false">
+            <h2 class="lc-h2" id="review-title">Spot gaps in a plan.</h2>
+            <p class="lc-summary" id="review-summary">Claude flags a pass that may be closed. Change the route and set a Watch to tell you when it reopens.</p>
+          </div>
+          <div class="lc-caption" aria-hidden="true">
+            <h2 class="lc-h2" id="sources-title">Other AIs spot errors. The agent fixes them.</h2>
+            <p class="lc-summary" id="sources-summary">The models check ESA and NASA sources. The agent corrects the time between sunrises on Venus from 243 to 117 Earth days.</p>
+          </div>
+          <div class="lc-caption" aria-hidden="true">
+            <h2 class="lc-h2" id="workspace-title">Turn data into an interactive chart.</h2>
+            <p class="lc-summary" id="workspace-summary">The agent uses Python to compare two rides in a CSV file. Explore the elevation profile to see where you lost time.</p>
+          </div>
+        </div>
+        <div class="lc-chapters" role="group" aria-label="Video chapters">
+          <button type="button" data-desktop="0" data-phone="0" aria-controls="demo-video" aria-pressed="true">Review</button>
+          <button type="button" data-desktop="46" data-phone="44" aria-controls="demo-video" aria-pressed="false">Sources</button>
+          <button type="button" data-desktop="65" data-phone="59" aria-controls="demo-video" aria-pressed="false">Workspace</button>
+        </div>
+        {% set base = '/static/landing/films/' ~ film_language ~ '/demo' %}
+        <figure class="lc-film" aria-labelledby="review-title">
+          <div class="lc-device">
+            <div class="lc-screen">
+              <picture>
+                <source media="(max-width: 720px) and (orientation: portrait)" srcset="{{ asset_url(base ~ '-phone.webp') }}">
+                <img width="1952" height="1220" loading="lazy" decoding="async" alt="" src="{{ asset_url(base ~ '.webp') }}">
+              </picture>
+              <video id="demo-video" playsinline muted loop preload="none" lang="{{ film_language }}" aria-labelledby="review-title" aria-describedby="review-summary"
+                     data-desktop="{{ asset_url(base ~ '.mp4') }}" data-phone="{{ asset_url(base ~ '-phone.mp4') }}"></video>
+            </div>
+            <div class="lc-status" aria-hidden="true">
+              <span data-i18n-skip>9:41</span><i></i>
+              <svg viewBox="0 0 74 14" fill="currentColor">
+                <path d="M1 9h3v4H1zM6 7h3v6H6zM11 4h3v9h-3zM16 1h3v12h-3z"/>
+                <path d="M23 4q9-8 18 0l-2 2q-7-6-14 0zm3.3 3.2q5.7-5 11.4 0l-2 2q-3.7-3-7.4 0zM30 10.5q2-2 4 0l-2 2.4z"/>
+                <rect x="46" y="1" width="24" height="12" rx="3.5" stroke="currentColor" fill="none" opacity=".65"/>
+                <rect x="48" y="3" width="20" height="8" rx="2"/><path d="M72 5q3 2 0 4Z"/>
+              </svg>
+            </div>
+          </div>
+          <div class="lc-tools">
+            <button type="button" class="lc-toggle">
+              <span class="lc-play"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.6Q3 .8 4.7 1.8l8.4 5.3q1.5.9 0 1.8l-8.4 5.3Q3 15.2 3 13.4Z"/></svg><span>Play video</span></span>
+              <span class="lc-pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span>Pause video</span></span>
+            </button>
+            <input type="range" min="0" max="1" value="0" step="0.1" aria-label="Video position" disabled>
+            <span class="lc-clock" data-i18n-skip></span>
+            <button type="button" class="lc-expand" aria-label="Full screen">
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                <path d="M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5"/>
+              </svg>
+            </button>
+          </div>
+          <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '.mp4') }}">Open video</a>
+        </figure>
+        {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
+        <details class="lc-credits"><summary>About the demo</summary>
+          <p>This demo uses a fictional account, simulated replies and sample data.</p>
           <span class="lc-credit">Photos, cropped: <a href="https://commons.wikimedia.org/wiki/File:Lago_di_Carezza_and_Latemar,_Carezza,_Trentino-Alto_Adige,_Italy,_2025_October.jpg" rel="noopener" data-i18n-skip>Ximonic</a>, <a href="https://commons.wikimedia.org/wiki/File:Stelvio_Pass_Bolzano_side_3.jpg" rel="noopener" data-i18n-skip>kallerna</a>, <a href="https://commons.wikimedia.org/wiki/File:Malcesine_Blick_auf_den_Lago_di_Garda_%26_das_Castello_Scaligero_09.jpg" rel="noopener" data-i18n-skip>Zairon</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></span>
         </details>
-      </section>
-
-      <section class="lc-part" id="refinement">
-        <header class="lc-beat">
-          <p class="lp-eyebrow">02 · Refinement</p>
-          <h2 class="lc-h2" id="refinement-title">Will 720 fans catch the last train?</h2>
-          <p class="lc-summary" id="refinement-summary">The first draft forgets boarding time. The reviewers catch it, and the agent corrects both the arrival time and the number of buses.</p>
-        </header>
-        {{ film('check', 'refinement') }}
-      </section>
-
-      <section class="lc-part" id="sources">
-        <header class="lc-beat">
-          <p class="lp-eyebrow">03 · Source checks</p>
-          <h2 class="lc-h2" id="sources-title">How long is a day on Venus?</h2>
-          <p class="lc-summary" id="sources-summary">Two reviewers check the claim against ESA and NASA sources. Their notes explain why 243 days and 117 days are both right.</p>
-        </header>
-        {{ film('sources', 'sources') }}
-      </section>
-
-      <section class="lc-part" id="workspace">
-        <header class="lc-beat">
-          <p class="lp-eyebrow">04 · Workspace</p>
-          <h2 class="lc-h2" id="workspace-title">Where did I lose time?</h2>
-          <p class="lc-summary" id="workspace-summary">The agent compares two rides from a CSV file in its own workspace. Follow the calculation in the terminal and explore the interactive elevation profile.</p>
-        </header>
-        {{ film('workspace', 'workspace') }}
-      </section>
       </div>
-
-      <section class="lc-part" id="watch">
-        <header class="lc-beat">
-          <p class="lp-eyebrow">05 · Watch</p>
-          <h2 class="lc-h2" id="watch-title">Two tickets, as soon as they’re back.</h2>
-          <p class="lc-summary" id="watch-summary">Choose how often to check the ticket shop. When two weekend passes are available together, the Watch tells you in the chat and stops.</p>
-        </header>
-        {{ film('watch', 'watch') }}
-        {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
-      </section>
     </div>
 
     <div class="lc-thread">

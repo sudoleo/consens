@@ -73,153 +73,187 @@
     window.addEventListener("load", measureDock);
   }
 
-  const films = Array.from(document.querySelectorAll(".lc-film"));
-  if (!films.length) return;
-
-  if (dock) {
-    new IntersectionObserver(entries => {
-      dock.classList.toggle("is-away", entries[entries.length - 1].isIntersecting);
-    }, { rootMargin: "0px 0px -126px" }).observe(document.querySelector(".lc-films"));
-  }
-
-  const phone = window.matchMedia(films[0].querySelector("source").media);
+  const figure = document.querySelector(".lc-film");
+  if (!figure) return;
+  const demo = figure.closest(".lc-films");
+  const phone = window.matchMedia(figure.querySelector("source").media);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const visible = new Map();
-  const stopped = new Set();
-  let active = null;
+  const video = figure.querySelector("video");
+  const slider = figure.querySelector("input");
+  const output = figure.querySelector(".lc-clock");
+  const expand = figure.querySelector(".lc-expand");
+  const chapters = [...demo.querySelectorAll(".lc-chapters button")];
+  const captions = [...demo.querySelectorAll(".lc-caption")];
+  const watch = document.getElementById("watch");
+  const variant = el => phone.matches ? el.dataset.phone : el.dataset.desktop;
+  const at = el => Number(variant(el));
+  let shown = 0;
+  let visible = false;
+  let stopped = false;
+  let pending = 0;
   let timer;
 
-  function selectFormat(figure) {
-    const video = figure.querySelector("video");
-    return phone.matches ? video.dataset.phone : video.dataset.desktop;
-  }
-
-  function pause(figure) {
-    if (active === figure) active = null;
-    figure.querySelector("video").pause();
-  }
-
-  function start(figure) {
-    const video = figure.querySelector("video");
-    if (active && active !== figure) pause(active);
-    active = figure;
-    stopped.delete(figure);
-    if (!video.hasAttribute("src")) video.src = selectFormat(figure);
-    video.muted = true;
-    video.play().catch(error => {
-      // Scrolling on or rotating the phone can cancel a pending play().
-      if (error.name === "AbortError" || active !== figure) return;
-      stopped.add(figure);
-      active = null;
-      figure.classList.remove("lc-playing");
+  function showChapter(index) {
+    if (index === shown) return;
+    shown = index;
+    chapters.forEach((button, n) => {
+      button.setAttribute("aria-pressed", String(n === index));
+      captions[n].setAttribute("aria-hidden", String(n !== index));
     });
+    const label = captions[index].querySelector("h2").id;
+    const summary = captions[index].querySelector("p").id;
+    figure.setAttribute("aria-labelledby", label);
+    video.setAttribute("aria-labelledby", label);
+    video.setAttribute("aria-describedby", summary);
   }
-
-  function autoplay() {
-    clearTimeout(timer);
-    if (document.hidden || document.fullscreenElement) return;
-    if (active && !visible.has(active)) pause(active);
-    if (active || motion.matches || navigator.connection?.saveData) return;
-    // A jump to #watch passes other films. Wait for the view to settle
-    // before assigning a source and paying for a video request.
-    timer = setTimeout(() => {
-      const current = [...visible].sort((a, b) => b[1] - a[1])[0]?.[0];
-      if (!active && current && !stopped.has(current)) start(current);
-    }, 220);
-  }
-
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      const figure = entry.target.closest(".lc-film");
-      if (entry.isIntersecting && entry.intersectionRatio >= .45) visible.set(figure, entry.intersectionRatio);
-      else visible.delete(figure);
-    }
-    autoplay();
-  }, { rootMargin: "-54px 0px 0px", threshold: [0, .45, .75] });
 
   function clock(seconds) {
     return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
   }
 
-  for (const figure of films) {
-    const video = figure.querySelector("video");
-    const slider = figure.querySelector("input");
-    const output = figure.querySelector(".lc-clock");
-    const device = figure.querySelector(".lc-device");
-    const expand = figure.querySelector(".lc-expand");
-    const fallback = figure.querySelector(".lc-fallback");
-    const status = figure.querySelector(".lc-status span");
-    function toggle() {
-      if (video.paused) start(figure);
-      else {
-        stopped.add(figure);
-        pause(figure);
-      }
-    }
-    function progress() {
-      if (!Number.isFinite(video.duration) || !video.duration) return;
-      slider.max = String(video.duration);
-      slider.disabled = false;
-      slider.value = String(video.currentTime);
-      slider.style.setProperty("--progress", (100 * video.currentTime / video.duration) + "%");
-      output.textContent = clock(Math.ceil(video.duration - video.currentTime));
-      if (figure.dataset.film === "watch") status.textContent = video.currentTime >= 21.1 ? "15:41" : "9:41";
-    }
-    video.addEventListener("loadedmetadata", progress);
-    video.addEventListener("timeupdate", progress);
-    video.addEventListener("playing", () => {
-      figure.classList.add("lc-playing", "lc-ready");
-    });
-    video.addEventListener("pause", () => figure.classList.remove("lc-playing"));
-    video.addEventListener("error", () => {
-      pause(figure);
-      stopped.add(figure);
-      figure.classList.remove("lc-interactive", "lc-ready");
-    });
-    slider.addEventListener("input", () => {
-      video.currentTime = Number(slider.value);
-      progress();
-    });
-    figure.querySelector(".lc-toggle").addEventListener("click", toggle);
-    video.addEventListener("click", toggle);
-    if (!figure.requestFullscreen && !video.webkitEnterFullscreen) expand.hidden = true;
-    expand.addEventListener("click", () => {
-      if (document.fullscreenElement) {
-        document.exitFullscreen();
-      } else if (figure.requestFullscreen) {
-        figure.requestFullscreen().catch(() => { expand.hidden = true; });
-      } else {
-        if (video.readyState) video.webkitEnterFullscreen();
-        else {
-          video.addEventListener("loadeddata", () => video.webkitEnterFullscreen(), { once: true });
-          start(figure);
-        }
-      }
-    });
-    function resetFormat() {
-      if (video.hasAttribute("src")) {
-        pause(figure);
-        video.removeAttribute("src");
-        video.load();
-      }
-      figure.classList.remove("lc-ready", "lc-playing");
-      figure.classList.add("lc-interactive");
-      slider.disabled = true;
-      output.textContent = "";
-      fallback.href = selectFormat(figure);
-    }
-    resetFormat();
-    phone.addEventListener("change", resetFormat);
-    observer.observe(device);
+  function progress() {
+    if (!Number.isFinite(video.duration) || !video.duration) return;
+    slider.max = String(video.duration);
+    slider.disabled = false;
+    slider.value = String(video.currentTime);
+    slider.style.setProperty("--progress", (100 * video.currentTime / video.duration) + "%");
+    output.textContent = clock(Math.ceil(video.duration - video.currentTime));
+    showChapter(chapters.filter(button => at(button) <= video.currentTime).length - 1);
+    // The Watch is a cue within the first chapter. Its fragment stays in
+    // the URL even after playback moves on to the sources.
+    watch.toggleAttribute("data-current", shown === 0 && video.currentTime >= at(watch));
   }
-  phone.addEventListener("change", autoplay);
+
+  function play() {
+    stopped = false;
+    if (!video.hasAttribute("src")) video.src = variant(video);
+    video.muted = true;
+    video.play().catch(error => {
+      // Scrolling on or rotating the phone can cancel a pending play().
+      if (error.name === "AbortError") return;
+      stopped = true;
+      figure.classList.remove("lc-playing");
+    });
+  }
+
+  function toggle() {
+    if (video.paused) play();
+    else {
+      stopped = true;
+      video.pause();
+    }
+  }
+
+  function seek(time) {
+    if (video.readyState) {
+      video.currentTime = time;
+      progress();
+    } else {
+      // An anchor can arrive before the first byte of the movie.
+      pending = time;
+    }
+  }
+
+  function autoplay() {
+    clearTimeout(timer);
+    if (document.fullscreenElement) return;
+    if (!visible || document.hidden) {
+      video.pause();
+      return;
+    }
+    if (motion.matches || navigator.connection?.saveData) return;
+    timer = setTimeout(() => {
+      if (!stopped && video.paused) play();
+    }, 180);
+  }
+
+  function resetFormat() {
+    // Desktop and phone are independent edits with different chapter times.
+    const chapter = chapters[shown];
+    const keepWatch = video.readyState ? watch.hasAttribute("data-current") : location.hash === "#watch";
+    if (video.hasAttribute("src")) {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    }
+    pending = at(keepWatch ? watch : chapter);
+    figure.classList.remove("lc-ready", "lc-playing");
+    figure.classList.add("lc-interactive");
+    demo.classList.add("lc-enabled");
+    slider.disabled = true;
+    slider.value = "0";
+    slider.style.removeProperty("--progress");
+    output.textContent = "";
+    figure.querySelector(".lc-fallback").href = variant(video);
+    autoplay();
+  }
+
+  video.addEventListener("loadedmetadata", () => {
+    if (pending) video.currentTime = pending;
+    pending = 0;
+    progress();
+  });
+  video.addEventListener("timeupdate", progress);
+  video.addEventListener("playing", () => figure.classList.add("lc-playing", "lc-ready"));
+  video.addEventListener("pause", () => figure.classList.remove("lc-playing"));
+  video.addEventListener("error", () => {
+    stopped = true;
+    figure.classList.remove("lc-interactive", "lc-ready", "lc-playing");
+    demo.classList.remove("lc-enabled");
+  });
+  slider.addEventListener("input", () => seek(Number(slider.value)));
+  figure.querySelector(".lc-toggle").addEventListener("click", toggle);
+  video.addEventListener("click", toggle);
+
+  chapters.forEach((button, index) => {
+    button.addEventListener("click", () => {
+      seek(at(button));
+      showChapter(index);
+      play();
+    });
+  });
+  function followLink() {
+    if (location.hash === "#watch") seek(at(watch));
+    else if (location.hash === "#harness") seek(0);
+    else return;
+    autoplay();
+  }
+  window.addEventListener("hashchange", followLink);
+  document.querySelectorAll('.site-nav a[href$="#watch"], a[href$="#harness"]').forEach(link => {
+    link.addEventListener("click", () => {
+      if (location.hash === link.hash) followLink();
+    });
+  });
+
+  if (!figure.requestFullscreen && !video.webkitEnterFullscreen) expand.hidden = true;
+  expand.addEventListener("click", () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else if (figure.requestFullscreen) {
+      figure.requestFullscreen().catch(() => { expand.hidden = true; });
+    } else if (video.readyState) video.webkitEnterFullscreen();
+    else {
+      video.addEventListener("loadeddata", () => video.webkitEnterFullscreen(), { once: true });
+      play();
+    }
+  });
+  resetFormat();
+  if (dock) {
+    new IntersectionObserver(entries => {
+      dock.classList.toggle("is-away", entries[entries.length - 1].isIntersecting);
+    }, { rootMargin: "0px 0px -126px" }).observe(demo);
+  }
+  new IntersectionObserver(entries => {
+    const entry = entries[entries.length - 1];
+    visible = entry.isIntersecting && entry.intersectionRatio >= .45;
+    autoplay();
+  }, { rootMargin: "-54px 0px 0px", threshold: [0, .45] }).observe(figure.querySelector(".lc-device"));
+
+  phone.addEventListener("change", resetFormat);
   motion.addEventListener("change", () => {
-    if (motion.matches && active) pause(active);
+    if (motion.matches) video.pause();
     autoplay();
   });
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && active) pause(active);
-    autoplay();
-  });
+  document.addEventListener("visibilitychange", autoplay);
   document.addEventListener("fullscreenchange", autoplay);
 })();

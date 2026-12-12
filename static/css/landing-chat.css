@@ -119,7 +119,6 @@
   margin: clamp(76px, 12svh, 128px) 0 clamp(26px, 4svh, 40px);
   text-align: left;
 }
-.lc-beat--first { margin-top: clamp(20px, 5vh, 56px); }
 .lc-beat .lp-eyebrow {
   display: flex;
   align-items: center;
@@ -186,20 +185,68 @@
 
 .lc-cutout { position: absolute; pointer-events: none; }
 .lc-films {
-  width: min(100%, 1400px, max(880px, 132svh));
+  width: min(100%, 1400px, max(880px, 123svh));
   margin-inline: auto;
 }
-.lc-films .lc-beat {
+.lc-anchor { height: 0; }
+.lc-captions, .lc-chapters {
   margin-inline: max(var(--page-gutter), 7%);
-  margin-bottom: 0;
 }
+.lc-captions {
+  display: grid;
+  padding-top: clamp(26px, 5svh, 64px);
+}
+.lc-caption {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+.lc-caption[aria-hidden="true"] { visibility: hidden; opacity: 0; }
+.lc-captions .lc-h2 { font-size: clamp(1.65rem, 3vw, 2.6rem); }
 .lc-summary {
-  margin: 18px 0 0;
+  margin: 14px 0 0;
   color: var(--ink-2);
-  font-size: clamp(1rem, 1.5vw, 1.1875rem);
-  line-height: 1.56;
-  max-width: 64ch;
+  font-size: clamp(1rem, 1.4vw, 1.125rem);
+  line-height: 1.52;
+  max-width: 76ch;
   text-wrap: pretty;
+}
+.lc-chapters {
+  display: flex;
+  gap: clamp(16px, 3.2vw, 42px);
+  margin-top: 20px;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line);
+  visibility: hidden;
+}
+.lc-enabled .lc-chapters { visibility: visible; }
+.lc-chapters button {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}
+.lc-chapters button[aria-pressed="true"] { color: var(--ink); }
+.lc-chapters button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+}
+.lc-chapters button:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .lc-chapters button:hover { color: var(--ink); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lc-caption, .lc-chapters button {
+    transition: opacity var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard);
+  }
 }
 .lc-film { margin: 0; min-width: 0; }
 .lc-device { position: relative; isolation: isolate; }
@@ -284,9 +331,13 @@
 /* The phone video fills the safe area between the status bar and home indicator.
    Match the picture media query so the poster and player always agree. */
 @media (max-width: 720px) and (orientation: portrait) {
-  .lc-films .lc-beat { margin-inline: var(--page-gutter); }
+  .lc-captions, .lc-chapters { margin-inline: var(--page-gutter); }
+  .lc-chapters { gap: 12px; justify-content: space-between; margin-top: 14px; }
+  .lc-chapters button { font-size: clamp(.76rem, 3.6vw, .9rem); }
+  .lc-captions .lc-h2 { font-size: 1.65rem; }
+  .lc-captions .lc-summary { font-size: .96rem; }
   .lc-films .lc-summary { margin-top: 14px; }
-  .lc-film { margin-top: 34px; }
+  .lc-film { margin-top: 24px; }
   .lc-film .lc-device {
     width: min(84%, 356px, max(258px, calc((100svh - 194px) * .474)));
     margin-inline: auto;
