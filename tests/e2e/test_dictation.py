@@ -8,7 +8,9 @@ from playwright.sync_api import expect
 from tests.e2e.test_phase4_frontend import _json, _real_firebase_page, phase4_server  # noqa: F401
 
 
-TONE = """navigator.mediaDevices.getUserMedia = async () => {
+TONE = """window.microphoneStarts = 0;
+navigator.mediaDevices.getUserMedia = async () => {
+    window.microphoneStarts++;
     const source = window.toneSource = new AudioContext();
     const tone = source.createOscillator();
     const destination = source.createMediaStreamDestination();
@@ -50,12 +52,20 @@ def test_dictation_edits_only_the_selection_and_can_be_cancelled(browser, phase4
         mic.click()
         if first:
             page.locator("#firstRunDialog .first-run-next").click()
-            expect(page.locator("#firstRunAudioConsent")).not_to_be_checked()
-            page.locator("#firstRunAudio").click()
+            expect(page.locator("#firstRunAudioConsent")).to_have_count(0)
             page.locator("#firstRunDialog").get_by_role("button", name="Agree and start").click()
-        else:
-            expect(page.locator("#appConfirmBody")).to_contain_text("OpenAI")
-            page.locator("#appConfirmDialog .confirm-accept").click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_be_visible()
+        expect(dialog.locator("#appConfirmTitle")).to_have_text("Dictate your question")
+        expect(dialog.locator("#appConfirmBody")).to_contain_text("only active while you dictate")
+        expect(dialog.locator("#appConfirmBody")).to_contain_text("OpenRouter to OpenAI")
+        expect(dialog.locator("#appConfirmLink a")).to_have_attribute("href", "/privacy#dictation")
+        if width <= 640:
+            link = dialog.locator("#appConfirmLink a").bounding_box()
+            note = dialog.locator("#appConfirmNote").bounding_box()
+            assert link["height"] >= 44 and link["y"] >= note["y"] + note["height"] - 1
+        assert not consents and not recordings and page.evaluate("window.microphoneStarts") == 0
+        dialog.get_by_role("button", name="Start dictation").click()
         stop = page.locator("#dictationStop")
         expect(stop).to_be_visible()
         assert consents == [{"allowed": True, "version": "openai-v1"}]
@@ -75,7 +85,51 @@ def test_dictation_edits_only_the_selection_and_can_be_cancelled(browser, phase4
         expect(mic).to_be_visible()
         assert page.evaluate("track.readyState") == "ended"
         assert len(recordings) == len(consents) == 1
+        assert page.evaluate("window.microphoneStarts") == 2
         expect(field).to_have_value("Vorher neuer Text danach")
+    finally:
+        context.close()
+
+
+def test_only_the_microphone_offers_dictation_and_cancel_leaves_the_draft(browser, phase4_server):
+    from test_agent_chat_frontend import CATALOG
+
+    calls = []
+
+    def routes(page):
+        page.route("**/agent/models", lambda route: _json(route, CATALOG))
+        page.route("**/user_status", lambda r: _json(r, {
+            "dictation": True, "audio_consent": False, "ai_consent": False, "agent_access": True,
+        }))
+        page.route("**/api/my/ai-consent", lambda r: _json(r, {"ai_consent": True}))
+        page.route("**/api/my/dictation*", lambda r: calls.append(r.request.url) or _json(r, {}))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=TONE, before_goto=routes)
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        field = page.locator("#questionInput")
+        field.fill("Keep this")
+        page.click("#sendButton")
+        first = page.locator("#firstRunDialog")
+        first.get_by_role("button", name="Next").click()
+        expect(first.locator("#firstRunAudio")).to_have_count(0)
+        expect(first).not_to_contain_text("dictation")
+        first.locator('.first-run-content:not([data-sheet="ghost"]) .close-button').click()
+        expect(field).to_have_value("Keep this")
+        page.locator("#dictate").click()
+        first.get_by_role("button", name="Next").click()
+        first.get_by_role("button", name="Agree and start").click()
+        dialog = page.locator("#appConfirmDialog")
+        dialog.locator(".confirm-cancel").click()
+        expect(dialog).to_be_hidden()
+        expect(field).to_have_value("Keep this")
+        expect(field).to_be_editable()
+        page.locator("#dictate").click()
+        expect(dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(field).to_have_value("Keep this")
+        assert not calls and page.evaluate("window.microphoneStarts") == 0
     finally:
         context.close()
 

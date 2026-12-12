@@ -14,7 +14,7 @@ def test_the_first_question_sets_the_account_up_names_the_providers_and_goes_out
     prepared, agreed = [], []
     try:
         page.route("**/user_status", lambda route: _json(route, {
-            "is_pro": False, "limit": 3, "deep_limit": 0, "ai_consent": False}))
+            "is_pro": False, "limit": 3, "deep_limit": 0, "ai_consent": False, "dictation": True, "audio_consent": False}))
         page.route("**/api/my/ai-consent", lambda route: (
             agreed.append(route.request.method), _json(route, {"ai_consent": True})))
         page.route("**/prepare", lambda route: (
@@ -36,6 +36,8 @@ def test_the_first_question_sets_the_account_up_names_the_providers_and_goes_out
 
         # Step two: the providers come from the registry (window.MODEL_FAMILIES), each with its logo.
         expect(dialog).to_contain_text("only goes to the models working on it")
+        expect(dialog.locator("#firstRunAudio")).to_have_count(0)
+        expect(dialog).not_to_contain_text("dictation")
         families = page.evaluate("() => window.MODEL_FAMILIES.length")
         expect(dialog.locator(".first-run-logos img")).to_have_count(families)
         dialog.locator(".first-run-providers summary").click()

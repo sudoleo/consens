@@ -1142,6 +1142,18 @@ dialog.modal > .modal-content > .close-button {
     line-height: 1.4;
   }
 
+  /* Sheet paragraphs have no bottom margin to offset the desktop
+     link's negative margin. Keep the link clear of the last line. */
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-link { margin-top: 0; }
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-link a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  #appConfirmDialog[data-presentation="sheet"] .confirm-modal-link:not([hidden]) + .confirm-modal-actions {
+    margin-top: 8px;
+  }
+
   #appConfirmDialog[data-presentation="sheet"] .confirm-modal-actions {
     flex-direction: column-reverse;
     gap: 8px;

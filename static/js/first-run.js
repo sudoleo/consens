@@ -11,7 +11,7 @@
 //
 //   const choice = await App.firstRun.ask({ providers });
 //     null                the X, Escape or the backdrop: nothing was agreed
-//     { view, memory, audio? }    audio is present only for an explicit opt-in
+//     { view, memory }
 //   App.firstRun.apply(choice)   writes the choice to the account
 //
 // A view is a reading habit, not a list of features: someone who has not
@@ -165,11 +165,9 @@
     note.append(anchor);
     const accept = element("button", "btn-pro confirm-accept");
     accept.type = "button";
-    const audio = option("firstRunAudioConsent", t("Allow dictation (optional)"), "");
-    audio.id = "firstRunAudio";
     const error = element("p", "first-run-error");
     error.setAttribute("role", "alert");
-    consent.append(head, body, providers, note, audio, error, accept);
+    consent.append(head, body, providers, note, error, accept);
 
     content.append(closeButton(), setup, consent);
     dialog.append(content);
@@ -180,7 +178,7 @@
       showView();
       App.haptic?.("selection");
     });
-    [memory, audio].forEach(row => row.addEventListener("change", () => App.haptic?.("light")));
+    memory.addEventListener("change", () => App.haptic?.("light"));
     const move = step => {
       const draw = () => showStep(step);
       if (App.popover?.turn) App.popover.turn(content, draw, { back: step === "setup" });
@@ -224,7 +222,6 @@
     return {
       view: Object.prototype.hasOwnProperty.call(VIEWS, view) ? view : DEFAULT_VIEW,
       memory: dialog.querySelector("#firstRunMemory").checked,
-      ...(dialog.querySelector("#firstRunAudioConsent").checked ? { audio: true } : {}),
     };
   }
 
@@ -243,7 +240,6 @@
     accept.textContent = busy ? t("Saving…") : t("Agree and start");
     dialog.querySelector(".first-run-error").textContent = "";
     dialog.querySelector(".first-run-back").disabled = busy;
-    dialog.querySelector("#firstRunAudioConsent").disabled = busy;
   }
 
   function showStep(step) {
@@ -294,10 +290,6 @@
     node.querySelector("#firstRunMemory").checked = false;
     const setup = steps.includes("setup");
     const consent = steps.includes("consent");
-    const audio = node.querySelector("#firstRunAudio");
-    audio.hidden = !consent || !App.dictation?.offerConsent();
-    audio.querySelector("input").checked = false;
-    if (!audio.hidden) audio.querySelector("small").textContent = App.dictation.disclosure();
     node.classList.toggle("has-consent", consent);
     node.querySelector(".first-run-next").textContent = consent ? t("Next") : t("Done");
     node.querySelector(".first-run-back").hidden = !setup;

@@ -11148,8 +11148,12 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Datenschutzhinweise prüfen. `/user_status` meldet `dictation` und `audio_consent`.
   `App.dictation` (Gruppe `auth`) verlangt einen sicheren Kontext mit Web Audio
   und getUserMedia, in der iPhone-App zusätzlich die Fähigkeit `microphone`.
-  Der optionale Schalter im Anbieterdialog ist aus. Bestehende Konten
-  entscheiden beim ersten Diktat. `PUT /api/my/dictation-consent` speichert
+  Erst der Tipp aufs Mikrofon fragt über `App.confirm` nach der Einwilligung
+  fürs Diktat. Fehlt die allgemeine Zustimmung, kommt vorher der normale
+  Anbieterdialog. Dessen Bestätigung erlaubt keine Aufnahme. Abbrechen
+  behält den Entwurf und fordert keinen Mikrofonzugriff an. „Diktat starten“
+  speichert die Freigabe vor dem ersten Zugriff, weitere Diktate beginnen
+  mit dem Mikrofonknopf. `PUT /api/my/dictation-consent` speichert
   `users/{uid}.audio_consent` mit Version und Zeitpunkt, beim Widerruf in
   Einstellungen › Konto null. Der Widerruf geht auch bei abgeschalteter Funktion.
   `static/audio/dictation.js` nimmt Mono am Gerät auf. Stopp oder 90 Sekunden
@@ -11202,8 +11206,8 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Gedächtnis ist freiwillig und zunächst aus (`userMemory.enableAgentMemory`).
   (2) „Who gets your question?“ zeigt Anbieter aus `window.MODEL_FAMILIES`
   als Logo-Reihe mit ausklappbaren Namen (`citationLabel`, `icon`, `iconClass`,
-  bei fehlendem Logo von vornherein offen), Link zu `/privacy#providers` und
-  bei verfügbarem Diktat dessen gesonderte Einwilligung. Der Zurückpfeil
+  bei fehlendem Logo von vornherein offen) und den Link zu `/privacy#providers`.
+  Die Einwilligung fürs Diktat bleibt separat beim Mikrofon. Der Zurückpfeil
   behält die Auswahl (`App.popover.turn`). X, Escape oder Hintergrund
   schließen ohne Senden, die Frage bleibt im Feld. „Agree and start“
   speichert mit `onAgree` über `POST /api/my/ai-consent` im offenen Dialog

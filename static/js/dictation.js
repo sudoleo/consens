@@ -21,10 +21,6 @@
   let account = null;
   let active = null;
 
-  function disclosure() {
-    return t("After you stop or reach 90 seconds, your recording goes via OpenRouter to OpenAI for transcription. They may retain it temporarily. Withdraw permission in Settings › Account.");
-  }
-
   function render() {
     mic.hidden = !account?.enabled || !supported || Boolean(active);
     setting.hidden = !account?.allowed;
@@ -218,15 +214,18 @@
     };
     try {
       active = session;
-      const first = App.aiConsent.needed();
       const agreed = await App.aiConsent.ensure();
       if (!current(session)) return;
       if (!agreed) return reset();
       if (!account.allowed) {
-        // Declining the optional switch is already an answer.
-        if (first) return reset();
+        // Even when the microphone opened first run, agreeing to send
+        // questions never authorizes audio or starts capture.
         const yes = await App.confirm({
-          title: t("Allow dictation?"), body: disclosure(), confirmLabel: t("Allow dictation"),
+          title: t("Dictate your question"),
+          body: t("The microphone is only active while you dictate. You can stop or discard the recording at any time.")
+            + "\n\n" + t("When you stop or reach 90 seconds, we send your recording through OpenRouter to OpenAI to turn it into text. Both providers may temporarily store the recording and text."),
+          note: t("You can withdraw permission in Settings › Account."),
+          confirmLabel: t("Start dictation"),
           link: { href: "/privacy#dictation", label: t("More in the privacy notice") },
         });
         if (!current(session)) return;
@@ -300,7 +299,6 @@
       .includes(event.detail?.type)) reset();
   });
   App.dictation = {
-    setAccount, saveConsent, disclosure, busy: () => Boolean(active),
-    offerConsent: () => supported && account?.enabled && !account.allowed,
+    setAccount, busy: () => Boolean(active),
   };
 })();

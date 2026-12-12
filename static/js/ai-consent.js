@@ -9,7 +9,7 @@
 //   set(uid, given)   firebase.js after /user_status (its ai_consent)
 //   clear()           on sign-out
 //   ensure()          window.sendQuestion awaits it before Agent or Compare,
-//                     as do a Watch's start (watch-composer.js, agent-watch.js)
+//                     as do dictation, a Watch's start (watch-composer.js, agent-watch.js)
 //                     and Remember/Correct memory (memory-edit.js):
 //                     true = send; false = closed without a yes (the draft stays)
 //   refused(fields)   a refusal with code ai_consent_required (agent-chat.js
@@ -82,7 +82,6 @@
     if (!choice || currentUid() !== uid || account.uid !== uid) return false;
     account.given = true;
     App.firstRun.apply(choice);
-    if (choice.audio) await App.dictation?.saveConsent(true);
     return currentUid() === uid && account.uid === uid;
   }
 
