@@ -121,3 +121,53 @@ def test_refusal_pending_capture_and_navigation_never_upload(browser, phase4_ser
         expect(field).to_have_value("Keep this")
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("width", [320, 393, 1024])
+def test_dictation_touch_targets_stay_clear_of_send_and_model_picker(browser, phase4_server, width):
+    from test_touch_targets import _agent_answer_with_sources, assert_tappable
+    from test_agent_chat_frontend import CATALOG
+
+    def routes(page):
+        page.route("**/agent/models", lambda route: _json(route, CATALOG))
+        page.route("**/user_status", lambda route: _json(route, {
+            "dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True,
+            "tier": "pro", "is_pro": True,
+        }))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=TONE, has_touch=True, before_goto=routes)
+
+    def check_row():
+        page.wait_for_function("""() => !document.body.classList.contains('composer-animating')
+          && !document.body.classList.contains('composer-gliding')""")
+        assert_tappable(page, "#dictate")
+        assert_tappable(page, "#sendButton")
+        container = page.locator(".chat-input-container").bounding_box()
+        send = page.locator("#sendButton").bounding_box()
+        mic = page.locator("#dictate").bounding_box()
+        assert 0 <= container["x"] + container["width"] - send["x"] - send["width"] <= 18
+        assert send["x"] - mic["x"] - mic["width"] >= 4
+        assert abs(send["y"] + send["height"] / 2 - mic["y"] - mic["height"] / 2) <= 1
+
+    try:
+        page.set_viewport_size({"width": width, "height": 850})
+        page.emulate_media(reduced_motion="reduce")
+        expect(page.locator("#dictate")).to_be_visible()
+        if width == 320:
+            page.wait_for_function("() => document.body.classList.contains('composer-collapsed')")
+            assert_tappable(page, "#dictate")
+            expect(page.locator("#sendButton")).to_be_hidden()
+            page.locator("#questionInput").tap()
+            expect(page.locator("#sendButton")).to_be_visible()
+        page.locator("#questionInput").fill("First question")
+        check_row()
+        _agent_answer_with_sources(page)
+        page.locator("#questionInput").fill("Follow-up")
+        check_row()
+        page.locator("#dictate").tap()
+        expect(page.locator("#dictationStop")).to_be_visible()
+        assert_tappable(page, "#dictationCancel")
+        assert_tappable(page, "#dictationStop")
+        page.locator("#dictationCancel").tap()
+    finally:
+        context.close()
