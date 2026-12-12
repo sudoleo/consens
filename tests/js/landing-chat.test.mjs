@@ -23,7 +23,7 @@ const PAGE = `
     <figure class="lc-film">
       <div class="lc-device">
         <picture><source media="(max-width: 720px) and (orientation: portrait)"></picture>
-        <video data-desktop="demo.mp4" data-phone="demo-phone.mp4"></video>
+        <video loop data-desktop="demo.mp4" data-phone="demo-phone.mp4"></video>
       </div>
       <div class="lc-explainer">
         <p data-desktop="26.2" data-phone="22.8" data-end-desktop="30.3" data-end-phone="27.6" aria-hidden="true">Notes</p>
@@ -165,7 +165,7 @@ describe("landing movie and composer", () => {
     expect(movie.currentTime).toBe(33.5);
     expect(document.getElementById("watch").hasAttribute("data-current")).toBe(true);
     expect(tabs[0].getAttribute("aria-pressed")).toBe("true");
-    for (const [time, index] of [[84, 2], [0, 0]]) {
+    for (const [time, index] of [[84, 2], [84.3, 0], [84.95, 0], [0, 0]]) {
       movie.currentTime = time;
       movie.dispatchEvent(new window.Event("timeupdate"));
       expect(tabs[index].getAttribute("aria-pressed")).toBe("true");

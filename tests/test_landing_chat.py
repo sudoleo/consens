@@ -18,8 +18,8 @@ def test_three_chapters_share_one_player_between_intro_and_models():
         ("0", "0"), ("46", "44"), ("65", "59")]
     assert LANDING.count('class="lc-caption"') == 3
     assert "data-reveal" not in LANDING
-    assert LANDING.count("https://commons.wikimedia.org/wiki/File:") == 3
-    assert "https://creativecommons.org/licenses/by-sa/4.0/" in LANDING
+    assert '<details class="lc-credits">' in LANDING
+    assert "simulated replies and sample data" in LANDING
 
 
 def test_each_localized_film_has_a_matching_poster_and_can_stream():

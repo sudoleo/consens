@@ -256,7 +256,7 @@ def test_landing_navigation_has_a_direct_watch_cue():
     assert '["watch", "harness"]' in read("static/js/public-nav.js")
 
 
-def test_landing_watch_is_in_the_trip_with_an_optional_live_example():
+def test_landing_price_watch_has_an_optional_live_example():
     landing = read("templates/landing.html")
     intro = landing.split('id="review-summary"', 1)[1].split("</p>", 1)[0]
     assert "Watch" in intro and "/100" not in intro

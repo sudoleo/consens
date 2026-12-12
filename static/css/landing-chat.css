@@ -170,19 +170,6 @@
   .lc-horizon { display: none; }
 }
 
-/* Who took a picture and under which licence, each name a link to its file
-   on Wikimedia Commons. Quiet, but a link is still told apart by its line. */
-.lc-credit { color: var(--ink-3); font-weight: var(--font-weight-regular); }
-.lc-credit a {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .lc-credit a:hover { color: var(--ink); }
-}
-
 .lc-cutout { position: absolute; pointer-events: none; }
 .lc-films {
   width: min(100%, 1400px, max(880px, 123svh));
@@ -244,9 +231,11 @@
   .lc-chapters button:hover { color: var(--ink); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .lc-caption, .lc-chapters button {
-    transition: opacity var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard);
+  /* Keep the outgoing heading painted until its replacement has faded in. */
+  .lc-caption {
+    transition: opacity var(--dur-state) var(--ease-standard), visibility var(--dur-state) var(--ease-standard);
   }
+  .lc-chapters button { transition: color var(--dur-state) var(--ease-standard); }
 }
 .lc-film { margin: 0; min-width: 0; }
 .lc-device { position: relative; isolation: isolate; }

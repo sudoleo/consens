@@ -753,9 +753,10 @@ Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 
 Unter `#product` enthält `#harness` einen stummen Produktfilm mit Beispieldaten.
-Im ersten Kapitel korrigiert der Agent die Reiseroute nach einem Prüfhinweis.
-Die Anmerkungen zeigen die Änderung samt Begründung. Erst danach bittet
-die Nutzerin um eine Watch für die Passöffnung. Die weiteren Kapitel zeigen
+Im ersten Kapitel vergleicht der Agent den Einzelkauf eines Handys mit
+einer Vertragsverlängerung. Die Prüfmodelle finden die fehlende Schlussrate
+im Beispielangebot. Die Rechnung und die Empfehlung ändern sich im Blickfeld,
+anschließend bittet die Nutzerin um eine Preis-Watch. Die weiteren Kapitel zeigen
 eine anhand von Quellen korrigierte Antwort und eine Datenauswertung im Arbeitsplatz.
 Unter dem Gerät blendet `.lc-explainer` beim Öffnen der Anmerkungen
 kurze Erklärungen ein. Die Zeitfenster stehen pro Aufnahme in der Vorlage,
@@ -763,7 +764,7 @@ kurze Erklärungen ein. Die Zeitfenster stehen pro Aufnahme in der Vorlage,
 Die Navigation springt mit `#watch` zur Watch im ersten Kapitel.
 `public-nav.js` folgt der Wiedergabe über `#watch[data-current]`. Nur mit
 `live_watch_path` folgt ein Link zu einer kuratierten öffentlichen Watch.
-Die Bildnachweise der Reise stehen in `.lc-credits`. Unter dem Film zeigt
+Der Hinweis auf Beispieldaten steht in `.lc-credits`. Unter dem Film zeigt
 `#models` die Modellfamilien der App als Marken (`.lp-logos`).
 
 - `request.state.language` wählt `static/landing/films/{de,en}/`. Zu
@@ -776,7 +777,9 @@ Die Bildnachweise der Reise stehen in `.lc-credits`. Unter dem Film zeigt
   Beim Neuschnitt die Werte je Format und die gleichnamigen Vorschaubilder
   prüfen. `static/js/landing-chat.js` setzt bei einem Kapitelwechsel die Zeit
   im selben Video. `timeupdate` hält Auswahl und Überschrift auch beim Spulen
-  und beim Neustart synchron. Die Beschriftungen belegen dieselbe Grid-Zelle,
+  und beim Neustart synchron. Die erste Überschrift blendet schon in der
+  Mitte der letzten Überblendung ein, 0,75 Sekunden vor dem Ende. Beide
+  Beschriftungen bleiben beim Wechsel in derselben Grid-Zelle sichtbar,
   damit sich der Bildschirm bei längeren Übersetzungen nicht verschiebt.
 - Erst beim Abspielen erhält das Video eine Quelle. Ein IntersectionObserver
   pausiert es beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
@@ -897,7 +900,7 @@ drei strittige Stellen, 19 Claims und den daraus gerechneten Score 43/100
 Prüfer, und die Consensus-/Differences-Fixtures der Demo sind entfallen. Zahl
 und Einheit (°C, kW, m², im Deutschen auch % und €) trennt ein geschuetztes
 Leerzeichen, auch in Zitaten und Tests. Die Landing erzählt seit 2026-11-20
-einen eigenen Fall (eine Reise, siehe oben) und teilt keine Zahlen mehr mit
+eigene Fälle (siehe oben) und teilt keine Zahlen mehr mit
 der Demo. Die Demo zeigt vor jedem Start das konfigurierte Daily-Preset ueber
 `App.previewConsensusPreset('fast')`, einschliesslich aller sechs Familien
 und ihrer aktuellen Modelllabels (seit 2026-10-15; vorher Balanced). Eine eigene

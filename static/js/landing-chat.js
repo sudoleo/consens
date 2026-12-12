@@ -130,10 +130,14 @@
     slider.style.setProperty("--progress", (100 * video.currentTime / video.duration) + "%");
     output.textContent = clock(Math.ceil(video.duration - video.currentTime));
     explain(video.currentTime);
-    showChapter(chapters.filter(button => at(button) <= video.currentTime).length - 1);
+    const chapter = chapters.filter(button => at(button) <= video.currentTime).length - 1;
+    // Both edits dissolve back to the opening shot during the final 1.5 s.
+    // Switch at the midpoint so the native loop does not restart the fade.
+    const returning = video.loop && video.duration - video.currentTime <= .75;
+    showChapter(returning ? 0 : chapter);
     // The Watch is a cue within the first chapter. Its fragment stays in
     // the URL even after playback moves on to the sources.
-    watch.toggleAttribute("data-current", shown === 0 && video.currentTime >= at(watch));
+    watch.toggleAttribute("data-current", chapter === 0 && video.currentTime >= at(watch));
   }
 
   function play() {

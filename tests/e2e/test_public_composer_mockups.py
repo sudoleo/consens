@@ -174,7 +174,9 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('.lc-chapters button')).to_have_count(3)
         expect(page.locator('.lc-caption')).to_have_count(3)
         expect(page.locator('#models .lp-logo')).to_have_count(11)
-        expect(page.locator('.lc-credit a[href^="https://commons.wikimedia.org/wiki/File:"]')).to_have_count(3)
+        expect(page.locator('#review-summary')).to_contain_text('final payment')
+        expect(page.locator('.lc-credits')).to_contain_text('simulated replies and sample data')
+        expect(page.locator('.lc-credits a')).to_have_count(0)
         expect(page.locator('.lc-film video')).to_have_count(1)
         for device in page.locator('.lc-device').all():
             device.scroll_into_view_if_needed()
@@ -236,8 +238,27 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
                 expect(hint).to_have_count(1)
                 expect(hint).to_contain_text(word)
                 assert abs(controls.evaluate('el => el.getBoundingClientRect().top + scrollY') - controls_top) < 1
+            video.evaluate('el => { el.currentTime = el.duration - 2; }')
+            expect(video).to_have_attribute("aria-labelledby", "workspace-title")
+            # Sample the start of the dissolve, when hiding the old heading
+            # immediately used to leave both headings invisible.
+            assert video.evaluate("""el => {
+                const captions = [...document.querySelectorAll('.lc-caption')];
+                for (const caption of captions) {
+                    for (const animation of caption.getAnimations()) animation.finish();
+                }
+                el.currentTime = el.duration - .5;
+                el.dispatchEvent(new Event('timeupdate'));
+                const sum = captions.reduce((total, caption) => {
+                    const style = getComputedStyle(caption);
+                    return total + (style.visibility === 'visible' ? Number(style.opacity) : 0);
+                }, 0);
+                return sum > .95;
+            }""")
+            expect(video).to_have_attribute("aria-labelledby", "review-title")
             video.evaluate('el => { el.currentTime = 0; }')
             expect(hint).to_have_count(0)
+            expect(video).to_have_attribute("aria-labelledby", "review-title")
     finally:
         context.close()
 
