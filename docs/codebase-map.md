@@ -1698,31 +1698,34 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Am Handy ist die Schublade der Bildschirm „Chats“ (`shell.css`, 86 %,
   höchstens 360 px): oben immer das Suchfeld (44 px, `--well`; Fokus sucht
   im selben Bildschirm, „Cancel“ `#chatSearchCancel` beendet die Suche,
-  `app-init.js`), Zeilen New chat/Watches 52 px, Chats 48 px, Überschriften
+  `app-init.js`), Chats 48 px, Überschriften
   der Gruppen klebend mit Verlauf, kein Schließkreuz (`#sidebarToggleInner`
   bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
   Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
   ihr Zeilenmenü als Blatt (`App.haptic("light")`). Bei gespeicherten Chats
   gilt langes Drücken auch auf großen Touchscreens. Rechtsklick öffnet das
-  gleiche Menü. Unter dem Finger färben sich Chat- und Projektzeilen nicht
+  gleiche Menü. Am Handy legt ein Tipp auf „Projekte“ oder die Aktion
+  „Neues Projekt“ im Projektmenü ein Projekt an. Neben der Überschrift
+  steht kein Plus. Die Menütaste der Projektzeile zeigt sich nur bei
+  Tastaturfokus. Unter dem Finger färben sich Chat- und Projektzeilen nicht
   (`:active` nur mit Maus, `data-pressed` ausgenommen): Nimmt die Seite eine
   Berührung spät an, lässt iOS sonst ein Bild der gedrückten Zeile samt
   Schatten bis zum nächsten Tippen stehen. Ohne Hover gehört die ganze Breite dem Titel, erst bei
   Tastaturfokus erhält die Menütaste Platz. Die
   Liste lädt beim Scrollen nach (`IntersectionObserver` auf
-  `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Fuß: die
-  Zeile „Settings“ (`#editSystemPromptBtn` mit seinem Wort
-  `.sidebar-settings-label`, 52 px wie New chat) statt der Kontozeile; Konto,
+  `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Am Fuß
+  verschiebt `mobile-header.js` auf dem Handy `#mobileSidebarViews` und
+  `#newRunButton` in die `.sidebar-footer-row`. Einstellungen und Watches
+  stehen links als Symbole, „Neuer Chat“ rechts als gefüllter Knopf.
+  Bei größerer Breite kehren die Elemente an ihren Platz zurück. Konto,
   Stufe und Kontingent stehen am Handy in den Einstellungen (siehe „Settings
   am Handy“), `.sidebar-account` und `#quotaTrigger` zeichnet die Schublade
   nicht. Darunter im Browser die Rechtszeile Impressum · Datenschutz · AGB;
   in der iPhone-App fehlt sie (`html.native-app`, `native-bridge.js`), dort
   steht sie am Fuß der Einstellungen. Gäste sehen über „Settings“ ein
   gefülltes „Log in“ (`#drawerLoginButton`, `App.openAuthModal("login")`).
-  Zwei linke Kanten (`test_mobile_navigation.py` misst sie): Glyphen,
-  Gruppenwörter, Chattitel und Rechtszeile bei 20 px (die Lupe mittig in
-  derselben 22-px-Spalte), die Wörter nach einer Glyphe und der Text im
-  Suchfeld bei 56 px.
+  Die Lupe sitzt mittig in der 22-px-Spalte bei 20 px, der Text im
+  Suchfeld beginnt bei 56 px (`test_mobile_navigation.py`).
 - **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
   Feedback-Dialog `#feedbackModal`; vorher teils in `app-init.js`, teils als
   `window.sendFeedback` in `firebase.js`. Gäste sehen statt des Formulars einen
@@ -1952,7 +1955,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   beim Ausblenden behält der Dialog sein `display`, die Zentrierung fiel aber
   mit `[open]` weg und das Bild sprang dafür nach links oben (bis 2026-10-22).
   Seit 2026-11-12 nimmt sie für Bilder, Diagramme und PDFs das Fenster bis
-  auf einen Rand ein (`setStage()`, Klasse `.is-stage`, Fläche `--ground`);
+  auf einen Rand ein (`setStage()`, Klasse `.is-stage`, Fläche `--ground`).
+  Am Handy füllt die Vorschau den Bildschirm. Die Bildquelle steht unter
+  dem Titel, Blättern, Zähler und Bildaktionen am unteren Rand. Beim
+  Zoomen verschwinden sie. Mit `save-file` öffnet „Datei teilen“ das
+  iOS-Teilen-Menü. Die Bildvorschau und das Blatt zum Teilen einer Antwort
+  fokussieren beim Öffnen auf dem Handy ihren Titel.
   Text und Hinweise bleiben in der Karte. `fitPicture()` passt ein Bild in
   den Platz neben Quelle und Knöpfen ein und lässt es bis aufs Doppelte
   wachsen; ein Diagramm, das eingepasst unter 0,75 seiner Größe fiele, und
@@ -2149,15 +2157,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Beide Auth-Aktionen bleiben auch neben den Antwortaktionen erreichbar. Ihre
   dezent gerundeten Flächen sind 32 px hoch, die Touchziele weiterhin 44 px.
   Das mobile Seitenmenü liegt beim Öffnen über der Watch-Seite.
-  `#viewSwitch` wandert mobil nach `#mobileSidebarViews`. Dort zeigt er seit
-  2026-10-18 nur noch `#viewSwitchWatches` als Navigationszeile (Augen-Glyph,
-  wie New chat); die Chat-Hälfte ist im Menü ausgeblendet, zurück geht es wie
-  in jeder Chat-App über New chat oder einen Chat der Liste. Auf Desktop kehrt
-  er als Pillen-Switch an seinen ursprünglichen Ort zurück. Auch aus Watches führt New chat über den bestehenden
+  `#viewSwitch` wandert mobil nach `#mobileSidebarViews`. Dort zeigt er
+  nur `#viewSwitchWatches`, am Handy als Auge unten neben Einstellungen,
+  auf dem Tablet als Navigationszeile. Auf dem Desktop kehrt der Schalter
+  in den Kopf zurück. Aus Watches führt „Neuer Chat“ über den bestehenden
   `#newRunButton`-Handler zum leeren Composer, ohne Hintergrund-Runs abzubrechen.
-  **Mobiles Menü in ChatGPT-Sprache** (seit 2026-10-18, eigener Block am Ende
-  von `shell.css`, vollständig unter `max-width: 1099px`): eine Liste
-  schlichter Zeilen statt gestapelter Bedienelemente. New chat (Stift-Glyph)
+  **Menü auf dem Tablet** (641–1099 px, `shell.css`). New chat (Stift-Glyph)
   und Watches sind 44-px-Zeilen mit 20-px-Glyph, transparent im Ruhezustand;
   getönt (`--drawer-tint-strong`, aus `--ink` gemischt) ist nur, wo man ist:
   New chat auf dem leeren Startbildschirm (`body.is-hero` ohne offene
@@ -3685,7 +3690,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   **Die leise Zeile unter einem Block** (`.md-block-tools`, Optik in
   `base.css`): rechts unter einer Tabelle und unter einem fertigen
   ```` ```html ````-Block, Glyph und Wort. Unter einem HTML-Block und auf
-  Touch-Geräten immer sichtbar; die Zeile einer Tabelle erscheint mit Maus
+  Touch-Geräten im Browser immer sichtbar. In der iPhone-App
+  (`App.native`) entfallen die Exportzeile der Tabelle und das Sammeln
+  der Zellen dafür. Im Browser erscheint die Tabellenzeile mit Maus
   (`hover: hover` und `pointer: fine`) erst, wenn der Zeiger auf Tabelle
   oder Zeile steht oder ein Knopf den Fokus hat (Deckkraft, ihr Platz
   bleibt, nichts rückt), weil „CSV Markdown“ unter jeder Tabelle zu laut
@@ -4487,7 +4494,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chats behalten ihre Striche); (+) ist ein Glyph ohne Scheibe, gedrückt
   `--hover`, Senden bleibt der eine gefüllte Knopf. Über dem Feld löst sich
   der Thread auf 56 px in `--ground` auf (`.input-section::before`, Maske mit
-  weicher Kurve statt 28 px linear). Haptik über
+  weicher Kurve statt 28 px linear). Die iPhone-App lässt den Verlauf
+  erst hinter dem Feld auslaufen. Das eingeklappte Feld lässt die Schrift
+  schwach durchscheinen, außer bei reduzierter Transparenz. Haptik über
   `App.haptic?.()`: Senden `medium`, Stopp `light` (`query-send.js`),
   Kopieren `success` (`answer-copy.js`), Tipp auf eine Marke `selection`
   (`agent-chat.js`).

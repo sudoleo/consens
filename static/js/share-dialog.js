@@ -87,7 +87,7 @@
   }
 
   function setSharedModalOpen(isOpen, mode) {
-    const { modal, body } = shareDialogEls();
+    const { modal, body, title } = shareDialogEls();
     if (!modal) return;
     bindSharedModal(modal);
     if (isOpen) {
@@ -96,7 +96,7 @@
       invalidateSharedModalRequests();
       sharedModalMode = mode || null;
       if (!dialogIsOpen(modal)) {
-        if (window.App?.modalDialog) window.App.modalDialog.open(modal);
+        if (window.App?.modalDialog) window.App.modalDialog.open(modal, { focus: onPhone() ? title : null });
         else modal.setAttribute("open", "");
       }
       requestAnimationFrame(() => {

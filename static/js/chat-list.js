@@ -337,11 +337,8 @@
     endPress();
   }, true));
   document.addEventListener("contextmenu", event => {
-    const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id]");
-    if (!row) {
-      if (phone?.matches && event.target.closest?.("#bookmarksContainer .chat-project")) event.preventDefault();
-      return;
-    }
+    const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id], #bookmarksContainer .chat-project");
+    if (!row) return;
     if (row.matches(".is-renaming, .is-pending, .is-deleting") || event.target.closest("input")) return;
     const button = row.querySelector(":scope > .bookmark-menu-button");
     if (!button) return;

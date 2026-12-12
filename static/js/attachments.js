@@ -330,7 +330,10 @@
         const across = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
         const down = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
         let beside = 0;
-        for (const child of viewerBody.children) if (child !== img) beside += child.offsetHeight + gap;
+        for (const child of viewerBody.children) {
+          // A phone keeps picture controls outside the image area.
+          if (child !== img && getComputedStyle(child).position !== "absolute") beside += child.offsetHeight + gap;
+        }
         const roomWidth = viewerBody.clientWidth - across;
         const roomHeight = viewerBody.clientHeight - down - beside;
         if (!(roomWidth > 0 && roomHeight > 0)) {
@@ -471,13 +474,18 @@
     // inline: it is permanent and the agent loses access to the file.
     // Without `blob` (a page that runs in a frame, showStoredPage) the file
     // is fetched when it is asked for.
-    function storedFileActions(att, blob) {
+    function storedFileActions(att, blob, picture = false) {
       const row = document.createElement("div");
       row.className = "attachment-viewer-actions";
       const download = document.createElement("button");
       download.type = "button";
       download.className = "attachment-viewer-action";
-      download.textContent = "Download";
+      const share = picture && window.App?.native?.can("save-file");
+      download.textContent = share ? "Share file" : "Download";
+      if (picture) {
+        row.classList.add("picture-actions");
+        if (share) download.classList.add("is-share");
+      }
       download.addEventListener("click", function () {
         Promise.resolve(blob || window.App.agentWorkspace.openFile(att.fileId).then(function (file) { return file.blob; }))
           .then(function (data) { window.App.saveFile(data, att.name); })
@@ -503,7 +511,9 @@
         cancel.className = "attachment-viewer-action is-quiet";
         cancel.textContent = "Cancel";
         cancel.addEventListener("click", function () {
-          row.replaceWith(storedFileActions(att, blob));
+          const restored = storedFileActions(att, blob, picture);
+          row.replaceWith(restored);
+          restored.querySelector(".is-quiet")?.focus({ preventScroll: true });
         });
         confirm.addEventListener("click", async function () {
           confirm.disabled = cancel.disabled = true;
@@ -646,7 +656,7 @@
           viewerBody.appendChild(viewerNotice(chipIconLabel(mime),
             "This file type cannot be previewed here. Download it to open it."));
         }
-        viewerBody.appendChild(storedFileActions(att, file.blob));
+        viewerBody.appendChild(storedFileActions(att, file.blob, Boolean(image)));
         preloadNeighbours();
       }).catch(function (failure) {
         if (token !== viewerToken) return;
@@ -841,7 +851,9 @@
       }
 
       if (!viewerOverlay.hasAttribute("open")) {
-        if (window.App?.modalDialog) window.App.modalDialog.open(viewerOverlay, { focus: viewerClose });
+        if (window.App?.modalDialog) window.App.modalDialog.open(viewerOverlay, {
+          focus: window.App.popover?.phone?.() ? viewerTitle : viewerClose,
+        });
         else viewerOverlay.setAttribute("open", "");
       }
       // Paging through a gallery is still the one view.

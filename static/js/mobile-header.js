@@ -12,8 +12,10 @@
   const footer = document.getElementById('runProvenance');
   const output = document.getElementById('consensusOutput');
   const watch = document.getElementById('watchDashboard');
+  const drawerFoot = document.querySelector('.sidebar-footer-row');
+  const newChat = document.getElementById('newRunButton');
   const homes = new Map();
-  [actions, views].forEach(node => {
+  [actions, views, sidebarViews, newChat].filter(Boolean).forEach(node => {
     const marker = document.createComment(`desktop:${node.id}`);
     node.before(marker);
     homes.set(node, marker);
@@ -81,6 +83,16 @@
   // (#appHeading, App.setAppTitle). The start screen and the Watches page
   // have none. A tap goes back to the chat's start.
   const phone = window.matchMedia('(max-width: 640px)');
+  // Keep the search and list together. Moving the original buttons also
+  // keeps tab order, the Watches badge and the chat reset handler intact.
+  function placeDrawerActions() {
+    if (!drawerFoot || !newChat) return;
+    for (const node of [sidebarViews, newChat]) {
+      place(node, phone.matches ? drawerFoot : homes.get(node).parentElement);
+    }
+  }
+  phone.addEventListener('change', placeDrawerActions);
+  placeDrawerActions();
   const title = document.getElementById('mobileChatTitle');
   const titleText = title?.querySelector('.app-mobile-title-text');
   const heading = document.getElementById('appHeading');

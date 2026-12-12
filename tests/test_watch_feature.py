@@ -2284,7 +2284,7 @@ class WatchFrontendContractTests(unittest.TestCase):
         self.assertNotIn("<style", html_source)
 
         share_source = Path("static/js/share-dialog.js").read_text(encoding="utf-8")
-        self.assertIn("window.App.modalDialog.open(modal)", share_source)
+        self.assertIn("window.App.modalDialog.open(modal, { focus: onPhone() ? title : null })", share_source)
         self.assertIn("dialog#shareModal[open] { display: flex; }", modal_css)
         self.assertIn('window.App.sharedModal', share_source)
 

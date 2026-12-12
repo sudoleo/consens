@@ -4,8 +4,8 @@
 // sidebar (app/services/chat_projects.py). A project chat stands under its
 // project and nowhere else; chat-list.js puts every row in its place, this
 // module keeps the projects, draws their rows and does what is done with
-// them: open and close, make (the "+" on the heading, or "New project" in a
-// chat's "Move to project"), rename, delete with Undo, move a chat in or
+// them: open and close, make (the heading, the phone's project menu
+// or a chat's "Move to project"), rename, delete with Undo, move a chat in or
 // out, and start a new chat in a project (agent-chat.js sends the armed
 // project with the chat's first message; the server files the chat).
 //
@@ -63,7 +63,7 @@
   const rows = new Map();          // id -> .chat-project
   const empties = new Map();       // id -> .chat-project-empty
   let headingNode = null;
-  let draft = null;                // {node, input} while "+" names a new project
+  let draft = null;                // {node, input} while naming a new project
   let armedId = null;
   let quietNewChat = false;
   let openMenu = null;
@@ -553,6 +553,7 @@
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", App.t("Project options: {name}", { name: nameOf(id) }));
     const entries = [["new", ICONS.newChat, "New chat"], ["rename", ICONS.rename, "Rename"], ["delete", ICONS.delete, "Delete project"]];
+    if (App.popover?.phone?.()) entries.splice(1, 0, ["create", ICONS.add, "New project"]);
     for (const [action, icon, label] of entries) {
       const item = menuItem(icon, label);
       item.dataset.action = action;
@@ -572,8 +573,9 @@
       if (!item) return;
       event.stopPropagation();
       const fromKeys = keyboard || event.detail === 0;
-      closeMenu({ focus: item.dataset.action === "new" ? false : item.dataset.action !== "rename" && item.dataset.action !== "delete" });
+      closeMenu();
       if (item.dataset.action === "new") newChatIn(id);
+      else if (item.dataset.action === "create") startDraft();
       else if (item.dataset.action === "rename") startRename(id);
       else if (item.dataset.action === "delete") remove(id, { keyboard: fromKeys });
     });

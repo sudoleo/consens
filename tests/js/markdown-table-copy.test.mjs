@@ -45,6 +45,14 @@ const PRICES = `Prices:
 After the table.`;
 
 describe("Copying a table", () => {
+  it("keeps the table without its export controls in the iPhone app", () => {
+    const { window, document } = boot();
+    window.App.native = {};
+    window.injectMarkdown(document.body, PRICES, []);
+    expect(document.querySelector(".markdown-table-wrap table")).not.toBeNull();
+    expect(document.querySelector(".md-table-tools")).toBeNull();
+  });
+
   it("puts one quiet line without words of its own under the table", () => {
     const { output } = render(PRICES);
     const line = output.querySelector(".markdown-table-wrap + .md-block-tools.md-table-tools");

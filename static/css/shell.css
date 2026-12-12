@@ -4678,8 +4678,7 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
    glyphs and the bar's edge. */
 .app-mobile-title,
 .sidebar-search-cancel,
-.sidebar-login,
-.sidebar-settings-label { display: none; }
+.sidebar-login { display: none; }
 
 @media (max-width: 640px) {
   .app-mobile-header {
@@ -4757,14 +4756,7 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
 }
 
 /* ---- Phone: the drawer is the "Chats" screen ---------------------------------
-   Up to 640px the drawer is a screen of its own, sorted like a chat app's:
-   the search field on top, New chat and Watches as rows, the projects, then
-   the chats by day under headings that stay on top while the list scrolls;
-   Settings as the last row, the legal line under it in a browser. The
-   account lives in Settings. The whole row is the target (48-52px). Two
-   edges: glyphs, group words and chat titles start 20px from the screen's
-   edge (the search glyph centred in the same 22px column), the words after
-   a glyph, the field's included, at 56px. The tablet (641-1099px) keeps the
+   Search above the list, actions below it. The tablet keeps the wider
    drawer above. */
 @media (max-width: 640px) {
   /* A sideways finger on the page opens the drawer (app-init.js
@@ -4780,7 +4772,7 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
       box-shadow var(--dur-layer) var(--ease-standard);
   }
 
-  /* Head: the field, then New chat. The close glyph is not drawn: the dim
+  /* Head: the search field. The close glyph is not drawn: the dim
      and a swipe close the drawer. It stays the place focus goes to when the
      drawer opens, and shows itself to a keyboard. */
   .sidebar-head { flex-direction: column; align-items: stretch; gap: 0; min-height: 0; margin: 0; }
@@ -4810,20 +4802,13 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   }
   .sidebar-search-cancel:focus-visible { outline: var(--focus-ring); outline-offset: -4px; border-radius: var(--radius-xs); }
   /* Searching: the list alone, its end above the keyboard. */
-  .sidebar-head.is-searching > .sidebar-new-run,
   .sidebar:has(> .sidebar-head.is-searching) > :is(.sidebar-pinned, .sidebar-settings) { display: none; }
   .sidebar:has(> .sidebar-head.is-searching) > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }
 
-  /* The two rows: New chat, Watches (its dot on the right). */
-  .sidebar .sidebar-new-run,
-  #mobileSidebarViews #viewSwitchWatches,
   .sidebar .sidebar-model-entry {
     gap: 14px; min-height: 52px; padding: 0 12px; font-size: var(--font-size-base);
   }
-  .sidebar .sidebar-new-run svg,
-  #mobileSidebarViews #viewSwitchWatches > svg,
   .sidebar .sidebar-model-entry > svg { width: 22px; height: 22px; flex-basis: 22px; }
-  #mobileSidebarViews #viewSwitchWatches.has-watch-pulse::after { right: 16px; }
 
   /* The list: what scrolls is the list alone; it runs out softly at the
      foot, and each heading stays on top while its group passes under it. */
@@ -4844,8 +4829,12 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
     background: linear-gradient(var(--sidebar-bg), transparent); pointer-events: none;
   }
   #bookmarksContainer > .chat-list-heading:not(.chat-list-heading ~ .chat-list-heading) { margin-top: 0; }
-  .chat-projects-heading { padding-right: 0; }
-  .chat-projects-add { width: 44px; height: 44px; margin-block: -12px -10px; }
+  /* The heading itself creates a project. Its named button remains
+     available to VoiceOver and keyboard users. */
+  .sidebar .chat-projects-heading { min-height: 44px; box-sizing: border-box; }
+  .chat-projects-add { position: absolute; inset: 0; width: 100%; height: auto; margin: 0; }
+  .chat-projects-add svg { display: none; }
+  .chat-projects-add:focus-visible { outline-offset: -2px; }
 
   /* On touch the title gets the space of the hover action. */
   .sidebar .bookmark,
@@ -4856,6 +4845,9 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);
   }
   .chat-project { grid-template-columns: 22px minmax(0, 1fr); column-gap: 14px; min-height: 48px; padding: 0 44px 0 12px; font-size: var(--font-size-base); }
+  .sidebar .chat-project:not(:has(.bookmark-menu-button:focus-visible)) { padding-right: 12px; }
+  .sidebar .chat-project .bookmark-menu-button:not(:focus-visible) { opacity: 0; pointer-events: none; }
+  .sidebar .chat-project .bookmark-menu-button:focus-visible { opacity: 1; }
   .chat-project-glyph { width: 20px; height: 20px; }
   .chat-project-empty { min-height: 44px; padding-left: 48px; font-size: var(--font-size-sm); }
 
@@ -4872,28 +4864,35 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   }
   .sidebar #bookmarksLoadMore::after { margin-right: 120px; }
 
-  /* Foot: Settings, a row like New chat at the end of the column, not over
-     the list. The account, its plan and its allowance are in Settings, so
-     the account row and the allowance ring are not drawn here. */
+  /* mobile-header.js puts Watches and New chat beside Settings.
+     The sign-in action for guests takes the line above them. */
   .sidebar-settings {
     position: static; width: auto; margin: 0; padding: 8px 0 0; border: 0;
     background: transparent;
   }
-  .sidebar-footer-row { flex-direction: column; align-items: stretch; gap: 8px; min-height: 0; padding: 0; }
+  .sidebar-footer-row { flex-wrap: wrap; align-items: center; gap: 8px; min-height: 0; padding: 0 4px 4px; }
   .sidebar-footer-row > :is(.sidebar-account, .quota-trigger) { display: none; }
-  .sidebar-settings #editSystemPromptBtn {
-    display: flex; align-items: center; justify-content: flex-start; gap: 14px;
-    width: 100%; height: auto; min-height: 52px; margin: 0; padding: 0 12px;
-    border-radius: var(--radius-sm); color: var(--ink);
-    font: inherit; font-size: var(--font-size-base); font-weight: var(--font-weight-regular, 400);
-    line-height: var(--line-height-tight); text-align: left;
+  .sidebar-settings #editSystemPromptBtn,
+  #mobileSidebarViews #viewSwitchWatches {
+    display: flex; justify-content: center; align-items: center; width: 44px; height: 44px;
+    margin: 0; padding: 0; border-radius: 50%; color: var(--ink);
   }
-  .sidebar-settings .settings-icon svg { width: 22px; height: 22px; }
-  .sidebar-settings .sidebar-settings-label { display: block; }
+  .sidebar-settings .settings-icon svg,
+  #mobileSidebarViews #viewSwitchWatches > svg { width: 22px; height: 22px; flex-basis: 22px; }
+  #mobileSidebarViews #viewSwitchWatches > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #mobileSidebarViews #viewSwitchWatches.has-watch-pulse::after { top: 10px; right: 7px; }
+  #appSidebar .sidebar-footer-row #newRunButton {
+    flex: 0 1 auto; justify-content: center; gap: 8px; width: auto; max-width: 100%;
+    margin-left: auto; padding: 0 16px; min-height: 46px; border-radius: var(--radius-pill);
+    background: var(--button-bg); color: var(--button-text);
+    font-size: var(--font-size-base); font-weight: var(--font-weight-medium);
+  }
+  #appSidebar .sidebar-footer-row #newRunButton:active { background: var(--button-bg-hover); }
+  #appSidebar .sidebar-footer-row #newRunButton span { overflow: hidden; text-overflow: ellipsis; }
 
-  /* A guest: Log in, filled, over Settings. */
+  /* Guest sign-in spans the drawer. */
   body.is-guest .sidebar-login {
-    display: flex; align-items: center; justify-content: center;
+    flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
     height: 44px; margin: 0; padding: 0 16px;
     border: 0; border-radius: var(--radius-pill);
     background: var(--button-bg); color: var(--button-text);
@@ -4924,7 +4923,6 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
 @media (hover: hover) and (pointer: fine) {
   @media (max-width: 640px) {
     .sidebar-search-box input:hover { background: var(--well); box-shadow: none; }
-    /* Settings is a row here: it lights like New chat, its gear holds still. */
     .sidebar-settings #editSystemPromptBtn:hover { background-color: var(--drawer-tint); color: var(--ink); }
     .sidebar-settings #editSystemPromptBtn:hover .settings-icon { transform: none; }
   }
