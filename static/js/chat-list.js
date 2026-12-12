@@ -297,9 +297,10 @@
   }
   document.addEventListener("pointerdown", event => {
     endPress();
-    if (event.pointerType !== "touch" || !event.isPrimary || !phone?.matches) return;
+    if (event.pointerType !== "touch" || !event.isPrimary) return;
     const row = event.target.closest?.("#bookmarksContainer .bookmark, #bookmarksContainer .chat-project");
     if (!row || row.matches(".is-renaming, .is-pending, .is-deleting, .is-draft")) return;
+    if (!phone?.matches && !row.matches(".bookmark[data-id]")) return;
     if (event.target.closest(".bookmark-menu-button, input")) return;
     const button = row.querySelector(":scope > .bookmark-menu-button");
     if (!button) return;
@@ -322,7 +323,18 @@
     endPress();
   }, true));
   document.addEventListener("contextmenu", event => {
-    if (phone?.matches && event.target.closest?.("#bookmarksContainer .bookmark, #bookmarksContainer .chat-project")) event.preventDefault();
+    const row = event.target.closest?.("#bookmarksContainer .bookmark[data-id]");
+    if (!row) {
+      if (phone?.matches && event.target.closest?.("#bookmarksContainer .chat-project")) event.preventDefault();
+      return;
+    }
+    if (row.matches(".is-renaming, .is-pending, .is-deleting") || event.target.closest("input")) return;
+    const button = row.querySelector(":scope > .bookmark-menu-button");
+    if (!button) return;
+    event.preventDefault();
+    // Touch already opened the menu on the timer. A second click would close it.
+    if (press || event.pointerType === "touch" || button.getAttribute("aria-expanded") === "true") return;
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: event.button === 2 ? 1 : 0 }));
   });
 
   // "Today" turns into "Yesterday" at midnight, also in a window left open.

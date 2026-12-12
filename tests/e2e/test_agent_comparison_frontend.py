@@ -513,10 +513,11 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
         if width <= 640:
             # A phone's card is a sheet (consensus-insights.js sheetCard):
             # one side under the other, "vs" only against the answer's own
-            # side, and the ways out at the thumb, the model's answer first.
+            # side, and both reader actions at the thumb.
             expect(card.locator('.cx-sheet-card')).to_contain_text('Five seats are included.')
             expect(card.locator('.cx-sheet-card')).to_contain_text('The seat limit needs confirmation.')
-            expect(card.locator('.cx-sheet-actions [data-section="answers"]')).to_have_text('Read this model’s answer')
+            expect(card.locator('.cx-sheet-actions .cx-card-action')).to_have_text(['Contradictions', 'Answers'])
+            expect(card.locator('.cx-card-logo .cx-model-name').first).to_be_visible()
             way = card.locator('.cx-sheet-actions [data-section="differences"]')
         else:
             expect(card.locator('.cx-card-vs')).to_have_count(1)

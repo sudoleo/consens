@@ -1485,6 +1485,7 @@
   "Open this chat to remove the file.": "Öffne diesen Chat, um die Datei zu entfernen.",
   "The file couldn’t load.": "Die Datei konnte nicht geladen werden.",
   "{index} of {total}": "{index} von {total}",
+  "Passage {index} of {total}": "Stelle {index} von {total}",
   "Previous passage": "Vorherige Stelle",
   "Next passage": "Nächste Stelle",
   "1 minor note": "1 kleinere Anmerkung",
@@ -1492,7 +1493,6 @@
   "The reviewers marked nothing in this answer.": "Die Prüfer haben in dieser Antwort nichts markiert.",
   "All details": "Alle Details",
   "All {count} notes": "Alle {count} Anmerkungen",
-  "Read this model’s answer": "Antwort dieses Modells lesen",
   "All notes": "Alle Anmerkungen",
   "Not reviewed because the reviewers did not finish": "Nicht geprüft, weil die Prüfer nicht fertig geworden sind",
   "Stopped. These notes came while the agent was working.": "Gestoppt. Diese Anmerkungen kamen, während der Agent arbeitete."

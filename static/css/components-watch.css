@@ -1133,14 +1133,9 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   .wc-bar { padding: 10px 10px 10px 10px; }
 }
 
-/* ---- Phones: the empty page is the chat's start screen ---------------------
-   The same order as an empty chat (composer.css, components-input.css): one
-   group at the foot, in the thumb's reach, and calm above it. The question
-   on the 20px edge, one quiet sentence under it, the ways to begin as a
-   short quiet list (15px in the second ink, 44px rows without lines, a
-   small arrow), then the field, where a chat keeps it (the keyboard lifts
-   it). No round of rings around the eye: the eye is gone, the question
-   says it. */
+/* Keep the examples in reach on tall phones. Short screens can scroll
+   the examples above the sticky field. */
+.aw-starter-icon { display: none; }
 @media (max-width: 640px) {
   .watch-page.is-empty .watch-page-inner { padding-bottom: 0; }
   .watch-page.is-empty #watchDashBody { display: block; min-height: 0; }
@@ -1155,30 +1150,30 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   .aw-hero-glyph { display: none; }
   .aw-hero-title {
     margin: 0 4px;
-    font-size: var(--font-size-xl);
+    font-size: clamp(1.25rem, 6.65vw, 2rem);
     line-height: 1.22;
     letter-spacing: var(--tracking-tight);
     text-align: left;
-    text-wrap: wrap;
+    text-wrap: balance;
   }
   .aw-hero-text { margin: 8px 4px 0; font-size: var(--font-size-base); }
   .aw-starters {
     flex-direction: column;
     flex-wrap: nowrap;
     gap: 0;
-    margin: 20px 0 0;
+    margin: clamp(16px, 42svh - 260px, 144px) 0 0;
     padding-top: 0;
   }
   .aw-starter {
     position: relative;
-    min-height: 44px;
+    min-height: 48px;
     padding: 0 32px 0 4px;
-    border-radius: 0;
+    border-radius: 14px;
     box-shadow: none;
-    color: var(--ink-3);
-    font-size: 0.9375rem;
+    color: var(--ink);
+    font-size: 1rem;
     font-weight: var(--font-weight-regular);
-    line-height: 44px;
+    line-height: 48px;
     text-align: left;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1188,15 +1183,30 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
     content: "";
     position: absolute;
     inset: 50% 5px auto auto;
-    width: 14px;
-    height: 14px;
-    margin-top: -7px;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
     background: var(--ink-3);
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 16V7h9'/%3E%3Cpath d='M17 17 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
   }
-  .aw-starter:active { color: var(--ink); transition-duration: 0s; }
+  .aw-starter:active { background: var(--hover); transition-duration: 0s; }
   .aw-starter:active::after { background: var(--ink); }
+  .aw-starter-icon { display: inline-flex; vertical-align: -5px; margin-right: 13px; color: var(--ink-3); }
+  .aw-starter-icon svg {
+    width: 21px; height: 21px; fill: none; stroke: currentColor;
+    stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .wc-popover[data-sheet] .wc-segments { background: var(--hover); grid-template-columns: repeat(4, auto); }
+  .wc-popover[data-sheet] :is(.wc-segment, .wc-day) { min-height: 44px; font-size: 14px; }
+  .dark-mode .wc-popover[data-sheet] .wc-segment[aria-checked="true"] { background: var(--ink); color: var(--ground); }
+  .wc-popover[data-sheet] .wc-time { min-height: 44px; background-color: var(--ground); font-size: 17px; }
+  .wc-popover[data-sheet] .wc-time-label { font-size: 17px; }
+  .wc-popover[data-sheet] .wc-picker-caption { font-size: 17px; color: var(--ink); margin-bottom: 16px; }
+  .wc-popover[data-sheet] .wc-picker-note { font-size: 14px; }
+  @media (max-width: 374px) {
+    .wc-popover[data-sheet] .wc-segments, .wc.is-sheet .wc-level .wc-segments { grid-template-columns: 1fr 1fr; }
+  }
   .aw-hero-note { order: 1; margin: 8px 4px 12px; font-size: var(--font-size-ui); text-wrap: pretty; }
   .aw-hero-compose {
     position: sticky;
@@ -1208,6 +1218,15 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   /* The field's note would hang under the docked field; it stays the
      field's description for a screen reader. */
   .aw-hero .wc-preview { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  @media (max-height: 650px) {
+    /* Keep the last example tappable when the schedule wraps onto two lines. */
+    body:not(.keyboard-open) .aw-hero-compose { position: static; }
+    .aw-starter { min-height: 44px; line-height: 44px; }
+    .aw-hero-text { font-size: 15px; }
+    .aw-hero .wc-bar { gap: 4px; padding: 8px; }
+    .aw-hero .wc-chips { gap: 4px; }
+    .aw-hero .wc-chip:not(.wc-goal) { padding-inline: 7px; gap: 4px; }
+  }
   .watch-page.is-empty .aw-foot { margin-top: 0; padding-bottom: 24px; }
   /* With the keyboard up, as on the chat's start screen: the ways to begin
      and the note go, the question stands over the field. The page keeps its

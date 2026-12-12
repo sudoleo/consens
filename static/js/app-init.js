@@ -1429,7 +1429,7 @@
 
         // A search without a match says so in one quiet line; an empty list
         // of a new account stays empty on purpose.
-        window.filterBookmarks = function (query) {
+        window.filterBookmarks = function (query, { pending = false } = {}) {
           const shown = String(query || "").trim();
           const q = shown.toLowerCase();
           const container = document.getElementById("bookmarksContainer");
@@ -1447,7 +1447,7 @@
             if (match && !el.classList.contains("is-undo-pending")) matches += 1;
           });
           let empty = document.getElementById("bookmarksSearchEmpty");
-          if (q && !matches && container) {
+          if (q && !matches && container && !pending) {
             if (!empty) {
               empty = document.createElement("p");
               empty.id = "bookmarksSearchEmpty";
@@ -1508,16 +1508,37 @@
           setBookmarkSearchOpen(true, { focus: true });
         });
 
-        // Search operates on compact metadata only. When needed, remaining
-        // metadata pages are fetched without loading full bookmark answers.
-        // The filter reads the field after the await: typing on while the
-        // pages load must not leave the list filtered by an older term.
+        // A slow page of metadata must not hold back matches already in
+        // the drawer, or announce an empty result before the page arrives.
+        let searchesInFlight = 0;
         bookmarkSearchInput?.addEventListener("input", async function () {
-          if (this.value.trim()) await window.loadAllBookmarkMetadata?.();
-          window.filterBookmarks(this.value);
+          if (!this.value.trim()) {
+            window.filterBookmarks("");
+            return;
+          }
+          searchesInFlight += 1;
+          this.setAttribute("aria-busy", "true");
+          window.filterBookmarks(this.value, { pending: true });
+          try {
+            await window.loadAllBookmarkMetadata?.();
+          } finally {
+            searchesInFlight -= 1;
+            if (!searchesInFlight) this.removeAttribute("aria-busy");
+            window.filterBookmarks(this.value, { pending: searchesInFlight > 0 });
+          }
         });
 
         bookmarkSearchInput?.addEventListener("keydown", function (event) {
+          if (event.isComposing) return;
+          if (event.key === "ArrowDown" && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+            const first = Array.from(document.querySelectorAll('#bookmarksContainer .bookmark > p[role="button"]'))
+              .find(title => title.getClientRects().length);
+            if (first) {
+              event.preventDefault();
+              first.focus();
+            }
+            return;
+          }
           if (event.key !== "Escape") return;
           event.preventDefault();
           setBookmarkSearchOpen(false, { clear: true });

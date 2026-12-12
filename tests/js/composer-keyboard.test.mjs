@@ -106,6 +106,28 @@ describe("composer keyboard in the iPhone app", () => {
     expect(body.classList.contains("keyboard-room")).toBe(false);
   });
 
+  it("reverses an interrupted lift without scrolling past the reader's starting point", () => {
+    const { window, tell, body, section } = phone({ app: true });
+    let y = 500;
+    Object.defineProperty(window, "scrollY", { get: () => y });
+    Object.defineProperty(window.document.documentElement, "scrollHeight", { value: 3000 });
+    window.scrollTo = (_, next) => { y = next; };
+    window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
+    let step;
+    window.requestAnimationFrame = fn => { step = fn; return 1; };
+    window.cancelAnimationFrame = () => { step = null; };
+    tell(comes.detail);
+    step(window.performance.now() + 30);
+    expect(y).toBeGreaterThan(500);
+    expect(y).toBeLessThan(500 + comes.detail.height);
+    tell({ ...goes.detail, duration: 0 });
+    expect(y).toBeCloseTo(500);
+    expect(step).toBeNull();
+    expect(section().style.getPropertyValue("--keyboard-lift")).toBe("");
+    expect(body.classList.contains("keyboard-moving")).toBe(false);
+    window.close();
+  });
+
   it("keeps the open state for exactly as long as the keyboard, focus or not", async () => {
     const { window, tell, body } = phone({ app: true });
     tell(comes.detail);

@@ -680,7 +680,7 @@
     const activePresetId = getActiveConsensusPresetId();
     // Inside a linked menu the presets are one level below the overview.
     if (state.parent) {
-      const back = renderBackRow(select, state, getModelPickerState(state.parent).companionLabel, "overview", state.parent);
+      const back = renderBackRow(select, state, getModelPickerState(state.parent).companionLabel, "overview", state.parent, "level:companion");
       const control = createReviewersSwitch(select);
       if (control) {
         // One line, one hairline under both (components-model-picker.css).
@@ -794,7 +794,7 @@
 
   // A back row returns to `targetView` of `targetSelect`: its own picker, or
   // the parent whose menu a linked companion draws into.
-  function renderBackRow(select, state, label, targetView, targetSelect = select) {
+  function renderBackRow(select, state, label, targetView, targetSelect = select, returnKey = null) {
     const back = document.createElement("button");
     back.type = "button";
     back.className = "model-picker-option model-picker-back-option";
@@ -815,7 +815,11 @@
       target.view = targetView;
       turningBack = true;
       renderCustomModelPicker(targetSelect);
-      if (target.grouped) focusPickerMenu(target);
+      // Browsing another provider must not send Back to the selected one.
+      const origin = returnKey && Array.from(target.menu.querySelectorAll("[data-focus-key]"))
+        .find(item => item.dataset.focusKey === returnKey && !item.disabled);
+      if (origin) origin.focus();
+      else if (target.grouped) focusPickerMenu(target);
     });
 
     state.menu.appendChild(back);
@@ -900,6 +904,7 @@
       const mark = createFamilyMark(group.dataset.modelGroup);
       const label = document.createElement('span');
       label.className = 'model-picker-option-label'; label.textContent = group.label;
+      if (selected) label.dataset.currentModel = window.App.getModelOptionLabel(selected);
       const count = document.createElement('span');
       count.className = 'model-picker-group-count'; count.textContent = String(options.length);
       count.setAttribute('aria-hidden', 'true');
@@ -1196,7 +1201,7 @@
       state.view = 'groups';
       if (state.companion) {
         state.menu.setAttribute('role', 'menu');
-        renderBackRow(select, state, state.ownLabel, 'overview');
+        renderBackRow(select, state, state.ownLabel, 'overview', select, 'level:models');
       }
       renderModelGroups(select, state, groups);
       syncCustomModelPicker(select);
@@ -1230,12 +1235,12 @@
     }
 
     if (state.presets && pref) {
-      renderBackRow(select, state, pref.label, "custom");
+      renderBackRow(select, state, pref.label, "custom", select, `open:${pref.key}`);
     }
-    if (group) renderBackRow(select, state, group.label, 'groups');
+    if (group) renderBackRow(select, state, group.label, 'groups', select, `group:${group.dataset.modelGroup}`);
     // Linked, reasoning and the flat model list hang off the overview.
-    if (secondary) renderBackRow(select, state, state.secondaryLabel, state.companion ? 'overview' : groups.length ? 'groups' : 'models');
-    else if (state.companion && !group && !state.presets) renderBackRow(select, state, state.ownLabel, 'overview');
+    if (secondary) renderBackRow(select, state, state.secondaryLabel, state.companion ? 'overview' : groups.length ? 'groups' : 'models', select, 'level:secondary');
+    else if (state.companion && !group && !state.presets) renderBackRow(select, state, state.ownLabel, 'overview', select, 'level:models');
 
     Array.from(group ? group.querySelectorAll('option') : targetSelect.options).forEach(option => {
       const item = document.createElement("button");

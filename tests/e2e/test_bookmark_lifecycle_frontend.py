@@ -10,8 +10,14 @@ from test_model_answer_reader import reader_screenshot
 
 
 def _open_row_menu(page, row):
-    row.hover()
-    row.locator('.bookmark-menu-button').click()
+    if page.evaluate("matchMedia('(hover: none)').matches"):
+        row.locator("p").dispatch_event("pointerdown", {"pointerType": "touch", "pointerId": 2, "isPrimary": True})
+        # The previous sheet may still be leaving while the finger is down.
+        expect(row.locator(".bookmark-menu-button")).to_have_attribute("aria-expanded", "true")
+        row.locator("p").dispatch_event("pointercancel", {"pointerType": "touch", "pointerId": 2})
+    else:
+        row.hover()
+        row.locator('.bookmark-menu-button').click()
     menu = page.locator('.bookmark-menu')
     expect(menu).to_be_visible()
     return menu
@@ -114,12 +120,21 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         if width < 1100:
             page.locator('#toggleSidebarButton').click()
         first = page.locator('.bookmark[data-id="first"]')
+        action = first.locator('.bookmark-menu-button')
+        expect(action).to_have_css('opacity', '0')
+        expect(action).to_have_css('pointer-events', 'none')
+        if width >= 1100:
+            first.locator('p').click(button='right')
+            expect(page.locator('.bookmark-menu')).to_be_visible()
+            page.keyboard.press('Escape')
+            expect(page.locator('.bookmark-menu')).to_have_count(0)
         # The title is focusable and Enter opens the chat.
         first.locator('p').focus()
         page.keyboard.press('Enter')
         assert page.evaluate('window.__opened') == ['first']
         page.keyboard.press('Tab')
         assert page.evaluate("document.activeElement.classList.contains('bookmark-menu-button')")
+        expect(action).to_have_css('opacity', '1')
         page.keyboard.press('Enter')
         menu = page.locator('.bookmark-menu')
         expect(menu).to_be_visible()

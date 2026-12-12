@@ -273,18 +273,24 @@
     if (!nodes.accountRow || !nodes.guestRow) return;
     nodes.accountRow.hidden = !user;
     nodes.guestRow.hidden = Boolean(user);
-    if (!user) return;
+    const identity = document.getElementById("settingsAccountIdentity");
+    if (identity) identity.hidden = !user;
     const tier = App.normalizeTier ? App.normalizeTier(window.accountTier) : String(window.accountTier || "free");
-    const mark = nodes.accountRow.querySelector(".settings-account-monogram");
-    mark.textContent = monogram(user);
-    mark.classList.toggle("is-pro", tier === "pro");
-    mark.classList.toggle("is-plus", tier === "plus");
-    const email = user.email || "";
-    nodes.accountRow.querySelector(".settings-account-name").textContent = (user.displayName || "").trim() || email.split("@")[0];
-    nodes.accountRow.querySelector(".settings-account-email").textContent = email;
-    const plan = nodes.accountRow.querySelector(".settings-account-plan");
-    plan.textContent = tier === "pro" ? "Pro" : tier === "plus" ? "Plus" : "Free";
-    plan.classList.toggle("pro-badge", tier === "pro");
+    const email = user?.email || "";
+    const name = (user?.displayName || "").trim() || email.split("@")[0];
+    const planName = tier === "pro" ? "Pro" : tier === "plus" ? "Plus" : "Free";
+    for (const host of [nodes.accountRow, identity]) {
+      if (!host) continue;
+      const mark = host.querySelector(".settings-account-monogram");
+      mark.textContent = user ? monogram(user) : "";
+      mark.classList.toggle("is-pro", tier === "pro");
+      mark.classList.toggle("is-plus", tier === "plus");
+      host.querySelector(".settings-account-name").textContent = name;
+      host.querySelector(".settings-account-email").textContent = email;
+      const plan = host.querySelector(".settings-account-plan");
+      plan.textContent = user ? planName : "";
+      plan.classList.toggle("pro-badge", tier === "pro");
+    }
   }
 
   // ---- Roles: tabs on a desktop, a list of rows on a phone ----------------
@@ -359,7 +365,7 @@
     const title = Math.min(textWidth(nodes.pageTitle), total / 2);
     const room = (total - title) / 2 - 8;
     let left = nodes.back.offsetWidth;
-    if (left > room) {
+    if (left > room || nodes.backLabel.scrollWidth > nodes.backLabel.clientWidth) {
       nodes.backLabel.textContent = t("Back");
       left = nodes.back.offsetWidth;
     }

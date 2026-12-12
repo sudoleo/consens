@@ -239,6 +239,32 @@
 
 .model-picker-group-option { min-height: 36px; gap: 12px; }
 .model-picker-group-option.is-current-group { background: var(--selected); }
+.model-picker-current-name { display: none; }
+[data-popover][data-sheet].model-picker-menu .model-picker-option.model-picker-group-option {
+  gap: 12px;
+  --sheet-text-edge: 56px;
+}
+[data-popover][data-sheet] .model-picker-current-name {
+  display: block;
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-popover][data-sheet] .model-picker-group-option .model-picker-family-mark {
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+}
+[data-popover][data-sheet] .model-picker-group-option .model-picker-family-mark img {
+  width: 20px;
+  height: 20px;
+}
+[data-popover][data-sheet] .model-picker-group-option.is-current-group .model-picker-family-mark {
+  filter: none;
+  opacity: 1;
+}
 .model-picker-group-count { color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) {
   .model-picker-group-option { min-height: 44px; }
@@ -915,6 +941,21 @@
    menu's own follows here. The way back is the level's head: its chevron
    in a 44px column at the edge, the level's name as the title (17px
    semibold), the reviewers' switch at the end of the same line. */
+/* The grip is 24px high. Keep the route back within reach even if focus
+   scrolls to the last provider. Keyboard navigation must clear both rows. */
+[data-popover][data-sheet].model-picker-menu:has(> :is(.model-picker-head, .model-picker-back-option)) {
+  scroll-padding-top: 76px;
+}
+[data-popover][data-sheet].model-picker-menu > :is(.model-picker-head, .model-picker-back-option) {
+  position: sticky;
+  top: 24px;
+  z-index: 2;
+  flex-shrink: 0;
+  background-color: var(--raise);
+}
+[data-popover][data-sheet].model-picker-menu[data-sheet-up] > :is(.model-picker-head, .model-picker-back-option) {
+  box-shadow: 0 1px var(--line-soft);
+}
 [data-popover][data-sheet] .model-picker-head {
   min-height: 52px;
   margin: 0;

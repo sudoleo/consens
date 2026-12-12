@@ -987,9 +987,10 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    examples as a short quiet list, then the note: one group at the foot, in
    the thumb's reach (components-input.css places the greeting). The first
    question moves nothing at the foot of the screen. There are no letter
-   clouds here (letter-clouds.js). The keyboard lifts the block by its
-   bottom, so the field and everything over it ride on the keyboard's curve. */
+   clouds here (letter-clouds.js). The keyboard moves the whole block
+   by transform so each frame can run without laying out the page. */
 @media (max-width: 640px) {
+  .input-section { --dock-safe: env(safe-area-inset-bottom, 0px); }
   body.is-hero:not(.direct-comparison-active) .container { container-type: normal; }
   body.is-hero:not(.direct-comparison-active) .input-section {
     position: fixed;
@@ -1000,7 +1001,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     display: flex;
     flex-direction: column;
     margin: 0;
-    padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px))
+    padding: 0 calc(16px + env(safe-area-inset-right, 0px)) calc(8px + var(--dock-safe))
       calc(16px + env(safe-area-inset-left, 0px));
     transform: none;
     text-align: left;
@@ -1112,17 +1113,13 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     max-height: max(120px, min(60vh, 420px, calc(100dvh - var(--app-mobile-header-height, 56px) - 220px)));
   }
 
-  /* On the keyboard: 8px above it, lifted by the bottom (see above), on the
-     keyboard's own curve while composer-keyboard.js moves it. */
+  /* Keep the home indicator padding constant. The keyboard covers that
+     strip, so only the rest of the lift moves the field. */
   body.is-hero.keyboard-open:not(.direct-comparison-active) .input-section {
-    bottom: var(--keyboard-lift, 0px);
-    padding-bottom: 8px;
+    transform: translateY(calc(var(--dock-safe) - var(--keyboard-lift, 0px)));
   }
   body.is-hero.viewport-panned:not(.keyboard-open, .direct-comparison-active) .input-section {
-    bottom: calc(-1 * var(--viewport-drop, 0px));
-  }
-  body.is-hero.keyboard-moving:not(.direct-comparison-active) .input-section {
-    transition: bottom var(--dur-keyboard) var(--ease-keyboard), padding-bottom var(--dur-keyboard) var(--ease-keyboard);
+    transform: translateY(var(--viewport-drop, 0px));
   }
 
   /* Opening and closing: the box itself grows and shrinks (composer-collapse.js
@@ -1144,6 +1141,11 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
    pill's bottom edge: the field's own outer gap below stays 0 as in the pill,
    or the keyboard stood 18px off. */
 @media (max-width: 640px) {
-  body.keyboard-open:not(.is-hero) .input-section { padding-bottom: 8px; }
+  body:not(.is-hero) .input-section,
+  body.composer-collapsed:not(.is-hero) .input-section,
+  body.keyboard-open:not(.is-hero) .input-section { padding-bottom: calc(8px + var(--dock-safe)); }
+  body.keyboard-open:not(.is-hero) .input-section {
+    transform: translate(-50%, calc(var(--dock-safe) - var(--keyboard-lift, 0px)));
+  }
   body:not(.is-hero):not(.direct-comparison-preview) .input-section > .chat-input-container { margin-bottom: 0; }
 }

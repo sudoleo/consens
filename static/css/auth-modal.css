@@ -553,7 +553,7 @@
   #loginModal[data-presentation="sheet"] .auth-head { padding: 4px 20px 0; text-align: left; }
   #loginModal[data-presentation="sheet"] .auth-mark { width: 30px; margin: 0 0 14px; }
   #loginModal[data-presentation="sheet"] .auth-title {
-    padding-right: 36px;
+    padding-right: 0;
     font-size: 24px;
     line-height: 1.25;
     text-align: left;
@@ -570,7 +570,7 @@
   #loginModal[data-presentation="sheet"] .auth-form { gap: 12px; padding: 20px 20px 16px; }
   #loginModal[data-presentation="sheet"] :is(.oauth-button, .auth-primary-action) {
     min-height: 50px;
-    border-radius: 14px;
+    border-radius: var(--radius-pill);
     font-size: 17px;
   }
   #loginModal[data-presentation="sheet"] .oauth-divider { margin: 4px 0; font-size: 13px; }
@@ -615,4 +615,14 @@
   #loginModal[data-presentation="sheet"] .auth-legal { margin-top: 8px; font-size: 13px; text-align: left; }
   #loginModal[data-presentation="sheet"] .auth-footer-links { justify-content: flex-start; font-size: 13px; }
   body.keyboard-open #loginModal[data-presentation="sheet"] .auth-modal { scroll-padding-bottom: 72px; }
+}
+
+/* On short screens keep the submit action within reach before scrolling.
+   With the keyboard open the sheet already scrolls the focused field. */
+@media (max-width: 640px) and (max-height: 650px) {
+  #loginModal[data-presentation="sheet"] .auth-title { font-size: 20px; }
+  #loginModal[data-presentation="sheet"] .auth-mark { margin-bottom: 8px; }
+  #loginModal[data-presentation="sheet"] .auth-lead { font-size: 15px; }
+  #loginModal[data-presentation="sheet"] .auth-tabs { margin-top: 12px; }
+  #loginModal[data-presentation="sheet"] .auth-form { padding-top: 12px; gap: 8px; }
 }

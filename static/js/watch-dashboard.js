@@ -30,6 +30,10 @@
   const ui = () => App.watchUi;
   const PULSE = 14;
   const SVG = {
+    price: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v8l8 8 10-10-8-8H5a2 2 0 0 0-2 2Z"/><circle cx="8" cy="8" r="1.25"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>',
+    release: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg>',
+    news: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h5m-5 3h5m4-3h1m-1 3h1"/></svg>',
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
     bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
@@ -40,10 +44,10 @@
   const phone = () => Boolean(PHONE?.matches);
   // Ways to begin on the empty page: the first words and how often.
   const STARTERS = [
-    ['A price drops', 'Tell me when the price drops for', 'daily'],
-    ['Registration opens', 'Tell me when registration opens for', 'daily'],
-    ['A new release', 'Tell me about every new release of', 'weekly'],
-    ['News on a topic', 'Every week, tell me what changed around', 'weekly'],
+    ['price', 'A price drops', 'Tell me when the price drops for', 'daily'],
+    ['calendar', 'Registration opens', 'Tell me when registration opens for', 'daily'],
+    ['release', 'A new release', 'Tell me about every new release of', 'weekly'],
+    ['news', 'News on a topic', 'Every week, tell me what changed around', 'weekly'],
   ];
 
   // focus: { id, open } of a Watch to show once it is drawn.
@@ -409,11 +413,13 @@
     const starters = el('div', 'aw-starters');
     starters.setAttribute('role', 'group');
     starters.setAttribute('aria-label', App.t('Ways to begin'));
-    for (const [label, words, interval] of STARTERS) {
-      starters.append(button('aw-starter', App.t(label), () => {
+    for (const [icon, label, words, interval] of STARTERS) {
+      const starter = button('aw-starter', App.t(label), () => {
         composer()?.setTask(App.t(words) + ' ', { interval, starter: true });
         composer()?.focus();
-      }));
+      });
+      starter.prepend(glyph(icon, 'aw-starter-icon'));
+      starters.append(starter);
     }
     box.append(starters);
     if (guest) {

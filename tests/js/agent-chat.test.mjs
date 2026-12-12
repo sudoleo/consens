@@ -209,6 +209,7 @@ describe("single-model agent chat", () => {
     expect(menu.getAttribute('role')).toBe('menu');
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     expect(menu.querySelector('.is-current-group').dataset.modelGroup).toBe('deepseek');
+    expect(menu.querySelector('.is-current-group [data-current-model]').dataset.currentModel).toBe(w.App.getModelOptionLabel(select.selectedOptions[0]));
     const openai = menu.querySelector('button[data-model-group="openai"]');
     openai.focus();
     openai.dispatchEvent(new w.KeyboardEvent('keydown', {key:'ArrowRight',bubbles:true}));
@@ -218,7 +219,8 @@ describe("single-model agent chat", () => {
     expect(d.activeElement.dataset.value).toBe('gpt-5.6-sol');
     d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key:'ArrowLeft',bubbles:true}));
     expect(menu.querySelectorAll('button[data-model-group]')).toHaveLength(2);
-    menu.querySelector('button[data-model-group="openai"]').click();
+    expect(d.activeElement.dataset.modelGroup).toBe('openai');
+    d.activeElement.click();
     menu.querySelector('[data-value="gpt-5.6-sol"]').click();
     expect(select.value).toBe('gpt-5.6-sol');
     expect(menu.classList.contains('is-open')).toBe(false);

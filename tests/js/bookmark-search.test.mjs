@@ -1,8 +1,8 @@
 /**
  * Bookmark search in the sidebar.
  *
- * The first non-empty term loads the remaining bookmark metadata pages before
- * it filters. The handler reads the field after that await: filtering by the
+ * Loaded chats can be searched while more metadata is on its way.
+ * The handler reads the field after that await: filtering by the
  * term read BEFORE it, a slow first load finishing after the person had typed
  * on left the list filtered by an older term.
  */
@@ -56,6 +56,8 @@ describe("bookmark search", () => {
     const input = document.getElementById("chatSearch");
 
     type(window, input, "alpha");
+    expect(visibleIds(document)).toEqual(["a", "c"]);
+    expect(input.getAttribute("aria-busy")).toBe("true");
     type(window, input, "beta");
     await settle(window);
     expect(visibleIds(document)).toEqual(["b"]);
@@ -64,8 +66,36 @@ describe("bookmark search", () => {
     // the "alpha" filter the person has already typed past.
     finishFirstLoad();
     await settle(window);
+    expect(input.hasAttribute("aria-busy")).toBe(false);
     expect(visibleIds(document)).toEqual(["b"]);
     expect(errors).toEqual([]);
+    window.close();
+  });
+
+  it("holds the empty state until all pages arrive and skips hidden titles with ArrowDown", async () => {
+    const { window, document } = await bootApp({ body: BODY });
+    const input = document.getElementById("chatSearch");
+    let finish;
+    window.loadAllBookmarkMetadata = () => new Promise(resolve => { finish = resolve; });
+    type(window, input, "delta");
+    expect(document.getElementById("bookmarksSearchEmpty")).toBeNull();
+    finish();
+    await settle(window);
+    expect(document.getElementById("bookmarksSearchEmpty").hidden).toBe(false);
+    window.loadAllBookmarkMetadata = async () => {};
+    type(window, input, "beta");
+    await settle(window);
+    const titles = document.querySelectorAll(".bookmark > p");
+    titles.forEach(title => {
+      title.tabIndex = 0;
+      title.setAttribute("role", "button");
+      title.getClientRects = () => title.parentElement.style.display === "none" ? [] : [{}];
+    });
+    input.focus();
+    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", isComposing: true }));
+    expect(document.activeElement).toBe(input);
+    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown" }));
+    expect(document.activeElement).toBe(titles[1]);
     window.close();
   });
 

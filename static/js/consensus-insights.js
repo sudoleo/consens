@@ -961,7 +961,7 @@
             if (index < 0 || groups.length < 2) return null;
             const head = cardNode("div", "cx-sheet-head");
             head.appendChild(cardNode("span", "cx-sheet-count",
-              window.App.t("{index} of {total}", { index: index + 1, total: groups.length })));
+              window.App.t("Passage {index} of {total}", { index: index + 1, total: groups.length })));
             const steps = cardNode("span", "cx-sheet-steps");
             [-1, 1].forEach(function (by) {
               const target = groups[index + by];
@@ -1145,7 +1145,7 @@
           // The card in a sheet: the disputed words on top as in the text,
           // whose words they are under them, "vs" in the colour of the mark,
           // then each other side (who, what they say, at most four lines),
-          // and at the thumb one way out across the width, any other as text.
+          // with the same reader actions as on the desktop.
           function sheetCard(spec, ctx) {
             const card = cardNode("div", "cx-card cx-sheet-card" + (spec.audit ? " cx-card-audit" : ""));
             card.dataset.tone = spec.tone;
@@ -1161,7 +1161,7 @@
               quote.appendChild(words);
               side.appendChild(quote);
               const meta = cardNode("div", "cx-card-meta");
-              if (spec.quote.models?.length) meta.append(cardLogos(spec.quote.models, ctx, ""), cardWho(spec.quote.models));
+              if (spec.quote.models?.length) meta.appendChild(cardLogos(spec.quote.models, ctx, ""));
               if (spec.quote.label) meta.appendChild(cardNode("span", "cx-card-tag", spec.quote.label));
               if (meta.firstChild) side.appendChild(meta);
               card.appendChild(side);
@@ -1171,6 +1171,13 @@
             if (sides.length > 2) card.appendChild(sheetCarousel(sides));
             else sides.forEach(function (side) { card.appendChild(side); });
             (spec.tail || []).forEach(function (node) { if (node) card.appendChild(node); });
+            if (spec.reader) {
+              const links = cardActions(ctx, spec.reader);
+              if (links) {
+                links.classList.add("cx-sheet-actions");
+                card.appendChild(links);
+              }
+            }
             const actions = (spec.actions || []).filter(Boolean);
             if (ctx.interactive && actions.length) {
               const foot = cardNode("div", "cx-sheet-actions");
@@ -1193,7 +1200,7 @@
             const side = cardNode("div", "cx-card-side cx-sheet-side");
             if (other.kind) side.dataset.kind = other.kind;
             const meta = cardNode("div", "cx-card-meta");
-            if (other.models.length) meta.append(cardLogos(other.models, ctx, other.quote || ""), cardWho(other.models));
+            if (other.models.length) meta.appendChild(cardLogos(other.models, ctx, other.quote || ""));
             if (other.label) meta.appendChild(cardNode("span", "cx-card-tag", other.label));
             if (meta.firstChild) side.appendChild(meta);
             if (other.text) {
@@ -1223,22 +1230,6 @@
             }, { passive: true });
             box.append(track, dots);
             return box;
-          }
-
-          // The ways out of a model's card in a sheet: its answer first, then
-          // the comparison's list in the reader.
-          function sheetWays(ctx, answers, differenceLabel) {
-            const ways = [];
-            const answer = (answers || []).find(function (item) {
-              return ctx.navigation?.canOpen?.(cardModel(item.model));
-            });
-            if (answer) {
-              ways.push({ label: "Read this model’s answer", section: "answers", run: function () {
-                ctx.navigation.open(cardModel(answer.model), answer.quote || "");
-              } });
-            }
-            if (ctx.openInDrawer) ways.push({ label: differenceLabel, section: "differences", run: ctx.openInDrawer });
-            return ways;
           }
 
           // The same card for a checked sentence of the user's own message
@@ -2385,6 +2376,11 @@
                 logo.setAttribute("role", "img");
                 logo.setAttribute("aria-label", name);
               }
+              if (ctx.sheet) {
+                const label = cardNode("span", "cx-model-name", name);
+                label.setAttribute("data-i18n-skip", "");
+                logo.appendChild(label);
+              }
               stack.appendChild(logo);
             });
             return stack;
@@ -2560,7 +2556,7 @@
                 versus: true,
                 others: others.map(function (side) { return { text: side.quote, models: side.models, quote: side.quote }; }),
                 tail: [notAddressed.length ? cardAside(notAddressed) : null],
-                actions: sheetWays(ctx, modelQuotes(others).concat(modelQuotes([{ models: claim.agree }])), "Differences")
+                reader: { answers: modelQuotes(others).concat(modelQuotes([{ models: claim.agree }])) }
               }, ctx);
             }
             if (claim.dissent.length) {
@@ -2623,7 +2619,7 @@
                 others: positions.filter(function (pos) { return pos !== inAnswer; }).map(function (pos) {
                   return { text: pos.stance || pos.quote, models: pos.models, quote: pos.quote || "" };
                 }),
-                actions: sheetWays(ctx, answers, differenceLabel)
+                reader: { answers, differenceLabel }
               }, ctx);
             }
             positions.forEach(function (pos, index) {

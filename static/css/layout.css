@@ -1362,14 +1362,20 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   transition: opacity var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
 }
 .bookmark-menu-button svg { display: block; }
-.bookmark:focus-within .bookmark-menu-button,
-.bookmark.has-menu .bookmark-menu-button,
-.bookmark.is-active .bookmark-menu-button {
+/* The button remains a Tab stop and an accessibility action. An invisible
+   target would steal taps from the title, including the long press. */
+.sidebar .bookmark .bookmark-menu-button:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.sidebar .bookmark .bookmark-menu-button:focus-visible {
   opacity: 1;
+  background: var(--sidebar-bg);
 }
 @media (hover: hover) and (pointer: fine) {
-  .bookmark:hover .bookmark-menu-button {
+  .sidebar .bookmark:is(:hover, .has-menu) .bookmark-menu-button:not(:focus-visible) {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 .bookmark-menu-button:focus-visible,
@@ -1472,8 +1478,7 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   .bookmark-menu-item { min-height: 44px; }
 }
 
-/* Touch-Geraete haben kein Hover: "…" bleibt sichtbar, als ruhiges Symbol
-   mit Zeilenhoehe als Tippziel. */
+/* Project buttons remain visible on touch. */
 @media (hover: none) {
   .bookmark-menu-button {
     right: 2px !important;

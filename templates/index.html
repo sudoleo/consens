@@ -1649,6 +1649,12 @@
             </div>
             {#- Phone only: logging out is a row here (settings-phone.js). -#}
             <div class="settings-phone-only">
+              <div id="settingsAccountIdentity" hidden data-i18n-skip>
+                <span class="settings-account-monogram email-icon" aria-hidden="true"></span>
+                <strong class="settings-account-name"></strong>
+                <span class="settings-account-email"></span>
+                <span class="settings-account-plan"></span>
+              </div>
               <button type="button" id="settingsLogoutRow" class="settings-row">
                 <span class="settings-row-text"><span class="settings-row-name">Log out</span></span>
               </button>

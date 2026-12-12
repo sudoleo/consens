@@ -550,6 +550,33 @@ FAKE_VISUAL_VIEWPORT = """(() => {
 })();"""
 
 
+@pytest.mark.parametrize("thread", [False, True])
+def test_phone_keyboard_moves_dock_without_reflow(browser, phase4_server, thread):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, before_goto=with_agent_access,
+                                        init_script=FAKE_VISUAL_VIEWPORT)
+    try:
+        page.set_viewport_size({"width": 390, "height": 820})
+        if thread:
+            seed_long_answer(page)
+        else:
+            expect(page.locator("body")).to_have_class(re.compile(r"\bis-hero\b"))
+        page.add_style_tag(content=".input-section { --dock-safe: 34px !important; }")
+        page.evaluate("localStorage.setItem('consensio.keyboardLift.v1', JSON.stringify({portrait: 328}))")
+        page.locator("#questionInput").tap()
+        dock = page.locator(".input-section")
+        expect(dock).to_have_css("padding-bottom", "42px")
+        expect(dock).to_have_css("bottom", "0px")
+        page.evaluate("window.__keyboard(492)")
+        page.wait_for_function("""() => Math.abs(
+            document.querySelector('.chat-input-container').getBoundingClientRect().bottom - 484) <= 1""")
+        page.evaluate("document.activeElement.blur(); window.__keyboard(820)")
+        page.wait_for_function("""() => Math.abs(
+            document.querySelector('.input-section').getBoundingClientRect().bottom - 820) <= 1""")
+        expect(dock).to_have_css("padding-bottom", "42px")
+    finally:
+        context.close()
+
+
 def test_mobile_composer_hangs_from_the_keyboard_edge(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, has_touch=True, init_script=FAKE_VISUAL_VIEWPORT)
     try:

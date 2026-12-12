@@ -1699,7 +1699,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der Gruppen klebend mit Verlauf, kein Schließkreuz (`#sidebarToggleInner`
   bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
   Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
-  ihr Zeilenmenü als Blatt (`App.haptic("light")`, kein Kontextmenü); die
+  ihr Zeilenmenü als Blatt (`App.haptic("light")`). Bei gespeicherten Chats
+  gilt langes Drücken auch auf großen Touchscreens. Rechtsklick öffnet das
+  gleiche Menü. Ohne Hover gehört die ganze Breite dem Titel, erst bei
+  Tastaturfokus erhält die Menütaste Platz. Die
   Liste lädt beim Scrollen nach (`IntersectionObserver` auf
   `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Fuß: die
   Kontozeile (Kürzel, Name, Stufe, Kontingent, Zahnrad) und die
@@ -1737,7 +1740,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   iOS-Einstellungen; Ablauf unter „Settings am Handy“ im Layout-Abschnitt.
   Ordnet und kleidet nur die Steuerelemente und IDs des Desktops, eine zweite
   Logik gibt es nicht.
-- **`model-picker.js`** — Modellauswahl/Custom-Picker, Default-Modelle,
+- **`model-picker.js`** — In der mobilen Anbieterliste steht das gewählte
+  Modell unter seinem Anbieter. Der Kopf mit dem Rückweg bleibt beim Scrollen
+  unter dem Griff stehen. `renderBackRow` stellt den Fokus anhand des
+  `data-focus-key` auf der besuchten Zeile wieder her, auch wenn ein anderes
+  Modell aktiv ist. Modellauswahl/Custom-Picker, Default-Modelle,
   Persistenz als Kontoeinstellungen `compare_models`, `consensus_model` und
   `consensus_preset` über `App.userSettings` (lokale Kopie unter den bisherigen
   `pref_check_*`/`pref_select_*`/`pref_consensus_preset`-Schlüsseln;
@@ -2143,7 +2150,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Watch-Seite), Watches bei offener Watch-Seite, der offene Chat (`.is-active`).
   „Chats“ (vorher „Bookmarks“, auch auf Desktop) ist eine leise Überschrift
   ohne Symbol, der Pfeil erscheint nur bei eingeklappter Liste. Chat-Zeilen sind
-  40 px hoch, rechts steht ein gedämpftes ··· (`.bookmark-menu-button`,
+  40 px hoch, bei Hover oder Tastaturfokus erscheint rechts ··· (`.bookmark-menu-button`,
   `BOOKMARK_MENU_ICON` in `firebase.js`, auch für Desktop-Hover); es öffnet seit
   2026-10-20 ein echtes Menü (seit 2026-10-22 Pin, dann Rename, Share, seit 2026-12-10 Settle, Delete, siehe „Chatliste:
   Zeilen, Menü, Löschen mit Undo“). Die Liste läuft oben und unten
@@ -2326,7 +2333,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   mit Glyphe und Zustandssatz (`.settings-nav-value`, ganze übersetzbare Sätze)
   und `#settingsHelpRow` (öffnet die Hilfe als Seite, `#helpButton` ist dort
   aus). Getippt zeigt sie statt der Zeilen die flache Trefferliste
-  `#settingsHits` aus `App.settingsSearch`; ein Treffer springt in seinen
+  `#settingsHits` aus `App.settingsSearch`. Konto, Navigation und Hilfe stehen
+  in separaten Gruppen. Lange Werte für Sprache, Markierungen und
+  Übereinstimmung stehen unter dem Namen der Einstellung, die E-Mail-Adresse
+  nutzt auch die Spalte des Tarifs. Auf der Kontoseite zeigt
+  `#settingsAccountIdentity` vor Abmelden und Löschen dasselbe Konto und
+  denselben Tarif wie die Übersicht (`syncAccount`). Ein Treffer springt in seinen
   Bereich zur Einstellung. Ebene 1 ist `.settings-body` mit dem aktiven Panel,
   von rechts eingeschoben (WAAPI, `--ease-out`, 320 ms; reduzierte Bewegung:
   sofort). Ebene 2 zeigt EIN Element eines Panels allein
@@ -4778,8 +4790,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `.aw-starter`, der Kopf nur für Screenreader: `.watch-page.is-empty`).
   Am Handy (≤640 px, `components-watch.css`) steht sie wie der leere Chat
   als eine Gruppe am Fuß über dem Feld: Frage, ein leiser Satz, die Anfänge
-  als leise Liste (15 px in `--ink-3`, 44 px hohe Zeilen ohne Linien, kleiner
-  Pfeil), darunter der Hinweis auf das Auge. Ein Anfang füllt das Feld mit `setTask(…, { starter: true })`: „Start“
+  als Liste mit Symbolen (16 px, 48 px hohe Zeilen). Die Zeitauswahl hat
+  im mobilen Blatt 44 px hohe Ziele, unter 375 px zwei Spalten. Unter den
+  Anfängen steht der Hinweis auf das Auge. Ein Anfang füllt das Feld mit `setTask(…, { starter: true })`: „Start“
   bleibt aus, bis der Nutzer weitergeschrieben hat (die Anfangsworte allein
   nennen nichts zum Beobachten).
   „Since you last looked“: `.aw-card` (ungelesen; `needs_you` als breite
@@ -5061,9 +5074,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dann jede andere Seite (Logo, Name, Art in Tinte, Text höchstens vier Zeilen,
   „Show more“ klappt an Ort und Stelle auf: das Blatt gleitet mit
   `glideHeight`, die Zeilen wachsen im selben Frame auf derselben Kurve,
-  `foldNote`), ab drei Prüfern zum Wischen mit Punkten; unten eine Hauptaktion
-  über die ganze Breite (Audit: „All notes“, sonst „Read this model’s answer“)
-  und Nebenwege als Wort. Der Kopf zählt die Marken der Antwort („2 of 5“,
+  `foldNote`), ab drei Prüfern zum Wischen mit Punkten; jede Modellmarke
+  trägt ihren Namen und öffnet, wenn verfügbar, die zugehörige Antwort.
+  Vergleich und Antworten sind dieselben Aktionen wie am Desktop
+  (`cardActions`), beim Audit führt „All notes“ zur Liste. Der Kopf zählt die Marken der Antwort („Stelle 2 von 5“,
   `markGroups` in Lesereihenfolge) und blättert mit zwei Pfeilen
   (`App.popover.turn`, Haptik `selection`); der Thread rollt die Stelle
   zwischen Kopfzeile und Blatt (`keepAboveSheet`), und sie trägt solange die
@@ -5461,7 +5475,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (seit 2026-12-11, bis 640 px, `dockedStart()`, nicht im Compare-Start): dort
   dockt das Feld unten an wie im Chat (`composer.css` „Phones: the start
   screen docks the field“, `position: fixed` über die volle Breite in
-  Seitenfarbe, gehoben über `bottom: var(--keyboard-lift)`) und ruht als dieselbe Pille, ab dem ersten
+  Seitenfarbe, per `transform` um `--keyboard-lift` abzüglich `--dock-safe`
+  angehoben wie im Chat, mit konstantem Innenabstand für die Safe Area) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
   wenn das Feld leer ist. Über der Pille stehen im selben Block die Begrüßung,
   die Beispielfragen (`#composerStarters`, 16 px in 52 px hohen Zeilen) und
@@ -5596,7 +5611,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`--dur-keyboard`/`--ease-keyboard` an `<body>`), Platz am Thread-Ende
   (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
   das Ende des Threads (Oberkante von `.chat-scroll-reserve`) per
-  rAF-Scroll mit hoch und zurück; auf dem Startbildschirm steigt der Block
+  rAF-Scroll mit hoch und zurück. Bei Richtungswechsel zählt der tatsächlich
+  gescrollte Weg, bei Dauer 0 endet eine laufende Animation sofort.
+  Auf dem nicht angedockten Startbildschirm steigt der Block
   nur so weit, dass das Feld frei bleibt (`body.keyboard-hero-rise`,
   `--keyboard-hero-room` am `.input-section`), auch wenn es wächst
   (`ResizeObserver` am Feld: ein Starter füllt es ohne `input`). Ein Feld in der Seite, das
@@ -9301,7 +9318,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   erscheint, per Maske darunter aus; abgeschnittene Titel zeigen ihren vollen
   Text als Tooltip. Die Lupe steht in der Kopfzeile der Sidebar, Ctrl+K/⌘K
   öffnet von überall die Suche (die Sidebar klappt auf), und die Suche trifft
-  Titel und Frage (`meta.query`).
+  Titel, Frage (`meta.query`) und Projektnamen. Bereits geladene Zeilen
+  werden sofort gefiltert, die Leermeldung wartet auf die ausstehenden
+  Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
 - **Chatliste: Projekte (seit 2026-11-19, Entwurf Fable).** `static/js/chat-projects.js`
   (`App.chatProjects`) hält die Projekte des Kontos; `chat-list.js` stellt sie als erste Gruppe in
   `#bookmarksContainer`: Überschrift `div.chat-list-heading.chat-projects-heading` („Projects“ mit „+“),

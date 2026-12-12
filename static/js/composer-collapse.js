@@ -481,7 +481,8 @@
       if (document.body.classList.contains("keyboard-open")) {
         const header = document.querySelector(".app-mobile-header");
         const lift = parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0;
-        const top = window.innerHeight - lift - dock.offsetHeight + greeting.offsetTop;
+        const safe = parseFloat(getComputedStyle(dock).getPropertyValue("--dock-safe")) || 0;
+        const top = window.innerHeight - lift + safe - dock.offsetHeight + greeting.offsetTop;
         yields = Boolean(header) && top < header.getBoundingClientRect().bottom + 8;
       } else {
         yieldedRoom = outerHeight(document.getElementById("composerStarters"))

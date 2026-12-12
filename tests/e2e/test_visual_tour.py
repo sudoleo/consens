@@ -229,7 +229,7 @@ SETTLE_JS = """async () => {
 }"""
 
 
-def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=None, routes=None):
+def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=None, routes=None, language=None):
     """Seite wie test_phase4_frontend._real_firebase_page, aber mit Geraete-
     faktor 2, Systemfarbschema und auf Telefonbreite mit Touch."""
     width, height, theme = view
@@ -243,6 +243,8 @@ def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=
         "localStorage.setItem('consensio.settingsReset', '2026-10-12');"
         f"localStorage.setItem('theme', {json.dumps(theme)});"
     )
+    if language:
+        context.add_cookies([{"name": "consens_lang", "value": language, "url": server}])
     if init_script:
         context.add_init_script(init_script)
     context.route("https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js",
@@ -265,6 +267,7 @@ def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=
     catalog = agent_model_options()
     page.route("**/agent/models", lambda route: _json(route, catalog))
     page.route("**/agent/google/connections", lambda route: _json(route, {"configured": False, "connections": []}))
+    page.route("**/api/my/telegram", lambda route: _json(route, {"telegram": {"configured": False}}))
     page.route("**/api/my/watches", lambda route: _json(route, {
         "status": "success", "watches": [], "limits": {"plan": "free", "active_count": 0, "active_limit": 3}}))
     # The Agent's Watches: the page and an answer's pill read them.
@@ -298,7 +301,7 @@ def _fix_starters(page):
         if (!item) return;
         button.dataset.starter = item.key;
         button.dataset.question = item.question;
-        button.textContent = item.label;
+        button.lastChild.textContent = item.label;
       });
     }""", [{"key": item["key"], "label": item["label"], "question": item["question"]} for item in FIXED_STARTERS])
 
@@ -709,13 +712,73 @@ def _app_compare(browser, server, view, shoot):
         context.close()
 
 
+def _app_chrome(browser, server, view, shoot):
+    if view[0] > 640:
+        return
+    language = "de" if view[2] == "dark" else "en"
+    context, page = _open(browser, server, view, uid=None, language=language)
+    try:
+        page.tap("#authTopLoginBtn")
+        shoot(page, "login")
+        page.tap("#authTabRegister")
+        shoot(page, "register")
+    finally:
+        context.close()
+
+    context, page = _open(browser, server, view, language=language, routes={
+        "**/bookmarks?*": lambda route: _json(route, {"bookmarks": CHATS, "next_cursor": None}),
+        "**/api/my/starter-questions": lambda route: _json(route, {"status": "success", "questions": PREDICTED}),
+    })
+    try:
+        page.set_default_timeout(6000)
+        page.tap("#toggleSidebarButton")
+        shoot(page, "menu")
+        page.tap("#editSystemPromptBtn")
+        shoot(page, "settings")
+        for tab in ("Agent", "Memory", "Connections", "Display"):
+            page.tap("#settingsTab" + tab)
+            shoot(page, tab.lower())
+            page.tap("#settingsBackButton")
+        page.tap("#settingsAccountRow")
+        shoot(page, "account")
+        assert page.locator("#settingsBackButton .settings-back-label").evaluate(
+            "el => el.scrollWidth <= el.clientWidth")
+        page.tap("#settingsBackButton")
+        page.tap("#closeSystemPromptModal")
+        if page.locator("#appSidebar.active").count():
+            page.keyboard.press("Escape")
+        page.tap("#attachTrigger")
+        shoot(page, "plus")
+        page.keyboard.press("Escape")
+        page.tap("#questionInput")
+        page.tap("#agentModelControls .model-picker-display")
+        shoot(page, "models")
+        page.tap('.agent-model-picker [data-picker-level="models"]')
+        shoot(page, "providers")
+        page.tap(".agent-model-picker .is-current-group")
+        shoot(page, "choices")
+        page.tap(".agent-model-picker .model-picker-back-option")
+        page.tap(".agent-model-picker .model-picker-back-option")
+        page.tap('.agent-model-picker [data-picker-level="companion"]')
+        shoot(page, "reviewers")
+        page.keyboard.press("Escape")
+        page.tap("#toggleSidebarButton")
+        page.tap("#viewSwitchWatches")
+        shoot(page, "watches")
+        page.tap(".aw-starter:first-child")
+        page.tap(".wc-when")
+        shoot(page, "schedule")
+    finally:
+        context.close()
+
+
 AREAS = {
     "app-start": _app_start,
     # Die uebrigen Bereiche bekommen ihre Zustaende in dem Lauf, der sie als
     # Erster braucht (siehe Liste in der Aufgabe consens-visual-polish).
     "app-agent": _app_agent,
     "app-compare": _app_compare,
-    "app-chrome": None,
+    "app-chrome": _app_chrome,
     "watches": None,
     "landing": None,
     "public": None,

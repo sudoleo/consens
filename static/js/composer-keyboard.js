@@ -267,6 +267,10 @@
       body.setProperty("--dur-keyboard", `${ms}ms`);
       if (easing) body.setProperty("--ease-keyboard", easing);
       glide(ms + 20);
+    } else {
+      // Interactive corrections already follow the finger, even mid-glide.
+      clearTimeout(moveTimer);
+      document.body.classList.remove(MOVING_CLASS);
     }
     const end = threadEnd();
     if (appCover > room) setRoom(appCover);
@@ -306,17 +310,18 @@
     return Number.isFinite(end) ? end : null;
   }
 
-  // Where the composer's field will stand once it has risen: the composer
-  // ends at the keyboard, and its own state for the keyboard (sync above)
-  // is already laid out; only its transform still glides.
+  // Measure relative to the dock: only its transform is still moving.
+  // Its home indicator padding extends under the keyboard on phones.
   function fieldTopOnKeyboard() {
     const section = composer();
     const field = section?.querySelector(".chat-input-container") || section;
     if (!field) return null;
-    return root.clientHeight - appCover - (section.getBoundingClientRect().bottom - field.getBoundingClientRect().top);
+    const safe = parseFloat(getComputedStyle(section).getPropertyValue("--dock-safe")) || 0;
+    return root.clientHeight - appCover + safe - (section.getBoundingClientRect().bottom - field.getBoundingClientRect().top);
   }
 
   function carry(delta, end, ms, easing) {
+    cancelAnimationFrame(rideFrame);
     const settle = () => { if (appCover < room) setRoom(appCover); };
     if (!delta || end === null) { settle(); return; }
     const top = window.scrollY;
@@ -327,32 +332,36 @@
       const edge = fieldTopOnKeyboard();
       const amount = edge === null ? 0 : Math.min(delta, Math.max(0, end - edge));
       target = top + amount;
-      carried += amount;
     } else {
       // Back down by what rode up, and at least as far as the room that
       // goes away demands.
       const back = Math.min(carried, -delta);
       const last = root.scrollHeight - window.innerHeight - (room - appCover);
       target = Math.max(0, Math.min(top - back, last));
-      carried = Math.max(0, carried - (top - target));
     }
     ride(target, ms, easing, settle);
   }
 
   // The window scrolls to ``target`` in the keyboard's time and curve.
   function ride(target, ms, easing, done) {
-    cancelAnimationFrame(rideFrame);
     const from = window.scrollY;
+    // A reversal can arrive before the first frame. Return only the
+    // distance actually scrolled, leaving the reader's own offset intact.
+    const move = y => {
+      const before = window.scrollY;
+      window.scrollTo(0, y);
+      carried = Math.max(0, carried + window.scrollY - before);
+    };
     if (!ms || Math.abs(target - from) < 1) {
-      window.scrollTo(0, target);
+      move(target);
       done();
       return;
     }
     const ease = curve(easing);
     const start = performance.now();
     const step = now => {
-      const t = Math.min(1, (now - start) / ms);
-      window.scrollTo(0, from + (target - from) * ease(t));
+      const t = Math.max(0, Math.min(1, (now - start) / ms));
+      move(from + (target - from) * ease(t));
       if (t < 1) rideFrame = requestAnimationFrame(step);
       else done();
     };
