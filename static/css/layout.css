@@ -180,12 +180,8 @@ body:has(.sidebar.collapsed) .app-nav-float {
   }
 }
 
-/* Die eine Pro-Kennzeichnung (#proBadge im Kontingent-Panel,
-   .model-picker-pro-badge, Admin-Presets); Kontext-Klassen steuern nur das
-   Layout. Wie der Zusatztext am Ende einer Zeile in Apples Listen und Menüs
-   (SwiftUI .badge in einer List, NSMenuItemBadge): nur das Wort, in Gold, in
-   Größe und Zeilenhöhe des Umfelds. Eine getönte Fläche dahinter wirkte
-   gebastelt. */
+/* Konto, Modellauswahl und Presets teilen sich die Beschriftung.
+   Die Zeile bestimmt Größe und Zeilenhöhe. */
 .pro-badge {
   display: inline-flex;
   align-items: center;
@@ -193,7 +189,7 @@ body:has(.sidebar.collapsed) .app-nav-float {
   border: 0;
   border-radius: 0;
   background: none;
-  color: #866512;
+  color: var(--pro-ink);
   font-size: inherit;
   font-weight: var(--font-weight-medium);
   letter-spacing: 0;
@@ -202,27 +198,18 @@ body:has(.sidebar.collapsed) .app-nav-float {
   box-shadow: none;
 }
 
-.dark-mode .pro-badge {
-  color: #e2c26a;
-}
-
 /* JS blendet es für Pro- und Plus-Nutzer ein und beschriftet es mit dem
    Namen der Stufe. */
 #proBadge {
   display: none;
 }
 
-/* Plus ist die Stufe zwischen Free und Pro und bleibt deshalb neutral: Gold
-   ist die Farbe der teuren Modelle, und die hat Plus gerade nicht. Es steht
-   da wie "Free". Andere Hinweise ("Early access") sind grauer Zusatztext. */
-.pro-badge.is-plus,
-.dark-mode .pro-badge.is-plus {
+.pro-badge.is-plus {
   color: inherit;
   font-weight: inherit;
 }
 
-.pro-badge.is-neutral,
-.dark-mode .pro-badge.is-neutral {
+.pro-badge.is-neutral {
   color: var(--ink-3);
   font-weight: var(--font-weight-regular);
 }
@@ -845,7 +832,7 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
 }
 
 /* The plan in the secondary grey of every account row. The colour of the
-   tier lives on the monogram alone (Plus green, Pro gold). One line of
+   tier lives on the monogram alone. One line of
    text that ends in an ellipsis when it does not fit, like the name. */
 .account-plan-line {
   display: block;
@@ -970,7 +957,7 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   }
 }
 
-/* Account-Monogramm in der Fußzeile, wie in den Apple-Kontakten: ein Kreis mit senkrechtem Verlauf, das Kuerzel weiss darin,
+/* Account-Monogramm in der Fußzeile, wie in den Apple-Kontakten: ein Kreis mit senkrechtem Verlauf,
    kein Rand. Die Stufe faerbt den Verlauf (is-plus / is-pro unten); Hover
    und Druck traegt die ganze Zeile (.sidebar-account), nicht der Kreis.
    firebase.js rendert .email-icon; Optik lebt hier statt in Inline-Styles. */
@@ -1114,29 +1101,22 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
   }
 }
 
-/* --- Die Kontostufe am Kuerzel -------------------------------------------
-   Pro und Plus brauchen eine Kennzeichnung, die immer sichtbar ist. Statt
-   einer weiteren Zeile in der engen Fusszeile faerbt sie das Element, das den
-   Account schon vertritt. Kein zusaetzlicher Punkt, kein zweiter Ring aussen
-   herum: der Kreis WIRD gold, statt einen goldenen Rand um Gruen zu bekommen.
-   Ausgeschrieben steht die Stufe eine Klick-Tiefe weiter im Popup.
-   Gesetzt von renderAccountTierMark() in static/js/user-tier.js.
-   Die Stufe faerbt den Verlauf des Monogramms; das Kuerzel bleibt weiss. */
+/* Pro bleibt neben dem grauen Free-Kürzel erkennbar. Auf dunklem
+   Grund kehrt sich der Kontrast von Buchstaben und Kreis um. */
 .email-icon.is-pro {
-  --monogram-top: #d9b955;
-  --monogram-bottom: #a9862a;
-}
-
-/* Plus bleibt in der Farbe des Hauses -- Gold gehoert zu den teuren Modellen,
-   und die hat Plus gerade nicht. */
-.email-icon.is-plus {
-  --monogram-top: #45b991;
-  --monogram-bottom: #1b8a67;
+  --monogram-top: #555a61;
+  --monogram-bottom: #30343a;
 }
 
 .dark-mode .email-icon.is-pro {
-  --monogram-top: #c9a548;
-  --monogram-bottom: #8f7022;
+  --monogram-top: #d6d9de;
+  --monogram-bottom: #a9afb7;
+  color: #202327;
+}
+
+.email-icon.is-plus {
+  --monogram-top: #45b991;
+  --monogram-bottom: #1b8a67;
 }
 
 .dark-mode .email-icon.is-plus {

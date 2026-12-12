@@ -456,9 +456,6 @@
   z-index: 1;
 }
 
-/* The Pro preset hovers like every other row. What makes it different is
-   said by its gold badge, not by a coloured sweep. */
-
 /* "Custom"-Zeile: fuehrt zur vollen Modell-Liste, leichte Trennung oben. */
 .model-picker-custom-option {
   margin-top: 5px;

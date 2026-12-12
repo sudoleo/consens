@@ -431,8 +431,7 @@ button.admin-row {
 .admin-chip.required { color: var(--ink); }
 .admin-chip.warn { color: var(--partial); }
 .admin-chip.tier-plus { color: var(--agree); }
-.admin-chip.tier-pro { background: color-mix(in srgb, #c9a232 17%, transparent); color: #7a5e16; }
-.dark-mode .admin-chip.tier-pro { background: color-mix(in srgb, #d4af37 19%, transparent); color: #e6ca74; }
+.admin-chip.tier-pro { color: var(--pro-ink); }
 
 .icon-btn {
     display: inline-flex;

@@ -3652,7 +3652,7 @@ body.is-hero .consensus-section::before {
    -------------------------------------------------------------------------- */
 
 /* ---- Plan next to the allowance -----------------------------------------
-   The gold PRO badge belongs to the account, so it stands in the head of
+   The Pro badge belongs to the account, so it stands in the head of
    the allowance panel, not beside "New comparison", where it would compete
    with the one action the sidebar head is for. */
 .sidebar-quota-plan {

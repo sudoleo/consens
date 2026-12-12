@@ -2614,11 +2614,7 @@ span.settings-row-chevron {
   }
 
   #systemPromptModal[data-presentation="page"] .settings-account-plan.pro-badge {
-    color: #866512;
-  }
-
-  .dark-mode #systemPromptModal[data-presentation="page"] .settings-account-plan.pro-badge {
-    color: #e2c26a;
+    color: var(--pro-ink);
   }
 
   #systemPromptModal[data-presentation="page"] .settings-nav-name { font-weight: var(--font-weight-medium); }

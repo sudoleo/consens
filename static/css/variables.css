@@ -34,6 +34,7 @@
   --ink: #0a0a0a;
   --ink-2: var(--ink-3);
   --ink-3: #5e5e5e;
+  --pro-ink: #4e535a;
   --line: rgba(10, 10, 10, 0.13);
   --line-soft: rgba(10, 10, 10, 0.07);
   --lift: 0 1px 2px rgba(0, 0, 0, 0.05), 0 14px 34px rgba(0, 0, 0, 0.08);
@@ -191,6 +192,7 @@
   --ink: #f5f5f5;
   --ink-2: var(--ink-3);
   --ink-3: #a1a1a1;
+  --pro-ink: #c4c8ce;
   --line: rgba(255, 255, 255, 0.14);
   --line-soft: rgba(255, 255, 255, 0.07);
   --lift: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 36px rgba(0, 0, 0, 0.6);

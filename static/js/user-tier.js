@@ -162,7 +162,6 @@
     const label = document.getElementById("accountTierLabel");
     if (label) {
       label.hidden = tier === TIER_FREE;
-      // Gold traegt das Badge von sich aus; Plus schaltet es auf neutral.
       label.classList.toggle("is-plus", tier === TIER_PLUS);
       if (tier !== TIER_FREE) label.textContent = tier === TIER_PRO ? "Pro" : "Plus";
     }

@@ -2219,7 +2219,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeilen, Menü, Löschen mit Undo“). Die Liste läuft oben und unten
   per `mask-image` weich aus statt eine Zeile anzuschneiden; Trennlinien
   (Reiter-Unterstrich, Linie über dem Konto) entfallen, der Tarif im Fuß ist
-  grau (Gold bleibt am Kürzel). Imprint · Privacy · Terms bleiben bewusst
+  grau. Das Pro-Kürzel ist auf hellem Grund graphitfarben und auf dunklem
+  Grund silbern mit dunkler Schrift, auch im Konto auf dem iPhone. Imprint · Privacy · Terms bleiben bewusst
   sichtbar unter dem Konto (Impressum direkt erreichbar).
   Beide Sidebar-Toggles
   referenzieren `#appSidebar` per `aria-controls`. Landmarks (seit
@@ -2271,9 +2272,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   („Free") bzw. `#proBadge` — das Badge sass vorher neben „New
   comparison" und konkurrierte dort mit der einzigen Aktion der Kopfzeile.
   Plus und Pro zeigen nur das Badge (`planLabel.hidden`), nie „Pro Pro"; das
-  Badge trägt den Namen der Stufe und ist bei Plus neutral statt golden
-  (`.pro-badge.is-plus`) — Gold gehört den teuren Modellen, die Plus nicht hat.
-  `.pro-badge` ist überall nur das Wort in Gold, ohne Fläche, Rand und
+  Badge trägt den Namen der Stufe. Plus erbt die Textfarbe der Zeile
+  (`.pro-badge.is-plus`). Für Pro verwenden Modellauswahl, Kontingent,
+  Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
+  `.pro-badge` ist überall nur das Wort, ohne Fläche, Rand und
   Schatten, in Größe und Zeilenhöhe des Umfelds (wie Zusatztext am Zeilenende
   in Apples Listen); Plus steht da wie „Free“. Im Modellmenü endet es an der
   rechten Kante der Zeile; nur die gewählte Zeile hält die Spalte des Hakens

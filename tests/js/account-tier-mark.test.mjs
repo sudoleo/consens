@@ -49,7 +49,7 @@ function mark({ document }) {
 }
 
 describe("account tier mark", () => {
-  it("marks Pro in gold and names it in the popup", () => {
+  it("marks Pro on the monogram and names it in the popup", () => {
     const harness = boot();
     harness.window.App.accountTier.set("pro");
     expect(mark(harness)).toEqual({
@@ -60,7 +60,7 @@ describe("account tier mark", () => {
     });
   });
 
-  it("marks Plus without gold and names it too", () => {
+  it("marks Plus separately and names it too", () => {
     const harness = boot();
     harness.window.App.accountTier.set("plus");
     const state = mark(harness);
