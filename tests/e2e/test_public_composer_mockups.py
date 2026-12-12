@@ -356,7 +356,7 @@ def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, w
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
-        for path in ('/de/privacy', '/de/terms', '/de/imprint', '/de/about', '/de/ai-model-comparison'):
+        for path in ('/de/privacy', '/de/terms', '/de/imprint', '/de/benchmark', '/de/about', '/de/ai-model-comparison'):
             page.goto(phase4_server + path)
             page.evaluate("() => document.fonts.ready")
             expect(page.locator('h1')).to_be_visible()
@@ -364,6 +364,11 @@ def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, w
                 [...document.querySelectorAll('h1,h2,.model-card')].every(element =>
                     element.getBoundingClientRect().right <= innerWidth &&
                     element.scrollWidth <= element.clientWidth + 1)"""), path
+            if path == '/de/benchmark':
+                assert page.locator('.bench-mini-val').evaluate_all('''labels => {
+                    const boxes = labels.map(label => label.getBoundingClientRect());
+                    return boxes.length === 7 && boxes.every((box, i) => i === 0 || boxes[i - 1].right <= box.left);
+                }''')
         page.locator('.page-header a[href="/de/#harness"]').click()
         expect(page.locator('#review-summary')).to_be_in_viewport()
     finally:
