@@ -466,6 +466,8 @@
 }
 
 /* Memory: a row on the sample's tone, its switch at the end. */
+.first-run-memory[hidden] { display: none; }
+
 .first-run-memory {
   display: flex;
   align-items: center;

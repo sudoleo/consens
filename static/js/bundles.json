@@ -109,6 +109,10 @@
           "note": "App.aiConsent: the one question before an account's first question goes to the AI providers. Asks through App.firstRun; firebase.js sets it from /user_status, query-send.js awaits it before a run."
         },
         {
+          "file": "static/js/dictation.js",
+          "note": "App.dictation: microphone capture and editable text in the shared composer. firebase.js supplies availability and consent."
+        },
+        {
           "file": "static/js/auth-bootstrap.js",
           "note": "Same-origin watchdog: stays active even when the Firebase CDN modules cannot be imported. Must run before firebase.js."
         },

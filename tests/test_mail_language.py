@@ -268,6 +268,7 @@ def test_user_status_records_the_language_after_answering():
     with (
         patch.object(users_router, "verify_user_token", return_value="u1"),
         patch.object(users_router, "get_user_tier", return_value="free"),
+        patch.object(users_router.security, "has_audio_consent", return_value=False),
         patch.object(users_router, "_token_budget", return_value={"day": "2026-10-23"}),
         patch.object(users_router, "is_user_admin", return_value=False),
         patch.object(users_router.account_language, "record") as record,

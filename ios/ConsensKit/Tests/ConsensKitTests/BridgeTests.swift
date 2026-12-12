@@ -17,7 +17,7 @@ import UniformTypeIdentifiers
         let script = try BridgeManifest.current.injectionScript()
         #expect(
             script.contains(
-                #"{"capabilities":["appearance","haptics","keyboard","open-external","pick-files","ready","save-file","share","sign-in.google"],"version":1}"#
+                #"{"capabilities":["appearance","haptics","keyboard","microphone","open-external","pick-files","ready","save-file","share","sign-in.google"],"version":1}"#
             ))
         #expect(script.contains(#"Object.defineProperty(window, "consensNative""#))
     }

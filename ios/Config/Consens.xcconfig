@@ -5,6 +5,7 @@ INFOPLIST_FILE = Config/Info.plist
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_KEY_CFBundleDisplayName = consens
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
+INFOPLIST_KEY_NSMicrophoneUsageDescription = consens uses your microphone to turn your speech into an editable question.
 INFOPLIST_KEY_NSCameraUsageDescription = consens uses the camera so you can add a photo to your question.
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight

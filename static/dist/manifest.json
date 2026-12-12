@@ -1,5 +1,5 @@
 {
-  "sources": "bbbee8518385",
+  "sources": "510b7ca8646c",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -113,6 +113,7 @@
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
     "static/js/diagram-render.js",
+    "static/js/dictation.js",
     "static/js/disclosure.js",
     "static/js/email-verify.js",
     "static/js/error-reporter.js",
@@ -603,13 +604,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.e7970cc85749.js",
+      "src": "/static/dist/auth.7444ec870e89.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.d4b95857f908.js",
+      "src": "/static/dist/firebase.e4ad13737a13.js",
       "module": true,
       "defer": false
     },
@@ -621,20 +622,20 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.76e99880bea6.js",
+      "src": "/static/dist/app.fe2433bea3a3.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.98b06681c2a3.css",
+    "app": "/static/dist/app.6aeb41885bef.css",
     "landing": "/static/dist/landing.3395e09e4aac.css",
     "public": "/static/dist/public.49eac7e6ccfa.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "cdec2c032994",
+      "hash": "486fafdff447",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -718,16 +719,16 @@
     }
   },
   "previous_assets": [
+    "app.85f02d44047f.css",
     "app.3dc63787c55f.css",
-    "app.3bd8341ae795.css",
+    "app.35908a5266f3.js",
     "app.322a2b95c37f.js",
-    "app.3b418e8e8a78.js",
+    "auth.8166e18dd017.js",
     "auth.5140814cc5d5.js",
-    "auth.c8d48b59265d.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
+    "firebase.e3156ad3c4b4.js",
     "firebase.1d6500d9c046.js",
-    "firebase.205111b853e1.js",
     "head.cac3759664a7.js",
     "head.6660183ad901.js",
     "landing.dec20480c899.css",
