@@ -326,11 +326,14 @@
     if (!more) return;
     const wrap = more.closest(".thread-ask, .thread-history-question");
     if (!wrap) return;
-    const open = wrap.classList.toggle("is-open");
+    const open = more.getAttribute("aria-expanded") !== "true";
+    const text = wrap.querySelector(".thread-ask-text, .thread-history-question-text");
+    const show = expanded => wrap.classList.toggle("is-open", expanded);
+    if (text && window.App.disclosure?.panel) window.App.disclosure.panel(text, open, show, { partial: true });
+    else show(open);
     more.textContent = open ? "Show less" : "Show more";
     more.setAttribute("aria-expanded", String(open));
     // A folded box starts at its first line, even after focus scrolled it.
-    const text = wrap.querySelector(".thread-ask-text, .thread-history-question-text");
     if (text && !open) text.scrollTop = 0;
   });
 

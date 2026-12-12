@@ -483,7 +483,6 @@
     main.append(rail, showRail, stage);
     panel.append(resizer, head, main);
     panel.addEventListener('keydown', onPanelKey);
-    panel.addEventListener('animationend', () => panel.classList.remove('is-entering'));
     for (const menu of [zoomMenu, downloadMenu, moreMenu]) {
       App.popover?.register(menu, { close: () => closeMenu(menu) });
       App.popover?.menuKeys?.(menu, { close: () => closeMenu(menu), opener: () => menu.previousElementSibling });
@@ -508,9 +507,9 @@
   }
   function closeMenu(menu) {
     if (!menu || menu.hidden) return;
+    App.popover?.closed(menu);
     menu.hidden = true;
     menu.previousElementSibling?.setAttribute('aria-expanded', 'false');
-    App.popover?.closed(menu);
   }
   function closeMenus() {
     if (ui) for (const menu of [ui.zoomMenu, ui.downloadMenu, ui.moreMenu]) closeMenu(menu);
@@ -583,6 +582,8 @@
     document.body.classList.toggle('file-viewer-covers', !isDocked);
     document.body.style.setProperty('--file-viewer-width', `${isDocked ? view.width : 0}px`);
     ui.panel.classList.toggle('is-expanded', Boolean(view.expanded));
+    ui.panel.classList.toggle('is-docked', isDocked);
+    ui.panel.style.setProperty('--file-viewer-width', `${view.width}px`);
     ui.panel.toggleAttribute('aria-modal', !isDocked);
     setCovering(!isDocked);
     if (isDocked && document.body.classList.contains('answer-reader-docked')) App.answerReader?.close?.({ focus: false });
@@ -678,6 +679,8 @@
     const trigger = item.trigger || document.activeElement;
     const wasOpen = Boolean(view);
     teardown();
+    App.motion?.cancelLeave?.(ui.panel);
+    freeCanvases(ui.panel);
     const described = describe(item);
     view = { item, described, trigger, kind: '', count: 0, active: 1, zoom: 'fit', entries: [], width: view?.width || 0,
       expanded: wasOpen ? Boolean(ui.panel.classList.contains('is-expanded')) : false, token: Symbol('view') };
@@ -698,8 +701,8 @@
     ui.thumbs.replaceChildren();
     ui.stage.scrollTop = 0;
     ui.stage.classList.remove('is-text');
+    ui.panel.inert = false;
     ui.panel.hidden = false;
-    if (!wasOpen && !reduced()) ui.panel.classList.add('is-entering');
     document.body.classList.add('file-viewer-open');
     setExpanded(view.expanded);
     if (!wasOpen) window.addEventListener('resize', onWindowResize);
@@ -724,23 +727,32 @@
     for (const entry of view.entries) {
       entry.task?.cancel();
       entry.thumbTask?.cancel();
-      freeCanvases(entry.el);
-      freeCanvases(entry.thumbFrame);
     }
     clearTimeout(drawTimer);
     view.token = null;
   }
-  function close({ focus = true } = {}) {
-    if (!view) return;
+  function clearPanel() {
+    freeCanvases(ui.panel);
+    ui.panel.hidden = true;
+    ui.panel.inert = false;
+    ui.panel.classList.remove('is-expanded', 'is-docked');
+    ui.panel.style.removeProperty('--file-viewer-width');
+    ui.pages.replaceChildren();
+    ui.thumbs.replaceChildren();
+  }
+  function close({ focus = true, immediate = false } = {}) {
+    if (!view) {
+      if (immediate && ui && App.motion?.cancelLeave?.(ui.panel)) clearPanel();
+      return;
+    }
     const trigger = view.trigger;
     teardown();
     view = null;
     window.removeEventListener('resize', onWindowResize);
     setCovering(false);
-    ui.panel.hidden = true;
-    ui.panel.classList.remove('is-entering', 'is-expanded');
-    ui.pages.replaceChildren();
-    ui.thumbs.replaceChildren();
+    ui.panel.inert = true;
+    if (!immediate && App.motion?.leave) App.motion.leave(ui.panel, clearPanel, { token: 'sheet-out' });
+    else clearPanel();
     document.body.classList.remove('file-viewer-open', 'file-viewer-docked', 'file-viewer-covers');
     document.body.style.removeProperty('--file-viewer-width');
     if (focus && trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -763,7 +775,7 @@
     if (document.querySelector('dialog[open]')) return;
     close();
   });
-  window.addEventListener('consensio:auth-state', () => close({ focus: false }));
+  window.addEventListener('consensio:auth-state', () => close({ focus: false, immediate: true }));
   // The activity panel or the workspace opened in the preview's lane would
   // open beneath it, unseen: the preview gives them the place.
   if (typeof MutationObserver === 'function') {
@@ -1170,7 +1182,9 @@
     presenting = null;
     window.removeEventListener('resize', state.onResize);
     if (document.fullscreenElement === state.stage) document.exitFullscreen?.().catch?.(() => {});
-    state.stage.remove();
+    state.stage.inert = true;
+    if (App.motion?.leave) App.motion.leave(state.stage, () => state.stage.remove());
+    else state.stage.remove();
     if (state.current === view) {
       goTo(state.index, { behavior: 'auto', focus: false });
       ui.present.focus({ preventScroll: true });

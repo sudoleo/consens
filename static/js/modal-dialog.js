@@ -22,7 +22,7 @@
 // fades and its surface rises 8px from 98 % in, and the same way back out.
 // close() stays synchronous -- the page behind is usable and focus is back
 // on the opener at once -- while `display`/`overlay` transition with
-// allow-discrete keep the closing dialog painted until it has faded.
+// allow-discrete or App.motion.hold keep the closing dialog painted.
 //
 // On a phone (max-width: 640px) a dialog takes one of two shapes, written
 // as data-presentation on the <dialog> when it opens (overlays.css):
@@ -205,13 +205,20 @@
       event.preventDefault();
       close(dialog);
     });
-    // Escape, form method="dialog" and dialog.close() all end here.
-    dialog.addEventListener("close", () => settle(dialog));
+    // Also covers Escape, form method="dialog" and direct dialog.close().
+    dialog.addEventListener("beforetoggle", event => {
+      if (event.newState === "closed" && dialog.open) {
+        window.App.motion?.hold?.(dialog, { surface: surfaceOf(dialog) });
+      }
+    });
+    // The queued event can arrive after this same dialog reopened.
+    dialog.addEventListener("close", () => { if (!dialog.open) settle(dialog); });
   }
 
   function open(dialog, { opener, focus } = {}) {
     if (!dialog || dialog.open) return false;
     bind(dialog);
+    window.App.motion?.resume?.(dialog);
     const active = document.activeElement;
     // Safari does not focus a clicked button, so the active element can be
     // <body>; the caller's opener is the fallback.
@@ -236,6 +243,8 @@
 
   function close(dialog) {
     if (!dialog?.open) return false;
+    // Older WebKit has dialog.close() without the beforetoggle event.
+    if (!("onbeforetoggle" in dialog)) window.App.motion?.hold?.(dialog, { surface: surfaceOf(dialog) });
     if (typeof dialog.close === "function") dialog.close();
     else dialog.removeAttribute("open");
     // The close event is queued as a task; settle now, so focus is back on

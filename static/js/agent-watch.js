@@ -310,16 +310,21 @@
     view.start.textContent = App.t(view.busy && offer ? 'Starting…' : 'Start Watch');
     view.change.hidden = !offer;
     view.change.disabled = view.busy;
-    view.change.setAttribute('aria-expanded', String(view.changing && offer));
+    const expanded = view.changing && offer;
+    const changed = view.change.getAttribute('aria-expanded') !== String(expanded);
+    view.change.setAttribute('aria-expanded', String(expanded));
     view.end.hidden = state !== 'watching' && state !== 'paused';
     view.end.disabled = view.busy;
     view.resume.hidden = state !== 'paused';
     view.resume.disabled = view.busy;
-    view.scheduleRow.hidden = !(view.changing && offer);
-    if (!view.scheduleRow.hidden) {
+    if (expanded) {
       fillIntervals(view, allowed);
       view.timeInput.hidden = !TIMED.has(view.choice.interval);
       view.timeInput.value = view.choice.run_time || DEFAULT_TIME;
+    }
+    if (changed) {
+      if (App.disclosure?.panel) App.disclosure.panel(view.scheduleRow, expanded);
+      else view.scheduleRow.hidden = !expanded;
     }
   }
 

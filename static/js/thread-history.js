@@ -421,7 +421,8 @@
           if (kind && window.App?.answerReader?.openPanel(kind, tab, turn)) return;
           const open = tab.getAttribute("aria-expanded") === "true";
           tab.setAttribute("aria-expanded", String(!open));
-          panel.hidden = open;
+          if (window.App?.disclosure?.panel) window.App.disclosure.panel(panel, !open);
+          else panel.hidden = open;
         });
 
         tabs.insertBefore(tab, shortLabel === "Answers"

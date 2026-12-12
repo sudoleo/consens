@@ -91,5 +91,51 @@
     toggle(details);
   });
 
-  App.disclosure = { toggle };
+  // Button disclosures have no native summary. Keep the content laid out
+  // through the fold and reverse from its actual height on a second tap.
+  // The button owns aria-expanded, which changes immediately.
+  const panels = new WeakMap();
+  function panel(element, open, show = visible => { element.hidden = !visible; }, { partial = false } = {}) {
+    const previous = panels.get(element);
+    const from = element.getBoundingClientRect().height;
+    const opacity = from ? getComputedStyle(element).opacity : "0";
+    previous?.cancel();
+    panels.delete(element);
+    element.inert = false;
+    if (App.motion?.reduced?.() || !element.animate || !element.isConnected) {
+      show(open);
+      return;
+    }
+    // A clamped message keeps its first lines. Measure the folded box,
+    // then clip the full text to that height until the last frame.
+    if (open || partial) show(open);
+    const to = open || partial ? element.getBoundingClientRect().height : 0;
+    if (Math.abs(to - from) < 1) {
+      show(open);
+      return;
+    }
+    if (partial && !open) show(true);
+    const style = getComputedStyle(element);
+    const frame = (height, alpha) => ({
+      height: height + "px", opacity: alpha, overflow: "hidden", boxSizing: "border-box", minHeight: "0",
+      paddingTop: height ? style.paddingTop : "0", paddingBottom: height ? style.paddingBottom : "0",
+      marginTop: height ? style.marginTop : "0", marginBottom: height ? style.marginBottom : "0",
+    });
+    element.inert = !open && !partial;
+    const animation = element.animate([frame(from, opacity), frame(to, to ? 1 : 0)], {
+      fill: "both",
+      duration: App.motion?.ms?.("state") ?? 200,
+      easing: App.motion?.ease?.(open ? "out" : "standard") ?? "ease",
+    });
+    panels.set(element, animation);
+    animation.onfinish = animation.oncancel = () => {
+      if (panels.get(element) !== animation) return;
+      panels.delete(element);
+      if (!open) show(false);
+      element.inert = false;
+      animation.cancel();
+    };
+  }
+
+  App.disclosure = { toggle, panel };
 })();

@@ -840,8 +840,10 @@
           question.addEventListener('click', () => {
             const icon = question.querySelector('.faq-toggle-icon');
             if (!answer || !icon) return;
-            const shouldOpen = !answer.style.display || answer.style.display === 'none';
-            answer.style.display = shouldOpen ? 'block' : 'none';
+            const shouldOpen = question.getAttribute('aria-expanded') !== 'true';
+            const show = visible => { answer.style.display = visible ? 'block' : 'none'; };
+            if (window.App.disclosure?.panel) window.App.disclosure.panel(answer, shouldOpen, show);
+            else show(shouldOpen);
             icon.textContent = shouldOpen ? '−' : '+';
             question.setAttribute('aria-expanded', String(shouldOpen));
           });

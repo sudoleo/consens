@@ -1418,7 +1418,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Escape im Dialog stoppt die Weitergabe an Escape-Handler dahinter; ohne
   `showModal()` (jsdom) setzt/entfernt der Helfer `open` selbst. `close()`
   bleibt synchron (Fokus und Seite sofort zurück); das Ausblenden malt CSS
-  (`overlays.css`, `display`/`overlay` mit `allow-discrete`).
+  (`overlays.css`, `display`/`overlay` mit `allow-discrete`). Über
+  `beforetoggle` hält `App.motion.hold` auch bei Escape und direktem
+  `dialog.close()` die Fläche in WebKit sichtbar. Ein gestapelter Dialog
+  bleibt dort als inaktives manuelles Popover vor dem darunterliegenden.
+  Beim erneuten Öffnen zählt kein altes `close`-Ereignis mehr.
   `App.closeIcon()` liefert das eine gezeichnete Schließen-Kreuz.
   **Am Handy (≤ 640px, seit 2026-12-11)** schreibt `open()` vor `showModal()`
   `data-presentation` an den Dialog: `"page"` für lange Inhalte (Settings
@@ -1492,9 +1496,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     einen Tipp während der Einfahrt keinen `click` liefert; solange das Blatt
     noch einfährt, `--dur-sheet`, zählt ein Tipp auf den Scrim nicht — der
     Finger meinte, was eben noch dort lag). Mit offener Tastatur läuft die
-    Fläche unter der schwebenden Tastaturleiste weiter. Zustände: `data-sheet="in"` (offen), `"out"` (fährt in
+    Fläche unter der schwebenden Tastaturleiste weiter. Zustände:
+    `data-sheet="start"` (unterer Bildschirmrand), `"in"` (offen), `"out"` (fährt in
     `--dur-sheet-out` hinab), `"ghost"` (die Ebene, die beim Weiterblättern zur
-    Seite gleitet; solange sie gleitet, `aria-hidden` und `inert`, die Kopie
+    Seite gleitet). Beim Schließen bleibt das Blatt bis zum Ende mit seinem
+    bisherigen `display` sichtbar, auch wenn sein Modul `hidden` setzt oder es
+    über `leave` entfernen lässt. Während der Bewegung sind sowohl das
+    ausfahrende Blatt als auch die abgelöste Ebene `aria-hidden` und `inert` (die Kopie
     aus `turn()` ebenso wie das Menü, das ein anderes an seiner Stelle
     öffnete; danach bekommt dieses seine eigenen Werte zurück). Entscheidung in einem Microtask nach `opened()`/`closed()`:
     Schließen + Öffnen im selben Task ist *ein* Blatt, das weiterblättert ((+) →
@@ -1577,7 +1585,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
   Tokens für Skript: `ms("layer")` (auch `"sheet"` 360, `"sheet-out"` 240,
   `"release"` 160), `ease("out")`, `reduced()`,
-  `leave(el, done)`, `switchTheme(apply)` (Hell/Dunkel in einem Schritt:
+  `hold(el, {surface, done})` vor dem Verbergen und `resume(el)` vor dem
+  Wiederöffnen. Während des Ausblendens bleibt das Original mit seiner
+  Scrollposition sichtbar und ist `inert`. Die CSS-Übergänge der Ebene und
+  ihrer Fläche bestimmen das Ende. Erneutes Öffnen verwirft die ausstehende
+  Bereinigung. `leave(el, done)` für zu entfernende Elemente,
+  `switchTheme(apply)` (Hell/Dunkel in einem Schritt:
   `html.is-theme-switching` schaltet für das Bild alle Transitions ab, eine
   View-Transition blendet die Seite einmal über). FLIP-Gleiten (`app-core.js`,
   Antwortleser), Zeilen-/Chip-Animationen (`firebase.js`, Starter, Aktivität)
@@ -1595,7 +1608,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   öffnet und schließt seine Höhe weich (`--dur-state`); Module mit eigener
   Bewegung („Thought for …“, Watch-Einstellungen, Reader-Frage) stoppen den
   Klick per `preventDefault`, `data-disclosure="static"` nimmt eines aus.
-  Reduzierte Bewegung: sofort.
+  `panel(element, open, show?)` animiert die Höhe von Inhalten hinter
+  Schaltflächen (FAQ, Quellen, Zitate, Prüfdetails, Watch-Zeitplan). Mit
+  `{partial: true}` als viertem Argument bleibt bei langen Fragen der
+  Anfang der Nachricht sichtbar. `aria-expanded` folgt
+  dem Tipp sofort, der Inhalt bleibt bis zum Ende des Zuklappens sichtbar.
+  Ein zweiter Tipp kehrt die Bewegung aus der aktuellen Höhe um.
+  Bei reduzierter Bewegung erfolgt der Wechsel sofort.
 - **`tooltip.js`** (`window.App.tooltip`, `init()` ruft `app-init.js` als
   Letztes) — der eine Tooltip (`.global-tooltip`, `role=tooltip`) für `title`
   und `data-tooltip`: Zeiger nach 500 ms (beim Weiterziehen sofort), Fokus,
@@ -10687,10 +10706,12 @@ Leserbreite nebeneinander, sonst schaltet man zwischen A und B um.
 Unter 500px ersetzt eine kompakte Modellauswahl die mehrzeilige Modellnavigation.
 `static/css/model-answer-reader.css` folgt `shell.css` und verwendet ausschliesslich
 App-Tokens und die bestehende Inter-/Markdown-Typografie.
-Der Leser blendet beim Oeffnen in 180ms ein: angedockt mit 16px Bewegung von
-rechts, modal mit 8px von unten und sanftem Backdrop. Abschnittswechsel und
-Streaming starten die Animation nicht neu; Schliessen bleibt unmittelbar.
-Bei `prefers-reduced-motion: reduce` entfaellt die Oeffnungsanimation.
+Der Leser kommt angedockt 16px von rechts, modal 8px von unten.
+Bis 640px fährt er wie die anderen Seiten von unten ein und wieder hinaus
+(`--dur-sheet`, `--dur-sheet-out`). Abschnittswechsel und Streaming starten
+die Animation nicht neu. Beim Schließen bleibt der Inhalt bis zum Ende der
+Bewegung erhalten. Ein Wechsel des Laufs gibt die gemeinsam genutzten
+Inhalte sofort zurück. Mit reduzierter Bewegung entfällt die Verschiebung.
 Nur der Dialog verwendet kompaktere Kopf-/Kartenabstaende (24px Seitenrand,
 mobil 16px): Titel (14px) und Bereitschaftsstatus teilen eine umbrechende Zeile,
 Frage, Tabs und Modellchips folgen mit reduziertem Abstand. Modellchips und
@@ -15398,6 +15419,9 @@ vor allem müssen User verstehen, dass das möglich ist“, dann „natürlich a
 PDFs … für Code natürlich auch“. `static/js/file-viewer.js` (`App.fileViewer`,
 `static/css/file-viewer.css`) zeigt eine Datei des Chats neben dem Gespräch:
 
+- Beim Schließen gibt die Vorschau Fokus und Platz im Chat sofort zurück.
+  Ihre eigene Breite, Seiten und Vorschaubilder bleiben bis zum Ende von
+  `App.motion.leave` erhalten. Ein Kontowechsel leert sie sofort.
 - **Ein Format für Dokumente: PDF, gezeichnet im Browser.** pdf.js 6.4.299
   (`pdfjs-dist`, vendort nach `static/vendor/pdfjs/<version>/` von
   `scripts/vendor_frontend.mjs`: `build/pdf.min.mjs`, der Worker, die

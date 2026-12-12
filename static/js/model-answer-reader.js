@@ -119,7 +119,10 @@
   function closePicker(focus = false) {
     if (!activePicker) return;
     const current = activePicker; activePicker = null;
-    if (current.menu.hidePopover && current.menu.matches(":popover-open")) current.menu.hidePopover();
+    const lower = () => {
+      if (current.menu.hidePopover && current.menu.matches(":popover-open")) current.menu.hidePopover();
+    };
+    if (!App.motion?.hold?.(current.menu, { done: lower })) lower();
     current.menu.hidden = true;
     current.button.setAttribute("aria-expanded", "false");
     if (focus) current.button.focus({ preventScroll: true });
@@ -159,8 +162,10 @@
       menu.addEventListener("click", event => event.preventDefault());
       button.addEventListener("click", () => {
         if (activePicker === picker) { closePicker(true); return; }
-        closePicker(); activePicker = picker; menu.hidden = false;
-        if (menu.showPopover) menu.showPopover();
+        closePicker(); activePicker = picker;
+        App.motion?.resume?.(menu);
+        menu.hidden = false;
+        if (menu.showPopover && !menu.matches(":popover-open")) menu.showPopover();
         placePicker(picker); button.setAttribute("aria-expanded", "true");
         menu.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
       });
@@ -320,7 +325,7 @@
     return selected?.labels?.[kind] || SECTION_LABELS[kind] || 'Sources';
   }
   function openPanel(kind, trigger, turn = null, index = null, options = {}) {
-    if (inspector?.kind === kind && inspector.turn === turn && trigger && index === null && !options.reveal
+    if (open && inspector?.kind === kind && inspector.turn === turn && trigger && index === null && !options.reveal
         && (!options.snapshot || selected?.key === options.snapshot.key)) { close(); return true; }
     rememberOpener(trigger);
     releaseInspector(); closePicker(); savePosition();
@@ -467,7 +472,10 @@
   }
   function modeLayout() {
     App.renderComposerMode?.();
-    root.hidden = !open && !direct;
+    if (open || direct) {
+      App.motion?.resume?.(dialog);
+      if (direct) releaseInspector();
+    }
     root.classList.toggle("is-preview", !!selected?.preview);
     get("PreviewIntro").hidden = !selected?.preview;
     const modal = open && !direct && (!wideScreen.matches || expanded || pair);
@@ -480,26 +488,33 @@
     document.body.classList.toggle("answer-reader-docked", docked);
     holdReadingLine(keep);
     document.body.classList.toggle("answer-reader-modal", modal);
-    // An answer's notes or sources (a context without model answers) open as
-    // a sheet as large as its content, not as the whole window.
-    dialog.classList.toggle("is-compact", modal && !expanded && Boolean(inspector && selected?.renderPanel && !selected.answers?.length));
     root.classList.toggle("is-direct", direct);
     if (composer && composerAnchor.parentNode) {
       if (direct && host.nextElementSibling !== composer) host.after(composer);
       else if (!direct && composerAnchor.nextSibling !== composer) composerAnchor.after(composer);
     }
+    // Leave the last layout intact while the closed reader travels.
+    if (!open && !direct) {
+      if (root.parentElement !== dialog) root.hidden = true;
+      if (dialog.open) dialog.close();
+      return;
+    }
+    root.hidden = false;
+    // An answer's notes or sources (a context without model answers) open as
+    // a sheet as large as its content, not as the whole window.
+    dialog.classList.toggle("is-compact", modal && !expanded && Boolean(inspector && selected?.renderPanel && !selected.answers?.length));
     dialog.classList.toggle("is-docked", docked);
     if (direct) {
       if (dialog.open) dialog.close();
       if (root.parentElement !== host) host.prepend(root);
-    } else if (open) {
+    } else {
       if (root.parentElement !== dialog) dialog.appendChild(root);
       if (dialog.open && dialog.dataset.modal !== String(modal)) dialog.close();
       if (!dialog.open) {
         dialog.dataset.modal = String(modal);
         if (modal) dialog.showModal(); else dialog.show();
       }
-    } else if (dialog.open) dialog.close();
+    }
     get("Close").hidden = direct;
     get("Expand").hidden = direct || !wideScreen.matches || pair;
     control(get("Expand"), expanded ? "reduce" : "expand", expanded ? "Reduce" : "Expand", true);
@@ -694,8 +709,10 @@
       sources.setAttribute("aria-controls", list.id);
       sources.setAttribute("aria-expanded", "false");
       sources.addEventListener("click", () => {
-        list.hidden = !list.hidden;
-        sources.setAttribute("aria-expanded", String(!list.hidden));
+        const show = sources.getAttribute("aria-expanded") !== "true";
+        sources.setAttribute("aria-expanded", String(show));
+        if (App.disclosure?.panel) App.disclosure.panel(list, show);
+        else list.hidden = !show;
       });
       nav.append(sources);
       parts.push(list);
@@ -926,9 +943,21 @@
     });
   }
   function close({ focus = true } = {}) {
-    releaseInspector();
     closePicker();
-    savePosition(); open = false; expanded = false;
+    savePosition();
+    const retire = () => {
+      releaseInspector();
+      root.hidden = !direct;
+    };
+    // Run changes need their shared rendering targets back synchronously.
+    // A user dismissal can leave them in place for the last frame.
+    if (focus && dialog.open && App.motion?.hold?.(dialog, { done: retire })) {
+      inspector?.trigger?.setAttribute("aria-expanded", "false");
+    } else {
+      App.motion?.resume?.(dialog);
+      retire();
+    }
+    open = false; expanded = false;
     render(); syncTriggers();
     if (focus && !direct) {
       const target = opener?.isConnected ? opener : document.getElementById("agentModeAnswersToggle");

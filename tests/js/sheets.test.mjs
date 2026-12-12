@@ -141,6 +141,42 @@ describe("App.popover on a phone: one sheet", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("keeps a temporary menu until its sheet has finished leaving", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { window, document } = boot();
+    const { menu } = openMenu(window, document);
+    await Promise.resolve();
+    const remove = vi.fn(() => menu.remove());
+    window.App.popover.leave(menu, remove);
+    await Promise.resolve();
+    expect(menu.dataset.sheet).toBe("out");
+    expect(menu.inert).toBe(true);
+    expect(menu.isConnected).toBe(true);
+    expect(menu.style.display).toBe("block");
+    vi.advanceTimersByTime(400);
+    expect(remove).toHaveBeenCalledOnce();
+    expect(menu.isConnected).toBe(false);
+  });
+
+  it("cancels the old dismissal when the same sheet reopens", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { window, document } = boot();
+    const { menu, close, opener } = openMenu(window, document);
+    await Promise.resolve();
+    close();
+    await Promise.resolve();
+    expect(menu.inert).toBe(true);
+    menu.hidden = false;
+    window.App.popover.opened(menu, { trigger: opener });
+    await Promise.resolve();
+    vi.advanceTimersByTime(400);
+    expect(menu.inert).toBe(false);
+    expect(menu.style.display).toBe("");
+    expect(menu.dataset.sheet).toBe("in");
+    expect(document.querySelectorAll(".sheet-scrim")).toHaveLength(1);
+    expect(document.getElementById("page").inert).toBe(true);
+  });
+
   it("follows a finger on the grip: a short pull goes back, a long one closes", async () => {
     const { window, document } = boot();
     const { menu, close } = openMenu(window, document);

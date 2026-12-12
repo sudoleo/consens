@@ -83,7 +83,10 @@
     btn.addEventListener("click", function () {
       const open = box.dataset.answerOpen !== "1";
       box.dataset.answerOpen = open ? "1" : "0";
-      box.classList.toggle("is-clamped", !open);
+      const content = box.querySelector(".collapsible-content");
+      const show = expanded => box.classList.toggle("is-clamped", !expanded);
+      if (content && window.App.disclosure?.panel) window.App.disclosure.panel(content, open, show, { partial: true });
+      else show(open);
       btn.textContent = answerToggleLabel(open);
       btn.setAttribute("aria-expanded", String(open));
       window.App?.trackAppEvent?.("app_model_answer_expanded", {

@@ -11,6 +11,8 @@
 //   App.motion.ms("layer")          -> 320 (from --dur-layer)
 //   App.motion.ease("out")          -> "cubic-bezier(0.22, 1, 0.36, 1)"
 //   App.motion.reduced()            -> prefers-reduced-motion: reduce, or Raw HTML
+//   App.motion.hold(el, {surface, done}) before hiding an existing layer
+//   App.motion.resume(el) before reopening it
 //   App.motion.leave(el, done, {token, className})
 //       adds `className` (default "is-leaving", which the overlay CSS turns
 //       into the closed look), waits for that transition, then calls
@@ -68,6 +70,63 @@
     return Boolean(reduceQuery?.matches) || document.documentElement.classList.contains("raw-display");
   }
 
+  // WebKit accepts allow-discrete but drops display and the top layer
+  // immediately. Keep the actual surface (including scroll and canvases)
+  // painted, without keeping the UI logically open or taking input.
+  const held = new WeakMap();
+  const nativeExit = window.CSS?.supports?.("overlay", "auto");
+
+  function resume(element) {
+    held.get(element)?.cancel();
+  }
+
+  function hold(element, { surface = null, done = null } = {}) {
+    if (!element?.isConnected || !element.getAnimations || reduced() || held.has(element)) return false;
+    const display = getComputedStyle(element).display;
+    if (display === "none") return false;
+    const wasInert = element.inert;
+    const previous = element.style.getPropertyValue("display");
+    const priority = element.style.getPropertyPriority("display");
+    const stacked = !nativeExit && element.matches("dialog:modal") &&
+      document.querySelectorAll("dialog:modal").length > 1;
+    let raised = false;
+    if (!nativeExit) element.style.setProperty("display", display, "important");
+    element.inert = true;
+    const cancel = () => {
+      held.delete(element);
+      clearTimeout(timer);
+      if (raised) {
+        if (element.matches(":popover-open")) element.hidePopover();
+        element.removeAttribute("popover");
+      }
+      if (!nativeExit) element.style.setProperty("display", previous, priority);
+      element.inert = wasInert;
+    };
+    const finish = () => {
+      if (held.get(element)?.cancel !== cancel) return;
+      cancel();
+      done?.();
+    };
+    held.set(element, { cancel });
+    const timer = window.setTimeout(finish, ms("sheet-out") + 100);
+    // beforetoggle runs before the browser actually closes the dialog.
+    // Read the outgoing transitions after the change, never the incoming
+    // one's transitioncancel or a child's unrelated animation.
+    window.requestAnimationFrame(() => {
+      if (held.get(element)?.cancel !== cancel) return;
+      if (stacked && element.isConnected && !element.open && element.showPopover) {
+        // A closed Help dialog would otherwise fall behind Settings.
+        element.popover = "manual";
+        raised = true;
+        element.showPopover();
+      }
+      const transitions = [element, surface].filter(Boolean).flatMap(node => node.getAnimations())
+        .filter(a => a.transitionProperty);
+      Promise.allSettled(transitions.map(a => a.finished)).then(finish);
+    });
+    return true;
+  }
+
   // One pending way out per element: a second leave() (or show()) while
   // the first is still running replaces it instead of firing twice.
   const leaving = new WeakMap();
@@ -100,7 +159,11 @@
     if (!animated) { finish(); return; }
     // transitionend is the signal; the timer covers a transition that never
     // starts (the element was already in its closed look, or is not drawn).
-    const onEnd = event => { if (event.target === element) finish(); };
+    const onEnd = event => {
+      if (event.target !== element) return;
+      if (element.getAnimations?.().some(a => a.transitionProperty && a.playState === "running")) return;
+      finish();
+    };
     const timer = window.setTimeout(finish, ms(durationToken) + 80);
     element.addEventListener("transitionend", onEnd);
     element.addEventListener("transitioncancel", onEnd);
@@ -179,5 +242,5 @@
     for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, release, true);
   }
 
-  App.motion = { ms, ease, reduced, leave, cancelLeave, switchTheme, isLeaving: element => leaving.has(element) };
+  App.motion = { ms, ease, reduced, hold, resume, leave, cancelLeave, switchTheme, isLeaving: element => leaving.has(element) };
 })();

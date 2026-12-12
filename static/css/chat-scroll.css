@@ -7,8 +7,8 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, .08), 0 0 0 1px color-mix(in srgb, var(--ground) 70%, transparent);
   font: inherit; font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: 1.4;
   white-space: nowrap; cursor: pointer;
-  animation: chat-latest-enter var(--dur-state) var(--ease-out) both;
-  transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard);
+  transition: opacity var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out),
+    display var(--dur-state) allow-discrete, color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard);
 }
 .chat-scroll-latest-icon { width: 17px; height: 17px; flex: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -17,9 +17,15 @@
 .chat-scroll-latest:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
 .chat-scroll-latest[hidden], body.is-hero .chat-scroll-latest { display: none; }
 body:is(.chat-scroll-following, .chat-scroll-attached) .container { overflow-anchor: none; }
-@keyframes chat-latest-enter {
-  from { opacity: 0; transform: translate(-50%, 4px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+.chat-scroll-latest[hidden] {
+  opacity: 0;
+  translate: 0 6px;
+  pointer-events: none;
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-in);
+}
+@starting-style {
+  .chat-scroll-latest:not([hidden]) { opacity: 0; translate: 0 6px; }
 }
 @media (pointer: coarse) { .chat-scroll-latest { min-height: 44px; } }
 /* Phones: a round 40px button with its arrow, centred over the field; the
@@ -31,12 +37,9 @@ body:is(.chat-scroll-following, .chat-scroll-attached) .container { overflow-anc
   .chat-scroll-latest {
     width: 40px; height: 40px; min-height: 40px; padding: 0; gap: 0; border-radius: 50%;
     background: var(--composer-surface);
-    transition: opacity var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out),
-      display var(--dur-state) allow-discrete, color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard);
   }
   .chat-scroll-latest > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .chat-scroll-latest-icon { width: 20px; height: 20px; }
-  .chat-scroll-latest[hidden] { opacity: 0; translate: 0 6px; }
   .chat-scroll-latest:active { background-image: linear-gradient(var(--hover), var(--hover)); color: var(--ink); transition: none; }
   /* A target of 44px around the drawn 40. */
   .chat-scroll-latest::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; }

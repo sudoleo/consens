@@ -17,19 +17,38 @@
   container: file-viewer / inline-size;
 }
 .file-viewer[hidden], .file-viewer [hidden] { display: none !important; }
-.file-viewer.is-entering { animation: file-viewer-enter var(--dur-state) var(--ease-out) both; }
-@keyframes file-viewer-enter {
-  from { opacity: 0; transform: translateX(16px); }
-}
-@media (max-width: 1099px) {
-  .file-viewer.is-entering { animation-name: file-viewer-rise; }
-  @keyframes file-viewer-rise {
-    from { opacity: 0; transform: translateY(16px); }
+@media (prefers-reduced-motion: no-preference) {
+  .file-viewer, .file-viewer-present {
+    transition: opacity var(--dur-layer) var(--ease-out), translate var(--dur-layer) var(--ease-out);
+  }
+  .file-viewer.is-leaving, .file-viewer-present.is-leaving {
+    opacity: 0;
+    translate: var(--preview-offset, 16px 0);
+    transition-duration: var(--dur-state);
+    transition-timing-function: var(--ease-in);
+    pointer-events: none;
+  }
+  @starting-style {
+    .file-viewer:not([hidden]), .file-viewer-present {
+      opacity: 0;
+      translate: var(--preview-offset, 16px 0);
+    }
   }
 }
+@media (max-width: 1099px) {
+  .file-viewer { --preview-offset: 0 16px; }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .file-viewer { --preview-offset: 0 100%; transition-duration: var(--dur-sheet); }
+  .file-viewer.is-leaving { opacity: 1; transition-duration: var(--dur-sheet-out); }
+  @starting-style {
+    .file-viewer:not([hidden]) { opacity: 1; }
+  }
+}
+.file-viewer-present { --preview-offset: 0 8px; }
 
 @media (min-width: 1100px) {
-  body.file-viewer-docked .file-viewer {
+  .file-viewer.is-docked {
     left: auto;
     width: var(--file-viewer-width);
     z-index: 125;
@@ -408,7 +427,6 @@ body.file-viewer-resizing .container { transition: none !important; }
   .file-viewer-sheet { padding: 24px 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .file-viewer.is-entering { animation: none; }
   .file-viewer-page:not(.is-drawn)::before, .file-viewer-skeleton::before { animation: none; }
 }
 @media (forced-colors: active) {

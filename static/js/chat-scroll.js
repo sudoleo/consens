@@ -186,13 +186,19 @@
       if (distance <= SHOW_FAR) {
         if (showTimer) window.clearTimeout(showTimer);
         showTimer = 0;
-        if (!button.hidden && distance <= NEAR_END) button.hidden = true;
+        if (!button.hidden && distance <= NEAR_END) {
+          App.motion?.hold?.(button);
+          button.hidden = true;
+        }
       } else if (button.hidden && !showTimer) {
         // Scroll and resize events cancel the wait. Only the deadline
         // needs a fresh measurement, not every frame of a half-second.
         showTimer = window.setTimeout(() => {
           showTimer = 0;
-          if (distanceToEnd() > SHOW_FAR) button.hidden = false;
+          if (distanceToEnd() > SHOW_FAR) {
+            App.motion?.resume?.(button);
+            button.hidden = false;
+          }
         }, SHOW_AFTER_MS);
       }
     }

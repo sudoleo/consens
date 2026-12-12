@@ -78,8 +78,11 @@
 
   function togglePanel(tab, panel) {
     if (!tab || !panel) return;
-    const open = !isPanelOpen(panel);
-    setPanelOpen(panel, open);
+    const open = tab.getAttribute("aria-expanded") !== "true";
+    const disclosure = window.App.disclosure;
+    if (panel.tagName === "DETAILS" && disclosure?.toggle) disclosure.toggle(panel, open);
+    else if (disclosure?.panel) disclosure.panel(panel, open);
+    else setPanelOpen(panel, open);
     tab.setAttribute("aria-expanded", String(open));
     if (open) {
       // Erst nach dem Layout scrollen: bei hidden -> sichtbar hatte der

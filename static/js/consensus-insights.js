@@ -672,7 +672,10 @@
               // Content, place and shape stay until the next open, so the
               // card fades out as it was instead of collapsing first.
             }
-            if (backdrop) backdrop.hidden = true;
+            if (backdrop && !backdrop.hidden) {
+              window.App?.motion?.hold?.(backdrop);
+              backdrop.hidden = true;
+            }
             setClaimModalBackgroundInert(false);
             document.removeEventListener("click", onDocClick, true);
             document.removeEventListener("keydown", onKeyDown, true);
@@ -741,6 +744,7 @@
               pop.tabIndex = -1;
               setClaimModalBackgroundInert(true);
               if (backdrop) {
+                window.App?.motion?.resume?.(backdrop);
                 backdrop.hidden = false;
                 backdrop.addEventListener("click", closeClaimPopover, { once: true });
               }
@@ -1031,8 +1035,9 @@
                 fold.type = "button";
                 fold.setAttribute("aria-expanded", "false");
                 fold.addEventListener("click", function () {
-                  const open = more.hidden;
-                  more.hidden = !open;
+                  const open = fold.getAttribute("aria-expanded") !== "true";
+                  if (window.App?.disclosure?.panel) window.App.disclosure.panel(more, open);
+                  else more.hidden = !open;
                   fold.setAttribute("aria-expanded", String(open));
                 });
                 parts.push(fold, more);
@@ -2031,6 +2036,7 @@
             if (group && !group.hover) applyPassageHover(group);
             if (!hoverCard || hoverCard.hidden) return;
             hoverCard.classList.toggle("is-instant", options?.instant === true);
+            if (!options?.instant) window.App?.motion?.hold?.(hoverCard);
             hoverCard.hidden = true;
             pointerInCard = false;
             hoverHiddenAt = Date.now();
@@ -2197,6 +2203,7 @@
             // Nur fuer den Zeiger: der Tabulator erreicht dieselben Wege in
             // der festgehaltenen Karte.
             card.querySelectorAll("button, a[href]").forEach(function (el) { el.tabIndex = -1; });
+            window.App?.motion?.resume?.(card);
             card.hidden = false;
             placeCard(card, cardAnchor(spans), spans);
             keepPinClear(card);
@@ -3367,7 +3374,10 @@
               }
 
               head.addEventListener("click", function () {
-                const open = row.classList.toggle("is-open");
+                const open = head.getAttribute("aria-expanded") !== "true";
+                const show = visible => row.classList.toggle("is-open", visible);
+                if (window.App?.disclosure?.panel) window.App.disclosure.panel(detail, open, show);
+                else show(open);
                 head.setAttribute("aria-expanded", open ? "true" : "false");
               });
 
@@ -3403,8 +3413,9 @@
                 body.appendChild(item);
               });
               toggle.addEventListener("click", function () {
-                const open = body.hidden;
-                body.hidden = !open;
+                const open = toggle.getAttribute("aria-expanded") !== "true";
+                if (window.App?.disclosure?.panel) window.App.disclosure.panel(body, open);
+                else body.hidden = !open;
                 promptWrap.classList.toggle("is-open", open);
                 toggle.setAttribute("aria-expanded", open ? "true" : "false");
               });
@@ -4084,9 +4095,11 @@
             const toggle = event.target.closest?.(".diff-quote-toggle");
             const quote = toggle?.closest(".diff-position")?.querySelector(".diff-position-quote");
             if (!quote) return;
-            quote.hidden = !quote.hidden;
-            toggle.setAttribute("aria-expanded", String(!quote.hidden));
-            toggle.textContent = quote.hidden ? "Show quote" : "Hide quote";
+            const open = toggle.getAttribute("aria-expanded") !== "true";
+            if (window.App?.disclosure?.panel) window.App.disclosure.panel(quote, open);
+            else quote.hidden = !open;
+            toggle.setAttribute("aria-expanded", String(open));
+            toggle.textContent = open ? "Hide quote" : "Show quote";
           });
 
           window.renderConsensusInsights = renderConsensusInsights;

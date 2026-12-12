@@ -1385,6 +1385,7 @@ const sourceSheet = (function () {
     else root.removeAttribute("aria-modal");
     window.App?.popover?.opened(root, { trigger: modal ? null : ref });
     root.hidden = false;
+    window.App?.motion?.resume?.(backdrop);
     backdrop.hidden = !modal;
     ref?.setAttribute("aria-expanded", "true");
     // A sheet takes the focus itself (popover.js); a tap beside it lands on
@@ -1402,7 +1403,10 @@ const sourceSheet = (function () {
     if (!root || root.hidden) return;
     window.App?.popover?.closed(root);
     root.hidden = true;
-    if (backdrop) backdrop.hidden = true;
+    if (backdrop && !backdrop.hidden) {
+      window.App?.motion?.hold?.(backdrop);
+      backdrop.hidden = true;
+    }
     document.removeEventListener("pointerdown", onOutside, true);
     const back = opener;
     opener = null;

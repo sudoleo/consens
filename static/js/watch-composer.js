@@ -484,9 +484,9 @@
     function closePopover({ focus = false } = {}) {
       if (!state.popover) return;
       state.popover = false;
+      App.popover?.closed?.(popover);
       popover.hidden = true;
       when.setAttribute('aria-expanded', 'false');
-      App.popover?.closed?.(popover);
       document.removeEventListener('pointerdown', outside, true);
       if (focus) when.focus({ preventScroll: true });
       sync();

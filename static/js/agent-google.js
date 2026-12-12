@@ -456,10 +456,12 @@
     if (!agentActive()) return;
     ensureSheet();
     sheetOpener = opener instanceof Element ? opener : document.activeElement;
+    App.motion?.resume?.(sheet);
     sheet.hidden = false;
     renderSheet();
     loadConnections();
     requestAnimationFrame(() => {
+      if (sheet.hidden) return;
       const target = [...sheet.querySelectorAll('.agent-google-sheet-body input, .agent-google-sheet-body button')].find(el => !el.disabled)
         || sheet.querySelector('.agent-google-close');
       target?.focus({preventScroll: true});
@@ -467,6 +469,7 @@
   }
   function closeSheet() {
     if (!sheet || sheet.hidden) return;
+    App.motion?.hold?.(sheet, { surface: sheet.firstElementChild });
     sheet.hidden = true; disconnecting = false;
     const visible = el => el && el.isConnected && el.getClientRects().length;
     const target = [sheetOpener, document.getElementById('attachTrigger'), document.getElementById('questionInput')].find(visible);
@@ -949,7 +952,9 @@
       toggle.append(svg('chevron'));
       toggle.addEventListener('click', () => {
         const openNow = toggle.getAttribute('aria-expanded') !== 'true';
-        toggle.setAttribute('aria-expanded', String(openNow)); body.hidden = !openNow;
+        toggle.setAttribute('aria-expanded', String(openNow));
+        if (App.disclosure?.panel) App.disclosure.panel(body, openNow);
+        else body.hidden = !openNow;
         toggle.setAttribute('aria-label', openNow ? `Hide details: ${title(action)}` : `Show details: ${title(action)}`);
       });
       head.append(toggle); body.hidden = true;

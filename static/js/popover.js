@@ -99,7 +99,15 @@
     if (!element) return;
     if (!registry.has(element)) register(element);
     closeAll({ except: element });
+    // The same element can return before its old level has slid away.
+    const previous = sheets.get(element);
+    if (previous && previous !== current) {
+      previous.remove = null;
+      previous.refocus = false;
+      finish(previous);
+    }
     App.motion?.cancelLeave?.(element);
+    App.motion?.resume?.(element);
     aim(element, trigger);
     if (trigger) triggers.set(element, trigger);
     else triggers.delete(element);
@@ -108,7 +116,10 @@
   }
 
   function closed(element) {
-    if (openSet.delete(element)) lastClosed = { trigger: triggers.get(element) || null, at: Date.now() };
+    if (openSet.delete(element)) {
+      lastClosed = { trigger: triggers.get(element) || null, at: Date.now() };
+      if (current?.el !== element) App.motion?.hold?.(element);
+    }
     // Synchronously: the module may move the focus into the page right
     // after closing (Rename focuses the chat's title field), and an inert
     // page would refuse it.
@@ -196,6 +207,11 @@
   // the others do (overlays.css: [data-popover].is-leaving).
   function leave(element, done) {
     closed(element);
+    // A temporary menu must survive a sheet turn as well as a dismissal.
+    if (current?.el === element) {
+      current.remove = done;
+      return;
+    }
     if (App.motion?.leave) App.motion.leave(element, done);
     else done?.();
   }
@@ -211,6 +227,7 @@
   // [data-sheet]; the inline places modules write for their desktop
   // position lose to it.
   //
+  //   data-sheet="start"  lower edge before its first frame
   //   data-sheet="in"     shown; the finger may move it (inline translate)
   //   data-sheet="out"    on its way down (the module closed it)
   //   data-sheet="ghost"  the level that leaves sideways when the sheet
@@ -239,6 +256,7 @@
   const STAYS_LIVE = ".sheet-scrim, [data-sheet], .toast-region, script, style, link, template";
   const KEYBOARD_MIN_PX = 120;
 
+  const sheets = new WeakMap();
   let current = null;   // { el, root, scrim, grip, end, inert, ... }
   let settleQueued = false;
 
@@ -321,6 +339,7 @@
       display: "", listeners: [],
     };
     current = record;
+    sheets.set(element, record);
     const fromBox = from ? from.el.getBoundingClientRect() : null;
     record.display = getComputedStyle(element).display;
 
@@ -332,7 +351,7 @@
     }
     if (from) turnAway(from);
 
-    element.setAttribute("data-sheet", "in");
+    element.setAttribute("data-sheet", from ? "in" : "start");
     addChrome(record);
     raise(record.scrim, record);
     raise(element, record);
@@ -340,6 +359,11 @@
       // The old level goes on top again: it slides away over the new one.
       lower(from.el);
       raise(from.el, null);
+    } else {
+      // Establish the lower edge before the first frame. One CSS transition
+      // can reverse during either leg, including a tap while still rising.
+      void element.offsetHeight;
+      element.setAttribute("data-sheet", "in");
     }
     takeFocus(record);
     makeInert(record);
@@ -350,12 +374,6 @@
     if (from) {
       element.scrollTop = 0;
       slide(record, from.el, { fromHeight: fromBox?.height || 0, back: false, done: () => finish(from) });
-    } else if (!reducedMotion()) {
-      element.animate?.([{ translate: "0 100%" }, { translate: "0 0" }],
-        { duration: motionMs("sheet"), easing: App.motion?.ease?.("out") || "ease-out" });
-    } else {
-      element.animate?.([{ opacity: 0 }, { opacity: 1 }],
-        { duration: motionMs("state"), easing: App.motion?.ease?.("standard") || "ease" });
     }
   }
 
@@ -689,15 +707,16 @@
     record.down = true;
     unlisten(record);
     removeChrome(record);
-    record.el.style.setProperty("display", record.display || "block", "important");
     record.el.style.removeProperty("translate");
     record.el.setAttribute("data-sheet", "ghost");
-    // Its rows still stand while they slide away, as a clone's do in
-    // turn(): nobody reaches them, by finger or by screen reader.
-    record.unreached = { ariaHidden: record.el.getAttribute("aria-hidden"), inert: record.el.inert };
-    record.el.setAttribute("aria-hidden", "true");
-    record.el.inert = true;
     window.clearTimeout(record.timer);
+  }
+
+  function isolate(record) {
+    if (record.unreached) return;
+    record.unreached = { ariaHidden: record.el.getAttribute("aria-hidden"), inert: record.el.inert };
+    record.el.inert = true;
+    record.el.setAttribute("aria-hidden", "true");
   }
 
   function reachable(record) {
@@ -720,6 +739,10 @@
     const { el } = record;
     const inside = el.contains(document.activeElement);
     if (inside) record.refocus = true;
+    // The owner sets hidden or removes its open class in this same task.
+    // Safari would stop drawing it before the first frame of the exit.
+    el.style.setProperty("display", record.display || "block", "important");
+    isolate(record);
     el.setAttribute("data-sheet", "out");
     el.style.removeProperty("translate");
     // Out from where the finger left them (the transition starts at the
@@ -740,6 +763,8 @@
   function revive(record) {
     window.clearTimeout(record.timer);
     reachable(record);
+    record.remove = null;
+    record.el.style.removeProperty("display");
     record.leaving = false;
     record.down = false;
     record.el.setAttribute("data-sheet", "in");
@@ -753,6 +778,8 @@
 
   function finish(record) {
     window.clearTimeout(record.timer);
+    if (sheets.get(record.el) !== record) return;
+    sheets.delete(record.el);
     if (current === record) current = null;
     const { el } = record;
     releaseInert(record);
@@ -779,6 +806,7 @@
       record.scrim.remove();
       record.scrim = null;
     }
+    record.remove?.();
     // Focus that was in the sheet goes back to its control, unless the
     // module or a dialog has already put it somewhere.
     const active = document.activeElement;

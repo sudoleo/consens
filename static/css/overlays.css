@@ -10,9 +10,8 @@
    5. Confirm   App.confirm's question (confirm-dialog.js)
 
    Entrances run from @starting-style; exits keep the layer painted with
-   `display`/`overlay` transitions (allow-discrete), so script opens and
-   closes synchronously and the motion is CSS's alone. Engines without
-   these features show and hide at once.
+   `display`/`overlay` transitions (allow-discrete) or App.motion.hold
+   in WebKit. Focus and logical state change synchronously.
    Loaded after every component layer.
    ========================================================================== */
 
@@ -358,6 +357,7 @@ dialog.modal > .modal-content > .close-button {
 
 /* The answer reader: a dialog over the page, or docked at the side. */
 .answer-reader-dialog {
+  z-index: var(--z-modal);
   opacity: 0;
   translate: var(--reader-enter-x, 0px) var(--reader-enter-y, 8px);
   transition:
@@ -400,6 +400,19 @@ dialog.modal > .modal-content > .close-button {
   .answer-reader-dialog[open]::backdrop { opacity: 0; }
 }
 
+/* Phone readers occupy the whole screen, just like Settings and Help. */
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .answer-reader-dialog {
+    --reader-enter-y: 100%;
+    opacity: 1;
+    transition-duration: var(--dur-sheet-out);
+  }
+  .answer-reader-dialog[open] { transition-duration: var(--dur-sheet); }
+  @starting-style {
+    .answer-reader-dialog[open] { opacity: 1; }
+  }
+}
+
 /* --------------------------------------------------------------------------
    3. Popovers
 
@@ -410,7 +423,7 @@ dialog.modal > .modal-content > .close-button {
    -------------------------------------------------------------------------- */
 :is(.attach-menu, .email-popup, .model-picker-menu, .sidebar-quota,
   .consensus-actions-menu, .claim-popover, .insight-preview, .bookmark-menu, .agent-files-menu,
-  .memory-selection-menu, .source-sheet) {
+  .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .source-sheet) {
   transform-origin: var(--popover-origin-x, 50%) var(--popover-origin-y, 0%);
   transition-property: opacity, translate, scale, display, overlay;
   transition-duration: var(--dur-state);
@@ -421,6 +434,7 @@ dialog.modal > .modal-content > .close-button {
 :is(.attach-menu[hidden], .email-popup[hidden], .model-picker-menu:not(.is-open),
   .sidebar-quota:not(.is-open), .consensus-actions-menu:not(.open),
   .claim-popover[hidden], .insight-preview[hidden], .agent-files-menu[hidden], .memory-selection-menu[hidden],
+  .file-viewer-menu[hidden], .answer-reader-picker-menu[hidden], .wc-popover[hidden],
   .source-sheet[hidden], [data-popover].is-leaving) {
   opacity: 0;
   translate: 0 var(--popover-shift, -4px);
@@ -434,6 +448,7 @@ dialog.modal > .modal-content > .close-button {
   :is(.attach-menu:not([hidden]), .email-popup:not([hidden]), .model-picker-menu.is-open,
     .sidebar-quota.is-open, .consensus-actions-menu.open, .claim-popover:not([hidden]),
     .insight-preview:not([hidden]), .bookmark-menu, .agent-files-menu:not([hidden]), .memory-selection-menu:not([hidden]),
+    .file-viewer-menu:not([hidden]), .answer-reader-picker-menu:not([hidden]), .wc-popover:not([hidden]),
     .source-sheet:not([hidden])) {
     opacity: 0;
     translate: 0 var(--popover-shift, -4px);
@@ -485,7 +500,7 @@ dialog.modal > .modal-content > .close-button {
 
    The geometry is !important: modules write their desktop place inline
    (top, left, a width, a max-height) and know nothing of the sheet.
-   data-sheet: "in" (shown), "out" (on its way down), "ghost" (the level
+   data-sheet: "start" (below the screen), "in" (shown), "out" (on its way down), "ghost" (the level
    that slides away when the sheet turns to the next one).
    -------------------------------------------------------------------------- */
 [data-popover][data-sheet] {
@@ -542,6 +557,14 @@ dialog.modal > .modal-content > .close-button {
 
 [data-popover][data-sheet][data-sheet-turning] {
   overflow: hidden !important;
+}
+
+[data-popover][data-sheet="start"] {
+  translate: 0 100% !important;
+}
+
+[data-popover][data-sheet="in"]:not([data-sheet-dragging]) {
+  transition: translate var(--dur-sheet) var(--ease-out) !important;
 }
 
 [data-popover][data-sheet="out"] {
@@ -1157,12 +1180,19 @@ dialog.modal > .modal-content > .close-button {
   .toast,
   :is(.attach-menu, .email-popup, .model-picker-menu, .sidebar-quota,
     .consensus-actions-menu, .claim-popover, .insight-preview, .bookmark-menu, .agent-files-menu,
-    .memory-selection-menu, .source-sheet) {
+    .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .source-sheet) {
     translate: none !important;
     scale: none !important;
   }
 
-  /* A sheet fades out where it stands; the finger still moves it. */
+  /* A sheet fades where it stands; the finger still moves it. */
+  [data-popover][data-sheet="start"] {
+    opacity: 0 !important;
+    translate: none !important;
+  }
+  [data-popover][data-sheet="in"]:not([data-sheet-dragging]) {
+    transition: opacity var(--dur-state) var(--ease-standard) !important;
+  }
   [data-popover][data-sheet="out"] {
     opacity: 0 !important;
     translate: none !important;

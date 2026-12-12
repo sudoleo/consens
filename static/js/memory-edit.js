@@ -173,7 +173,10 @@
 
   function hideMenu() {
     const menu = document.getElementById("memorySelectionMenu");
-    if (menu) menu.hidden = true;
+    if (menu && !menu.hidden) {
+      window.App?.motion?.hold?.(menu);
+      menu.hidden = true;
+    }
   }
 
   // Where a finger selected, the system's own menu (Copy, Look Up …) sits
@@ -207,6 +210,7 @@
         : group === "memory" ? !rememberable
         : !(askable && rememberable);
     });
+    window.App?.motion?.resume?.(menu);
     menu.hidden = false;
     menu.style.visibility = "hidden";
     requestAnimationFrame(() => {
@@ -319,17 +323,25 @@
     document.getElementById("memoryEditStatus").textContent = "";
     state.requestId = makeRequestId();
     state.requestFeedback = textarea.value.trim();
+    window.App?.motion?.resume?.(backdrop);
     backdrop.hidden = false;
     updateCounter();
     requestAnimationFrame(() => {
+      if (backdrop.hidden) return;
       textarea.focus();
       textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     });
   }
 
+  function hideBackdrop() {
+    const backdrop = document.getElementById("memoryEditBackdrop");
+    window.App?.motion?.hold?.(backdrop);
+    backdrop.hidden = true;
+  }
+
   function closeDialog() {
     if (state.busy) return;
-    document.getElementById("memoryEditBackdrop").hidden = true;
+    hideBackdrop();
     state.returnFocus?.focus?.();
   }
 
@@ -495,7 +507,7 @@
       }, binding);
       if (epoch !== state.epoch) return;
       if (result.status === "processing") throw new Error("This Memory change is still being made. Try again in a moment.");
-      document.getElementById("memoryEditBackdrop").hidden = true;
+      hideBackdrop();
       memoryChanged();
       if (epoch !== state.epoch || !bindingIsCurrent(binding)) return;
       showUndo(result, intent, binding);
