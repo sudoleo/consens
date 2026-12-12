@@ -1334,10 +1334,16 @@ body:has(.watch-page:not([hidden])) .temporary-chat-button,
     background-color: var(--hover);
   }
 }
-/* A row answers a press the way a list does: it darkens a step while held,
-   it does not shrink. */
-.sidebar .bookmark:not(.is-renaming, .is-pending):active {
-  background-color: var(--app-surface-selected, var(--sidebar-hover));
+/* A row answers a mouse's press the way a list does: it darkens a step
+   while held, it does not shrink. Under a finger it keeps its colour (no
+   :active here, no data-pressed in foundation.css): a tap opens the chat at
+   once, a long press its menu with a tick. When the page answers a touch
+   late, iOS runs its own long press and leaves a picture of the row as it
+   was painted then, tint and shadow, until the next tap. */
+@media (hover: hover) and (pointer: fine) {
+  .sidebar .bookmark:not(.is-renaming, .is-pending):active {
+    background-color: var(--app-surface-selected, var(--sidebar-hover));
+  }
 }
 /* "…": more options for this chat (Rename, Share, Delete). Quiet until the
    row is pointed at or focused, always there on touch. */

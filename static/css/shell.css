@@ -4596,8 +4596,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 .chat-project.is-loading { opacity: .58; pointer-events: none; }
 .chat-project:focus-within .bookmark-menu-button,
 .chat-project.has-menu .bookmark-menu-button { opacity: 1; }
-.chat-project:not(.is-renaming):active,
+/* A press only under a mouse, as a chat's row (layout.css says why). */
 .chat-project.is-current { background: var(--selected); }
+@media (hover: hover) and (pointer: fine) {
+  .chat-project:not(.is-renaming):active { background: var(--selected); }
+}
 .chat-project.has-menu { background: var(--raise); }
 
 .sidebar .bookmark.in-project { padding-left: 38px; }
@@ -4632,8 +4635,10 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .chat-project-empty {
     min-height: 40px; margin: 0; padding: 0 10px 0 42px; border-radius: var(--radius-sm); font-size: var(--font-size-sm);
   }
-  .chat-project.is-current,
-  .chat-project:not(.is-renaming):active { background: var(--drawer-tint-strong); }
+  .chat-project.is-current { background: var(--drawer-tint-strong); }
+  @media (hover: hover) and (pointer: fine) {
+    .chat-project:not(.is-renaming):active { background: var(--drawer-tint-strong); }
+  }
   .chat-project.has-menu { background: var(--drawer-tint); }
   @media (hover: hover) and (pointer: fine) {
     .chat-project:hover,

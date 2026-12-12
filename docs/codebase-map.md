@@ -1701,7 +1701,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
   ihr Zeilenmenü als Blatt (`App.haptic("light")`). Bei gespeicherten Chats
   gilt langes Drücken auch auf großen Touchscreens. Rechtsklick öffnet das
-  gleiche Menü. Ohne Hover gehört die ganze Breite dem Titel, erst bei
+  gleiche Menü. Unter dem Finger färben sich Chat- und Projektzeilen nicht
+  (`:active` nur mit Maus, `data-pressed` ausgenommen): Nimmt die Seite eine
+  Berührung spät an, lässt iOS sonst ein Bild der gedrückten Zeile samt
+  Schatten bis zum nächsten Tippen stehen. Ohne Hover gehört die ganze Breite dem Titel, erst bei
   Tastaturfokus erhält die Menütaste Platz. Die
   Liste lädt beim Scrollen nach (`IntersectionObserver` auf
   `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Fuß: die

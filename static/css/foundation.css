@@ -194,8 +194,9 @@
     -webkit-touch-callout: default;
   }
 
-  /* A sheet's rows step on their own (overlays.css "Sheets"). */
-  [data-pressed]:not([data-sheet] *) {
+  /* A sheet's rows step on their own (overlays.css "Sheets"); the chat
+     list's rows take no step under a finger (layout.css says why). */
+  [data-pressed]:not([data-sheet] *, #bookmarksContainer *) {
     box-shadow: inset 0 0 0 100vmax var(--hover) !important;
   }
 
