@@ -1494,11 +1494,11 @@
   "Previous passage": "Vorherige Stelle",
   "Next passage": "Nächste Stelle",
   "1 minor note": "1 kleinere Anmerkung",
+  "{answer} on the answer · {work} on the work": "{answer} zur Antwort · {work} zum Ablauf",
   "{count} minor notes": "{count} kleinere Anmerkungen",
   "The reviewers marked nothing in this answer.": "Die Prüfer haben in dieser Antwort nichts markiert.",
   "All details": "Alle Details",
   "All {count} notes": "Alle {count} Anmerkungen",
-  "All notes": "Alle Anmerkungen",
   "Not reviewed because the reviewers did not finish": "Nicht geprüft, weil die Prüfer nicht fertig geworden sind",
   "Stopped. These notes came while the agent was working.": "Gestoppt. Diese Anmerkungen kamen, während der Agent arbeitete."
 }

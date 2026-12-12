@@ -567,12 +567,56 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         quota.click()
         expect(dialog).to_have_attribute('data-settings-level', '2')
         expect(page.locator('#settingsQuota .quota-figure-value')).to_have_text('62%')
+        bar_width = page.locator('#settingsQuota .quota-track').evaluate('el => el.clientWidth')
+        assert 0 < bar_width <= width - 32
         page.locator('#settingsBackButton').click()
         page.locator('#settingsArchiveRow').click()
         expect(page.locator('#chatArchiveDialog')).to_be_visible()
         page.keyboard.press('Escape')
         expect(page.locator('#chatArchiveDialog')).to_be_hidden()
         expect(page.locator('#settingsArchiveRow')).to_be_focused()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_settings_search_leads_to_account_actions_without_running_them(browser, phase4_server, width):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
+    try:
+        page.set_viewport_size({"width": width, "height": 820})
+        phone = width <= 640
+        if phone:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        search = page.locator("#settingsSearch")
+        search.fill("konto")
+        hits = page.locator("#settingsHits .settings-hit")
+        if phone:
+            expect(page.locator("#settingsHits .settings-hit-section")).to_have_text("Account")
+            expect(hits.first).to_have_text("Plan")
+            expect(hits).to_contain_text(["Daily allowance", "Archived chats", "Log out", "Delete account"])
+            search.press("Escape")
+            expect(hits).to_have_count(0)
+            expect(page.locator("#settingsAccountRow")).to_be_visible()
+            search.fill("openrouter")
+            expect(hits).to_have_text(["OpenRouter"])
+        else:
+            for selector in ("#settingsPlanRow", "#settingsQuota", "#settingsArchiveRow", "#settingsLogoutRow"):
+                expect(page.locator(selector)).to_be_visible()
+
+        search.fill("archiv")
+        search.press("Enter")
+        expect(page.locator("#settingsArchiveRow")).to_be_visible()
+        expect(page.locator("#chatArchiveDialog")).to_be_hidden()
+        if phone:
+            page.locator("#settingsBackButton").click()
+            expect(search).to_have_value("archiv")
+            expect(hits).to_have_text(["Archived chats"])
+        else:
+            expect(page.locator("#settingsArchiveRow")).to_be_focused()
+            search.fill("logout")
+            search.press("Enter")
+            expect(page.locator("#settingsLogoutRow")).to_be_focused()
     finally:
         context.close()
 
@@ -610,7 +654,7 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
         context.close()
 
 
-def test_guest_phone_drawer_offers_log_in_over_settings(browser, phase4_server):
+def test_guest_phone_drawer_names_its_destinations_above_log_in(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, initial_uid=None)
     try:
         page.set_viewport_size({'width': 390, 'height': 820})
@@ -620,7 +664,11 @@ def test_guest_phone_drawer_offers_log_in_over_settings(browser, phase4_server):
         settings = page.locator('#editSystemPromptBtn')
         expect(login).to_be_visible()
         expect(settings).to_be_visible()
-        assert login.bounding_box()['y'] + login.bounding_box()['height'] <= settings.bounding_box()['y']
+        expect(settings.locator('.guest-settings-label')).to_be_visible()
+        expect(page.locator('#viewSwitchWatches span')).to_be_visible()
+        ids = page.locator('.sidebar-footer-row button:visible').evaluate_all("buttons => buttons.map(b => b.id)")
+        assert ids == ['newRunButton', 'viewSwitchWatches', 'editSystemPromptBtn', 'drawerLoginButton']
+        assert login.bounding_box()['y'] >= settings.bounding_box()['y'] + settings.bounding_box()['height']
         settings.click()
         expect(page.locator('#settingsGuestRow')).to_be_visible()
         expect(page.locator('#settingsAccountRow')).to_be_hidden()
@@ -628,6 +676,7 @@ def test_guest_phone_drawer_offers_log_in_over_settings(browser, phase4_server):
         expect(page.locator('#settingsFeedbackRow')).to_be_visible()
     finally:
         context.close()
+
 
 def test_mobile_actions_keep_dialogs_focus_and_new_chat_behavior(browser, phase4_server):
     context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
@@ -960,5 +1009,36 @@ def test_iphone_safari_finds_the_page_colour_at_both_bars(browser, phase4_server
         expect(page.locator('.app-mobile-header')).to_be_visible()
         bars = page.evaluate(SAFARI_BAR_COLOURS)
         assert bars['top'] == bars['page'] and bars['bottom'] == bars['page'], bars
+    finally:
+        context.close()
+
+
+def test_blocked_comparison_opens_the_allowance_and_keeps_the_question(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_function("() => window.App.runMode?.effective() === 'agent'")
+        draft = "Which train should I take?"
+        page.fill("#questionInput", draft)
+        page.evaluate("""() => {
+            App.renderUsageDisplay({token_budget: {
+                limit: 660000, used: 655000, estimated: 0, reserved: 0, remaining: 5000,
+                revision: 6, day: '2099-01-01', run_estimates: {compare: 32000, consensus: 55000, deep_think: 150000}}})
+            App.runMode.set('compare')
+        }""")
+        page.click("#sendButton")
+        expect(page.locator("#runBlocked")).to_be_visible()
+        page.locator("#runBlockedActions button").last.click()
+        expect(page.locator("#settingsQuota .quota-figure-value")).to_have_text("<1%")
+        expect(page.locator("#settingsQuota .quota-detail-words")).to_contain_text("5%")
+        for _ in range(2):
+            page.locator("#settingsBackButton").click()
+        page.locator("#closeSystemPromptModal").click()
+        expect(page.locator("#questionInput")).to_have_value(draft)
+        page.evaluate("App.runMode.set('agent')")
+        expect(page.locator("#runBlocked")).to_be_visible()
+        expect(page.locator(".hero-greeting").first).to_be_hidden()
+        page.click("#runBlockedClose")
+        expect(page.locator("#questionInput")).to_have_value(draft)
     finally:
         context.close()

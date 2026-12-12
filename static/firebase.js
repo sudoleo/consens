@@ -1300,15 +1300,30 @@ function setGooglePending(isPending, label = "Waiting for Google…") {
   googleLabelEl.textContent = isPending ? label : "Continue with Google";
 }
 
-function clearAuthMessages() {
-  [loginErr, registerErr, googleErr, loginNoticeEl].forEach(node => { node.textContent = ""; });
-  emailEl.removeAttribute("aria-invalid");
-  passEl.removeAttribute("aria-invalid");
+function clearFieldErrors() {
+  loginErr.textContent = "";
+  registerErr.textContent = "";
+  for (const field of [emailEl, passEl]) {
+    field.removeAttribute("aria-invalid");
+    field.removeAttribute("aria-errormessage");
+  }
 }
+
+function clearAuthMessages() {
+  clearFieldErrors();
+  googleErr.textContent = "";
+  loginNoticeEl.textContent = "";
+}
+
+formEl.addEventListener("input", event => {
+  if (event.target !== emailEl && event.target !== passEl) return;
+  if (emailEl.hasAttribute("aria-invalid") || passEl.hasAttribute("aria-invalid")) clearFieldErrors();
+});
 
 function showFieldError(target, field, message) {
   target.textContent = message;
   field.setAttribute("aria-invalid", "true");
+  field.setAttribute("aria-errormessage", target.id);
   field.focus();
 }
 
@@ -1345,6 +1360,7 @@ function setMode(mode) {
   });
 
   passFieldEl.hidden = current !== "login";
+  emailEl.enterKeyHint = current === "login" ? "next" : "go";
   forgotRowEl.hidden = current !== "login";
   singleMailNoteEl.classList.toggle("u-display-none", !isRegister);
   confirmRegisterBtn.classList.toggle("u-display-none", !isRegister);
@@ -1395,8 +1411,15 @@ passRevealEl.addEventListener("click", () => {
   passEl.focus();
 });
 
-// One form for both tabs: Enter and the mobile keyboard's "Go" submit it,
-// and the tab decides what that means.
+// In password mode the phone offers Next on the email field. Let Enter
+// submit a filled pair (including autofill) and leave composition to the IME.
+emailEl.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || window.App?.isComposingKey?.(event) || formEl.dataset.mode !== "login") return;
+  if (!passEl.value && EMAIL_PATTERN.test(emailEl.value.trim())) {
+    event.preventDefault();
+    passEl.focus();
+  }
+});
 formEl.addEventListener("submit", event => {
   event.preventDefault();
   if (formEl.dataset.mode === "register") handleRegister();
@@ -1621,6 +1644,10 @@ async function handleEmailLogin() {
     showFieldError(loginErr, emailEl, "Enter your email address.");
     return;
   }
+  if (!EMAIL_PATTERN.test(email)) {
+    showFieldError(loginErr, emailEl, "Check the email address. It looks incomplete.");
+    return;
+  }
   if (!password) {
     showFieldError(loginErr, passEl, "Please enter your password.");
     return;
@@ -1651,7 +1678,10 @@ async function handleEmailLogin() {
     // moment later, so the text on screen would never match.
     const message = mapFirebaseLoginError(error);
     loginErr.textContent = message;
-    if (message === WRONG_CREDENTIALS_MESSAGE) passEl.setAttribute("aria-invalid", "true");
+    if (message === WRONG_CREDENTIALS_MESSAGE) {
+      passEl.setAttribute("aria-invalid", "true");
+      passEl.setAttribute("aria-errormessage", loginErr.id);
+    }
     trackAppEvent("auth_email_login_result", { status: "error" });
   }
 }

@@ -69,3 +69,43 @@ def test_the_first_question_sets_the_account_up_names_the_providers_and_goes_out
         assert page.evaluate("() => window.App.aiConsent.needed()") is False
     finally:
         context.close()
+
+
+def test_first_send_can_retry_in_place_without_losing_the_draft_or_choices(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    attempts, prepared = [], []
+
+    def agree(route):
+        attempts.append(route.request.method)
+        if len(attempts) == 1:
+            return route.fulfill(status=503, body="{}")
+        return _json(route, {"ai_consent": True})
+
+    try:
+        page.set_viewport_size({"width": 320, "height": 568})
+        page.route("**/user_status", lambda route: _json(route, {
+            "is_pro": False, "limit": 3, "deep_limit": 0, "ai_consent": False}))
+        page.route("**/api/my/ai-consent", agree)
+        page.route("**/prepare", lambda route: (
+            prepared.append(route.request.post_data_json), _json(route, {"system_prompt": "Prepared prompt"})))
+        page.route("**/ask_*", lambda route: _json(route, {"response": "An answer", "sources": []}))
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("() => window.App.aiConsent?.needed() === true")
+        page.fill("#questionInput", QUESTION)
+        page.click("#sendButton")
+        content = page.locator('#firstRunDialog .first-run-content:not([data-sheet="ghost"])')
+        content.locator(".first-run-view", has=page.locator('input[value="all"]')).click()
+        content.locator(".first-run-next").click()
+        content.locator(".confirm-accept").click()
+        expect(content.get_by_role("alert")).to_contain_text("Try again")
+        expect(page.locator("#questionInput")).to_have_value(QUESTION)
+        assert not prepared and page.evaluate("() => window.App.aiConsent.needed()")
+        content.locator(".first-run-back").click()
+        expect(content.locator('input[value="all"]')).to_be_checked()
+        content.locator(".first-run-next").click()
+        content.locator(".confirm-accept").click()
+        page.wait_for_function(f"() => window.App.runRegistry.visible()?.question === {QUESTION!r}")
+        assert attempts == ["POST", "POST"] and len(prepared) == 1
+        assert page.evaluate("() => document.body.dataset.consensusHighlightMode") == "all"
+    finally:
+        context.close()

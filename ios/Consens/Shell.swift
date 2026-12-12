@@ -12,15 +12,16 @@ final class Shell {
         /// frame: the cover (the launch screen's picture) stands over it.
         case covered
         case ready
-        /// The first page never arrived.
         case offline
+        case unavailable
+
+        var failed: Bool { self == .offline || self == .unavailable }
     }
 
     let config: AppConfig
     let google: GoogleSignIn
     let page: WebPage
     private(set) var phase: Phase = .covered
-    /// The offline view is trying again: a quiet progress instead of its button.
     private(set) var retrying = false
     /// The page's theme. Until the page says it, the one it said last time;
     /// nil only before it ever did (the system's then).
@@ -32,6 +33,7 @@ final class Shell {
 
     @ObservationIgnored private let memory: AppearanceMemory
     @ObservationIgnored private let network = NetworkWatch()
+    @ObservationIgnored private var opening: URL?
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var uncovering: Task<Void, Never>?
@@ -97,7 +99,12 @@ final class Shell {
 
     /// "Try again" in the offline view.
     func retry() {
-        guard phase == .offline, !retrying else { return }
+        guard phase.failed, !retrying else { return }
+        haptics?.play(.light)
+        reconnect()
+    }
+
+    private func reconnect() {
         retrying = true
         open(config.home)
     }
@@ -115,7 +122,8 @@ final class Shell {
 
     private func open(_ url: URL) {
         loading?.cancel()
-        let navigation = page.load(url)
+        opening = url
+        let navigation = page.load(URLRequest(url: url, timeoutInterval: 15))
         loading = Task { [weak self] in
             do {
                 for try await event in navigation where event == .committed {
@@ -124,20 +132,38 @@ final class Shell {
                 }
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                self.retrying = false
-                // A page that is already there stays; only a first load that
-                // never arrived shows the offline view.
-                if self.phase != .ready { self.phase = .offline }
+                // A server that times out does not mean the phone is offline.
+                self.failed(self.network.offline ? .offline : .unavailable)
             }
         }
+    }
+
+    // A server error is a successful navigation to WebKit. Reject it
+    // before it replaces the cover with the server's error document.
+    // Once the first document commits, previews and frames are the
+    // page's responsibility, even if they request this same URL.
+    func rejectLaunchResponse(_ response: URLResponse) -> Bool {
+        guard let opening, response.url == opening, let http = response as? HTTPURLResponse,
+            http.statusCode >= 400 || http.statusCode == 204 || http.statusCode == 205
+        else { return false }
+        loading?.cancel()
+        failed(.unavailable)
+        return true
+    }
+
+    private func failed(_ failure: Phase) {
+        opening = nil
+        uncovering?.cancel()
+        retrying = false
+        // A working page stays usable even if a later request fails.
+        if phase != .ready { phase = failure }
     }
 
     /// The page is coming. The cover waits for it to say it has painted,
     /// but not for ever.
     private func arrived() {
-        retrying = false
-        if phase == .offline { phase = .covered }
-        guard phase == .covered else { return }
+        opening = nil
+        guard phase != .ready else { return }
         uncovering?.cancel()
         uncovering = Task { [weak self] in
             try? await Task.sleep(for: Self.coverLimit)
@@ -148,14 +174,15 @@ final class Shell {
 
     private func uncover() {
         uncovering?.cancel()
-        guard phase == .covered else { return }
+        guard phase == .covered || retrying else { return }
+        retrying = false
         phase = .ready
     }
 
     /// Back online while the offline view shows: it tries by itself.
     private func networkReturned() {
-        guard phase == .offline else { return }
-        retry()
+        guard phase.failed, !retrying else { return }
+        reconnect()
     }
 
     /// iOS ends a web content process under memory pressure, mostly while
@@ -167,6 +194,7 @@ final class Shell {
                 for try await _ in page.navigations {}
                 return
             } catch WebPage.NavigationError.webContentProcessTerminated {
+                guard !phase.failed || retrying else { continue }
                 if phase == .ready { phase = .covered }
                 open(page.url ?? config.home)
             } catch {

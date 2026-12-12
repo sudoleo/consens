@@ -25,12 +25,12 @@
 // becomes the page, as App.popover.turn does for sheets.
 //
 // A choice opens a sheet (App.popover) with the setting's help on top and
-// one sentence per option; a switch is the checkbox drawn as the iPhone's
+// a hint for choices that need one; a switch is the checkbox drawn as the iPhone's
 // switch (components-modals.css).
 // App.settingsTabs calls follow() whenever a section is chosen; links into
 // Settings (App.settingsTabs.activate with focus) open the section at once.
 //
-// Exports: window.App.settingsPhone { follow, refresh, back, active, level }
+// Exports: window.App.settingsPhone { follow, refresh, back, active, level, renderHits }
 // =====================================================================
 (() => {
   const App = window.App = window.App || {};
@@ -40,14 +40,9 @@
   const UNDER = 0.3;
 
   const THEMES = [
-    { value: "light", label: "Light", description: "Dark text on a light background." },
-    { value: "dark", label: "Dark", description: "Light text on a dark background." },
+    { value: "light", label: "Light" },
+    { value: "dark", label: "Dark" },
   ];
-  // The languages keep their names in their own language (translate="no"
-  // in the page); what they do is said in the reader's.
-  const OPTION_HINTS = {
-    languageSelect: { en: "Menus and texts in English.", de: "Menus and texts in German." },
-  };
   const CHECK = '<svg class="settings-choice-check" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const GLYPHS = {
     agentGithubSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="is-filled"><path d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg>',
@@ -64,6 +59,7 @@
     openedAt: 0,
     swipe: null,
     queued: false,
+    hit: null,
   };
 
   function phone() {
@@ -215,7 +211,7 @@
 
   function preview(field) {
     const text = (field?.value || "").replace(/\s+/g, " ").trim();
-    return { value: text || t("None"), own: Boolean(text) };
+    return { value: text, own: Boolean(text) };
   }
 
   function githubConnected() {
@@ -519,10 +515,7 @@
     const finish = () => {
       setLevel(0);
       const query = nodes.search?.value.trim();
-      if (query) {
-        App.settingsSearch?.run(query);
-        renderHits();
-      }
+      if (query) App.settingsSearch?.run(query);
     };
     const row = panel ? nodes.nav.querySelector(`[data-settings-tab="${panel.id}"]`) : null;
     setLevel(0);
@@ -548,6 +541,8 @@
       onHide: options.onHide || null,
       scroll: nodes.body.scrollTop,
     };
+    // A quick tap can beat the search highlight. Leave it on the row behind.
+    target.classList.remove("is-settings-found");
     target.classList.add("is-settings-page");
     nodes.body.setAttribute("data-settings-focus", "");
     options.onShow?.();
@@ -603,6 +598,7 @@
     finishMoving();
     if (state.page) dropPage();
     state.level = 0;
+    state.hit = null;
     nodes.side.scrollTop = 0;
     nodes.body.scrollTop = 0;
     renderHits();
@@ -647,7 +643,7 @@
       return {
         title: nameOf(row),
         lead: "",
-        options: THEMES.map(theme => ({ value: theme.value, label: t(theme.label), description: t(theme.description) })),
+        options: THEMES.map(theme => ({ value: theme.value, label: t(theme.label), description: "" })),
         current: dark() ? "dark" : "light",
         pick: value => {
           if ((value === "dark") !== dark()) document.getElementById("mobileModeToggle")?.click();
@@ -658,8 +654,7 @@
     if (!select) return null;
     const options = Array.from(select.options).filter(option => !option.hidden && !option.disabled).map(option => ({
       value: option.value, label: textOf(option),
-      description: option.dataset.description
-        || (OPTION_HINTS[id]?.[option.value] ? t(OPTION_HINTS[id][option.value]) : ""),
+      description: option.dataset.description || "",
       lang: option.getAttribute("lang") || "",
     }));
     // The setting's help, unless a script made it the chosen option's
@@ -855,6 +850,9 @@
   function renderHits() {
     if (!nodes.hits) return;
     const searching = phone() && Boolean(App.settingsSearch?.active?.());
+    // During the slide and an interactive swipe back, the pane below
+    // the section is still the results the reader came from.
+    if (!searching && phone() && state.hit) return;
     nodes.content.toggleAttribute("data-settings-searching", searching);
     if (!searching) {
       nodes.hits.hidden = true;
@@ -862,26 +860,44 @@
       nodes.hitsEmpty.hidden = true;
       return;
     }
-    const rows = Array.from(nodes.body.querySelectorAll(
-      ".settings-category:not([hidden]) .settings-group > .settings-section:not(.is-search-miss)"))
-      .filter(row => !row.hidden && row.getClientRects().length);
-    nodes.hits.replaceChildren(...rows.map(row => {
+    // A whole group such as OpenRouter can live a page deeper. Both its
+    // controls lead to the same visible row, so offer that destination once.
+    const rows = new Set();
+    for (const row of nodes.body.querySelectorAll(
+      ".settings-category:not([hidden]) .settings-group > .settings-section:not([hidden], .is-search-miss)")) {
+      const group = row.closest(".settings-group[data-settings-page]");
+      const target = group ? rowFor(group) : row;
+      if (target?.getClientRects().length) rows.add(target);
+    }
+    const results = document.createDocumentFragment();
+    let lastPanel = null;
+    let returning = null;
+    for (const row of rows) {
+      const panel = row.closest(".settings-category");
+      if (panel !== lastPanel) {
+        const heading = document.createElement("h3");
+        heading.className = "settings-hit-section";
+        heading.textContent = panelName(panel.id);
+        heading.setAttribute("data-i18n-skip", "");
+        results.append(heading);
+        lastPanel = panel;
+      }
       const hit = document.createElement("button");
       hit.type = "button";
       hit.className = "settings-hit";
       hit.setAttribute("data-i18n-skip", "");
-      const name = document.createElement("span");
-      name.className = "settings-hit-name";
-      name.textContent = nameOf(row) || textOf(row).slice(0, 60);
-      const where = document.createElement("span");
-      where.className = "settings-hit-section";
-      where.textContent = panelName(row.closest(".settings-category")?.id);
-      hit.append(name, where);
+      hit.innerHTML = '<span class="settings-hit-name"></span>' + CHEVRON;
+      hit.firstElementChild.textContent = nameOf(row) || textOf(row).slice(0, 60);
+      if (row === state.hit) returning = hit;
       hit.addEventListener("click", () => jumpTo(row));
-      return hit;
-    }));
-    nodes.hits.hidden = !rows.length;
-    nodes.hitsEmpty.hidden = rows.length > 0;
+      results.append(hit);
+    }
+    nodes.hits.replaceChildren(results);
+    nodes.hits.hidden = !rows.size;
+    nodes.hitsEmpty.hidden = rows.size > 0;
+    state.hit = null;
+    returning?.focus({ preventScroll: true });
+    return rows.size;
   }
 
   // A hit opens its section at the setting; the words stay in the field for
@@ -890,10 +906,10 @@
     const query = nodes.search.value;
     const panel = row.closest(".settings-category");
     nodes.search.blur();
+    state.hit = row;
     App.settingsSearch?.clear();
     nodes.search.value = query;
     App.settingsTabs?.activate(panel.id, { via: "nav" });
-    nodes.content.removeAttribute("data-settings-searching");
     const top = row.getBoundingClientRect().top - nodes.body.getBoundingClientRect().top;
     nodes.body.scrollTop = Math.max(0, top - 24);
     row.classList.remove("is-settings-found");
@@ -1004,10 +1020,7 @@
         } else if (commit) {
           setLevel(0);
           const query = nodes.search?.value.trim();
-          if (query) {
-            App.settingsSearch?.run(query);
-            renderHits();
-          }
+          if (query) App.settingsSearch?.run(query);
         }
       },
     });
@@ -1016,8 +1029,8 @@
   // ---- Wiring -------------------------------------------------------------
 
   function onClick(event) {
-    if (!phone()) return;
     const row = event.target.closest?.(".settings-row, .settings-account-row, .settings-side-row");
+    if (!phone() && !row?.classList.contains("settings-account-action")) return;
     if (row && nodes.dialog.contains(row)) {
       // A link out of the app opens as a link does.
       if (row.matches("a[href]")) return;
@@ -1037,8 +1050,8 @@
       else if (row.id === "settingsFeedbackRow") App.feedback?.open?.({ currentTarget: row });
       else if (row.id === "settingsSharedLinksRow") { opener(); window.openShareDialog?.("list"); }
       else if (row.id === "settingsPlanRow") { opener(); App.showAccessInfo?.(); }
-      else if (row.id === "settingsArchiveRow") App.chatArchive?.open?.({ opener: row });
-      else if (row.id === "settingsLogoutRow") document.getElementById("logoutButton")?.click();
+      else if (row.id === "settingsArchiveRow") { opener(); App.chatArchive?.open?.({ opener: row }); }
+      else if (row.id === "settingsLogoutRow") { opener(); document.getElementById("logoutButton")?.click(); }
       return;
     }
     // The words under a switch (a page shows them) are not a second switch.
@@ -1088,7 +1101,6 @@
     });
     nodes.side.addEventListener("scroll", syncScrolled, { passive: true });
     nodes.body.addEventListener("scroll", syncScrolled, { passive: true });
-    nodes.search?.addEventListener("input", renderHits);
     nodes.dialog.addEventListener("pointerdown", onPointerDown, true);
     nodes.dialog.addEventListener("pointermove", onPointerMove, true);
     nodes.dialog.addEventListener("pointerup", onPointerUp, true);
@@ -1121,7 +1133,7 @@
     refresh();
   }
 
-  App.settingsPhone = { follow, refresh, back, active, level: () => state.level };
+  App.settingsPhone = { follow, refresh, back, active, level: () => state.level, renderHits };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();

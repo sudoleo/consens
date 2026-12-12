@@ -959,7 +959,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       wandern bis „Logout“, Escape schließt und fokussiert wieder den Avatar.
       Mit Agent Mode steht das Eingabefeld mit Begrüßung mittig und wechselt
       nach dem Senden in den geführten Thread. Ausschalten zeigt sofort das
-      Vergleichsraster mit ausgewählten Modellen und ruhigen Platzhaltern;
+      Vergleichsraster mit den Namen der ausgewählten Modelle ohne Platzhalter,
       der Composer gleitet nach unten. Mobil einspaltig, alle Modelle oberhalb
       des fixierten Composers erreichbar. Light/Dark, Reduced Motion,
       Modellauswahl, gespeichertes Off und „New comparison“ prüfen. Anschalten
@@ -1804,7 +1804,7 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       zeigt kein `#signin=` mehr, kurz „Signing you in…“, dann die App
       angemeldet, ohne Bestätigungs-Streifen und ohne Passwortschritt. Derselbe
       Link noch einmal (abgemeldet): „This link has expired or was already
-      used.“ mit „Email me a new link“. Log in → „Email me a link instead“ →
+      used.“ mit „Email me a new link“. Log in → „Use an email link“ →
       Mail „Your login link for consens.io“ → Knopf „Log in“. Link auf einem
       anderen Gerät oder Browser öffnen: „Your email link · Log in as
       <Adresse>?“, erst „Log in“ meldet an, keine Frage geht raus; den Dialog
@@ -1814,9 +1814,9 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       nicht „expired“. iPhone, consens.io als App auf dem Home-Bildschirm:
       Sign up zeigt „No password needed yet. We’ll email you a link to set
       one.“, die Mail setzt ein Passwort (Safari), zurück in der App
-      „Password set? Log in“ → mit Passwort angemeldet; kein „Email me a link
-      instead“. Mail auf Deutsch, wenn die
-      Seite deutsch war; hell und dunkel im Mailprogramm.
+      „Password set? Log in“ → mit Passwort angemeldet. „Use an email link“
+      bleibt ausgeblendet. Mail auf Deutsch bei deutscher Seitensprache,
+      hell und dunkel im Mailprogramm.
 - [ ] Login (E-Mail + Google), Logout.
 - [ ] Gast tippt und meldet sich beim Senden an (seit 2026-10-15): Als Gast
       eine Beispielfrage unter dem leeren Feld antippen, das Feld füllt sich,

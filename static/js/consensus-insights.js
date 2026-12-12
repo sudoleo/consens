@@ -909,7 +909,11 @@
               title.id = "claimPopoverTitle";
               pop.setAttribute("aria-labelledby", title.id);
             }
-            if (!pop.hidden) fitNotes(pop);
+            if (!pop.hidden) {
+              fitNotes(pop);
+              // Turning the sheet removes the button that held focus.
+              pop.focus({ preventScroll: true });
+            }
           }
 
           function presentSheet(pop, trigger, draw, around) {
@@ -941,10 +945,10 @@
             const way = markStep;
             markStep = null;
             const draw = function () {
-              const card = buildCard({ interactive: true, sheet: true,
-                notes: body && markGroups(body).some(function (g) { return g.listing; })
-                  ? function () { openMarkList(body, { back: true }); } : null });
-              fillSheet(pop, [markHead(group, markGroups(body)), card]);
+              const groups = markGroups(body);
+              const notes = group?.listing ? function () { openMarkList(body, { back: true, current: group }); } : null;
+              const card = buildCard({ interactive: true, sheet: true, notes: notes });
+              fillSheet(pop, [markHead(group, groups, notes), card]);
               lightMark(group);
             };
             if (way && sheetShown(pop)) {
@@ -960,12 +964,24 @@
             window.trackUmamiEvent?.("app_consensus_marker_opened", { kind: kind, previewed: false });
           }
 
-          function markHead(group, groups) {
+          function markHead(group, groups, notes) {
             const index = group ? groups.indexOf(group) : -1;
-            if (index < 0 || groups.length < 2) return null;
+            if (!notes && (index < 0 || groups.length < 2)) return null;
             const head = cardNode("div", "cx-sheet-head");
-            head.appendChild(cardNode("span", "cx-sheet-count",
-              window.App.t("Passage {index} of {total}", { index: index + 1, total: groups.length })));
+            if (notes) {
+              const back = cardNode("button", "cx-sheet-back", "Notes");
+              back.type = "button";
+              back.addEventListener("click", notes);
+              head.appendChild(back);
+            }
+            if (index < 0 || groups.length < 2) return head;
+            const label = window.App.t("Passage {index} of {total}", { index: index + 1, total: groups.length });
+            const count = cardNode("span", "cx-sheet-count", notes ? (index + 1) + " / " + groups.length : label);
+            if (notes) {
+              count.setAttribute("aria-hidden", "true");
+              head.appendChild(cardNode("span", "visually-hidden", label));
+            }
+            head.appendChild(count);
             const steps = cardNode("span", "cx-sheet-steps");
             [-1, 1].forEach(function (by) {
               const target = groups[index + by];
@@ -1002,7 +1018,7 @@
             if (!pop || !body) return;
             markStep = null;
             const draw = function () {
-              fillSheet(pop, markList(body, options.details || body._cxDetails || null));
+              fillSheet(pop, markList(body, options.details || body._cxDetails || null, options.current));
               lightMark(null);
             };
             if (sheetShown(pop)) {
@@ -1014,10 +1030,16 @@
             presentSheet(pop, options.trigger || null, draw, null);
           }
 
-          function markList(body, details) {
+          function markList(body, details, current) {
             const rows = markGroups(body).filter(function (group) { return group.listing; })
               .sort(function (a, b) { return LIST_RANK[a.listing.claim.kind] - LIST_RANK[b.listing.claim.kind]; });
             const parts = [cardNode("h2", "cx-sheet-title", "Notes")];
+            const total = body._cxNoteCount || 0;
+            const work = body._cxWorkCount || 0;
+            if (work && total > work) {
+              parts.push(cardNode("p", "cx-sheet-summary", window.App.t("{answer} on the answer · {work} on the work",
+                { answer: total - work, work: work })));
+            }
             const main = rows.filter(function (group) { return group.listing.claim.kind !== "incomplete"; });
             const minor = rows.filter(function (group) { return group.listing.claim.kind === "incomplete"; });
             if (!rows.length) {
@@ -1028,12 +1050,12 @@
               parts.push(markRows(main));
               if (minor.length) {
                 const more = markRows(minor);
-                more.hidden = true;
+                more.hidden = !minor.includes(current);
                 more.classList.add("is-minor");
                 const fold = cardNode("button", "cx-sheet-fold", minor.length === 1
                   ? window.App.t("1 minor note") : window.App.t("{count} minor notes", { count: minor.length }));
                 fold.type = "button";
-                fold.setAttribute("aria-expanded", "false");
+                fold.setAttribute("aria-expanded", String(!more.hidden));
                 fold.addEventListener("click", function () {
                   const open = fold.getAttribute("aria-expanded") !== "true";
                   if (window.App?.disclosure?.panel) window.App.disclosure.panel(more, open);
@@ -1048,13 +1070,13 @@
               const actions = cardNode("div", "cx-sheet-actions");
               // Notes without a place in the text (or on the agent's work)
               // stand only behind this button; it counts them in.
-              const total = body._cxNoteCount || 0;
               const open = cardNode("button", "cx-sheet-secondary", total > rows.length && total > 1
                 ? window.App.t("All {count} notes", { count: total }) : "All details");
               open.type = "button";
               open.addEventListener("click", function () {
+                const trigger = claimPopoverTrigger;
                 closeClaimPopover({ restoreFocus: false });
-                details();
+                details(trigger);
               });
               actions.appendChild(open);
               parts.push(actions);
@@ -1071,13 +1093,23 @@
               row.dataset.kind = claim.kind;
               row.appendChild(cardNode("span", "cx-sheet-dot"));
               const text = cardNode("span", "cx-sheet-row-text");
-              const words = cardNode("span", "cx-sheet-row-words", claimAnswerSide(claim, group.spans).text);
+              const side = claimAnswerSide(claim, group.spans);
+              const words = cardNode("span", "cx-sheet-row-words", side.plain ? side.text : stripMarkdown(side.text));
               words.setAttribute("data-i18n-skip", "");
-              const who = cardNode("span", "cx-sheet-row-who", auditModels(claim.dissent).map(modelDisplayName).join(", "));
+              // Reviewers can disagree even about the same words. Each
+              // reviewer stands by their own verdict, as on the card.
+              const lines = [];
+              Object.keys(AUDIT_KINDS).forEach(function (kind) {
+                const items = claim.dissent.filter(function (item) { return (item.kind || claim.kind) === kind; });
+                if (!items.length) return;
+                const models = cardNames(auditModels(items), group.listing.displayName);
+                lines.push([window.App.t(AUDIT_KINDS[kind]), models].filter(Boolean).join(" · "));
+              });
+              const who = cardNode("span", "cx-sheet-row-who", lines.join("\n"));
               who.setAttribute("data-i18n-skip", "");
               text.append(words, who);
               row.appendChild(text);
-              row.setAttribute("aria-label", words.textContent + ". " + window.App.t(AUDIT_KINDS[claim.kind] || "Doubtful"));
+              row.setAttribute("aria-label", words.textContent + (/[.?!]$/.test(words.textContent) ? " " : ". ") + who.textContent);
               row.addEventListener("click", function () { stepTo(group, "forward"); });
               const item = cardNode("li", "");
               item.appendChild(row);
@@ -2348,15 +2380,15 @@
             return typeof model === "string" ? model : String(model?.model || model?.provider || "");
           }
 
-          function cardNames(models) {
-            return models.map(function (model) { return modelDisplayName(cardModel(model)); }).join(", ");
+          function cardNames(models, displayName = modelDisplayName) {
+            return models.map(function (model) { return displayName(cardModel(model)); }).join(", ");
           }
 
           // Wer eine Seite vertritt: ein oder zwei Namen, ab drei die Anzahl
           // (die Namen tragen dann die Logos).
-          function cardWho(models) {
+          function cardWho(models, displayName) {
             if (models.length > 2) return cardNode("span", "cx-card-who", models.length + " models");
-            const names = cardNode("span", "cx-card-who", cardNames(models));
+            const names = cardNode("span", "cx-card-who", cardNames(models, displayName));
             names.setAttribute("data-i18n-skip", "");
             return names;
           }
@@ -2364,7 +2396,7 @@
           function cardLogos(models, ctx, quote) {
             const stack = cardNode("span", "cx-card-logos");
             models.map(cardModel).forEach(function (model) {
-              const name = modelDisplayName(model);
+              const name = (ctx.displayName || modelDisplayName)(model);
               const opens = !!(ctx.interactive && ctx.navigation?.canOpen?.(model));
               const logo = cardNode(opens ? "button" : "span", "cx-card-logo");
               logo.appendChild(window.App.createModelMark?.(model)
@@ -2414,7 +2446,7 @@
             // Handy stand nach fuenf Logos sonst ein einsamer Punkt am
             // Zeilenanfang.
             const words = cardNode("span", "cx-card-words");
-            if (models.length) words.appendChild(cardWho(models));
+            if (models.length) words.appendChild(cardWho(models, ctx.displayName));
             if (options.label) words.appendChild(cardNode("span", "cx-card-tag", options.label));
             if (words.firstChild) meta.appendChild(words);
             if (meta.firstChild) side.appendChild(meta);
@@ -2519,14 +2551,17 @@
           // Die Seite der Antwort: die strittigen Worte, wenn der Satz genau
           // eine Stelle traegt, sonst die ganze Aussage.
           function claimAnswerSide(claim, spans) {
+            // A single marked range can cross several Markdown elements.
+            // Join it before counting, retaining spaces and punctuation.
             const spots = [];
             (spans || []).forEach(function (span) {
               span.querySelectorAll?.(".cx-spot").forEach(function (spot) {
-                const text = spot.textContent.trim();
-                if (text && !spots.includes(text)) spots.push(text);
+                if (spots.length && spot.classList.contains("cx-join-start")) spots[spots.length - 1] += spot.textContent;
+                else spots.push(spot.textContent);
               });
             });
-            return spots.length === 1 ? { text: spots[0], plain: true } : { text: claim.anchor };
+            const words = [...new Set(spots.map(function (text) { return text.trim(); }).filter(Boolean))];
+            return words.length === 1 ? { text: words[0], plain: true } : { text: claim.anchor };
           }
 
           // Die Gegenseiten: gleiche Zitate sind eine Seite, jedes Modell
@@ -3005,6 +3040,15 @@
           const AUDIT_CLASSES = { wrong: "is-major", doubtful: "is-split", incomplete: "is-minor" };
           const AUDIT_KINDS = { wrong: "Wrong", doubtful: "Doubtful", incomplete: "Incomplete" };
 
+          // Placement can include the sentence's last punctuation in a
+          // short quote. Keep it in the answer and in whole sentences, but
+          // outside a disputed phrase, also in the reader (agent-review.js).
+          function auditTarget(claim, item) {
+            const target = typeof item.target === "string" ? item.target.trim() : "";
+            if (!/[.!?,;:]$/.test(target) || visibleWords(target).trim() === visibleWords(claim.anchor).trim()) return target;
+            return target.slice(0, -1).trimEnd();
+          }
+
           function auditModels(items) {
             return Array.from(new Set(items.map(function (item) { return cardModel(item.model); })));
           }
@@ -3053,28 +3097,31 @@
             } else if (claim.verdict?.unchecked) {
               verdict = cardNote(claim.verdict.unchecked);
             }
+            const tone = { wrong: "major", doubtful: "split", incomplete: "minor" }[claim.kind] || "split";
+            const notes = claim.dissent.slice().sort(function (a, b) {
+              return (AUDIT_SEVERITY[b.kind] || 0) - (AUDIT_SEVERITY[a.kind] || 0);
+            });
             if (ctx.sheet) {
               return sheetCard({
                 audit: true,
                 heading: auditSummary(claim),
-                tone: { wrong: "major", doubtful: "split", incomplete: "minor" }[claim.kind] || "split",
+                tone: tone,
                 quote: Object.assign(claimAnswerSide(claim, ctx.spans), { label: "In the answer" }),
                 versus: true,
-                others: claim.dissent.slice().sort(function (a, b) {
-                  return (AUDIT_SEVERITY[b.kind] || 0) - (AUDIT_SEVERITY[a.kind] || 0);
-                }).map(function (item) {
+                others: notes.map(function (item) {
                   return { text: item.note, models: [item.model], label: AUDIT_KINDS[item.kind] || "Doubtful",
                     kind: item.kind, source: auditSource(item.source) };
                 }),
                 tail: [verdict],
-                actions: [ctx.notes ? { label: "All notes", section: "differences", run: ctx.notes, stay: true }
-                  : ctx.openInDrawer ? { label: "Notes", section: "differences", run: ctx.openInDrawer } : null]
+                actions: [!ctx.notes && ctx.openInDrawer ? { label: "Notes", section: "differences", run: ctx.openInDrawer } : null]
               }, ctx);
             }
             const card = cardNode("div", "cx-card cx-card-audit");
+            card.dataset.tone = tone;
             card.appendChild(cardHeading(auditSummary(claim)));
             card.appendChild(cardSide(claimAnswerSide(claim, ctx.spans), [], ctx, { label: "In the answer" }));
-            claim.dissent.forEach(function (item) {
+            card.appendChild(cardVersus());
+            notes.forEach(function (item) {
               const side = cardSide({ text: item.note }, [item.model], ctx, { label: AUDIT_KINDS[item.kind] || "Doubtful" });
               side.dataset.kind = item.kind;
               const source = auditSource(item.source);
@@ -3198,6 +3245,13 @@
             hidePreviewWithin(body);
             const navigation = options.navigation || { canOpen: function () { return false; }, open: function () {} };
             const openNotes = typeof options.openNotes === "function" ? options.openNotes : null;
+            // Use this turn's reviewer names throughout, even after the
+            // user's model selection has changed. Keep keys for navigation.
+            const names = new Map();
+            if (Array.isArray(audit.reviewers)) audit.reviewers.forEach(function (reviewer) {
+              if (reviewer?.model?.label) names.set(reviewer.provider_label || reviewer.provider, reviewer.model.label);
+            });
+            const displayName = function (model) { return names.get(model) || modelDisplayName(model); };
             const findings = auditFindings(audit);
             const valid = function (item) {
               return item && typeof item.note === "string" && item.note.trim() && findings.get(item.finding)?.state !== "corrected";
@@ -3238,9 +3292,7 @@
                 passages.push(passage);
                 if (key) byFinding.set(key, passage);
               }
-              const targets = shown.dissent.map(function (item) {
-                return typeof item.target === "string" ? item.target.trim() : "";
-              }).filter(Boolean);
+              const targets = shown.dissent.map(function (item) { return auditTarget(claim, item); }).filter(Boolean);
               if (targets.length) spots.push({ spans: result.spans, targets: targets });
             });
             passages.forEach(function (passage) {
@@ -3252,7 +3304,7 @@
                   span.classList.add(AUDIT_CLASSES[shown.kind]);
                 });
               }
-              const context = { spans: spans, navigation: navigation, openInDrawer: openNotes };
+              const context = { spans: spans, navigation: navigation, openInDrawer: openNotes, displayName: displayName };
               attachPassageControl({ spans: spans }, auditLabel(shown), function () {
                 openCard(spans[0], spans, function (ctx) {
                   return auditCard(shown, Object.assign(ctx, context));
@@ -3264,7 +3316,7 @@
               // highlight filters (matchesHighlightFilter).
               if (shown.kind === "wrong" && spans[0]?.cxGroup) spans[0].cxGroup.hasContradiction = true;
               // A row of the list of notes on a phone (openMarkList).
-              if (spans[0]?.cxGroup) spans[0].cxGroup.listing = { claim: shown };
+              if (spans[0]?.cxGroup) spans[0].cxGroup.listing = { claim: shown, displayName: displayName };
             });
             body._cxDetails = openNotes;
             spots.forEach(function (entry) { wrapSpots(entry.spans, entry.targets); });
@@ -4107,6 +4159,7 @@
           window.renderStoredAuditMarks = renderStoredAuditMarks;
           window.renderAuditChecking = renderAuditChecking;
           window.auditFindingVerdict = auditFindingVerdict;
+          window.auditTarget = auditTarget;
           window.renderStoredDifferenceCards = renderStoredDifferenceCards;
           window.resetConsensusInsights = resetConsensusInsights;
           window.jumpToModelAnswer = jumpToModelAnswer;

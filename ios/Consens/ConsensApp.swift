@@ -29,7 +29,7 @@ struct ShellScene: View {
             if let shell {
                 ShellView(shell: shell)
             } else {
-                Cover(state: .starting, retry: {})
+                Cover(phase: .covered, retrying: false, retry: {})
             }
         }
         .task {

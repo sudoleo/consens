@@ -37,7 +37,7 @@ def test_the_curated_pool_fits_one_row_and_asks_real_questions():
     assert "check" not in keys
     for item in starter_questions.CURATED_STARTERS:
         assert re.fullmatch(r"[a-z0-9_]+", item["key"])
-        # Three labels and "Check an AI answer" in one row under the composer.
+        # One short line on a phone and three columns on a desktop.
         assert len(item["label"]) <= 22 and item["label"].endswith("?")
         assert item["question"].endswith("?") and len(item["question"]) <= 160
         assert '"' not in item["question"]
@@ -45,6 +45,12 @@ def test_the_curated_pool_fits_one_row_and_asks_real_questions():
     picked = starter_questions.pick_curated(random.Random(1))
     assert len(picked) == starter_questions.CURATED_PER_PAGE
     assert len({item["key"] for item in picked}) == len(picked)
+    for seed in range(12):
+        english = starter_questions.pick_curated(random.Random(seed))
+        german = starter_questions.pick_curated(random.Random(seed), language="de")
+        for group, en, de in zip(starter_questions.CURATED_GROUPS, english, german, strict=True):
+            assert en in group and en["key"] == de["key"]
+            assert de["label"] != en["label"] and de["question"] != en["question"]
 
 
 def test_prediction_sends_the_chats_as_data_and_returns_clean_questions():

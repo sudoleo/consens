@@ -52,7 +52,7 @@ def test_dictation_edits_only_the_selection_and_can_be_cancelled(browser, phase4
             page.locator("#firstRunDialog .first-run-next").click()
             expect(page.locator("#firstRunAudioConsent")).not_to_be_checked()
             page.locator("#firstRunAudio").click()
-            page.locator("#firstRunDialog .confirm-accept").click()
+            page.locator("#firstRunDialog").get_by_role("button", name="Agree and start").click()
         else:
             expect(page.locator("#appConfirmBody")).to_contain_text("OpenAI")
             page.locator("#appConfirmDialog .confirm-accept").click()

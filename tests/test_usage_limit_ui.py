@@ -148,7 +148,7 @@ def test_card_names_the_reset_and_never_sells_anything():
     budget = read("static/js/token-budget.js")
 
     assert "getUTCDate() + 1" in budget
-    assert "resets at " in usage
+    assert "resetInfo()" in usage and "Try again at {clock}" in usage
     for sales_word in ("Upgrade", "upgrade", "Buy", "Subscribe", "Pricing"):
         assert sales_word not in usage, f"the card must not sell: {sales_word}"
 

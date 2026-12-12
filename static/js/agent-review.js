@@ -922,7 +922,7 @@
       for (const item of claim.dissent || []) {
         if (!item || corrected(item, findings)) continue;
         const key = item.mark ?? `${item.model}|${item.kind}|${item.note}`;
-        const words = item.target || claim.anchor;
+        const words = (window.auditTarget?.(claim, item) ?? item.target) || claim.anchor;
         const known = marks.get(key);
         if (known) known.quote = `${known.quote} ${words}`;
         else marks.set(key, { ...item, quote: words });
@@ -1031,7 +1031,7 @@
   // One passage of the answer: its words once, then every reviewer's note on
   // them, the most serious first, as the mark's card shows them, so the same
   // passage never stands twice, far apart.
-  function auditPassage(quote, items, audit, onAnswer = true) {
+  function auditPassage(quote, items, audit, verdict) {
     const passage = node('section', 'agent-audit-passage');
     if (plainWords(quote)) {
       const words = node('q', 'agent-audit-quote', plainWords(quote));
@@ -1042,7 +1042,6 @@
     for (const item of [...items].sort((a, b) => KIND_RANK[kindOf(a)] - KIND_RANK[kindOf(b)])) list.append(auditNote(item, audit));
     // What the agent made of them, in the words of the mark's card
     // (consensus-insights.js): its reason, or that it has not checked them.
-    const verdict = onAnswer ? window.auditFindingVerdict?.(items, audit) : null;
     if (verdict?.reply) list.append(agentReply(verdict.reply));
     passage.append(list);
     if (verdict?.unchecked) passage.append(node('p', 'agent-review-note agent-audit-unchecked', verdict.unchecked));
@@ -1258,12 +1257,16 @@
     if (status) panel.append(node('p', 'agent-evidence-status', status));
     else if (pass) panel.append(phrases(node('p', 'agent-evidence-status'), [pass.head, pass.open]));
     if (marks.length + work.length + fixedNotes.length) panel.append(auditTally([...marks, ...work, ...fixedNotes]));
-    if (AUDIT_DONE.has(review.status) && reviewers.some(r => r.status === 'completed')) {
-      panel.append(node('p', 'agent-review-note', 'Unmarked text means no objection, not confirmed.'));
-    }
     // A note whose words the answer does not hold (`unplaced`) stands among
     // the others, after those of the answer's passages: its quote as words.
-    for (const group of byPassage(marks)) panel.append(auditPassage(group.quote, group.items, audit));
+    const groups = byPassage(marks);
+    const verdicts = groups.map(group => window.auditFindingVerdict?.(group.items, audit));
+    // One reason for every passage belongs to the group. When even one
+    // passage differs, each keeps its own reason next to the words.
+    const shared = groups.length > 1 && verdicts[0]?.unchecked &&
+      verdicts.every(verdict => verdict?.unchecked === verdicts[0].unchecked);
+    if (shared) panel.append(node('p', 'agent-review-note agent-audit-unchecked', verdicts[0].unchecked));
+    groups.forEach((group, index) => panel.append(auditPassage(group.quote, group.items, audit, shared ? null : verdicts[index])));
     if (fixed.length) {
       const section = node('section', 'agent-audit-group');
       section.append(node('h5', 'agent-audit-work-head', 'Corrected by the agent'));
@@ -1272,7 +1275,7 @@
     }
     if (work.length) {
       const section = node('section', 'agent-audit-group');
-      section.append(node('h5', 'agent-audit-work-head', 'On the work'), auditPassage('', work, audit, false));
+      section.append(node('h5', 'agent-audit-work-head', 'On the work'), auditPassage('', work, audit));
       panel.append(section);
     }
     // Who found nothing, and who gave no (final) review: once each, the same
@@ -1301,6 +1304,11 @@
       const box = node('div', 'agent-audit-reviewers');
       for (const line of lines) box.append(node('p', 'agent-review-note', line));
       panel.append(box);
+    }
+    if (AUDIT_DONE.has(review.status) && reviewers.some(r => r.status === 'completed')) {
+      const foot = node('div', 'agent-evidence-footer');
+      foot.append(node('p', 'agent-review-note', 'Unmarked text means no objection, not confirmed.'));
+      panel.append(foot);
     }
     return panel;
   }
@@ -1630,7 +1638,7 @@
       .map(span => span.dataset.claim).filter(Boolean));
     const place = () => overText(body, raw, () => {
       if (exact && !hold && (done || early || notesOnly)) window.renderStoredAuditMarks?.(body, review.audit, {
-        openNotes: () => open('differences', { trigger: document.activeElement }) });
+        openNotes: (trigger = document.activeElement) => open('differences', { trigger }) });
       if (noted) {
         const beat = App.motion?.ms?.('beat') ?? 1800;
         body.style.setProperty('--checking-phase', `-${Math.round(performance.now() % beat)}ms`);
@@ -1645,6 +1653,7 @@
     // The phone's sheet of notes lists only marked passages; it names the
     // full count on its way to the rest (consensus-insights.js markList).
     body._cxNoteCount = count;
+    body._cxWorkCount = auditWork(review.audit).length;
     // The answers the agent asked for (compare_models), read in their own
     // reader context; the first comparison with an answer opens, the others
     // in its picker.

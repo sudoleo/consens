@@ -21,8 +21,9 @@ from pathlib import Path
 
 import pytest
 
+from app.api.routers.pages import templates
 from app.services.llm.agent_client import agent_model_options
-from app.services.starter_questions import CURATED_STARTERS
+from app.services.starter_questions import CURATED_GROUPS
 from tests.e2e.test_phase4_frontend import (
     FIREBASE_APP_STUB,
     FIREBASE_AUTH_STUB,
@@ -45,9 +46,13 @@ VIEWS = (
     (320, 568, "dark"),
 )
 
-# Die drei laengsten kuratierten Beispielfragen: der Server zieht pro Aufruf
-# zufaellig, Vorher und Nachher brauchen dieselben Knoepfe.
-FIXED_STARTERS = sorted(CURATED_STARTERS, key=lambda item: -len(item["label"]))[:3]
+# The longest real combination, with the same icons the page draws.
+# Fixing just the words would leave a random icon beside each one.
+_STARTER_ICON = templates.get_template("partials/starter_icon.html")
+FIXED_STARTERS = [
+    {**item, "icon": _STARTER_ICON.render(starter=item)}
+    for item in (max(group, key=lambda row: len(row["label"])) for group in CURATED_GROUPS)
+]
 
 PREDICTED = [
     {"label": "Heat pump running costs?", "question": "What will a heat pump cost to run in our 1978 house per year?"},
@@ -305,10 +310,11 @@ def _fix_starters(page):
         const item = starters[index];
         if (!item) return;
         button.dataset.starter = item.key;
-        button.dataset.question = item.question;
-        button.lastChild.textContent = item.label;
+        button.dataset.question = App.t(item.question);
+        button.querySelector('svg').outerHTML = item.icon;
+        button.lastChild.textContent = App.t(item.label);
       });
-    }""", [{"key": item["key"], "label": item["label"], "question": item["question"]} for item in FIXED_STARTERS])
+    }""", FIXED_STARTERS)
 
 
 def _soft_wait(page, script, timeout=8000):
@@ -352,9 +358,13 @@ def _app_start(browser, server, view, shoot):
     try:
         _soft_wait(page, agent_ready)
         shoot(page, "konto-leer")
-        # Phones scroll the examples sideways: the row's far end.
-        page.evaluate("() => { const row = document.getElementById('composerStarters'); row.scrollLeft = row.scrollWidth; }")
-        shoot(page, "konto-beispiele-ende")
+        # On phones the last example must clear the note and the field.
+        if view[0] <= 640:
+            assert page.evaluate("""() => {
+                const last = document.querySelector('#composerStarters .composer-starter:last-child');
+                const note = document.querySelector('.feedback-note');
+                return last.getBoundingClientRect().bottom <= note.getBoundingClientRect().top + 1;
+            }""")
         page.click("#attachTrigger")
         _soft_wait(page, "() => !document.getElementById('attachMenu').hidden")
         shoot(page, "konto-plusmenue")

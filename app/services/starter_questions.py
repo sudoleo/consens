@@ -1,12 +1,9 @@
 """Example questions under an empty new chat (#composerStarters).
 
-Two sources. A curated pool: the app shell shows three of them per page
-load, in one row. They are questions where one confident answer
-is not enough -- law, health, energy, engineering and business decisions on
-which careful sources and experts differ -- so several models and their
-disagreements earn their place. And, once an account has a few saved
-conversations, a prediction: one cheap structured call reads the newest
-conversation names and suggests what this person is likely to ask next.
+Before there is history, one everyday decision each about travel, buying
+something and learning or working. A mix by construction keeps all three
+prompts from needing the same interest. With a few conversations, a single
+structured call predicts what this person may ask next.
 A failed or skipped call leaves the curated questions in place.
 """
 
@@ -27,63 +24,61 @@ from app.services.llm.consensus_engine import query_engine_json
 from app.services.llm.credentials import openrouter_api_key, resolve_developer_api_keys
 from app.services.llm.mock_llm import mock_llm_enabled
 
-# Short labels on purpose: three of them fit one row under the composer. A click puts the full question in the field.
-CURATED_STARTERS = (
-    {
-        "key": "eu_ai_act",
-        "label": "AI Act and chatbots?",
-        "question": "Does the EU AI Act apply to a customer support chatbot built on a "
-                    "third-party model, and what would we have to do?",
-    },
-    {
-        "key": "four_day_week",
-        "label": "Do 4-day weeks work?",
-        "question": "What does the evidence say about productivity and retention after "
-                    "companies move to a four-day week?",
-    },
-    {
-        "key": "glp1",
-        "label": "GLP-1 drugs long-term?",
-        "question": "What do we know, and not yet know, about the long-term effects of "
-                    "GLP-1 drugs like semaglutide?",
-    },
-    {
-        "key": "solid_state",
-        "label": "Solid-state EVs, when?",
-        "question": "When will solid-state batteries realistically reach mass-market "
-                    "electric cars, and what is holding them back?",
-    },
-    {
-        "key": "postgres",
-        "label": "Postgres or MongoDB?",
-        "question": "Should a small B2B SaaS team start on Postgres or MongoDB, and when "
-                    "would the answer change?",
-    },
-    {
-        "key": "pricing",
-        "label": "Publish SaaS pricing?",
-        "question": "Should a B2B SaaS publish its prices, or ask buyers to book a demo first?",
-    },
-    {
-        "key": "remote_hire",
-        "label": "Remote hire in Spain?",
-        "question": "What tax and social security obligations does a German company take "
-                    "on when it hires a remote employee in Spain?",
-    },
-    {
-        "key": "nuclear",
-        "label": "Nuclear or solar?",
-        "question": "Is new nuclear or solar plus storage cheaper per kWh for Europe over "
-                    "the next 20 years?",
-    },
-    {
-        "key": "ai_jobs",
-        "label": "Jobs AI will reshape?",
-        "question": "Which white-collar jobs are most exposed to AI over the next five years, "
-                    "and what does the evidence actually show?",
-    },
+CURATED_GROUPS = (
+    (
+        {
+            "key": "city",
+            "label": "Vienna in two days?",
+            "question": "Two days in Vienna without a car. What can we comfortably fit in, and what would you skip?",
+        },
+        {
+            "key": "rail",
+            "label": "Train or plane?",
+            "question": "I’m going from Berlin to Paris for the weekend. Which is quicker door to door, the night train or a flight?",
+        },
+        {
+            "key": "season",
+            "label": "When to visit Rome?",
+            "question": "Is April or October a better time to visit Rome if I want mild weather and shorter queues?",
+        },
+    ),
+    (
+        {
+            "key": "phone",
+            "label": "A refurbished phone?",
+            "question": "Is it worth buying a refurbished phone if I want to keep it for four years? What should I check first?",
+        },
+        {
+            "key": "coffee",
+            "label": "A coffee machine?",
+            "question": "At two coffees a day, when does a bean-to-cup machine pay for itself compared with a pod machine, including maintenance?",
+        },
+        {
+            "key": "bike",
+            "label": "Buy or rent a bike?",
+            "question": "If I cycle to work twice a week, would I be better off buying a used bike or using bike sharing?",
+        },
+    ),
+    (
+        {
+            "key": "four_day_week",
+            "label": "A four-day week?",
+            "question": "When does a four-day week work without longer days? Which teams struggle with it and why?",
+        },
+        {
+            "key": "music",
+            "label": "Music for focus?",
+            "question": "Does listening to music help me focus while I work? Does it matter if I am writing or doing routine tasks?",
+        },
+        {
+            "key": "language",
+            "label": "Learn with an app?",
+            "question": "I have 15 minutes a day to learn Spanish for a trip. What can an app teach me and when is conversation practice better?",
+        },
+    ),
 )
-CURATED_PER_PAGE = 3
+CURATED_STARTERS = tuple(item for group in CURATED_GROUPS for item in group)
+CURATED_PER_PAGE = len(CURATED_GROUPS)
 
 # Prediction. The browser asks once it holds MIN_HISTORY chats; the server
 # reads the newest HISTORY_SIZE names (and their latest question).
@@ -146,12 +141,12 @@ _COMPARE_RE = re.compile(r"[\W_]+", re.UNICODE)
 
 
 def pick_curated(rng: random.Random | None = None, *, language: str = "en") -> list[dict]:
-    """Three curated starters for one page load, in random order.
+    """One random starter per topic, in stable topic order.
 
     In the reader's language (docs/i18n.md): a German page gets German labels
     and puts the German question into the field.
     """
-    picked = (rng or random).sample(CURATED_STARTERS, CURATED_PER_PAGE)
+    picked = [(rng or random).choice(group) for group in CURATED_GROUPS]
     return [{**item, "label": i18n.t(item["label"], language), "question": i18n.t(item["question"], language)}
             for item in picked]
 

@@ -471,9 +471,13 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   `ios/ConsensKit`; einziger Vertrag mit dem Web ist die Brücke
   `App.native` (§8). `ShellScene` erzeugt `Shell` samt `WebPage` erst in der
   `.task` der eingebundenen Szene und startet dann die Navigation. So ist UIKit
-  beim ersten Tipp für die Gestenzustellung bereit. `ConsensUITests` prüft
-  Kaltstart, Eingabe und erneutes Fokussieren im Simulator auf einer lokalen
-  Testseite. `dev.ps1 check ios` und der CI-Job `ios` führen den Test aus.
+  beim ersten Tipp für die Gestenzustellung bereit. `Router` und `Shell` fangen
+  beim Laden der Startadresse HTTP-Fehler und leere Antworten (204/205) ab.
+  `OfflineView` unterscheidet fehlendes Netz und unerreichbaren Dienst. Ein
+  erneuter Versuch ist per Taste oder nach Netzrückkehr möglich. Die geöffnete
+  App bleibt bei Fehlern weiterer Anfragen bedienbar. `ConsensUITests` prüft
+  Kaltstart, erneutes Fokussieren und die erste Eingabe nach einem HTTP 503
+  im Simulator auf einer lokalen Testseite. `dev.ps1 check ios` und der CI-Job `ios` führen den Test aus.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).
@@ -788,6 +792,9 @@ Die Leiste markiert `#harness` (Kapitel 01 bis 04 in einem `div.lc-part`) und
 Benchmark-Abschnitt gibt es auf der Landing nicht mehr (Max 2026-11-20),
 `/benchmark` ist im Footer verlinkt.
 
+Der Einstieg „See where the AIs disagree“ führt zur widersprochenen Stelle
+der Reiseplanung. Die rote Markierung umfasst nur den Passnamen, ein Punkt
+beim Modell kennzeichnet den Einwand. Die Korrektur nutzt das grüne Signal.
 Sperrung, Route, Budget, Hotel, Fahrzeiten und der Fund der Watch gehören zum
 Beispiel. Die fünf Fotos liegen unter `static/landing/` (Wikimedia Commons, CC
 BY-SA 4.0 bzw. CC BY 3.0, beschnitten); jede Bildzeile (`.lc-credit`) nennt
@@ -1751,8 +1758,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   am Handy“), `.sidebar-account` und `#quotaTrigger` zeichnet die Schublade
   nicht. Darunter im Browser die Rechtszeile Impressum · Datenschutz · AGB;
   in der iPhone-App fehlt sie (`html.native-app`, `native-bridge.js`), dort
-  steht sie am Fuß der Einstellungen. Gäste sehen über „Settings“ ein
-  gefülltes „Log in“ (`#drawerLoginButton`, `App.openAuthModal("login")`).
+  steht sie am Fuß der Einstellungen. Gäste sehen oben drei beschriftete
+  Zeilen für neuen Chat, Watches und Einstellungen. Unten steht „Log in“
+  (`#drawerLoginButton`, `App.openAuthModal("login")`).
   Die Lupe sitzt mittig in der 22-px-Spalte bei 20 px, der Text im
   Suchfeld beginnt bei 56 px (`test_mobile_navigation.py`).
 - **`feedback-dialog.js`** (`window.App.feedback`, seit 2026-10-15) — der
@@ -2241,9 +2249,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
 - **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) + Panel
   `#sidebarQuota`, für alle Modi dieselbe Ansicht von `App.tokenBudget`
-  (seit 2026-10-01). Am Handy zeichnet es dieselbe Ansicht in die Seite
-  `#settingsQuota` unter Settings › Account (`pageParts`, Teile über Klassen
-  statt IDs). Der Ring ist ein ruhiges 20-px-Glyph mit 2-px-Strich und
+  (seit 2026-10-01). Dieselbe Ansicht steht in Settings › Account
+  (`#settingsQuota`, `pageParts` über Klassen statt IDs). Am Desktop ist sie
+  direkt zu sehen, am Handy auf einer eigenen Seite. Der Ring ist ein ruhiges 20-px-Glyph mit 2-px-Strich und
   **ohne Zahl im Inneren** (`pathLength=100`, Offset = verbrauchter Anteil);
   Prozentwert und Reset stehen im `title`/`aria-label` und im Panel. Panel:
   Kopf „Today's allowance" + Plan, eine Hauptzahl (`#quotaPercent` „62 %
@@ -2396,8 +2404,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   draußen `#settingsWebsiteRow`/`#settingsSourceRow` mit Pfeil
   (`.settings-row-external`) statt Chevron; darunter leise die Rechtszeile
   `.settings-legal`, an jedem Handy. Getippt zeigt sie statt der Zeilen die
-  flache Trefferliste `#settingsHits` aus `App.settingsSearch`. Die
-  Kontoseite (`#accountSettingsSection`, `.settings-phone-only`) zeigt oben
+  nach Bereichen gruppierte Trefferliste `#settingsHits` (`App.settingsSearch`,
+  `settingsPhone.renderHits`). Ein Bereichsname wie „Konto“ findet dessen
+  verfügbare Zeilen. Enter führt zum ersten Treffer, ohne ihn auszuführen.
+  Die gemeinsame Kontoseite (`#accountSettingsSection`) zeigt oben
   `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
   (Stufe als Wert, öffnet `App.showAccessInfo`), „Daily allowance“
   (`#settingsQuota`, eine Seite der Ebene 2, die `sidebar-quota.js` wie die
@@ -5206,7 +5216,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `foldNote`), ab drei Prüfern zum Wischen mit Punkten; jede Modellmarke
   trägt ihren Namen und öffnet, wenn verfügbar, die zugehörige Antwort.
   Vergleich und Antworten sind dieselben Aktionen wie am Desktop
-  (`cardActions`), beim Audit führt „All notes“ zur Liste. Der Kopf zählt die Marken der Antwort („Stelle 2 von 5“,
+  (`cardActions`), beim Audit führt „Notes“ mit Zurückpfeil zur Liste.
+  `auditTarget` lässt bei Teilausschnitten die umgebenden Satzzeichen außerhalb
+  des Zitats. Der Kopf zählt die Marken der Antwort („2 / 5“, vorgelesen
+  „Stelle 2 von 5“,
   `markGroups` in Lesereihenfolge) und blättert mit zwei Pfeilen
   (`App.popover.turn`, Haptik `selection`); der Thread rollt die Stelle
   zwischen Kopfzeile und Blatt (`keepAboveSheet`), und sie trägt solange die
@@ -5217,6 +5230,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
   zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
   Stellen, heißt der Knopf „All N notes“ (`body._cxNoteCount`, agent-review.js).
+  `body._cxWorkCount` schlüsselt den Anteil zum Ablauf in der Liste auf.
   `renderStoredAuditMarks` hängt dafür `group.listing` an jede Passage und
   `body._cxDetails`.
   **Die Vorschau ist erreichbar (seit 2026-10-23, Max: dass ein Klick sie
@@ -8357,7 +8371,7 @@ im Chat (ohne Leiste) stehen dieselben Marken vor dem Chip
 mit den Worten daneben („3 AIs cross-check“, `#composerReviewersLabel`; bis 700 px
 und neben der offenen Aktivität die Kurzform „3 AIs“ aus `data-short`, dieselbe
 Grenze wie die Leiste des Startbildschirms, seit 2026-10-29, UX-Audit E4/E5) und
-einem Titel, der sagt, was Prüfer tun. Bis 380 px bleiben nur die Worte
+einem Titel, der sagt, was Prüfer tun. Bis 410 px bleiben nur die Worte
 (ohne Marken). Auf Touch hat jedes Bedienelement der Reihe 44 px, ohne
 Überlappung: zwischen (+) und Prüfer-Chip 8 px, der Prüfer-Chip mindestens 36 px
 breit, der Modell-Chip greift nur nach oben und unten aus (`composer.css`). Bei
@@ -10560,13 +10574,11 @@ dem Handy gibt es keinen Hover. Unter den Antworten und im Modell-Picker ruhen
 sie weiter einfarbig mit Farbe bei Hover. Unter einem leeren
 neuen Chat (Hero) stehen seit 2026-10-31 drei Beispielfragen in einer Zeile
 (`#composerStarters`, Themensymbole aus `templates/partials/starter_icon.html`,
-  auf dem Handy eine seitlich
-scrollende Zeile): ein Klick füllt nur das Feld (`composer-invite.js`). Seit
-2026-10-16 sind es drei pro Seitenaufruf zufällig aus einem kuratierten Pool
-(`app/services/starter_questions.py::CURATED_STARTERS`, `pick_curated()` im
-`/app`-Kontext `starters`; Labels ≤ 22 Zeichen, damit jede Dreierkombination in
-die Desktop-Zeile passt, ~7,2 px je Zeichen); „Check an AI answer“ ist seit
-2026-10-31 weg (Max: drei Fragen, eine Zeile); ein Konto
+am Handy drei Zeilen). Ein Klick füllt nur das Feld (`composer-invite.js`).
+`app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
+je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
+Lernen (`/app`-Kontext `starters`). Kurze Titel halten die Zeile am Desktop
+zusammen. Ein Konto
 mit ≥ 3 Chats sieht stattdessen drei aus seinen neuesten Chats vorhergesagte
 (`composer-starters.js`, `POST /api/my/starter-questions`). Sobald
 Text im Feld steht, werden sie per `#questionInput:not(:placeholder-shown)`
@@ -10594,7 +10606,9 @@ in der Sidebar-Fußzeile, seit der Todo-Runde 3 in EINER Zeile
 großen Zeichen, Feedback (`#feedbackButton`, Sprechblase; öffnet
 `#feedbackModal`, für Gäste mit Login-Hinweis statt Formular, siehe
 `feedback-dialog.js`) und GitHub (Build-Commit
-im Tooltip); About steht im Public-Footer. Das Kontingent-Glyph über ihr ist
+im Tooltip). Bei den längeren deutschen Linknamen rückt die Zeile am
+Desktop in den Rand, sodass sie bis 230 px Seitenbreite vollständig bleibt
+(`test_sidebar_resize.py`). About steht im Public-Footer. Das Kontingent-Glyph über ihr ist
 ein Kuchen (Tagesrest) in einem feinen Ring statt eines offenen Bogens, der wie
 ein Ladekreisel aussah (`#quotaRingArc` r=3.5, stroke-width 7, gleiche
 dashoffset-Logik in `sidebar-quota.js`). Unter dem Feld steht nur der
@@ -10672,7 +10686,8 @@ Kreuz ist `.close-button` (J1).
 Der Ergebnis-Kopf bleibt verborgen; der Composer zeigt den Bereitschaftsstatus
 („6 of 6 ready“; seit 2026-10-25 ohne „Shown: Compare result“, Agent hat einen
 eigenen Composer). Nur die leere
-Vorschau zeigt die Einleitung „One question. Individual answers.“. Der gespeicherte
+Vorschau zeigt „Compare answers“ und die gewählten Modellnamen ohne
+Platzhalter. Die Frage (`.is-compact`) belegt höchstens zwei Zeilen. Der gespeicherte
 Ergebnismodus bleibt getrennt von der Einstellung fuer die naechste Frage.
 Die Agent-Mode-Ausblendregel in `shell.css` nimmt
 `.direct-comparison-active` explizit aus.
@@ -11025,7 +11040,10 @@ Agent.
 - **Anzeige**: ein Prozent-Ring für alle Modi (`token-budget.js`,
   `sidebar-quota.js`, §3). „Uses 1 run" ist ein ungefährer Anteil („about 8 %
   of today"). Die Absage-Karte (`usage-limit.js`, `#runBlocked`) nennt den
-  Rest in Prozent, den Bedarf des Modus und die Reset-Zeit; reicht nur der
+  Rest in Prozent, den Bedarf des Modus und die Reset-Zeit. Am Handy führt
+  die Aktion direkt zum Tageskontingent in den Einstellungen. Im leeren
+  Chat weichen Begrüßung und Beispiele dem Hinweis, der Entwurf bleibt.
+  Reicht nur der
   Reasoning-Lauf nicht, bietet sie „Send without reasoning" an
   (`data-bucket="reasoning"`, Warnton statt Absage). Sie geht mit dem
   nächsten Senden (auch an Agent), „New chat“ oder einem anderen Chat, der
@@ -11175,31 +11193,23 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   wartet vor Agent und Compare auf `ensure()`. Gefragt wird über den
   **Dialog vor der ersten Frage** (`static/js/first-run.js` `App.firstRun`,
   Stile `static/css/first-run.css`), zwei kurze Schritte in einem Fenster:
-  (1) „Every answer gets a second opinion“: drei Lesarten in einer Reihe
-  (`VIEWS`: `answer` → `consensus_highlights: critical`; `doubts` = App-Standard,
-  schreibt nichts; `all` → `consensus_highlights: all` + `detailed_progress`),
-  darunter eine Szene in Schleife (reines CSS, sieben Takte `--dur-beat`, jede
-  Animation liest dieselbe Uhr; Ruhezustand = Endbild): Frage, Antwort Wort
-  für Wort, die Prüfer markieren die falsche Aussage rot (`.first-run-claim`
-  um das Jahr), Korrektur des Jahrs, Zweifel unterpunktet. Der Fortschritt
-  der Prüfer steht wie die Live-Zeile der App über der Antwort. Die Lesart
-  entscheidet, was die Szene markiert: `answer` nichts (das Jahr wird still
-  korrigiert), `doubts` Rot, Korrekturspur und Zweifel, `all` dazu die
-  Schritte in der Fortschrittszeile und Grün auf der korrigierten Aussage.
-  Die Zweifelspunkte zeichnet eine klare Kopie jedes Worts und jeder Lücke
-  (`::after`, `data-dots`, `.first-run-gap`), die nur über ihre Deckkraft
-  einblendet: eine animierte Linienfarbe ließ jedes Wort, beim Streamen eine
-  eigene Ebene, in jedem Bild neu zeichnen, und die Punkte flackerten. Dazu der Schalter fürs Gedächtnis (aus; `userMemory.enableAgentMemory("first_run")`);
-  (2) „Almost there“: die Anbieter aus `window.MODEL_FAMILIES` als Logo-Reihe,
-  die Namen hinter „Show names“ (`citationLabel`, `icon`, `iconClass`; fehlt
-  ein Logo, steht die Namensliste offen), ein Satz, dass die Frage nur an die
-  Modelle geht, die daran arbeiten (bewusst nicht „nur die gewählten“: Titel,
-  Gedächtnis und andere Helfer nutzen eigene Modelle), Link
-  `/privacy#providers`. Bewusst wenig Text und kein „Not now“-Knopf: vor der
-  ersten Antwort hat niemand Bindung, ein Ausweg neben dem Weiter lädt zum
-  Gehen ein; Nein sagen das X, Escape und der Hintergrund (`ask` → `null`, die
-  Frage bleibt im Feld, nichts wird gesetzt). „Agree and start“ →
-  `POST /api/my/ai-consent`, erst danach `App.firstRun.apply(choice)`: die
+  (1) „How much do you want to see?“ zeigt am Beispiel zweier Karten zu
+  je 35 Euro eine korrigierte Summe und den Einwand zu den Gebühren.
+  Die CSS-Animation spielt einmal, bei reduzierter Bewegung steht das
+  Ergebnis sofort da. Die drei Lesarten in `VIEWS` ändern die Vorschau
+  (`answer` → `consensus_highlights: critical`, `doubts` als Standard ohne
+  eigenen Eintrag, `all` → `consensus_highlights: all` + `detailed_progress`).
+  Gedächtnis ist freiwillig und zunächst aus (`userMemory.enableAgentMemory`).
+  (2) „Who gets your question?“ zeigt Anbieter aus `window.MODEL_FAMILIES`
+  als Logo-Reihe mit ausklappbaren Namen (`citationLabel`, `icon`, `iconClass`,
+  bei fehlendem Logo von vornherein offen), Link zu `/privacy#providers` und
+  bei verfügbarem Diktat dessen gesonderte Einwilligung. Der Zurückpfeil
+  behält die Auswahl (`App.popover.turn`). X, Escape oder Hintergrund
+  schließen ohne Senden, die Frage bleibt im Feld. „Agree and start“
+  speichert mit `onAgree` über `POST /api/my/ai-consent` im offenen Dialog
+  (`App.withRequestDeadline`). Bei Fehler bleibt dort der erneute Versuch,
+  Schließen bricht die Anfrage ab. Erst nach Erfolg setzt
+  `App.firstRun.apply(choice)` die
   Lesart (die Korrektur, die der Dialog in jeder Lesart verspricht, ist der
   Standard von `findings_to_agent`) und das Event `app_first_run`; dann geht die Frage raus.
   Die Lesart setzt `set(…, {source: "first_run"})`: `consensus-insights.js`
@@ -11222,10 +11232,11 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Fokus-Rückgabe an den Auslöser, Ein- und Ausblenden wie jedes Fenster).
 - **Login-Dialog (seit 2026-10-04, `static/firebase.js`, Stil allein in
   `static/css/auth-modal.css`):** ein Formular mit zwei Tabs (`#authTabLogin`
-  / `#authTabRegister`, Pfeiltasten), Google zuerst. Enter bzw. „Los“ der
-  Handy-Tastatur submitten das Formular, `formEl.dataset.mode` entscheidet:
+  / `#authTabRegister`, Pfeiltasten), Google zuerst. Enter wechselt bei der Anmeldung
+  von ausgefüllter Mailadresse zum leeren Passwortfeld. Fehler stehen am
+  zugehörigen Feld. Beim Absenden entscheidet `formEl.dataset.mode`:
   `login` (Passwort), `link` (Anmeldelink per Mail, seit 2026-11-16, unter dem
-  Tab Log in; „Email me a link instead“ `#emailLinkButton` unter dem Knopf
+  Tab Log in; „Use an email link“ `#emailLinkButton` unter dem Knopf
   wechselt hinein, „Use a password instead“ `#passwordModeButton` zurück,
   Knopf `#sendLinkButton`) oder `register`. Sign-up ist EIN E-Mail-Feld ohne
   Passwort; Sign-up und Link-Modus rufen beide `/register` und zeigen dieselbe
@@ -11321,7 +11332,7 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Sign-up-Hinweis „No password needed yet. We’ll email you a link to set
   one.“, in der Erfolgsansicht „One step left to your account.“,
   `#registrationSetupText` und „Password set? Log in“
-  (`#registrationLoginButton`), kein „Email me a link instead“. Dasselbe
+  (`#registrationLoginButton`), kein „Use an email link“. Dasselbe
   gilt in der iPhone-App ohne die Brückenfähigkeit `universal-links`; ohne
   `sign-in.google` blendet `firebase.js` dort auch den Google-Knopf und den
   Trenner aus (Google sperrt OAuth in eingebetteten WebViews), und die

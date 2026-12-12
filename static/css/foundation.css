@@ -419,6 +419,8 @@ html:has(:is(dialog:modal, .sidebar.active, body.agent-sidebar-sheet, .claim-she
   .src-ref-glyph,
   .answer-reader-site-icon > .site-icon-fallback,
   .source-sheet[data-sheet] .source-sheet-link::after,
+  .cx-sheet-back::before,
+  .cx-sheet-row::after,
   .cx-sheet-fold::after,
   .agent-google-empty .agent-google-row > .agent-google-btn::after,
   #shareModal[data-presentation="sheet"] .share-modal-actions .share-link-btn::after,

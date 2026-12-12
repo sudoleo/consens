@@ -370,11 +370,11 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
             if page.locator("#agentModelControls").is_visible():
                 # The chat model's name stays readable at every width: on a
                 # small phone the reviewers keep their "3 AIs" and give up
-                # their marks (composer.css, to 380px); with them it was cut
+                # their marks (composer.css, to 410px); with them it was cut
                 # to 44px at 320px.
                 label = page.locator(".agent-model-picker .model-picker-display-text").bounding_box()
                 assert label["width"] >= 90, label
-                if width <= 380 and hero:
+                if width <= 410 and hero:
                     expect(page.locator("#composerModelLabel")).to_be_visible()
                     expect(page.locator("#composerModelIcons")).to_be_hidden()
         expect(page.locator(".consensus-model-inline")).to_be_hidden()

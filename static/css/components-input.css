@@ -378,6 +378,13 @@ body.is-hero .hero-greeting {
   html.native-app body.is-hero:not(.direct-comparison-active) .hero-greeting {
     bottom: max(57svh, calc(302px + env(safe-area-inset-bottom, 0px)));
   }
+  /* A third line in the small phone's privacy note raises all three
+     examples. Keep a little breathing room over the first one. */
+  @media (max-height: 640px) {
+    body.is-hero:not(.direct-comparison-active) .hero-greeting {
+      bottom: calc(350px + env(safe-area-inset-bottom, 0px));
+    }
+  }
   body.is-hero:not(.direct-comparison-active) .hero-greeting > span { display: block; }
   body:not(.is-hero) .hero-greeting { transition: none; }
 }

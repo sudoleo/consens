@@ -5,6 +5,7 @@ import Network
 final class NetworkWatch {
     private let monitor = NWPathMonitor()
     private var online: Bool?
+    var offline: Bool { online == false }
 
     func start(onReturn: @escaping @MainActor () -> Void) {
         monitor.pathUpdateHandler = { [weak self] path in

@@ -227,6 +227,18 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
   }
 }
 
+/* Leave all three German legal links legible even at the 230px
+   sidebar limit. Use the gutter before shortening a word. */
+@media (min-width: 1100px) {
+  .sidebar-footer-meta:lang(de) {
+    margin-inline: clamp(-12px, var(--sidebar-width) - 242px, 0px) -6px;
+    gap: clamp(5px, (var(--sidebar-width) - 220px) / 5, 12px);
+    letter-spacing: var(--tracking-tight);
+  }
+  .sidebar-footer-meta:lang(de) .sidebar-footer-icons { gap: 0; }
+  .sidebar-footer-meta:lang(de) .sidebar-footer-icon { width: 24px; }
+}
+
 .sidebar-footer-meta .sidebar-footer-icon:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 1px;
@@ -1229,16 +1241,14 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
    -------------------------------------------------------------------------- */
 .run-blocked {
   --blocked-tone: var(--dispute);
-  --blocked-tone-bg: var(--dispute-bg);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 2px 6px 14px;
-  padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--blocked-tone) 26%, transparent);
-  border-left: 2px solid var(--blocked-tone);
-  border-radius: var(--radius-md);
-  background: var(--blocked-tone-bg);
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 16px;
+  background: var(--raise);
+  border-radius: var(--radius-xl);
+  scroll-margin-block: calc(var(--app-mobile-header-height, 56px) + 12px) var(--thread-composer-height, 154px);
   opacity: 0;
   transform: translateY(-3px);
   transition: opacity var(--dur-state) var(--ease-standard), transform var(--dur-state) var(--ease-standard);
@@ -1248,7 +1258,6 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
    ein Umweg, kein Stopp — und liest sich deshalb als Warnung, nicht als Absage. */
 .run-blocked[data-bucket="reasoning"] {
   --blocked-tone: var(--partial);
-  --blocked-tone-bg: var(--partial-bg);
 }
 
 .run-blocked[hidden] {
@@ -1278,70 +1287,93 @@ body:is(.is-hero, .direct-comparison-preview) .chat-input-container .input-field
 }
 
 .run-blocked-title {
-  flex: 1 1 auto;
+  flex: 1;
   min-width: 0;
   margin: 0;
-  /* Ueberschriften sind global zentriert; in einer Meldung, die man von
-     links nach rechts liest, gehoert der Titel auf dieselbe Kante wie der
-     Text darunter. */
   text-align: left;
-  font-size: var(--font-size-sm);
+  font-size: 1.0625rem;
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-tight);
   color: var(--ink);
+  text-wrap: balance;
 }
 
-/* The shared close cross (.close-button, foundation.css); here its place. */
-.run-blocked-close {
-  margin: -6px -6px -6px 0;
-}
+.run-blocked-close { margin: -6px -6px -6px 0; }
 
-.run-blocked-body {
+.run-blocked-body, .run-blocked-meta {
   margin: 0;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   line-height: var(--line-height-ui);
-  color: var(--ink-2);
+  color: var(--ink);
+  text-wrap: pretty;
 }
 
 .run-blocked-meta {
-  margin: 0;
-  font-size: var(--font-size-micro);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
-.run-blocked-meta[hidden] {
-  display: none;
-}
-
 .run-blocked-actions {
   display: flex;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.run-blocked-actions:empty {
-  display: none;
+  margin-top: var(--space-1);
 }
 
 .run-blocked-btn {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--raise);
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ground);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-  color: var(--ink-2);
+  color: var(--ink);
   cursor: pointer;
-  transition: background-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard);
+  transition: background-color var(--dur-state) var(--ease-standard);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .run-blocked-btn:hover {
-    color: var(--ink);
-    border-color: var(--ink-3);
+  .run-blocked-btn:not(.is-primary):hover { background: var(--raise-hover); }
+}
+
+@media (max-width: 640px) {
+  .run-blocked { margin-inline: -4px; }
+  .run-blocked-actions .run-blocked-btn { min-height: 44px; border-radius: var(--radius-pill); }
+  .run-blocked-body { font-size: 0.9375rem; }
+}
+
+/* A refused comparison stays until the next send, even when switching
+   to Agent. Give its actions the space the empty greeting normally owns. */
+body.is-hero:has(#runBlocked:not([hidden])) :is(.hero-greeting, .composer-starters) {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  body.is-hero:has(#runBlocked:not([hidden])) .container {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: calc(100svh - 20px);
+  }
+  body.is-hero #runBlocked:not([hidden]) ~ .input-section {
+    position: relative;
+    /* Undo the column's inset so a refused send cannot rewrap the draft. */
+    margin: auto -4px -10px;
+    padding-inline: 0;
+  }
+}
+@media (min-width: 641px) {
+  body.direct-comparison-preview .run-blocked { margin-top: var(--space-5); }
+  body.is-hero:has(#runBlocked:not([hidden])) .container {
+    --hero-shift: 0px;
+    padding-top: max(80px, 50svh - 220px);
+  }
+  body.is-hero #runBlocked:not([hidden]) ~ .input-section > .app-footer {
+    position: static;
+    margin-block-start: var(--space-5);
+    translate: none;
+    transform: none;
   }
 }
 
@@ -4775,6 +4807,8 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   .app-mobile-header #authTopActions .auth-top-signup { margin-inline-end: 7px; }
 }
 
+.guest-settings-label { display: none; }
+
 /* ---- Phone: the drawer is the "Chats" screen ---------------------------------
    Search above the list, actions below it. The tablet keeps the wider
    drawer above. */
@@ -4908,10 +4942,44 @@ body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new
   #appSidebar .sidebar-footer-row #newRunButton:active { background: var(--button-bg-hover); }
   #appSidebar .sidebar-footer-row #newRunButton span { overflow: hidden; text-overflow: ellipsis; }
 
-  /* Guest sign-in spans the drawer. */
+  /* A guest has no chat history. Name the destinations, leaving only
+     the way into the account as a filled action. */
+  body.is-guest .sidebar > .sidebar-content { display: none; }
+  body.is-guest .sidebar-settings { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+  body.is-guest .sidebar-footer-row {
+    flex: 1 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  body.is-guest #appSidebar .sidebar-footer-row #newRunButton,
+  body.is-guest #mobileSidebarViews #viewSwitchWatches,
+  body.is-guest .sidebar-settings #editSystemPromptBtn {
+    justify-content: flex-start;
+    width: 100%;
+    margin: 0;
+    padding: 0 8px;
+    min-height: 52px;
+    gap: 14px;
+    background: transparent;
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+    font-weight: var(--font-weight-medium);
+    color: var(--ink);
+  }
+  body.is-guest #appSidebar .sidebar-footer-row #newRunButton svg { width: 22px; height: 22px; }
+  body.is-guest #mobileSidebarViews #viewSwitchWatches > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  body.is-guest .sidebar-settings .guest-settings-label { display: inline; }
+  body.is-guest #appSidebar .sidebar-footer-row :is(#newRunButton, #viewSwitchWatches, #editSystemPromptBtn):active { background: var(--hover); }
   body.is-guest .sidebar-login {
-    flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
-    height: 44px; margin: 0; padding: 0 16px;
+    flex: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+    height: 48px; margin: auto 0 0; padding: 0 16px;
     border: 0; border-radius: var(--radius-pill);
     background: var(--button-bg); color: var(--button-text);
     font: inherit; font-size: var(--font-size-base); font-weight: var(--font-weight-semibold);

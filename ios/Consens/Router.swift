@@ -8,6 +8,10 @@ struct Router: WebPage.NavigationDeciding {
     let policy: HostPolicy
     let relay: ShellRelay
 
+    func decidePolicy(for response: WebPage.NavigationResponse) async -> WKNavigationResponsePolicy {
+        relay.shell?.rejectLaunchResponse(response.response) == true ? .cancel : .allow
+    }
+
     func decidePolicy(
         for action: WebPage.NavigationAction, preferences: inout WebPage.NavigationPreferences
     ) async -> WKNavigationActionPolicy {

@@ -72,21 +72,19 @@
     return window.App.tokenBudget || null;
   }
 
-  var MODE_NAMES = { compare: "Compare run", deep_think: "Reasoning run" };
-
-  /* "4% left today · a Compare run needs about 8% · resets at 02:00 (in 1 h 58 min)".
-     Zahlen aus der Server-Absage (frischeste Quelle, schon im Store), sonst
-     aus demselben Konto wie der Ring. Ohne Zahl bleibt die Reset-Zeit. */
+  // The detailed breakdown stays in the allowance panel. The refusal
+  // needs only the two comparable numbers and the next possible time.
   function metaLine(mode) {
     var api = budget();
-    var view = api ? api.view() : null;
-    var reset = api ? api.resetInfo() : null;
-    var parts = [];
-    if (view) parts.push(view.percent + " left today");
-    var share = api ? api.runShare(mode) : null;
-    if (share) parts.push("a " + MODE_NAMES[mode] + " needs about " + share);
-    if (reset) parts.push("resets at " + reset.clock + " (in " + reset.relative + ")");
-    return parts.join(" · ");
+    var view = api?.view();
+    var share = api?.runShare(mode);
+    if (!view) return "";
+    var left = window.App.t("{percent} left", { percent: view.percent });
+    if (!share) return left;
+    var need = mode === "deep_think"
+      ? window.App.t("Reasoning needs about {share}", { share })
+      : window.App.t("Compare needs about {share}", { share });
+    return left + " · " + need;
   }
 
   // --- Rendering -------------------------------------------------------
@@ -144,6 +142,10 @@
       addAction(actions, action.label, action.title, action.onClick, action.variant);
     });
 
+    // A soft keyboard must not cover the way out of the refusal.
+    if (window.matchMedia?.("(max-width: 640px)").matches && document.activeElement === el("questionInput")) {
+      document.activeElement.blur();
+    }
     card.hidden = false;
     // Zwei Frames, damit der Einblend-Uebergang auch beim ersten Zeigen
     // greift.
@@ -167,11 +169,15 @@
     return "compare";
   }
 
-  // Das Kontingent-Panel haengt im Sidebar-Fuss. Bei zugeklappter Sidebar
-  // wuerde setOpen(true) etwas Unsichtbares oeffnen — also erst die Sidebar
-  // ueber ihren eigenen Toggle aufmachen (eine Mechanik, nicht zwei) und
-  // danach das Panel.
+  // A phone has no quota trigger in the drawer. Open the account's
+  // allowance page directly. On desktop the panel needs its ring visible.
   function openQuotaPanel() {
+    if (window.App.popover?.phone?.() && window.App.settingsTabs) {
+      el("editSystemPromptBtn")?.click();
+      window.App.settingsTabs.activate("accountSettingsSection", { focus: true });
+      document.querySelector('[data-settings-open-page="settingsQuota"]')?.click();
+      return;
+    }
     var sidebar = document.querySelector(".sidebar");
     var collapsed = sidebar
       && sidebar.classList.contains("collapsed")
@@ -196,19 +202,20 @@
     var view = { bucket: "tokens", actions: [] };
     var api = budget();
 
-    view.title = "Not enough of today’s allowance left";
-    view.body = "Agent and Compare share one daily allowance, and what is left does not cover a typical "
-      + (MODE_NAMES[mode] || "run") + ". Nothing was sent, and your question is still in the box.";
+    var clock = api?.resetInfo()?.clock;
+    view.title = "Not enough allowance left";
+    view.body = clock
+      ? window.App.t("Try again at {clock}. Your question is still in the field.", { clock })
+      : "Your question is still in the field. Try again after the daily reset.";
     view.meta = metaLine(mode);
 
     // A Reasoning run is the largest run. If a normal one still fits, offer it.
     if (mode === "deep_think" && api && api.canStart("compare") === true) {
       // Warning tone, not refusal: there is another way (shell.css).
       view.bucket = "reasoning";
-      view.body = "A Reasoning run needs more of today’s allowance than is left. A normal run still fits, and your question is still in the box.";
+      view.body = "You can still send this question without reasoning.";
       view.actions.push({
         label: "Send without reasoning",
-        title: "Switch Reasoning off and send this question as a normal run.",
         variant: "primary",
         onClick: function () {
           var toggle = el("reasoningToggle");
@@ -223,12 +230,8 @@
       });
     }
 
-    // Immer erreichbar: die Zahlen selbst. Der Ring im Sidebar-Fuss ist der
-    // Ort, an dem das Kontingent lebt — die Karte schickt dorthin, statt
-    // eine zweite Rechnung danebenzustellen.
     view.actions.push({
       label: "See your allowance",
-      title: "Open the allowance panel in the sidebar.",
       onClick: function () {
         track("open_quota");
         openQuotaPanel();
@@ -268,8 +271,8 @@
   function showTemporaryStorageBusy() {
     render({
       bucket: "temporary",
-      title: "Temporarily unable to start this run",
-      body: "The usage service is busy right now. No model was asked; please try this question again in a moment.",
+      title: "Couldn’t send your question",
+      body: "No model received it. Try again in a moment.",
       actions: [{
         label: "Try again",
         variant: "primary",

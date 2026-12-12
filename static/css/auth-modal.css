@@ -9,11 +9,15 @@
    Loaded after every component layer; nothing here needs !important.
    ========================================================================== */
 
+#loginModal {
+  align-content: safe center;
+}
+
 #loginModal .auth-modal {
   position: relative;
   width: min(calc(100vw - 24px), 400px);
   max-height: min(calc(100dvh - 24px), 720px);
-  margin: clamp(12px, 9vh, 88px) auto 24px;
+  margin: 12px auto;
   padding: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
@@ -25,31 +29,35 @@
 
 /* --- Head --------------------------------------------------------------- */
 #loginModal .auth-head {
-  padding: 28px 28px 0;
-  text-align: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  padding: 24px 52px 0 28px;
 }
 
 #loginModal .auth-mark {
   display: block;
-  width: 38px;
+  width: 26px;
   height: auto;
-  margin: 0 auto 14px;
+  margin: 0;
   aspect-ratio: 279 / 200;
 }
 
 #loginModal .auth-title {
   margin: 0;
   color: var(--ink);
-  font-size: var(--font-size-xl);
+  font-size: 20px;
   font-weight: var(--font-weight-semibold);
   letter-spacing: -0.01em;
   line-height: 1.2;
-  text-align: center;
+  text-align: left;
+  text-wrap: balance;
 }
 
 #loginModal .auth-lead {
-  margin: 6px auto 0;
-  max-width: 30ch;
+  grid-column: 1 / -1;
+  margin: 8px -24px 0 0;
   color: var(--ink-2);
   font-size: var(--font-size-sm);
   line-height: 1.45;
@@ -144,7 +152,7 @@
   margin: 0;
   padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--well);
   color: var(--ink);
   font: inherit;
@@ -191,10 +199,6 @@
   display: grid;
   gap: 10px;
   margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--well);
   color: var(--ink-2);
   font-size: var(--font-size-sm);
   line-height: 1.45;
@@ -203,7 +207,7 @@
 #loginModal .auth-inapp[hidden] { display: none; }
 #loginModal .auth-inapp strong { color: var(--ink); font-weight: var(--font-weight-semibold); }
 #loginModal .auth-inapp p { margin: 0; }
-#loginModal .auth-inapp.is-emphasized { border-color: color-mix(in srgb, var(--ink) 40%, transparent); }
+#loginModal .auth-inapp.is-emphasized { color: var(--ink); }
 
 #loginModal .auth-inapp-actions {
   display: flex;
@@ -285,17 +289,13 @@
   box-shadow: var(--field-focus-ring);
 }
 
-#loginModal .auth-form input[aria-invalid="true"] {
-  border-color: var(--clear-button-text);
-}
-
 #loginModal .auth-password {
   position: relative;
 }
 
 #loginModal .auth-password[hidden] { display: none; }
 
-#loginModal .auth-password input { padding-right: 76px; }
+#loginModal .auth-password :is(input[type="password"], input[type="text"]) { padding-right: 104px; }
 
 #loginModal .auth-reveal {
   position: absolute;
@@ -319,13 +319,23 @@
   #loginModal .auth-reveal:hover { background: var(--hover); color: var(--ink); }
 }
 
-#loginModal .auth-forgot-row {
+#loginModal .auth-alternatives {
   display: flex;
-  justify-content: flex-end;
-  margin-top: -4px;
+  justify-content: center;
+  align-items: center;
+  gap: 0 clamp(14px, 5vw, 20px);
+  flex-wrap: wrap;
+  margin: -6px 0;
 }
 
-#loginModal .auth-forgot-row[hidden] { display: none; }
+#loginModal .auth-alternatives:not(:has(> :not([hidden]))),
+#loginModal .auth-alternatives [hidden] { display: none; }
+
+#loginModal .auth-alternatives .auth-link {
+  min-height: 44px;
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
 
 #loginModal .auth-link {
   padding: 2px 0;
@@ -346,8 +356,9 @@
 }
 #loginModal .auth-link:disabled { color: var(--ink-3); cursor: default; text-decoration: none; }
 
-/* The one filled button (.btn material, components-input.css), full width. */
 #loginModal .auth-primary-action {
+  min-height: 46px;
+  border-radius: var(--radius-pill);
   width: 100%;
   margin: 4px 0 0;
 }
@@ -355,34 +366,33 @@
 #loginModal .auth-primary-action[hidden],
 #loginModal .auth-primary-action.u-display-none { display: none; }
 
-#loginModal .auth-alt-row {
-  display: flex;
-  justify-content: center;
-}
-
-#loginModal .auth-alt-row[hidden],
-#loginModal .auth-alt-row .auth-link[hidden] { display: none; }
-
-#loginModal .auth-alt-row .auth-link { font-size: var(--font-size-sm); }
-
 #loginModal .error-message,
 #loginModal .auth-status {
   margin: 0;
   font-size: var(--font-size-sm);
   line-height: 1.45;
   text-align: left;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink-2);
 }
 
-#loginModal .error-message { color: var(--clear-button-text); }
 #loginModal .error-message:empty,
 #loginModal .auth-status:empty { display: none; }
 
-#loginModal .auth-status {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--agree) 12%, transparent);
-  color: var(--ink);
+#loginModal :is(.error-message, .auth-status)::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: calc(0.725em - 3px);
+  border-radius: 50%;
+  background: var(--dispute);
 }
+
+#loginModal .auth-status::before { background: currentColor; }
 
 #loginModal .auth-note {
   margin: 0;
@@ -398,7 +408,7 @@
   color: var(--ink-3);
   font-size: var(--font-size-xs);
   line-height: 1.5;
-  text-align: center;
+  text-align: left;
 }
 
 #loginModal .auth-legal a,
@@ -416,7 +426,6 @@
 
 #loginModal .auth-footer-links {
   display: flex;
-  justify-content: center;
   gap: 16px;
   color: var(--ink-3);
   font-size: var(--font-size-xs);
@@ -441,12 +450,10 @@
   display: grid;
   place-items: center;
   margin: 4px auto 4px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--agree) 14%, transparent);
   color: var(--agree);
 }
 
-#loginModal .auth-success-icon svg { width: 26px; height: 26px; }
+#loginModal .auth-success-icon svg { width: 36px; height: 36px; }
 
 #loginModal .auth-success p { margin: 0; }
 
@@ -507,18 +514,19 @@
 /* 44px to the finger for the dialog's smaller controls:
    the two tabs, Show, Forgot password? and the links under the form. */
 @media (pointer: coarse) {
-  #loginModal :is(.auth-link, .auth-footer-links a) { position: relative; }
-  #loginModal :is(.auth-tab, .auth-reveal, .auth-link, .auth-footer-links a)::after {
+  #loginModal .auth-footer-links a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #loginModal .auth-link { position: relative; }
+  #loginModal :is(.auth-tab, .auth-reveal, .auth-link)::after {
     content: "";
     position: absolute;
     inset: var(--hit-slop);
   }
-  /* Between the password field and the button there are 39px: the link
-     takes all of them, the field (and Show in it) and the button keep
-     their own taps. */
-  #loginModal .auth-forgot-row .auth-link::after { inset: -6px var(--hit-slop) -14px; }
-  /* Under the button: the 44px grow downwards, the button keeps its edge. */
-  #loginModal .auth-alt-row .auth-link::after { inset: -4px var(--hit-slop) -19px; }
+  #loginModal .auth-alternatives .auth-link::after { content: none; }
 }
 
 /* On a phone the dialog is a sheet from the bottom edge (modal-dialog.js,
@@ -534,38 +542,27 @@
     padding: 0 0 max(env(safe-area-inset-bottom, 0px), 8px);
   }
   #loginModal[data-presentation="sheet"] .auth-modal > .sheet-grip { margin: 0; }
-  body.keyboard-open #loginModal[data-presentation="sheet"] .auth-modal { padding-bottom: 0; scroll-padding-bottom: 16px; }
+  body.keyboard-open #loginModal[data-presentation="sheet"] .auth-modal { padding-bottom: 0; scroll-padding-bottom: 72px; }
 }
 
 @media (max-width: 480px) {
-  #loginModal .auth-head { padding: 24px 20px 0; }
+  #loginModal .auth-head { padding: 24px 52px 0 20px; }
   #loginModal .auth-tabs { margin-inline: 20px; }
   #loginModal .auth-form { padding: 18px 20px 20px; }
   #loginModal .auth-success,
   #loginModal .auth-confirm { padding-inline: 20px; }
 }
 
-/* The phone's sheet: the small mark and the title on the left edge, one
-   sentence, then the switch; Google first and as tall as the fields and the
-   button (50px); the side ways under the button as words. A problem stands
-   at the fields as a calm sentence behind a dot in --dispute. */
+/* The sheet leaves the close button its own room beside the title. */
 @media (max-width: 640px) {
-  #loginModal[data-presentation="sheet"] .auth-head { padding: 4px 20px 0; text-align: left; }
-  #loginModal[data-presentation="sheet"] .auth-mark { width: 30px; margin: 0 0 14px; }
-  #loginModal[data-presentation="sheet"] .auth-title {
-    padding-right: 0;
-    font-size: 24px;
-    line-height: 1.25;
-    text-align: left;
-  }
+  #loginModal[data-presentation="sheet"] .auth-head { padding: 6px 52px 0 20px; }
   #loginModal[data-presentation="sheet"] .auth-lead {
-    margin: 6px 0 0;
-    max-width: none;
-    font-size: 17px;
+    margin: 8px -32px 0 0;
+    font-size: 15px;
     line-height: 1.4;
     text-wrap: pretty;
   }
-  #loginModal[data-presentation="sheet"] .auth-tabs { margin: 20px 20px 0; }
+  #loginModal[data-presentation="sheet"] .auth-tabs { margin: 16px 20px 0; }
   #loginModal[data-presentation="sheet"] .auth-tab { min-height: 40px; font-size: 15px; }
   #loginModal[data-presentation="sheet"] .auth-form { gap: 12px; padding: 20px 20px 16px; }
   #loginModal[data-presentation="sheet"] :is(.oauth-button, .auth-primary-action) {
@@ -579,50 +576,18 @@
     border-radius: 14px;
     font-size: 16px;
   }
-  #loginModal[data-presentation="sheet"] .auth-form input[aria-invalid="true"] { border-color: var(--line); }
   #loginModal[data-presentation="sheet"] .auth-reveal { min-height: 44px; font-size: 15px; }
-  /* Order on the phone: fields, what went wrong, the button, the other ways. */
-  #loginModal[data-presentation="sheet"] .auth-email-section > :is(.error-message, .auth-status) { order: 1; }
-  #loginModal[data-presentation="sheet"] .auth-email-section > .auth-primary-action { order: 2; }
-  #loginModal[data-presentation="sheet"] .auth-email-section > :is(.auth-forgot-row, .auth-alt-row) { order: 3; }
-  #loginModal[data-presentation="sheet"] .auth-email-section > .auth-note { order: 4; }
-  #loginModal[data-presentation="sheet"] .auth-forgot-row { justify-content: center; margin: 0; }
-  #loginModal[data-presentation="sheet"] :is(.auth-forgot-row, .auth-alt-row) .auth-link {
-    min-height: 44px;
-    padding: 0 12px;
-    color: var(--ink);
-    font-size: 15px;
-    text-decoration: none;
-  }
-  #loginModal[data-presentation="sheet"] :is(.auth-forgot-row, .auth-alt-row) .auth-link::after { content: none; }
-  #loginModal[data-presentation="sheet"] .auth-email-section > :is(.auth-forgot-row, .auth-alt-row) { margin-top: -8px; }
-  #loginModal[data-presentation="sheet"] .error-message:not(:empty) {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    color: var(--ink-2);
-    font-size: 15px;
-  }
-  #loginModal[data-presentation="sheet"] .error-message:not(:empty)::before {
-    content: "";
-    flex: none;
-    width: 6px;
-    height: 6px;
-    margin-top: calc(0.725em - 3px);
-    border-radius: 50%;
-    background: var(--dispute);
-  }
-  #loginModal[data-presentation="sheet"] .auth-legal { margin-top: 8px; font-size: 13px; text-align: left; }
+  #loginModal[data-presentation="sheet"] :is(.error-message, .auth-status) { font-size: 15px; }
+  #loginModal[data-presentation="sheet"] .auth-alternatives .auth-link { color: var(--ink); }
+  #loginModal[data-presentation="sheet"] .auth-legal { margin-top: 8px; font-size: 13px; }
   #loginModal[data-presentation="sheet"] .auth-footer-links { justify-content: flex-start; font-size: 13px; }
-  body.keyboard-open #loginModal[data-presentation="sheet"] .auth-modal { scroll-padding-bottom: 72px; }
 }
 
 /* On short screens keep the submit action within reach before scrolling.
    With the keyboard open the sheet already scrolls the focused field. */
 @media (max-width: 640px) and (max-height: 650px) {
-  #loginModal[data-presentation="sheet"] .auth-title { font-size: 20px; }
-  #loginModal[data-presentation="sheet"] .auth-mark { margin-bottom: 8px; }
-  #loginModal[data-presentation="sheet"] .auth-lead { font-size: 15px; }
+  #loginModal[data-presentation="sheet"] .auth-title { font-size: 18px; }
+  #loginModal[data-presentation="sheet"] .auth-alternatives { column-gap: 12px; }
   #loginModal[data-presentation="sheet"] .auth-tabs { margin-top: 12px; }
   #loginModal[data-presentation="sheet"] .auth-form { padding-top: 12px; gap: 8px; }
 }

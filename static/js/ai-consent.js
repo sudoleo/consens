@@ -27,10 +27,6 @@
   let account = { uid: "", given: null };
   let asking = null;
 
-  function t(text, params) {
-    return App.t ? App.t(text, params) : text;
-  }
-
   function currentUid() {
     return window.auth?.currentUser?.uid || "";
   }
@@ -57,16 +53,20 @@
       .filter(item => item.text);
   }
 
-  async function record() {
+  async function record(uid, signal) {
     const user = window.auth?.currentUser;
-    if (!user) return false;
+    if (!user || user.uid !== uid) return false;
     try {
-      const token = await user.getIdToken();
-      const response = await fetch("/api/my/ai-consent", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return response.ok;
+      return await App.withRequestDeadline(async requestSignal => {
+        const token = await user.getIdToken();
+        if (currentUid() !== uid) return false;
+        const response = await fetch("/api/my/ai-consent", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: requestSignal,
+        });
+        return response.ok;
+      }, { signal });
     } catch (_) {
       return false;
     }
@@ -78,18 +78,12 @@
     // only some, and the dialog says so. Not "only the ones you chose": the
     // chat's title and other helpers run on models of their own
     // (privacy.html #providers).
-    const choice = await App.firstRun.ask({ providers: providers() });
-    if (!choice || currentUid() !== uid) return false;
-    if (!(await record())) {
-      App.toast?.({ message: t("Your consent could not be saved. Try again."), tone: "error" });
-      return false;
-    }
-    if (account.uid === uid) {
-      account.given = true;
-      App.firstRun.apply(choice);
-      if (choice.audio) await App.dictation?.saveConsent(true);
-    }
-    return true;
+    const choice = await App.firstRun.ask({ providers: providers(), onAgree: signal => record(uid, signal) });
+    if (!choice || currentUid() !== uid || account.uid !== uid) return false;
+    account.given = true;
+    App.firstRun.apply(choice);
+    if (choice.audio) await App.dictation?.saveConsent(true);
+    return currentUid() === uid && account.uid === uid;
   }
 
   function ensure() {

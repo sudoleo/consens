@@ -1008,9 +1008,16 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-audit-reviewers > .agent-review-note { margin: 0; }
 .agent-audit-reviewers > .agent-review-note + .agent-review-note { margin-top: var(--space-1); }
 .agent-audit-quote { display: block; margin: 0 0 var(--space-2); color: var(--ink-2); }
+.agent-audit-passage > q {
+  color: var(--ink);
+  font-size: var(--font-size-base);
+  line-height: 1.4;
+  font-weight: var(--font-weight-medium);
+  text-wrap: pretty;
+}
 .agent-audit-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
 .agent-audit-note { display: grid; gap: var(--space-1); }
-.agent-audit-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); color: var(--ink-2); font-size: var(--font-size-xs); }
+.agent-audit-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); color: var(--ink-2); font-size: var(--font-size-ui); }
 .agent-audit-by { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 /* The reviewer's logo at icon size: an SVG logo without its own size (Z.ai,
    Kimi, Qwen) otherwise fills the whole panel. */
@@ -1021,7 +1028,12 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-audit-kind { font-weight: var(--font-weight-semibold); color: var(--kind-incomplete); }
 :is(.agent-audit-note, .agent-audit-kind)[data-kind="wrong"] .agent-audit-kind, .agent-audit-kind[data-kind="wrong"] { color: var(--kind-wrong); }
 :is(.agent-audit-note, .agent-audit-kind)[data-kind="doubtful"] .agent-audit-kind, .agent-audit-kind[data-kind="doubtful"] { color: var(--kind-doubtful); }
-.agent-audit-text { margin: 0; color: var(--ink); }
+.agent-audit-text { margin: 0; color: var(--ink); font-size: var(--font-size-sm); line-height: 1.55; }
+@media (max-width: 640px) {
+  .agent-audit-passage > q { font-size: var(--font-size-read); }
+  .agent-audit-text { font-size: var(--font-size-base); }
+  .agent-audit-note-head { font-size: var(--font-size-sm); }
+}
 /* With findings passed to the agent (agent-review.js): its reason where it
    keeps a sentence, in ink; a sentence it corrected as one line with its
    changed words tinted (a word diff), or, rewritten through and through, as
@@ -1057,7 +1069,10 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-audit-fold-body { display: grid; gap: var(--space-1); margin-top: var(--space-1); }
 .agent-audit-fold-body > .agent-audit-text { color: var(--ink-2); font-size: var(--font-size-xs); }
 /* Its source: the text link, a finger's height on a phone. */
-.agent-audit-source { justify-self: start; font-size: var(--font-size-xs); }
+.agent-audit-source { justify-self: start; font-size: var(--font-size-ui); }
+@media (pointer: coarse) {
+  .agent-audit-source, .agent-audit-fold > summary { min-height: 44px; }
+}
 /* "Corrected by the agent", "On the work": a section, not a label. */
 .agent-audit-work-head { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); }
 .agent-audit-entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; color: var(--ink-3); font-size: var(--font-size-xs); }
@@ -2268,6 +2283,15 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
      ("Checked by 2 AIs"), the panel's glyph stands alone, as its widths
      below were measured. */
   .agent-activity > summary { flex-wrap: nowrap; width: 100%; min-height: 44px; padding: 0; gap: 8px; color: var(--ink-3); font-size: 0.9375rem; }
+  /* The same steps, live and on reopening. Keep the clock and its
+     measured widths outside this type scale. */
+  .agent-activity-history, .agent-progress {
+    --font-size-ui: 0.9375rem;
+    --font-size-xs: var(--font-size-sm);
+  }
+  .agent-activity-link:not([hidden]) { font-size: var(--font-size-ui); }
+  .agent-activity-insight-actions .consensus-tab { min-height: 44px; font-size: var(--font-size-ui); }
+  .agent-activity-insight-actions .consensus-tab::after { content: none; }
   .agent-activity > summary > :not(.agent-activity-title) { flex-shrink: 0; }
   .agent-activity-title { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: var(--font-weight-regular); }
   .agent-activity > summary > .agent-inline-models { position: relative; flex-wrap: nowrap; margin-left: auto; }
@@ -2365,15 +2389,6 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
   .consensus-answer-body pre + .md-block-tools { margin-top: 2px; }
   .consensus-answer-body .katex-display { overscroll-behavior-inline: contain; }
   .consensus-answer-body img { border-radius: var(--radius-md); }
-
-  /* A refusal or a limit (usage-limit.js): its own calm surface across the
-     text, the traffic light only on its glyph, the main way on as a button
-     across the surface. */
-  .run-blocked { margin: 0 0 var(--space-5); padding: 16px; border: 0; border-radius: var(--radius-md); background: var(--raise); }
-  .run-blocked-title { font-size: var(--font-size-base); }
-  .run-blocked-body { font-size: 0.9375rem; color: var(--ink-3); }
-  .run-blocked-actions { flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
-  .run-blocked-btn { width: 100%; min-height: 48px; border-radius: var(--radius-md); font-size: var(--font-size-base); }
 }
 
 /* The head's words at 15px on a phone, with the panel's 44px target beside

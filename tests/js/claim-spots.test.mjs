@@ -76,6 +76,24 @@ it("finds words across bold text and keeps the visible text unchanged", () => {
   expect(text(document.querySelector("p"))).toBe(sentence);
 });
 
+it.each([
+  ["**39 euros**.", ["39 euros"], "39 euros"],
+  ["costs **39 euros**.", ["costs ", "39 euros"], "costs 39 euros"],
+  ["A ticket costs **39 euros**.", ["A ticket costs ", "39 euros", "."], "A ticket costs 39 euros."],
+])("keeps a single quote across emphasis and punctuation in an audit (%s)", (target, parts, quote) => {
+  const { window, document } = boot("<p>A ticket costs <strong>39 euros</strong>.</p>", null, { markdown: true });
+  const body = document.getElementById("consensusAnswerBody");
+  window.renderStoredAuditMarks(body, { claims: [{ anchor: "A ticket costs **39 euros**.", kind: "wrong",
+    dissent: [{ model: "OpenAI", kind: "wrong", note: "45 euros at the door.", target }] }] });
+  expect(spots(document)).toEqual(parts);
+  expect(body.textContent).toBe("A ticket costs 39 euros.");
+  body.querySelector(".cx-claim").click();
+  expect(document.querySelector("#claimPopover .cx-card-claim").textContent).toBe(quote);
+  window.App.popover = { register() {}, opened() {}, closed() {}, phone: () => true };
+  window.App.claimPopover.list(body);
+  expect(document.querySelector(".cx-sheet-row-words").textContent).toBe(quote);
+});
+
 it("marks the whole sentence when no named words are found", () => {
   const sentence = "Its current thresholds are 25,000 and 100,000 euros.";
   const { window, document } = boot(`<p>${sentence}</p>`);

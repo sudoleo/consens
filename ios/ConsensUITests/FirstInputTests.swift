@@ -1,4 +1,5 @@
 import Network
+import Synchronization
 import XCTest
 
 #if DEBUG
@@ -27,9 +28,34 @@ import XCTest
             XCTAssertEqual(app.state, .runningForeground)
         }
 
+        @MainActor func testLaunchErrorCanRecoverWithoutRestart() throws {
+            continueAfterFailure = false
+            let online = Mutex(false)
+            let server = try serveInput { online.withLock { $0 } }
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            app.launch()
+            let retry = app.buttons["launch.retry"]
+            XCTAssertTrue(retry.waitForExistence(timeout: 12))
+            XCTAssertTrue(retry.isHittable)
+            // A 503 is an HTML page too. Its input must never be shown.
+            XCTAssertFalse(app.textViews["Question"].exists)
+            online.withLock { $0 = true }
+            retry.tap()
+            let field = app.textViews["Question"]
+            XCTAssertTrue(field.waitForExistence(timeout: 12))
+            field.tap()
+            field.typeText("1")
+            XCTAssertEqual(field.value as? String, "1")
+            XCTAssertFalse(retry.exists)
+        }
+
         // Use the Debug build's ordinary local origin. No network outside the
         // simulator, production data or extra launch paths in the app.
-        private func serveInput() throws -> NWListener {
+        private func serveInput(available: @escaping @Sendable () -> Bool = { true }) throws -> NWListener {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
             let server = try NWListener(using: parameters)
@@ -53,8 +79,9 @@ import XCTest
                         window.webkit.messageHandlers.consens.postMessage({v:1,type:'ready',payload:{}});
                         </script>
                         """
+                    let status = available() ? "200 OK" : "503 Service Unavailable"
                     let response =
-                        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                        "HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\n"
                         + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
                     connection.send(
                         content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })

@@ -81,8 +81,6 @@
     return "compare";
   }
 
-  var MODE_NAMES = { compare: "Compare run", deep_think: "Reasoning run" };
-
   function renderRing(view) {
     var trigger = el("quotaTrigger");
     var arc = el("quotaRingArc");
@@ -159,8 +157,12 @@
       // (.admin-only).
       var mode = nextRunMode();
       var share = mode !== "agent" && tokens() ? tokens().runShare(mode) : null;
-      var line = share ? "A " + MODE_NAMES[mode] + " uses about " + share + "."
-        : mode === "agent" ? "Agent uses a little of it for each model it asks." : "";
+      var line = mode === "agent" ? window.App.t("Agent uses a little of it for each model it asks.") : "";
+      if (share) {
+        line = mode === "deep_think"
+          ? window.App.t("A Reasoning run uses about {share}.", { share })
+          : window.App.t("A Compare run uses about {share}.", { share });
+      }
       var unit = tokens() && tokens().current() ? tokens().current().unit : undefined;
       var figures = fmt(view.left, unit) + " of " + fmt(view.limit, unit);
       var admin = detail.querySelector(".admin-only");

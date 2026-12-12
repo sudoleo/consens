@@ -11,16 +11,6 @@
         }
       }
     },
-    "Check your connection and try again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prüf deine Verbindung und versuch es noch einmal."
-          }
-        }
-      }
-    },
     "Choose File" : {
       "localizations" : {
         "de" : {
@@ -86,7 +76,27 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch einmal versuchen"
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "We’ll try again when you’re back online." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wir versuchen es wieder, sobald du online bist."
+          }
+        }
+      }
+    },
+    "consens is unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens ist nicht erreichbar"
           }
         }
       }

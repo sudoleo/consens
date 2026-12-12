@@ -21,18 +21,11 @@
 .lc-page .lp-footer { background: var(--ground); }
 
 .lc {
-  --lc-blue: #536e94;
-  --lc-gold: #ae7647;
   --lc-col: min(720px, calc(100% - 2 * var(--page-gutter)));
   /* Between two pieces of one answer. An answer is a few things with air
      between them, never a block. */
   --lc-gap: clamp(24px, 4svh, 36px);
   position: relative;
-}
-
-.dark-mode .lc {
-  --lc-blue: #a7c7f5;
-  --lc-gold: #f5c189;
 }
 
 /* --------------------------------------------------------------------------
@@ -478,7 +471,7 @@
   grid-row: 1 / 4;
   bottom: calc(-10px - var(--lc-gap));
   width: 1px;
-  background: linear-gradient(var(--line), var(--lc-blue) 75%, var(--lc-gold));
+  background: var(--line);
 }
 .lc-review .lc-route-label {
   position: relative;
@@ -500,9 +493,8 @@
   box-shadow: 0 0 0 4px var(--ground);
 }
 .lc-fixed .lc-route-label::before {
-  background: var(--ink);
+  background: var(--agree);
   border-color: var(--ground);
-  box-shadow: 0 0 0 1px var(--lc-gold), 0 0 14px color-mix(in srgb, var(--lc-gold) 48%, transparent);
 }
 .lc-review .lc-route-name {
   margin: 0;
@@ -577,10 +569,16 @@
   transition: background-size var(--dur-light) var(--ease-out) calc(var(--dur-state) * var(--lc-wait, 1));
 }
 .lc-js .lc-review:not([data-phase="found"]) .cx-claim.is-major { background-size: 0% 100%; transition-delay: 0s; }
-/* The words keep the plan's ink in both themes; the tint behind them is the
-   mark. (In the dark theme of /app they take the mark's tone too,
-   components-consensus-visuals.css; this selector outweighs that rule.) */
-.lc .lc-review .lc-claims .cx-claim.is-major { color: inherit; }
+/* Let the same words carry the objection as in a reviewed answer. */
+.lc-js .lc-review:not([data-phase="found"]) .lc-claims .cx-claim.is-major { color: inherit; }
+.lc-reviewer-says [data-kind="wrong"]::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dispute);
+}
 
 .lc-note {
   color: var(--ink-3);
@@ -647,7 +645,7 @@
 .lc .agent-watch-card[data-state="pressing"] .agent-watch-start { opacity: 0.72; transform: scale(0.96); }
 .lc-watchrun svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
-.lc .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--lc-blue); }
+.lc .agent-watch-card[data-state="watching"] .agent-watch-glyph { color: var(--agree); }
 /* In /app a phone's card puts Start across the card, over the other words
    (watch-card.css, to 640px). Here the card changes state under the scroll:
    Start keeps its place beside Change, so the running Watch is as tall as
@@ -766,7 +764,7 @@
 .lc-ask-short { display: none; }
 .lc-composer .lp-composer-models { order: 2; margin-left: 0; }
 .lc-composer .lp-run-chip { order: 3; margin-left: 0; }
-.lc-composer .lp-send { --glow: var(--lc-blue); order: 4; width: 36px; height: 36px; }
+.lc-composer .lp-send { --glow: var(--light); order: 4; width: 36px; height: 36px; }
 .lc-composer .lp-send svg { width: 14px; height: 14px; }
 /* Two rows under the last line: the question, then the tools. */
 .lc-dock.is-end .lc-composer { flex-wrap: wrap; padding: 15px 12px 11px 18px; }

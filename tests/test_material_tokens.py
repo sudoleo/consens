@@ -212,7 +212,7 @@ def tint_over(value: str, surface: str) -> str:
 
 
 def test_traffic_light_text_reads_on_its_own_tint():
-    """Badges, error lines and the API-key status set the colour on its -bg
+    """Badges and error lines set the colour on its -bg
     tint; --dispute on its tint was 4.24:1."""
     for theme, tokens in THEMES.items():
         for name in ("agree", "partial", "dispute"):

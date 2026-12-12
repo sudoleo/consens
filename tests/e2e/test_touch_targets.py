@@ -96,11 +96,11 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
                                " && !document.body.classList.contains('composer-animating')")
         # Open: (+), the reviewers and the chat model, Send or the demo and an
         # example question; Reasoning is in the (+) menu and the chip's menu.
-        # The reviewers keep their words ("3 AIs"), up to 380px without their
+        # The reviewers keep their words ("3 AIs"), up to 410px without their
         # marks. (+) is drawn 38 px, as in the pill.
         reviewers = page.locator("#composerModelPicker")
         expect(reviewers.locator(".composer-tool-label")).to_be_visible()
-        expect(reviewers.locator(".composer-model-icons")).to_be_visible(visible=width > 380)
+        expect(reviewers.locator(".composer-model-icons")).to_be_visible(visible=width > 410)
         for selector in ("#attachTrigger", "#composerModelPicker", ".composer-models .model-picker-display:visible",
                          ".composer-starter:not([hidden])"):
             assert_tappable(page, selector)
@@ -187,9 +187,9 @@ def test_login_dialog_and_public_bar_take_a_finger(browser, phase4_server):
           .getAnimations({subtree: true}).some(a => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)""")
         for selector in ("#authTabLogin", "#authTabRegister", "#loginPasswordReveal", "#loginModal .auth-footer-links a"):
             assert_tappable(page, selector)
-        # Between the field and the button there are 39px; the link takes them all.
-        assert_tappable(page, "#forgotPasswordButton", at_least=39)
-        # Right under the password field the link does not take the field's taps.
+        # The two alternative ways in have their own finger-sized targets.
+        assert_tappable(page, "#forgotPasswordButton")
+        # Show does not take the left side of the password field.
         field = page.locator("#loginPassword").bounding_box()
         assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).id", [field["x"] + 20, field["y"] + field["height"] - 2]) == "loginPassword"
         # The link under "Log in" takes a finger, and the button keeps its bottom edge.

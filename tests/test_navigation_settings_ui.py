@@ -424,7 +424,8 @@ def test_every_settings_category_is_a_tab_panel_with_a_nav_item():
     # Panel selbst traegt kein u-display-none — sonst kaempften der
     # Tab-Controller und der Auth-Code um dieselbe Sichtbarkeit.
     account = template.index('id="settingsTabAccount"')
-    assert "hidden>Account<" in template[account:account + 400]
+    assert " hidden>" in template[account:template.index(">", account) + 1]
+    assert ">Account<" in template[account:template.index("</button>", account)]
     assert 'id="accountSettingsSection" class="settings-category u-display-none"' not in template
 
 

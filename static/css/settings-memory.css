@@ -63,7 +63,7 @@
 
 p.memory-lead {
   margin: 0;
-  padding: 18px var(--memory-inset) 4px;
+  padding: 6px 0 4px;
   color: var(--text-color);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-ui);

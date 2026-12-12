@@ -145,6 +145,8 @@ describe("model answer reader", () => {
     expect(ctx.document.getElementById('answerReaderColumns').textContent).not.toContain('GPT answer');
     const select = ctx.document.getElementById('answerReaderTurn');
     select.value = group[1].key; select.dispatchEvent(new ctx.window.Event('change'));
+    // A tap on iOS may leave focus on the body during the tab change.
+    ctx.document.activeElement.blur();
     ctx.document.querySelector('#answerReaderSections [data-section="sources"]').click();
     expect(ctx.document.getElementById('answerReaderInspector').textContent).toContain('Sources 2');
     select.focus();
@@ -247,7 +249,8 @@ describe("model answer reader", () => {
     ctx.reader.syncPreview(false, models);
     expect(ctx.document.body.classList.contains('is-hero')).toBe(false);
     expect(ctx.document.querySelectorAll('.is-preview .answer-reader-answer')).toHaveLength(2);
-    expect(ctx.document.querySelector('.answer-reader-caption').textContent).toBe('Chosen GPT');
+    expect([...ctx.document.querySelectorAll('.is-preview h3')].map(h => h.textContent)).toEqual(['Chosen GPT', 'Chosen Gemini']);
+    expect(ctx.document.querySelector('.is-preview .answer-reader-body')).toBeNull();
     expect(ctx.document.querySelectorAll('[aria-busy="true"], .skeleton')).toHaveLength(0);
     expect(ctx.reader.directSummary()).toBeNull();
     ctx.reader.syncPreview(false, []);

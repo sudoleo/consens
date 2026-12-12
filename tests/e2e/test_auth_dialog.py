@@ -132,7 +132,16 @@ def test_enter_submits_the_login_and_wrong_credentials_read_as_such(browser, pha
         expect(page.locator("#loginError")).to_have_text("Enter your email address.")
         assert _calls(page) == []
 
+        expect(page.locator("#loginEmail")).to_have_attribute("enterkeyhint", "next")
+        page.fill("#loginEmail", "someone")
+        page.press("#loginEmail", "Enter")
+        expect(page.locator("#loginError")).to_contain_text("looks incomplete")
+        expect(page.locator("#loginEmail")).to_have_attribute("aria-errormessage", "loginError")
         page.fill("#loginEmail", "someone@example.test")
+        page.press("#loginEmail", "Enter")
+        expect(page.locator("#loginPassword")).to_be_focused()
+        expect(page.locator("#loginError")).to_be_empty()
+        assert _calls(page) == []
         page.fill("#loginPassword", "not-the-password")
         page.click("#loginPasswordReveal")
         expect(page.locator("#loginPassword")).to_have_attribute("type", "text")
@@ -145,6 +154,10 @@ def test_enter_submits_the_login_and_wrong_credentials_read_as_such(browser, pha
         expect(page.locator("#loginButton")).to_be_enabled()
         expect(page.locator("#loginButton")).to_have_text("Log in")
         assert _calls(page) == [["password", "someone@example.test"]]
+        expect(page.locator("#loginPassword")).to_have_attribute("aria-errormessage", "loginError")
+        page.fill("#loginPassword", "corrected")
+        expect(page.locator("#loginError")).to_be_empty()
+        expect(page.locator("#loginPassword[aria-invalid], #loginPassword[aria-errormessage]")).to_have_count(0)
     finally:
         context.close()
 
@@ -184,6 +197,7 @@ def test_sign_up_is_one_field_and_the_inbox_is_one_tap_away(browser, phase4_serv
         page.click("#authTopSignupBtn")
         expect(page.get_by_role("dialog", name="Create your free account")).to_be_visible()
         expect(page.locator("#authTabRegister")).to_have_attribute("aria-selected", "true")
+        expect(page.locator("#loginEmail")).to_have_attribute("enterkeyhint", "go")
         expect(page.locator("#loginPassword")).to_be_hidden()
 
         page.fill("#loginEmail", "new.person")

@@ -48,7 +48,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   Tastatur der Seite sagt), `AppearanceMemory` (das letzte Theme). Das
   App-Target bleibt dünn.
 - **App**: `Shell` (die `WebPage`, ihre Phase: abgedeckt, bereit,
-  offline), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
+  offline oder Dienst nicht erreichbar), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
   (`alert`/`confirm`/`prompt` und `<input type="file">`), `FilePicker`,
   `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `GoogleLogin`
@@ -77,7 +77,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
 - Der User-Agent endet auf `ConsensApp/<Version>`. Er ist nur zum Erkennen in
   Logs da; gespeichert wird er nicht. Das Web entscheidet nie nach ihm.
 - Ohne Verbindung oder bei einem Fehler der ersten Seite zeigt die App ein
-  eigenes Bild mit „Noch einmal versuchen“ statt einer weißen Seite (unten,
+  eigenes Bild mit „Erneut versuchen“ statt einer weißen Seite (unten,
   „Der Start“).
 - Ränder: Die WebView ignoriert nur die Tastatur-Safe-Area
   (`.ignoresSafeArea(.keyboard)`). Mit `.ignoresSafeArea()` wären die
@@ -113,7 +113,8 @@ läuft im Hintergrund.
 - **Abdeckung** (`Cover` in `OfflineView.swift`): dieselbe Fläche mit dem
   Zeichen an derselben Stelle (`Cover.markWidth`, `test_brand_assets.py`
   hält beide gleich). Sie steht über der WebView, bis die Seite `ready`
-  sagt. `native-bridge.js` meldet dies zwei Animationsframes nach Einrichtung
+  sagt. Dauert es länger als 1,3 Sekunden, erscheint ein kleines
+  Fortschrittsrad unter dem Zeichen. `native-bridge.js` meldet dies zwei Animationsframes nach Einrichtung
   von Eingabefeld und Tastatur, auch wenn Firebase noch lädt. Ab diesem
   Moment erreichen Eingaben und VoiceOver die Seite. Die Abdeckung blendet
   in 120 ms aus, bei „Bewegung reduzieren“ verschwindet sie sofort. Kommt kein `ready` (eine ältere
@@ -136,13 +137,21 @@ läuft im Hintergrund.
 - **Beendeter Web-Prozess** (iOS räumt ihn unter Speicherdruck ab, meist im
   Hintergrund): dieselbe Abdeckung steht über der leeren Seite, bis sie
   wieder `ready` sagt.
-- **Offline-Bild**: dieselbe Fläche, das Zeichen an derselben Stelle, darunter
-  Überschrift (17 pt, halbfett) und ein Satz (15 pt, zweiter Ton), unten ein
-  gefüllter Knopf über die Breite (50 pt, Tinte auf Grund umgekehrt). Es
-  erscheint nur, wenn die erste Seite nie ankam; reißt die Verbindung
-  später ab, bleibt die Seite. Kommt das Netz zurück (`NetworkWatch`,
-  `NWPathMonitor`: nur der Schritt von keinem zu einem Weg), versucht die
-  App es von selbst und zeigt statt des Knopfs einen leisen Fortschritt.
+- **Wenn die Startseite fehlt**, bleibt die App bedienbar. `Router` fängt für
+  die gerade angeforderte Startadresse HTTP-Fehler und leere Antworten
+  (204, 205) vor dem Anzeigen ab. Das Zeitlimit der Anfrage beträgt 15 Sekunden.
+  Meldet `NetworkWatch` bei einem Verbindungsfehler kein Netz, erklärt die App
+  unter „Keine Verbindung“, dass sie es von selbst wieder versucht. Sonst
+  steht dort „consens ist nicht erreichbar“. Nach dem ersten Commit der
+  Navigation bleiben Frames und Vorschauen Sache der Seite. Reißt die
+  Verbindung im Chat ab, bleibt der Chat sichtbar.
+- **Erneut versuchen** bleibt über dem Home-Indikator in Daumenreichweite.
+  Die Texte wachsen mit Dynamic Type. Bei wenig Höhe rücken sie nach oben,
+  bei Bedarf entfällt das Zeichen und nur der Text scrollt.
+  Ein Tipp gibt einen leichten Impuls. Kehrt das Netz zurück
+  (`NWPathMonitor`, nur der Wechsel von keinem zu einem Weg), versucht es
+  die App von selbst, ohne Impuls. Beim Laden bleibt der Knopf mit einem
+  Fortschrittsrad stehen, bis die Seite bereit ist oder der Versuch scheitert.
 
 ## Die WebView als App
 
@@ -359,8 +368,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   `ConsensUITests` startet die Debug-App als eigenen Prozess. Eine kleine
   HTML-Seite auf der Loopback-Adresse des Simulators stellt ein Textfeld
   bereit. Der Test tippt hinein, schreibt, schließt das Feld und schreibt
-  erneut. Er nutzt den regulären App-Start mit `CONSENS_BASE_URL` und
-  braucht weder einen laufenden Dev-Server noch eine Anmeldung.
+  erneut. Ein zweiter Test startet mit sehr großer Schrift und einer
+  HTTP-503-Antwort. Er tippt auf „Erneut versuchen“ und schreibt in das
+  Feld der wieder erreichbaren Seite. Beide nutzen den regulären App-Start
+  mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
+  eine Anmeldung.
 - `check changed` startet sie, wenn sich etwas unter `ios/`,
   `static/js/native-bridge.js`, `dev.ps1` oder `scripts/check_ios.py`
   geändert hat (`IOS_READS` in `scripts/check_changed.py`). Die Dateinamen

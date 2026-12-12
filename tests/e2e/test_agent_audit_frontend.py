@@ -236,11 +236,15 @@ def test_a_reviewed_answer_shows_its_marks_notes_and_reviewers(browser, phase4_s
         expect(notes).to_be_visible()
         _snapshot(page, f"audit-answer-{width}-{'dark' if dark else 'light'}")
         if width < 641:
-            # The sheet lists the three marked passages and counts the note
-            # on the work in on its way to the rest.
+            # The three marked passages and the note on the work account
+            # for the same number as the button below the answer.
             notes.click()
             sheet = page.locator("#claimPopover")
             expect(sheet.locator(".cx-sheet-row")).to_have_count(3)
+            expect(sheet.locator(".cx-sheet-summary")).to_have_text("3 on the answer · 1 on the work")
+            sheet.locator('.cx-sheet-row[data-kind="wrong"]').click()
+            expect(sheet.locator(".cx-sheet-words")).to_contain_text("A standard ticket costs 18 euros")
+            sheet.locator(".cx-sheet-back").click()
             expect(sheet.locator(".cx-sheet-secondary")).to_have_text("All 4 notes")
             sheet.locator(".cx-sheet-secondary").click()
         else:

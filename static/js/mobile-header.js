@@ -29,6 +29,7 @@
   }
 
   function sync() {
+    placeDrawerActions();
     const mobile = media.matches;
     const focused = document.activeElement;
     const focusedView = views.contains(focused);
@@ -87,12 +88,17 @@
   // keeps tab order, the Watches badge and the chat reset handler intact.
   function placeDrawerActions() {
     if (!drawerFoot || !newChat) return;
-    for (const node of [sidebarViews, newChat]) {
-      place(node, phone.matches ? drawerFoot : homes.get(node).parentElement);
+    if (phone.matches && document.body.classList.contains('is-guest')) {
+      // The guest list starts with New chat. Keep VoiceOver traversal in
+      // the same order, including after an in-place sign-out.
+      if (drawerFoot.firstElementChild !== newChat) drawerFoot.prepend(newChat, sidebarViews);
+    } else if (phone.matches) {
+      if (drawerFoot.lastElementChild !== newChat) drawerFoot.append(sidebarViews, newChat);
+    } else {
+      for (const node of [sidebarViews, newChat]) place(node, homes.get(node).parentElement);
     }
   }
   phone.addEventListener('change', placeDrawerActions);
-  placeDrawerActions();
   const title = document.getElementById('mobileChatTitle');
   const titleText = title?.querySelector('.app-mobile-title-text');
   const heading = document.getElementById('appHeading');

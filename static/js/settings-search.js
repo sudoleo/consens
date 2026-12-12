@@ -36,9 +36,9 @@
     "auf", "einstellung", "einstellungen",
   ]);
   // Text that is not the setting's own words: saved memories, status lines.
-  // .settings-row: a phone's row repeats a setting's name and shows its value
-  // or the user's own words (settings-phone.js); neither is a setting's text.
-  const NOT_SETTING_TEXT = "ul, [role='status'], [aria-live], textarea, script, style, svg, .settings-row"; // i18n-ignore
+  // Generated rows can repeat the name or show private text. Account actions
+  // have their own searchable names, but their values are never searched.
+  const NOT_SETTING_TEXT = "ul, [role='status'], [aria-live], textarea, script, style, svg, .settings-row:not(.settings-account-action), .settings-row-value, .settings-quota-page"; // i18n-ignore
   const HIGHLIGHT = "settings-search";
 
   // Lower case without accents; ä, ö, ü and ß spelled out (`plain`: as their
@@ -164,7 +164,8 @@
     const heading = panel.querySelector(".settings-category-heading h3");
     const shared = [heading?.textContent || "", panel.dataset.settingsKeywords || ""].map(piece);
     // A row the page hides (one that does not apply now) is no match.
-    return Array.from(panel.querySelectorAll(".settings-group > .settings-section")).filter(row => !row.hidden).map(row => ({
+    const rows = Array.from(panel.querySelectorAll(".settings-group > .settings-section"));
+    return rows.filter(row => !row.hidden && !row.closest("body:not(.viewer-has-workspace) .workspace-only")).map(row => ({
       row,
       pieces: shared.concat(textNodes(row).map(node => piece(node.data)),
         [piece(row.dataset.settingsKeywords || "")]),
@@ -212,7 +213,12 @@
     }
     searching = true;
     nodes.layout.classList.add("is-searching");
-    const found = panels().map(panel => ({ panel, settings: settingsOf(panel).map(setting => ({
+    // A section by name takes precedence over an incidental mention of
+    // "account" in another section's copy.
+    const available = panels();
+    const named = available.find(panel =>
+      fold(panel.querySelector(".settings-category-heading h3")?.textContent.trim(), false) === fold(query.trim(), false));
+    const found = (named ? [named] : available).map(panel => ({ panel, settings: settingsOf(panel).map(setting => ({
       ...setting, found: score(words, setting.pieces),
     })) }));
     const all = found.flatMap(entry => entry.settings);
@@ -230,6 +236,7 @@
       count += shown.length;
     });
     nodes.body.scrollTop = 0;
+    count = App.settingsPhone?.renderHits?.() ?? count;
     setStatus(count);
     tint(String(query).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word && !FILLERS.has(fold(word, false))));
     return count;
@@ -244,6 +251,7 @@
     nodes.empty.hidden = true;
     nodes.status.textContent = "";
     untint();
+    App.settingsPhone?.renderHits?.();
     const selected = document.querySelector(".settings-nav-item.is-active");
     App.settingsTabs?.activate(selected?.dataset.settingsTab || null);
   }
@@ -255,9 +263,15 @@
 
   // Enter goes to the first setting found.
   function focusFirst() {
-    const row = nodes.body.querySelector(".settings-category:not([hidden]) .settings-group > .settings-section:not(.is-search-miss)");
-    const control = row?.querySelector("input:not([type='hidden']), select, textarea, button, [tabindex='0']");
-    control?.focus();
+    if (App.settingsPhone?.active()) {
+      // The hit navigates to the setting. Enter must never run the action.
+      document.querySelector("#settingsHits .settings-hit")?.click();
+      return;
+    }
+    const row = nodes.body.querySelector(".settings-category:not([hidden]) .settings-group > .settings-section:not([hidden], .is-search-miss)");
+    const control = row?.querySelector("input:not([type='hidden']), select, textarea, button:not([data-settings-choice], [data-settings-open-page]), [tabindex='0']");
+    if (control) control.focus();
+    else row?.scrollIntoView?.({ block: "nearest" });
   }
 
   function bind() {

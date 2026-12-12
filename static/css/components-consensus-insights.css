@@ -295,6 +295,7 @@
 .cx-card-side[data-kind] .cx-card-tag { font-weight: var(--font-weight-medium); color: var(--kind-incomplete); }
 .cx-card-side[data-kind="wrong"] .cx-card-tag { color: var(--kind-wrong); }
 .cx-card-side[data-kind="doubtful"] .cx-card-tag { color: var(--kind-doubtful); }
+.cx-card-audit .cx-card-words { white-space: normal; overflow-wrap: anywhere; }
 /* The agent's reason for a finding it disputes (findings_to_agent): after
    the reviewers' notes, in their form, in ink rather than a kind's colour. */
 .cx-card-reply .cx-card-tag { font-weight: var(--font-weight-medium); color: var(--ink-2); }
@@ -640,15 +641,16 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
   background: transparent;
 }
 
+/* Fade the cut line of text into the page at the rim of the sheet. */
+.claim-popover.is-sheet[data-sheet]:not([data-sheet-keyboard]) {
+  box-shadow: 0 -10px 12px -4px var(--ground) !important;
+}
+
 .claim-popover.is-sheet > .cx-card {
   max-height: none;
   margin: 0;
   padding: 8px 20px 4px;
   overflow: visible;
-}
-
-.cx-sheet-head + .cx-card {
-  padding-top: 4px;
 }
 
 .cx-sheet-head {
@@ -658,6 +660,40 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
   min-height: 44px;
   padding: 0 10px 0 20px;
 }
+
+/* Navigation belongs above the passage, leaving the answer in view on
+   shorter screens. The inset matches the quote, including the chevron. */
+.cx-sheet-back {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  margin-right: auto;
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.cx-sheet-back::before,
+.cx-sheet-row::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+  mask: var(--chevron-mask) center / contain no-repeat;
+  transform: rotate(90deg);
+}
+
+.cx-sheet-back::before { margin-left: -4px; }
+.cx-sheet-back:active { color: var(--ink-3); }
+.cx-sheet-back ~ .cx-sheet-count { margin-right: 0; }
 
 .cx-sheet-card > .cx-card-title {
   margin-bottom: 16px;
@@ -714,22 +750,22 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
   background: var(--hover);
 }
 
-.cx-step:focus-visible {
+:is(.cx-step, .cx-sheet-back):focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;
 }
 
-.cx-sheet-card {
+:is(.cx-sheet-card, .cx-card-audit) {
   --cx-tone: var(--partial);
   --cx-quote-paint: var(--cx-mark-split);
 }
 
-.cx-sheet-card[data-tone="major"] {
+:is(.cx-sheet-card, .cx-card-audit)[data-tone="major"] {
   --cx-tone: var(--dispute);
   --cx-quote-paint: var(--cx-mark-major);
 }
 
-.cx-sheet-card[data-tone="minor"] {
+:is(.cx-sheet-card, .cx-card-audit)[data-tone="minor"] {
   --cx-tone: var(--ink-3);
   --cx-quote-paint: var(--cx-mark-note);
 }
@@ -761,11 +797,14 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
   line-height: 1.35;
 }
 
+:is(.cx-sheet-card, .cx-card-audit) .cx-card-vs {
+  color: var(--cx-tone);
+  font-weight: var(--font-weight-semibold);
+}
+
 .cx-sheet-card .cx-card-vs {
   margin: 16px 0 14px;
-  color: var(--cx-tone);
   font-size: 15px;
-  font-weight: var(--font-weight-semibold);
 }
 
 .cx-sheet-side > .cx-card-meta {
@@ -1001,6 +1040,12 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
   text-align: left;
 }
 
+.cx-sheet-summary {
+  margin: -4px 20px 10px;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
 .cx-sheet-list {
   margin: 0;
   padding: 0;
@@ -1009,7 +1054,7 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
 
 .cx-sheet-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-columns: 8px minmax(0, 1fr) 16px;
   column-gap: 12px;
   align-items: start;
   box-sizing: border-box;
@@ -1027,6 +1072,16 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
 
 .cx-sheet-row:active {
   background: var(--hover);
+}
+
+.cx-sheet-row::after {
+  align-self: center;
+  color: var(--ink-3);
+  transform: rotate(-90deg);
+}
+
+.cx-sheet-row-text {
+  overflow-wrap: anywhere;
 }
 
 .cx-sheet-dot {
@@ -1052,6 +1107,8 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
 
 .cx-sheet-row-who {
   display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   margin-top: 2px;
   color: var(--ink-3);
   font-size: 15px;
@@ -1065,7 +1122,7 @@ body:has(> #claimPopover.is-sheet[data-sheet="in"]) > .sheet-scrim {
   box-sizing: border-box;
   width: 100%;
   min-height: 52px;
-  padding: 0 20px 0 54px;
+  padding: 0 20px 0 40px;
   border: 0;
   background: transparent;
   color: var(--ink-2);

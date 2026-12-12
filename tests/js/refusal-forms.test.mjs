@@ -34,7 +34,7 @@ describe("a refused run in every form the server sends", () => {
     expect(App.errorFields(body).required_tokens).toBe(9000);
     App.usageLimit.show({ data: body, source: "run", phase: "prepare" });
     expect(document.getElementById("runBlocked").hidden).toBe(false);
-    expect(document.getElementById("runBlockedTitle").textContent).toBe("Not enough of today’s allowance left");
+    expect(document.getElementById("runBlockedTitle").textContent).toBe("Not enough allowance left");
     window.close();
   });
 

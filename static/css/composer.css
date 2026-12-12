@@ -400,18 +400,19 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
      reviewers, as in a chat) or stand in for the chip a guest does not get. */
   body:not(.is-guest) .composer-models > .composer-mode-models:not(:has(> .composer-tool-label:not([hidden]))) { display: none; }
 }
-/* The small phones (to 380px): the chip names the one AI that does the
+/* The small phones (to 410px): the chip names the one AI that does the
    work, and its name stays readable beside the reviewers. They keep their
    words in the short form ("3 AIs") and give up their marks, which only
    repeat who they are (their tooltip and their menu name them): with the
    marks, the name was cut to 44px at 320px. Words, never marks alone; the
    start screen (#composerModelPicker) and a chat
    (.composer-reviewers) alike. */
-@media (max-width: 380px) {
+@media (max-width: 410px) {
   .composer-models > .composer-mode-models:has(> .composer-tool-label:not([hidden])) > .composer-model-icons,
   .composer-reviewers:has(> .composer-reviewers-label:not(:empty)) > .composer-model-icons { display: none; }
   .composer-models > .composer-mode-models:has(> .composer-tool-label:not([hidden])) { gap: 0; }
   .composer-reviewers-label { margin-left: 0; }
+  .chat-input-container .composer-models .model-picker-display { gap: 4px; padding-inline: 4px; }
 }
 /* The narrowest phones: the onboarding Demo button keeps its play mark and
    its accessible name but gives up the word, so the bottom row stays one. */

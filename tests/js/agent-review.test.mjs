@@ -1944,12 +1944,13 @@ it('says that a correction came to nothing, and shows the review as it is', () =
   expect(d.querySelector('.agent-review').textContent).not.toMatch(/time|skipped|fail|error|possible/i);
   // The activity still names the step for what it was.
   expect(w.App.agentReview.correctionUnchecked(skipped)).toBe(true);
-  // The notes say per passage that the agent has not checked it, as the mark does.
+  // The same reason applies to both passages and stands once above them.
   notesCell(d).click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   expect(panel.querySelector('.agent-evidence-status').textContent).toBe('Not refined · 2 notes open');
-  expect([...panel.querySelectorAll('.agent-audit-unchecked')].map(line => line.textContent)).toEqual([
-    'Not checked by the agent: the correction did not finish.', 'Not checked by the agent: the correction did not finish.']);
+  expect(panel.querySelectorAll('.agent-audit-unchecked')).toHaveLength(1);
+  expect(panel.querySelector(':scope > .agent-audit-unchecked').textContent)
+    .toBe('Not checked by the agent: the correction did not finish.');
   // The user's own Stop is said as such.
   const stopped = feedbackReview('skipped');
   stopped.audit.feedback.skipped = 'stopped';

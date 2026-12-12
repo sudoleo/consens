@@ -7,8 +7,8 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const contexts = [];
 
 function boot({ answer = true, saved = true, uid = "u1" } = {}) {
-  const calls = { asked: [], applied: [], posts: [], toasts: [] };
-  const ctx = loadScripts(["static/js/ai-consent.js"], {
+  const calls = { asked: [], applied: [], posts: [] };
+  const ctx = loadScripts(["static/js/request-deadline.js", "static/js/ai-consent.js"], {
     before(window) {
       window.auth = { currentUser: uid ? { uid, getIdToken: async () => "token-" + uid } : null };
       window.MODEL_FAMILIES = [
@@ -22,10 +22,12 @@ function boot({ answer = true, saved = true, uid = "u1" } = {}) {
       };
       window.App = {
         firstRun: {
-          ask: async options => { calls.asked.push(options); return answer ? { view: "answer", memory: true } : null; },
+          ask: async options => {
+            calls.asked.push(options);
+            return answer && await options.onAgree() ? { view: "answer", memory: true } : null;
+          },
           apply: choice => calls.applied.push(choice),
         },
-        toast: options => calls.toasts.push(options),
       };
     },
   });
@@ -56,7 +58,7 @@ describe("before the first question", () => {
       { text: "Qwen", icon: undefined, iconClass: undefined },
     ]);
     expect(calls.applied).toEqual([{ view: "answer", memory: true }]);
-    expect(calls.posts).toEqual([["/api/my/ai-consent", { method: "POST", headers: { Authorization: "Bearer token-u1" } }]]);
+    expect(calls.posts).toEqual([["/api/my/ai-consent", { method: "POST", headers: { Authorization: "Bearer token-u1" }, signal: expect.anything() }]]);
     expect(await App.aiConsent.ensure()).toBe(true);
     expect(calls.asked).toHaveLength(1);
   });
@@ -75,7 +77,7 @@ describe("before the first question", () => {
     const { App, calls } = boot({ saved: false });
     App.aiConsent.set("u1", false);
     expect(await App.aiConsent.ensure()).toBe(false);
-    expect(calls.toasts[0].tone).toBe("error");
+    expect(calls.posts).toHaveLength(1);
     expect(calls.applied).toEqual([]);
     expect(App.aiConsent.needed()).toBe(true);
   });

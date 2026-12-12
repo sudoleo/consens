@@ -26,13 +26,11 @@ struct ShellView: View {
                 .allowsHitTesting(shell.phase == .ready)
                 .accessibilityHidden(shell.phase != .ready)
             if shell.phase != .ready {
-                Cover(
-                    state: shell.phase == .offline ? .offline(retrying: shell.retrying) : .starting, retry: shell.retry
-                )
-                // A disappearing cover may still be on screen when the
-                // first tap arrives. Only the offline button takes taps.
-                .allowsHitTesting(shell.phase == .offline)
-                .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                Cover(phase: shell.phase, retrying: shell.retrying, retry: shell.retry)
+                    // A disappearing cover may still be on screen when the
+                    // first tap arrives. Only the offline button takes taps.
+                    .allowsHitTesting(shell.phase.failed)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.phase)

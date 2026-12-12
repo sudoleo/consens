@@ -85,6 +85,7 @@ it("opens a card with every reviewer's note, its kind and its source", () => {
   const card = pop.querySelector(".cx-card-audit");
   expect(card.textContent).toContain("In the answer");
   expect(card.textContent).toContain("14 euros");
+  expect(card.querySelector(".cx-card-side + .cx-card-vs").textContent).toBe("vs");
   const sides = [...card.querySelectorAll(".cx-card-side[data-kind]")];
   expect(sides.map(side => [side.dataset.kind, side.querySelector(".cx-card-claim").textContent])).toEqual([
     ["wrong", "The top costs 36.10 euros."], ["doubtful", "Too low."]]);
@@ -95,6 +96,18 @@ it("opens a card with every reviewer's note, its kind and its source", () => {
   expect(sides[1].querySelector("a")).toBeNull();
   card.querySelector('.cx-card-action[data-section="differences"]').click();
   expect(window.notesOpened).toBe(true);
+});
+
+it("keeps each reviewer's saved name and own verdict on the card and in the phone list", () => {
+  const { window, document } = boot(ANSWER);
+  const body = document.getElementById("consensusAnswerBody");
+  window.renderStoredAuditMarks(body, { ...AUDIT, reviewers: [{ provider_label: "OpenAI", model: { label: "GPT-6 Luna" } }] });
+  marks(document)[1].click();
+  expect(document.querySelector('.cx-card-side[data-kind="doubtful"] .cx-card-who').textContent).toBe("GPT-6 Luna");
+  window.App.popover = { register() {}, opened() {}, closed() {}, phone: () => true };
+  window.App.claimPopover.list(body);
+  const row = document.querySelector('.cx-sheet-row[data-kind="wrong"]');
+  expect(row.querySelector(".cx-sheet-row-who").textContent).toBe("Wrong · Anthropic\nDoubtful · GPT-6 Luna");
 });
 
 it("shows every reviewer's mark among the disagreements and only a wrong one among the contradictions", () => {

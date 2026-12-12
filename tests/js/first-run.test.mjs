@@ -39,62 +39,31 @@ describe("the dialog", () => {
     expect(dialog().dataset.view).toBe("doubts");
     expect(dialog().querySelector("#firstRunMemory").checked).toBe(false);
     expect(dialog().querySelector(".first-run-caption").textContent)
-      .toBe("You see what was fixed and what is still open.");
+      .toBe("See corrections and where the models disagree.");
     expect(dialog().querySelector(".confirm-cancel")).toBeNull();
-    expect(dialog().querySelector(".close-button").dataset.answer).toBe("false");
+    expect(dialog().querySelector(".close-button").getAttribute("aria-label")).toBe("Close");
   });
 
-  it("plays one answer as a scene: its words in stream order, the wrong claim with its corrected year, the reviewers' logos", () => {
-    const { App, dialog } = boot();
+  it("illustrates the correction and the disputed words even without motion", () => {
+    const { App, dialog, pick } = boot();
     App.firstRun.ask({ providers: [...PROVIDERS, { text: "Gemini", icon: "/g.png" }, { text: "Grok", icon: "/x.png" }] });
     const stage = dialog().querySelector(".first-run-stage");
-    expect(stage.getAttribute("aria-hidden")).toBe("true");
-    expect(stage.querySelector(".first-run-answer").textContent)
-      .toBe("The Eiffel Tower opened in 18871889 and is the most visited monument in the world.");
-    const places = [...stage.querySelectorAll(".first-run-word")].map(word => Number(word.style.getPropertyValue("--i")));
-    expect(places).toEqual(places.map((_, index) => index));
-    expect(stage.querySelector(".first-run-claim").textContent).toBe("opened in 18871889");
-    expect([...stage.querySelectorAll(".first-run-claim > .first-run-year > span")].map(year => [year.className, year.textContent]))
-      .toEqual([["is-old", "1887"], ["is-new", "1889"]]);
-    expect(stage.querySelector(".first-run-mark").textContent).toBe("the most visited monument in the world");
-    // Its dots fade in apart from its words (first-run.css): each word
-    // carries its text for them, each space is a span of its own.
-    expect([...stage.querySelectorAll(".first-run-mark > *")].map(part => part.dataset.dots ?? part.className))
-      .toEqual(["the", "first-run-gap", "most", "first-run-gap", "visited", "first-run-gap", "monument",
-        "first-run-gap", "in", "first-run-gap", "the", "first-run-gap", "world"]);
-    expect(stage.querySelectorAll(".first-run-answer > .first-run-gap, .first-run-claim [data-dots]")).toHaveLength(0);
+    expect(stage.querySelector(".first-run-price .is-old").textContent).toBe("€75");
+    expect(stage.querySelector(".first-run-price .is-new").textContent).toBe("€70");
+    expect(stage.querySelector(".first-run-mark").textContent).toBe("including fees");
     expect(stage.querySelectorAll(".first-run-reviewers img")).toHaveLength(3);
+    expect(stage.querySelector(".first-run-example").getAttribute("aria-hidden")).toBe("true");
+    expect(stage.getAttribute("aria-label")).toContain("fees are extra");
+    pick("answer");
+    expect(stage.getAttribute("aria-label")).not.toContain("fees");
   });
 
-  it("runs the reviewers' progress in one line above the answer, their steps in it", () => {
-    const { App, dialog } = boot();
-    App.firstRun.ask({ providers: PROVIDERS });
-    const scene = dialog().querySelector(".first-run-scene");
-    expect([...scene.children].map(child => child.className)).toEqual(["first-run-status", "first-run-answer"]);
-    expect([...scene.querySelectorAll(".first-run-phases > span")].map(phase => phase.className))
-      .toEqual(["is-checking", "is-step", "is-step", "is-step", "is-found", "is-done"]);
-  });
-
-  it("keeps the claim around the year where a translation puts it", () => {
-    const { App, dialog } = boot();
-    App.t = text => text.startsWith("The Eiffel Tower <3>")
-      ? "Der Eiffelturm <3>wurde <0>1887</0><1>1889</1> eröffnet</3> und ist <2>das meistbesuchte Bauwerk der Welt</2>."
-      : text;
-    App.firstRun.ask({ providers: PROVIDERS });
-    const stage = dialog().querySelector(".first-run-stage");
-    expect(stage.querySelector(".first-run-answer").textContent)
-      .toBe("Der Eiffelturm wurde 18871889 eröffnet und ist das meistbesuchte Bauwerk der Welt.");
-    expect(stage.querySelector(".first-run-claim").textContent).toBe("wurde 18871889 eröffnet");
-    expect([...stage.querySelectorAll(".first-run-claim .first-run-word")].map(word => word.textContent))
-      .toEqual(["wurde", "18871889", "eröffnet"]);
-  });
-
-  it("answers with the chosen view and memory after Continue and Agree", async () => {
+  it("answers with the chosen view and memory after Next and Agree", async () => {
     const { App, dialog, pick } = boot();
     const answer = App.firstRun.ask({ providers: PROVIDERS });
     pick("all");
     expect(dialog().dataset.view).toBe("all");
-    expect(dialog().querySelector(".first-run-caption").textContent).toBe("Plus what they confirm and every step, live.");
+    expect(dialog().querySelector(".first-run-caption").textContent).toBe("Follow each step and see where models agree, too.");
     dialog().querySelector("#firstRunMemory").checked = true;
     dialog().querySelector(".first-run-next").click();
     expect(dialog().dataset.step).toBe("consent");
@@ -115,26 +84,47 @@ describe("the dialog", () => {
     expect(dialog().querySelector(".first-run-providers").open).toBe(true);
   });
 
-  it("switches to Raw HTML at once with I like it raw, and back with a second press", () => {
-    const { App, dialog, calls } = boot();
-    let raw = false;
-    App.userSettings.get = name => (name === "raw_display" ? raw : undefined);
-    App.userSettings.set = (name, value) => {
-      calls.settings.push([name, value]);
-      if (name === "raw_display") raw = value;
-    };
+  it("goes back without resetting choices and without writing a setting", () => {
+    const { App, dialog, calls, pick } = boot();
     App.firstRun.ask({ providers: PROVIDERS });
-    const button = dialog().querySelector(".first-run-raw");
-    expect(button.textContent).toBe("I like it raw");
-    expect(button.getAttribute("aria-pressed")).toBe("false");
-    button.click();
-    expect(calls.settings).toEqual([["raw_display", true]]);
-    expect(button.getAttribute("aria-pressed")).toBe("true");
-    // A look, not an answer: the dialog stays on its choices.
+    expect(dialog().querySelector(".first-run-raw")).toBeNull();
+    pick("all");
+    dialog().querySelector("#firstRunMemory").checked = true;
+    dialog().querySelector(".first-run-next").click();
+    dialog().querySelector(".first-run-back").click();
     expect(dialog().dataset.step).toBe("setup");
-    button.click();
-    expect(raw).toBe(false);
-    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(dialog().dataset.view).toBe("all");
+    expect(dialog().querySelector("#firstRunMemory").checked).toBe(true);
+    expect(calls.settings).toEqual([]);
+  });
+
+  it("retries a failed save in place and ignores a late result after closing", async () => {
+    const { App, dialog, pick, window } = boot();
+    let finish;
+    const requests = [];
+    window.HTMLElement.prototype.scrollIntoView = () => {};
+    const answer = App.firstRun.ask({ providers: PROVIDERS, onAgree: signal => {
+      requests.push(signal);
+      return new Promise(resolve => { finish = resolve; });
+    } });
+    pick("answer");
+    dialog().querySelector(".first-run-next").click();
+    const accept = dialog().querySelector(".confirm-accept");
+    accept.click();
+    accept.click();
+    expect(accept.disabled).toBe(true);
+    expect(requests).toHaveLength(1);
+    finish(false);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(accept.disabled).toBe(false);
+    expect(dialog().querySelector('[role="alert"]').textContent).toContain("Try again");
+    expect(dialog().dataset.view).toBe("answer");
+    expect(dialog().dataset.step).toBe("consent");
+    accept.click();
+    dialog().querySelector(".close-button").click();
+    expect(requests[1].aborted).toBe(true);
+    finish(true);
+    expect(await answer).toBeNull();
   });
 
   it("answers null for the X and starts over next time", async () => {

@@ -37,8 +37,8 @@
   root.setAttribute("aria-label", "Model answers");
   root.innerHTML = `
     <div class="answer-reader-preview-intro" id="answerReaderPreviewIntro" hidden>
-      <h2>One question. Individual answers.</h2>
-      <p id="answerReaderPreviewDescription">Send a question to see each model’s answer here, side by side. Compare keeps the answers separate.</p>
+      <h2>Compare answers</h2>
+      <p id="answerReaderPreviewDescription"></p>
     </div>
     <header class="answer-reader-header">
       <div class="answer-reader-heading"><h2 id="answerReaderTitle">Model answers</h2><span id="answerReaderStatus" role="status" aria-live="polite"></span></div>
@@ -348,7 +348,7 @@
     }
     polishInspector(); render(); get('Scroll').scrollTop = 0;
     trigger?.setAttribute('aria-expanded', 'true');
-    if (!options.keepFocus) get('Close').focus({ preventScroll: true });
+    if (!options.keepFocus) focusReader();
     if (index !== null) {
       // Cards are ordered by severity; markers address them by data index.
       const card = get('Inspector').querySelector(`.diff-card[data-difference-index="${String(index).replace(/[^\w-]/g, '')}"]`)
@@ -567,18 +567,26 @@
     article._answer = answer;
     article.dataset.side = side;
     article.className = "answer-reader-answer";
-    article.setAttribute("aria-label", `${answer.label} answer`);
+    article.setAttribute("aria-label", answer.status === "preview" ? answer.label : `${answer.label} answer`);
     const header = document.createElement("header");
     header.className = "answer-reader-answer-header";
     const title = document.createElement("h3");
     const providerName = ({ OpenAI: 'ChatGPT', Anthropic: 'Claude', Meta: 'Muse' })[answer.provider] || answer.provider;
     const knownModel = answer.label && answer.label !== 'Model not recorded';
+    // The preview lists the exact selection. Empty answers and their status
+    // would imply that work has already started.
+    if (answer.status === "preview") {
+      title.textContent = knownModel ? answer.label : providerName;
+      header.append(modelMark(answer), title);
+      article.append(header);
+      return article;
+    }
     title.textContent = direct ? providerName : (knownModel ? answer.label : providerName);
     const status = document.createElement("span");
     status.className = "answer-reader-state";
     status.textContent = stateLabel(answer);
     status.dataset.state = answer.status;
-    status.hidden = (answer.status === "complete" && !answer.badge) || answer.status === "preview";
+    status.hidden = answer.status === "complete" && !answer.badge;
     const identity = document.createElement("div"); identity.className = "answer-reader-identity";
     const caption = document.createElement("span"); caption.className = "answer-reader-caption";
     caption.textContent = direct ? (knownModel && answer.label !== answer.provider ? answer.label : '') : 'Original response';
@@ -592,10 +600,7 @@
     body.className = "consensus-answer-body answer-reader-body";
     body.dataset.provider = answer.provider;
     let noteLine = null;
-    if (answer.status === "preview") {
-      body.classList.add("is-preview-placeholder");
-      body.innerHTML = '<span>Answer appears here</span><div class="answer-preview-lines" aria-hidden="true"><i></i><i></i></div>';
-    } else if (answer.text && (!answer.error || answer.status === "incomplete")) {
+    if (answer.text && (!answer.error || answer.status === "incomplete")) {
       // An incomplete answer (R06) keeps its partial text; the header state
       // and the title attribute say why it did not enter the consensus.
       if (streams(answer)) paintStream(body, answer);
@@ -964,6 +969,15 @@
       target?.focus?.({ preventScroll: true });
     }
   }
+  // The phone's Close button is hidden. Announce the page itself to
+  // VoiceOver, for Notes and Sources as well as model answers.
+  function focusReader() {
+    if (direct) return;
+    if (pageScreen()) {
+      dialog.tabIndex = -1;
+      dialog.focus({ preventScroll: true });
+    } else get("Close").focus({ preventScroll: true });
+  }
   function openSnapshot(snapshot, model, trigger, quote) {
     if (!snapshot?.answers.length) return false;
     rememberOpener(trigger);
@@ -974,13 +988,7 @@
     if (model) { pair = false; mobileSide = "a"; }
     open = true;
     render(); restorePosition();
-    // A phone's page takes the focus itself, as a sheet does, and VoiceOver
-    // reads its title as a new screen's; WebKit draws the ring on any
-    // control focused by script, even under a finger.
-    if (!direct && pageScreen()) {
-      dialog.tabIndex = -1;
-      dialog.focus({ preventScroll: true });
-    } else if (!direct) get("Close").focus({ preventScroll: true });
+    focusReader();
     if (quote) {
       const body = Array.from(root.querySelectorAll(".answer-reader-body"))
         .find(node => node.dataset.provider === primary);
@@ -1020,8 +1028,10 @@
     if (Math.abs(shift) > .5) window.scrollTo({ top: Math.max(0, window.scrollY + shift), left: window.scrollX, behavior: "instant" });
   }
   function rememberOpener(trigger) {
-    const target = trigger || document.activeElement;
-    if (!open || !root.contains(target)) opener = target;
+    // A tab change inside the reader has no new opener. On iOS tapping
+    // that tab can leave focus on the dialog itself or on the body.
+    if (open && (!trigger || root.contains(trigger))) return;
+    opener = trigger || document.activeElement;
   }
   function update(next, isDirect) {
     document.body.classList.remove("direct-comparison-preview");
@@ -1087,8 +1097,8 @@
       classes.remove("is-hero", "composer-collapsed");
       classes.add("direct-comparison-preview", "direct-comparison-active");
       get("PreviewDescription").textContent = models.length
-        ? "Send a question to see each model’s answer here, side by side. Compare keeps the answers separate."
-        : "Choose at least one model in the model picker below, then send your question.";
+        ? "Each model answers your question independently."
+        : "Choose at least one model to start.";
     }
     window.syncHeroResponseAccess?.();
     render();

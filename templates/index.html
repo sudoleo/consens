@@ -266,8 +266,7 @@
         <div id="bookmarksContainer"></div>
       </div>
     </div>
-    <!-- Fußzeile: Account-Icon nur für eingeloggte Nutzer; Gäste verwenden
-         ausschließlich die Auth-Aktionen oben rechts. -->
+    <!-- In the phone drawer the account lives in Settings. -->
     <div class="sidebar-settings">
       <!-- Kontingent-Panel: öffnet nach oben über dem Account-Footer.
            Eine Zahl für alle Modi: das Tokenkonto des Tages (Agent, Compare,
@@ -298,9 +297,6 @@
         <p class="sidebar-quota-foot" id="quotaFoot" hidden></p>
       </div>
       <div class="sidebar-footer-row">
-        <!-- Am Handy steht fuer Gaeste ueber der Werkzeugleiste ein
-             Anmelden-Knopf (firebase.js oeffnet das Auth-Modal). -->
-        <button type="button" id="drawerLoginButton" class="sidebar-login">Log in</button>
         <!-- Ab 641 px; am Handy steht das Konto in den Einstellungen.
              Eine Zeile wie das Konto oben in den macOS-Einstellungen: Monogramm, Name ueber Tarif, und die ganze Zeile
              ist eine Flaeche (die Adresse spannt ihre Trefferflaeche darueber,
@@ -340,7 +336,9 @@
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </span>
+          <span class="guest-settings-label" aria-hidden="true">Settings</span>
         </button>
+        <button type="button" id="drawerLoginButton" class="sidebar-login">Log in</button>
       </div>
       <!-- Fußzeile: eine Zeile. Links die rechtlichen Seiten als leise
            Woerter (das Impressum bleibt direkt erreichbar), rechts zwei
@@ -691,10 +689,9 @@
         <button type="button" id="postDemoLoginButton" class="post-demo-login-action">Log in or sign up</button>
       </div>
       <!-- Beispielfragen unter einem leeren neuen Chat: ein Klick fuellt das
-           Feld, abgeschickt wird bewusst (composer-invite.js). Drei aus dem
-           kuratierten Pool pro Seitenaufruf, eine Zeile
-           (app/services/starter_questions.py):
-           Fragen, bei denen eine einzelne selbstsichere Antwort nicht reicht.
+           Feld, abgeschickt wird bewusst (composer-invite.js). Jede
+           Themengruppe stellt eine Frage, damit die drei Beispiele
+           unterschiedliche Interessen treffen (starter_questions.py).
            Mit genug gespeicherten Chats ersetzt composer-starters.js sie durch
            vorhergesagte. Sichtbar nur im Hero und bei leerem Feld
            (composer.css). -->
@@ -938,24 +935,26 @@
 
             <div id="loginPasswordField" class="auth-password">
               <input type="password" id="loginPassword" name="password" placeholder="Password" aria-label="Password"
-                autocomplete="current-password" />
+                autocomplete="current-password" enterkeyhint="go" />
               <button type="button" id="loginPasswordReveal" class="auth-reveal" aria-controls="loginPassword" aria-pressed="false">Show</button>
-            </div>
-            <div id="forgotPasswordRow" class="auth-forgot-row">
-              <button type="button" id="forgotPasswordButton" class="auth-link">Forgot password?</button>
-            </div>
-
-            <button type="submit" id="loginButton" class="auth-primary-action">Log in</button>
-            <button type="submit" id="confirmRegisterButton" class="auth-primary-action u-display-none">Create account</button>
-            <button type="submit" id="sendLinkButton" class="auth-primary-action u-display-none">Email me a link</button>
-            <div id="authAltRow" class="auth-alt-row">
-              <button type="button" id="emailLinkButton" class="auth-link">Email me a link instead</button>
-              <button type="button" id="passwordModeButton" class="auth-link" hidden>Use a password instead</button>
             </div>
 
             <p id="loginNotice" class="auth-status" role="status" aria-live="polite"></p>
             <div id="loginError" class="error-message" role="alert" aria-live="polite"></div>
             <div id="registerError" class="error-message" role="alert" aria-live="polite"></div>
+
+            <button type="submit" id="loginButton" class="auth-primary-action">Log in</button>
+            <button type="submit" id="confirmRegisterButton" class="auth-primary-action u-display-none">Create account</button>
+            <button type="submit" id="sendLinkButton" class="auth-primary-action u-display-none">Email me a link</button>
+            <div class="auth-alternatives">
+              <div id="forgotPasswordRow" class="auth-forgot-row">
+                <button type="button" id="forgotPasswordButton" class="auth-link">Forgot password?</button>
+              </div>
+              <div id="authAltRow" class="auth-alt-row">
+                <button type="button" id="emailLinkButton" class="auth-link">Use an email link</button>
+                <button type="button" id="passwordModeButton" class="auth-link" hidden>Use a password instead</button>
+              </div>
+            </div>
 
             <p id="singleMailNote" class="auth-note u-display-none">No password needed. We&rsquo;ll email you a link to log in.</p>
           </div>
@@ -1093,7 +1092,7 @@
             <button type="button" id="settingsPageAction" class="settings-bar-action" data-i18n-skip hidden></button>
             <button id="helpButton" class="help-button" type="button" title="Help &amp; explanation"
               aria-label="Help and explanation">
-              &#63;
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5-.9c1.3 3.2-2.5 3-2.5 5.3"/><circle cx="12" cy="17" r=".5" fill="currentColor"/></svg>
             </button>
             <button id="closeSystemPromptModal" class="close close-button" type="button" aria-label="Close settings" data-label="Done"><svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg><span class="settings-done-label" aria-hidden="true">Done</span></button>
           </div>
@@ -1116,7 +1115,7 @@
               <line x1="16.5" y1="16.5" x2="21" y2="21"></line>
             </svg>
             <input type="search" id="settingsSearch" placeholder="Search" aria-label="Search settings"
-              aria-controls="settingsBody" autocomplete="off" spellcheck="false" enterkeyhint="search">
+              aria-controls="settingsBody settingsHits" autocomplete="off" spellcheck="false" enterkeyhint="search">
           </div>
           {#- Phone only (settings-phone.js): the account, or the way in for
               a guest, as the overview's first row; it opens Account. -#}
@@ -1142,7 +1141,7 @@
               data-settings-tab="displaySettingsSection" aria-controls="displaySettingsSection"><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7.5"/><path d="M12 4.5v15a7.5 7.5 0 0 0 0-15z" class="is-filled"/></svg><span class="settings-nav-name">Display</span><span class="settings-nav-value" data-i18n-skip></span></button>
             <!-- Nur fuer eingeloggte Konten; firebase.js gibt den Reiter frei. -->
             <button type="button" class="settings-nav-item" role="tab" id="settingsTabAccount"
-              data-settings-tab="accountSettingsSection" aria-controls="accountSettingsSection" hidden>Account</button>
+              data-settings-tab="accountSettingsSection" aria-controls="accountSettingsSection" hidden><svg class="settings-nav-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.7 7.7 0 0 1 15 0"/></svg><span class="settings-nav-name">Account</span></button>
           </div>
           {#- Phone only: what the account sheet held, and the legal pages
               (settings-phone.js). The two that leave the app carry an arrow
@@ -1163,13 +1162,13 @@
             <a href="/privacy" target="_blank" rel="noopener noreferrer" title="Privacy Policy">Privacy</a>
             <a href="/terms" target="_blank" rel="noopener noreferrer" title="Terms of Use">Terms</a>
           </nav>
+          <p id="settingsSearchStatus" class="visually-hidden" role="status" aria-live="polite"></p>
           <div id="settingsHits" class="settings-hits" role="group" aria-label="Settings found" hidden></div>
           <p id="settingsHitsEmpty" class="settings-hits-empty" hidden>No setting matches your search.</p>
           </div>
 
           <div class="settings-body" id="settingsBody">
           <p id="settingsSearchEmpty" class="settings-search-empty" hidden>No setting matches your search.</p>
-          <p id="settingsSearchStatus" class="visually-hidden" role="status" aria-live="polite"></p>
           {#- The Agent first: how
               a message runs, who checks it, its workspace; Compare's own
               instruction below, since the Agent leaves it out (query-send.js). -#}
@@ -1177,7 +1176,6 @@
             aria-labelledby="settingsAgentTitle">
             <div class="settings-category-heading">
               <h3 id="settingsAgentTitle">Agent</h3>
-              <p>How consens works on your messages.</p>
             </div>
             {#- One help sentence per setting, under its name on a desktop. A
                 phone shows rows only; a help marked data-settings-group-note
@@ -1324,7 +1322,6 @@
             aria-labelledby="settingsMemoryTitle">
             <div class="settings-category-heading">
               <h3 id="settingsMemoryTitle">Memory</h3>
-              <p>What consens.io knows about you, so its answers fit you. You decide what’s in it.</p>
             </div>
             <div class="settings-group memory-start">
               {#- Shown only while nothing is saved: what memory is for. -#}
@@ -1495,7 +1492,6 @@
             aria-labelledby="settingsConnectionsTitle">
             <div class="settings-category-heading">
               <h3 id="settingsConnectionsTitle">Connections</h3>
-              <p>Accounts and keys consens can use for you.</p>
             </div>
             {#- What the Agent reaches through the workspace; without one the
                 group steps aside (.workspace-only, style.css). -#}
@@ -1555,7 +1551,6 @@
             aria-labelledby="settingsDisplayTitle">
             <div class="settings-category-heading">
               <h3 id="settingsDisplayTitle">Display</h3>
-              <p>How the app and its results look.</p>
             </div>
             <div class="settings-group">
               <div class="settings-section settings-theme-section" data-label="Appearance" data-settings-keywords="theme thema design dunkel dark hell light nachtmodus night mode farbe color farben colors schwarz weiß black white erscheinungsbild">
@@ -1709,43 +1704,45 @@
             aria-labelledby="settingsAccountTitle">
             <div class="settings-category-heading">
               <h3 id="settingsAccountTitle">Account</h3>
-              <p>Manage permanent account actions.</p>
             </div>
-            {#- Phone only (settings-phone.js): who is signed in, then what the
-                account sheet of the drawer held. The plan opens the early-access
-                note; the allowance is a page with the drawer's card in it
-                (sidebar-quota.js draws both). -#}
-            <div class="settings-phone-only">
-              <div id="settingsAccountIdentity" class="settings-account-identity" hidden data-i18n-skip>
-                <span class="settings-account-monogram email-icon" aria-hidden="true"></span>
-                <strong class="settings-account-name"></strong>
-                <span class="settings-account-email"></span>
-              </div>
-              <div class="settings-side-group">
-                <button type="button" id="settingsPlanRow" class="settings-row">
+            {#- Same account and actions on both layouts. The allowance is
+                inline here and a page on a phone (sidebar-quota.js). -#}
+            <div id="settingsAccountIdentity" class="settings-account-identity" hidden data-i18n-skip>
+              <span class="settings-account-monogram email-icon" aria-hidden="true"></span>
+              <strong class="settings-account-name"></strong>
+              <span class="settings-account-email"></span>
+            </div>
+            <div class="settings-group">
+              <div class="settings-section" data-settings-keywords="tarif plan abo abonnement subscription pro free plus">
+                <button type="button" id="settingsPlanRow" class="settings-row settings-account-action">
                   <span class="settings-row-text"><span class="settings-row-name" data-i18n-context="account">Plan</span></span>
                   <span class="settings-row-value settings-account-plan" data-i18n-skip></span>
                 </button>
-                <section id="settingsQuota" class="settings-section settings-quota-page" data-settings-page data-label="Daily allowance">
-                  <div class="quota-primary" hidden>
-                    <p class="quota-figure"><span class="quota-figure-value"></span><span class="quota-figure-unit">left today</span></p>
-                    <div class="quota-track" role="meter" aria-label="Allowance left today" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-                    <p class="quota-reset"></p>
-                  </div>
-                  <p class="quota-detail" hidden></p>
-                  <div class="quota-row" hidden>
-                    <span class="quota-row-label">Watches</span><span class="quota-row-value"></span>
-                  </div>
-                  <p class="sidebar-quota-foot" hidden></p>
-                </section>
               </div>
-              <div class="settings-side-group">
-                <button type="button" id="settingsArchiveRow" class="settings-row">
+              <section id="settingsQuota" class="settings-section settings-quota-page" data-settings-page data-label="Daily allowance"
+                data-settings-keywords="tageskontingent tägliches limit verbrauch budget allowance daily quota usage tokens guthaben">
+                <div class="quota-primary" hidden>
+                  <p class="quota-figure"><span class="quota-figure-value"></span><span class="quota-figure-unit">left today</span></p>
+                  <div class="quota-track" role="meter" aria-label="Allowance left today" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+                  <p class="quota-reset"></p>
+                </div>
+                <p class="quota-detail" hidden></p>
+                <div class="quota-row" hidden>
+                  <span class="quota-row-label">Watches</span><span class="quota-row-value"></span>
+                </div>
+                <p class="sidebar-quota-foot" hidden></p>
+              </section>
+            </div>
+            <div class="settings-group">
+              <div class="settings-section" data-settings-keywords="archiv archivierte chats archive archived chats">
+                <button type="button" id="settingsArchiveRow" class="settings-row settings-account-action">
                   <span class="settings-row-text"><span class="settings-row-name">Archived chats</span></span>
                 </button>
               </div>
-              <div class="settings-side-group">
-                <button type="button" id="settingsLogoutRow" class="settings-row">
+            </div>
+            <div class="settings-group">
+              <div class="settings-section" data-settings-keywords="abmelden ausloggen logout log out sign out">
+                <button type="button" id="settingsLogoutRow" class="settings-row settings-account-action">
                   <span class="settings-row-text"><span class="settings-row-name">Log out</span></span>
                 </button>
               </div>

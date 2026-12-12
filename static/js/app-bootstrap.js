@@ -46,7 +46,7 @@
 
   // The words of an empty new chat, for every account and for guests.
   window.App = window.App || {};
-  window.App.askPlaceholder = () => "Ask anything";
+  window.App.askPlaceholder = () => window.App.t?.("Ask anything") ?? "Ask anything";
   // The comparison's width, kept on this device: seeded before the first
   // paint (seed) and switched in model-answer-reader.js.
   window.App.COMPARE_WIDE_KEY = "consensio.compareWide.v1";

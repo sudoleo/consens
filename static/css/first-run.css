@@ -13,28 +13,69 @@
   text-align: left;
 }
 
-.first-run-dialog h2 {
-  margin: 0 28px 8px 0;
-  text-align: left;
-  text-wrap: balance;
+@media (min-width: 641px) {
+  dialog.first-run-dialog[open] {
+    display: grid;
+    place-items: center;
+  }
+  .first-run-dialog .first-run-content { margin: 0; }
 }
 
-.first-run-dialog .first-run-lead {
-  margin: 0 0 16px;
+.first-run-dialog h2 {
+  margin: 0 32px 0 0;
+  text-align: left;
+  text-wrap: balance;
+  font-size: 1.25rem;
+  outline: none;
+}
+
+.first-run-head {
+  display: flex;
+  align-items: center;
+}
+
+.first-run-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -4px 0 -4px -12px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.first-run-back[hidden] { display: none; }
+.first-run-back:active { color: var(--ink-3); }
+
+.first-run-dialog .first-run-lead,
+.first-run-dialog .first-run-error {
+  margin: 12px 0;
   color: var(--ink-3);
   font-size: var(--font-size-sm);
-  line-height: var(--line-height-reading);
+  line-height: var(--line-height-ui);
   text-wrap: pretty;
 }
 
-.first-run-dialog:not([data-step="consent"]) .first-run-step[data-step="consent"],
-.first-run-dialog[data-step="consent"] .first-run-step[data-step="setup"] {
-  display: none;
+.first-run-dialog .first-run-error:empty { display: none; }
+
+.first-run-error::before {
+  content: "";
+  display: inline-block;
+  vertical-align: 0.1em;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--dispute);
 }
 
 .first-run-dialog .btn-pro {
   width: 100%;
-  min-height: 42px;
+  min-height: 46px;
 }
 
 /* Three choices in one row. The chosen one stands on the dialog's ground:
@@ -44,6 +85,7 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 16px;
   gap: var(--first-run-gap);
   padding: var(--first-run-gap);
   border-radius: var(--radius-sm);
@@ -82,7 +124,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  min-height: 34px;
+  min-height: 38px;
   padding: 0 6px;
   border-radius: calc(var(--radius-sm) - var(--first-run-gap));
   color: var(--ink-3);
@@ -108,364 +150,132 @@
   outline-offset: 1px;
 }
 
-/* The stage: a small piece of the app in which one answer is checked, over
-   and over. A loop is seven beats; every part reads the same clock, so the
-   scene needs no script. At rest (no animation, reduced motion) each part
-   shows its last state: the corrected, checked answer. */
-.first-run-stage {
+/* Keep the selected explanation and the example on the same baseline
+   when a person tries all three views. */
+.first-run-dialog .first-run-caption {
+  margin: 10px 0 0;
+  min-height: calc(2em * var(--line-height-ui));
+  color: var(--ink-3);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  text-wrap: pretty;
+}
+
+.first-run-example {
   display: grid;
   gap: 12px;
-  margin: 12px 0 0;
-  padding: 16px 16px 18px;
-  border-radius: var(--radius-md);
-  background: var(--ground);
-  box-shadow: 0 0 0 1px var(--line-soft), 0 8px 24px -16px var(--line);
+  padding-block: 18px;
 }
 
 .first-run-dialog .first-run-ask {
   justify-self: end;
-  max-width: 85%;
   margin: 0;
-  padding: 6px 12px;
-  border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
   background: var(--line-soft);
   color: var(--ink);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-ui);
+  text-wrap: pretty;
+}
+
+.first-run-dialog .first-run-answer {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.0625rem;
   line-height: var(--line-height-ui);
 }
 
-.first-run-scene {
-  display: grid;
-  gap: 8px;
-}
-
-.first-run-dialog[open] .first-run-scene {
-  animation: first-run-scene calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-@keyframes first-run-scene {
-  0% { opacity: 0; }
-  1.6%, 86.5% { opacity: 1; }
-  89.7%, 100% { opacity: 0; }
-}
-
-/* Above the answer, where the app's live line runs: who checks and how far
-   they are, under "Everything" their steps. All of it shares one place, so
-   choosing a view never moves the dialog. */
 .first-run-status {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  min-width: 0;
   color: var(--ink-3);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-ui);
   line-height: var(--line-height-ui);
 }
 
 .first-run-reviewers {
   display: flex;
   flex: none;
+  align-items: center;
   gap: 4px;
+  height: calc(1em * var(--line-height-ui));
 }
 
-/* Without logos the empty row would still leave its gap before the words. */
-.first-run-reviewers:empty {
-  display: none;
-}
+.first-run-reviewers:empty { display: none; }
 
 .first-run-reviewers img {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   object-fit: contain;
+  filter: grayscale(1);
 }
 
-/* The reviewers come when the check begins, not while the answer is still
-   being written. */
-.first-run-dialog[open] .first-run-reviewers {
-  animation: first-run-reviewers calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-@keyframes first-run-reviewers {
-  0%, 11.9% { opacity: 0; }
-  13.5%, 100% { opacity: 1; }
-}
-
-.first-run-phases {
-  display: grid;
-  min-width: 0;
-}
-
-.first-run-phases span {
-  grid-area: 1 / 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.first-run-phases span:not(.is-done) {
-  opacity: 0;
-}
-
-.first-run-phases .is-done {
-  color: var(--ink);
-}
-
-.first-run-dialog:not([data-view="all"]) .first-run-phases .is-step,
-.first-run-dialog[data-view="all"] .first-run-phases .is-checking {
-  display: none;
-}
-
-.first-run-dialog[open] .first-run-phases .is-checking {
-  animation: first-run-checking calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-.first-run-dialog[open] .first-run-phases .is-step {
-  animation: first-run-step calc(var(--dur-beat) * 7) var(--ease-standard) infinite backwards;
-}
-
-.first-run-dialog[open] .first-run-phases .is-step:nth-child(3) { animation-delay: calc(var(--dur-beat) * 0.5); }
-.first-run-dialog[open] .first-run-phases .is-step:nth-child(4) { animation-delay: var(--dur-beat); }
-
-.first-run-dialog[open] .first-run-phases .is-found {
-  animation: first-run-finding calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-.first-run-dialog[open] .first-run-phases .is-done {
-  animation: first-run-done calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-@keyframes first-run-checking {
-  0%, 11.9% { opacity: 0; transform: translateY(4px); }
-  13.5%, 31.7% { opacity: 1; transform: none; }
-  33.3%, 100% { opacity: 0; transform: translateY(-4px); }
-}
-
-@keyframes first-run-step {
-  0%, 11.9% { opacity: 0; transform: translateY(4px); }
-  13.5%, 17.9% { opacity: 1; transform: none; }
-  19%, 100% { opacity: 0; transform: translateY(-4px); }
-}
-
-@keyframes first-run-finding {
-  0%, 33.3% { opacity: 0; transform: translateY(4px); }
-  34.9%, 43.7% { opacity: 1; transform: none; }
-  45.2%, 100% { opacity: 0; transform: translateY(-4px); }
-}
-
-@keyframes first-run-done {
-  0%, 46% { opacity: 0; transform: translateY(4px); }
-  47.6%, 100% { opacity: 1; transform: none; }
-}
-
-.first-run-dialog .first-run-answer {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--font-size-md);
-  line-height: var(--line-height-reading);
-  text-wrap: pretty;
-}
-
-/* The answer comes in word by word. Until its place comes a word wears the
-   first frame (backwards); otherwise the finished answer stood there and
-   its words left and came back out of order. A place delays a word by up
-   to about 0.9 s, so it fades only after the scene has (89.7 %) and is gone
-   before its next loop begins. */
-.first-run-word {
-  display: inline-block;
-}
-
-.first-run-dialog[open] .first-run-word {
-  animation: first-run-word calc(var(--dur-beat) * 7) var(--ease-standard) infinite backwards;
-  animation-delay: calc(var(--dur-beat) * 0.035 * var(--i, 0));
-}
-
-@keyframes first-run-word {
-  0%, 1.2% { opacity: 0; }
-  4%, 90.5% { opacity: 1; }
-  92.5%, 100% { opacity: 0; }
-}
-
-/* The claim the reviewers find wrong. The views differ most here, as they
-   do in the app: "Just the answer" never marks it, the year is just
-   corrected; "With doubts" sweeps the red of the app's marks over it
-   (components-consensus-visuals.css) until the year is corrected;
-   "Everything" then shows the green of agreement on the corrected claim, as
-   "All checks" does. The padding reaches past the words; the same negative
-   margin keeps them where they are. */
-@property --first-run-paint { syntax: '<color>'; inherits: false; initial-value: transparent; }
-
-.first-run-claim {
-  --first-run-paint: transparent;
-  --first-run-red: var(--cx-mark-major, color-mix(in srgb, var(--dispute) 22%, transparent));
-  --first-run-green: var(--cx-mark-agree, color-mix(in srgb, var(--agree) 14%, transparent));
-  margin: 0 -0.12em;
-  padding: 0.1em 0.12em;
-  border-radius: 3px;
-  background: linear-gradient(var(--first-run-paint), var(--first-run-paint)) no-repeat left / 100% 100%;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-
-.first-run-dialog[data-view="all"] .first-run-claim {
-  --first-run-paint: var(--first-run-green);
-}
-
-.first-run-dialog[open] .first-run-claim {
-  animation: first-run-found calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-/* Dark mode: while marked red, the claim's words take the red's tone, as
-   the app's marks do, instead of standing light on a dark band. */
-.dark-mode .first-run-dialog[open] .first-run-claim {
-  animation: first-run-found calc(var(--dur-beat) * 7) var(--ease-standard) infinite,
-    first-run-found-ink calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-.first-run-dialog[open][data-view="all"] .first-run-claim {
-  animation-name: first-run-found-agreed;
-}
-
-.dark-mode .first-run-dialog[open][data-view="all"] .first-run-claim {
-  animation-name: first-run-found-agreed, first-run-found-ink;
-}
-
-.first-run-dialog[open][data-view="answer"] .first-run-claim,
-.dark-mode .first-run-dialog[open][data-view="answer"] .first-run-claim {
-  animation: none;
-}
-
-@keyframes first-run-found {
-  0%, 28.6% { --first-run-paint: var(--first-run-red); background-size: 0% 100%; }
-  32.5%, 43.7% { --first-run-paint: var(--first-run-red); background-size: 100% 100%; }
-  46.8%, 100% { --first-run-paint: transparent; background-size: 100% 100%; }
-}
-
-@keyframes first-run-found-agreed {
-  0%, 28.6% { --first-run-paint: var(--first-run-red); background-size: 0% 100%; }
-  32.5%, 43.7% { --first-run-paint: var(--first-run-red); background-size: 100% 100%; }
-  46.8% { --first-run-paint: transparent; background-size: 100% 100%; }
-  52.4%, 100% { --first-run-paint: var(--first-run-green); background-size: 100% 100%; }
-}
-
-@keyframes first-run-found-ink {
-  0%, 28.6% { color: var(--ink); }
-  32.5%, 43.7% { color: var(--cx-ink-major, var(--ink)); }
-  46.8%, 100% { color: var(--ink); }
-}
-
-/* The wrong year and the one the agent corrects it to share one place.
-   ::after is the trace the correction leaves, which "Just the answer" does
-   not show. */
-.first-run-year {
-  position: relative;
+.first-run-phases,
+.first-run-price {
   display: inline-grid;
 }
 
-.first-run-year > span {
-  grid-area: 1 / 1;
+.first-run-phases span,
+.first-run-price span { grid-area: 1 / 1; }
+
+.first-run-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
 }
 
-.first-run-year::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0.04em;
-  border-bottom: 1px dotted color-mix(in srgb, var(--ink) 34%, transparent);
+.first-run-price .is-old,
+.first-run-phases .is-step,
+.first-run-phases .is-brief { opacity: 0; }
+.first-run-dialog[data-view="answer"] .is-brief { opacity: 1; }
+.first-run-dialog[data-view="answer"] .is-done { opacity: 0; }
+
+.first-run-dialog:not([data-view="answer"]) .first-run-mark {
+  text-decoration: underline dotted var(--ink-3) 0.1em;
+  text-underline-offset: 0.22em;
 }
 
-.first-run-dialog[data-view="answer"] .first-run-year::after {
-  display: none;
+.first-run-dialog[data-view="all"] .first-run-price {
+  background: var(--cx-mark-agree);
+  border-radius: 3px;
 }
 
-.first-run-year .is-old {
-  opacity: 0;
+/* Once, with the corrected total as the resting state. Changing the view
+   must not make the error reappear. */
+@media (prefers-reduced-motion: no-preference) {
+  .first-run-dialog[open]:not([data-view="answer"]) .first-run-price .is-old {
+    background: var(--cx-mark-major, var(--dispute-bg));
+    border-radius: 3px;
+  }
+  .first-run-dialog[open] .first-run-price .is-old {
+    animation: first-run-correct var(--dur-beat) var(--ease-standard) backwards;
+  }
+  .first-run-dialog[open] .first-run-price .is-new,
+  .first-run-dialog[open] .first-run-phases {
+    animation: first-run-enter var(--dur-beat) var(--ease-standard) backwards;
+  }
+  .first-run-dialog[open][data-view="all"] .first-run-phases {
+    animation: none;
+  }
+  .first-run-dialog[open][data-view="all"] .first-run-phases .is-step {
+    animation: first-run-correct var(--dur-beat) var(--ease-standard) backwards;
+  }
+  .first-run-dialog[open][data-view="all"] .first-run-phases .is-done {
+    animation: first-run-enter var(--dur-beat) var(--ease-standard) backwards;
+  }
 }
 
-.first-run-dialog[open] .first-run-year::after {
-  animation: first-run-trace calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
+@keyframes first-run-correct {
+  0%, 62% { opacity: 1; translate: 0 0; }
+  78%, 100% { opacity: 0; translate: 0 -5px; }
 }
 
-.first-run-dialog[open] .first-run-year .is-old {
-  animation: first-run-year-out calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
+@keyframes first-run-enter {
+  0%, 68% { opacity: 0; translate: 0 5px; }
+  84%, 100% { opacity: 1; translate: 0 0; }
 }
 
-.first-run-dialog[open] .first-run-year .is-new {
-  animation: first-run-year-in calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-@keyframes first-run-trace {
-  0%, 47.6% { opacity: 0; }
-  50.8%, 100% { opacity: 1; }
-}
-
-@keyframes first-run-year-out {
-  0%, 42.9% { opacity: 1; transform: none; }
-  45.6%, 100% { opacity: 0; transform: translateY(-6px); }
-}
-
-@keyframes first-run-year-in {
-  0%, 44.4% { opacity: 0; transform: translateY(6px); }
-  47.2%, 100% { opacity: 1; transform: none; }
-}
-
-/* A doubt is dotted under its passage, as in the app
-   (components-consensus-visuals.css); "Just the answer" leaves it out. The
-   words are inline blocks, which a line of their parent does not reach: a
-   copy of each word and of each space in clear ink lies over it and draws
-   the dots. The dots fade in by their opacity alone, as the year's trace
-   does: a fading colour had every word, each a layer of its own while it
-   streams, drawn anew at every frame, and the dots flickered. A space's
-   copy takes its box, the content area of an inline (hence line-height
-   normal, so its baseline is the line's), and is cut to it: at the end of
-   a line that box has no width, and no dots follow the last word. It is a
-   few clear letters, not a space: Chrome draws no underline on a space
-   that animates, nor a layer of white space alone. */
-.first-run-mark > :is(.first-run-word, .first-run-gap) {
-  position: relative;
-}
-
-.first-run-mark > :is(.first-run-word, .first-run-gap)::after {
-  content: attr(data-dots);
-  position: absolute;
-  inset: 0;
-  color: transparent;
-  white-space: nowrap;
-  pointer-events: none;
-  text-decoration-line: underline;
-  text-decoration-style: dotted;
-  text-decoration-thickness: 0.1em;
-  text-underline-offset: 0.24em;
-  text-decoration-color: color-mix(in srgb, var(--ink) 52%, transparent);
-}
-
-.first-run-mark > .first-run-gap::after {
-  content: "xxxx";
-  bottom: auto;
-  line-height: normal;
-  overflow-x: clip;
-}
-
-.first-run-dialog[data-view="answer"] .first-run-mark > :is(.first-run-word, .first-run-gap)::after {
-  text-decoration-line: none;
-}
-
-.first-run-dialog[open] .first-run-mark > :is(.first-run-word, .first-run-gap)::after {
-  animation: first-run-doubt calc(var(--dur-beat) * 7) var(--ease-standard) infinite;
-}
-
-@keyframes first-run-doubt {
-  0%, 53.2% { opacity: 0; }
-  59.5%, 100% { opacity: 1; }
-}
-
-.first-run-dialog .first-run-caption {
-  min-height: calc(1em * var(--line-height-ui));
-  margin: 8px 2px 18px;
-  color: var(--ink-3);
-  font-size: var(--font-size-xs);
-  line-height: var(--line-height-ui);
-}
-
-/* Memory: a row on the sample's tone, its switch at the end. */
 .first-run-memory[hidden] { display: none; }
 
 .first-run-memory {
@@ -473,10 +283,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin: 0 0 20px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--line-soft);
+  margin: 0 0 16px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line-soft);
   cursor: pointer;
 }
 
@@ -509,81 +318,107 @@
   outline-offset: 2px;
 }
 
-/* "I like it raw" under Continue: a quiet word, not a second way on. */
-.first-run-dialog .first-run-raw {
-  display: flex;
-  margin: 8px auto 0;
-}
-
-/* Who answers: the logos in one row, the names behind "Show names". */
-.first-run-providers {
-  margin: 0 0 16px;
-}
-
+/* Keep the summary in reach after expanding the provider list. */
 .first-run-providers summary {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--line-soft);
+  align-items: center;
+  gap: 10px;
   list-style: none;
+  padding: 8px 0;
+  min-height: 44px;
   cursor: pointer;
 }
 
-.first-run-providers summary::-webkit-details-marker {
-  display: none;
-}
+.first-run-providers summary::-webkit-details-marker { display: none; }
 
 .first-run-logos {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: clamp(5px, 2vw, 12px);
 }
 
 .first-run-logos img {
-  width: 18px;
-  height: 18px;
+  width: clamp(16px, 4.7vw, 20px);
+  height: clamp(16px, 4.7vw, 20px);
   object-fit: contain;
 }
 
 .first-run-providers-more {
-  color: var(--ink-3);
-  font-size: var(--font-size-xs);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
-.first-run-providers[open] summary {
-  display: none;
+.first-run-providers-more::after {
+  content: "";
+  border: solid var(--ink-3);
+  border-width: 0 1.5px 1.5px 0;
+  width: 6px;
+  height: 6px;
+  rotate: 45deg;
+  transition: rotate var(--dur-state) var(--ease-out);
 }
+
+.first-run-providers[open] .first-run-providers-more::after { rotate: 225deg; }
 
 .first-run-dialog .first-run-providers .confirm-modal-list {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--line-soft);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.first-run-dialog .first-run-providers .confirm-modal-list span {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .first-run-dialog .confirm-modal-note {
-  margin: 0 0 20px;
+  margin: 0 0 10px;
   color: var(--ink-3);
 }
 
 .first-run-dialog .confirm-modal-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .first-run-views::before {
-    transition: none;
-  }
+@media (max-width: 640px) {
+  .first-run-view { font-size: var(--font-size-ui); min-height: 44px; }
+  .first-run-dialog .first-run-memory strong { font-size: 1rem; }
+  .first-run-dialog .first-run-memory small { font-size: var(--font-size-ui); }
+  .first-run-dialog .confirm-accept { min-height: 50px; border-radius: 14px; font-size: 17px; }
+}
 
-  .first-run-dialog[open] .first-run-scene,
-  .first-run-dialog[open] .first-run-scene *,
-  .first-run-dialog[open] .first-run-scene *::before,
-  .first-run-dialog[open] .first-run-scene *::after {
-    animation: none;
-  }
+@media (max-width: 640px) and (max-height: 625px) {
+  .first-run-dialog .first-run-lead,
+  .first-run-dialog .confirm-modal-note { margin-block: 4px; }
+  .first-run-memory { padding-top: 12px; margin-bottom: 12px; }
+  .first-run-example { padding-block: 12px; }
+  .first-run-providers summary { padding-block: 2px; gap: 6px; }
+  .first-run-dialog .first-run-error { margin-block: 6px; }
+}
+
+/* Landscape phones use the centred dialog. Keep the primary action in
+   sight even with dictation available. The list can still scroll. */
+@media (min-width: 641px) and (max-height: 480px) {
+  .first-run-dialog .first-run-content { width: min(90vw, 560px); padding-block: 16px; }
+  .first-run-dialog .first-run-caption { min-height: 0; margin-top: 6px; }
+  .first-run-dialog .first-run-lead,
+  .first-run-dialog .first-run-error,
+  .first-run-dialog .confirm-modal-note { margin-block: 4px; }
+  .first-run-views { margin-top: 8px; }
+  .first-run-example { padding-block: 10px; gap: 6px; }
+  .first-run-memory { padding-top: 8px; margin-bottom: 10px; }
+  .first-run-providers summary { grid-template-columns: auto 1fr; gap: 18px; padding-block: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .first-run-views::before, .first-run-providers-more::after { transition: none; }
 }

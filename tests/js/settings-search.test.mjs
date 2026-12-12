@@ -38,7 +38,7 @@ const DIALOG = `
     <section id="connectionsPanel" class="settings-category" data-settings-keywords="verbindungen" hidden>
       <div class="settings-category-heading"><h3>Connections</h3></div>
       <div class="settings-group">
-        <div class="settings-section" id="keys" data-settings-keywords="api schlüssel key">
+        <div class="settings-section" id="keys" data-settings-keywords="api schlüssel key display">
           <label><strong>Use your own API keys</strong><input type="checkbox" id="keysSwitch"></label>
         </div>
       </div>
@@ -161,6 +161,9 @@ describe("settings search: the dialog", () => {
   it("shows a whole section when the query names it", () => {
     const app = boot();
     app.type("darstellung");
+    expect(app.shown()).toEqual(["theme", "letters"]);
+    // Naming a section takes precedence over a mention in another category.
+    app.type("Display");
     expect(app.shown()).toEqual(["theme", "letters"]);
     app.type("display dark");
     expect(app.shown()).toEqual(["theme"]);
