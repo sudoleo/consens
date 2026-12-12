@@ -18,9 +18,9 @@ final class BridgeHandler: NSObject, WKScriptMessageHandlerWithReply {
         replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void
     ) {
         let request = decode(message)
-        // Haptics and the first ready frame are time-sensitive. Start in
-        // this callback and yield only for commands that actually wait.
-        Task.immediate {
+        // Finish dispatch of the originating touch before a command can
+        // present native UI or change the web view's hit testing.
+        Task {
             let reply: BridgeReply
             switch request {
             case .success(let command):

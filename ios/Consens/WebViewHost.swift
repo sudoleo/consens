@@ -72,9 +72,9 @@ enum WebViewTuning {
         let scroll = webView.scrollView
         // Pulling the chat down takes the keyboard along, as in Messages.
         scroll.keyboardDismissMode = .interactive
-        // Let the page respond to touch-down while the scroll view still
-        // has the right to cancel that touch when a pan begins.
-        scroll.delaysContentTouches = false
+        // Keep WebKit's own touch delivery and cancellation policy. Changing
+        // it interferes with UIKit's coordination of pending touches across
+        // the scroll view, content view and keyboard gesture recognizers.
         // The page moves up and down only. Sideways it never gives, so a
         // diagonal drag cannot pull it off the edges. Up and down it
         // overshoots softly at both ends as iOS lists do, and that overshoot

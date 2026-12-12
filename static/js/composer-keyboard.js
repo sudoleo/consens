@@ -101,6 +101,7 @@
   const appKeyboard = Boolean(window.App.native && window.App.native.can("keyboard"));
   // What the app last said the keyboard covers of the page's bottom.
   let appCover = 0;
+  let sleepingEdge = null;
   // --keyboard-inset as last written; null before the first.
   let insetWritten = null;
   let pannedTracked = false;
@@ -214,6 +215,19 @@
     });
   }
 
+  // Removing the transition class alone can leave a running transition
+  // alive when the destination did not change (lock and unlock at the same
+  // keyboard height). Stop just the keyboard transform, never the chat glide.
+  function stopGlide() {
+    clearTimeout(moveTimer);
+    const moving = document.body.classList.contains(MOVING_CLASS);
+    document.body.classList.remove(MOVING_CLASS);
+    if (!moving) return;
+    for (const animation of composer()?.getAnimations?.() || []) {
+      if (animation.transitionProperty === "transform") animation.cancel();
+    }
+  }
+
   // The keyboard's own move, ahead of its report: Safari reports the size
   // once the keyboard stands. Only for a size this device reported before.
   function glide(ms = MOVE_MS) {
@@ -261,6 +275,13 @@
     const detail = event.detail || {};
     const height = Number(detail.height);
     if (!Number.isFinite(height)) return;
+    // A native notification may outlive the frame that sent it. While the
+    // page is suspended, remember only the last position, never a curve.
+    if (document.hidden) {
+      sleepingEdge = height;
+      return;
+    }
+    sleepingEdge = null;
     // Capture the thread and viewport before changing any keyboard CSS.
     // The pending focus frame is superseded by this synchronous message.
     const end = threadEnd();
@@ -270,6 +291,7 @@
     let ms = Number(detail.duration);
     ms = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : 0;
     const easing = typeof detail.easing === "string" && detail.easing ? detail.easing : "";
+    if (window.App.motion?.reduced?.()) ms = 0;
     if (ms) {
       const body = document.body.style;
       body.setProperty("--dur-keyboard", `${ms}ms`);
@@ -277,8 +299,7 @@
       glide(ms + 20);
     } else {
       // Interactive corrections already follow the finger, even mid-glide.
-      clearTimeout(moveTimer);
-      document.body.classList.remove(MOVING_CLASS);
+      stopGlide();
     }
     syncViewport(view);
     if (appCover > room) setRoom(appCover);
@@ -460,6 +481,7 @@
   function sync() { syncViewport(readViewport()); }
 
   function schedule() {
+    if (document.hidden) return;
     if (!frame) frame = window.requestAnimationFrame(() => { frame = 0; sync(); });
   }
 
@@ -506,8 +528,22 @@
   // Back from another app (a share sheet with its keyboard): Safari may
   // report nothing new for the visible part; its panning later does
   // (the viewport's scroll above).
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) schedule(); });
-  window.addEventListener("pageshow", schedule);
+  function suspend() {
+    if (frame) window.cancelAnimationFrame(frame);
+    if (rideFrame) window.cancelAnimationFrame(rideFrame);
+    frame = rideFrame = predictedUntil = pannedSince = 0;
+    clearTimeout(holdTimer);
+    stopGlide();
+    if (appCover < room) setRoom(appCover);
+  }
+  function resume() {
+    if (document.hidden) return;
+    if (sleepingEdge !== null) onAppKeyboard({ detail: { height: sleepingEdge, duration: 0 } });
+    else schedule();
+  }
+  document.addEventListener("visibilitychange", () => document.hidden ? suspend() : resume());
+  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pageshow", resume);
   sync();
 
   // A jump of the thread (Send, "Latest message", an opened chat;

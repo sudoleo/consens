@@ -1,3 +1,4 @@
+import ConsensKit
 import ObjectiveC
 import Testing
 import UIKit
@@ -30,8 +31,39 @@ import WebKit
         // The soft overshoot at the ends stays the page's to give or not.
         #expect(webView.scrollView.bounces)
         #expect(webView.scrollView.keyboardDismissMode == .interactive)
-        #expect(!webView.scrollView.delaysContentTouches)
-        #expect(webView.scrollView.canCancelContentTouches)
+    }
+
+    @Test(arguments: [true, false])
+    func webKitKeepsItsOwnTouchPolicy(delays: Bool) {
+        let webView = WKWebView(frame: .zero)
+        let scroll = webView.scrollView
+        scroll.delaysContentTouches = delays
+        let cancel = scroll.canCancelContentTouches
+        let pan = scroll.panGestureRecognizer
+        let began = pan.delaysTouchesBegan
+        let ended = pan.delaysTouchesEnded
+        WebViewTuning.apply(to: webView)
+        #expect(scroll.delaysContentTouches == delays)
+        #expect(scroll.canCancelContentTouches == cancel)
+        #expect(pan.delaysTouchesBegan == began)
+        #expect(pan.delaysTouchesEnded == ended)
+    }
+
+    @Test func unlockingOnlyDeliversTheFinalKeyboardEdge() {
+        var delivery = KeyboardDelivery()
+        let up = KeyboardMotion(height: 336, duration: 0.35, curve: 7)
+        let down = KeyboardMotion(height: 0, duration: 0.25, curve: 7)
+        #expect(delivery.receive(up, active: true) == up)
+        #expect(delivery.receive(down, active: false) == nil)
+        #expect(delivery.receive(up, active: false) == nil)
+        #expect(delivery.resume() == nil)
+        #expect(delivery.receive(down, active: false) == nil)
+        #expect(delivery.resume() == KeyboardMotion(height: 0, duration: 0, curve: 7))
+        #expect(delivery.resume() == nil)
+        #expect(delivery.receive(up, active: true) == up)
+        #expect(delivery.receive(down, active: false) == nil)
+        #expect(delivery.receive(up, active: true) == nil)
+        #expect(delivery.resume() == nil)
     }
 }
 

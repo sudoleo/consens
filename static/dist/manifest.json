@@ -1,5 +1,5 @@
 {
-  "sources": "0d483d2b9ac1",
+  "sources": "714f02414fbe",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -604,7 +604,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.7444ec870e89.js",
+      "src": "/static/dist/auth.bc4002fcd261.js",
       "module": false,
       "defer": true
     },
@@ -628,14 +628,14 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.9bda1f46696e.css",
+    "app": "/static/dist/app.257f62545ff8.css",
     "landing": "/static/dist/landing.3395e09e4aac.css",
     "public": "/static/dist/public.49eac7e6ccfa.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "b64f34c29ac6",
+      "hash": "c6272860228a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -719,12 +719,12 @@
     }
   },
   "previous_assets": [
+    "app.9bda1f46696e.css",
     "app.120eea0cfb90.css",
-    "app.6aeb41885bef.css",
     "app.fe2433bea3a3.js",
     "app.35908a5266f3.js",
+    "auth.7444ec870e89.js",
     "auth.8166e18dd017.js",
-    "auth.5140814cc5d5.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
     "firebase.e3156ad3c4b4.js",

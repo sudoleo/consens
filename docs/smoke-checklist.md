@@ -1668,11 +1668,14 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       nach; Kopfleiste und Composer bleiben dabei stehen.
 - [ ] Startbildschirm, Tastatur offen, nach unten ziehen: die Tastatur
       geht weg. Ohne Tastatur federt der Startbildschirm nicht.
-- [ ] Startbildschirm am Handy: die Begrüßung steht direkt über den
-      Beispielfragen (leise, 15 px, ohne Linien), darüber nur Ruhe. Ein Tipp
-      aufs Feld: Liste und Hinweis gehen, die Begrüßung gleitet in einem Zug
-      mit dem Feld über die Tastatur; beim Schließen gleitet sie zurück,
-      Liste und Hinweis erscheinen erst, wenn sie vorbei ist.
+- [ ] Auf dem Handy das Feld antippen, sofort schließen und erneut öffnen.
+      „Hol dir eine zweite Meinung. Und eine dritte.“ bleibt an derselben Stelle.
+      Bei einer langen Eingabe blendet die Begrüßung bei Platzmangel aus.
+      Liste und Hinweis erscheinen erst nach dem Absenken der Tastatur wieder.
+- [ ] Am Gerät mit offener Tastatur und Entwurf sperren und entsperren.
+      Der Text bleibt erhalten, die Tastatur fährt nicht mehrfach nach.
+      Zwischen Tippen, Markieren, Ziehen und Wischen wechseln. Auch bei
+      schnellen Wechseln reagiert die App weiter und bleibt geöffnet.
 - [ ] Einstellungen öffnen (375×667): die Seite fährt in einem Zug von
       unten an ihren Platz, schießt nicht darüber hinaus und springt nicht
       zurück; ein Tipp während des Hereinfahrens trifft, was unter dem

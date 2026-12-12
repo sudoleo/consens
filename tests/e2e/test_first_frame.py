@@ -184,6 +184,80 @@ def test_native_first_tap_types_before_firebase_and_survives_its_arrival(browser
         context.close()
 
 
+def test_german_phone_heading_stays_anchored_when_the_keyboard_reverses_and_resumes(browser, phase4_server):
+    context = _context(browser, 393, 852, mobile=True, init_script="""
+        window.consensNative = {version: 1, capabilities: ["ready", "keyboard", "appearance"]};
+        window.webkit = {messageHandlers: {consens: {postMessage: async () => ({ok:true})}}};
+    """)
+    context.set_extra_http_headers({"Accept-Language": "de"})
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _routes(page)
+    try:
+        page.goto(phase4_server + "/app")
+        _settled(page)
+        page.add_style_tag(content=".input-section { --dock-safe: 34px !important; }")
+        greeting = page.locator(".hero-greeting").first
+        expect(greeting).to_contain_text("Hol dir eine zweite Meinung.")
+        expect(greeting).to_be_visible()
+        samples = page.evaluate("""async () => {
+          await document.fonts.ready;
+          const heading = document.querySelector(".hero-greeting");
+          const field = document.querySelector(".chat-input-container");
+          const input = document.getElementById("questionInput");
+          const keyboard = (height, duration = 320) => dispatchEvent(new CustomEvent(
+            "consens-native:keyboard", {detail: {height, duration, easing: "ease-out"}}));
+          const visibility = hidden => {
+            Object.defineProperty(document, "hidden", {configurable: true, value: hidden});
+            document.dispatchEvent(new Event("visibilitychange"));
+          };
+          const samples = [];
+          async function frames(stage, count) {
+            for (let i = 0; i < count; i++) {
+              await new Promise(requestAnimationFrame);
+              const rect = heading.getBoundingClientRect();
+              samples.push({stage, top: rect.top, left: rect.left, height: field.offsetHeight,
+                bottom: field.getBoundingClientRect().bottom, visible: getComputedStyle(heading).visibility,
+                moving: document.body.classList.contains("keyboard-moving")});
+            }
+          }
+          await frames("rest", 2);
+          input.focus();
+          await frames("focus", 2);
+          keyboard(336);
+          await frames("up", 5);
+          input.blur();
+          keyboard(0);
+          await frames("reverse", 4);
+          input.focus();
+          keyboard(336);
+          await frames("again", 3);
+          visibility(true);
+          keyboard(0);
+          keyboard(336);
+          visibility(false);
+          await frames("resume", 3);
+          input.value = "Eins\\nZwei\\nDrei\\nVier\\nFünf";
+          input.dispatchEvent(new Event("input", {bubbles: true}));
+          await frames("growing", 3);
+          return samples;
+        }""")
+        assert max(s["top"] for s in samples) - min(s["top"] for s in samples) <= 1, samples
+        assert max(s["left"] for s in samples) - min(s["left"] for s in samples) <= 1, samples
+        assert len({s["height"] for s in samples if s["stage"] in ("focus", "up", "again")}) == 1, samples
+        for sample in samples:
+            if sample["stage"] == "resume":
+                assert not sample["moving"] and abs(sample["bottom"] - 508) <= 1, sample
+        expect(greeting).to_be_hidden()
+        page.locator("#questionInput").fill("Test")
+        expect(greeting).to_be_visible()
+        expect(page.locator("#questionInput")).to_be_focused()
+        assert not errors
+    finally:
+        context.close()
+
+
 def test_a_session_firebase_keeps_paints_the_account_before_firebase_answers(browser, phase4_server):
     """No guest page first after a sign-in that stored only Firebase's own user."""
     html = urllib.request.urlopen(phase4_server + "/app").read().decode("utf-8")

@@ -38,6 +38,7 @@ final class Shell {
     @ObservationIgnored private weak var webView: WKWebView?
     @ObservationIgnored private var haptics: Haptics?
     @ObservationIgnored private var keyboard: KeyboardRelay?
+    @ObservationIgnored private var keyboardDelivery: Task<Void, Never>?
 
     init(config: AppConfig, google: GoogleSignIn, memory: AppearanceMemory = AppearanceMemory()) throws {
         self.config = config
@@ -177,8 +178,11 @@ final class Shell {
     /// The keyboard's next move, for composer-keyboard.js. Dispatched as an
     /// event: a page that does not listen (an older web) is not bothered.
     private func tell(_ motion: KeyboardMotion) {
-        // Submit in the same main-actor turn as keyboardWillChangeFrame.
-        Task.immediate { [page] in
+        // Leave UIKit's event dispatch before entering WebKit. When several
+        // corrections arrive in the same turn only the last edge matters.
+        keyboardDelivery?.cancel()
+        keyboardDelivery = Task { [page] in
+            guard !Task.isCancelled else { return }
             _ = try? await page.callJavaScript(
                 "window.dispatchEvent(new CustomEvent(name, { detail }))",
                 arguments: ["name": KeyboardMotion.eventName, "detail": motion.detail])
