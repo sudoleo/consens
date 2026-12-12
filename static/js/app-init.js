@@ -200,7 +200,8 @@
         // Gaeste tippen auch: erst die Frage, die Anmeldung
         // kommt beim Absenden (composer-invite.js). Nur ein unerreichbarer
         // Login sperrt das Feld, dann koennte kein Konto sie abschicken. Eine
-        // gespeicherte Sitzung, die noch wiederhergestellt wird, ist kein Gast.
+        // gespeicherte Sitzung, die noch wiederhergestellt wird, ist kein Gast
+        // (isRestoringSession).
         // Dieselbe Regel wie das erste Bild (app-bootstrap.js App.isGuest).
         function isGuestComposer() {
           if (window.App.isGuest) return window.App.isGuest();
@@ -217,9 +218,21 @@
           return hasVerifiedSession();
         };
 
-        // Wer tippen darf, ist nicht dasselbe wie wer starten darf.
+        // A stored session Firebase has not answered for yet: an account on
+        // its way back, which takes a second or two (longer in the iPhone app).
+        function isRestoringSession() {
+          if (window.auth?.currentUser || window.__consensioAuthState?.known) return false;
+          if (document.documentElement.dataset.authUnavailable === "true") return false;
+          return Boolean(window.App.expectedSession ? window.App.expectedSession().account : readStored("id_token"));
+        }
+
+        // Wer tippen darf, ist nicht dasselbe wie wer starten darf. Eine
+        // Sitzung, die noch wiederhergestellt wird, tippt schon: ein
+        // gesperrtes Feld verliert den Tipp der ersten Sekunden, in der
+        // iPhone-App klappt es dann ohne Fokus und ohne Tastatur auf
+        // (composer-collapse.js). Abschicken wartet weiter auf das Konto.
         window.userCanTypeQuestions = function () {
-          return hasVerifiedSession() || hasUnverifiedSession() || isGuestComposer();
+          return hasVerifiedSession() || hasUnverifiedSession() || isGuestComposer() || isRestoringSession();
         };
 
         const unverifiedQuestionPlaceholder =
@@ -269,9 +282,7 @@
           // A stored session still being restored keeps the words the field
           // was painted with (app-bootstrap.js); "Sign in" in between only
           // flickered past before the account arrived.
-          const restoring = !canType && !window.__consensioAuthState?.known
-            && document.documentElement.dataset.authUnavailable !== "true"
-            && Boolean(window.App.expectedSession ? window.App.expectedSession().account : readStored("id_token"));
+          const restoring = isRestoringSession();
           if (questionInput) {
             questionInput.disabled = !canType;
             if (!restoring) {

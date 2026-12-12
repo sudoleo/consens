@@ -11147,8 +11147,11 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
 - **Gäste tippen (seit 2026-10-15).** `window.App.isGuestComposer()` (app-init.js,
   gleich `App.isGuest()` aus app-bootstrap.js: keine Firebase-Sitzung, Login
   erreichbar, keine noch wiederhergestellte Sitzung) zählt zu
-  `userCanTypeQuestions()`; nur `data-auth-unavailable`
-  sperrt das Feld noch („Sign in to start…“). Gäste bekommen den Platzhalter
+  `userCanTypeQuestions()`, ebenso eine gespeicherte Sitzung, auf die Firebase
+  noch nicht geantwortet hat (`isRestoringSession`: sie behält den gemalten
+  Platzhalter, Senden wartet auf das Konto; ein gesperrtes Feld verliert den
+  Tipp der ersten Sekunden, in der iPhone-App klappt es ohne Tastatur auf); nur
+  `data-auth-unavailable` sperrt das Feld noch („Sign in to start…“). Gäste bekommen den Platzhalter
   eines neuen Chats (`App.askPlaceholder()`, app-bootstrap.js, auch für Agent),
   `body.is-guest` (ab dem ersten Paint) blendet den Consensus-Chip aus, lässt
   „Try the demo“ neben Agents Chip stehen (agent-chat.css, components-misc.css)

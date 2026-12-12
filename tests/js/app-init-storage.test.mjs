@@ -255,3 +255,24 @@ describe("Sidebar beim ersten Besuch (seit 2026-10-18)", () => {
     window.close();
   });
 });
+
+describe("Das Feld, waehrend die Anmeldung wiederhergestellt wird", () => {
+  it("nimmt den Tipp eines gespeicherten Kontos an, bevor Firebase antwortet", async () => {
+    const { window, document, errors } = await bootApp({ storage: { id_token: "stored-session" } });
+    const input = document.getElementById("questionInput");
+
+    // A locked field loses the tap of the first seconds; in the iPhone app it
+    // opens without the focus and without a keyboard.
+    expect(input.disabled).toBe(false);
+    expect(input.getAttribute("aria-disabled")).toBe("false");
+    // Sending still waits for the account.
+    expect(document.getElementById("sendButton").disabled).toBe(true);
+
+    // A login that cannot load: nobody could send what is typed.
+    document.documentElement.dataset.authUnavailable = "true";
+    window.dispatchEvent(new window.Event("consensio:auth-unavailable"));
+    expect(input.disabled).toBe(true);
+    expect(errors).toEqual([]);
+    window.close();
+  });
+});
