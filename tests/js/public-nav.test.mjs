@@ -13,15 +13,16 @@ const NAV = `
   <a href="/" class="brand">consens.io</a>
   <div class="nav-links">
     <a href="/#product" aria-current="page">Product</a>
+    <a href="/#harness">Demo</a>
     <a href="/#watch">Watches</a>
+  </div>
+  <a id="navCtaButton" href="/app" class="nav-cta">Open app</a>
     <details class="nav-menu">
       <summary aria-label="Menu"></summary>
       <div class="nav-menu-panel"><a href="/#watch">Watches</a><a href="/topics">Topics</a></div>
     </details>
-    <a id="navCtaButton" href="/app" class="nav-cta">Open app</a>
-  </div>
 </nav>
-<main><p id="outside">Text</p><section id="watch">Watch</section></main>`;
+<main><p id="outside">Text</p><section id="harness"><span id="watch"></span></section></main>`;
 
 function page({ url = "https://consens.io/about", reduced = true, readyState = "interactive" } = {}) {
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${NAV}</body></html>`, {
@@ -97,6 +98,34 @@ describe("public navigation (Apple-Audit I3, L1)", () => {
     expect(root.classList.contains("is-scroll-smooth")).toBe(false);
     window.dispatchEvent(new window.Event("load"));
     expect(root.classList.contains("is-scroll-smooth")).toBe(true);
+  });
+
+  it("closes when keyboard focus leaves the menu", () => {
+    const window = page();
+    const menu = window.document.querySelector(".nav-menu");
+    menu.open = true;
+    menu.querySelector(".nav-menu-panel a").focus();
+    expect(menu.open).toBe(true);
+    window.document.getElementById("navCtaButton").focus();
+    expect(menu.open).toBe(false);
+  });
+
+  it("marks the current cue when a seek changes the chapter without scrolling", async () => {
+    const window = page({ url: "https://consens.io/" });
+    const { document } = window;
+    const nav = document.querySelector(".nav-links");
+    const current = () => nav.querySelector("[aria-current]").textContent;
+    const demo = document.getElementById("harness");
+    demo.getBoundingClientRect = () => ({ top: 54, bottom: 900 });
+    window.dispatchEvent(new window.Event("scroll"));
+    expect(current()).toBe("Demo");
+    const watch = document.getElementById("watch");
+    watch.setAttribute("data-current", "");
+    await Promise.resolve();
+    expect(current()).toBe("Watches");
+    watch.removeAttribute("data-current");
+    await Promise.resolve();
+    expect(current()).toBe("Demo");
   });
 
   it("marks Watches while the Watch section fills the landing page", () => {

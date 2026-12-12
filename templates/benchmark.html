@@ -46,15 +46,7 @@
     ]
   }
   </script>
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem("theme");
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
-        document.documentElement.classList.add("dark-mode");
-      }
-    })();
-  </script>
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
   {% include "partials/analytics.html" %}
 </head>
 <body>

@@ -1,37 +1,17 @@
-/* The navigation of every public page (templates/partials/public_nav.html).
- *
- * An external file, because Topic pages run under a script CSP without
- * 'unsafe-inline' (app/core/security.py). Everything here is progressive: the
- * bar, the <details> menu and every link work without it.
- *
- * 1. The menu (<details class="nav-menu">, phones) closes the way a menu
- *    does: tapping beside it, choosing a link, Escape, scrolling. It leaves
- *    with the same short movement it arrives with.
- * 2. Smooth scrolling is a reply to a click on this page, never part of
- *    arriving. A link to /#watch from another page would otherwise land on the
- *    top of the landing page and glide 8,000 px through every scene; so the
- *    browser jumps straight to the section, and only once the page has loaded
- *    does `html.is-scroll-smooth` (landing.css, public-pages.css) switch the
- *    glide on for in-page links.
- * 3. On the landing page the bar marks the section you are in: "Watches"
- *    at the Watch cue, "Harness" in the rest of the demo and "Product"
- *    everywhere else.
- */
+// <details> and the fragment links remain usable without scripting.
+// The same file runs under the topic pages' strict script policy.
 (function () {
   "use strict";
 
-  var root = document.documentElement;
-  var reducedMotion = window.matchMedia
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  // ---- 1. Menu ---------------------------------------------------------
+  const root = document.documentElement;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 
   function setupMenu(menu) {
-    var summary = menu.querySelector("summary");
-    var panel = menu.querySelector(".nav-menu-panel");
+    const summary = menu.querySelector("summary");
+    const panel = menu.querySelector(".nav-menu-panel");
     if (!summary || !panel) return;
-    var closing = 0;
-    var openedAtScroll = 0;
+    let closing = 0;
+    let openedAtScroll = 0;
 
     function finish() {
       window.clearTimeout(closing);
@@ -43,7 +23,7 @@
     function close(returnFocus) {
       if (!menu.open || closing) return;
       if (returnFocus) summary.focus();
-      if (reducedMotion) {
+      if (reducedMotion?.matches) {
         finish();
         return;
       }
@@ -73,6 +53,10 @@
       else if (event.target.closest && event.target.closest(".nav-menu-panel a")) close(false);
     });
 
+    document.addEventListener("focusin", function (event) {
+      if (menu.open && !menu.contains(event.target)) close(false);
+    });
+
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape" && menu.open) close(true);
     });
@@ -85,13 +69,11 @@
 
     // Grown past the phone layout, the menu mark is gone: so is the menu.
     if (window.matchMedia) {
-      var wide = window.matchMedia("(min-width: 701px)");
-      var onWide = function () { if (wide.matches && menu.open) finish(); };
+      const wide = window.matchMedia("(min-width: 701px)");
+      const onWide = function () { if (wide.matches && menu.open) finish(); };
       if (wide.addEventListener) wide.addEventListener("change", onWide);
     }
   }
-
-  // ---- 2. Smooth scrolling only after arriving -------------------------
 
   function enableSmoothScroll() {
     // Two frames after load: the browser's own jump to the #fragment (and its
@@ -107,26 +89,26 @@
   // can push the section after the browser has jumped to it. As long as the
   // reader has not scrolled yet, put the section back under the bar.
   function keepFragmentInPlace() {
-    var id = "";
+    let id = "";
     try { id = decodeURIComponent((window.location.hash || "").slice(1)); } catch (_) { return; }
     if (!id) return;
     // Back, forward and reload restore the reader's own position; only a
     // fresh visit to a #fragment is the browser's jump to keep.
-    var entry = window.performance && performance.getEntriesByType
+    const entry = window.performance && performance.getEntriesByType
       ? performance.getEntriesByType("navigation")[0] : null;
     if (entry && entry.type && entry.type !== "navigate") return;
-    var touched = false;
-    var mark = function () { touched = true; };
+    let touched = false;
+    const mark = function () { touched = true; };
     ["wheel", "touchstart", "keydown", "pointerdown"].forEach(function (type) {
       window.addEventListener(type, mark, { passive: true, once: true });
     });
     function realign() {
       if (touched) return;
-      var target = document.getElementById(id);
+      const target = document.getElementById(id);
       if (!target) return;
-      var bar = document.querySelector(".site-nav");
-      var expected = bar ? bar.getBoundingClientRect().height : 0;
-      var top = target.getBoundingClientRect().top;
+      const bar = document.querySelector(".site-nav");
+      const expected = bar ? bar.getBoundingClientRect().height : 0;
+      const top = target.getBoundingClientRect().top;
       if (Math.abs(top - expected) > 2 && Math.abs(top - expected) < window.innerHeight * 3) {
         window.scrollBy(0, top - expected);
       }
@@ -135,52 +117,52 @@
     window.addEventListener("load", realign);
   }
 
-  // ---- 3. The section you are in (landing page) ------------------------
-
   function trackSections() {
-    // The German landing page also accepts /de without the trailing slash.
-    var here = window.location.pathname.replace(/\/$/, "");
-    var links = Array.prototype.slice.call(
-      document.querySelectorAll('.site-nav a[href*="#"]')
-    ).filter(function (link) {
-      return link.pathname.replace(/\/$/, "") === here;
-    });
-    var marked = ["watch", "harness"].map(function (id) { return document.getElementById(id); })
-      .filter(Boolean);
-    if (!links.length || !marked.length) return;
-    var current = "";
-    var frame = 0;
-    var watch = document.getElementById("watch");
-    var movie = document.getElementById("demo-video");
+    const bar = document.querySelector(".site-nav");
+    if (!bar) return;
+    const demo = document.getElementById("harness");
+    const watch = document.getElementById("watch");
+    const links = [...bar.querySelectorAll('a[href*="#"]')].filter(link =>
+      link.pathname.replace(/\/$/, "") === location.pathname.replace(/\/$/, "")
+    );
+    let current = "";
+    let scheduled = false;
 
     function update() {
-      frame = 0;
-      var middle = window.innerHeight / 2;
-      var section = "product";
-      marked.forEach(function (element) {
-        var box = element.getBoundingClientRect();
-        if (box.top <= middle && box.bottom > middle) section = element.id;
-      });
-      if (section === "harness" && watch && movie) {
-        var watching = movie.readyState ? watch.hasAttribute("data-current") : window.location.hash === "#watch";
-        if (watching) section = "watch";
-      }
+      scheduled = false;
+      bar.classList.toggle("is-scrolled", window.scrollY > 0);
+      if (!links.length) return;
+      const edge = bar.getBoundingClientRect().height;
+      const middle = (window.innerHeight + edge) / 2;
+      const inView = section => {
+        if (!section) return false;
+        const box = section.getBoundingClientRect();
+        return box.top <= middle && box.bottom > middle;
+      };
+      const inDemo = inView(demo);
+      const watching = inView(watch) || (inDemo && watch?.hasAttribute("data-current"));
+      const section = watching ? "watch" : inDemo ? "harness" : "product";
       if (section === current) return;
       current = section;
-      links.forEach(function (link) {
+      for (const link of links) {
         if (link.hash === "#" + section) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
-      });
+      }
     }
 
-    window.addEventListener("scroll", function () {
-      if (!frame) frame = window.requestAnimationFrame(update);
-    }, { passive: true });
-    if (movie && watch) {
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(update);
+    }
+
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("pageshow", update);
+    window.addEventListener("hashchange", update);
+    if (watch) {
       new MutationObserver(update).observe(watch, { attributes: true, attributeFilter: ["data-current"] });
     }
-    window.addEventListener("hashchange", update);
-    window.addEventListener("resize", update, { passive: true });
     update();
   }
 

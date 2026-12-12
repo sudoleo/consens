@@ -1,73 +1,9 @@
-/* ==========================================================================
-   consens.io — the product pages
-
-   Type, tokens, the bar, the footer and the product pieces shared by the
-   landing page (laid out as a chat by landing-chat.css), /benchmark,
-   /consensus-engine and /model-pulse (benchmark.css, consensus-engine.css,
-   model-pulse.css build on it). Other public pages (public-pages.css) and
-   the /app stay untouched.
-
-   The page chrome (sections, type, nav) is flat and quiet; the product
-   mockups are built from the SAME five surface values as /app (ground /
-   raise / well / ink / line), because a screenshot made of different
-   material stops being a screenshot. Depth comes from tone, not from a
-   rectangle drawn around content — the only shadows on this page are the
-   one under the floating app mock and the input field's soft lift.
-   ========================================================================== */
-
+/* The benchmark, consensus engine and model pulse pages. */
 @import url('./public-tokens.css');
 @import url('./public-nav.css');
+@import url('./product-base.css');
 @import url('./components-consensus-visuals.css');
-@import url('./send-glow.css');
-@import url('./watch-card.css');
 
-*,
-*::before,
-*::after { box-sizing: border-box; }
-
-/* Anchors land under the sticky bar, not behind it. Smooth scrolling is a
-   reply to a click on this page and starts only once the page has loaded
-   (public-nav.js sets the class): a visit to /#watch jumps straight to the
-   section instead of gliding through every scene above it. */
-html { scroll-padding-top: 54px; }
-html.is-scroll-smooth { scroll-behavior: smooth; }
-
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--bg-white);
-  color: var(--text-primary);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-lg);
-  line-height: var(--line-height-ui);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-a { color: inherit; text-decoration: none; }
-img { display: block; max-width: 100%; }
-
-/* --------------------------------------------------------------------------
-   The input field is the exception to the flat page
-
-   Everywhere else depth comes from tone alone. A well, one step DARKER than
-   the section it sits in, would make the thing the visitor is meant to reach
-   for the quietest surface on a page whose one call to action is that field.
-   So the field is the one raised object here: near white in light, a step lighter than
-   the canvas in dark. A soft shadow lifts it from the section below.
-   -------------------------------------------------------------------------- */
-/* The material itself is the raised field of public-tokens.css (--field*),
-   the same tokens the /app composer uses. */
-:root,
-.dark-mode {
-  --lp-field: var(--field);
-  --lp-field-lift: var(--field-lift);
-  --lp-field-lift-hover: var(--field-lift-active);
-}
-
-/* --------------------------------------------------------------------------
-   Typography (strict scale)
-   -------------------------------------------------------------------------- */
 .lp-eyebrow {
   display: block;
   margin: 0 0 18px;
@@ -179,131 +115,12 @@ main > .lp-section + .lp-section::before {
 
 .dark-mode .lp-btn--primary { color: #141414; }
 
-.lp-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 48px;
-  color: var(--accent);
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-medium);
-}
-
-/* The chevron of foundation.css, pointing on. */
-.lp-link::after {
-  content: "";
-  width: 0.8em;
-  height: 0.8em;
-  background: currentColor;
-  -webkit-mask: var(--chevron-mask) center / contain no-repeat;
-  mask: var(--chevron-mask) center / contain no-repeat;
-  transform: rotate(-90deg);
-  transition: transform var(--dur-state) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lp-link:hover::after { transform: translateX(3px) rotate(-90deg); }
-}
-
 /* Inline "go on" marks after link text: the same chevron. */
 .link-chevron {
   --chevron-turn: -90deg;
   --chevron-size: 0.8em;
   margin-left: 0.15em;
 }
-
-/* --------------------------------------------------------------------------
-   Navigation — an opaque bar with a horizon, not a pane of glass
-
-   A bar that sits over streaming text has to be readable first, so it is
-   opaque, without translucency or blur; what separates
-   it from the page is a hairline that fades out at both ends.
-   -------------------------------------------------------------------------- */
-.lp-nav {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  height: 54px;
-  padding: 0 clamp(16px, 3vw, 26px);
-  background: var(--ground);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-bottom: 0;
-}
-
-.lp-nav::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--line);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
-}
-
-.lp-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-tight);
-  color: var(--text-primary);
-}
-
-.lp-brand .brand-mark { width: 24px; height: auto; flex: none; }
-
-.lp-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 26px;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lp-nav-links a:not(.lp-nav-cta):hover { color: var(--text-primary); }
-}
-
-.lp-nav-cta {
-  display: inline-flex;
-  align-items: center;
-  height: 34px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #ffffff;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  transition: background-color var(--dur-state) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lp-nav-cta:hover { background: var(--button-bg-hover); color: #ffffff; }
-}
-.dark-mode .lp-nav-cta { color: #141414; }
-
-/* --------------------------------------------------------------------------
-   Hero: the landing page's claim, and the actions under a page's lead
-   -------------------------------------------------------------------------- */
-/* Keep the two voices on separate lines, as in the app greeting. */
-.lp-hero-claim {
-  margin: 0 auto;
-  color: var(--ink);
-  font-size: clamp(1.75rem, min(8.7vw, 8.5svh), 5.25rem);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.04;
-  letter-spacing: -.042em;
-  text-wrap: balance;
-}
-.lp-hero-claim span { display: block; }
-.lp-hero-claim span:last-child { color: var(--ink-3); }
 
 .lp-hero-actions {
   display: flex;
@@ -455,205 +272,6 @@ main > .lp-section + .lp-section::before {
   height: 15px;
   object-fit: contain;
 }
-
-/* --------------------------------------------------------------------------
-   The composer — the one raised surface on the page
-
-   Same construction as shell.css otherwise: no contour drawn around content,
-   and a single row underneath holding (+), the reviewers' marks and words,
-   and Send. The filled circle is the only massive control in the field. What
-   is different here is the tone: see the --lp-field block at the top of the
-   file for why the field is lit instead of sunk.
-   -------------------------------------------------------------------------- */
-.lp-composer {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 13px 15px 11px;
-  border: 0;
-  border-radius: var(--radius-xl);
-  background: var(--lp-field);
-  box-shadow: var(--lp-field-lift);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  transition: box-shadow var(--dur-state) var(--ease-standard);
-}
-
-.lp-composer-text {
-  display: block;
-  flex: 1 1 100%;
-  min-height: 52px;
-  color: var(--ink);
-  font-size: var(--font-size-base);
-  line-height: var(--line-height-ui);
-}
-
-.lp-composer-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-/* The (+) of the /app composer: no fill and no ring at rest, as in the app,
-   where it carries the mode, files and options in its menu. */
-.lp-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink-2);
-  box-shadow: none;
-  cursor: default;
-}
-
-.lp-icon-btn svg { width: 15px; height: 15px; }
-
-/* The reviewers' words beside their marks, as #composerModelPicker on the
-   /app start screen (composer.css, agent-mode.js renderReviewers): how
-   many AIs check the agent's work, in the ink of the row, no chevron (the
-   chevron belongs to the chat model's chip, which the mockups leave out). */
-.lp-run-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  min-height: 34px;
-  margin-left: auto;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--ink);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  line-height: 20px;
-  white-space: nowrap;
-  box-shadow: none;
-}
-
-.lp-send {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 33px;
-  height: 33px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--ground);
-  box-shadow: none;
-  opacity: 0.42;
-  transform: scale(0.94);
-  transition: opacity var(--dur-layer) var(--ease-standard), transform var(--dur-layer) var(--ease-standard);
-}
-
-/* Nothing to send until there is a question. */
-.lp-send.is-ready { opacity: 1; transform: none; }
-
-/* The light below Send (send-glow.css), as in /app (shell.css): it breathes
-   while the field is empty and turns brighter once there is a question. */
-.lp-send.send-glow::before { opacity: 0.6; }
-.lp-send.send-glow.is-ready::before { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) {
-  .lp-send.send-glow::before {
-    animation: send-glow-wait calc(var(--dur-beat) * 2) var(--ease-standard) infinite,
-      send-glow-drift calc(var(--dur-beat) * 2) var(--ease-standard) infinite alternate;
-  }
-  .lp-send.send-glow svg { animation: send-arrow-float calc(var(--dur-beat) * 2) var(--ease-standard) infinite; }
-}
-.lp-send svg { width: 19px; height: 19px; }
-
-.lp-composer-foot {
-  margin: 0;
-  text-align: center;
-  color: var(--ink-3);
-  font-size: var(--font-size-micro);
-}
-
-/* --------------------------------------------------------------------------
-   Pieces of an /app Agent turn, rebuilt for the landing page's chat
-
-   What agent-activity.js draws: the clock line with the models beside it,
-   a step in a quieter size, and the answer, which a sheen passes over while
-   the reviewers review it (agent-review.js). No frame around the run and no
-   progress bars: the product shows a run as text that moves, so the page
-   does too. landing-chat.css places them in the thread.
-   -------------------------------------------------------------------------- */
-
-/* The clock line: "Working for 12s" while it runs, "Thought for 24s" after. */
-.lp-agent-clock {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 28px;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-medium);
-  font-variant-numeric: tabular-nums;
-}
-
-.lp-agent-step {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--font-size-ui);
-  line-height: 1.6;
-}
-
-/* Overlapping model marks, as the run's model icons in /app
-   (agent-delegation.js): faint until a model's part is done. */
-.lp-agent-models { display: inline-flex; align-items: center; padding-left: 7px; }
-.lp-agent-model {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-left: -7px;
-  border: 2px solid var(--ground);
-  border-radius: 50%;
-  background: var(--raise);
-  opacity: 0.35;
-  filter: grayscale(1);
-  transform: scale(0.88);
-  transition: opacity var(--dur-state) var(--ease-standard), filter var(--dur-state) var(--ease-standard), transform var(--dur-layer) var(--ease-out);
-}
-.lp-agent-model.is-done { opacity: 1; filter: none; transform: none; }
-.lp-agent-model img { width: 13px; height: 13px; object-fit: contain; }
-
-.lp-agent-clock .lp-agent-reviewers { padding-left: 9px; }
-
-/* The answer: reading size, as in /app. A sheen passes over it while the
-   reviewers review it (landing-chat.js sets .is-reviewing). */
-.lp-agent-answer { position: relative; }
-.lp-agent-answer p { margin: 0; color: var(--ink); font-size: var(--font-size-base); line-height: var(--line-height-reading); }
-.lp-agent-answer.is-reviewing {
-  -webkit-mask-image: linear-gradient(105deg, #000 40%, rgba(0, 0, 0, 0.55) 50%, #000 60%);
-  mask-image: linear-gradient(105deg, #000 40%, rgba(0, 0, 0, 0.55) 50%, #000 60%);
-  -webkit-mask-size: 250% 100%;
-  mask-size: 250% 100%;
-  animation: lpAgentMask var(--dur-beat) var(--ease-linear) infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lp-agent-answer.is-reviewing { animation: none; }
-}
-
-@keyframes lpAgentMask { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: -150% 0; mask-position: -150% 0; } }
 
 /* --------------------------------------------------------------------------
    The consensus result as /consensus-engine shows it: the markup of /app
@@ -854,12 +472,6 @@ main > .lp-section + .lp-section::before {
   color: var(--text-color);
 }
 
-/* What the reviewers found, after their names (agent-review.js): the tally in
-   the colour of its kind, no score. */
-.lp-review-tally { color: var(--ink-3); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
-.lp-review-tally [data-kind] { font-weight: var(--font-weight-medium); }
-.lp-review-tally [data-kind="wrong"] { color: var(--dispute); }
-
 /* --------------------------------------------------------------------------
    Card grid (benchmark, consensus engine): three columns of a flat list
 
@@ -904,75 +516,15 @@ main > .lp-section + .lp-section::before {
 .lp-card p { margin: 0; color: var(--text-secondary); font-size: var(--font-size-base); line-height: var(--line-height-ui); }
 
 /* --------------------------------------------------------------------------
-   Model families: each a monochrome mark over its name. landing-chat.css
-   lines them up and sizes them.
-   -------------------------------------------------------------------------- */
-.lp-logo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--card-radius);
-  text-align: center;
-}
-
-.lp-logo-mark { display: flex; align-items: center; justify-content: center; }
-
-.lp-logo-mark img {
-  width: auto;
-  max-width: 26px;
-  object-fit: contain;
-  filter: grayscale(1) brightness(0) opacity(0.42);
-  transition: filter var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
-}
-.dark-mode .lp-logo-mark img { filter: grayscale(1) brightness(0) invert(1) opacity(0.52); }
-@media (hover: hover) and (pointer: fine) {
-  .lp-logo:hover .lp-logo-mark img { filter: none; opacity: 1; }
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="chatgpt"],
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="grok"],
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="kimi"],
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="meta.svg"],
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="qwen"],
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="xiaomi"],
-  .dark-mode .lp-logo:hover .lp-logo-mark img[src*="zai"] { filter: invert(1); }
-}
-
-.lp-logo > span:last-child { color: var(--ink-2); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); }
-
-/* --------------------------------------------------------------------------
    Final CTA
    -------------------------------------------------------------------------- */
 .lp-final { display: grid; justify-items: center; text-align: center; gap: clamp(20px, 3vw, 30px); }
 .lp-final .lp-head { max-width: 720px; }
 .lp-final .lp-h2 { margin: 0 auto; }
 
-/* --------------------------------------------------------------------------
-   Footer
-   -------------------------------------------------------------------------- */
-.lp-footer {
-  padding: 40px 0;
-  background: var(--bg-white);
-  border-top: 1px solid var(--hairline-soft);
-}
-.lp-footer-inner {
-  width: var(--page-width);
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-.lp-footer-links { display: flex; flex-wrap: wrap; gap: 18px; }
-@media (hover: hover) and (pointer: fine) {
-  .lp-footer-links a:hover { color: var(--text-primary); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   /* Marks are there from the start instead of inking themselves in. */
   .cx-claim, .consensus-differences-summary::before { animation: none; transition: none; }
-  html.is-scroll-smooth { scroll-behavior: auto; }
 }
 
 /* --------------------------------------------------------------------------
@@ -996,14 +548,8 @@ main > .lp-section + .lp-section::before {
 }
 
 @media (max-width: 600px) {
-  body { font-size: var(--font-size-base); }
-  .lp-nav-links a:not(.lp-nav-cta) { display: none; }
   .lp-window-body { padding: 16px 14px 14px; gap: 12px; }
-  .lp-footer-inner { flex-direction: column; align-items: flex-start; }
 
-  .lp-composer { padding: 12px 12px 10px; }
-  .lp-composer-text { min-height: 44px; font-size: var(--font-size-base); }
-  .lp-run-chip { padding: 6px 10px; font-size: var(--font-size-micro); }
 }
 
 /* ==========================================================================
@@ -1047,39 +593,10 @@ main > .lp-section + .lp-section::before {
     justify-content: center;
   }
 
-  /* The fine print under the composer is true, and unreadable at this size. */
-  .lp-composer-foot { display: none; }
-
   /* --- Lists of three ---------------------------------------------------- */
   .lp-card-grid { margin-top: 26px; gap: 8px; }
   .lp-card { padding: 20px 2px 0; }
   .lp-card .lp-eyebrow { margin-bottom: 8px; }
   .lp-card h3 { font-size: var(--font-size-base); }
   .lp-card p { font-size: var(--font-size-sm); }
-}
-
-/* The row of the /app start screen (composer.css): (+)
-   on the left; on the right the reviewers' marks and words, then Send.
-   Nothing hangs under the field. The mockups have no chat model chip, so
-   no reasoning level either: in /app it stands beside the model's name. */
-.lp-composer-models {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  padding-left: 8px;
-  margin-left: auto;
-}
-.lp-composer-models + .lp-run-chip { margin-left: 0; }
-.lp-composer-model { display: grid; place-items: center; width: 24px; height: 24px; margin-left: -8px; border: 2px solid var(--lp-field); border-radius: 50%; background: var(--lp-field); }
-.lp-composer-model img { width: 14px; height: 14px; object-fit: contain; }
-/* A phone leaves the count to the reviewers' words ("3 AIs cross-check"):
-   no marks beside them (/app drops them to 380px, where the chat model's
-   chip needs the room; the mockups have no chip and keep the words whole). */
-@media (max-width: 640px) {
-  .lp-composer-models { display: none; }
-}
-@media (max-width: 480px) {
-  /* A single auto-minimum grid track let the benchmark hero widen the page. */
-  .lp-section .bench-hero { grid-template-columns: minmax(0, 1fr); }
-  .lp-section .bench-hero > * { min-width: 0; }
 }

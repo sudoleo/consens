@@ -369,9 +369,14 @@
       "note": "@import aggregator. The build inlines the imports in cascade order into one hashed file; static/dist/ is a sibling of static/css/, so every relative url(../fonts/...) still resolves."
     },
     {
+      "name": "home",
+      "entry": "static/css/landing-chat.css",
+      "note": "The product tour has its own entry so the first paint needs no result mockups or guide styles."
+    },
+    {
       "name": "landing",
       "entry": "static/css/landing.css",
-      "note": "Public pages: the landing page, /benchmark, /consensus-engine, /model-pulse. Templates keep asset_url('/static/css/landing.css'); asset_url hands out this bundle while it matches its sources (manifest style_sources), so the page loads one file instead of a three-level @import chain before its first paint."
+      "note": "Public guides: /benchmark, /consensus-engine, /model-pulse. Templates keep asset_url('/static/css/landing.css'); asset_url hands out this bundle while it matches its sources (manifest style_sources), so the page loads one file instead of a three-level @import chain before its first paint."
     },
     {
       "name": "public",

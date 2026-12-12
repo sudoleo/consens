@@ -63,8 +63,8 @@ Nur in Reihen aus Anbieter-Icons (Benchmark-Achsen, Mockups) bleibt sie ein
 - Ohne Wort steht die Bildmarke nur dort, wo der Name daneben steht:
   Profilbild, App-Icon, Favicon.
 
-Im Code: `.brand` in `static/css/public-pages.css` und `static/css/landing.css`,
-für Link-Karten `og_image._lockup` (dort ohne die enge Laufweite, die Pillow
+Die Leiste definiert `.brand` in `static/css/public-nav.css`, die Link-Karten
+verwenden `og_image._lockup` (dort ohne die enge Laufweite, die Pillow
 nicht setzen kann).
 
 ## Töne

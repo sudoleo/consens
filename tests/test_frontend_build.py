@@ -147,11 +147,11 @@ def test_css_bundle_keeps_relative_asset_paths_resolvable():
 
     manifest = json.loads(assets.MANIFEST_FILE.read_text(encoding="utf-8"))
     # The public entry sheets are bundled the same way.
-    assert {"app", "landing", "public"} <= set(manifest["styles"])
+    assert {"app", "home", "landing", "public"} <= set(manifest["styles"])
     fonts = re.findall(r"\.\./fonts/inter/InterVariable-(?:latin|Italic-rest)\.[0-9a-f]{12}\.woff2", (
         assets.ROOT / "static/css/typography.css").read_text(encoding="utf-8"))
     assert len(fonts) == 2
-    for name in ("app", "landing", "public"):
+    for name in ("app", "home", "landing", "public"):
         sheet = assets.ROOT / manifest["styles"][name].lstrip("/")
         css = sheet.read_text(encoding="utf-8")
 

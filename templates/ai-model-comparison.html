@@ -67,18 +67,10 @@
     ]
   }
   </script>
-  <script>
-    (function () {
-      const savedTheme = localStorage.getItem("theme");
-      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
-        document.documentElement.classList.add("dark-mode");
-      }
-    })();
-  </script>
+  <script src="{{ asset_url('/static/js/public-theme.js') }}"></script>
   {% include "partials/analytics.html" %}
 </head>
-<body>
+<body class="reading-page">
   {% include "partials/public_nav.html" %}
 
   <main id="main" class="page-shell">
@@ -86,12 +78,11 @@
       <p class="eyebrow">AI model comparison</p>
       <h1>Compare AI models before you trust one answer.</h1>
       <p class="lead">
-        On consens.io one AI model does the work and others check it. Their original answers stay
-        visible: the agent can ask them the same question, and you read every answer or compare two side by side.
+        Ask different models the same question and read two answers side by side. Or let other models review the agent’s work as it goes.
       </p>
       <div class="links">
-        <a href="/app" class="button-secondary">Open app</a>
-        <a href="/#product" class="button-secondary">See how it works</a>
+        <a href="/app" class="button-primary">Open app</a>
+        <a href="/#harness" class="button-secondary">See how it works</a>
       </div>
     </header>
 
@@ -99,9 +90,7 @@
       <section class="legal-panel notice">
         <h2>One AI works, others check it</h2>
         <p>
-          Single-model chat can be fast, but it hides uncertainty. On consens.io you pick one of ChatGPT,
-          Claude, Gemini, Mistral, DeepSeek, Grok, Kimi, GLM, Meta Muse, Qwen and MiMo to do the work, and
-          others to check it as it goes.
+          Imagine comparing two phone offers. The agent recommends a contract, but two reviewers spot a final payment it missed. You can open the note to see the calculation and the corrected answer.
         </p>
       </section>
 
@@ -117,9 +106,11 @@
 
       <section class="legal-panel">
         <h2>Choose how much to inspect</h2>
-        <p>Presets choose the reviewers: Daily (the default, quick), Open Models (open-weight reviewers) or High Quality (Pro, the strongest models), or pick them yourself. The agent writes the answer, and the reviewers mark sentences they find wrong, doubtful or incomplete. Open <strong>Answers</strong> for the answers of the models the agent asked, or compare two side by side; a plain side-by-side comparison waits in the (+) menu.</p>
+        <p>Choose your reviewers individually or start with a preset. The agent writes the answer. Reviewers mark statements they find wrong, doubtful or incomplete.</p>
+        <p>Open <strong>Answers</strong> to read each model’s response. To compare two responses side by side, use the (+) menu.</p>
+        <p>Some models require Pro. Only selected accounts have access for now. There is no subscription to buy yet.</p>
         <p>Older public answers in the Consensus Library still show the agreement score of the consensus engine; it measures how far the models agreed, not the probability of being correct.</p>
-        <div class="links"><a href="/#product" class="button-secondary">See how it works</a><a href="/model-pulse" class="button-secondary">Browse the Model Pulse archive</a><a href="/questions" class="button-secondary">Read public answers</a></div>
+        <div class="links"><a href="/#harness" class="button-secondary">See how it works</a><a href="/model-pulse" class="button-secondary">Browse the Model Pulse archive</a><a href="/questions" class="button-secondary">Read public answers</a></div>
       </section>
 
       <section class="legal-panel">
@@ -128,19 +119,7 @@
           consens.io works with models from the major AI providers. Availability can change as model
           providers update their APIs and model line-ups.
         </p>
-        <div class="model-grid" style="margin-top:16px;">
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/chatgpt.png') }}" alt=""><span>OpenAI</span><strong>ChatGPT</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt=""><span>Anthropic</span><strong>Claude</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/gemini-icon.png') }}" alt=""><span>Google</span><strong>Gemini</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/mistral.png') }}" alt=""><span>Mistral AI</span><strong>Mistral</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt=""><span>DeepSeek</span><strong>DeepSeek</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/grok.png') }}" alt=""><span>xAI</span><strong>Grok</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/kimi.svg') }}" alt=""><span>Moonshot AI</span><strong>Kimi</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/zai.svg') }}" alt=""><span>Z.ai</span><strong>GLM</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/meta.svg') }}" alt=""><span>Meta</span><strong>Muse</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/qwen.svg') }}" alt=""><span>Alibaba</span><strong>Qwen</strong></article>
-          <article class="model-card"><img src="{{ asset_url('/static/icons/chat_icons/xiaomi.svg') }}" alt=""><span>Xiaomi</span><strong>MiMo</strong></article>
-        </div>
+        {% include "partials/model_families.html" %}
       </section>
 
       <section class="legal-panel">

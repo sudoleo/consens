@@ -203,7 +203,7 @@
    clip, not hidden: no scroll container, sticky bars stay. */
 body { overflow-x: clip; }
 
-:where(.site-nav, .lp-nav) a[aria-current="page"]:not(.nav-cta):not(.lp-nav-cta) {
+.site-nav a[aria-current="page"] {
   color: var(--heading, var(--text-primary));
   font-weight: var(--font-weight-semibold);
 }
@@ -213,11 +213,11 @@ body { overflow-x: clip; }
    so when the landing marks Watches instead of Product while you scroll,
    nothing beside them moves (the bar twitched by up to 1.8 px). The link is
    a flex item, so it is a block already; its text sits in the middle. */
-:where(.site-nav, .lp-nav) .nav-links > a[data-label] {
+.nav-links > a[data-label] {
   text-align: center;
 }
 
-:where(.site-nav, .lp-nav) .nav-links > a[data-label]::after {
+.nav-links > a[data-label]::after {
   content: attr(data-label);
   content: attr(data-label) / "";
   display: block;

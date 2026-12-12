@@ -731,51 +731,47 @@ den Betreiber-Browser ausschliesst. Die Kern-Events `open_app`, `signup`,
 Event-Namen stehen in [`docs/analytics.md`](analytics.md). Die vier Informationsseiten beschreiben automatische
 Chat-/Bookmark-Speicherung, zusätzliche KI-/Suchaufrufe und tatsächliche Retention;
 Betreiberangaben werden als direkt lesbares HTML ausgegeben. Offene rechtliche
-Betriebsfragen und Quellen: `docs/legal-review-2026-09-05.md`. Die primäre
-Navigation beschränkt sich auf Product, Harness, Watches, Topics, Questions und
-die App-CTA (Benchmark seit 2026-11-01 nur noch im Footer,
-`tests/test_public_design_system.py` hält die fünf Links); Model guide, About,
-Benchmark und „Consensus engine“ (vorher „How consensus works“) liegen im Footer. Die Landingpage
-(`templates/landing.html`) zeigt einen Produktfilm mit drei Kapiteln. Über der h1 steht als
-Produktname „Agent harness“ (`.lp-hero-kind`), die h1 lautet „One AI does the
-work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Titel
-(„The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
-`og-home-v2.png` aus `og_image.BRAND_HEADLINE` (= Hero) tragen denselben Satz.
-Der Scrollhinweis ist ein Anker auf `#harness`. Die zweite Zeile der
-Überschrift und der regulären App-Begrüßung nutzt `--ink-3`. Die Sternenspur der Landing
-(`static/brand/stardust.webp`) liegt hinter dem silbernen Signet. Die
-CSS-Maske blendet sie vor der Schrift aus. Beide Farbschemata nutzen
-dieselbe Textur. Bei reduzierter Bewegung entfällt das Einblenden.
+Betriebsfragen und Quellen: `docs/legal-review-2026-09-05.md`. Die gemeinsame Navigation
+in `partials/public_nav.html` führt zu Produkt, Demo, Watches, Themen, Fragen
+und zur App. Das Makro `sections()` liefert die Links für Leiste und Menü.
+Die Fußzeile in `partials/public_footer.html` gruppiert Produkt, Entdecken,
+Forschung und Anbieter. Der Sprachwechsel behält die erlaubten Query-Parameter.
+`static/js/public-theme.js` setzt vor der ersten Darstellung das App-Theme,
+sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
+Änderungen in anderen Tabs und einer Wiederherstellung aus dem Browsercache.
+
+Die Startseite (`templates/landing.html`) zeigt hinter dem silbernen Signet
+die originale Galaxie aus `static/brand/stardust.webp`. Die CSS-Maske blendet
+die Textur vor der Schrift aus. Beide Farbschemata nutzen dasselbe Bild.
+`#product` nennt „Agent harness“ über dem Titel „One AI does the work.
+Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“. Die Markenkarte
+`og-home-v2.png` stammt aus `og_image.BRAND_HEADLINE`. `#landingField`
+öffnet den Composer. Der zweite Link führt direkt zum Film.
 Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe, am
 Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
 (`html.launch-covered`, [ios-app.md](ios-app.md) „Abdeckung“).
 `brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
 
-Unter `#product` enthält `#harness` einen stummen Produktfilm mit Beispieldaten.
-Im ersten Kapitel vergleicht der Agent den Einzelkauf eines Handys mit
-einer Vertragsverlängerung. Die Prüfmodelle finden die fehlende Schlussrate
-im Beispielangebot. Der Agent korrigiert die Empfehlung in einem Satz.
-Die Anmerkungen zeigen den Satz vor und nach der Korrektur und die Begründungen
-beider Prüfmodelle. Anschließend bittet die Nutzerin um eine Preis-Watch.
-Die weiteren Kapitel zeigen
-eine anhand von Quellen korrigierte Antwort und eine Datenauswertung im Arbeitsplatz.
-Unter dem Gerät blendet `.lc-explainer` beim Öffnen der Anmerkungen
-kurze Erklärungen ein. Die Zeitfenster stehen pro Aufnahme in der Vorlage,
-`landing-chat.js` folgt der Wiedergabe auch beim Springen und beim Formatwechsel.
-Die Navigation springt mit `#watch` zur Watch im ersten Kapitel.
-`public-nav.js` folgt der Wiedergabe über `#watch[data-current]`. Nur mit
-`live_watch_path` folgt ein Link zu einer kuratierten öffentlichen Watch.
-Der Hinweis auf Beispieldaten steht in `.lc-credits`. Unter dem Film zeigt
-`#models` die Modellfamilien der App als Marken (`.lp-logos`).
+`#harness` enthält einen stummen Produktfilm mit vier Kapiteln.
+Im ersten vergleichen die Prüfmodelle ein Handyangebot und den Einzelkauf
+und entdecken eine Schlussrate. `#watch` zeigt die Preisüberwachung,
+`#sources` eine Korrektur mit Quellen und `#workspace` eine Datenauswertung.
+Die Sprungmarken landen am selben Player. `data-chapter` an den vier
+Knöpfen verbindet sie mit ihren Zeitpunkten. `landing-chat.js` merkt sich
+die Auswahl auch vor dem Laden der Metadaten. `public-nav.js` folgt dem
+aktiven Kapitel über `#watch[data-current]`. Die beiden Hinweise unter
+dem Gerät (`.lc-explainer`) haben für jedes Format eigene Zeitfenster.
+`.lc-credits` erklärt die Beispieldaten. Ein Link zur laufenden Watch
+erscheint nur bei gesetztem `live_watch_path`.
 
 - `request.state.language` wählt `static/landing/films/{de,en}/`. Zu
   `demo.mp4` und der eigenen mobilen Aufnahme `demo-phone.mp4` gehört je
   ein WebP des ersten Bildes. Die Media Query des `picture` gilt auch für das
   Video (Hochformat bis 720 px). `landing-chat.css` zeichnet den iPhone-Rahmen.
   Im Desktopfilm ist der Mac enthalten.
-- Kapitelanfänge und Watch-Einstieg stehen in `templates/landing.html` in
-  Sekunden an den Knöpfen und am Anker (`data-desktop`, `data-phone`).
+- Kapitelanfänge stehen in `templates/landing.html` in
+  Sekunden an den Knöpfen (`data-desktop`, `data-phone`).
   Beim Neuschnitt die Werte je Format und die gleichnamigen Vorschaubilder
   prüfen. `static/js/landing-chat.js` setzt bei einem Kapitelwechsel die Zeit
   im selben Video. `timeupdate` hält Auswahl und Überschrift auch beim Spulen
@@ -787,25 +783,18 @@ Der Hinweis auf Beispieldaten steht in `.lc-credits`. Unter dem Film zeigt
   pausiert es beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
   reduzierter Bewegung oder Datensparmodus startet nur ein Klick den Film.
   Ohne Skript bleiben Vorschau, Text und Videolink.
-- Das angedockte Feld (`#landingField`, Link auf `/app?focus=1`) bleibt
-  bei der Einleitung und den Modellen sichtbar. Über dem Film gibt
-  `.lc-dock.is-away` die Bedienelemente frei, außer bei Tastaturfokus.
-- Das angedockte Feld wechselt die Form, sobald die Marke unter dem Dock
-  (`.lc-dock-rest`) im Fenster ist, das Dock also an seinem Platz unter der
-  letzten Zeile steht: `.is-end` am Dock, zwei Zeilen statt einer. Das Dock
-  hält den Raum der hohen Form schon vorher frei (`--lc-rise`, vom Skript
-  gemessen, über dem einzeiligen Feld und für Klicks durchlässig), das Feld
-  wächst also in Raum, der da ist, und nichts auf der Seite verschiebt sich.
-  Die Teile gleiten von ihrem Platz in der einen Form zu dem in der anderen
-  (das Skript setzt sie für ein Frame zurück, `.is-placing`, und lässt los);
-  die Fläche des Felds ist dafür ein eigenes `::before`. Am Handy hat die eine
-  Zeile keinen Platz für die Frage und zeigt den Platzhalter des Composers von
-  `/app` („Enter your question“, `.lc-ask-short`) ohne die Prüfer-Worte. Ohne
-  Skript bleibt das Feld einzeilig; bei „weniger Bewegung“ wechselt es die
-  Form ohne Gleiten.
-- Klicks auf `#landingField` und `#navCtaButton` setzen `skipLandingRedirect`.
-`tests/js/landing-chat.test.mjs` prüft das Skript mit eigenen Beobachtern,
-Frames und Timern.
+- Das aufklappbare Venusbeispiel (`.lc-proof`) führt zu den Originalquellen
+  der ESA und NASA und zurück zu `#sources`. `static/landing/venus.webp`
+  ist eine Illustration. Der Inhalt funktioniert auch ohne JavaScript.
+- `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
+  und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
+  Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
+  dasselbe Register über `partials/model_families.html`. Zu den Modellfamilien
+  zeigen beide Seiten die Anbieter und die Namen aus der App.
+- `tests/js/landing-chat.test.mjs` verwendet das Player-Markup der Vorlage.
+  `tests/e2e/test_public_composer_mockups.py` prüft unter anderem die Sprünge,
+  die Sprachen, beide Videoformate und den Einstieg in die App.
+
 `/consensus-engine` und `/benchmark` beschreiben die Engine hinter Topics und
 API, nicht die Antworten der App und nicht die Watches: Die sind Agent-Läufe
 (`agent_watches`), die Consensus-Watches sind archiviert
@@ -815,33 +804,26 @@ Die Leiste beginnt seit 2026-10-25 mit der Sprungmarke `.skip-link` auf
 `#main` (a11y-Audit P3); jede Seite mit der Leiste hat genau ein
 `<main id="main">` (`tests/test_public_skip_link.py`).
 Die öffentliche Navigation hat bis 700 px ein Menü (`<details class="nav-menu">`
-in `partials/public_nav.html`, Stil in `static/css/public-nav.css`, importiert
-von `landing.css` und `public-pages.css`); ab derselben Breite verschwinden
-die Textlinks (eine Grenze für beide Seitenfamilien). Das Menü ist ein
-rahmenloses Zwei-Strich-Zeichen rechts außen hinter dem CTA (`order: 1`).
-Es verwendet wie die App `partials/menu_icon.html`. Beim Öffnen verlängert
-sich der untere Strich, beide kreuzen sich zum symmetrischen X.
-Seit 2026-10-20 trägt die Leiste auf allen öffentlichen Seiten denselben CTA
-„Open app“ (keine Seitenvarianten mehr, nur `public_nav_event`) und lädt
-`static/js/public-nav.js`: Das Menü schließt bei Tipp daneben, Link, Escape
-und echtem Scrollen und geht mit derselben Bewegung, mit der es kommt
-(`.is-closing`); `html.is-scroll-smooth` (sanftes Scrollen) wird erst nach
-`load` gesetzt, damit `/#watch` von einer anderen Seite direkt springt statt
-8.000 px zu gleiten; Anker landen unter der Leiste (`scroll-padding-top:
-54px`), eine späte Verschiebung bis zum ersten Eingriff wird ausgeglichen; auf
-der Landing markiert die Leiste „Watches“, solange `#watch` die Mitte des
-Bildschirms hält, „Harness“ ebenso für `#harness`. Alle öffentlichen Seiten stehen auf EINEM Raster
-(`--page-width`/`--page-gutter` in `public-tokens.css`, 20 px, unter 700 px
-16 px; Watch-/Topic-Spalte 860 px auf derselben linken Kante) und einem
-Material: Panels (`.legal-panel`, `.notice`) sind Abschnitte mit Haarlinie, keine
-grauen Kästen mit Schiene; `body { overflow-x: clip }` als Netz gegen
-seitliches Schwimmen bei 320 px. Höhen im Seitenfluss der Landing sind `svh`,
-nie `dvh` (Safari-Leiste).
-Das angedockte Feld der Landing (`#landingField`) öffnet die App mit
-`/app?focus=1`: `app-init.js` setzt den Cursor in `#questionInput`, sobald das
-Konto tippen darf (`updateQuestionInputAccess`); Gäste sehen das gesperrte Feld
-mit Login-Zeile. Die Demo (`/app?demo=1`) hat auf der Landing keinen Knopf
-mehr, sie startet in der App. Dort trägt „Try the demo“ die
+in `partials/public_nav.html`). Die Leiste und die Fußzeile verwenden
+`static/css/public-nav.css`. Rechts neben dem App-Link sitzt
+`partials/menu_icon.html`. Beim Öffnen kreuzen sich die Striche zu einem X.
+`static/js/public-nav.js` schließt das Menü beim Verlassen mit der Tastatur,
+bei Tipp daneben, Link, Escape und Scrollen. Escape setzt den Fokus zurück.
+Der aktive Eintrag erhält `aria-current`. `data-label` hält den Platz für
+die fettere Schrift frei. Der Film markiert in der Mitte des Fensters „Demo“
+bzw. „Watches“. `html.is-scroll-smooth` gilt erst nach `load` und nur ohne
+reduzierte Bewegung. Anker landen unter der 54 px hohen Leiste. Die öffentliche
+Seitenbreite folgt `--page-width` und `--page-gutter`. Die Landing verwendet
+`svh`, damit sich die Fensterhöhe beim Einfahren der Safari-Leiste nicht ändert.
+`.reading-page` in `public-shell.css` ordnet bei langen Textseiten ab 860 px
+Überschrift und Fließtext nebeneinander an. Nur das Impressum enthält den
+Klarnamen und die Anschrift des Betreibers. Über-Seite und Datenschutz
+verlinken auf `/imprint#provider` und zeigen die Kontaktadresse direkt an.
+
+„Frage stellen“ führt oben und unten zu `/app?focus=1`. `app-init.js` setzt
+den Cursor in `#questionInput`, sobald die Eingabe freigegeben ist. Gäste
+können schreiben und melden sich zum Senden an. „Beispielchat starten“
+öffnet `/app?demo=1`. Dort trägt „Try the demo“ die
 `.demo-action`-Gestaltung aus `static/css/demo-action.css` (Import in
 `static/style.css`), seit 2026-10-02 schlank: 36 px hoch wie der Senden-Kreis, Pille, 13 px/500,
 Play-Zeichen als Glyph ohne eigenen Kreis; auf Touch-Geräten wächst nur die
@@ -852,19 +834,15 @@ nimmt der Demo-Knopf den Platz des Senden-Knopfs ein (`components-misc.css`:
 `#sendButton[data-icon="send"]` ist ausgeblendet, solange der Chip sichtbar
 ist; im Lauf als Stopp-Knopf, beim Tippen, im Agent-Modus und im
 eingeklappten Handy-Composer steht Senden wie immer da).
-Das Licht am Senden-Knopf kommt aus `static/css/send-glow.css`, gemeinsam
-für `#sendButton` in der App und `.lp-send` im angedockten Feld der Website.
-Die warme Sternfarbe der Buchstabenanimation (`letter-clouds.js`) liegt als
-Reflex unten links auf dem Kreis. Der Pfeil wechselt je nach Theme zwischen
+Das Licht am Senden-Knopf kommt aus `static/css/send-glow.css`.
+Für `#sendButton` in der App liegt der Reflex unten links auf dem Kreis. Der Pfeil wechselt je nach Theme zwischen
 Elfenbein und Graphit. „Try the demo“ behält das Hausgrün. Die Bewegung
 steht beim Bedienelement. In `shell.css` steigt und sinkt das Licht seit
 2026-10-31 im halben Takt (`send-glow-wait`, Grenzen per `--glow-rest`/
 `--glow-rise`), schwach, solange das Feld leer ist, heller mit Text, Hover am
 hellsten; ohne Bewegung steht es (leer halb so stark). Beim Stopp-Knopf atmet
 es seit 2026-10-02 nur in der Deckkraft (`send-glow-breathe`, kein
-umlaufendes Licht; Start-Ring und Stopp-Einblendung deutlich kleiner); in
-`landing.css` atmet `.lp-send` genauso; im angedockten Feld der Landing steht
-es immer auf `.is-ready`. Das Licht ist diesen Elementen vorbehalten.
+umlaufendes Licht, Start-Ring und Stopp-Einblendung deutlich kleiner).
 `static/demo.js` erkennt den Parameter und startet die Demo automatisch in der
 echten App. Dabei wird zuerst die vollständige Frage in den Composer getippt;
 beim simulierten Absenden wandert sie in den Thread-Kopf, der Composer wird
@@ -965,12 +943,6 @@ dieselben Werte samt 95-%-Intervall, die großen Diagramme sind als Scroller
 fokussierbar. `tests/test_benchmark_charts.py` hält Balken und Tabelle gleich.
 Die Consensus-Engine-Seite nutzt weiterhin die Ergebnisdarstellung
 aus `partials/product_result_mockup.html`.
-Das angedockte Feld der Landing setzt seine Reihe mit
-`partials/composer_marks_mockup.html` zusammen (gestapelte Provider-Icons vor
-den Prüfer-Worten, wie `#composerModelPicker`; im Link `aria-hidden` und ohne
-Namen, `marks_in_link`, damit sie nicht in den Namen des Links geraten). Keine
-HTML-Kommentare mit Apostroph in diesen Templates: `scripts/i18n.py` liest sie
-sonst als offenen Attributwert.
 **Die Marketing-Mockups spiegeln die Inline-Confidence-Darstellung der App**
 (`product_result_mockup.html`
 und die beiden Mockups in `consensus-engine.html`): eine Antwort in voller
@@ -980,13 +952,13 @@ zugeklapptes `details.consensus-differences-panel` darunter.
 Verdict- und Differences-Vokabular (`--cx-mark-*` auf der Ampel
 `--agree`/`--partial`/`--dispute`, `--cx-major-line`, `--cx-flash`,
 `.diff-card.is-focused`) und wird von App und
-Landing importiert. Seit 2026-07-27 tragen alle diese Mockups
+Consensus-Engine-Seite importiert. Seit 2026-07-27 tragen alle diese Mockups
 zusätzlich die rahmenlose Shell-Sprache: Der Verdict ist eine Zeile (Score-Ring
 + Headline + Judge-Fußnote) statt eines gefüllten Balkens. Die gemeinsamen, an `/app`
 ausgerichteten Light-/Dark-Tokens liegen in `static/css/public-tokens.css` und
-werden von `landing.css` sowie `public-pages.css` importiert; seitenbezogene
-Layouts bleiben in diesen beiden Dateien bzw. in `benchmark.css` und
-`consensus-engine.css`. `topics.css` trägt seit 2026-10-15 nur noch die Zeilen des Hubs `/topics`;
+werden von `landing-chat.css` (Startseite, Bundle `home`), `landing.css`
+(Benchmark, Consensus Engine, Model Pulse) und `public-pages.css` importiert.
+Die beiden ersten Einstiege teilen sich `product-base.css`. `topics.css` trägt seit 2026-10-15 nur noch die Zeilen des Hubs `/topics`;
 die Topic-Detailseite nutzt die `.wp-*`-Regeln der Watch-Seite in
 `public-pages.css` (dort auch `.wp-subheading` für die Leitfrage unter dem Titel).
 Die gemeinsame Typografie-Grundlage liegt in `static/css/typography.css` und
@@ -1868,8 +1840,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Eine Kontur gibt es im temporären Chat (gestrichelt) und bei erhöhtem
   Kontrast. `--field`, `--field-lift` und `--field-lift-active` aus
   `variables.css` und `public-tokens.css` ergeben
-  dasselbe Material wie das Startseiten-Feld (`--lp-field*` in `landing.css`
-  sind Aliasse), deckend, ohne Blur (Apple-Audit G8); `--composer-*` sind
+  eine deckende Fläche ohne Blur (Apple-Audit G8). `--composer-*` sind
   Aliasse darauf. Desktop bleibt
   sticky, Mobile fixed; die bestehende Hoehenreserve und Menue-Ebene bleiben
   erhalten. `--app-surface`/`--app-surface-hover`/`--app-surface-selected`
@@ -3300,10 +3271,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „End Watch“), `paused` (letzter Lauf, „Resume“), `ended` (`data-ended`
   `goal` oder `user`), `taken` (der Chat hat schon eine), `full`; eine
   Ablehnung steht mit `data-tone="error"` in `.agent-watch-status`. Die
-  Stile liegen in `static/css/watch-card.css` (Import in `static/style.css`
-  und `landing.css`, nur Tokens aus `typography.css`, `foundation.css` und
-  der Oberflächenskala beider Token-Dateien), damit die Landing dieselbe
-  Karte mit denselben Klassen zeigt. Bei einer laufenden Watch steht der
+  Stile liegen in `static/css/watch-card.css`, importiert in `static/style.css`.
+  Bei einer laufenden Watch steht der
   Zeitplan oben, die nächste Prüfung unten neben „Watch beenden“. Wie auf
   der Watches-Seite fragt `App.confirm` vor dem Beenden nach. Nach dem Ende
   bleiben der Auftrag und der letzte Befund sichtbar. Bei erreichtem Ziel
@@ -14830,8 +14799,10 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   lief die Übersetzung synchron im Loop und parste jede Antwort mit: lange
   Share-Seiten kosteten 0,5–2 s und hielten alles an, auch SSE
   (Sicherheitsaudit).
-- **Browser:** `/i18n/de.<hash>.js` = Wörterbuch + `static/js/i18n.js`, als
-  erstes Skript im `<head>` jeder deutschen Seite (nicht in `bundles.json`).
+- **Browser**. Seiten mit clientseitigen Texten laden `/i18n/de.<hash>.js`
+  (Wörterbuch und `static/js/i18n.js`) als erstes Skript im `<head>`.
+  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht.
+  Die App, `/model-pulse` und zu große Dokumente behalten das Skript.
   Ein `MutationObserver` übersetzt alles, was Skripte schreiben; `App.t`,
   `App.lang`, `App.i18n`. `app-text.js` stellt `App.t` auf englischen
   Seiten bereit und formatiert mit `App.format` in `de-DE`.

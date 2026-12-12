@@ -1,38 +1,27 @@
 {% set public_path = request.url.path %}
-{#- One bar for every public page: the same links, the same single CTA
-    ("Open app" everywhere; a page may only
-    name its analytics event), and public-nav.js for the menu, the section you
-    are in and smooth scrolling that starts after arrival.
-    data-label repeats each bar link's text: the link keeps the width of its
-    semibold self (public-tokens.css), so marking another section moves
-    nothing. Before it the skip link, the first stop of every public page; each
-    page's <main> is #main (tests/test_public_skip_link.py). -#}
 {% from "partials/brand.html" import brand_mark %}
 <a class="skip-link" href="#main">Skip to main content</a>
-<nav class="site-nav lp-nav" aria-label="Primary">
-  <a href="/" class="brand lp-brand" aria-label="consens.io home">
-    {{ brand_mark(width=24, height=17) }}
-    <span>consens.io</span>
-  </a>
-  <div class="nav-links lp-nav-links">
+{# data-label reserves each link's bold width when the active section changes. #}
+{% macro sections() -%}
     <a data-label="Product" href="/#product"{% if public_path == '/' %} aria-current="page"{% endif %}>Product</a>
-    <a data-label="Harness" href="/#harness">Harness</a>
+    <a data-label="Demo" href="/#harness">Demo</a>
     <a data-label="Watches" href="/#watch">Watches</a>
     <a data-label="Topics" href="/topics"{% if public_path == '/topics' or public_path.startswith('/topics/') %} aria-current="page"{% endif %}>Topics</a>
     <a data-label="Questions" href="/questions"{% if public_path == '/questions' %} aria-current="page"{% endif %}>Questions</a>
-    <details class="nav-menu">
-      <summary aria-label="Menu" title="Menu">
-        {% include "partials/menu_icon.html" %}
-      </summary>
-      <div class="nav-menu-panel">
-        <a href="/#harness">Harness</a>
-        <a href="/#watch">Watches</a>
-        <a href="/topics"{% if public_path == '/topics' or public_path.startswith('/topics/') %} aria-current="page"{% endif %}>Topics</a>
-        <a href="/questions"{% if public_path == '/questions' %} aria-current="page"{% endif %}>Questions</a>
-      </div>
-    </details>
-    <a id="navCtaButton" href="/app"
-       class="nav-cta lp-nav-cta"{% if public_nav_event %} data-umami-event="{{ public_nav_event }}"{% endif %}>Open app</a>
-  </div>
+{%- endmacro %}
+<nav class="site-nav" aria-label="Primary">
+  <a href="/" class="brand" aria-label="consens.io home">
+    {{ brand_mark(width=24, height=17) }}
+    <span>consens.io</span>
+  </a>
+  <div class="nav-links">{{ sections() }}</div>
+  <a id="navCtaButton" href="/app"
+     class="nav-cta"{% if public_nav_event %} data-umami-event="{{ public_nav_event }}"{% endif %}>Open app</a>
+  <details class="nav-menu">
+    <summary aria-label="Menu" title="Menu">
+      {% include "partials/menu_icon.html" %}
+    </summary>
+    <div class="nav-menu-panel">{{ sections() }}</div>
+  </details>
 </nav>
 <script defer src="{{ asset_url('/static/js/public-nav.js') }}"></script>

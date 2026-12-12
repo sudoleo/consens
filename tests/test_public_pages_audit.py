@@ -424,8 +424,8 @@ def test_every_public_page_sits_on_one_grid_of_one_material():
     assert "--page-width: min(var(--maxw), calc(100% - 2 * var(--page-gutter)));" in tokens
     assert ":root { --page-gutter: 16px; }" in read("static/css/public-nav.css")
     pages, landing = read("static/css/public-pages.css"), read("static/css/landing.css")
-    for rule in (".page-shell {\n  width: var(--page-width);", ".footer-inner {\n  width: var(--page-width);",
-                 ".wp-shell { width: var(--page-width);"):
+    assert ".footer-inner {\n  width: var(--page-width);" in read("static/css/public-nav.css")
+    for rule in (".page-shell {\n  width: var(--page-width);", ".wp-shell { width: var(--page-width);"):
         assert rule in pages, rule
     assert ".lp-shell {\n  width: var(--page-width);" in landing
     assert "calc(100% - 44px)" not in landing and "min(860px, calc(100% - 48px))" not in pages

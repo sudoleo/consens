@@ -5,17 +5,14 @@
   "Let one AI model work and others check it, and compare their answers side by side.": "Lass ein KI-Modell arbeiten und andere es prüfen, und vergleiche ihre Antworten nebeneinander.",
   "AI model comparison": "KI-Modellvergleich",
   "Compare AI models before you trust one answer.": "Vergleiche KI-Modelle, bevor du einer Antwort vertraust.",
-  "On consens.io one AI model does the work and others check it. Their original answers stay visible: the agent can ask them the same question, and you read every answer or compare two side by side.": "Bei consens.io macht ein KI-Modell die Arbeit, und andere prüfen sie. Ihre Originalantworten bleiben sichtbar: Der Agent kann ihnen dieselbe Frage stellen, und du liest jede Antwort oder vergleichst zwei nebeneinander.",
   "<0>Open app</0> <1>See how it works</1>": "<0>App öffnen</0> <1>So funktioniert es</1>",
   "One AI works, others check it": "Eine KI arbeitet, andere prüfen sie",
-  "Single-model chat can be fast, but it hides uncertainty. On consens.io you pick one of ChatGPT, Claude, Gemini, Mistral, DeepSeek, Grok, Kimi, GLM, Meta Muse, Qwen and MiMo to do the work, and others to check it as it goes.": "Ein Chat mit nur einem Modell kann schnell sein, verbirgt aber Unsicherheit. Bei consens.io wählst du eines von ChatGPT, Claude, Gemini, Mistral, DeepSeek, Grok, Kimi, GLM, Meta Muse, Qwen und MiMo für die Arbeit und andere, die sie schon dabei prüfen.",
   "What you can compare": "Was du vergleichen kannst",
   "<0>Answer quality:</0> see which model gives the clearest, most useful response.": "<0>Antwortqualität:</0> Sieh, welches Modell die klarste und nützlichste Antwort gibt.",
   "<0>Reasoning differences:</0> inspect where models disagree or make different assumptions.": "<0>Unterschiede in der Argumentation:</0> Prüfe, wo Modelle sich widersprechen oder von anderen Annahmen ausgehen.",
   "<0>Coverage gaps:</0> catch missing context that one model may skip.": "<0>Lücken:</0> Finde fehlenden Kontext, den ein einzelnes Modell vielleicht auslässt.",
   "<0>Doubts in place:</0> see which sentences of the answer a reviewer finds wrong, doubtful or incomplete.": "<0>Zweifel direkt im Text:</0> Sieh, welche Sätze der Antwort ein Prüfer für falsch, zweifelhaft oder unvollständig hält.",
   "Choose how much to inspect": "Wähle, wie genau du hinsiehst",
-  "Presets choose the reviewers: Daily (the default, quick), Open Models (open-weight reviewers) or High Quality (Pro, the strongest models), or pick them yourself. The agent writes the answer, and the reviewers mark sentences they find wrong, doubtful or incomplete. Open <0>Answers</0> for the answers of the models the agent asked, or compare two side by side; a plain side-by-side comparison waits in the (+) menu.": "Presets wählen die Prüfer: „Alltag“ (Standard, schnell), „Offene Modelle“ (Prüfer mit offenen Gewichten) oder „Hohe Qualität“ (Pro, die stärksten Modelle), oder du wählst sie selbst. Der Agent schreibt die Antwort, und die Prüfer markieren Sätze, die sie für falsch, zweifelhaft oder unvollständig halten. Öffne <0>Antworten</0> für die Antworten der Modelle, die der Agent gefragt hat, oder vergleiche zwei nebeneinander; einen einfachen Vergleich nebeneinander findest du im (+)-Menü.",
   "Older public answers in the Consensus Library still show the agreement score of the consensus engine; it measures how far the models agreed, not the probability of being correct.": "Ältere öffentliche Antworten in der Konsens-Bibliothek zeigen noch den Übereinstimmungswert der Konsens-Engine; er misst, wie weit die Modelle übereinstimmten, nicht die Wahrscheinlichkeit, dass die Antwort stimmt.",
   "<0>See how it works</0><1>Browse the Model Pulse archive</1><2>Read public answers</2>": "<0>So funktioniert es</0><1>Model-Pulse-Archiv ansehen</1><2>Öffentliche Antworten lesen</2>",
   "Supported model families": "Unterstützte Modellfamilien",
@@ -176,5 +173,9 @@
   "· <0>vs {rival} <1/></0>": "· <0>gegen {rival} <1/></0>",
   "Only runs that included <0/>. The score beside each family counts the runs in which it beat {rival_short} to the pick, and the runs {rival_short2} won.": "Nur Läufe mit <0/>. Der Stand neben jeder Familie zählt die Läufe, in denen sie {rival_short} bei der Wahl geschlagen hat, und die Läufe, die {rival_short2} gewonnen hat.",
   "since": "seit",
-  "any model": "jedes Modell"
+  "any model": "jedes Modell",
+  "Choose your reviewers individually or start with a preset. The agent writes the answer. Reviewers mark statements they find wrong, doubtful or incomplete.": "Wähle die Prüfmodelle einzeln oder starte mit einer Voreinstellung. Der Agent schreibt die Antwort. Die Prüfer markieren Aussagen, die sie für falsch, zweifelhaft oder unvollständig halten.",
+  "Open <0>Answers</0> to read each model’s response. To compare two responses side by side, use the (+) menu.": "Unter <0>Antworten</0> liest du die Antwort jedes Modells. Über das (+)-Menü kannst du zwei Antworten nebeneinander vergleichen.",
+  "Ask different models the same question and read two answers side by side. Or let other models review the agent’s work as it goes.": "Stell mehreren Modellen dieselbe Frage und lies zwei Antworten nebeneinander. Oder lass andere Modelle die Arbeit des Agenten prüfen.",
+  "Imagine comparing two phone offers. The agent recommends a contract, but two reviewers spot a final payment it missed. You can open the note to see the calculation and the corrected answer.": "Stell dir vor, du vergleichst zwei Handyangebote. Der Agent empfiehlt einen Vertrag, doch zwei Prüfer entdecken eine übersehene Schlussrate. In der Anmerkung siehst du die Rechnung und die korrigierte Antwort."
 }

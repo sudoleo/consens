@@ -360,13 +360,11 @@ def test_the_chosen_option_reads_in_full_ink():
     assert "is-selected" not in toggle
 
 
-def test_composer_and_landing_field_are_one_material():
+def test_app_composer_uses_the_shared_field_material():
     shell = strip_comments(read("shell.css"))
     composer = rule_body(shell, ":root, body.dark-mode")
     assert "--composer-surface: var(--field)" in composer
     assert "--composer-shadow: var(--field-lift)" in composer
-    landing = rule_body(strip_comments(read("landing.css")), ":root, .dark-mode")
-    assert "--lp-field: var(--field)" in landing
 
 
 def test_send_arrow_stays_legible_when_the_warm_starlight_peaks():

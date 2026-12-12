@@ -418,11 +418,6 @@
 }
 .bench-hero-copy .bench-meta { margin-top: 28px; }
 
-/* Aside used in the landing-page benchmark teaser (stats + CTA next to chart). */
-.lp-bench-aside { display: flex; flex-direction: column; justify-content: center; }
-.lp-bench-aside .bench-stat-row { gap: clamp(16px, 3vw, 32px); }
-
-/* --- Mini chart teaser (reused on the landing page) ---------------------- */
 .bench-mini {
   --mscale: 1.7px;             /* px per accuracy point */
   position: relative;
@@ -532,8 +527,17 @@
 
 /* --- Responsive ---------------------------------------------------------- */
 @media (max-width: 960px) {
-  .bench-hero { grid-template-columns: 1fr; gap: 36px; }
+  .bench-hero { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .bench-hero-visual { max-width: 560px; }
+}
+
+/* Let all seven percentage labels use the full text width on narrow phones. */
+@media (max-width: 24rem) {
+  .bench-mini {
+    margin-inline: calc(-1 * var(--page-gutter));
+    padding-inline: var(--page-gutter);
+    border-radius: 0;
+  }
 }
 
 @media (max-width: 760px) {
