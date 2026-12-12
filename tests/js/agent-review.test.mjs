@@ -1717,20 +1717,20 @@ it('rewrites a corrected sentence in place in the light, with no mark on it and 
   expect(fixed.closest('.agent-audit-group').querySelector('h5').textContent).toBe('Corrected by the agent');
   // One line, the changed words marked: a word diff, not two sentences.
   const line = fixed.querySelector('.agent-audit-diff');
-  expect(line.textContent).toBe('Tickets cost 1824 euros since 2025.');
+  expect(line.textContent).toBe('Tickets cost 18 → 24 euros since 2025.');
   expect([...line.querySelectorAll('del')].map(el => el.textContent)).toEqual(['18']);
   expect([...line.querySelectorAll('ins')].map(el => el.textContent)).toEqual(['24', 'since 2025']);
   // The reviewer's reason is folded under its name.
   const fold = fixed.querySelector('details.agent-audit-fold');
   expect(fold.open).toBe(false);
-  expect(fold.querySelector('summary .agent-audit-kind').textContent).toBe('Wrong');
+  expect(fold.querySelector('summary .agent-audit-kind').textContent).toBe('Error in the draft');
   expect(fold.querySelector('.agent-audit-text').textContent).toBe('The ticket costs 24 euros since 2025.');
   // Where the agent disagreed, its reason follows the reviewers' note.
   const disputed = [...panel.querySelectorAll('.agent-audit-passage')].find(passage => passage.textContent.includes('72 AD'));
   const reply = disputed.querySelector('.agent-audit-reply');
   expect([reply.querySelector('.agent-audit-kind').textContent, reply.querySelector('.agent-audit-text').textContent])
     .toEqual(['The agent disagrees', 'The opening games were held in 80 AD.']);
-  expect([...panel.querySelectorAll('.agent-audit-tally > span')].map(span => span.textContent)).toEqual(['1 wrong', '1 doubtful']);
+  expect([...panel.querySelectorAll('.agent-audit-tally > span')].map(span => span.textContent)).toEqual(['1 doubtful']);
   // The reader opens with what came of the pass.
   expect(panel.querySelector('.agent-evidence-status').textContent).toBe('1 sentence improved · 1 note open');
   // The activity counts the same, and names the correction.
@@ -1755,6 +1755,26 @@ it('rewrites a corrected sentence in place in the light, with no mark on it and 
   expect(w.App.agentReview.correctionUnchecked(done)).toBe(false);
 });
 
+it('keeps both times intact and counts a corrected error only as a correction', () => {
+  const { window: w, document: d, body } = feedbackSetup();
+  const result = feedbackReview('done');
+  const audit = result.audit;
+  audit.claims = [];
+  const [first, second] = audit.feedback.findings;
+  Object.assign(first, { before: 'Arrival at 23:25.', after: 'Arrival at 23:33.' });
+  Object.assign(second, { state: 'corrected', before: 'We need 8 buses.', after: 'We need 15 buses.',
+    notes: [{ model: 'Anthropic', kind: 'wrong', note: 'The other group needs seven buses.' }] });
+  w.App.agentReview.render(body, result, { key: 't1', ended: true });
+  notesCell(d).click();
+  const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
+  expect(panel.querySelector('.agent-audit-tally, .agent-evidence-status')).toBeNull();
+  expect(panel.querySelector('h5').textContent).toBe('2 corrections');
+  expect([...panel.querySelectorAll('.agent-audit-swap')].map(el => el.textContent))
+    .toEqual(['23:25 → 23:33', '8 → 15']);
+  expect(panel.querySelectorAll('details[open]')).toHaveLength(2);
+  expect(panel.querySelectorAll('.agent-audit-by')).toHaveLength(2);
+});
+
 // A long corrected sentence keeps a few words around each change and elides
 // the rest; one rewritten through and through shows as before and after.
 it('shortens a long corrected sentence to its changes and shows a rewrite as two lines', () => {
@@ -1774,8 +1794,8 @@ it('shortens a long corrected sentence to its changes and shows a rewrite as two
   const [long, rewritten] = panel.querySelectorAll('.agent-audit-corrected');
   const line = long.querySelector('.agent-audit-diff');
   // Six words before the first change; the runs between changes are short enough to stay.
-  expect(line.textContent).toBe('… hat im Q3 erstmals über $10 BioMrd. Quartalsumsatz gemeldet, rund 50 % mehr als im '
-    + 'Vorquartal, mit ca. $50 BioMrd. Umsatz-Run-Rate und mehr als 100 Mio. bezahlten Abos (TechCrunch/Bloomberg). '
+  expect(line.textContent).toBe('… hat im Q3 erstmals über $10 Bio → Mrd. Quartalsumsatz gemeldet, rund 50 % mehr als im '
+    + 'Vorquartal, mit ca. $50 Bio → Mrd. Umsatz-Run-Rate und mehr als 100 Mio. bezahlten Abos (TechCrunch/Bloomberg). '
     + 'Die übrigen Zahlen sind als Mrd. zu lesen.');
   expect([...line.querySelectorAll('del')].map(el => el.textContent)).toEqual(['Bio', 'Bio']);
   expect([...line.querySelectorAll('ins')].map(el => el.textContent))
@@ -1790,7 +1810,7 @@ it('shortens a long corrected sentence to its changes and shows a rewrite as two
   notesCell(d).click();
   expect(w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences')
     .querySelector('.agent-audit-diff').textContent)
-    .toBe('AlphaBeta one two three four five six … ten eleven twelve thirteen fourteen fifteen omegagamma.');
+    .toBe('Alpha → Beta one two three four five six … ten eleven twelve thirteen fourteen fifteen omega → gamma.');
   // Words match, blanks never on their own: a moved phrase reads as one change.
   const moved = feedbackReview('done');
   Object.assign(moved.audit.feedback.findings[0], {
@@ -1866,7 +1886,7 @@ it('lists a note without a place under Notes like the others, its quoted Markdow
   notesCell(d).click();
   const panel = w.App.answerReader.openContext.mock.calls.at(-1)[0].renderPanel('differences');
   expect(panel.querySelector('.agent-evidence-status').textContent).toBe('1 sentence improved · 2 notes open');
-  expect([...panel.querySelectorAll('.agent-audit-tally > span')].map(span => span.textContent)).toEqual(['1 wrong', '2 doubtful']);
+  expect([...panel.querySelectorAll('.agent-audit-tally > span')].map(span => span.textContent)).toEqual(['2 doubtful']);
   expect([...panel.querySelectorAll('h5')].map(head => head.textContent)).toEqual(['Corrected by the agent']);
   const passages = [...panel.children].filter(child => child.matches('.agent-audit-passage'));
   expect(passages.map(passage => passage.querySelector('q').textContent))

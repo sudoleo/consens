@@ -100,7 +100,7 @@ describe("Watch pill under the newest Agent answer (J20, since 2026-11-03 per ch
     live.click();
     await settle();
     expect(sheetTask(document)).toBe("And what about the price of it?");
-    document.querySelector(".watch-sheet .wc-send").click();
+    document.querySelector(".watch-sheet .wc-start").click();
     await vi.waitFor(() => expect(window.fetch.mock.calls.some(([url, options]) => url === "/agent/watches"
       && options?.method === "POST")).toBe(true));
     const [, options] = window.fetch.mock.calls.find(([url, request]) => url === "/agent/watches" && request?.method === "POST");

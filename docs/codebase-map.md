@@ -4983,8 +4983,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   den Tab lesen neu; ein Neuzeichnen behält Fokus und Cursor im Feld.
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'inline'|'sheet', chatId, task, source, onStarted, onSettle})`:
-  das eine Feld, das eine Watch anlegt (Seite und Blatt). Ein Satz (die
-  Textarea wächst mit, Return startet, Shift+Return bricht um), darunter die
+  das gemeinsame Feld zum Anlegen einer Watch. Auf der Watch-Seite wächst
+  die Textarea mit, Return startet, Shift+Return bricht um. Darunter die
   Chips „How often“ (Popover `.wc-popover` mit `schedulePicker`: die
   Intervalle der Stufe aus `GET /agent/watches`, gesperrte mit Schloss und
   Satz, Wochentag, Uhrzeit als Liste im halbstündigen 24-Stunden-Takt) und
@@ -5000,13 +5000,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   task, trigger, source, onStarted})`: das Blatt (`<dialog class="modal
   watch-sheet">`, `App.modalDialog`) mit demselben Feld (`mode: 'sheet'`),
   für die Pille unter einer Antwort (startet in diesem Chat) und Starts
-  außerhalb der Watch-Seite. Bleibt offen, solange es startet. Am Handy
-  (≤ 640 px) in der Sprache der Blätter: der Auftrag als Feld, „How often“
-  und „Done when“ als Zeilen mit Wert und Chevron (`.wc-row-when`,
-  `.wc-row-goal`), „Start Watch“ als Knopf über die Breite (`.wc-start`);
-  eine Zeile wendet das Blatt auf ihre Wahl (`form[data-level]`, Picker bzw.
-  Zielfeld, `App.popover.turn`), deren Kopf, Escape und Return führen
-  zurück. Chips und runder Senden-Knopf sind die des Desktops. Gast:
+  außerhalb der Watch-Seite. Am Desktop ein zentrierter Dialog, am Handy
+  ein Blatt. Ist die Frage schon eingetragen, bekommt die Überschrift den
+  Fokus, damit die Tastatur zu bleibt. Return im Textfeld führt zum
+  Zeitplan. Nur „Watch starten“ (`.wc-start`) legt sie an. Dabei bleibt
+  der Dialog offen. Bei vollem Konto ist der Start gesperrt.
+  Zeitplan und automatisches Ende sind Zeilen mit Wert und Chevron
+  (`.wc-row-when`, `.wc-row-goal`). Die Auswahl öffnet sich im selben
+  Dialog (`form[data-level]`, `App.popover.turn`). Der Zeitplan zeigt
+  die verfügbaren Intervalle und kurze Wochentage. Das Ende bleibt ohne
+  Bedingung manuell. Zurück, Escape und „Fertig“ führen zur Übersicht,
+  ebenso Return im Zielfeld. Ein erneutes Öffnen verwirft den Entwurf. Gast:
   `watchUi.requireAccount` mit dem Auftrag, nach dem Login öffnet es wieder
   (`resumePendingWatch`).
 - **`user-tier.js`** — Free/Pro-UI, Premium-Modellstatus (`updateUserTierUI`,
@@ -8820,15 +8824,18 @@ Leser eine Auswahl in der Antwort, wartet die Korrektur bis zum nächsten
 `selectionchange` ohne Auswahl darin (`holdForSelection`). Korrigierte
 Befunde haben keine Marke (`renderStoredAuditMarks` und die Zähler
 überspringen Einträge mit ihrem `finding`), bestrittene behalten sie, Karte
-und Notes nennen danach den Grund („The agent disagrees“). Notes zeigt unter
-„Corrected by the agent“ je Korrektur eine Zeile mit Wort-Diff
-(`agent-review.js` `wordDiff`/`changeLine`: LCS über Wörter und Zeichen,
-Leerraum hängt am Wort; Gestrichenes als `del` auf `--dispute-bg`, Neues als
-`ins` auf `--agree-bg`, lange unveränderte Strecken auf sechs Wörter je Seite
-mit „…“ gekürzt). Ist mehr als 60 % geändert oder der Text zu lang, stehen
-vorher/nachher als zwei Zeilen da. Die Anmerkungen
-(`feedback.findings[].notes`) stehen eingeklappt darunter (`details`, Kopf
-mit Prüfer und Art, Grund und Quelle beim Aufklappen); sie zählen in Notes mit.
+und Notes nennen danach den Grund („The agent disagrees“). In Notes zählen
+nur offene Einwände in die farbige Aufschlüsselung. Korrigierte gehören
+weiterhin zur Gesamtzahl und stehen mit Prüfer und Art des Einwands gegen
+den Entwurf bei der Änderung. Gibt es nach abgeschlossener Prüfung allein
+Korrekturen, genügt ihre Zahl als Überschrift und bis zu zwei Anmerkungen
+stehen aufgeklappt darunter (`details`, Grund und ggf. Quelle).
+`agent-review.js` vergleicht alte und neue Fassung mit `wordDiff` und
+`changeLine` (LCS über Wörter und Zeichen, Uhrzeiten als Einheit). Kurze
+Ersetzungen bleiben als `del` → `ins` zusammen. Längere unveränderte
+Strecken zeigen sechs Wörter je Seite mit „…“. Bei langen Ersetzungen,
+mehr als 60 % Änderungen oder zu großen Texten stehen beide Fassungen
+unter „Vorher“ und „Nachher“.
 Aktivität: Schritt `correct_answer`
 („Checked the reviewers’ findings“, wie `audit_answer` ein `answerChecks`),
 Agent-Panel: Sitzung `correction` ohne Icon im Modellstapel, ihre JSON-Antwort

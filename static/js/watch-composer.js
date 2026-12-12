@@ -1,8 +1,7 @@
 // The one field that starts a Watch: a Watch is a sentence. The user writes what the Agent should keep an eye
-// on; two chips under it say how often (a popover with the account's
-// intervals, the weekday and the time) and, if they want, when it is done
-// (a token they type into). A line under the field says what happens next,
-// Return starts it (POST /agent/watches). The Watches page holds one
+// on, how often and, optionally, when to stop. The Watches page uses
+// chips; the dialog under an answer has its own rows and an explicit
+// Start action. Both post to /agent/watches. The Watches page holds one
 // (watch-dashboard.js: large on its empty page, a slim field above the
 // list that opens as it is focused), the sheet of the Watch pill under an
 // answer another (watch-sheet.js, in that chat). The schedule picker is
@@ -35,6 +34,7 @@
   const SEGMENTS = { hourly: 'Hourly', every_6_hours: '6 hours', daily: 'Daily', weekly: 'Weekly' };
   const ICONS = {
     clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15.6 5.2 3.2 3.2M4.5 19.5l4.3-1.1L20 7.2a2.26 2.26 0 0 0-3.2-3.2L5.6 15.2Z"/></svg>',
     flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 20.5V4"/><path d="M5.5 4.5h11l-2.2 4 2.2 4h-11"/></svg>',
     send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -99,7 +99,7 @@
 
   // --- how often: the segments, the weekday, the time --------------------------
 
-  function schedulePicker({ schedule = {}, allowed = ['daily', 'weekly'], onChange = () => {} } = {}) {
+  function schedulePicker({ schedule = {}, allowed = ['daily', 'weekly'], sheet = false, onChange = () => {} } = {}) {
     const id = 'wcPick' + (++serial);
     const state = normalizeSchedule(schedule);
     let permitted = allowed.length ? allowed : ['daily', 'weekly'];
@@ -113,7 +113,7 @@
     days.setAttribute('role', 'radiogroup');
     days.setAttribute('aria-label', App.t('Day'));
     const timeRow = node('div', 'wc-time-row');
-    const timeLabel = node('label', 'wc-time-label', 'At');
+    const timeLabel = node('label', 'wc-time-label', sheet ? 'Time' : 'At');
     // The app's 24-hour clock everywhere (app-text.js time), never the
     // browser's "08:00 AM": a list every half hour, the Watch's own time in it.
     const time = node('select', 'wc-time');
@@ -138,7 +138,9 @@
     });
     segments.append(...segmentButtons);
     const dayButtons = WEEKDAYS.map((value, index) => {
-      const button = node('button', 'wc-day', weekdayName(index, 'narrow'));
+      // Narrow initials collide (Tue/Thu and Sa/So). The sheet has room for short names.
+      const name = sheet ? weekdayName(index, 'short').replace(/\.$/, '') : weekdayName(index, 'narrow');
+      const button = node('button', 'wc-day', name);
       button.type = 'button';
       button.dataset.weekday = value;
       button.setAttribute('role', 'radio');
@@ -198,6 +200,7 @@
         button.setAttribute('aria-checked', String(on));
         button.tabIndex = on ? 0 : -1;
         button.classList.toggle('is-locked', locked);
+        if (sheet) button.hidden = locked;
         if (locked) {
           button.setAttribute('aria-disabled', 'true');
           if (!button.querySelector('.wc-lock')) button.prepend(icon('lock', 'wc-lock'));
@@ -216,7 +219,7 @@
       fillTimes();
       if (time.value !== state.time) time.value = state.time;
       note.textContent = lockedNote(permitted);
-      note.hidden = !note.textContent;
+      note.hidden = sheet || !note.textContent;
       if (changed) onChange(value());
     }
 
@@ -255,6 +258,7 @@
 
   function create(config = {}) {
     const id = 'wc' + (++serial);
+    const sheet = config.mode === 'sheet';
     const options = { mode: 'inline', chatId: '', source: '', onStarted: null, onSettle: null, ...config };
     const state = { schedule: normalizeSchedule(config.schedule), goal: '', editingGoal: false, busy: false,
       intervals: null, limitReached: false, loaded: false, popover: false, errorKind: '', starter: '', pressing: false };
@@ -271,11 +275,15 @@
     task.maxLength = TASK_MAX;
     task.setAttribute('data-i18n-skip', '');
     task.setAttribute('autocomplete', 'off');
-    task.setAttribute('enterkeyhint', 'go');
+    task.setAttribute('enterkeyhint', sheet ? 'done' : 'go');
     // The placeholder is ours (translated); what is typed stays as written.
     task.placeholder = App.t('Tell me when registration for IRONMAN Hamburg 2027 opens');
-    const field = node('div', 'wc-field');
-    field.append(lead, label, task);
+    const field = node(sheet ? 'label' : 'div', 'wc-field');
+    if (sheet) {
+      // The entire inset, including the pencil, is the text area's label.
+      task.setAttribute('aria-label', App.t('What should the Agent keep an eye on?'));
+      field.append(task, icon('pencil'));
+    } else field.append(lead, label, task);
 
     const bar = node('div', 'wc-bar');
     const chips = node('div', 'wc-chips');
@@ -292,13 +300,17 @@
     const goalChip = node('span', 'wc-chip wc-goal');
     goalChip.hidden = true;
     const goalLabel = node('label', 'wc-goal-label', 'Done when');
-    const goal = node('input', 'wc-goal-input');
-    goal.type = 'text';
+    const goal = node(sheet ? 'textarea' : 'input', 'wc-goal-input');
+    if (sheet) {
+      goal.rows = 2;
+      goal.setAttribute('enterkeyhint', 'done');
+      goal.setAttribute('aria-label', App.t('When should the Watch end?'));
+    } else goal.type = 'text';
     goal.id = id + '-goal';
     goal.maxLength = GOAL_MAX;
     goal.setAttribute('data-i18n-skip', '');
     goal.setAttribute('autocomplete', 'off');
-    goal.placeholder = App.t('registration is open');
+    goal.placeholder = sheet ? App.t('For example, the price drops below €400') : App.t('registration is open');
     goalLabel.htmlFor = goal.id;
     const goalClear = node('button', 'wc-goal-clear');
     goalClear.type = 'button';
@@ -316,7 +328,7 @@
 
     const preview = node('p', 'wc-preview');
     preview.id = id + '-preview';
-    task.setAttribute('aria-describedby', preview.id);
+    if (!sheet) task.setAttribute('aria-describedby', preview.id);
     const error = node('p', 'wc-error');
     error.setAttribute('role', 'alert');
     error.hidden = true;
@@ -325,19 +337,17 @@
     popover.setAttribute('role', 'dialog');
     popover.setAttribute('aria-label', App.t('How often'));
     popover.hidden = true;
-    const picker = schedulePicker({ schedule: state.schedule, allowed: ['daily', 'weekly'], onChange(next) {
+    const picker = schedulePicker({ sheet, schedule: state.schedule, allowed: ['daily', 'weekly'], onChange(next) {
       state.schedule = next;
       sync();
     } });
     popover.append(picker.element);
     const box = node('div', 'wc-box');
-    box.append(field, bar);
+    if (sheet) box.append(field);
+    else box.append(field, bar);
 
-    // A phone's sheet (components-watch.css): how often and when it is done
-    // are rows with their value under the field; each opens as the sheet's
-    // next level in place (App.popover.turn), with the picker or the goal's
-    // field, and its head leads back. Start is a button across the sheet.
-    // Elsewhere these are not drawn and the chips do the same.
+    // In a dialog, turn in place so the schedule never opens a second
+    // floating surface or clips against the dialog's scrollable edge.
     function row(className, glyph, title) {
       const button = node('button', 'wc-row ' + className);
       button.type = 'button';
@@ -348,8 +358,8 @@
       button.append(icon(glyph, 'wc-row-icon'), copy);
       return { button, value };
     }
-    const whenRow = row('wc-row-when', 'clock', 'How often');
-    const goalRow = row('wc-row-goal', 'flag', 'Done when');
+    const whenRow = row('wc-row-when', 'clock', 'Schedule');
+    const goalRow = row('wc-row-goal', 'flag', 'End automatically');
     const rows = node('div', 'wc-rows');
     rows.append(whenRow.button, goalRow.button);
     const start = node('button', 'wc-start', 'Start Watch');
@@ -363,20 +373,27 @@
     const backTitle = node('span', 'wc-level-title');
     back.append(backChevron, backTitle);
     const levelBody = node('div', 'wc-level-body');
-    const goalHint = node('p', 'wc-level-hint');
-    goalHint.setAttribute('data-i18n-skip', '');
-    level.append(back, levelBody);
-
-    // The popover right after the field: in a sheet it opens in place there.
-    form.append(box, rows, popover, preview, error, start, level);
+    const goalField = node('div', 'wc-stop-field');
+    const goalHint = node('p', 'wc-level-hint', 'Leave this blank if you want to stop the Watch yourself.');
+    const done = node('button', 'wc-done', 'Done');
+    done.type = 'button';
+    level.append(back, levelBody, done);
+    if (sheet) {
+      goalField.addEventListener('click', event => { if (event.target === goalField) goal.focus(); });
+      goalField.append(goal, goalClear);
+      form.append(box, rows, error, start, level);
+    } else form.append(box, popover, preview, error);
 
     // --- size and state ---------------------------------------------------
 
     function grow() {
-      task.style.height = 'auto';
-      const max = options.mode === 'inline' ? 168 : 200;
-      task.style.height = Math.min(task.scrollHeight, max) + 'px';
-      task.style.overflowY = task.scrollHeight > max ? 'auto' : 'hidden';
+      const area = form.dataset.level === 'goal' ? goal : task;
+      const max = area === goal ? 132 : options.mode === 'inline' ? 168 : 200;
+      area.style.height = 'auto';
+      const height = area.scrollHeight;
+      area.style.height = Math.min(height, max) + 'px';
+      // A sheet may also cap the height in CSS on short screens.
+      area.style.overflowY = sheet || height > max ? 'auto' : 'hidden';
     }
 
     function goalSize() {
@@ -407,18 +424,20 @@
       whenText.textContent = scheduleText(state.schedule);
       whenText.setAttribute('data-i18n-skip', '');
       whenRow.value.textContent = scheduleText(state.schedule);
-      goalRow.value.textContent = line(goal.value) || App.t('Runs until you end it');
-      goalHint.textContent = line(goal.value) ? App.t('It ends by itself once its goal is reached.')
-        : App.t('Leave it empty and it runs until you end it.');
+      goalRow.value.textContent = line(goal.value) || App.t('Never');
+      goalRow.button.classList.toggle('has-goal', Boolean(line(goal.value)));
+      if (sheet) goalClear.hidden = !goal.value;
       const showGoal = state.editingGoal || Boolean(line(goal.value));
       goalAdd.hidden = showGoal;
       goalChip.hidden = !showGoal;
-      goalSize();
-      preview.textContent = previewText();
-      preview.setAttribute('data-i18n-skip', '');
+      if (!sheet) {
+        goalSize();
+        preview.textContent = previewText();
+        preview.setAttribute('data-i18n-skip', '');
+      }
       const ready = line(task.value).length > 0 && !unfinished() && !state.busy;
       send.disabled = !ready;
-      start.disabled = !ready;
+      start.disabled = !ready || state.limitReached;
       form.classList.toggle('is-busy', state.busy);
       form.classList.toggle('is-ready', ready);
       task.readOnly = state.busy;
@@ -431,8 +450,9 @@
       options.mode = mode;
       form.classList.remove('is-hero', 'is-inline', 'is-sheet');
       form.classList.add('is-' + mode);
-      task.rows = mode === 'inline' ? 1 : 2;
-      task.placeholder = mode === 'inline' ? App.t('Keep an eye on something…')
+      task.rows = mode === 'hero' ? 2 : 1;
+      task.placeholder = mode === 'sheet' ? App.t('What should I watch for?')
+        : mode === 'inline' ? App.t('Keep an eye on something…')
         : App.t('Tell me when registration for IRONMAN Hamburg 2027 opens');
       sync();
       grow();
@@ -474,7 +494,7 @@
       loading = request(path).then(data => {
         setOptions({ intervals: Array.isArray(data.intervals) ? data.intervals : [],
           limitReached: Number(data.active_count) >= Number(data.active_limit) });
-        if (state.limitReached && form.contains(document.activeElement)) showLimit();
+        if (state.limitReached && (form.contains(document.activeElement) || form.closest('dialog[open]'))) showLimit();
       }).catch(() => {}).finally(() => { loading = null; });
       return loading;
     }
@@ -513,7 +533,7 @@
       sync();
     }
 
-    App.popover?.register?.(popover, { close: () => closePopover() });
+    if (!sheet) App.popover?.register?.(popover, { close: () => closePopover() });
     // Tab out of it (or of its chip) and it closes, as a menu does. Only a
     // focus that goes somewhere else counts: Safari and Firefox on macOS
     // focus no button that is pressed, the press clears the focus to <body>
@@ -544,7 +564,7 @@
       sync();
       goal.focus();
     });
-    goal.addEventListener('input', () => { sync(); });
+    goal.addEventListener('input', () => { if (sheet) grow(); sync(); });
     goal.addEventListener('blur', () => {
       if (!line(goal.value)) {
         state.editingGoal = false;
@@ -566,25 +586,27 @@
       goal.value = '';
       state.editingGoal = false;
       sync();
-      goalAdd.focus();
+      if (sheet) {
+        grow();
+        goal.focus();
+      } else goalAdd.focus();
     });
 
-    // --- a phone's sheet: its levels -----------------------------------------
+    // --- the dialog's levels -----------------------------------------
 
     // `kind` 'schedule' | 'goal'; none: back to the field and its rows.
     function drawLevel(kind) {
       if (kind) {
         form.dataset.level = kind;
-        backTitle.textContent = kind === 'schedule' ? 'How often' : 'Done when';
-        levelBody.replaceChildren(...(kind === 'schedule' ? [picker.element] : [goal, goalHint]));
+        backTitle.textContent = kind === 'schedule' ? App.t('Schedule') : App.t('When should the Watch end?');
+        levelBody.replaceChildren(...(kind === 'schedule' ? [picker.element] : [goalField, goalHint]));
         level.hidden = false;
       } else {
         delete form.dataset.level;
         level.hidden = true;
-        popover.append(picker.element);
-        goalChip.insertBefore(goal, goalClear);
+        levelBody.replaceChildren();
       }
-      if (kind === 'goal') state.editingGoal = true;
+      if (kind !== 'schedule') grow();
       sync();
     }
 
@@ -603,9 +625,11 @@
     whenRow.button.addEventListener('click', () => { if (!state.busy) { loadOptions(); turnLevel('schedule'); } });
     goalRow.button.addEventListener('click', () => { if (!state.busy) turnLevel('goal'); });
     back.addEventListener('click', () => turnLevel(null));
+    done.addEventListener('click', () => turnLevel(null));
     // Escape and Return lead back to the field, not out of the sheet.
     level.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' && !(event.key === 'Enter' && event.target.matches('input, select'))) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key !== 'Escape' && !(event.key === 'Enter' && event.target === goal && !event.shiftKey)) return;
       event.preventDefault();
       event.stopPropagation();
       turnLevel(null);
@@ -614,14 +638,15 @@
     // --- typing and starting ----------------------------------------------
 
     task.addEventListener('input', () => {
-      if (!error.hidden && line(task.value).length >= TASK_MIN) showError('');
+      if (!error.hidden && !state.limitReached && line(task.value).length >= TASK_MIN) showError('');
       grow();
       sync();
     });
     task.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
-        submit();
+        if (sheet) whenRow.button.focus();
+        else submit();
       }
       if (event.key === 'Escape' && options.mode === 'inline' && isEmpty()) {
         task.blur();
@@ -669,7 +694,7 @@
     });
 
     async function submit() {
-      if (state.busy) return;
+      if (state.busy || form.dataset.level || (sheet && state.limitReached)) return;
       const text = line(task.value);
       if (text.length < TASK_MIN || unfinished()) {
         showError(App.t('Say in a sentence what the Agent should do.'));
@@ -706,7 +731,8 @@
         // Refused for want of the consent: the next Start asks.
         App.aiConsent?.refused?.(failure);
         showError(App.userError ? App.userError(failure, { fallback: 'Try again.' }) : App.t('Try again.'));
-        task.focus({ preventScroll: true });
+        if (sheet) start.focus();
+        else task.focus({ preventScroll: true });
       }
     }
 
@@ -738,6 +764,10 @@
     function reset({ reload = true } = {}) {
       closePopover();
       if (form.dataset.level) drawLevel(null);
+      if (sheet) {
+        picker.set(config.schedule || {});
+        state.schedule = picker.value();
+      }
       if (reload) {
         state.loaded = false;
         state.limitReached = false;
@@ -752,11 +782,22 @@
       sync();
     }
 
+    // Rotation and resizing can rewrap the question without an input event.
+    let width = 0;
+    const measure = sheet && typeof ResizeObserver === 'function' ? new ResizeObserver(([entry]) => {
+      const next = entry.contentRect.width;
+      if (next && next !== width && !form.dataset.level) {
+        width = next;
+        grow();
+      }
+    }) : null;
+    measure?.observe(field);
     setMode(options.mode);
     if (config.task) setTask(config.task);
     return {
       element: form,
       focus,
+      resize: grow,
       setTask,
       setOptions,
       setMode,
@@ -766,8 +807,9 @@
       refresh: sync,
       load: loadOptions,
       destroy() {
+        measure?.disconnect();
         closePopover();
-        App.popover?.unregister?.(popover);
+        if (!sheet) App.popover?.unregister?.(popover);
         form.remove();
       },
       task: () => line(task.value),

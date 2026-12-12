@@ -1150,7 +1150,7 @@ def test_a_note_without_a_place_stands_under_notes_not_under_the_answer(browser,
         open_notes(page, notes, width)
         panel = page.locator(".agent-audit-panel")
         expect(panel).to_be_visible()
-        expect(panel.locator(".agent-audit-tally")).to_have_text("1 wrong · 2 doubtful")
+        expect(panel.locator(".agent-audit-tally")).to_have_text("2 doubtful" if feedback else "1 wrong · 2 doubtful")
         heads = panel.locator(".agent-audit-work-head")
         if feedback:
             expect(heads).to_have_text(["Corrected by the agent"])

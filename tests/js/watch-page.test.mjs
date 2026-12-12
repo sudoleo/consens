@@ -990,12 +990,14 @@ describe("The pill's sheet (watch-sheet.js)", () => {
     const sheet = document.querySelector(".watch-sheet");
     expect(sheet.hasAttribute("open")).toBe(true);
     expect(sheet.querySelector(".wc.is-sheet .wc-task").value).toBe("And what about the price of it?");
-    expect(sheet.querySelector(".wc-preview").textContent).toBe("It looks again in this chat on this schedule. It runs until you end it.");
+    expect(sheet.querySelector(".wc-preview, .wc-bar")).toBeNull();
+    expect(sheet.querySelector(".wc-row-when").textContent).toContain("Daily at 08:00");
+    expect(sheet.querySelector(".wc-row-goal").textContent).toContain("Never");
     let release;
     const fetch = window.fetch;
     window.fetch = vi.fn((url, options) => (options?.method === "POST"
       ? new Promise(resolve => { release = () => resolve(fetch(url, options)); }) : fetch(url, options)));
-    sheet.querySelector(".wc-send").click();
+    sheet.querySelector(".wc-start").click();
     await settle();
     const cancel = new window.Event("cancel", { cancelable: true });
     sheet.dispatchEvent(cancel);
@@ -1028,7 +1030,7 @@ describe("The pill's sheet (watch-sheet.js)", () => {
     const error = () => document.querySelector(".watch-sheet .wc-error");
     await vi.waitFor(() => expect(error().hidden).toBe(false));
     window.App.watchSheet.close();
-    // In a browser the focus leaves the closed sheet: the next opening focuses the field anew.
+    // Focus leaves a closed sheet even in a browser with no soft keyboard.
     outside.focus();
     server.watches[0].status = "done";
     let release;
@@ -1037,12 +1039,41 @@ describe("The pill's sheet (watch-sheet.js)", () => {
       ? new Promise(resolve => { release = () => resolve(fetch(url, options)); }) : fetch(url, options)));
     window.App.watchSheet.open({ chatId: chat, task: "And what about the price of it?" });
     await settle();
-    expect(document.activeElement).toBe(document.querySelector(".watch-sheet .wc-task"));
+    expect(document.activeElement).toBe(document.querySelector(".watch-sheet-title"));
     expect(error().hidden).toBe(true);
     release();
     await settle();
     await settle();
     expect(error().hidden).toBe(true);
+  });
+
+  it("requires a deliberate start and clears a discarded schedule when the dialog reopens", async () => {
+    const { window, document, server } = boot({ path: "/app" });
+    const options = { chatId: "a".repeat(32), task: "When will the museum open?" };
+    window.App.watchSheet.open(options);
+    await settle();
+    const sheet = document.querySelector(".watch-sheet");
+    const find = selector => sheet.querySelector(selector);
+    const task = find(".wc-task");
+    task.focus();
+    task.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(document.activeElement).toBe(find(".wc-row-when"));
+    find(".wc-row-when").click();
+    expect(find('[data-interval="hourly"]').hidden).toBe(true);
+    find('[data-interval="weekly"]').click();
+    find(".wc-done").click();
+    expect(find(".wc-row-when").textContent).toContain("Weekly");
+    find(".wc-row-goal").click();
+    type(window, find(".wc-goal-input"), "Tickets go on sale");
+    find(".wc-goal-clear").click();
+    expect(find(".wc-goal-input").value).toBe("");
+    find(".wc-done").click();
+    window.App.watchSheet.close();
+    window.App.watchSheet.open(options);
+    await settle();
+    expect(find(".wc-row-when").textContent).toContain("Daily at 08:00");
+    expect(find(".wc-row-goal").textContent).toContain("Never");
+    expect(server.calls.filter(([method]) => method === "POST")).toHaveLength(0);
   });
 
   it("sends a guest into the sign-in and back to the sheet with the question (J3)", async () => {

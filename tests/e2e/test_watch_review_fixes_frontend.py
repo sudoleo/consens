@@ -229,12 +229,58 @@ def test_the_newest_answer_has_the_pill_and_it_starts_a_watch_in_this_chat(brows
         sheet = page.locator(".watch-sheet")
         expect(sheet).to_be_visible()
         expect(sheet.locator(".wc-task")).to_have_value(questions[1])
-        sheet.locator(".wc-send").click()
+        expect(sheet.locator(".watch-sheet-title")).to_be_focused()
+        expect(sheet.locator(".wc-bar, .wc-preview")).to_have_count(0)
+        sheet.locator(".wc-row-when").click()
+        sheet.locator('.wc-segment[data-interval="weekly"]').click()
+        sheet.locator(".wc-time").select_option("11:30")
+        sheet.locator(".wc-done").click()
+        expect(sheet.locator(".wc-row-when")).to_contain_text("11:30")
+        sheet.locator(".wc-row-goal").click()
+        sheet.locator(".wc-goal-input").fill("The price drops")
+        page.keyboard.press("Escape")
+        expect(sheet.locator(".wc-row-goal")).to_be_focused()
+        assert not [call for call in state["calls"] if call[1] == "create"]
+        sheet.locator(".wc-start").click()
         expect(sheet).to_be_hidden()
         created = next(call[2] for call in state["calls"] if call[1] == "create")
         assert created["chat_id"] == chat_id and created["task"] == questions[1]
+        assert (created["interval"], created["run_time"], created["goal"]) == ("weekly", "11:30", "The price drops")
         expect(live).to_have_text("Watching")
         assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_a_long_watch_leaves_the_settings_and_retry_in_reach_on_a_small_phone(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True)
+    try:
+        page.set_viewport_size({"width": 320, "height": 568})
+        page.emulate_media(reduced_motion="reduce")
+        page.route("**/agent/watches?*", lambda r: _json(r, {
+            "watches": [], "intervals": ["hourly", "every_6_hours", "daily", "weekly"],
+            "active_count": 0, "active_limit": 3}))
+        page.route("**/agent/watches", lambda r: _json(r, {"detail": "Unavailable"}, status=503))
+        page.route("**/user_status", lambda r: _json(r, {"tier": "pro", "is_pro": True,
+            "agent_access": True, "ai_consent": True, "limit": 500, "deep_limit": 50}))
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        page.evaluate("t => App.watchSheet.open({ chatId: 'a'.repeat(32), task: t })",
+                      "When will the museum open on Mondays? " * 28)
+        surface = page.locator(".watch-sheet-content:not([data-sheet])")
+        expect(surface.locator(".wc-start")).to_be_in_viewport(ratio=1)
+        surface.locator(".wc-row-goal").tap()
+        goal = surface.locator(".wc-goal-input")
+        goal.fill("x" * 200)
+        surface.locator(".wc-done").tap()
+        expect(surface.locator(".wc-start")).to_be_in_viewport(ratio=1)
+        surface.locator(".wc-start").tap()
+        expect(surface.locator(".wc-error")).to_be_visible()
+        expect(surface.locator(".wc-start")).to_be_enabled()
+        expect(surface.locator(".wc-start")).to_be_in_viewport(ratio=1)
+        expect(surface.locator(".watch-sheet-close")).to_be_in_viewport(ratio=1)
+        assert surface.evaluate("e => e.scrollWidth <= e.clientWidth")
+        surface.locator(".wc-row-goal").tap()
+        expect(goal).to_have_value("x" * 200)
     finally:
         context.close()
 
@@ -257,15 +303,15 @@ def test_on_a_phone_the_sheet_turns_to_how_often_and_done_when_in_place(browser,
         # While it turns, the level it leaves lies over it as a still copy
         # ([data-sheet="ghost"]); only the sheet itself is asked here.
         surface = page.locator('dialog.watch-sheet > .modal-content:not([data-sheet])')
-        # Rows with their value and one button across the sheet; the chips
-        # and the round Send are the desktop's.
-        expect(surface.locator(".wc-bar")).to_be_hidden()
+        # Reading the prefilled question must leave the soft keyboard closed.
+        expect(surface.locator(".watch-sheet-title")).to_be_focused()
+        expect(surface.locator(".wc-bar")).to_have_count(0)
         when = surface.locator(".wc-row-when")
         expect(when).to_contain_text("Daily at 08:00")
-        expect(surface.locator(".wc-row-goal")).to_contain_text("Runs until you end it")
+        expect(surface.locator(".wc-row-goal")).to_contain_text("Never")
         when.tap()
         back = surface.locator(".wc-level-back")
-        expect(back).to_contain_text("How often")
+        expect(back).to_contain_text("Schedule")
         expect(surface.locator(".watch-sheet-title")).to_be_hidden()
         surface.locator('.wc-segment[data-interval="weekly"]').tap()
         surface.locator('.wc-day[data-weekday="friday"]').tap()

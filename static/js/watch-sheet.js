@@ -32,9 +32,12 @@
     close.innerHTML = App.closeIcon ? App.closeIcon() : '';
     const title = node('h2', 'watch-sheet-title', 'New Watch');
     title.id = 'watchSheetTitle';
+    title.tabIndex = -1;
+    dialog.setAttribute('aria-describedby', 'watchSheetLead');
     const lead = node('p', 'watch-sheet-lead', chatId
-      ? 'The Agent looks again in this chat and tells you only when something changes.'
-      : 'The Agent looks for you on a schedule and tells you only when something changes.');
+      ? 'I’ll let you know here if anything changes.'
+      : 'You’ll only be notified when something changes.');
+    lead.id = 'watchSheetLead';
     const composer = App.watchComposer.create({ mode: 'sheet', chatId, source, onStarted(watch) {
       const opened = current;
       closeSheet();
@@ -47,7 +50,7 @@
     App.modalDialog?.bind(dialog, { onClose: () => { current = null; }, keepOpen: () => composer.isBusy() });
     dialog.addEventListener('cancel', event => { if (composer.isBusy()) event.preventDefault(); });
     close.addEventListener('click', () => { if (!composer.isBusy()) closeSheet(); });
-    sheet = { dialog, composer, chatId, source };
+    sheet = { dialog, composer, chatId, source, title };
     return sheet;
   }
 
@@ -70,9 +73,16 @@
     sheet.composer.setTask(task);
     // The slots and intervals as they are now (a Watch ended since the last time).
     sheet.composer.load();
-    if (App.modalDialog) App.modalDialog.open(sheet.dialog, { focus: sheet.dialog.querySelector('.wc-task'), opener: trigger });
-    else sheet.dialog.setAttribute('open', '');
-    sheet.composer.focus();
+    // A prefilled question is ready for review. Focusing it would bring up
+    // the phone keyboard over the schedule before the reader wants to edit.
+    const filled = Boolean(sheet.composer.task());
+    const focus = filled ? sheet.title : sheet.dialog.querySelector('.wc-task');
+    if (App.modalDialog) App.modalDialog.open(sheet.dialog, { focus, opener: trigger });
+    else {
+      sheet.dialog.setAttribute('open', '');
+      focus.focus();
+    }
+    sheet.composer.resize();
   }
 
   App.watchSheet = { open, close: closeSheet };

@@ -969,16 +969,13 @@
   function reviewerName(reviewer, fallback = '') {
     return reviewer?.model?.label || reviewer?.provider_label || reviewer?.provider || fallback;
   }
-  // One note: its reviewer and kind on one line (the kind in the colour of
-  // its mark), then the note, then its source as a link. A note on the work
-  // names its step in the activity's words ("Command", "Agent step"); the
-  // work log's number and raw name only for those who can open the log
-  // (admins). `folded`: the head alone, the rest on a click (a note whose
-  // sentence the agent has already corrected).
-  function auditNote(item, audit, { folded = false } = {}) {
+  // A note on a corrected passage describes the draft. Calling it "Wrong"
+  // next to the new sentence would read as a verdict on the replacement.
+  const DRAFT_KINDS = { wrong: 'Error in the draft', doubtful: 'Doubt about the draft', incomplete: 'Missing from the draft' };
+  function auditNote(item, audit, { draft = false, expanded = false } = {}) {
     const entry = node('li', 'agent-audit-note');
     entry.dataset.kind = kindOf(item);
-    const head = node(folded ? 'summary' : 'div', 'agent-audit-note-head');
+    const head = node(draft ? 'summary' : 'div', 'agent-audit-note-head');
     const reviewer = (audit?.reviewers || []).find(r => reviewerLabel(r) === item.model);
     const name = reviewerName(reviewer, item.model);
     if (name) {
@@ -990,7 +987,7 @@
       who.append(label);
       head.append(who);
     }
-    head.append(node('span', 'agent-audit-kind', AUDIT_KINDS[kindOf(item)]));
+    head.append(node('span', 'agent-audit-kind', (draft ? DRAFT_KINDS : AUDIT_KINDS)[kindOf(item)]));
     entry.append(head);
     if (item.entry) {
       const ref = node('span', 'agent-audit-entry');
@@ -1018,11 +1015,12 @@
         entry.append(link);
       }
     } catch (_) { /* No source. */ }
-    if (folded) {
+    if (draft) {
       // The body in a box of its own: a details element does not lay out
       // as a grid in every browser.
       const fold = node('details', 'agent-audit-fold'), body = node('div', 'agent-audit-fold-body');
       body.append(...[...entry.childNodes].filter(child => child !== head));
+      fold.open = expanded;
       fold.append(head, body);
       entry.append(fold);
     }
@@ -1087,7 +1085,9 @@
   // not the point after it. The blanks before a word go with it and never
   // match on their own: as units of their own, the many blanks of a sentence
   // outweighed its words, and "und Mythos 5.2 am 9.11." came out as confetti.
-  const DIFF_TOKEN = /(\s*)([\p{L}\p{N}]+(?:['’.,\-/][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}])/gu;
+  // The hour belongs to both sides of a corrected time, even if it is
+  // unchanged. Keep a colon in prose ("Cost:") a separate token.
+  const DIFF_TOKEN = /(\s*)(\d+(?::\d+)+|[\p{L}\p{N}]+(?:['’.,\-/][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}])/gu;
   // The table of a longer rewrite (a whole table, say) costs more than its
   // diff helps: it shows as before and after.
   const DIFF_MAX_CELLS = 250000;
@@ -1156,12 +1156,11 @@
     };
     return { start: take(parts, head).join(''), end: take([...parts].reverse(), tail).reverse().join('') };
   }
-  // A corrected sentence as one line: what went struck through on red, what
-  // came on green, the unchanged words around them, long stretches of those
-  // shortened to "…" (the whole sentence stands in the answer).
+  // Keep small substitutions together. A long replacement or a rewrite
+  // gets separate lines so the two versions never run into each other.
   function changeLine(before, after) {
     const runs = wordDiff(before, after);
-    if (!runs) return null;
+    if (!runs || runs.some(run => run.gone && run.came && run.gone.length + run.came.length > 42)) return null;
     const line = node('p', 'agent-audit-quote agent-audit-diff');
     line.setAttribute('data-i18n-skip', '');
     const gap = () => node('span', 'agent-audit-gap', '…');
@@ -1172,8 +1171,17 @@
         const strip = text => text.slice(lead.length && text.startsWith(lead) ? lead.length : 0,
           trail.length && text.endsWith(trail) ? text.length - trail.length : undefined);
         line.append(document.createTextNode(lead));
-        if (strip(run.gone)) line.append(node('del', 'agent-audit-before', strip(run.gone)));
-        if (strip(run.came)) line.append(node('ins', 'agent-audit-after', strip(run.came)));
+        const old = strip(run.gone), next = strip(run.came);
+        const change = old && next ? node('span', 'agent-audit-swap') : line;
+        if (change !== line) line.append(change);
+        if (old) change.append(node('del', 'agent-audit-before', old));
+        if (old && next) {
+          const arrow = node('span', 'agent-audit-arrow', ' → ');
+          arrow.setAttribute('role', 'img');
+          arrow.setAttribute('aria-label', App.t('Changed to'));
+          change.append(arrow);
+        }
+        if (next) change.append(node('ins', 'agent-audit-after', next));
         line.append(document.createTextNode(trail));
         continue;
       }
@@ -1186,10 +1194,7 @@
     }
     return line;
   }
-  // A sentence the agent corrected: the change in one line, and the
-  // reviewers' notes that led to it, folded (who said what, the reason on
-  // demand).
-  function correctedPassage(finding, audit) {
+  function correctedPassage(finding, audit, expanded) {
     const passage = node('section', 'agent-audit-passage agent-audit-corrected');
     const [before, after] = [plainWords(finding.before), plainWords(finding.after)];
     const line = before && after ? changeLine(before, after) : null;
@@ -1200,13 +1205,15 @@
         if (!text) continue;
         const words = node(tag, `agent-audit-quote ${cls}`, text);
         words.setAttribute('data-i18n-skip', '');
-        change.append(words);
+        const row = node('div', 'agent-audit-version');
+        row.append(node('span', 'agent-audit-version-label', tag === 'del' ? 'Before' : 'After'), words);
+        change.append(row);
       }
       if (change.childElementCount) passage.append(change);
     }
     const list = node('ul', 'agent-audit-notes');
     for (const item of [...finding.notes].sort((a, b) => KIND_RANK[kindOf(a)] - KIND_RANK[kindOf(b)])) {
-      list.append(auditNote(item, audit, { folded: true }));
+      list.append(auditNote(item, audit, { draft: true, expanded }));
     }
     if (list.childElementCount) passage.append(list);
     return passage;
@@ -1254,9 +1261,13 @@
     const fixed = correctedFindings(audit), fixedNotes = fixed.flatMap(finding => finding.notes);
     const status = auditStatus(review);
     const pass = !status && passSummary(audit);
+    const openNotes = [...marks, ...work];
+    // Corrected notes still belong to the answer's history and total count,
+    // but no longer describe an issue in the text the reader sees.
+    const onlyCorrections = fixed.length > 0 && !openNotes.length && !status;
     if (status) panel.append(node('p', 'agent-evidence-status', status));
-    else if (pass) panel.append(phrases(node('p', 'agent-evidence-status'), [pass.head, pass.open]));
-    if (marks.length + work.length + fixedNotes.length) panel.append(auditTally([...marks, ...work, ...fixedNotes]));
+    else if (pass && !onlyCorrections) panel.append(phrases(node('p', 'agent-evidence-status'), [pass.head, pass.open]));
+    if (openNotes.length) panel.append(auditTally(openNotes));
     // A note whose words the answer does not hold (`unplaced`) stands among
     // the others, after those of the answer's passages: its quote as words.
     const groups = byPassage(marks);
@@ -1269,8 +1280,10 @@
     groups.forEach((group, index) => panel.append(auditPassage(group.quote, group.items, audit, shared ? null : verdicts[index])));
     if (fixed.length) {
       const section = node('section', 'agent-audit-group');
-      section.append(node('h5', 'agent-audit-work-head', 'Corrected by the agent'));
-      for (const finding of fixed) section.append(correctedPassage(finding, audit));
+      const heading = !onlyCorrections ? 'Corrected by the agent'
+        : fixed.length === 1 ? '1 correction' : App.t('{count} corrections', { count: fixed.length });
+      section.append(node('h5', 'agent-audit-work-head', heading));
+      for (const finding of fixed) section.append(correctedPassage(finding, audit, onlyCorrections && fixedNotes.length <= 2));
       panel.append(section);
     }
     if (work.length) {

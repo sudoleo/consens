@@ -521,9 +521,6 @@ body.is-view-settle.is-watch-view .watch-page {
 .wc-preview { margin: 12px 6px 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; text-wrap: pretty; }
 .wc-error { margin: 10px 6px 0; color: var(--dispute); font-size: var(--font-size-ui); line-height: 1.45; }
 .wc-error[hidden] { display: none; }
-/* A phone's sheet only (its block below): the rows, Start, a level. */
-.wc-rows, .wc-start, .wc-level { display: none; }
-
 /* The slim field above the list: one line with the plus, the schedule
    beside it; focused, it opens into the whole field. */
 .wc.is-inline.is-collapsed .wc-box { display: flex; align-items: center; min-height: 58px; border-radius: 18px; cursor: text; }
@@ -546,10 +543,6 @@ body.is-view-settle.is-watch-view .watch-page {
 .wc.is-inline.is-collapsed .wc-preview { display: none; }
 .wc.is-inline:not(.is-collapsed) .wc-task { min-height: 1.5em; }
 
-/* In the pill's sheet the field sits on the sheet, drawn by its hairline. */
-.wc.is-sheet .wc-box { box-shadow: 0 0 0 1px var(--line); }
-.wc.is-sheet:focus-within .wc-box { box-shadow: 0 0 0 1px var(--field-focus-border), var(--field-focus-ring); }
-
 /* --- How often: the popover under its chip, the picker in it (also the
        panel's "How often") --- */
 .wc-popover {
@@ -563,9 +556,6 @@ body.is-view-settle.is-watch-view .watch-page {
   box-shadow: 0 0 0 1px var(--line-soft), var(--lift);
 }
 .wc-popover[hidden] { display: none; }
-/* In a sheet the dialog scrolls and would cut a floating popover off: there
-   it opens in place under the field and the sheet grows with it. */
-.wc.is-sheet .wc-popover { position: static; width: auto; margin-top: 12px; box-shadow: 0 0 0 1px var(--line-soft); }
 .wc-picker-caption { margin: 2px 4px 10px; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
 .wc-segments {
   display: grid;
@@ -915,7 +905,6 @@ body.is-view-settle.is-watch-view .watch-page {
 dialog.modal :is(.wd-sheet-content, .watch-sheet-content) :is(h2, h3, p) { margin-bottom: 0; line-height: 1.45; }
 dialog.modal :is(.wd-sheet-content, .watch-sheet-content) :is(.wd-sheet-title, .watch-sheet-title) { text-align: left; line-height: 1.25; }
 dialog.modal :is(.wd-sheet-content, .watch-sheet-content) :is(.wd-sheet-lead, .watch-sheet-lead) { margin: 6px 0 12px; line-height: 1.5; }
-dialog.modal .watch-sheet-content .watch-sheet-lead { margin-bottom: 18px; }
 dialog.modal.wd-sheet > .modal-content,
 dialog.modal.watch-sheet > .modal-content {
   box-sizing: border-box;
@@ -938,8 +927,7 @@ dialog.modal.watch-sheet > .modal-content {
 }
 .wd-sheet-lead, .watch-sheet-lead { margin: 6px 0 12px; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.5; }
 dialog.modal.wd-notify > .modal-content { width: min(480px, calc(100vw - 32px)); margin: clamp(24px, 10vh, 96px) auto; }
-dialog.modal.watch-sheet > .modal-content { display: grid; gap: 0; width: min(560px, calc(100vw - 32px)); margin: clamp(24px, 12vh, 120px) auto; }
-.watch-sheet-lead { margin-bottom: 18px; }
+
 
 /* One Watch: a panel at the right edge, the page beside it. */
 dialog.modal.wd-detail > .modal-content {
@@ -1205,7 +1193,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   .wc-popover[data-sheet] .wc-picker-caption { font-size: 17px; color: var(--ink); margin-bottom: 16px; }
   .wc-popover[data-sheet] .wc-picker-note { font-size: 14px; }
   @media (max-width: 374px) {
-    .wc-popover[data-sheet] .wc-segments, .wc.is-sheet .wc-level .wc-segments { grid-template-columns: 1fr 1fr; }
+    .wc-popover[data-sheet] .wc-segments { grid-template-columns: 1fr 1fr; }
   }
   .aw-hero-note { order: 1; margin: 8px 4px 12px; font-size: var(--font-size-ui); text-wrap: pretty; }
   .aw-hero-compose {
@@ -1369,162 +1357,250 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   }
 }
 
-/* ---- Phones: the New Watch sheet (watch-sheet.js, watch-composer.js) -------
-   In the language of the app's other sheets: one tone with its grip, the
-   task as a field, how often and when it is done as rows with their value
-   and a chevron, Start as one button across the sheet. A row opens its
-   choice as the sheet's next level in place (popover.js turn), the level's
-   head leads back. The chips and the round Send are the desktop's. */
-@media (max-width: 640px) {
-  dialog.modal.watch-sheet > .modal-content { background: var(--raise); }
-  dialog.modal .watch-sheet-content .watch-sheet-lead { margin: 0 0 16px; font-size: 15px; line-height: 1.45; }
-  dialog.watch-sheet .modal-content:has(> .wc[data-level]) > :is(.watch-sheet-close, .watch-sheet-title, .watch-sheet-lead) {
-    display: none;
-  }
-  .wc.is-sheet { display: flex; flex-direction: column; }
-  .wc.is-sheet .wc-box { border-radius: 14px; background: var(--ground); box-shadow: none; }
-  .wc.is-sheet .wc-field { padding: 13px 16px; }
-  .wc.is-sheet .wc-task { font-size: 17px; line-height: 1.4; }
-  .wc.is-sheet .wc-bar { display: none; }
-  /* The rows and the lead say it already; a screen reader still hears it with the field. */
-  .wc.is-sheet .wc-preview {
-    position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
-  }
-  .wc.is-sheet .wc-rows { display: block; margin: 12px -20px 0; }
-  .wc-row {
-    display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) 14px;
-    column-gap: 14px;
-    align-items: center;
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 60px;
-    padding: 8px 20px;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--dur-release) var(--ease-standard);
-  }
-  .wc-row + .wc-row {
-    background-image: linear-gradient(var(--line-soft), var(--line-soft));
-    background-position: 62px 0;
-    background-size: 100% 1px;
-    background-repeat: no-repeat;
-  }
-  .wc-row:active:not(:disabled) { background-color: var(--selected); transition: none; }
-  .wc-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-  .wc-row:disabled { cursor: default; opacity: .6; }
-  .wc-row-icon { display: inline-flex; justify-content: center; }
-  .wc-row-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .wc-row-copy { display: grid; gap: 2px; min-width: 0; }
-  .wc-row-title { font-size: 17px; line-height: 1.3; }
-  .wc-row-value { color: var(--ink-3); font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
-  .wc-row::after,
-  .wc-level-chevron {
-    content: "";
-    display: block;
-    width: 14px;
-    height: 14px;
-    background-color: currentColor;
-    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
-    mask: var(--chevron-mask) center / contain no-repeat;
-  }
-  .wc-row::after { color: var(--ink-3); transform: rotate(-90deg); }
-  .wc.is-sheet .wc-error { margin: 12px 4px 0; font-size: 15px; }
-  .wc.is-sheet .wc-start {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    min-height: 50px;
-    margin-top: 16px;
-    padding: 0 20px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--button-bg);
-    color: var(--button-text);
-    font: inherit;
-    font-size: 17px;
-    font-weight: var(--font-weight-semibold);
-    cursor: pointer;
-    transition: background-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard),
-      transform var(--dur-press) var(--ease-standard);
-  }
-  .wc.is-sheet .wc-start:active:not(:disabled) { transform: scale(var(--press-scale)); }
-  .wc.is-sheet .wc-start:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-  .wc.is-sheet .wc-start:disabled { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink-3); cursor: default; }
-  .wc.is-sheet.is-busy .wc-start { position: relative; background: var(--button-bg); color: transparent; }
-  .wc.is-sheet.is-busy .wc-start::after {
-    content: "";
-    position: absolute;
-    width: 18px;
-    height: 18px;
-    box-sizing: border-box;
-    border: 1.5px solid color-mix(in srgb, var(--button-text) 30%, transparent);
-    border-top-color: var(--button-text);
-    border-radius: 50%;
-    animation: spinner-turn var(--dur-spin) var(--ease-linear) infinite;
-  }
-
-  /* A level: its head (the chevron back in a 44px column at the edge, the
-     level's name as its title, as the model menu's levels), then its choice. */
-  .wc.is-sheet[data-level] > :not(.wc-level) { display: none; }
-  .wc-level:not([hidden]) { display: block; padding-bottom: 8px; }
-  .wc-level-back {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    box-sizing: border-box;
-    width: calc(100% + 40px);
-    min-height: 52px;
-    margin: 4px -20px 8px;
-    padding: 0 20px 0 8px;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    font-size: 17px;
-    font-weight: var(--font-weight-semibold);
-    letter-spacing: -0.01em;
-    text-align: left;
-    cursor: pointer;
-  }
-  .wc-level-back:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-  .wc-level-chevron { flex: none; width: 44px; height: 16px; margin: 0 -6px; -webkit-mask-size: 16px; mask-size: 16px; transform: rotate(90deg); }
-  .wc-level .wc-picker-caption { display: none; }
-  /* Each word its own width: "Wöchentlich" needs more than "6 Std.". */
-  .wc-level .wc-segments { grid-template-columns: repeat(4, auto); padding: 3px; background: var(--hover); }
-  .wc-level .wc-segment { position: relative; min-height: 40px; padding: 0 6px; font-size: var(--font-size-sm); }
-  .wc-level .wc-segment::before { content: ""; position: absolute; inset: -3px -1px; }
-  .wc-level .wc-segment[aria-checked="true"] { background: var(--well); }
-  .dark-mode .wc-level .wc-segment[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 13%, var(--ground)); }
-  .wc-level .wc-lock svg { width: 12px; height: 12px; }
-  .wc-level .wc-days { gap: 2px; margin-top: 16px; }
-  .wc-level .wc-day { min-height: 44px; border-radius: 12px; font-size: 15px; }
-  .wc-level .wc-time-row { min-height: 52px; margin: 12px 0 0; padding: 0; }
-  .wc-level .wc-time-label { font-size: 17px; }
-  .wc-level .wc-time-row .wc-time { min-height: 44px; padding: 0 34px 0 14px; border-radius: 12px; background-color: var(--ground); font-size: 17px; }
-  .wc-level .wc-picker-note { margin: 12px 0 0; font-size: 15px; }
-  .wc-level .wc-goal-input {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 50px;
+/* New Watch uses the app's sheet navigation on a phone. Keep the dialog
+   centered on larger screens, even when the question spans several lines. */
+@media (min-width: 641px) {
+  dialog.modal.watch-sheet[open] { display: grid; place-items: center; }
+  dialog.modal.watch-sheet > .modal-content {
+    width: min(460px, calc(100vw - 48px));
+    max-height: calc(100dvh - 48px);
     margin: 0;
-    padding: 0 16px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--ground);
-    color: var(--ink);
-    font: inherit;
-    font-size: 17px;
+    border-radius: 24px;
   }
-  .wc-level .wc-goal-input:focus { outline: none; box-shadow: 0 0 0 1px var(--field-focus-border), var(--field-focus-ring); }
-  .wc-level .wc-goal-input::placeholder { color: var(--ink-3); opacity: 1; }
-  .wc-level-hint { margin: 10px 4px 0; color: var(--ink-3); font-size: 15px; line-height: 1.45; }
+  dialog.watch-sheet[open] .wc:not([data-level]) > .wc-box,
+  dialog.watch-sheet[open] .wc-level:not([hidden]) {
+    animation: wc-reveal var(--dur-state) var(--ease-out);
+  }
+  @keyframes wc-reveal { from { opacity: 0; transform: translateY(3px); } }
+}
+
+.watch-sheet-content {
+  --wc-size: 15px;
+  --wc-fill: var(--raise);
+  --wc-action: 46px;
+}
+.dark-mode .watch-sheet-content { --wc-fill: color-mix(in srgb, var(--ink) 7%, var(--well)); }
+dialog.modal .watch-sheet-content .watch-sheet-title { font-size: 21px; letter-spacing: -.025em; outline: none; }
+dialog.modal .watch-sheet-content .watch-sheet-lead {
+  margin: 6px 0 18px;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+dialog.modal.watch-sheet > .modal-content > .watch-sheet-close {
+  top: 15px;
+  right: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  background: radial-gradient(circle closest-side, var(--hover) 66%, transparent 70%);
+}
+dialog.watch-sheet .modal-content:has(> .wc[data-level]) > :is(.watch-sheet-close, .watch-sheet-title, .watch-sheet-lead) {
+  display: none;
+}
+
+.wc.is-sheet .wc-box { border-radius: 16px; background: none; box-shadow: none; }
+.wc.is-sheet :is(.wc-field, .wc-stop-field) {
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  gap: 12px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--wc-fill);
+  cursor: text;
+  transition: box-shadow var(--dur-state) var(--ease-standard);
+}
+.wc.is-sheet :is(.wc-field, .wc-stop-field):focus-within { box-shadow: inset 0 0 0 1.5px var(--field-focus-border); }
+.wc.is-sheet :is(.wc-task, .wc-goal-input) {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 1.4em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: none;
+  box-shadow: none;
+}
+/* Leave room for both settings and Start even for a long chat question.
+   The field scrolls independently and remains editable at its full length. */
+.wc.is-sheet .wc-task { max-height: max(4lh, 100dvh - 476px); }
+.wc.is-sheet .wc-field .wc-icon { align-self: center; color: var(--ink-3); }
+.wc.is-sheet .wc-field svg { width: 18px; height: 18px; stroke-width: 1.65; }
+.wc.is-sheet .wc-rows { margin-top: 10px; }
+.wc-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 12px;
+  gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% + 24px);
+  min-height: 52px;
+  margin: 0 -12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--wc-size);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-release) var(--ease-standard);
+}
+.wc-row + .wc-row { position: relative; }
+.wc-row + .wc-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 12px auto 44px;
+  height: 1px;
+  background: var(--line-soft);
+}
+.wc-row-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; min-width: 0; }
+.wc-row-value { margin-left: auto; color: var(--ink-3); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.wc-row.has-goal .wc-row-value {
+  flex-basis: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--font-size-sm);
+  text-wrap: pretty;
+}
+.wc-row-icon { display: inline-flex; }
+.wc-row-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.wc-row::after, .wc-level-chevron {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  background-color: currentColor;
+  -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+  mask: var(--chevron-mask) center / contain no-repeat;
+}
+.wc-row::after { color: var(--ink-3); transform: rotate(-90deg); }
+.wc-row:disabled { cursor: default; opacity: .6; }
+.wc-row:active:not(:disabled) { background-color: var(--selected); transition: none; }
+dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--wc-size); }
+.wc.is-sheet :is(.wc-start, .wc-done) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--wc-action);
+  scroll-margin-bottom: 16px;
+  margin-top: 16px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--button-bg);
+  color: var(--button-text);
+  font: inherit;
+  font-size: var(--wc-size);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--dur-state) var(--ease-standard), transform var(--dur-press) var(--ease-standard);
+}
+.wc.is-sheet :is(.wc-start, .wc-done):active:not(:disabled) { transform: scale(var(--press-scale)); }
+.wc.is-sheet :is(.wc-row, .wc-start, .wc-done, .wc-level-back):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.wc.is-sheet .wc-start:disabled { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink-3); cursor: default; }
+.wc.is-sheet.is-busy .wc-start { position: relative; background: var(--button-bg); color: transparent; }
+.wc.is-sheet.is-busy .wc-start::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 1.5px solid color-mix(in srgb, var(--button-text) 30%, transparent);
+  border-top-color: var(--button-text);
+  border-radius: 50%;
+  animation: spinner-turn var(--dur-spin) var(--ease-linear) infinite;
+}
+
+.wc.is-sheet[data-level] > :not(.wc-level) { display: none; }
+.wc-level-back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: -6px 0 14px -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.015em;
+  text-align: left;
+  cursor: pointer;
+}
+.wc-level-chevron { flex: none; width: 16px; height: 16px; transform: rotate(90deg); }
+.wc-level .wc-picker-caption, .wc-level .wc-segment[hidden], .wc-stop-field .wc-goal-clear[hidden] { display: none; }
+.wc-level .wc-segments {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  padding: 3px;
+  background: var(--wc-fill);
+}
+.wc-level .wc-segment { min-height: 38px; padding: 0 7px; font-size: var(--font-size-sm); }
+.wc-level .wc-segment[aria-checked="true"] { background: var(--well); }
+.dark-mode .wc-level .wc-segment[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 19%, var(--ground)); }
+.wc-level .wc-days { gap: 0; margin-top: 14px; }
+.wc-level .wc-day { min-height: 44px; font-size: var(--font-size-sm); }
+.wc-level .wc-day[aria-checked="true"] { border-radius: 12px; }
+.wc-level .wc-time-row { min-height: 50px; margin: 10px 0 0; padding: 0; }
+.wc-level .wc-time-label { font-size: var(--wc-size); }
+.wc-level .wc-time-row .wc-time { min-height: 40px; padding: 0 34px 0 14px; border-radius: 12px; background-color: var(--wc-fill); font-size: var(--wc-size); }
+.wc-stop-field .wc-goal-clear { margin: -10px -12px -10px 0; height: 44px; width: 44px; }
+.wc-stop-field .wc-goal-clear svg { width: 16px; height: 16px; }
+dialog.watch-sheet .wc-level-hint { margin: 10px 0 0; color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.4; }
+@media (hover: hover) and (pointer: fine) {
+  .wc-row:hover:not(:disabled), .wc-level-back:hover { background-color: var(--hover); }
+  .wc.is-sheet :is(.wc-start, .wc-done):hover:not(:disabled) { background: color-mix(in srgb, var(--button-bg) 86%, var(--button-text)); }
+  dialog.modal.watch-sheet > .modal-content > .watch-sheet-close:hover { color: var(--ink); }
+}
+@media (max-width: 640px) {
+  dialog.modal.watch-sheet > .modal-content { --wc-fill: var(--ground); --wc-size: 17px; --wc-action: 50px; background: var(--raise); }
+  dialog.modal.watch-sheet[data-presentation] > .modal-content > .watch-sheet-close { top: 22px; right: 10px; }
+  dialog.modal.watch-sheet .watch-sheet-content .watch-sheet-lead { margin: 0 0 16px; font-size: 15px; }
+  .wc-level-back { margin: 4px 0 12px -10px; }
+  .wc-level .wc-segments { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+  .wc-level .wc-segment { min-height: 42px; }
+  .wc-level .wc-time-row .wc-time { min-height: 44px; }
+  .wc-row { min-height: 54px; }
+  .wc-row.has-goal .wc-row-value, dialog.watch-sheet .wc-level-hint { font-size: 15px; }
+}
+@media (max-width: 385px) {
+  .wc-level .wc-segment { padding: 0 3px; font-size: 13px; }
+  .wc-row-copy { column-gap: 8px; }
+  .wc-row-value { margin-left: 0; }
+  .wc-row-title { margin-right: auto; }
+}
+
+/* When room is tight, give the error the space of the introductory line.
+   Keep the title, close control and retry action in view together. */
+@media (max-width: 640px) and (max-height: 640px) {
+  .watch-sheet-content:has(.wc-error:not([hidden])) > .watch-sheet-lead { display: none; }
+  .watch-sheet-content:has(.wc-error:not([hidden])) .wc-box { margin-top: 6px; }
+}
+@media (max-width: 359px) {
+  .wc-level .wc-segments:not(:has([hidden])) { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; }
 }
 
 /* ---- Phones: one Watch's page in rows --------------------------------------
