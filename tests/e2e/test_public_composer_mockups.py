@@ -1,6 +1,4 @@
-"""The landing page is one chat with the app's field docked under it, and the
-public input previews stay aligned with the app's start screen: one field,
-one row."""
+"""The public landing page, product films and app composer previews."""
 from pathlib import Path
 import re
 
@@ -93,7 +91,7 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
             return field.evaluate("""el => { const r = el.getBoundingClientRect();
                 return r.bottom <= innerHeight && r.bottom > innerHeight - 60 && r.left >= 0 && r.right <= innerWidth; }""")
 
-        # Docked from the first frame and all the way down the thread.
+        # The composer gives way to the film controls between intro and models.
         assert docked()
         box = field.bounding_box()
         hit = page.evaluate('([x, y]) => document.elementFromPoint(x, y)?.closest("a")?.id',
@@ -106,11 +104,11 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
                 && chapter.top < innerHeight / 3 && location.hash === '#harness';
         }""")
         scroll_to(page, '#review', .2)
-        assert docked()
+        expect(dock).to_have_class(re.compile(r'\bis-away\b'))
+        expect(field).to_be_hidden()
         output = Path('test-results/public-composer-mockups')
         output.mkdir(parents=True, exist_ok=True)
         suffix = f'{width}-{"dark" if dark else "light"}-{"still" if reduced else "motion"}'
-        field.screenshot(path=str(output / f'docked-{suffix}.png'))
         # At the end it rests under the last line of the page, in two rows:
         # the question above the tools, with the reviewers' words at every
         # width. It grew into room the dock had kept: nothing else moved.
@@ -151,9 +149,7 @@ def test_landing_field_is_docked_like_the_app_composer(browser, phase4_server, w
 
 @pytest.mark.parametrize('width,dark', [(1440, False), (390, True)])
 def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
-    """The Agent has one mode: one AI does the work, the AIs you choose check
-    it. The page says so as one chat and shows no score or judge. Under
-    reduced motion it stands in its last frame."""
+    """Reduced motion keeps the poster until the viewer asks to play."""
     context = browser.new_context(viewport={'width': width, 'height': 900}, reduced_motion='reduce')
     context.add_init_script("localStorage.setItem('theme', '" + ('dark' if dark else 'light') + "')")
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
@@ -175,148 +171,52 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('#benchmark')).to_have_count(0)
         expect(page.locator('.lp-live-pulse')).to_have_count(0)
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
-        # One thread of chapters, nothing armed: no piece waits to appear.
-        assert page.evaluate("() => [...document.querySelectorAll('section.lc-part')].map(el => el.id)") == [
-            'review', 'workspace', 'files', 'browser', 'watch', 'models']
-        assert not page.evaluate("() => document.documentElement.classList.contains('lc-js')")
-        assert page.evaluate("""() => [...document.querySelectorAll('[data-reveal]')]
-            .every(el => getComputedStyle(el).opacity === '1')""")
-        review = page.locator('#review')
-        expect(review.locator('.lc-reviewer b')).to_have_text(['Claude', 'DeepSeek'])
-        expect(review.locator('.lc-reviewer-says [data-when="found"]')).to_have_text(['Closed on 12 May', 'No objections'])
-        for n in range(2):
-            expect(review.locator('.lc-reviewer-says [data-when="found"]').nth(n)).to_be_visible()
-            expect(review.locator('.lc-reviewer-says [data-when="reviewing"]').nth(n)).to_be_hidden()
-        expect(review.locator('.cx-claim.is-audit.is-major')).to_have_text('Stelvio Pass')
-        expect(review.locator('.lc-note')).to_contain_text('usually opens in late May')
-        expect(review.locator('.lc-note')).to_be_visible()
-        expect(review.locator('.lc-fixed')).to_contain_text('Lake Resia via the Reschen Pass')
-        assert review.evaluate("""el => {
-            const mark = getComputedStyle(el.querySelector('.cx-claim')).backgroundSize;
-            return mark === '100% 100%';
-        }""")
-        # No photo beside the finding: it is what this chapter is about.
-        expect(page.locator('#review img[src*="/static/landing/"]')).to_have_count(0)
-        workspace = page.locator('#workspace')
-        expect(workspace.locator('.lc-ws-tabs .is-active')).to_have_text('Terminal')
-        expect(workspace.locator('.lc-ws-terminal')).to_contain_text('python budget.py')
-        expect(workspace.locator('.md-figures dd')).to_have_text(['€1,210', '€290'])
-        # 03 and 04: a real file in its preview, the browser stopped at the payment.
-        expect(page.locator('#files .lc-viewer')).to_contain_text('south-tyrol.pptx')
-        expect(page.locator('#files .lc-viewer')).to_contain_text('PowerPoint · 6 slides')
-        expect(page.locator('#browser .lc-ws-tabs .is-active')).to_have_text('Browser')
-        expect(page.locator('#browser .lc-ws-turn')).to_contain_text('Waiting for you to pay.')
-        expect(page.locator('#browser input, #browser form')).to_have_count(0)
-        expect(page.locator('#browser .lc-book-total b')).to_have_text('€405')
-        expect(page.locator('#browser .lc-ws-take')).to_have_text('Take over')
-        # 05: the Watch card in its running state, then what the Watch sent.
-        card = page.locator('#watch .agent-watch-card')
-        expect(card).to_have_attribute('data-state', 'watching')
-        expect(card.get_by_text('Watch running')).to_be_visible()
-        expect(card.get_by_text('Start Watch')).to_be_hidden()
-        expect(page.locator('#watch')).to_contain_text('The Stelvio Pass is open.')
-        # The model families, each with its mark.
+        assert page.locator('section.lc-part').evaluate_all("els => els.map(el => el.id)") == [
+            "review", "refinement", "sources", "workspace", "watch", "models"]
         expect(page.locator('#models .lp-logo')).to_have_count(11)
-        # Every photo loads once it has come into view, with its credit.
-        page.evaluate("""async () => {
-            for (let y = 0; y <= document.documentElement.scrollHeight; y += 500) {
-                window.scrollTo({top: y, behavior: 'instant'});
-                await new Promise(resolve => setTimeout(resolve, 60));
-            }
-        }""")
-        page.wait_for_function("""() => [...document.querySelectorAll('img[src*="/static/landing/"]')]
-            .every(img => img.complete && img.naturalWidth > 0)""")
-        expect(page.locator('img[src*="/static/landing/"]')).to_have_count(5)
-        expect(page.locator('.lc-credit a[href^="https://commons.wikimedia.org/wiki/File:"]')).to_have_count(5)
-        output = Path('test-results/landing-one-mode')
-        output.mkdir(parents=True, exist_ok=True)
-        suffix = f'{width}-{"dark" if dark else "light"}'
-        page.locator('.lc-intro').screenshot(path=str(output / f'hero-{suffix}.png'))
-        page.locator('#review .lc-claims').screenshot(path=str(output / f'review-{suffix}.png'))
-        page.locator('#watch .agent-watch-card').screenshot(path=str(output / f'watch-{suffix}.png'))
+        expect(page.locator('.lc-credit a[href^="https://commons.wikimedia.org/wiki/File:"]')).to_have_count(3)
+        expect(page.locator('.lc-film video')).to_have_count(5)
+        for device in page.locator('.lc-device').all():
+            device.scroll_into_view_if_needed()
+            poster = device.locator('picture img')
+            expect(poster).to_be_visible()
+            poster.evaluate("img => img.decode()")
+            assert poster.evaluate("img => img.naturalWidth") == (780 if width == 390 else 1952)
+        expect(page.locator('.lc-film video[src]')).to_have_count(0)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         assert errors == []
     finally:
         context.close()
 
 
-@pytest.mark.parametrize('width', [1440, 390])
-def test_landing_plays_the_review_and_starts_the_watch_along_the_scroll(browser, phase4_server, width):
-    context = browser.new_context(viewport={'width': width, 'height': 900})
-    context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
-    page = context.new_page()
-    errors = []
-    page.on('pageerror', lambda error: errors.append(str(error)))
-    try:
-        page.goto(phase4_server + '/', wait_until='networkidle')
-        page.evaluate('() => document.fonts.ready')
-        review = page.locator('#review .lc-review')
-        expect(review).to_have_attribute('data-phase', 'plain')
-        under = "() => document.getElementById('workspace').getBoundingClientRect().top + scrollY"
-        resting = page.evaluate(under)
-        # The reader stops where the place of the note has just come into
-        # view: the reviewers read, then their finding is there, on the clock.
-        scroll_to(page, '#review .lc-note', .64)
-        expect(review).to_have_attribute('data-phase', 'found', timeout=5000)
-        assert review.get_attribute('data-pace') is None
-        expect(review.locator('.lc-note')).to_be_visible()
-        page.wait_for_function("() => getComputedStyle(document.querySelector('#review .lc-note')).opacity === '1'")
-        fixed = review.locator('.lc-fixed')
-        expect(review).to_have_attribute('data-settled', 'true', timeout=5000)
-        scroll_to(page, '#review .lc-fixed', .5)
-        expect(fixed).to_have_class(re.compile(r'\bis-in\b'), timeout=5000)
-        # The agent refines first: the app's live line stands where the
-        # label of the corrected route will, the route keeps its room.
-        refining = fixed.locator('[data-when="refining"]')
-        expect(refining).to_have_text('Refining the answer…')
-        expect(refining).to_be_visible()
-        expect(fixed.locator('.lc-route-name')).to_be_hidden()
-        assert abs(page.evaluate(under) - resting) < 1
-        expect(fixed.locator('[data-when="revised"]')).to_be_visible(timeout=5000)
-        expect(fixed.locator('.lc-route-name')).to_be_visible()
-        expect(refining).to_be_hidden()
-        assert abs(page.evaluate(under) - resting) < 1
-        # The Watch card: its proposal while it comes up, the running Watch
-        # once it has stood in view, and back again with the scroll.
-        card = page.locator('#watch .agent-watch-card')
-        scroll_to(page, '#watch .agent-watch-card', .7)
-        expect(card).to_have_attribute('data-state', 'proposal')
-        expect(card.get_by_text('Start Watch')).to_be_visible()
-        height = card.bounding_box()['height']
-        scroll_to(page, '#watch .agent-watch-card', .2)
-        expect(card).to_have_attribute('data-state', 'watching')
-        expect(card.get_by_text('Watch running')).to_be_visible()
-        assert abs(card.bounding_box()['height'] - height) < 1
-        scroll_to(page, '#watch .agent-watch-card', .7)
-        expect(card).to_have_attribute('data-state', 'proposal')
-        assert errors == []
-    finally:
-        context.close()
-
-
-def test_landing_shows_the_finding_at_once_to_a_reader_who_scrolls_on(browser, phase4_server):
-    context = browser.new_context(viewport={'width': 390, 'height': 844})
+@pytest.mark.parametrize('width,lang', [(1440, 'en'), (390, 'de'), (390, 'en'), (1440, 'de')])
+def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phase4_server, width, lang):
+    context = browser.new_context(viewport={'width': width, 'height': 900}, locale='en-US')
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
-        page.goto(phase4_server + '/', wait_until='networkidle')
-        review = page.locator('#review .lc-review')
-        expect(review).to_have_attribute('data-phase', 'plain')
-        # In one jump from above the chapter to the note high in the window
-        # (not in steps: on a slow machine the reading clock could run out
-        # between two of them): the scroll alone brings the finding.
-        page.evaluate("""() => {
-            const note = document.querySelector('#review .lc-note');
-            window.scrollTo({top: note.getBoundingClientRect().top + scrollY - innerHeight * .2, behavior: 'instant'});
-        }""")
-        expect(review).to_have_attribute('data-pace', 'quick')
-        expect(review).to_have_attribute('data-phase', 'found')
-        expect(review).to_have_attribute('data-settled', 'true')
-        expect(review.locator('.lc-reviewer-says [data-when="found"]').first).to_be_visible()
-        expect(review.locator('.lc-corrected')).to_have_class(re.compile(r'\bis-in\b'), timeout=2000)
-        # A reader who scrolls on gets the route without the refining line.
-        expect(review.locator('.lc-corrected [data-when="refining"]')).to_be_hidden()
-        expect(review.locator('.lc-corrected .lc-route-name')).to_be_visible()
+        page.goto(phase4_server + ('/de/' if lang == 'de' else '/'))
+        expect(page.locator('html')).to_have_attribute('lang', lang)
+        expect(page.locator('.lc-film')).to_have_count(5)
+        for figure in page.locator('.lc-film').all():
+            video = figure.locator('video')
+            base = f"/static/landing/films/{lang}/" + figure.get_attribute("data-film")
+            expect(video).to_have_attribute("lang", lang)
+            assert base + ".mp4" in video.get_attribute("data-desktop")
+            assert base + "-phone.mp4" in video.get_attribute("data-phone")
+            assert base + ".webp" in figure.locator("img").get_attribute("src")
+            assert base + "-phone.webp" in figure.locator("source").get_attribute("srcset")
+        expect(page.locator('.lc-film video[src]')).to_have_count(0)
+        page.locator('#sources .lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        video = page.locator('#sources video')
+        suffix = "-phone" if width == 390 else ""
+        expected = f"/static/landing/films/{lang}/sources{suffix}.mp4"
+        expect(video).to_have_attribute("src", re.compile(re.escape(expected)))
+        expect(page.locator('.lc-film video[src]')).to_have_count(1)
+        if video.evaluate("el => !!el.canPlayType('video/mp4; codecs=\"avc1.640028\"')"):
+            expect(page.locator('#sources .lc-film')).to_have_class(re.compile('lc-playing'))
+            page.locator('#sources .lc-toggle').click()
+            assert video.evaluate("el => el.paused")
     finally:
         context.close()
 
@@ -344,8 +244,8 @@ def test_landing_never_pans_sideways_while_scrolling(browser, phase4_server, wid
         context.close()
 
 
-@pytest.mark.parametrize('width', [1440, 900])
-def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_server, width):
+@pytest.mark.parametrize('width,path,product', [(1440, '/', 'Product'), (900, '/', 'Product'), (1440, '/de/', 'Produkt')])
+def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_server, width, path, product):
     # Semibold is wider: when the bar marked Watches instead of Product while
     # scrolling, Product and Watches moved by up to 1.8 px. Every link keeps
     # the width of its semibold self.
@@ -353,7 +253,7 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
-        page.goto(phase4_server + '/', wait_until='networkidle')
+        page.goto(phase4_server + path, wait_until='networkidle')
         boxes = page.evaluate("""async () => {
             const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             const read = () => ({
@@ -374,9 +274,9 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
         top, harness, watch = boxes
         # The chapters of the agent at work are one part of the page, the
         # Watch another.
-        assert top['current'] == ['Product'] and harness['current'] == ['Harness'] and watch['current'] == ['Watches']
+        assert top['current'] == [product] and harness['current'] == ['Harness'] and watch['current'] == ['Watches']
         assert watch['boxes'] == top['boxes'] == harness['boxes']
         # The invisible second line does not reach the accessible name.
-        expect(page.get_by_role('link', name='Product', exact=True)).to_have_count(1)
+        expect(page.get_by_role('link', name=product, exact=True)).to_have_count(1)
     finally:
         context.close()

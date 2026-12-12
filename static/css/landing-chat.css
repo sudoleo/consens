@@ -1,30 +1,9 @@
-/* ==========================================================================
-   consens.io — the landing page as one chat (templates/landing.html)
-
-   One column on one ground, as /app: the reader's messages in a bubble on
-   the right, the agent's answer without a surface on the left, the field
-   docked under the thread. Every product piece is a rebuild of /app in its
-   own tokens and words: the answer's shapes are the app's (answer-shapes.css
-   .md-figures, .md-timeline), the marks are .cx-claim, the workspace panel
-   follows workspace-view.css, the file preview file-viewer.css; the Watch
-   card is the app's own (watch-card.css). This file lays the page out as a
-   thread; type, tokens, the bar and the field itself come from landing.css,
-   which the page loads first.
-
-   The page is drawn in its last frame. Every state before it stands under
-   .lc-js, which landing-chat.js sets unless the reader asked for less
-   motion: without the script nothing is hidden and nothing waits.
-   ========================================================================== */
-
 .lc-page { background: var(--ground); }
 .lc-page .lp-nav,
 .lc-page .lp-footer { background: var(--ground); }
 
 .lc {
   --lc-col: min(720px, calc(100% - 2 * var(--page-gutter)));
-  /* Between two pieces of one answer. An answer is a few things with air
-     between them, never a block. */
-  --lc-gap: clamp(24px, 4svh, 36px);
   position: relative;
 }
 
@@ -137,7 +116,6 @@
 
 /* The chapter title shares the left edge of the answer below it. */
 .lc-beat {
-  /* Margin, not padding: the reveal measures the words, not the air above. */
   margin: clamp(76px, 12svh, 128px) 0 clamp(26px, 4svh, 40px);
   text-align: left;
 }
@@ -193,78 +171,6 @@
   .lc-horizon { display: none; }
 }
 
-/* The reader's message. */
-.lc-user {
-  display: flex;
-  justify-content: flex-end;
-  margin: 0 0 clamp(26px, 4.5vh, 40px);
-}
-.lc-bubble {
-  max-width: min(84%, 500px);
-  margin: 0;
-  padding: 12px 17px;
-  border-radius: var(--radius-xl);
-  background: var(--raise);
-  color: var(--ink);
-  font-size: var(--font-size-read);
-  line-height: var(--line-height-ui);
-}
-
-/* The agent's turn: no surface, the page is its paper. Its pieces stand
-   apart; only what belongs to one statement sits close. */
-.lc-agent { display: flex; flex-direction: column; min-width: 0; }
-.lc-agent > * { margin: 0; }
-.lc-agent > * + * { margin-top: var(--lc-gap); }
-.lc-agent > .lc-clock + * { margin-top: 14px; }
-.lc-agent > .lc-photo + .lc-answer,
-.lc-agent > .lc-answer + .lc-photo { margin-top: clamp(22px, 3.5vh, 30px); }
-.lc-agent > .lc-photo + .lc-sent { margin-top: 16px; }
-
-.lc-answer { display: grid; gap: 18px; min-width: 0; }
-.lc-answer p { font-size: var(--font-size-read); }
-
-/* What the answer comes down to: one line, a step above the reading size. */
-.lc-answer .lc-verdict {
-  color: var(--ink);
-  font-size: var(--font-size-title);
-  line-height: 1.4;
-}
-.lc-verdict strong { font-weight: var(--font-weight-semibold); }
-
-.lc .md-figures { margin: 0; font-size: var(--font-size-read); gap: 1.2em 2.2em; }
-.lc .md-figures > div { flex: 1; min-width: 7.5rem; }
-
-/* Three pictures on one line: one large, two beside it, filled edge to
-   edge (the app's collage, agent-workspace.css .md-picture-line). */
-.lc-collage-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  height: clamp(160px, 40vw, 268px);
-  overflow: hidden;
-  border-radius: var(--radius-md);
-}
-.lc-collage-grid img { border-radius: var(--radius-sm); width: 100%; height: 100%; object-fit: cover; }
-.lc-collage-grid .is-lead { grid-row: span 2; }
-.lc-photo img {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--radius-md);
-}
-.lc-collage figcaption,
-.lc-photo figcaption,
-.lc-ws figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-top: 9px;
-  color: var(--ink);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-}
 /* Who took a picture and under which licence, each name a link to its file
    on Wikimedia Commons. Quiet, but a link is still told apart by its line. */
 .lc-credit { color: var(--ink-3); font-weight: var(--font-weight-regular); }
@@ -277,395 +183,201 @@
 @media (hover: hover) and (pointer: fine) {
   .lc-credit a:hover { color: var(--ink); }
 }
-.lc-credit a:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 2px; }
 
-/* The way to a Watch that is running in public, under the example's own. */
-.lc-agent > .lc-sent + .lc-live { margin-top: 6px; }
-.lc-live { align-self: flex-start; height: 40px; font-size: var(--font-size-sm); }
-
-/* --------------------------------------------------------------------------
-   The workspace: the panel of /app in the thread. A window that floats, so
-   it has the one surface with a lift; its screen is the tinted field of the
-   panel. Title, the Browser | Terminal switch with the open tab raised, the
-   quiet line that says what the agent is doing there.
-   -------------------------------------------------------------------------- */
-.lc-ws-win {
-  border-radius: var(--radius-xl);
-  background: var(--ground);
-  box-shadow: var(--lift), 0 0 0 1px var(--line-soft);
+.lc-cutout { position: absolute; pointer-events: none; }
+.lc-films {
+  width: min(100%, 1400px, max(880px, 132svh));
+  margin-inline: auto;
 }
-.dark-mode .lc-ws-win { background: var(--side); box-shadow: var(--lift), 0 0 0 1px var(--line); }
-.lc-ws-head {
+.lc-films .lc-beat {
+  margin-inline: max(var(--page-gutter), 7%);
+  margin-bottom: 0;
+}
+.lc-summary {
+  margin: 18px 0 0;
+  color: var(--ink-2);
+  font-size: clamp(1rem, 1.5vw, 1.1875rem);
+  line-height: 1.56;
+  max-width: 64ch;
+  text-wrap: pretty;
+}
+.lc-film { margin: 0; min-width: 0; }
+.lc-device { position: relative; isolation: isolate; }
+.lc-screen {
+  position: relative;
+  aspect-ratio: 8/5;
+  clip-path: url(#lc-laptop);
+}
+.lc-device::before {
+  content: "";
+  position: absolute;
+  inset: 88% 6% 6%;
+  background: radial-gradient(ellipse, #0006, #0003 55%, transparent 72%);
+  filter: blur(5px);
+}
+.lc-screen :is(img, video) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lc-screen video { opacity: 0; transition: opacity var(--dur-state) var(--ease-standard); }
+.lc-ready video { opacity: 1; }
+.lc-interactive .lc-screen { cursor: pointer; }
+.lc-status { display: none; }
+.lc-tools, .lc-interactive .lc-fallback { display: none; }
+.lc-interactive .lc-tools {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 12px 10px 16px;
-}
-.lc-ws-title { color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
-.lc-ws-tabs {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--raise);
-}
-.lc-ws-tabs span {
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
+  margin: -2.7% auto 0;
+  position: relative;
   color: var(--ink-3);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-semibold);
+  width: min(76%, 520px);
 }
-.lc-ws-tabs .is-active { background: var(--ground); color: var(--ink); }
-.dark-mode .lc-ws-tabs .is-active { background: color-mix(in srgb, var(--ink) 12%, var(--raise)); }
-.lc-ws-tools { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 28px; }
-.lc-ws-status {
+.lc-tools button:not([hidden]) {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.lc-toggle svg { fill: currentColor; display: block; }
+.lc-toggle span span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.lc-toggle .lc-pause, .lc-playing .lc-play { display: none; }
+.lc-playing .lc-pause { display: block; }
+.lc-clock { font: var(--font-size-xs)/1 var(--font-sans); font-variant-numeric: tabular-nums; min-width: 4ch; }
+.lc-tools input {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  color: var(--ink-3);
-  font-size: var(--font-size-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.lc-ws-take {
-  flex: none;
-  padding: 7px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--ground);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.2;
-}
-/* Whose turn it is, right above the picture (workspace-view.css
-   .workspace-view-turn): a dot in the pause tone while the agent waits for
-   the reader, a title over one quiet line, the one strong button. */
-.lc-ws-turn {
-  display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 12px;
-  margin: 2px 12px 12px 16px;
-}
-.lc-ws-turn-dot { align-self: start; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--partial); }
-.lc-ws-turn p { display: grid; min-width: 0; margin: 0; }
-.lc-ws-turn strong { color: var(--ink); font-size: var(--font-size-ui); font-weight: var(--font-weight-semibold); line-height: 18px; }
-.lc-ws-turn p span { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 16px; }
-.lc-ws-screen {
-  margin: 0 12px;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--raise);
-}
-.lc-ws-win { padding-bottom: 12px; }
-
-/* The terminal uses the same ground and ink as xterm in the app. */
-.lc-ws-terminal {
-  padding: 14px 16px 15px;
-  color: var(--ink);
-  font: var(--font-weight-regular) var(--font-size-ui) / 1.65 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-.lc-term-line { margin: 0; white-space: nowrap; }
-.lc-term-line.is-command::before { content: "$ "; color: var(--ink-3); }
-.lc-term-row { display: flex; justify-content: space-between; gap: 8px; }
-.lc-term-line.is-command { margin-bottom: 8px; color: var(--ink-3); }
-
-.lc-book { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); background: var(--ground); }
-.dark-mode .lc-book { background: var(--raise); }
-.lc-ws-browser { box-shadow: inset 0 0 0 1px var(--line-soft); }
-.lc-book img { width: 100%; height: 100%; min-height: 190px; object-fit: cover; }
-.lc-book-body { display: grid; align-content: center; gap: 4px; padding: clamp(16px, 3vw, 24px); color: var(--ink-3); font-size: var(--font-size-ui); }
-.lc-book-body > b { margin-bottom: 2px; color: var(--ink); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
-.lc-book-total { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 0 0; }
-.lc-book-total b { color: var(--ink); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums; }
-
-/* --------------------------------------------------------------------------
-   The file preview: the viewer of /app (file-viewer.js) in the thread. The
-   file's name and what it holds in the head, Download, a rail of thumbnails
-   and the page. A page of a file is white in both themes.
-   -------------------------------------------------------------------------- */
-.lc-viewer-glyph { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.lc-viewer .lc-ws-head { gap: 10px; }
-.lc-viewer-tool {
-  flex: none;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--raise);
-  color: var(--ink);
-  font-size: var(--font-size-ui);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.2;
-}
-.lc-viewer-main { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 10px; margin: 0 12px; }
-.lc-viewer-rail { display: grid; align-content: start; gap: 8px; margin: 0; padding: 2px; list-style: none; }
-.lc-viewer-rail li {
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  aspect-ratio: 16 / 9;
-  padding: 0 9px;
-  border-radius: 4px;
-  background: #fff;
-  box-shadow: 0 0 0 1px var(--line);
-}
-.lc-viewer-rail i { width: 78%; height: 3px; border-radius: 2px; background: rgba(10, 10, 10, 0.16); }
-.lc-viewer-rail i:first-child { width: 52%; height: 4px; background: rgba(10, 10, 10, 0.55); }
-.lc-viewer-rail i:nth-child(3) { width: 60%; }
-.lc-viewer-rail .is-title { background: #0a0a0a; }
-.lc-viewer-rail .is-title i { background: rgba(255, 255, 255, 0.4); }
-.lc-viewer-rail .is-title i:first-child { background: rgba(255, 255, 255, 0.9); }
-.lc-viewer-rail .is-active { box-shadow: 0 0 0 2px var(--ink); }
-.lc-viewer-stage {
-  display: grid;
-  align-content: center;
-  padding: clamp(12px, 2.4vw, 20px);
-  border-radius: var(--radius-sm);
-  background: var(--raise);
-}
-.lc-slide {
-  position: relative;
-  display: grid;
-  align-content: center;
-  aspect-ratio: 16 / 9;
-  padding: 0 8% 4%;
-  border-radius: 3px;
-  background: #fff;
-  color: #0a0a0a;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 26px -14px rgba(0, 0, 0, 0.32);
-  container-type: inline-size;
-}
-.lc-slide p { margin: 0; }
-.lc-slide-kicker { color: #5e5e5e; font-size: 2.5cqw; font-weight: var(--font-weight-semibold); }
-.lc-slide .lc-slide-title { margin-top: 1cqw; font-size: 8.4cqw; font-weight: var(--font-weight-semibold); line-height: 1.05; letter-spacing: -0.035em; }
-.lc-slide .lc-slide-line { margin-top: 2.2cqw; color: #5e5e5e; font-size: 3.1cqw; }
-/* The way there as a line with its three stops. */
-.lc-slide-route { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: 6.4cqw 0 0; padding: 0; list-style: none; }
-.lc-slide-route::before { content: ""; position: absolute; top: 0.85cqw; left: 1cqw; width: 67.6%; height: 0.36cqw; background: #0a0a0a; }
-.lc-slide-route li { position: relative; display: grid; gap: 0.5cqw; padding-top: 3.6cqw; }
-.lc-slide-route li::before { content: ""; position: absolute; top: 0; left: 0; width: 2cqw; height: 2cqw; border-radius: 50%; background: #0a0a0a; }
-.lc-slide-route b { font-size: 3cqw; font-weight: var(--font-weight-semibold); }
-.lc-slide-route span { color: #5e5e5e; font-size: 2.4cqw; }
-.lc-slide-foot { position: absolute; right: 8%; bottom: 6%; left: 8%; display: flex; justify-content: space-between; color: #6b6b6b; font-size: 2.1cqw; }
-
-/* --------------------------------------------------------------------------
-   The review
-   -------------------------------------------------------------------------- */
-/* Only the day that changes is shown. The line links the two stops
-   without relying on colour to distinguish the correction. */
-.lc-review {
-  --lc-gap: 20px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(4, auto);
-  position: relative;
-  padding-left: 32px;
-}
-.lc-review::before {
-  content: "";
-  position: absolute;
-  left: 6px;
-  top: 10px;
-  grid-row: 1 / 4;
-  bottom: calc(-10px - var(--lc-gap));
-  width: 1px;
-  background: var(--line);
-}
-.lc-review .lc-route-label {
-  position: relative;
+  appearance: none;
+  height: 44px;
   margin: 0;
-  color: var(--ink-3);
-  font-size: var(--font-size-sm);
-  line-height: 20px;
+  cursor: pointer;
+  background: linear-gradient(to right, var(--ink) var(--progress,0%), var(--line) 0) center / 100% 3px no-repeat;
 }
-.lc-route-label::before {
-  content: "";
-  position: absolute;
-  left: -32px;
-  top: 4px;
-  width: 13px;
-  height: 13px;
-  border: 2px solid var(--ink-3);
-  border-radius: 50%;
-  background: var(--ground);
-  box-shadow: 0 0 0 4px var(--ground);
+.lc-tools input::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.lc-tools input::-moz-range-thumb { border: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
+.lc-tools input:disabled { opacity: .6; cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .lc-tools button:hover { color: var(--ink); background: var(--line); }
 }
-.lc-fixed .lc-route-label::before {
-  background: var(--agree);
-  border-color: var(--ground);
-}
-.lc-review .lc-route-name {
-  margin: 0;
-  font-size: clamp(1.25rem, 2.3vw, 1.75rem);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -.028em;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-.lc-claims, .lc-fixed { display: grid; gap: 6px; justify-items: start; }
-.lc-reviewers {
-  display: grid;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line-soft);
-}
-.lc-reviewer {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line-soft);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  color: var(--ink);
-  font-size: var(--font-size-base);
-  line-height: var(--line-height-ui);
-}
-.lc-reviewer-mark { display: grid; flex: none; place-items: center; width: 22px; height: 22px; }
-.lc-reviewer-mark img { width: 20px; height: 20px; object-fit: contain; }
-.lc-reviewer-mark img { filter: grayscale(1) brightness(0) opacity(0.72); }
-.dark-mode .lc-reviewer-mark img { filter: grayscale(1) brightness(0) invert(1) opacity(0.8); }
-.lc-reviewer b { font-weight: var(--font-weight-semibold); }
-/* Both wordings of a line stand in the same place, so the change from
-   reading to the finding moves nothing. */
-.lc-reviewer-says { display: grid; margin-left: auto; justify-items: end; text-align: right; min-width: 0; color: var(--ink-3); }
-.lc-reviewer-says > span {
-  display: inline-flex;
-  grid-area: 1 / 1;
-  align-items: center;
-  gap: 8px;
-  transition: opacity var(--dur-layer) var(--ease-standard) calc(var(--nth, 0) * var(--dur-press)), visibility 0s;
-}
-.lc-reviewer + .lc-reviewer { --nth: 1; }
-.lc-reviewer-says [data-kind="wrong"] { color: var(--ink); font-weight: var(--font-weight-medium); }
-.lc-reviewer-says [data-when="reviewing"] { visibility: hidden; opacity: 0; }
+.lc-tools :focus-visible, .lc-credits summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.lc-fallback { display: block; width: fit-content; margin: auto; }
+.lc-credits { color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.6; margin: 9px auto 0; max-width: var(--lc-col); text-align: center; }
+.lc-credits summary { cursor: pointer; width: fit-content; margin-inline: auto; }
+.lc-credits p { margin: .75em auto 0; }
+.lc-live { margin: 16px auto 0; }
+.lc-film:fullscreen { background: #050505; display: grid; align-content: center; justify-items: center; }
+.lc-film:fullscreen .lc-device { width: min(100%, calc((100vh - 60px) * 1.6)); }
+.lc-film:fullscreen .lc-screen { clip-path: none; }
+.lc-film:fullscreen .lc-tools { color: white; margin-top: 0; --ink: white; --line: #ffffff3d; }
+.lc-film:fullscreen .lc-device::before { display: none; }
+.lc-expand[hidden] { display: none; }
 
-
-/* The review, as it happens. The page stands in its last frame without
-   script and under reduced motion (the mark, the note, the revised route);
-   landing-chat.js plays the way there once: "plain" (the plan), "reviewing"
-   (the reviewers read, a sheen over the plan), "found". Everything before
-   "found" is written here as the exception. */
-.lc-js .lc-review:not([data-phase="found"]) .lc-reviewer-says [data-when="reviewing"] { visibility: visible; opacity: 1; transition-delay: 0s; }
-.lc-js .lc-review:not([data-phase="found"]) .lc-reviewer-says [data-when="found"] { visibility: hidden; opacity: 0; transition-delay: 0s; }
-/* A reader who scrolls on gets the finding without the waits between its
-   pieces (landing-chat.js sets the pace): they arrive together, while the
-   place is still in the window. */
-.lc-js .lc-review[data-pace="quick"] { --lc-wait: 0; }
-.lc-js .lc-review[data-pace="quick"] .lc-note { transition-duration: var(--dur-state); }
-
-/* The mark is drawn over its words from the left, as a marker is. It is a
-   picture of the app's mark (.cx-claim.is-major) in the same colour, on a
-   layer that can grow; it takes no room, so no line breaks anew. */
-.lc-review .cx-claim.is-major {
-  margin: 0 -0.14em;
-  padding: 0.1em 0.14em;
-  background-color: transparent;
-  background-image: linear-gradient(var(--cx-mark), var(--cx-mark));
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  box-shadow: none;
-  transition: background-size var(--dur-light) var(--ease-out) calc(var(--dur-state) * var(--lc-wait, 1));
+/* The phone video fills the safe area between the status bar and home indicator.
+   Match the picture media query so the poster and player always agree. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .lc-films .lc-beat { margin-inline: var(--page-gutter); }
+  .lc-films .lc-summary { margin-top: 14px; }
+  .lc-film { margin-top: 34px; }
+  .lc-film .lc-device {
+    width: min(84%, 356px, max(258px, calc((100svh - 194px) * .474)));
+    margin-inline: auto;
+    container-type: inline-size;
+    filter: drop-shadow(0 14px 16px #0002);
+  }
+  .lc-film:fullscreen .lc-device { width: min(96vw, 43svh); }
+  .lc-device::before {
+    inset: 0;
+    filter: none;
+    border-radius: 14.15% / 6.7%;
+    background:
+      linear-gradient(94deg,#404147 0%,#a7a9ac 1%,#535457 3%,#27282a 9%,#656668 34%,#333437 86%,#96979b 98%,#343538);
+    box-shadow: inset 0 0 0 1px #343437, inset 0 0 0 2px #ffffff38;
+    z-index: -2;
+  }
+  .lc-device::after {
+    content: "";
+    position: absolute;
+    inset: 1cqw;
+    border-radius: 13.6cqw;
+    background: #050505;
+    box-shadow: inset 0 0 0 1px #050505, 0 0 0 .5px #000a;
+    z-index: -1;
+  }
+  .lc-status {
+    position: absolute;
+    inset: 4.1cqw 9.1cqw auto;
+    height: 8cqw;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #f7f7f7;
+    font: 600 3.8cqw/1 -apple-system, var(--font-sans);
+    letter-spacing: -.025em;
+    padding-left: 2cqw;
+  }
+  .lc-status svg { width: 17cqw; }
+  .lc-status i {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 29cqw;
+    height: 8cqw;
+    border-radius: 12cqw;
+    background: radial-gradient(circle at 87% 48%,#171c2f .45cqw,#070917 1.18cqw,#17181b 1.38cqw,transparent 1.6cqw), #000;
+    box-shadow: 0 0 0 .3px #ffffff18;
+  }
+  .lc-device .lc-screen {
+    clip-path: none;
+    width: 93.6%;
+    margin-inline: auto;
+    aspect-ratio: 390/752;
+    background: #050505;
+    overflow: hidden;
+    border-radius: 0 0 6cqw 6cqw;
+  }
+  .lc-device { display: grid; grid-template-rows: auto auto; }
+  .lc-device .lc-status::before {
+    content: "";
+    position: absolute;
+    top: 38cqw;
+    left: -9.5cqw;
+    width: .6cqw;
+    height: 12cqw;
+    background: linear-gradient(#999,#333 8%,#666 94%,#aaa);
+    box-shadow: 0 16cqw #4a4b4d, 100cqw 7cqw #424348;
+    border-radius: 2px;
+    z-index: -1;
+  }
+  .lc-screen { margin-block: 14.5cqw 10.1cqw; }
+  .lc-status::after {
+    content: "";
+    position: absolute;
+    width: 31cqw;
+    height: 1.1cqw;
+    background: #ececec;
+    border-radius: 3px;
+    top: 194.8cqw;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .lc-interactive .lc-tools { width: min(92%, 345px); gap: 8px; margin-top: 14px; }
+  .lc-credits { margin-top: 6px; }
 }
-.lc-js .lc-review:not([data-phase="found"]) .cx-claim.is-major { background-size: 0% 100%; transition-delay: 0s; }
-/* Let the same words carry the objection as in a reviewed answer. */
-.lc-js .lc-review:not([data-phase="found"]) .lc-claims .cx-claim.is-major { color: inherit; }
-.lc-reviewer-says [data-kind="wrong"]::before {
-  content: "";
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--dispute);
+@media (prefers-reduced-motion: reduce) {
+  .lc-screen video { transition: none; }
 }
-
-.lc-note {
-  color: var(--ink-3);
-  font-size: var(--font-size-base);
-  line-height: var(--line-height-ui);
-  text-wrap: pretty;
-  transition: opacity var(--dur-layer) var(--ease-out) calc(var(--dur-layer) * var(--lc-wait, 1));
+@media (forced-colors: active) {
+  .lc-tools input { appearance: auto; }
 }
-.lc-js .lc-review:not([data-phase="found"]) .lc-note { opacity: 0; transition-delay: 0s; }
-
-/* Between the finding and the corrected route the agent refines its answer:
-   the line /app keeps over an answer that may still change
-   (agent-activity.js, "Refining the answer…"), with one pass of the sheen.
-   Both wordings stand in the same place and the route keeps its room, so the
-   change moves nothing. The clock is the piece's own arrival (.is-in), in
-   delays; a reader who scrolls on (data-pace="quick") gets the route at once. */
-.lc-fixed .lc-route-label { display: grid; }
-.lc-fixed .lc-route-label > span { grid-area: 1 / 1; }
-.lc-fixed [data-when="refining"] { visibility: hidden; opacity: 0; }
-.lc-js .lc-fixed { --lc-refine: calc(var(--dur-beat) * var(--lc-wait, 1)); --lc-refined: calc(var(--lc-refine) + var(--dur-layer)); }
-.lc-js .lc-fixed [data-when="refining"] {
-  transition: opacity var(--dur-layer) var(--ease-standard) var(--lc-refine), visibility 0s var(--lc-refined);
-}
-.lc-js .lc-fixed :is([data-when="revised"], .lc-route-name) {
-  transition: opacity var(--dur-layer) var(--ease-out) var(--lc-refined), visibility 0s var(--lc-refined);
-}
-.lc-js .lc-fixed .lc-route-label::before {
-  transition: background-color var(--dur-layer) var(--ease-out) var(--lc-refined),
-    border-color var(--dur-layer) var(--ease-out) var(--lc-refined),
-    box-shadow var(--dur-layer) var(--ease-out) var(--lc-refined);
-}
-.lc-js .lc-fixed:not(.is-in) [data-when="refining"] { visibility: visible; opacity: 1; transition: none; }
-.lc-js .lc-fixed:not(.is-in) :is([data-when="revised"], .lc-route-name) { visibility: hidden; opacity: 0; transition: none; }
-/* Until the route stands its stop is open, as the one before it. */
-.lc-js .lc-fixed:not(.is-in) .lc-route-label::before {
-  border-color: var(--ink-3);
-  background: var(--ground);
-  box-shadow: 0 0 0 4px var(--ground);
-  transition: none;
-}
-.lc-js .lc-fixed.is-in [data-when="refining"] {
-  -webkit-mask-image: linear-gradient(105deg, #000 40%, rgba(0, 0, 0, 0.55) 50%, #000 60%);
-  mask-image: linear-gradient(105deg, #000 40%, rgba(0, 0, 0, 0.55) 50%, #000 60%);
-  -webkit-mask-size: 250% 100%;
-  mask-size: 250% 100%;
-  animation: lpAgentMask var(--dur-beat) var(--ease-linear) 1;
-}
-.lc-js .lc-review[data-pace="quick"] .lc-fixed [data-when="refining"] { display: none; }
-
-/* --------------------------------------------------------------------------
-   The Watch
-   -------------------------------------------------------------------------- */
-/* The Watch card is the app's own: watch-card.css, which landing.css imports,
-   draws it here with the classes it has in /app. This page adds only what it
-   does with the card. It shows one of the two sets of words that stand in the
-   markup, where a German page translates them; its buttons are pictures;
-   and the Start button gives way under the scroll before the Watch runs. */
-[data-watch][data-state="watching"] [data-when="proposal"],
-[data-watch]:not([data-state="watching"]) [data-when="watching"] { display: none; }
-.lc .agent-watch-card :is(.agent-watch-start, .agent-watch-change, .agent-watch-end) { cursor: default; }
-.lc .agent-watch-card .agent-watch-start {
-  transition: transform var(--dur-press) var(--ease-standard), opacity var(--dur-press) var(--ease-standard);
-}
-.lc .agent-watch-card[data-state="pressing"] .agent-watch-start { opacity: 0.72; transform: scale(0.96); }
-.lc-watchrun svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-
-/* The two states occupy the same space while the visitor scrolls.
-   Reserve two lines for the next check on narrow screens. */
-@media (max-width: 640px) {
-  .lc .agent-watch-actions { min-height: 44px; }
-  .lc .agent-watch-next { line-height: 1.35; }
-}
-
-/* The day that starts later in the same chat, as a messenger separates its
-   days (agent-chat.css .thread-day): one tinted capsule, no rule. */
-.lc-day { margin: clamp(64px, 10vh, 96px) 0 clamp(30px, 5vh, 44px); text-align: center; }
-.lc-day span {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--raise);
-  color: var(--ink-2);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  line-height: 1.4;
-}
-.lc-sent { color: var(--ink-3); font-size: var(--font-size-sm); }
 
 /* --------------------------------------------------------------------------
    The model families: a few quiet lines of marks before the last line of
@@ -700,6 +412,11 @@
   overflow-x: clip;
 }
 .lc-dock.is-end { padding-top: 10px; }
+/* Keep the field in flow and out of the way of the film controls. */
+.lc-dock.is-away:not(:focus-within) { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .lc-dock { transition: opacity var(--dur-state) var(--ease-standard), visibility var(--dur-state) var(--ease-standard); }
+}
 .lc-dock::before {
   content: "";
   position: absolute;
@@ -802,42 +519,7 @@
   text-wrap: balance;
 }
 
-/* --------------------------------------------------------------------------
-   Scroll reveal. Armed by landing-chat.js (.lc-js on <html>), so the page stands
-   whole without script and under reduced motion. A piece is in the flow
-   from the first frame and only changes opacity and offset: nothing below
-   it ever moves.
-   -------------------------------------------------------------------------- */
-.lc-js [data-reveal] {
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity var(--dur-light) var(--ease-out), transform calc(var(--dur-light) * 1.35) var(--ease-out);
-}
-.lc-js .lc-user[data-reveal] { transform: translateY(18px) scale(0.97); transform-origin: 100% 100%; }
-.lc-js [data-reveal].is-in { opacity: 1; transform: none; }
-
-/* The terminal prints its lines one after the other once it stands. */
-.lc-js .lc-ws .lc-term-line { opacity: 0; transition: opacity var(--dur-state) var(--ease-standard); }
-.lc-js .lc-ws.is-in .lc-term-line { opacity: 1; transition-delay: calc(var(--dur-layer) + var(--n, 0) * var(--dur-press)); }
-.lc-term-line:nth-child(2) { --n: 1; }
-.lc-term-line:nth-child(3) { --n: 2; }
-.lc-term-line:nth-child(4) { --n: 3; }
 @media (max-width: 600px) {
-  .lc-bubble { max-width: 88%; font-size: var(--font-size-base); }
-  .lc-answer p,
-  .lc .md-figures { font-size: var(--font-size-base); }
-  .lc-answer .lc-verdict { font-size: var(--font-size-lg); }
-  .lc-reviewer { font-size: var(--font-size-sm); }
-  .lc-review .lc-note { font-size: var(--font-size-sm); }
-  .lc-viewer-main { grid-template-columns: minmax(0, 1fr); }
-  .lc-viewer-rail { display: none; }
-  /* The panel's head on a narrow panel: title and tabs keep the first row,
-     the line takes a second one. */
-  .lc-ws-head { flex-wrap: wrap; row-gap: 6px; }
-  .lc-ws-tools { flex-basis: 100%; }
-  .lc-ws-terminal { padding: 12px 12px 13px; font-size: var(--font-size-xs); }
-  .lc-book { grid-template-columns: minmax(0, 1fr); }
-  .lc-book img { height: 100px; min-height: 0; }
   /* Two rows on a phone are the question and one row of tools: (+), the
      reviewers' words, Send. The reviewers' marks give way (landing.css), so
      their words move to the right end, beside Send. */

@@ -25,7 +25,6 @@
   <meta name="twitter:image:alt" content="One AI does the work. Several check it. | consens.io">
   <title>The AI Agent Other AI Models Check | consens.io</title>
   <link rel="stylesheet" href="{{ asset_url('/static/css/landing.css') }}">
-  <link rel="stylesheet" href="{{ asset_url('/static/css/answer-shapes.css') }}">
   <link rel="stylesheet" href="{{ asset_url('/static/css/landing-chat.css') }}">
   {% include "partials/head_icons.html" %}
   {#- Die Entitaet hinter der Domain steht in app/core/seo_entity.py und wird
@@ -70,26 +69,49 @@
 <body class="lc-page">
   {% include "partials/public_nav.html" %}
 
-  {#- The page is one chat, as in /app: a short claim, then a thread the
-      reader scrolls through, and the field docked under it the whole way
-      down. The thread plays one question from start to finish, a trip by
-      car, and each chapter shows one thing the product does with it: the
-      review, the workspace, files, the browser, a Watch. Nothing stands
-      beside the thread.
+  {% set film_language = 'de' if request.state.language is defined and request.state.language == 'de' else 'en' %}
+  {% macro film(clip, chapter) %}
+  {% set base = '/static/landing/films/' ~ film_language ~ '/' ~ clip %}
+  <figure class="lc-film" aria-labelledby="{{ chapter }}-title" data-film="{{ clip }}">
+    <div class="lc-device">
+      <div class="lc-screen">
+        <picture>
+          <source media="(max-width: 720px) and (orientation: portrait)" srcset="{{ asset_url(base ~ '-phone.webp') }}">
+          <img width="1952" height="1220" loading="lazy" decoding="async" alt="" src="{{ asset_url(base ~ '.webp') }}">
+        </picture>
+        <video playsinline muted loop preload="none" lang="{{ film_language }}" aria-labelledby="{{ chapter }}-title" aria-describedby="{{ chapter }}-summary"
+               data-desktop="{{ asset_url(base ~ '.mp4') }}" data-phone="{{ asset_url(base ~ '-phone.mp4') }}"></video>
+      </div>
+      <div class="lc-status" aria-hidden="true">
+        <span data-i18n-skip>9:41</span><i></i>
+        <svg viewBox="0 0 74 14" fill="currentColor">
+          <path d="M1 9h3v4H1zM6 7h3v6H6zM11 4h3v9h-3zM16 1h3v12h-3z"/>
+          <path d="M23 4q9-8 18 0l-2 2q-7-6-14 0zm3.3 3.2q5.7-5 11.4 0l-2 2q-3.7-3-7.4 0zM30 10.5q2-2 4 0l-2 2.4z"/>
+          <rect x="46" y="1" width="24" height="12" rx="3.5" stroke="currentColor" fill="none" opacity=".65"/>
+          <rect x="48" y="3" width="20" height="8" rx="2"/><path d="M72 5q3 2 0 4Z"/>
+        </svg>
+      </div>
+    </div>
+    <div class="lc-tools">
+      <button type="button" class="lc-toggle">
+        <span class="lc-play"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.6Q3 .8 4.7 1.8l8.4 5.3q1.5.9 0 1.8l-8.4 5.3Q3 15.2 3 13.4Z"/></svg><span>Play video</span></span>
+        <span class="lc-pause"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span>Pause video</span></span>
+      </button>
+      <input type="range" min="0" max="1" value="0" step="0.1" aria-label="Video position" disabled>
+      <span class="lc-clock" data-i18n-skip></span>
+      <button type="button" class="lc-expand" aria-label="Full screen">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <path d="M2 7V2h5m6 0h5v5M2 13v5h5m6 0h5v-5"/>
+        </svg>
+      </button>
+    </div>
+    <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '.mp4') }}">Open video</a>
+  </figure>
+  {% endmacro %}
 
-      The dates, reviewer responses, amounts and hotel are illustrative.
-      The example must not read like a live report on the road.
-
-      Every piece stands in the markup in its last frame, so the page reads
-      whole without script, in a reader mode and to a crawler.
-      landing-chat.js plays the way there (landing-chat.css .lc-js). -#}
-  {#- An amount that stands alone has no word a dictionary could turn
-      (docs/i18n.md): the German page writes it with its own separators
-      and the sign behind. -#}
-  {% set german = request.state.language is defined and request.state.language == 'de' %}
   <main id="main" class="lc">
     <!-- ============================================================ INTRO
-         What the product is, in one line: the chat below is the explanation.
+         What the product is, in one line: the films below show it at work.
          Above the claim, what kind of thing it is, as Apple names a product
          over its headline: an agent harness. -->
     <header class="lc-intro" id="product">
@@ -103,268 +125,78 @@
       <a class="lc-intro-hint" href="#harness">See where the AIs disagree.<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6"/></svg></a>
     </header>
 
-    <div class="lc-thread">
-
-      {#- The bar marks the part of the page the reader is in
-          (public-nav.js trackSections): #harness is the agent at work, its
-          reviewers, its computer, its files and its browser, #watch what it
-          does afterwards. A part is as tall as what it holds. -#}
+    <svg class="lc-cutout" width="0" height="0" aria-hidden="true">
+      <defs>
+        <clipPath id="lc-laptop" clipPathUnits="objectBoundingBox">
+          <path d="M.1237 .8778V.119Q.1237 .0856 .1448 .0856H.8552Q.8763 .0856 .8763 .119V.8778H.928Q.9303 .8778 .9303 .8802V.888Q.9303 .9045 .9095 .9045H.852V.908H.789V.9045H.211V.908H.148V.9045H.0905Q.0697 .9045 .0697 .888V.8802Q.0697 .8778 .072 .8778Z"/>
+        </clipPath>
+      </defs>
+    </svg>
+    <div class="lc-films">
       <div class="lc-part" id="harness">
 
       <section class="lc-part" id="review">
-      <header class="lc-beat lc-beat--first" data-reveal>
-        <p class="lp-eyebrow">01 · Example</p>
-        <h2 class="lc-h2">Two AIs check the route.</h2>
-      </header>
+        <header class="lc-beat lc-beat--first">
+          <p class="lp-eyebrow">01 · Example</p>
+          <h2 class="lc-h2" id="review-title">Five days in South Tyrol.</h2>
+          <p class="lc-summary" id="review-summary">An AI plans the trip. Claude flags a pass that may still be closed. You change the route and ask for an alert when it opens.</p>
+        </header>
+        {{ film('trip', 'review') }}
+        <details class="lc-credits"><summary>About the demos</summary>
+          <p>These silent demos show the app with a fictional account, simulated replies and sample data.</p>
+          <span class="lc-credit">Photos, cropped: <a href="https://commons.wikimedia.org/wiki/File:Lago_di_Carezza_and_Latemar,_Carezza,_Trentino-Alto_Adige,_Italy,_2025_October.jpg" rel="noopener" data-i18n-skip>Ximonic</a>, <a href="https://commons.wikimedia.org/wiki/File:Stelvio_Pass_Bolzano_side_3.jpg" rel="noopener" data-i18n-skip>kallerna</a>, <a href="https://commons.wikimedia.org/wiki/File:Malcesine_Blick_auf_den_Lago_di_Garda_%26_das_Castello_Scaligero_09.jpg" rel="noopener" data-i18n-skip>Zairon</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></span>
+        </details>
+      </section>
 
-      <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Plan a five-day road trip through South Tyrol for two, starting 10 May.</p>
-      </div>
+      <section class="lc-part" id="refinement">
+        <header class="lc-beat">
+          <p class="lp-eyebrow">02 · Refinement</p>
+          <h2 class="lc-h2" id="refinement-title">Will 720 fans catch the last train?</h2>
+          <p class="lc-summary" id="refinement-summary">The first draft forgets boarding time. The reviewers catch it, and the agent corrects both the arrival time and the number of buses.</p>
+        </header>
+        {{ film('check', 'refinement') }}
+      </section>
 
-      <article class="lc-agent lc-review" data-review aria-label="The same answer, reviewed">
-        <div class="lp-agent-answer lc-answer lc-claims" data-reveal>
-          <p class="lc-route-label">Day 3 · 12 May</p>
-          <p class="lc-route-name"><span class="cx-claim is-audit is-major">Stelvio Pass</span></p>
-        </div>
-
-        <ul class="lc-reviewers" data-reveal>
-          <li class="lc-reviewer">
-            <span class="lc-reviewer-mark"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="20" height="20"></span>
-            <b data-i18n-skip>Claude</b>
-            <span class="lc-reviewer-says">
-              <span data-when="reviewing" aria-hidden="true">Reading…</span>
-              <span data-when="found" data-kind="wrong">Closed on 12 May</span>
-            </span>
-          </li>
-          <li class="lc-reviewer">
-            <span class="lc-reviewer-mark"><img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="" width="20" height="20"></span>
-            <b data-i18n-skip>DeepSeek</b>
-            <span class="lc-reviewer-says">
-              <span data-when="reviewing" aria-hidden="true">Reading…</span>
-              <span data-when="found">No objections</span>
-            </span>
-          </li>
-        </ul>
-
-        <p class="lc-note" role="note">The pass usually opens in late May.</p>
-        <div class="lc-fixed lc-corrected" data-reveal data-after-review>
-          <p class="lc-route-label">
-            <span data-when="refining" aria-hidden="true">Refining the answer…</span>
-            <span data-when="revised">Revised route</span>
-          </p>
-          <p class="lc-route-name">Lake Resia via the Reschen Pass</p>
-        </div>
-      </article>
+      <section class="lc-part" id="sources">
+        <header class="lc-beat">
+          <p class="lp-eyebrow">03 · Source checks</p>
+          <h2 class="lc-h2" id="sources-title">How long is a day on Venus?</h2>
+          <p class="lc-summary" id="sources-summary">Two reviewers check the claim against ESA and NASA sources. Their notes explain why 243 days and 117 days are both right.</p>
+        </header>
+        {{ film('sources', 'sources') }}
       </section>
 
       <section class="lc-part" id="workspace">
-      <header class="lc-beat" data-reveal>
-        <p class="lp-eyebrow">02 · Workspace</p>
-        <h2 class="lc-h2">The agent runs the numbers.</h2>
-      </header>
-
-      <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Can we do it for €1,500?</p>
-      </div>
-
-      <article class="lc-agent" aria-label="The agent’s answer">
-        <!-- The workspace panel of /app (workspace-view.js): its title, the
-             Browser | Terminal switch and the line that says what the agent
-             is doing there. Here it stands in the thread, because the page
-             has no side to dock it to. -->
-        <figure class="lc-ws" data-reveal>
-          <div class="lc-ws-win">
-            <div class="lc-ws-head">
-              <strong class="lc-ws-title">Workspace</strong>
-              <span class="lc-ws-tabs" aria-hidden="true"><span>Browser</span><span class="is-active">Terminal</span></span>
-              <span class="lc-ws-tools"><span class="lc-ws-status">Trip budget</span></span>
-            </div>
-            <div class="lc-ws-screen lc-ws-terminal">
-              <p class="lc-term-line is-command" data-i18n-skip>python budget.py</p>
-              <p class="lc-term-line lc-term-row"><span>Accommodation</span><span>{{ '540 €' if german else '€540' }}</span></p>
-              <p class="lc-term-line lc-term-row"><span>Food</span><span>{{ '400 €' if german else '€400' }}</span></p>
-              <p class="lc-term-line lc-term-row"><span>Travel and activities</span><span>{{ '270 €' if german else '€270' }}</span></p>
-            </div>
-          </div>
-        </figure>
-
-        <div class="lp-agent-answer lc-answer">
-          <dl class="md-figures" data-reveal>
-            <div><dt>total for the two of you</dt><dd>{{ '1.210 €' if german else '€1,210' }}</dd></div>
-            <div><dt>left of your €1,500</dt><dd>{{ '290 €' if german else '€290' }}</dd></div>
-          </dl>
-        </div>
-        <!-- Three pictures on one line, as the app sets them: one large,
-             two beside it (agent-workspace.css .md-picture-line). -->
-        <figure class="lc-collage" data-reveal>
-          <div class="lc-collage-grid">
-            <img class="is-lead" src="{{ asset_url('/static/landing/lake-carezza.jpg') }}" width="1080" height="720" alt="Lake Carezza, green and clear, under the rock wall of the Latemar" loading="lazy" decoding="async">
-            <img src="{{ asset_url('/static/landing/stelvio-hairpin.jpg') }}" width="760" height="507" alt="A hairpin of the Stelvio Pass between walls of snow" loading="lazy" decoding="async">
-            <img src="{{ asset_url('/static/landing/lake-garda.jpg') }}" width="760" height="512" alt="The castle of Malcesine above Lake Garda" loading="lazy" decoding="async">
-          </div>
-          <figcaption>Lake Carezza, the Stelvio Pass, Lake Garda <span class="lc-credit">Photos, cropped: <a href="https://commons.wikimedia.org/wiki/File:Lago_di_Carezza_and_Latemar,_Carezza,_Trentino-Alto_Adige,_Italy,_2025_October.jpg" rel="noopener" data-i18n-skip>Ximonic</a>, <a href="https://commons.wikimedia.org/wiki/File:Stelvio_Pass_Bolzano_side_3.jpg" rel="noopener" data-i18n-skip>kallerna</a>, <a href="https://commons.wikimedia.org/wiki/File:Malcesine_Blick_auf_den_Lago_di_Garda_%26_das_Castello_Scaligero_09.jpg" rel="noopener" data-i18n-skip>Zairon</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></span></figcaption>
-        </figure>
-
-      </article>
-      </section>
-
-      <section class="lc-part" id="files">
-      <header class="lc-beat" data-reveal>
-        <p class="lp-eyebrow">03 · Files</p>
-        <h2 class="lc-h2">The new route, ready to share.</h2>
-      </header>
-
-      <article class="lc-agent" aria-label="The agent shares a presentation">
-        <!-- The file preview of /app (file-viewer.js): the name of the file and
-             "6 slides" in its head, Download, a rail of thumbnails and the
-             page. In /app it opens beside the chat when the reader asks for
-             it; here it stands in the thread. The slide is white in both
-             themes, as a page of the file is. -->
-        <figure class="lc-ws lc-viewer" data-reveal>
-          <div class="lc-ws-win">
-            <div class="lc-ws-head">
-              <svg class="lc-viewer-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM12 16v4M8 20h8"/></svg>
-              <strong class="lc-ws-title" data-i18n-skip>south-tyrol.pptx</strong>
-              <span class="lc-ws-tools">
-                <span class="lc-ws-status">PowerPoint · 6 slides</span>
-                <span class="lc-viewer-tool">Download</span>
-              </span>
-            </div>
-            <div class="lc-viewer-main">
-              <ol class="lc-viewer-rail" aria-hidden="true">
-                <li class="is-title"><i></i><i></i></li>
-                <li><i></i><i></i><i></i></li>
-                <li><i></i><i></i><i></i></li>
-                <li class="is-active"><i></i><i></i><i></i></li>
-                <li><i></i><i></i><i></i></li>
-                <li><i></i><i></i><i></i></li>
-              </ol>
-              <div class="lc-viewer-stage">
-                <div class="lc-slide">
-                  <p class="lc-slide-kicker">Day 3 · 12 May</p>
-                  <p class="lc-slide-title">Lake Resia</p>
-                  <p class="lc-slide-line">Via the Reschen Pass</p>
-                  <ol class="lc-slide-route">
-                    <li><b>Bolzano</b><span>start</span></li>
-                    <li><b>Merano</b><span>35 min</span></li>
-                    <li><b>Lake Resia</b><span>1 h 50 min</span></li>
-                  </ol>
-                  <p class="lc-slide-foot"><span>South Tyrol and Lake Garda · 10 to 14 May</span><span data-i18n-skip>4 / 6</span></p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </figure>
-      </article>
-      </section>
-
-      <section class="lc-part" id="browser">
-      <header class="lc-beat" data-reveal>
-        <p class="lp-eyebrow">04 · Browser</p>
-        <h2 class="lc-h2">You take over at checkout.</h2>
-      </header>
-
-      <div class="lc-user" data-reveal>
-        <p class="lc-bubble">Book the hotel in Bolzano.</p>
-      </div>
-
-      <article class="lc-agent" aria-label="The agent prepares the booking">
-        {# No simulated payment inputs. The example ends at the handoff. #}
-        <figure class="lc-ws" data-reveal>
-          <div class="lc-ws-win">
-            <div class="lc-ws-head">
-              <strong class="lc-ws-title">Workspace</strong>
-              <span class="lc-ws-tabs" aria-hidden="true"><span class="is-active">Browser</span><span>Terminal</span></span>
-            </div>
-            <div class="lc-ws-turn">
-              <span class="lc-ws-turn-dot" aria-hidden="true"></span>
-              <p><strong>Booking prepared</strong><span>Waiting for you to pay.</span></p>
-              <span class="lc-ws-take">Take over</span>
-            </div>
-            <div class="lc-ws-screen lc-ws-browser">
-              <div class="lc-book">
-                <img src="{{ asset_url('/static/landing/bolzano.jpg') }}" width="900" height="600" alt="The main square of Bolzano from above" loading="lazy" decoding="async">
-                <div class="lc-book-body">
-                  <b>Old-town hotel in Bolzano</b>
-                  <span>10 to 13 May · 3 nights · 2 guests</span>
-                  <span>Breakfast included</span>
-                  <p class="lc-book-total"><span>Total</span><b>{{ '405 €' if german else '€405' }}</b></p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <figcaption class="lc-credit">Photo, cropped: <a href="https://commons.wikimedia.org/wiki/File:Waltherplatz_Bozen_Luftansicht.jpg" rel="noopener" data-i18n-skip>Aciarium</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license" data-i18n-skip>CC BY-SA 4.0</a></figcaption>
-        </figure>
-
-      </article>
+        <header class="lc-beat">
+          <p class="lp-eyebrow">04 · Workspace</p>
+          <h2 class="lc-h2" id="workspace-title">Where did I lose time?</h2>
+          <p class="lc-summary" id="workspace-summary">The agent compares two rides from a CSV file in its own workspace. Follow the calculation in the terminal and explore the interactive elevation profile.</p>
+        </header>
+        {{ film('workspace', 'workspace') }}
       </section>
       </div>
 
-      <!-- ======================================================== 05 WATCH -->
       <section class="lc-part" id="watch">
-      <header class="lc-beat" data-reveal>
-        <p class="lp-eyebrow">05 · Watch</p>
-        <h2 class="lc-h2">A heads-up when the pass opens.</h2>
-      </header>
-
-      <article class="lc-agent" aria-label="The agent prepares a Watch">
-        <!-- The Watch card of /app, with its own classes and its own styles
-             (agent-watch.js builds it there, watch-card.css draws it in both
-             places): the task the agent runs again, when it is done, on which
-             schedule, and the one button that starts it. The scroll presses
-             the button: "New Watch" becomes "Watch running". The words of both
-             states stand here; the state of the card shows one set
-             (landing-chat.css), and without script it is the running Watch. -->
-        <section class="agent-watch-card" data-reveal data-watch data-state="watching" aria-label="Watch">
-          <div class="agent-watch-head">
-            <span class="agent-watch-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path class="agent-watch-eye" d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle class="agent-watch-pupil" cx="12" cy="12" r="2.5"/><path class="agent-watch-tick" d="M6.5 12.5l3.6 3.6L17.5 8.5"/></svg></span>
-            <span class="agent-watch-title" data-when="proposal">New Watch</span>
-            <span class="agent-watch-title" data-when="watching">Watch running</span>
-            <span class="agent-watch-cadence" data-when="watching">Daily at 08:00</span>
-          </div>
-          <p class="agent-watch-question">Check whether the Stelvio Pass is open.</p>
-          <p class="agent-watch-goal">Goal · The pass is open in both directions</p>
-          <div class="agent-watch-actions">
-            <span class="agent-watch-change" data-when="proposal"><span class="agent-watch-settings">Daily at 08:00</span><span class="chevron" aria-hidden="true"></span></span>
-            <span class="agent-watch-next" data-when="watching">Next check tomorrow at 08:00</span>
-            <span class="agent-watch-start" data-when="proposal">Start Watch</span>
-            <span class="agent-watch-end" data-when="watching">End Watch</span>
-          </div>
-        </section>
-      </article>
-
-      <!-- A later day in the same chat, as a messenger separates its days
-           (agent-chat.css .thread-day), and the run the Watch sent. -->
-      <p class="lc-day" data-reveal><span>4 weeks later</span></p>
-
-      <article class="lc-agent" aria-label="What the Watch found">
-        <p class="lp-agent-clock lc-clock lc-watchrun" data-reveal>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
-          <span>Watch · 08:00</span>
-        </p>
-        <div class="lp-agent-answer lc-answer">
-          <p class="lc-verdict" data-reveal><strong>The Stelvio Pass is open.</strong></p>
-        </div>
-        <figure class="lc-photo" data-reveal>
-          <img src="{{ asset_url('/static/landing/stelvio-road.jpg') }}" width="1280" height="720" alt="The hairpins of the Stelvio Pass road climbing a slope with the last snow" loading="lazy" decoding="async">
-          <figcaption>The Stelvio Pass road <span class="lc-credit">Photo, cropped: <a href="https://commons.wikimedia.org/wiki/File:Stilfser_Joch_7886.jpg" rel="noopener" data-i18n-skip>Varus111</a> · <a href="https://creativecommons.org/licenses/by/3.0/" rel="noopener license" data-i18n-skip>CC BY 3.0</a></span></figcaption>
-        </figure>
-        <p class="lc-sent" data-reveal>Sent to you by email and Telegram.</p>
-        {#- Only a public Watch that is still checked, never a paused one or a
-            stand-in (share_snapshots.live_watch_path). -#}
-        {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live" data-reveal>See a live Watch</a>{% endif %}
-      </article>
+        <header class="lc-beat">
+          <p class="lp-eyebrow">05 · Watch</p>
+          <h2 class="lc-h2" id="watch-title">Two tickets, as soon as they’re back.</h2>
+          <p class="lc-summary" id="watch-summary">Choose how often to check the ticket shop. When two weekend passes are available together, the Watch tells you in the chat and stops.</p>
+        </header>
+        {{ film('watch', 'watch') }}
+        {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
       </section>
+    </div>
 
+    <div class="lc-thread">
       <!-- ======================================================= MODELS
            The reader chooses which AI works and which AIs check. A new
            model family gets its mark here when it comes to the app. -->
       <section class="lc-part lc-models" id="models">
-      <header class="lc-beat" data-reveal>
+      <header class="lc-beat">
         <p class="lp-eyebrow">Models</p>
         <h2 class="lc-h2">You pick the team.</h2>
       </header>
-      <div class="lp-logos" data-reveal>
+      <div class="lp-logos">
         <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/chatgpt.png') }}" alt="OpenAI ChatGPT"></span><span>ChatGPT</span></div>
         <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="Anthropic Claude"></span><span>Claude</span></div>
         <div class="lp-logo"><span class="lp-logo-mark"><img src="{{ asset_url('/static/icons/chat_icons/gemini-icon.png') }}" alt="Google Gemini"></span><span>Gemini</span></div>
@@ -380,13 +212,13 @@
       </section>
 
       <!-- ============================================================ END -->
-      <header class="lc-beat lc-beat--end" data-reveal>
+      <header class="lc-beat lc-beat--end">
         <img class="lc-horizon" src="{{ asset_url('/static/brand/horizon.webp') }}" width="2400" height="480" loading="lazy" alt="">
         <h2 class="lc-h2">Try it with your own question.</h2>
       </header>
     </div>
 
-    <!-- The field of the app, docked under the thread the whole way down and
+    <!-- The field of the app, docked under the intro and model list and
          at rest under the last line. While it rides along it is one row
          high, as the composer of /app; at rest it stands in two rows
          (landing-chat.js, once the mark under the dock is in view). It is the

@@ -1,29 +1,5 @@
-// The landing page as one chat (templates/landing.html, landing-chat.css).
-// The scroll position is the playhead: a piece appears once it has cleared
-// the docked field, the review plays as its reviewers come into view, and
-// the Watch card starts as it comes up the page.
-//
-// The page is whole without this script: landing-chat.css draws every piece
-// in its last frame and takes the states before it only under .lc-js, which
-// this script sets. Under reduced motion it does not set it; only the docked
-// field still takes its two forms, without the glide between them.
 (function () {
   "use strict";
-
-  // A short piece (a heading, a bubble) shows once all of it stands above
-  // the docked field; a tall one once its first lines do.
-  const FIRST_LINES = 110;
-  function standsClear(top, height, line) {
-    return top + Math.min(height, FIRST_LINES) <= line;
-  }
-
-  // The Watch card along the scroll: its proposal, the Start button pressed,
-  // then the running Watch.
-  function watchState(progress) {
-    return progress < 0.4 ? "proposal" : progress < 0.62 ? "pressing" : "watching";
-  }
-
-  window.LandingChat = { standsClear, watchState };
 
   // The two ways into the app from this page: with the mark set, the app
   // skips its redirect back to the landing page.
@@ -47,8 +23,6 @@
   const field = document.getElementById("landingField");
   const rest = document.querySelector(".lc-dock-rest");
   const PARTS = ".lp-composer-text, .lp-icon-btn, .lp-composer-models, .lp-run-chip, .lp-send";
-  // What the one-row field takes at the foot of the window.
-  let under = dock ? dock.offsetHeight : 0;
   // The room the two rows take beyond the one: the dock keeps it above the
   // one-row field (--lc-rise), so the change of form moves nothing else.
   function measureDock() {
@@ -56,7 +30,6 @@
     dock.classList.remove("is-end");
     dock.style.setProperty("--lc-rise", "0px");
     const low = field.getBoundingClientRect().height;
-    under = dock.offsetHeight;
     dock.classList.add("is-end");
     const rise = Math.max(0, field.getBoundingClientRect().height - low);
     dock.classList.toggle("is-end", end);
@@ -100,178 +73,153 @@
     window.addEventListener("load", measureDock);
   }
 
-  if (reduced) return;
+  const films = Array.from(document.querySelectorAll(".lc-film"));
+  if (!films.length) return;
 
-  const root = document.documentElement;
-  const reveals = Array.from(document.querySelectorAll("[data-reveal]"));
-  const clamp = value => Math.min(1, Math.max(0, value));
-  // Where the docked field begins: what stands above it is in view.
-  const line = () => window.innerHeight - under - 24;
+  if (dock) {
+    new IntersectionObserver(entries => {
+      dock.classList.toggle("is-away", entries[entries.length - 1].isIntersecting);
+    }, { rootMargin: "0px 0px -126px" }).observe(document.querySelector(".lc-films"));
+  }
 
-  // ---- the review ----------------------------------------------------------
-  // Scrolling takes precedence over the clock: the finding should be
-  // visible before a fast reader passes the route.
-  const READING_MS = 700;
-  // The correction comes after the finding has landed.
-  const SETTLE_MS = 900;
-  const PASSED = 0.4;
-  const PLAIN = 0, READING = 1, READ = 2, FOUND = 3, SETTLED = 4;
-  const reviews = Array.from(document.querySelectorAll("[data-review]")).map(el => ({
-    el, plan: el.querySelector(".lc-claims"), note: el.querySelector(".lc-note"),
-    lead: el.querySelector(".lc-reviewers"), stage: PLAIN,
-  }));
-  function read(view) {
-    view.stage = READING;
-    view.el.dataset.phase = "reviewing";
-    view.plan.classList.add("is-reviewing");
-    window.setTimeout(() => {
-      if (view.stage !== READING) return;
-      view.stage = READ;
-      wake();
-    }, READING_MS);
-  }
-  function find(view, quick) {
-    view.stage = FOUND;
-    view.plan.classList.remove("is-reviewing");
-    if (quick) view.el.dataset.pace = "quick";
-    view.el.dataset.phase = "found";
-    if (quick) settleReview(view);
-    else window.setTimeout(() => { settleReview(view); wake(); }, SETTLE_MS);
-  }
-  function settleReview(view) {
-    if (view.stage === SETTLED) return;
-    view.stage = SETTLED;
-    view.el.dataset.settled = "true";
-    held(view.el).forEach(el => revealer.observe(el));
-  }
-  // Left behind unseen (a jump down the page, a visit that starts below
-  // it): nobody watches the clock, so it stands in its last frame at once
-  // and is whole when the reader scrolls back up to it.
-  function finish(view) {
-    view.plan.classList.remove("is-reviewing");
-    view.el.dataset.phase = "found";
-    settleReview(view);
-  }
-  // What the agent does about a finding waits for the finding.
-  const held = review => reveals.filter(el => el.hasAttribute("data-after-review") && review.contains(el));
+  const phone = window.matchMedia(films[0].querySelector("source").media);
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const visible = new Map();
+  const stopped = new Set();
+  let active = null;
+  let timer;
 
-  const watches = Array.from(document.querySelectorAll("[data-watch]"));
+  function selectFormat(figure) {
+    const video = figure.querySelector("video");
+    return phone.matches ? video.dataset.phone : video.dataset.desktop;
+  }
 
-  root.classList.add("lc-js");
-  reviews.forEach(view => { view.el.dataset.phase = "plain"; });
-  watches.forEach(card => { card.dataset.state = "proposal"; });
+  function pause(figure) {
+    if (active === figure) active = null;
+    figure.querySelector("video").pause();
+  }
 
-  // ---- pieces that appear ------------------------------------------------------
-  // An observer says which pieces have come into the window, and while one
-  // of them has not cleared the field its box is read every frame. Neither
-  // alone would do: a phone delivers scroll events late while the page
-  // glides, so the pieces would come in behind the finger, and an observer
-  // never reports its last threshold for a piece a fraction of a pixel
-  // short of it, which then stays unseen.
-  let revealer = null;
-  const arriving = new Set();
-  function show(el) {
-    el.classList.add("is-in");
-    arriving.delete(el);
-    revealer.unobserve(el);
-  }
-  function settle() {
-    if (!arriving.size) return;
-    const edge = line();
-    arriving.forEach(el => {
-      const box = el.getBoundingClientRect();
-      if (standsClear(box.top, box.height, edge)) show(el);
-    });
-  }
-  function onReveal(entries) {
-    entries.forEach(entry => {
-      // Above the window (a visit that starts further down): it is there.
-      const passed = !entry.isIntersecting && entry.rootBounds
-        && entry.boundingClientRect.bottom <= entry.rootBounds.top;
-      if (passed) show(entry.target);
-      else if (entry.isIntersecting) arriving.add(entry.target);
-      else arriving.delete(entry.target);
-    });
-    settle();
-    wake();
-  }
-  function watchReveals() {
-    if (revealer) revealer.disconnect();
-    arriving.clear();
-    const under = Math.round(window.innerHeight - line());
-    revealer = new IntersectionObserver(onReveal, { rootMargin: `0px 0px -${under}px 0px` });
-    reveals.forEach(el => {
-      if (el.classList.contains("is-in")) return;
-      const review = el.hasAttribute("data-after-review") && el.closest("[data-review]");
-      if (review && review.dataset.settled !== "true") return;
-      revealer.observe(el);
+  function start(figure) {
+    const video = figure.querySelector("video");
+    if (active && active !== figure) pause(active);
+    active = figure;
+    stopped.delete(figure);
+    if (!video.hasAttribute("src")) video.src = selectFormat(figure);
+    video.muted = true;
+    video.play().catch(error => {
+      // Scrolling on or rotating the phone can cancel a pending play().
+      if (error.name === "AbortError" || active !== figure) return;
+      stopped.add(figure);
+      active = null;
+      figure.classList.remove("lc-playing");
     });
   }
 
-  // ---- pieces the scroll moves ----------------------------------------------
-  const near = new Set();
-  function drive() {
-    const edge = line();
-    const height = window.innerHeight;
-    reviews.forEach(view => {
-      if (view.stage === SETTLED) return;
-      if (view.el.getBoundingClientRect().bottom <= 0) { finish(view); return; }
-      if (!near.has(view.el)) return;
-      if (view.stage === PLAIN) {
-        const lead = view.lead.getBoundingClientRect();
-        if (standsClear(lead.top, lead.height, edge)) read(view);
+  function autoplay() {
+    clearTimeout(timer);
+    if (document.hidden || document.fullscreenElement) return;
+    if (active && !visible.has(active)) pause(active);
+    if (active || motion.matches || navigator.connection?.saveData) return;
+    // A jump to #watch passes other films. Wait for the view to settle
+    // before assigning a source and paying for a video request.
+    timer = setTimeout(() => {
+      const current = [...visible].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (!active && current && !stopped.has(current)) start(current);
+    }, 220);
+  }
+
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const figure = entry.target.closest(".lc-film");
+      if (entry.isIntersecting && entry.intersectionRatio >= .45) visible.set(figure, entry.intersectionRatio);
+      else visible.delete(figure);
+    }
+    autoplay();
+  }, { rootMargin: "-54px 0px 0px", threshold: [0, .45, .75] });
+
+  function clock(seconds) {
+    return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+  }
+
+  for (const figure of films) {
+    const video = figure.querySelector("video");
+    const slider = figure.querySelector("input");
+    const output = figure.querySelector(".lc-clock");
+    const device = figure.querySelector(".lc-device");
+    const expand = figure.querySelector(".lc-expand");
+    const fallback = figure.querySelector(".lc-fallback");
+    const status = figure.querySelector(".lc-status span");
+    function toggle() {
+      if (video.paused) start(figure);
+      else {
+        stopped.add(figure);
+        pause(figure);
       }
-      if (view.stage === PLAIN) return;
-      // Not before the place of the note stands in view: the finding is
-      // what the reader is to see arrive.
-      const note = view.note.getBoundingClientRect();
-      if (note.bottom >= edge + 12) return;
-      const passed = note.top < height * PASSED;
-      if (view.stage === FOUND) { if (passed) settleReview(view); return; }
-      if (passed || view.stage === READ) find(view, passed);
+    }
+    function progress() {
+      if (!Number.isFinite(video.duration) || !video.duration) return;
+      slider.max = String(video.duration);
+      slider.disabled = false;
+      slider.value = String(video.currentTime);
+      slider.style.setProperty("--progress", (100 * video.currentTime / video.duration) + "%");
+      output.textContent = clock(Math.ceil(video.duration - video.currentTime));
+      if (figure.dataset.film === "watch") status.textContent = video.currentTime >= 21.1 ? "15:41" : "9:41";
+    }
+    video.addEventListener("loadedmetadata", progress);
+    video.addEventListener("timeupdate", progress);
+    video.addEventListener("playing", () => {
+      figure.classList.add("lc-playing", "lc-ready");
     });
-    if (!near.size) return;
-    watches.forEach(card => {
-      // It starts once the whole card has stood in view for a moment of
-      // scrolling, and goes back with the scroll.
-      const state = watchState(clamp((edge - card.getBoundingClientRect().bottom) / (height * 0.2)));
-      if (card.dataset.state !== state) card.dataset.state = state;
+    video.addEventListener("pause", () => figure.classList.remove("lc-playing"));
+    video.addEventListener("error", () => {
+      pause(figure);
+      stopped.add(figure);
+      figure.classList.remove("lc-interactive", "lc-ready");
     });
+    slider.addEventListener("input", () => {
+      video.currentTime = Number(slider.value);
+      progress();
+    });
+    figure.querySelector(".lc-toggle").addEventListener("click", toggle);
+    video.addEventListener("click", toggle);
+    if (!figure.requestFullscreen && !video.webkitEnterFullscreen) expand.hidden = true;
+    expand.addEventListener("click", () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen();
+      } else if (figure.requestFullscreen) {
+        figure.requestFullscreen().catch(() => { expand.hidden = true; });
+      } else {
+        if (video.readyState) video.webkitEnterFullscreen();
+        else {
+          video.addEventListener("loadeddata", () => video.webkitEnterFullscreen(), { once: true });
+          start(figure);
+        }
+      }
+    });
+    function resetFormat() {
+      if (video.hasAttribute("src")) {
+        pause(figure);
+        video.removeAttribute("src");
+        video.load();
+      }
+      figure.classList.remove("lc-ready", "lc-playing");
+      figure.classList.add("lc-interactive");
+      slider.disabled = true;
+      output.textContent = "";
+      fallback.href = selectFormat(figure);
+    }
+    resetFormat();
+    phone.addEventListener("change", resetFormat);
+    observer.observe(device);
   }
-  const driver = new IntersectionObserver(entries => {
-    entries.forEach(entry => { if (entry.isIntersecting) near.add(entry.target); else near.delete(entry.target); });
-    // Once more as a piece leaves, so it rests where the scroll left it.
-    if (!near.size) { near.add(entries[0].target); drive(); near.clear(); } else drive();
-    wake();
-  }, { rootMargin: "20% 0px 20% 0px" });
-
-  // ---- the frames --------------------------------------------------------------
-  // Boxes are read every frame only while a piece is arriving or the scroll
-  // moves one, and only while the page moves: a page at rest costs nothing.
-  const REST_FRAMES = 12;
-  let running = false;
-  let rested = 0;
-  let lastY = -1;
-  function frame() {
-    rested = window.scrollY === lastY ? rested + 1 : 0;
-    lastY = window.scrollY;
-    settle();
-    drive();
-    if ((arriving.size || near.size) && rested < REST_FRAMES) window.requestAnimationFrame(frame);
-    else running = false;
-  }
-  function wake() {
-    rested = 0;
-    if (running) return;
-    running = true;
-    window.requestAnimationFrame(frame);
-  }
-  window.addEventListener("scroll", wake, { passive: true });
-
-  reviews.forEach(view => driver.observe(view.el));
-  watches.forEach(card => driver.observe(card));
-
-  watchReveals();
-  window.addEventListener("resize", watchReveals);
-  window.addEventListener("load", watchReveals);
+  phone.addEventListener("change", autoplay);
+  motion.addEventListener("change", () => {
+    if (motion.matches && active) pause(active);
+    autoplay();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && active) pause(active);
+    autoplay();
+  });
+  document.addEventListener("fullscreenchange", autoplay);
 })();

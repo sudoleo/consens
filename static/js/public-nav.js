@@ -138,10 +138,13 @@
   // ---- 3. The section you are in (landing page) ------------------------
 
   function trackSections() {
-    if (window.location.pathname !== "/") return;
+    // The German landing page also accepts /de without the trailing slash.
+    var here = window.location.pathname.replace(/\/$/, "");
     var links = Array.prototype.slice.call(
-      document.querySelectorAll('.site-nav a[href^="/#"]')
-    );
+      document.querySelectorAll('.site-nav a[href*="#"]')
+    ).filter(function (link) {
+      return link.pathname.replace(/\/$/, "") === here;
+    });
     var marked = ["watch", "harness"].map(function (id) { return document.getElementById(id); })
       .filter(Boolean);
     if (!links.length || !marked.length) return;
@@ -159,7 +162,7 @@
       if (section === current) return;
       current = section;
       links.forEach(function (link) {
-        if (link.getAttribute("href") === "/#" + section) link.setAttribute("aria-current", "page");
+        if (link.hash === "#" + section) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       });
     }

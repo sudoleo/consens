@@ -245,7 +245,7 @@ def test_watch_page_leads_with_one_state_line_and_keeps_the_curve_off_phones():
     assert ".wp-evidence li { min-width: 0; max-width: 100%; }" in public_css
 
 
-def test_landing_shows_the_watch_as_a_chapter_of_its_chat():
+def test_landing_navigation_marks_the_watch_chapter():
     landing = read("templates/landing.html")
     navigation = read("templates/partials/public_nav.html")
 
@@ -257,31 +257,12 @@ def test_landing_shows_the_watch_as_a_chapter_of_its_chat():
     assert '["watch", "harness"]' in read("static/js/public-nav.js")
 
 
-def test_landing_watch_card_uses_the_words_of_the_app_card():
-    """The Watch chapter shows the card the agent prepares in a chat, with
-    the classes agent-watch.js gives it and the styles both pages share
-    (watch-card.css). Every label it shows has to exist in the app, so a
-    rename there flags the landing page too. No scores: Watches dropped them
-    for goals and evidence."""
-    landing = read("templates/landing.html")
-    chapter = landing.split('<section class="lc-part" id="watch">', 1)[1].split("</section>\n\n", 1)[0]
-
+def test_landing_watch_film_has_a_summary_and_an_optional_live_example():
+    chapter = read("templates/landing.html").split('<section class="lc-part" id="watch">', 1)[1].split("</section>", 1)[0]
     assert "/100" not in chapter
-    card = read("static/js/agent-watch.js")
-    assert "@import url('./watch-card.css');" in read("static/css/landing.css")
-    for name in ("agent-watch-card", "agent-watch-glyph", "agent-watch-head", "agent-watch-title",
-                 "agent-watch-settings", "agent-watch-cadence", "agent-watch-next",
-                 "agent-watch-question", "agent-watch-goal", "agent-watch-actions",
-                 "agent-watch-start", "agent-watch-change", "agent-watch-end"):
-        assert f'class="{name}"' in chapter, name
-        assert f"'{name}'" in card, name
-    for label in ("New Watch", "Start Watch", "End Watch", "Watch running", "Goal · ", "Next check "):
-        assert label in chapter, label
-        assert label in card, label
-    # The card stands in its running state without script, and the script
-    # only chooses which of the two sets of words shows.
-    assert 'data-watch data-state="watching"' in chapter
-    assert chapter.count('data-when="proposal"') == 3 and chapter.count('data-when="watching"') == 4
+    assert 'id="watch-title"' in chapter and 'id="watch-summary"' in chapter
+    assert "{{ film('watch', 'watch') }}" in chapter
+    assert '{% if live_watch_path %}' in chapter and 'href="{{ live_watch_path }}"' in chapter
 
 
 def test_landing_heights_in_the_page_flow_ignore_the_browser_bar():

@@ -736,8 +736,7 @@ Navigation beschränkt sich auf Product, Harness, Watches, Topics, Questions und
 die App-CTA (Benchmark seit 2026-11-01 nur noch im Footer,
 `tests/test_public_design_system.py` hält die fünf Links); Model guide, About,
 Benchmark und „Consensus engine“ (vorher „How consensus works“) liegen im Footer. Die Landingpage
-(`templates/landing.html`) ist seit 2026-11-20 ein einziger Chat (Max: nicht
-mehr „eine Seite, wo mal links und rechts Dinge stehen“). Über der h1 steht als
+(`templates/landing.html`) zeigt fünf Produktfilme. Über der h1 steht als
 Produktname „Agent harness“ (`.lp-hero-kind`), die h1 lautet „One AI does the
 work. Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“; Meta-Titel
 („The AI Agent Other AI Models Check“), Beschreibungen und die Markenkarte
@@ -752,85 +751,29 @@ Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
 (`html.launch-covered`, [ios-app.md](ios-app.md) „Abdeckung“).
 `brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
 enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
-Darunter läuft eine Spalte (`.lc-thread`, 720 px) mit fünf Kapiteln und den
-Modellfamilien, und das Eingabefeld von `/app` ist über die ganze Seite unten
-angedockt (`.lc-dock`, `position: sticky`): der Link `#landingField` auf
-`/app?focus=1`, neben dem Knopf der Leiste der einzige Weg in die App. Solange
-es mitläuft, ist es eine Zeile hoch wie der Composer von `/app` ((+), Frage,
-Prüfer, Senden); am Ende ruht es zweizeilig unter „Try it with your own
-question.“ (`.lc-dock.is-end`). Über dieser Einladung steht der dekorative
-Horizont (`static/brand/horizon.webp`). Der Hinweis zu sensiblen Daten und
-Fehlern der Modelle (`.lc-foot`) folgt auch auf dem Handy unter dem Feld.
 
-Die Demo folgt einer fünftägigen Autoreise durch Südtirol. Jedes Kapitel
-(`section.lc-part`) hat eine kurze Überschrift (`.lc-h2`). Neben der
-Kapitelnummer läuft eine Haarlinie nach rechts aus, ohne weiteren Schmuck.
-- `#review` (01) zeigt nur den strittigen dritten Tag. Claude meldet die
-  Sperre des Stilfser Jochs, DeepSeek hat keine Einwände (`.lc-reviewers`).
-  Die Markierung (`.cx-claim.is-major`) hebt den Pass hervor. Eine Linie
-  verbindet ihn über den Hinweis (`.lc-note`) mit der korrigierten Route
-  zum Reschensee (`.lc-fixed`), vor der kurz steht, dass der Agent die
-  Antwort verfeinert.
-- `#workspace` (02) zeigt die Kalkulation im Terminal des nachgebildeten
-  Arbeitsplatzes (`.lc-ws`), Gesamtkosten und Restbudget (`.md-figures`)
-  sowie drei Fotos (`.lc-collage`).
-- `#files` (03) übernimmt den Reschensee in die Folie der Dateivorschau
-  (`.lc-viewer`, `south-tyrol.pptx`).
-- `#browser` (04) zeigt im Browser-Reiter die vorbereitete Hotelbuchung mit
-  Gesamtpreis und der Übergabe vor der Zahlung (`.lc-ws-turn`). Die statische
-  Vorschau enthält keine Zahlungsfelder.
-- `#watch` (05): die Watch-Karte des Chats mit den Klassen und Stilen der App
-  (`.agent-watch-card`, `watch-card.css`; `agent-watch.js` baut sie dort,
-  `test_landing_watch_card_uses_the_words_of_the_app_card` hält Klassen und
-  Worte an der App), „4 weeks later“ als getönte Tageskapsel wie im Chat (`.lc-day`) und
-  der Lauf, den die Watch schickt, mit Foto. Darunter „See a live Watch“, nur
-  wenn es eine laufende, kuratierte öffentliche Watch gibt (siehe unten).
-- `#models`: die Modellfamilien als Marken (`.lp-logos`). Kommt eine Familie in
-  die App, kommt ihre Marke hierher (`tests/test_navigation_settings_ui.py`).
-Die Leiste markiert `#harness` (Kapitel 01 bis 04 in einem `div.lc-part`) und
-`#watch` (`public-nav.js trackSections`); `#product` ist der Hero. Den
-Benchmark-Abschnitt gibt es auf der Landing nicht mehr (Max 2026-11-20),
-`/benchmark` ist im Footer verlinkt.
+Unter `#product` zeigt das Jinja-Makro `film` fünf stumme Aufnahmen mit
+Beispieldaten. Die Navigation markiert `#harness` (Reiseplanung in `#review`,
+Busfahrplan in `#refinement`, Quellenprüfung in `#sources`, Tourenvergleich
+in `#workspace`) und `#watch` (Festivaltickets). Nur mit `live_watch_path`
+folgt ein Link zu einer kuratierten öffentlichen Watch. Die Bildnachweise
+der Reise stehen in `.lc-credits`. Unter den Filmen zeigt `#models` die
+Modellfamilien der App als Marken (`.lp-logos`).
 
-Der Einstieg „See where the AIs disagree“ führt zur widersprochenen Stelle
-der Reiseplanung. Die rote Markierung umfasst nur den Passnamen, ein Punkt
-beim Modell kennzeichnet den Einwand. Die Korrektur nutzt das grüne Signal.
-Sperrung, Route, Budget, Hotel, Fahrzeiten und der Fund der Watch gehören zum
-Beispiel. Die fünf Fotos liegen unter `static/landing/` (Wikimedia Commons, CC
-BY-SA 4.0 bzw. CC BY 3.0, beschnitten); jede Bildzeile (`.lc-credit`) nennt
-Urheber und Lizenz mit Link. `tests/test_landing_chat.py` hält die Reihenfolge
-der Kapitel, den einen Weg in die App und Maße, Gewicht, `alt` und Nennung
-jedes Fotos.
-
-Stile: `static/css/landing-chat.css`, nach `landing.css` und
-`answer-shapes.css` geladen (Schrift, Tokens, Leiste, Feld und Marken kommen aus
-`landing.css`). `landing.css` ist das gemeinsame Blatt von `/`, `/benchmark`,
-`/consensus-engine` und `/model-pulse` und trägt nur Regeln, die eine dieser
-Seiten zeigt. Die Seite ist im letzten Bild gezeichnet; jeder Zustand davor
-steht unter `.lc-js`, das `static/js/landing-chat.js` nur setzt, wenn der Leser
-nicht um weniger Bewegung gebeten hat. Ohne Skript, im Lesemodus und für Crawler
-ist nichts versteckt und nichts wartet. Das Skript:
-- Stücke mit `data-reveal` erscheinen, sobald sie über dem angedockten Feld
-  stehen (`standsClear`: ein kurzes Stück ganz, ein hohes mit seinen ersten 110
-  px). Ein IntersectionObserver meldet, welche Stücke im Fenster sind; solange
-  eines davon noch nicht frei steht und die Seite sich bewegt, liest das Skript
-  seinen Kasten in jedem Frame. Scroll-Ereignisse allein kämen am Handy im
-  Nachlauf zu spät, die letzte Schwelle eines Beobachters allein bleibt bei
-  Bruchteilen von Pixeln aus, und das Stück bliebe unsichtbar. Eine Seite in
-  Ruhe liest nichts.
-- Die Prüfung (`[data-review]`) wechselt von `plain` auf `reviewing`, sobald
-  die Prüfer über dem Eingabefeld stehen. Nach 700 ms und bei sichtbarer
-  Notiz erscheinen Markierung und Ergebnisse (`found`). Das Stück darunter
-  (`.lc-fixed`, `data-after-review`) folgt nach 900 ms und zeigt zuerst 1,8 s
-  lang (`--dur-beat`) die Zeile „Refining the answer…“ der App mit offenem Haltepunkt, dann
-  an derselben Stelle „Revised route“ und die korrigierte Route. Diese Uhr
-  läuft allein in CSS-Verzögerungen ab `.is-in`; beide Wortlaute stehen im
-  Markup (`data-when`). Erreicht die Notiz schon die oberen 40 % des
-  Fensters, entfallen die Wartezeiten und die Zeile (`data-pace="quick"`).
-  Übersprungene Prüfungen stehen sofort im Endzustand.
-- Die Watch-Karte (`[data-watch]`) wechselt mit der Scroll-Position zwischen
-  `proposal`, `pressing` und `watching` (`watchState`); die Worte beider
-  Zustände stehen im Markup (`data-when`), wo die deutsche Seite sie übersetzt.
+- `request.state.language` bestimmt das Verzeichnis unter
+  `static/landing/films/{de,en}/`. Zu jedem Clip gehören MP4 und WebP
+  im Desktopformat und als eigene mobile Aufnahme (`-phone`). Im Hochformat
+  bis 720 px gilt für Video und Vorschau die Media Query des `picture`.
+  `landing-chat.css` zeichnet den iPhone-Rahmen. Im Desktopfilm ist der
+  Mac bereits enthalten. Ohne Skript bleiben Vorschau, Text und Videolink.
+- `static/js/landing-chat.js` setzt die Videoquelle erst beim Abspielen.
+  Ein IntersectionObserver startet höchstens einen sichtbaren Film und
+  pausiert ihn beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
+  reduzierter Bewegung oder Datensparmodus startet nur ein Klick den Film.
+  Der Scrollweg bestimmt keine Abspielposition.
+- Das angedockte Feld (`#landingField`, Link auf `/app?focus=1`) bleibt
+  bei der Einleitung und den Modellen sichtbar. Über den Filmen gibt
+  `.lc-dock.is-away` die Bedienelemente frei, außer bei Tastaturfokus.
 - Das angedockte Feld wechselt die Form, sobald die Marke unter dem Dock
   (`.lc-dock-rest`) im Fenster ist, das Dock also an seinem Platz unter der
   letzten Zeile steht: `.is-end` am Dock, zwei Zeilen statt einer. Das Dock
@@ -1013,9 +956,8 @@ den Prüfer-Worten, wie `#composerModelPicker`; im Link `aria-hidden` und ohne
 Namen, `marks_in_link`, damit sie nicht in den Namen des Links geraten). Keine
 HTML-Kommentare mit Apostroph in diesen Templates: `scripts/i18n.py` liest sie
 sonst als offenen Attributwert.
-**Seit 2026-07-25 spiegeln alle
-Marketing-Mockups die Inline-Confidence-Darstellung der App** (das
-Review-Kapitel in `landing.html`, `product_result_mockup.html`
+**Die Marketing-Mockups spiegeln die Inline-Confidence-Darstellung der App**
+(`product_result_mockup.html`
 und die beiden Mockups in `consensus-engine.html`): eine Antwort in voller
 Breite, Uneinigkeit als farbige `.cx-claim`-Marke im Satz, die Differences als
 zugeklapptes `details.consensus-differences-panel` darunter.
@@ -1023,8 +965,7 @@ zugeklapptes `details.consensus-differences-panel` darunter.
 Verdict- und Differences-Vokabular (`--cx-mark-*` auf der Ampel
 `--agree`/`--partial`/`--dispute`, `--cx-major-line`, `--cx-flash`,
 `.diff-card.is-focused`) und wird von App und
-Landing importiert. Auf der Landing zieht sich die Marke von links über ihre
-Worte (`landing-chat.css`). Seit 2026-07-27 tragen alle diese Mockups
+Landing importiert. Seit 2026-07-27 tragen alle diese Mockups
 zusätzlich die rahmenlose Shell-Sprache: Der Verdict ist eine Zeile (Score-Ring
 + Headline + Judge-Fußnote) statt eines gefüllten Balkens. Die gemeinsamen, an `/app`
 ausgerichteten Light-/Dark-Tokens liegen in `static/css/public-tokens.css` und
