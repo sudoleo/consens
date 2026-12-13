@@ -980,7 +980,10 @@ def test_the_head_ends_on_not_checked_when_the_reviewers_did_not_finish(browser,
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         head = page.locator("#agentAnswer .agent-activity-title")
         expect(head).to_have_text(re.compile(r"^Answer in \d+s · not checked$"))
-        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("Not reviewed because the reviewers did not finish")
+        status = page.locator("#agentAnswer .agent-review-status")
+        expect(status).to_have_text("Not reviewed because the reviewers did not finish")
+        page.mouse.move(2, 2)
+        expect(status).to_have_css("opacity", "1")
         page.wait_for_timeout(500)
         heads = page.evaluate("() => window.__heads")
         assert all(entry["shown"] for entry in heads if entry["text"].startswith("Answer in")), heads
@@ -1525,10 +1528,10 @@ def unreviewed(stage):
             "audit": {"reviewers": [], "setting": "off"}}
 
 
-def test_the_review_state_stands_as_a_calm_line_over_the_tools_on_a_phone(browser, phase4_server):
-    """No sources, reviewers off: the review's state is a line of its own
-    under the answer, a dot and a calm sentence at the phone's 15px, over
-    the one row of Copy, Watch and Share."""
+@pytest.mark.parametrize("width", [1280, 390])
+def test_reviewers_off_follows_the_answer_actions(browser, phase4_server, width):
+    """Without sources, the status would float after the invisible actions
+    on desktop. Touch needs both the status line and the actions at rest."""
     handed = {"id": TURN, "question": QUESTION, "status": "pending", "execution_mode": "agent", "mode": "Agent",
               "consensus": PLAIN_ANSWER, "sources": [], "model_answers": {}, "agent_review": unreviewed("live"),
               "agent_activity": PLAIN_ACTIVITY, "agent_settings": {"model_id": "claude-haiku-4-5", "label": "Claude Haiku 4.5"}}
@@ -1541,21 +1544,42 @@ def test_the_review_state_stands_as_a_calm_line_over_the_tools_on_a_phone(browse
               ("review", {"review": unreviewed("off")}),
               ("final", {"chat_id": CHAT, "turn_id": TURN, "response": PLAIN_ANSWER, "turn": saved,
                          "bookmark_meta": meta})]
-    context, page, errors = open_audit_page(browser, phase4_server, 390, False, events)
+    context, page, errors = open_audit_page(browser, phase4_server, width, False, events)
     try:
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         row = page.locator("#agentAnswer .agent-review")
-        expect(row.locator(".agent-review-status")).to_have_text("Not reviewed · reviewers off")
+        state = row.locator(".agent-review-status")
+        copy = row.locator(".agent-copy-pill")
+        expect(state).to_have_text("Not reviewed · reviewers off")
         expect(row.locator(":is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill)")).to_have_count(3)
         expect(row.locator(".agent-evidence-link:visible")).to_have_count(0)
         page.wait_for_timeout(800)
+        page.mouse.move(2, 2)
+        if width == 1280:
+            expect(state).to_have_css("opacity", "0")
+            expect(copy).to_have_css("opacity", "0")
+            position = state.bounding_box()
+            page.locator("#agentAnswerBody").hover()
+            expect(copy).to_have_css("opacity", "1")
+            expect(state).to_have_css("opacity", "1")
+            assert state.bounding_box() == position
+            page.mouse.move(2, 2)
+            expect(state).to_have_css("opacity", "0")
+            copy.focus()
+            page.keyboard.press("Tab")
+            expect(row.locator(":focus-visible")).to_have_count(1)
+            expect(state).to_have_css("opacity", "1")
+            expect(copy).to_have_css("opacity", "1")
+            assert errors == []
+            return
+        expect(state).to_have_css("opacity", "1")
+        expect(copy).to_have_css("opacity", "1")
         lines = page.evaluate("""() => [...document.querySelectorAll(WORDS)]
             .map(el => { const range = document.createRange(); range.selectNodeContents(el);
                 const box = range.getBoundingClientRect(); return [el.textContent, box.top, box.bottom]; })""".replace(
             "WORDS", ROW_WORDS))
         assert len(lines) == 3, lines
         assert all(abs(top - lines[0][1]) < 0.5 and abs(bottom - lines[0][2]) < 0.5 for _, top, bottom in lines), lines
-        state = row.locator(".agent-review-status")
         expect(state).to_have_css("font-size", "15px")
         assert state.bounding_box()["y"] + state.bounding_box()["height"] <= min(cell["top"] for cell in page.evaluate(ROW_CELLS)), lines
         dot = state.evaluate("el => { const dot = getComputedStyle(el, '::before'); return [dot.content, dot.width]; }")

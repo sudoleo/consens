@@ -8566,7 +8566,11 @@ Browser: Composer-Marken `.reviewers-off` (nur das Logo blasst ab, die
 (`model-picker.js`), unter der Antwort „Not reviewed · reviewers off“ bzw.
 „… · no work in the workspace“ (`agent-review.js` `unreviewed`, `off` in
 `AUDIT_ENDED`), in den Einstellungen die Folgen in ganzen Sätzen
-(`#reviewersNote`). Ein- und ausschalten geht auch im Menü der Prüfer
+(`#reviewersNote`). Bei einem präzisen Zeiger mit Hover erscheint der Hinweis
+für `off` zusammen mit den Antwortaktionen bei Hover oder Tastaturfokus in
+der Antwort (`components-watch.css`). Auf Touch bleibt er sichtbar. Laufende
+und fehlgeschlagene Prüfungen bleiben auf allen Geräten sichtbar.
+Ein- und ausschalten geht auch im Menü der Prüfer
 (Schalter neben „Reviewers“, `model-picker.js` `createReviewersSwitch` →
 `agent-mode.js` `App.switchReviewers`): aus = `off`, an = der Wert vor dem
 Ausschalten (`workspace` bleibt), `always`, wenn die Seite sie seit dem Laden nur aus kannte; das

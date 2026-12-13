@@ -2018,8 +2018,11 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   in ganzen Sätzen; der Composer zeigt „Reviewers off“ mit blassen Marken (im
   Chat und auf dem Startbildschirm, auf dem Handy „Off“); eine Nachricht läuft
   ohne Prüferzeilen in der Aktivität, ohne „Reviewing the answer…“, und unter
-  der Antwort steht „Not reviewed · reviewers off“. Ein anderes Gerät desselben
-  Kontos zeigt die Einstellung nach dem Laden.
+  der Antwort erscheint „Not reviewed · reviewers off“ zusammen mit den
+  Aktionen. Mit der Maus die Antwort betreten und verlassen, dann die Aktionen
+  per Tab fokussieren. Der Hinweis blendet mit den Aktionen ein und aus, ohne
+  die Zeile zu verschieben. Auf Touch bleibt er sichtbar. Ein anderes Gerät
+  desselben Kontos zeigt die Einstellung nach dem Laden.
 - [ ] Reviewers *Only in the workspace*: eine reine Chatfrage endet mit „Not
   reviewed · no work in the workspace“; eine Aufgabe, für die der Agent den
   Arbeitsplatz öffnet, bekommt ab diesem Schritt Prüferzeilen und am Ende Notes.
