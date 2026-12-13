@@ -1,6 +1,7 @@
 {
   "consens.io": "consens.io",
   "App navigation": "App-Navigation",
+  "Done, hide keyboard": "Fertig, Tastatur ausblenden",
   "Open sidebar": "Seitenleiste öffnen",
   "consens.io home": "Startseite von consens.io",
   "Log in": "Anmelden",
@@ -22,6 +23,8 @@
   "Skip to main content": "Zum Inhalt springen",
   "Search chats": "Chats durchsuchen",
   "Search chats…": "Chats durchsuchen…",
+  "Your saved chats will appear here.": "Hier findest du deine gespeicherten Chats.",
+  "Log in to see your chats on this iPhone.": "Melde dich an, um deine Chats auf diesem iPhone zu sehen.",
   "<0>Today’s allowance</0> <1> <2>Free</2> <3>Pro</3> </1>": "<0>Heutiges Kontingent</0> <1> <2>Free</2> <3>Pro</3> </1>",
   "left today": "heute übrig",
   "Allowance left today": "Heute verbleibendes Kontingent",

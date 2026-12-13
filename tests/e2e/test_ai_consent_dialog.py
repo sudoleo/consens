@@ -22,6 +22,7 @@ def test_the_first_question_sets_the_account_up_names_the_providers_and_goes_out
         page.route("**/ask_*", lambda route: _json(route, {"response": "An answer", "sources": []}))
         page.reload(wait_until="domcontentloaded")
         page.wait_for_function("() => window.App.aiConsent?.needed() === true")
+        expect(page.locator(".input-section .feedback-note")).to_be_visible()
 
         page.fill("#questionInput", QUESTION)
         page.click("#sendButton")
@@ -37,6 +38,7 @@ def test_the_first_question_sets_the_account_up_names_the_providers_and_goes_out
         # Step two: the providers come from the registry (window.MODEL_FAMILIES), each with its logo.
         expect(dialog).to_contain_text("only goes to the models working on it")
         expect(dialog.locator("#firstRunAudio")).to_have_count(0)
+        expect(dialog.locator(".first-run-reminder")).to_have_count(0)
         expect(dialog).not_to_contain_text("dictation")
         families = page.evaluate("() => window.MODEL_FAMILIES.length")
         expect(dialog.locator(".first-run-logos img")).to_have_count(families)

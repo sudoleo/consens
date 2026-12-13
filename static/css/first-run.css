@@ -380,6 +380,13 @@
   color: var(--ink-3);
 }
 
+.first-run-reminder {
+  display: block;
+  margin-top: 12px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
 .first-run-dialog .confirm-modal-note a {
   display: inline-flex;
   align-items: center;

@@ -948,6 +948,7 @@
               const groups = markGroups(body);
               const notes = group?.listing ? function () { openMarkList(body, { back: true, current: group }); } : null;
               const card = buildCard({ interactive: true, sheet: true, notes: notes });
+              if (window.App.native && groups.length > 1 && groups.includes(group)) card.dataset.sheetPage = "";
               fillSheet(pop, [markHead(group, groups, notes), card]);
               lightMark(group);
             };
@@ -1030,47 +1031,57 @@
             presentSheet(pop, options.trigger || null, draw, null);
           }
 
+          function sheetFold(label, panel, expanded) {
+            const fold = cardNode("button", "cx-sheet-fold", label);
+            fold.type = "button";
+            panel.hidden = !expanded;
+            fold.setAttribute("aria-expanded", String(expanded));
+            fold.addEventListener("click", function () {
+              const open = fold.getAttribute("aria-expanded") !== "true";
+              if (window.App?.disclosure?.panel) window.App.disclosure.panel(panel, open);
+              else panel.hidden = !open;
+              fold.setAttribute("aria-expanded", String(open));
+            });
+            return fold;
+          }
+
           function markList(body, details, current) {
             const rows = markGroups(body).filter(function (group) { return group.listing; })
               .sort(function (a, b) { return LIST_RANK[a.listing.claim.kind] - LIST_RANK[b.listing.claim.kind]; });
-            const parts = [cardNode("h2", "cx-sheet-title", "Notes")];
-            const total = body._cxNoteCount || 0;
-            const work = body._cxWorkCount || 0;
+            const { total = 0, work = 0, corrections } = body._cxNotes || {};
+            const parts = [cardNode("h2", "cx-sheet-title", corrections?.only ? corrections.label : "Notes")];
             if (work && total > work) {
               parts.push(cardNode("p", "cx-sheet-summary", window.App.t("{answer} on the answer · {work} on the work",
                 { answer: total - work, work: work })));
             }
             const main = rows.filter(function (group) { return group.listing.claim.kind !== "incomplete"; });
             const minor = rows.filter(function (group) { return group.listing.claim.kind === "incomplete"; });
-            if (!rows.length) {
+            if (!rows.length && !corrections) {
               parts.push(cardNode("p", "cx-sheet-empty", "The reviewers marked nothing in this answer."));
-            } else if (!main.length) {
+            } else if (!main.length && minor.length) {
               parts.push(markRows(minor));
-            } else {
+            } else if (main.length) {
               parts.push(markRows(main));
               if (minor.length) {
                 const more = markRows(minor);
-                more.hidden = !minor.includes(current);
                 more.classList.add("is-minor");
-                const fold = cardNode("button", "cx-sheet-fold", minor.length === 1
-                  ? window.App.t("1 minor note") : window.App.t("{count} minor notes", { count: minor.length }));
-                fold.type = "button";
-                fold.setAttribute("aria-expanded", String(!more.hidden));
-                fold.addEventListener("click", function () {
-                  const open = fold.getAttribute("aria-expanded") !== "true";
-                  if (window.App?.disclosure?.panel) window.App.disclosure.panel(more, open);
-                  else more.hidden = !open;
-                  fold.setAttribute("aria-expanded", String(open));
-                });
-                parts.push(fold, more);
+                const label = minor.length === 1
+                  ? window.App.t("1 minor note") : window.App.t("{count} minor notes", { count: minor.length });
+                parts.push(sheetFold(label, more, minor.includes(current)), more);
               }
+            }
+            if (corrections) {
+              const changes = cardNode("section", "cx-sheet-corrections agent-audit-panel");
+              changes.append(...corrections.passages());
+              if (!corrections.only) parts.push(sheetFold(corrections.label, changes, false));
+              parts.push(changes);
             }
             if (rows.length) parts.push(cardNode("p", "cx-sheet-foot", "Unmarked text means no objection, not confirmed."));
             if (details) {
               const actions = cardNode("div", "cx-sheet-actions");
               // Notes without a place in the text (or on the agent's work)
               // stand only behind this button; it counts them in.
-              const open = cardNode("button", "cx-sheet-secondary", total > rows.length && total > 1
+              const open = cardNode("button", "cx-sheet-secondary", !corrections?.only && total > rows.length && total > 1
                 ? window.App.t("All {count} notes", { count: total }) : "All details");
               open.type = "button";
               open.addEventListener("click", function () {
@@ -1179,12 +1190,11 @@
             return fallback || "split";
           }
 
-          // The card in a sheet: the disputed words on top as in the text,
-          // whose words they are under them, "vs" in the colour of the mark,
-          // then each other side (who, what they say, at most four lines),
-          // with the same reader actions as on the desktop.
+          // On iPhone the labels sit above both passages of an audit. The
+          // reviewer's verdict already names the disagreement at the join.
           function sheetCard(spec, ctx) {
             const card = cardNode("div", "cx-card cx-sheet-card" + (spec.audit ? " cx-card-audit" : ""));
+            const paired = spec.audit && window.App.native;
             card.dataset.tone = spec.tone;
             if (spec.heading) card.appendChild(cardHeading(spec.heading));
             if (spec.title) card.appendChild(cardTitle(spec.title));
@@ -1200,10 +1210,13 @@
               const meta = cardNode("div", "cx-card-meta");
               if (spec.quote.models?.length) meta.appendChild(cardLogos(spec.quote.models, ctx, ""));
               if (spec.quote.label) meta.appendChild(cardNode("span", "cx-card-tag", spec.quote.label));
-              if (meta.firstChild) side.appendChild(meta);
+              if (meta.firstChild) {
+                if (paired) side.prepend(meta);
+                else side.appendChild(meta);
+              }
               card.appendChild(side);
             }
-            if (spec.versus && spec.quote && spec.others.length) card.appendChild(cardVersus());
+            if (!paired && spec.versus && spec.quote && spec.others.length) card.appendChild(cardVersus());
             const sides = spec.others.map(function (other) { return sheetSide(other, ctx); });
             if (sides.length > 2) card.appendChild(sheetCarousel(sides));
             else sides.forEach(function (side) { card.appendChild(side); });
@@ -1254,6 +1267,7 @@
           // quiet dots say where it is.
           function sheetCarousel(sides) {
             const box = cardNode("div", "cx-sheet-carousel");
+            box.dataset.ownSwipe = "";
             const track = cardNode("div", "cx-sheet-track");
             sides.forEach(function (side) { track.appendChild(side); });
             const dots = cardNode("div", "cx-sheet-pages");
@@ -3078,6 +3092,27 @@
             return link;
           }
 
+          // Only the answer's words are a quotation. A reviewer's note is a
+          // separate voice and must not enter the person's own message.
+          function askAboutPassage(ctx, side) {
+            const app = window.App;
+            const field = $("questionInput");
+            const passage = ctx.spans?.[0];
+            if (!app.native || !app.quote || !passage || passage.closest("dialog")
+              || !field || field.disabled || field.readOnly || app.quote.has()) return null;
+            const words = side.plain ? side.text : stripMarkdown(side.text);
+            if (!words) return null;
+            return {
+              label: "Ask about this",
+              run: function () {
+                if (!passage.isConnected || field.disabled || field.readOnly || app.quote.has()) return;
+                app.quote.set(words);
+                app.quote.focusComposer();
+                app.trackAppEvent?.("app_quote_asked", { source: "consensus" });
+              }
+            };
+          }
+
           // Die Karte einer Marke: die markierten Worte der Antwort, darunter
           // jede Anmerkung mit ihrem Pruefer, ihrer Art und ihrer Quelle.
           function auditCard(claim, ctx) {
@@ -3102,18 +3137,20 @@
               return (AUDIT_SEVERITY[b.kind] || 0) - (AUDIT_SEVERITY[a.kind] || 0);
             });
             if (ctx.sheet) {
+              const answer = claimAnswerSide(claim, ctx.spans);
               return sheetCard({
                 audit: true,
                 heading: auditSummary(claim),
                 tone: tone,
-                quote: Object.assign(claimAnswerSide(claim, ctx.spans), { label: "In the answer" }),
+                quote: Object.assign(answer, { label: "In the answer" }),
                 versus: true,
                 others: notes.map(function (item) {
                   return { text: item.note, models: [item.model], label: AUDIT_KINDS[item.kind] || "Doubtful",
                     kind: item.kind, source: auditSource(item.source) };
                 }),
                 tail: [verdict],
-                actions: [!ctx.notes && ctx.openInDrawer ? { label: "Notes", section: "differences", run: ctx.openInDrawer } : null]
+                actions: [askAboutPassage(ctx, answer),
+                  !ctx.notes && ctx.openInDrawer ? { label: "Notes", section: "differences", run: ctx.openInDrawer } : null]
               }, ctx);
             }
             const card = cardNode("div", "cx-card cx-card-audit");

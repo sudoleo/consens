@@ -15,11 +15,31 @@ import UniformTypeIdentifiers
 
     @Test func injectionScriptCarriesTheManifest() throws {
         let script = try BridgeManifest.current.injectionScript()
-        #expect(
-            script.contains(
-                #"{"capabilities":["appearance","haptics","keyboard","microphone","open-external","pick-files","ready","save-file","share","sign-in.google"],"version":1}"#
-            ))
+        let manifest = try JSONSerialization.data(withJSONObject: Fixture.json("manifest"), options: [.sortedKeys])
+        #expect(script.contains(String(decoding: manifest, as: UTF8.self)))
         #expect(script.contains(#"Object.defineProperty(window, "consensNative""#))
+    }
+
+    @Test func navigationSharesItsDestinationsAndEventWithThePage() throws {
+        let fixture = try #require(try Fixture.json("navigation") as? [String: Any])
+        #expect(AppNavigation.eventName == fixture["event"] as? String)
+        #expect(AppNavigation.Tab.allCases.map(\.rawValue) == fixture["tabs"] as? [String])
+        let data = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(try BridgeRequest.decode(data).get() == .navigation(.init(tab: .history, visible: true, language: .de)))
+    }
+
+    @Test func navigationRejectsUnknownScreensAndIncompleteState() throws {
+        let invalid: [[String: Any]] = [
+            ["tab": "unknown", "visible": true, "language": "de"],
+            ["tab": "chat", "visible": "yes", "language": "de"],
+            ["tab": "chat", "visible": false],
+        ]
+        for payload in invalid {
+            let request = try JSONSerialization.data(withJSONObject: [
+                "v": 1, "type": "navigation", "payload": payload,
+            ])
+            #expect(BridgeRequest.decode(request) == .failure(.invalid))
+        }
     }
 
     @Test func saveFileDecodesAsTheFixtureExpects() throws {

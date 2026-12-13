@@ -158,6 +158,10 @@
     list.setAttribute("data-i18n-skip", "");
     providers.append(summary, list);
     const note = element("p", "confirm-modal-note");
+    // The iPhone keeps this reminder with the disclosure, away from the
+    // field. Reuse the same localised wording as the browser.
+    const reminder = App.native && document.querySelector(".input-section .feedback-note");
+    if (reminder) note.append(element("span", "first-run-reminder", reminder.textContent.trim()));
     const anchor = element("a", "", t("More in the privacy notice"));
     anchor.href = "/privacy#providers";
     anchor.target = "_blank";

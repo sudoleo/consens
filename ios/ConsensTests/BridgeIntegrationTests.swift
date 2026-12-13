@@ -35,6 +35,31 @@ import WebKit
         #expect(shell.phase == .ready)
     }
 
+    @Test func onlyTheForegroundPageCanSelectATab() async throws {
+        let shell = try await page()
+        _ = try await shell.page.callJavaScript(
+            """
+            window.selections = [];
+            window.addEventListener("consens-native:navigate", event => selections.push(event.detail.tab));
+            await App.native.setNavigation({tab: "chat", visible: true, language: "de"});
+            return true;
+            """)
+        #expect(shell.navigation?.tab == .chat)
+        #expect(shell.navigation?.language == .de)
+        await shell.select(.history)
+        _ = try await shell.page.callJavaScript("await App.native.ready(); return true")
+        await shell.select(.watches)
+        // The page can veto the change, for instance while opening a dialog.
+        #expect(shell.navigation?.tab == .chat)
+        _ = try await shell.page.callJavaScript(
+            "await App.native.setNavigation({tab:'watches', visible:false, language:'en'}); return true")
+        await shell.select(.profile)
+        let selections = try await shell.page.callJavaScript("return window.selections") as? [String]
+        #expect(selections == ["watches"])
+        #expect(shell.navigation?.tab == .watches)
+        #expect(shell.navigation?.visible == false)
+    }
+
     @Test func aHapticTheAppDoesNotHaveIsRefusedAndTheAlwaysThereOneStaysQuiet() async throws {
         let shell = try await page()
         let code =

@@ -1,0 +1,410 @@
+/* Only a host that has acknowledged navigation replaces web controls.
+   The one drawer remains available by swipe and from a conversation. */
+#nativeKeyboardDone,
+.native-history-header,
+.native-history-empty,
+.native-history-login { display: none; }
+
+/* In the app the reminder accompanies the provider disclosure before
+   the first submission. Leave the footer in place for starter seeding. */
+html.native-app .input-section > .app-footer { display: none; }
+
+/* WebKit takes the reading size from Dynamic Type. Scope it to the
+   conversation so a large text setting never pushes Send off the screen. */
+@supports (font: -apple-system-body) {
+  html.native-app :is(.thread-ask-text, .thread-history-question-text,
+      .agent-answer > .consensus-answer-body, .consensus-main > .consensus-answer-body,
+      .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body,
+      .cx-sheet-quote, .cx-sheet-note, .agent-audit-text, .agent-audit-quote) {
+    font: -apple-system-body;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  html.native-app :is(.agent-answer > .consensus-answer-body, .consensus-main > .consensus-answer-body,
+      .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body) {
+    line-height: 1.7;
+  }
+}
+
+@media (max-width: 640px) {
+  html.native-tabs {
+    --native-foot: calc(var(--native-tab-height) + env(safe-area-inset-bottom, 0px));
+    scrollbar-gutter: auto;
+  }
+
+  /* With a translated dock, WebKit can count the offset twice for an
+     animated child. The accessibility frames of Send and the model picker
+     then reach far outside the field. Position the dock on both axes. */
+  html.native-tabs .input-section { --keyboard-travel: bottom; }
+  html.native-tabs body:not(.is-hero) .input-section {
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    transform: none;
+  }
+  html.native-tabs body:is(.is-hero:not(.direct-comparison-active), .direct-comparison-preview) .input-section {
+    --dock-rest: var(--native-tab-height);
+    bottom: var(--dock-rest);
+  }
+  html.native-tabs body.is-hero.keyboard-open .input-section,
+  html.native-tabs body.keyboard-open:not(.is-hero) .input-section {
+    bottom: calc(var(--keyboard-lift, 0px) - var(--dock-safe));
+    transform: none;
+  }
+  /* The empty comparison uses the reader's centred column. Reserve space
+     for its last model above the field and the bar until an answer arrives. */
+  html.native-tabs body.direct-comparison-preview {
+    & .container { padding-bottom: calc(var(--thread-composer-height, 154px) + var(--native-tab-height)); }
+    & .answer-reader-preview-intro h2 {
+      font-size: clamp(24px, 7vw, 28px);
+      font-weight: var(--font-weight-semibold);
+    }
+    & .input-section {
+      display: flex;
+      flex-direction: column;
+      padding-bottom: calc(8px + var(--dock-safe));
+    }
+    & .input-section > .chat-input-container { margin-bottom: 0; }
+  }
+
+  /* Keep the heading still as the picker returns to the expanded field. */
+  html.native-tabs body.is-hero:not(.direct-comparison-active) .hero-greeting {
+    bottom: max(53svh, calc(252px + var(--native-foot)));
+    padding-bottom: 64px;
+  }
+  html.native-tabs body.is-hero:not(.direct-comparison-active) .composer-starters {
+    margin-bottom: clamp(16px, 2.5svh, 24px);
+  }
+  /* The browser reserves these rows for the footer's movement. Without
+     that footer invisible rows would displace the heading above a draft. */
+  html.native-tabs body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:not(:placeholder-shown)) > .composer-starters {
+    display: none;
+  }
+  .hero-greeting > #composerModelPicker:not([hidden]) {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 0 8px 0 0;
+    border: 0;
+    border-radius: 24px;
+    background: transparent;
+    color: var(--ink);
+    font: 500 .9375rem / 1.25 var(--font-sans);
+    letter-spacing: normal;
+    text-align: left;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .hero-greeting > #composerModelPicker:active { opacity: .65; }
+  .hero-greeting #composerModelLabel[data-short]:not([hidden]) { font-size: inherit; }
+  .hero-greeting #composerModelLabel::after { display: none; }
+  .hero-greeting > #composerModelPicker::after {
+    content: "";
+    position: static;
+    order: 2;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+  }
+  .hero-greeting #composerModelIcons { padding-left: 9px; }
+  .hero-greeting #composerModelIcons:empty { display: none; }
+  .hero-greeting #composerModelIcons .composer-model-icon {
+    width: 38px;
+    height: 38px;
+    margin-left: -9px;
+    border: 2px solid var(--ground);
+    background: var(--raise);
+  }
+  .hero-greeting #composerModelIcons img { width: 21px; height: 21px; }
+  .hero-greeting #composerModelIcons:has(> :nth-child(5)) {
+    padding-left: 10px;
+  }
+  .hero-greeting #composerModelIcons:has(> :nth-child(5)) .composer-model-icon {
+    width: 32px;
+    height: 32px;
+    margin-left: -10px;
+  }
+  .hero-greeting #composerModelIcons:has(> :nth-child(5)) img { width: 17px; height: 17px; }
+
+  /* Name and reviewers read as one row. Keep the higher-cost notice
+     for Pro and the list of models in a custom selection. */
+  html.native-tabs [data-sheet] .model-picker-preset-option {
+    min-height: 56px;
+  }
+  html.native-tabs [data-sheet] .model-picker-preset-option:not(:has(.model-picker-pro-badge), .model-picker-custom-option.is-selected) .model-picker-preset-hint {
+    position: absolute;
+    clip-path: inset(50%);
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+  }
+  html.native-tabs [data-sheet] .model-picker-preset-mark {
+    width: clamp(24px, 7.5vw, 32px);
+    height: auto;
+    aspect-ratio: 1;
+    margin-left: -6px;
+    opacity: 1;
+  }
+  html.native-tabs [data-sheet] .is-selected .model-picker-preset-mark { filter: none; }
+  html.native-tabs [data-sheet] .model-picker-preset-mark img { width: 56%; height: 56%; }
+
+  html.native-tabs-ready body:is(.is-hero, .direct-comparison-preview) #toggleSidebarButton,
+  html.native-tabs-ready body:is(.is-hero, .direct-comparison-preview):not(.is-watch-view, .project-armed, .temporary-chat):has(#questionInput:placeholder-shown) #mobileNewRunButton,
+  html.native-tabs-ready #toggleSidebarButton::after { display: none; }
+
+  /* The same way out of the keyboard on a new question, a follow-up and
+     a first Watch. None of these editors can give Return up to dismissal. */
+  html.native-tabs-ready body.keyboard-open:has(#questionInput:focus, .aw-hero-compose :is(input, textarea):focus) {
+    &.is-reading-chrome-hidden .app-mobile-header {
+      visibility: visible;
+      opacity: 1;
+      transform: none;
+    }
+    & .app-mobile-header :is(.mobile-conversation-actions, .app-top-actions) { display: none; }
+    & #nativeKeyboardDone {
+      display: block;
+      position: absolute;
+      top: calc(5px + env(safe-area-inset-top, 0px));
+      right: 10px;
+      min-height: 44px;
+      padding: 0 10px;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font: var(--font-weight-semibold) 1rem / 1.25 var(--font-sans);
+    }
+    & #nativeKeyboardDone:active { opacity: .6; }
+  }
+
+  html.native-tabs-ready body {
+    --sidebar-bg: var(--ground);
+  }
+  html.native-tabs-ready #appSidebar {
+    width: 100%;
+    padding-bottom: var(--native-foot);
+    border: 0;
+  }
+  html.native-tabs-ready #appSidebar .native-history-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    padding: 8px 0 8px 12px;
+  }
+  html.native-tabs-ready .native-history-header h2 {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.2;
+    letter-spacing: var(--tracking-tight);
+    font-weight: var(--font-weight-semibold);
+    color: var(--ink);
+    outline: none;
+  }
+  html.native-tabs-ready #nativeHistoryHeader #newRunButton {
+    flex: none;
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: transparent;
+    color: var(--ink);
+  }
+  html.native-tabs-ready #nativeHistoryHeader #newRunButton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  html.native-tabs-ready #appSidebar :is(#mobileSidebarViews, #editSystemPromptBtn),
+  html.native-tabs-ready body:not(.is-guest) #appSidebar .sidebar-settings { display: none; }
+  html.native-tabs-ready .sidebar-search-box { margin-inline: 8px; }
+  html.native-tabs-ready .sidebar-search-box input { background: var(--raise); }
+  html.native-tabs-ready .sidebar-search-box input:focus { background: var(--raise); }
+  html.native-tabs-ready body.keyboard-open #appSidebar { padding-bottom: 0; }
+  html.native-tabs-ready #appSidebar:has(.sidebar-head.is-searching) .native-history-header { display: none; }
+  html.native-tabs-ready .sidebar:has(.sidebar-head.is-searching) .sidebar-search-box { margin-top: 8px; }
+  html.native-tabs-ready body.is-guest .sidebar-footer-row {
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding-bottom: 64px;
+  }
+  html.native-tabs-ready body.is-guest .sidebar-login { min-width: 144px; margin: 0; }
+  :is(.native-history-login, .native-history-empty) { max-width: 25ch; }
+  html.native-tabs-ready body.is-guest .native-history-login,
+  html.native-tabs-ready #bookmarksContainer:empty + .native-history-empty {
+    display: block;
+    margin: 0 auto;
+    padding: 0 24px;
+    font-size: var(--font-size-base);
+    line-height: 1.5;
+    color: var(--ink-3);
+    text-align: center;
+    text-wrap: balance;
+  }
+  html.native-tabs-ready #bookmarksContainer:empty + .native-history-empty { margin-top: 24svh; }
+
+  html.native-tabs-ready body.is-watch-view .app-mobile-header {
+    height: env(safe-area-inset-top, 0px);
+    padding: 0;
+  }
+  html.native-tabs-ready body.is-watch-view .app-mobile-header > :not(.app-mobile-header-edge, #nativeKeyboardDone) { display: none; }
+  html.native-tabs-ready .watch-page-inner {
+    --watch-head: calc(18px + env(safe-area-inset-top, 0px));
+    padding-top: var(--watch-head);
+  }
+  html.native-tabs-ready .watch-page:not(.is-empty) .watch-page-inner,
+  html.native-tabs-ready .watch-page.is-empty .aw-foot { padding-bottom: calc(var(--native-foot) + 32px); }
+  html.native-tabs-ready .watch-page.is-empty .aw-hero { min-height: calc(100dvh - var(--watch-head)); }
+  html.native-tabs-ready body:not(.keyboard-open) .aw-hero-compose {
+    /* Flow after the last row, including when a schedule, goal or translation
+       takes two lines. A sticky field would cover the account link. */
+    position: static;
+    margin-bottom: calc(8px + var(--native-foot));
+  }
+  @media (max-width: 389px) {
+    html.native-tabs .aw-hero .wc-bar { gap: 4px; padding: 8px; }
+    html.native-tabs .aw-hero .wc-chips { gap: 4px; }
+    html.native-tabs .aw-hero .wc-chip:not(.wc-goal) { padding-inline: 7px; gap: 4px; }
+  }
+  html.native-tabs body:not(.keyboard-open) #systemPromptModal[data-presentation="page"] .settings-side {
+    padding-bottom: calc(32px + var(--native-foot));
+  }
+  /* Like History, the overview has a single headline above Search. The
+     deeper pages keep their own centered titles and Back button. */
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] [data-settings-level="0"] .settings-header {
+    min-height: calc(72px + env(safe-area-inset-top, 0px));
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] [data-settings-level="0"] #settingsTitle {
+    position: static;
+    height: auto;
+    margin-left: 16px;
+    color: var(--ink);
+    opacity: 1;
+    font-size: min(28px, 7.3vw);
+    letter-spacing: var(--tracking-tight);
+    line-height: 1.2;
+    text-align: left;
+  }
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] .settings-large-title {
+    display: none;
+  }
+  html.native-tabs-ready #helpModal[data-presentation="page"] {
+    & .faq-body { padding-inline: 16px; }
+    & .faq-intro {
+      margin: 0 4px 20px;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    & .faq-intro p { font-size: 16px; line-height: 1.4; color: var(--ink-3); }
+    & .faq-item {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: var(--ground);
+    }
+    & .faq-intro + .faq-item { border-radius: 20px 20px 0 0; }
+    & .faq-item:last-child { border-radius: 0 0 20px 20px; }
+    & .faq-item + .faq-item::before {
+      content: "";
+      display: block;
+      height: 1px;
+      margin-left: 16px;
+      background: var(--line-soft);
+    }
+    & .faq-number { display: none; }
+    & .faq-question {
+      grid-template-columns: minmax(0, 1fr) auto;
+      min-height: 56px;
+      padding: 14px 16px;
+      font-size: 17px;
+      font-weight: var(--font-weight-regular);
+      line-height: 1.35;
+      color: var(--ink);
+    }
+    & .faq-question:active { background: var(--hover); }
+    & .faq-question:focus-visible { outline-offset: -4px; }
+    & .faq-question[aria-expanded=true] .faq-toggle-icon { transform: none; }
+    & .faq-item > :is(p, .faq-answer) {
+      padding: 0 16px 16px;
+      color: var(--ink-3);
+      font-size: 16px;
+      line-height: 1.5;
+    }
+  }
+  html.native-tabs-ready #helpModal[data-presentation="page"] .faq-toggle-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 0;
+    background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+    transform: rotate(-90deg);
+    transition: transform var(--dur-state) var(--ease-out);
+  }
+  html.native-tabs body:is(.is-hero, .direct-comparison-preview, .is-watch-view, :has(.sidebar.active)) > .toast-region {
+    bottom: max(calc(var(--toast-lift, 0px) + 8px), calc(var(--native-foot) + 16px));
+  }
+}
+
+/* Chat and Watches share the same miniature drawings. Dynamic suggestions
+   refer to recent chats rather than a guessed subject. */
+@media (max-width: 640px) and (forced-colors: none) {
+  html.native-tabs :is(.composer-starter, .aw-starter) {
+    --illustration-size: clamp(30px, 9.2vw, 40px);
+  }
+  html.native-tabs :is(.composer-starter .starter-icon, .aw-starter .aw-starter-icon) { display: none; }
+  html.native-tabs :is(.composer-starter, .aw-starter, .native-history-login, .native-history-empty)::before {
+    content: "";
+    display: inline-block;
+    width: var(--illustration-size);
+    height: var(--illustration-size);
+    margin: 0 12px 0 -2px;
+    vertical-align: middle;
+    background: url(../icons/ios-suggestions.svg) 0 calc(-1 * var(--starter-cell, 12) * var(--illustration-size)) / 100% auto no-repeat;
+  }
+  html.native-tabs :is(.native-history-login, .native-history-empty)::before {
+    --illustration-size: 64px;
+    display: block;
+    margin: 0 auto 16px;
+  }
+  [data-starter="rail"] { --starter-cell: 0; }
+  [data-starter="phone"] { --starter-cell: 1; }
+  [data-starter="four_day_week"], [data-starter="calendar"] { --starter-cell: 2; }
+  [data-starter="city"] { --starter-cell: 3; }
+  [data-starter="season"] { --starter-cell: 4; }
+  [data-starter="coffee"] { --starter-cell: 5; }
+  [data-starter="bike"] { --starter-cell: 6; }
+  [data-starter="music"] { --starter-cell: 7; }
+  [data-starter="language"] { --starter-cell: 8; }
+  [data-starter="price"] { --starter-cell: 9; }
+  [data-starter="release"] { --starter-cell: 10; }
+  [data-starter="news"] { --starter-cell: 11; }
+  @media (min-height: 740px) {
+    html.native-tabs body.is-hero:not(.direct-comparison-active) .composer-starter {
+      min-height: 58px;
+      line-height: 58px;
+    }
+    html.native-tabs .aw-starter { min-height: 54px; line-height: 54px; }
+    html.native-tabs .aw-starters { margin-top: clamp(12px, 42svh - 284px, 120px); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html.native-tabs :is(.composer-starter, .aw-starter)::before {
+      transition: transform var(--dur-press) var(--ease-out);
+    }
+    html.native-tabs :is(.composer-starter, .aw-starter):active::before { transform: scale(.9); }
+  }
+}

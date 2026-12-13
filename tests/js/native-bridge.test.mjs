@@ -59,6 +59,23 @@ describe("native bridge", () => {
     expect(window.App.native).toBeNull();
   });
 
+  it("reserves the iPhone's own tab height and sends only the screen state", async () => {
+    const { request } = fixture("navigation");
+    const { document, window, postMessage } = inApp();
+    expect(document.documentElement.classList.contains("native-tabs")).toBe(true);
+    expect(document.documentElement.style.getPropertyValue("--native-tab-height")).toBe(fixture("manifest").tabBarHeight + "px");
+    await window.App.native.setNavigation({ ...request.payload, draft: "private" });
+    expect(postMessage).toHaveBeenCalledWith(request);
+  });
+
+  it("keeps the web controls without a usable native tab bar", () => {
+    const manifest = fixture("manifest");
+    for (const old of [{ ...manifest, capabilities: ["ready"] }, { ...manifest, tabBarHeight: "60" }]) {
+      const { document } = inApp(replies.done, old);
+      expect(document.documentElement.classList.contains("native-tabs")).toBe(false);
+    }
+  });
+
   it("posts a file as the app expects it", async () => {
     const { call, request } = fixture("save-file");
     const { window, postMessage } = inApp(replies.completed);

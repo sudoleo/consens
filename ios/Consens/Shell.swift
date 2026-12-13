@@ -23,6 +23,7 @@ final class Shell {
     let page: WebPage
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
+    private(set) var navigation: AppNavigation?
     /// The page's theme. Until the page says it, the one it said last time;
     /// nil only before it ever did (the system's then).
     private(set) var appearance: Appearance?
@@ -191,7 +192,10 @@ final class Shell {
     private func reloadAfterCrashes() async {
         while !Task.isCancelled {
             do {
-                for try await _ in page.navigations {}
+                for try await event in page.navigations where event == .committed {
+                    // A reload may land on a page that doesn't use the tab bar.
+                    navigation = nil
+                }
                 return
             } catch WebPage.NavigationError.webContentProcessTerminated {
                 guard !phase.failed || retrying else { continue }
@@ -223,6 +227,19 @@ final class Shell {
         Task { [page] in _ = try? await page.callJavaScript("document.activeElement?.blur?.()") }
     }
 
+    func select(_ tab: AppNavigation.Tab) async {
+        guard phase == .ready, navigation?.visible == true else { return }
+        // A tap on the bar can be the first interaction after launch. A
+        // focused HTML field alone then has no responder for its keyboard.
+        if tab == .chat, navigation?.tab == .chat {
+            webView?.becomeFirstResponder()
+        }
+        // A modal can open between touch-down and delivery. The page checks again.
+        _ = try? await page.callJavaScript(
+            "window.dispatchEvent(new CustomEvent(name, {detail: {tab}}))",
+            arguments: ["name": AppNavigation.eventName, "tab": tab.rawValue])
+    }
+
     func perform(_ command: BridgeCommand) async -> BridgeReply {
         switch command {
         case .appearance(let scheme):
@@ -245,6 +262,9 @@ final class Shell {
             }
         case .haptic(let kind):
             haptics?.play(kind)
+            return .done()
+        case .navigation(let state):
+            navigation = state
             return .done()
         case .share(let content):
             guard let completed = await Presenter.share(content) else { return .refused(.failed) }

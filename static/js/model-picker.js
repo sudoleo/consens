@@ -1393,6 +1393,9 @@
     }
 
     state.anchor?.setAttribute("aria-expanded", "false");
+    // The reviewers can also be opened above the resting field. Their
+    // menu needed its parent visible, choosing a preset did not start a draft.
+    if (state.anchor?.closest(".hero-greeting")) window.App.composer?.collapse();
     state.anchor = null;
     if (expandedModelPicker === select) {
       expandedModelPicker = null;

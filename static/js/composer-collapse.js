@@ -78,9 +78,8 @@
     return document.getElementById("questionInput");
   }
 
-  // The start screen: the centred hero, or the Compare start with its empty
-  // answer cards. The composer shows everything there, in every mode, and
-  // never collapses (layout: composer.css).
+  // Both starts keep the iPhone's tabs. Only the phone's hero starts with
+  // the field at rest (layout: composer.css).
   function isStartScreen() {
     const classes = document.body.classList;
     return classes.contains("is-hero") || classes.contains("direct-comparison-preview");
@@ -494,8 +493,13 @@
     const nowStart = isStartScreen();
     const docked = dockedStart();
     if (wasDocked && !docked) restsOnReturn = pill;
-    if (docked && !wasDocked && restsOnReturn && nowStart === wasStart && !questionField()?.value
-      && !document.querySelector(".input-section")?.contains(document.activeElement)) collapse();
+    if (docked && !wasDocked && nowStart === wasStart) {
+      // On iPhone the resting field also restores the reviewer picker
+      // above the suggestions. collapse() protects focus and pending input.
+      const resting = restsOnReturn && !questionField()?.value
+        && !document.querySelector(".input-section")?.contains(document.activeElement);
+      if (resting || document.documentElement.classList.contains("native-tabs-ready")) collapse();
+    }
     if (docked) restsOnReturn = false;
     wasDocked = docked;
     if (nowStart === wasStart) return;
@@ -533,7 +537,7 @@
   }
 
   // Fade in place if the field would cover the heading. Measure the final
-  // position, independent of the transform at the time we happen to read it.
+  // position, independent of the keyboard's progress when we read it.
   function syncStartRoom() {
     roomFrame = 0;
     if (!window.document?.body) return;
@@ -544,9 +548,11 @@
       const bounds = greeting.getBoundingClientRect();
       const open = document.body.classList.contains("keyboard-open");
       const lift = open ? parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0 : 0;
-      const safe = open ? parseFloat(getComputedStyle(dock).getPropertyValue("--dock-safe")) || 0 : 0;
+      const style = getComputedStyle(dock);
+      const inset = open ? lift - (parseFloat(style.getPropertyValue("--dock-safe")) || 0)
+        : parseFloat(style.getPropertyValue("--dock-rest")) || 0;
       const first = open ? dock.querySelector(".chat-input-container") : document.getElementById("composerStarters");
-      const edge = window.innerHeight - lift + safe - dock.offsetHeight + (first?.offsetTop || 0);
+      const edge = window.innerHeight - inset - dock.offsetHeight + (first?.offsetTop || 0);
       yields = (header && bounds.top < header.getBoundingClientRect().bottom + 8) || bounds.bottom + 8 > edge;
     }
     document.body.classList.toggle(YIELD_CLASS, Boolean(yields));

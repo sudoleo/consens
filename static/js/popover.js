@@ -27,6 +27,8 @@
 //   App.popover.recentTrigger()    that control for a popover closed in the last second
 //   App.popover.turn(panel, draw, { back })   a menu that draws its next level
 //                                  in place: on a phone the level slides in
+//   A [data-sheet-page] can turn with a horizontal swipe. Its ordinary
+//   [data-step=prev|next] buttons decide which steps are available.
 //   App.popover.sheet()            the popover shown as a sheet, or null
 //
 // A popover that is its own sheet on a phone already (the card of a marked
@@ -595,6 +597,10 @@
     const before = record.height;
     record.height = height;
     if (!before || Math.abs(height - before) < 2 || reducedMotion() || record.el.hasAttribute("data-sheet-dragging")) return;
+    // A disclosure already supplies every intermediate height. Starting a
+    // second animation at each resize would feed its first frame back into
+    // WebKit's ResizeObserver before it can deliver the next one.
+    if (record.el.querySelector("[data-disclosing]")) return;
     if (typeof record.el.animate !== "function") return;
     record.gliding = true;
     const animation = record.el.animate([{ height: `${before}px` }, { height: `${height}px` }],
@@ -852,6 +858,46 @@
     return list;
   }
 
+  // Use one axis decision for paging and dismissal. A nested carousel,
+  // selected text and links all keep their own gestures. Only move the
+  // page, leaving the grip and arrows under the finger.
+  function sheetPage(surface, target) {
+    const page = target.closest?.("[data-sheet-page]");
+    if (!page || target.closest("a, button, [data-own-swipe]") || surface.hasAttribute("data-sheet-turning")
+      || window.getSelection?.()?.isCollapsed === false) return null;
+    return {
+      page, width: surface.clientWidth,
+      prev: surface.querySelector('[data-step="prev"]'),
+      next: surface.querySelector('[data-step="next"]'),
+    };
+  }
+
+  function movePage(swipe, dx) {
+    const step = dx < 0 ? swipe.next : swipe.prev;
+    swipe.step = step && !step.disabled ? step : null;
+    swipe.distance = Math.abs(dx);
+    // At the ends the paper resists. Otherwise a short pull already
+    // previews the direction of the turn, without revealing a blank page.
+    const limit = swipe.width * (swipe.step ? 0.22 : 0.055);
+    const x = Math.sign(dx) * limit * swipe.distance / (limit + swipe.distance);
+    swipe.page.style.translate = x + "px";
+  }
+
+  function releasePage(swipe, duration, cancelled) {
+    const { page, step, distance, width } = swipe;
+    if (!page.isConnected) return;
+    if (!cancelled && step?.isConnected && (distance > width * 0.19
+      || (distance > 24 && distance > duration * 0.5))) {
+      // turn() takes its still copy at the position where the hand let go.
+      step.click();
+      if (!page.isConnected) return;
+    }
+    const from = page.style.translate;
+    page.style.removeProperty("translate");
+    if (!reducedMotion() && from) page.animate?.([{ translate: from }, { translate: "0px" }],
+      { duration: motionMs("release"), easing: App.motion?.ease?.("out") || "ease-out" });
+  }
+
   // The hand on a sheet, for popover sheets and dialog sheets alike
   // (modal-dialog.js): the grip or the head pulls always, the content only
   // when it stands at its top and the finger goes down. The surface follows
@@ -871,7 +917,7 @@
     function begin(x, y, time, target) {
       if (!enabled()) return null;
       return {
-        x, startY: y, samples: [{ y, t: time }],
+        x, startY: y, target, samples: [{ y, t: time }],
         head: Boolean(target.closest?.(GRIP_SELECTOR)),
         field: Boolean(target.closest?.(TEXT_FIELD)),
         scrollers: scrollersBetween(target, surface),
@@ -888,6 +934,7 @@
         if (!dy && !dx) return false;
         gesture.decided = true;
         const vertical = Math.abs(dy) >= Math.abs(dx);
+        if (!vertical && !gesture.field && !gesture.head) gesture.page = sheetPage(surface, gesture.target);
         const atTop = gesture.scrollers.every(node => node.scrollTop <= 0);
         gesture.active = vertical && (gesture.head || (dy > 0 && atTop && !gesture.field));
         gesture.blocks = vertical && !gesture.active && !gesture.scrollers.some(node =>
@@ -898,6 +945,10 @@
           gesture.origin = (parseFloat(yPart) || 0) * (yPart.endsWith("%") ? gesture.height / 100 : 1);
           surface.setAttribute("data-sheet-dragging", "");
         }
+      }
+      if (gesture.page) {
+        movePage(gesture.page, dx);
+        return true;
       }
       if (!gesture.active) return Boolean(gesture.blocks);
       gesture.samples.push({ y, t: time });
@@ -915,6 +966,10 @@
     function release(time, cancelled = false) {
       const done = gesture;
       gesture = null;
+      if (done?.page) {
+        releasePage(done.page, time - done.samples[0].t, cancelled || !enabled());
+        return;
+      }
       if (!done?.active) return;
       // A last move and touchend can share one frame. Commit its position
       // with transitions still disabled, including the scrim's opacity.

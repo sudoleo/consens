@@ -341,6 +341,10 @@ html.raw-display .dark-mode {
     max-width: calc(30 * var(--inter-ch)) !important;
   }
 
+  html.raw-display :is(.native-history-login, .native-history-empty) {
+    max-width: calc(25 * var(--inter-ch)) !important;
+  }
+
   /* A table as HTML draws it with border="1": a line round every cell. The
      side padding is split, so every column keeps its width. */
   html.raw-display .markdown-table :is(th, td) {

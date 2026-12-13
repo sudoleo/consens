@@ -962,7 +962,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(document.querySelector(".aw-hero-title").textContent).toBe("Worauf soll der Agent für dich achten?");
     expect(form.querySelector(".wc-when").textContent).toBe("Täglich um 08:00");
     document.querySelector(".aw-starter").click();
-    expect(form.querySelector(".wc-task").value).toBe("Sag mir, wenn der Preis fällt für ");
+    expect(form.querySelector(".wc-task").value).toBe("Melde mir Preissenkungen für ");
   });
 
   it("goes into the sign-in from the empty page of a guest, and back into the field after it (J3)", async () => {

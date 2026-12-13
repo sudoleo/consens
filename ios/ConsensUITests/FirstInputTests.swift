@@ -28,6 +28,40 @@ import XCTest
             XCTAssertEqual(app.state, .runningForeground)
         }
 
+        @MainActor func testTabSelectionFollowsThePageAndSpeaksItsLanguage() throws {
+            continueAfterFailure = false
+            let server = try serveInput(navigation: true)
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launchArguments = [
+                "-AppleLanguages", "(en)", "-UIPreferredContentSizeCategoryName",
+                "UICTContentSizeCategoryAccessibilityXXXL",
+            ]
+            app.launch()
+            let history = app.buttons["navigation.history"]
+            XCTAssertTrue(history.waitForExistence(timeout: 12))
+            XCTAssertEqual(history.label, "Verlauf")
+            XCTAssertGreaterThanOrEqual(history.frame.height, 44)
+            XCTAssertGreaterThanOrEqual(history.frame.width, 44)
+            let chat = app.buttons["navigation.chat"]
+            XCTAssertTrue(chat.isSelected)
+            // The very first tap can land outside WebKit.
+            chat.tap()
+            let field = app.textViews["Question"]
+            field.typeText("A")
+            XCTAssertEqual(field.value as? String, "A")
+            app.buttons["Close"].tap()
+            history.tap()
+            XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: 4))
+            XCTAssertFalse(chat.isSelected)
+            app.buttons["navigation.watches"].tap()
+            XCTAssertTrue(history.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(field.isHittable)
+            XCTAssertEqual(field.value as? String, "A")
+        }
+
         @MainActor func testLaunchErrorCanRecoverWithoutRestart() throws {
             continueAfterFailure = false
             let online = Mutex(false)
@@ -55,7 +89,9 @@ import XCTest
 
         // Use the Debug build's ordinary local origin. No network outside the
         // simulator, production data or extra launch paths in the app.
-        private func serveInput(available: @escaping @Sendable () -> Bool = { true }) throws -> NWListener {
+        private func serveInput(navigation: Bool = false, available: @escaping @Sendable () -> Bool = { true }) throws
+            -> NWListener
+        {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
             let server = try NWListener(using: parameters)
@@ -76,6 +112,16 @@ import XCTest
                           onblur="document.getElementById('dismiss').textContent='Closed'"></textarea></p>
                         <script>
                         document.addEventListener('touchstart', () => {}, {passive:true});
+                        if (\(navigation)) {
+                          const show = tab => window.webkit.messageHandlers.consens.postMessage({
+                            v: 1, type: 'navigation', payload: {tab, visible: tab !== 'watches', language: 'de'}
+                          });
+                          window.addEventListener('consens-native:navigate', event => {
+                            if (event.detail.tab === 'chat') document.querySelector('textarea').focus();
+                            show(event.detail.tab);
+                          });
+                          show('chat');
+                        }
                         window.webkit.messageHandlers.consens.postMessage({v:1,type:'ready',payload:{}});
                         </script>
                         """

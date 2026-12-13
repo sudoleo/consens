@@ -21,10 +21,17 @@ struct ShellView: View {
                 .webViewMagnificationGestures(.disabled)
                 .webViewLinkPreviews(.disabled)
                 .webViewContentBackground(.hidden)
-                .ignoresSafeArea(.keyboard)
                 .background(WebViewAnchor { shell.adopt($0) })
                 .allowsHitTesting(shell.phase == .ready)
                 .accessibilityHidden(shell.phase != .ready)
+                .overlay(alignment: .bottom) {
+                    if shell.phase == .ready, let navigation = shell.navigation, navigation.visible {
+                        AppTabBar(navigation: navigation, select: shell.select)
+                            .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: shell.navigation?.visible)
+                .ignoresSafeArea(.keyboard)
             if shell.phase != .ready {
                 Cover(phase: shell.phase, retrying: shell.retrying, retry: shell.retry)
                     // A disappearing cover may still be on screen when the

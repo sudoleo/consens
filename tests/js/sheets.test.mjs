@@ -83,6 +83,33 @@ function touch(window, target, type, y, time) {
 describe("App.popover on a phone: one sheet", () => {
   afterEach(() => vi.useRealTimers());
 
+  it("tracks a disclosure's own height without animating the sheet against it", async () => {
+    const { window, document } = boot({ files: ["static/js/disclosure.js"] });
+    let resize;
+    window.ResizeObserver = class {
+      constructor(notify) { resize = notify; }
+      observe() {}
+      disconnect() {}
+    };
+    const { menu } = openMenu(window, document);
+    await settle();
+    const panel = document.getElementById("more");
+    panel.hidden = true;
+    panel.getBoundingClientRect = () => ({ height: panel.hidden ? 0 : 80 });
+    const motion = { cancel: vi.fn() };
+    menu.animate = vi.fn(() => ({}));
+    panel.animate = vi.fn(() => motion);
+    resize();
+    window.App.disclosure.panel(panel, true);
+    menu.getBoundingClientRect = () => ({ height: 440 });
+    resize();
+    expect(menu.animate).not.toHaveBeenCalled();
+    motion.onfinish();
+    menu.getBoundingClientRect = () => ({ height: 500 });
+    resize();
+    expect(menu.animate).toHaveBeenCalledTimes(1);
+  });
+
   it("presents the open popover as a sheet with a grip, over a scrim, the page inert", async () => {
     const { window, document } = boot();
     const { menu } = openMenu(window, document);

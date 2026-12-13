@@ -101,6 +101,7 @@
     const opacity = from ? getComputedStyle(element).opacity : "0";
     previous?.cancel();
     panels.delete(element);
+    delete element.dataset.disclosing;
     element.inert = false;
     if (App.motion?.reduced?.() || !element.animate || !element.isConnected) {
       show(open);
@@ -122,6 +123,7 @@
       marginTop: height ? style.marginTop : "0", marginBottom: height ? style.marginBottom : "0",
     });
     element.inert = !open && !partial;
+    element.dataset.disclosing = open ? "open" : "close";
     const animation = element.animate([frame(from, opacity), frame(to, to ? 1 : 0)], {
       fill: "both",
       duration: App.motion?.ms?.("state") ?? 200,
@@ -131,6 +133,7 @@
     animation.onfinish = animation.oncancel = () => {
       if (panels.get(element) !== animation) return;
       panels.delete(element);
+      delete element.dataset.disclosing;
       if (!open) show(false);
       element.inert = false;
       animation.cancel();

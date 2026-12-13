@@ -1,10 +1,10 @@
 # iPhone-App
 
-Die App ist eine Swift-Hülle um `https://www.consens.io/app`. Web und Backend
-bleiben die eine Oberfläche, die gemeinsam deployt wird. Nativ ist nur, was
-das Web in einer WebView nicht kann: Mit Google anmelden, Dateien sichern,
-Dateien und Fotos auswählen, fremde Links in Safari öffnen, Teilen,
-Haptik, die Tastatur und das Erscheinungsbild der App. Später kommen Apple-Login, Universal Links, Push
+Die App verbindet eine SwiftUI-Tab-Leiste mit einer einzigen `WebPage` für
+`https://www.consens.io/app`. Chat, Modellwahl und Prüfung nutzen dieselbe
+Oberfläche wie das Web. iOS übernimmt außerdem Google-Anmeldung, Dateien und
+Fotos, externe Links in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild.
+Später kommen Apple-Login, Universal Links, Push
 und „Frag consens“ über Siri und Kurzbefehle dazu.
 
 Warum kein SwiftUI-Nachbau: Außer `/api/v1` hat keine Route einen festen
@@ -55,7 +55,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   (`ASWebAuthenticationSession` und Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
-  `NetworkWatch`.
+  `NetworkWatch` und `AppTabBar`.
 - **Icon und Zeichen** erzeugt `scripts/render_brand_assets.py` aus
   `static/brand` mit (`AppIcon.png` 1024 px, `Mark.imageset/mark.svg`,
   `LaunchMark.imageset` für den Startbildschirm); nicht von Hand ändern
@@ -190,8 +190,56 @@ sucht sie im Fenster):
   einem eigenen Kasten; ein innerer Scroll-Bereich (ein Blatt) folgt dem
   Tippen nicht.
 
+## Navigation in der App
+
+`ShellView` zeigt `AppTabBar` über der Seite. Erst `ready` und eine
+sichtbare `AppNavigation` geben die Leiste frei. Beim Laden eines anderen
+Dokuments verwirft `Shell` diesen Zustand mit `.committed`. Ein älterer
+Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
+
+- Die Seite meldet den vordersten Bereich und ihre Sprache (Deutsch oder
+  Englisch). Die Auswahl folgt damit auch dem Öffnen per Wischgeste oder
+  Link. Ein Tipp fordert über `consens-native:navigate` mit `detail.tab`
+  einen Wechsel an. `native-navigation.js` prüft die Vordergrundansicht
+  erneut und bedient die vorhandenen Schalter. Liegt die Anmeldung beim
+  ersten Tipp noch aus, wartet die letzte Wahl auf `DOMContentLoaded`.
+  Eine begonnene Eingabe oder ein Dialog hat Vorrang.
+- `chat` zeigt den Entwurf oder die zuletzt geöffnete Unterhaltung.
+  Die leere Vergleichsvorschau gehört wie der Agent zum Start. Dort
+  fokussiert erneutes Tippen das Feld. `history` zeigt
+  Chats und Suche, `watches` die Watch-Seite, `profile` die Übersicht
+  der Einstellungen mit dem Konto. Erneutes Tippen auf diese drei Bereiche
+  scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
+  iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
+  Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
+- Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
+  modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
+  Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf
+  mit Leiste. Beim Schreiben in Chat und erster Watch schließt „Fertig“
+  die Tastatur und lässt den Text stehen. Das Chat-Feld hat auf beiden
+  Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich.
+- Die Höhe ohne unteren Schutzbereich stammt aus `BridgeManifest`
+  (`tabBarHeight` in Punkten). `native-bridge.js` reserviert sie vor dem
+  ersten Bild (`html.native-tabs`). Erst eine bestätigte Nachricht
+  (`html.native-tabs-ready`) ersetzt die Web-Navigation. Das Telefonlayout
+  gilt bis 640 CSS-Pixel. Breitere Ansichten behalten ihre eigenen Schalter.
+- Die Schriftgröße der Fragen, Antworten, Einwände und Korrekturen folgt
+  über `-apple-system-body` der iOS-Einstellung. Die Tab-Leiste
+  unterstützt Dynamic Type und die Vergrößerung bei langem Drücken.
+- Den Hinweis auf sensible Daten und mögliche KI-Fehler zeigt die App
+  beim ersten Senden im Schritt „Wer liest mit?“ zusammen mit den
+  KI-Anbietern und dem Datenschutzlink. Die Frage bleibt beim Schließen
+  im Feld. Der Dialog und die Prüfung der Zustimmung auf dem Server sind
+  dieselben wie im Browser.
+
 ## Tastatur
 
+- Mit Tabs folgt die feste Eingabe der Tastatur über `bottom`.
+  Im Thread zentrieren seitliche Ränder das Feld. Ein `transform`
+  auf der Eingabe verschob in WebKit den für Bedienungshilfen
+  gemeldeten Mittelpunkt der Senden-Taste und des Modellwählers.
+  Beim Test mit offener Tastatur muss der erste Tipp auf „Senden“
+  die Frage absenden. Die Trefferfläche ist 44 × 44 Punkte.
 - **Keine Formularleiste** (Pfeile und „Fertig“ über der Tastatur):
   `FormAccessory` gibt WebKits Inhaltsansicht zur Laufzeit eine Unterklasse
   ohne `inputAccessoryView`. `WebViewTuningTests` prüft das gegen das
@@ -240,13 +288,14 @@ nennt ihre Fähigkeiten; das Web prüft Fähigkeiten, **nie User-Agent oder
 App-Version**.
 
 - Die App setzt beim Dokumentstart im obersten Frame ein eingefrorenes
-  `window.consensNative = {version: 1, capabilities: [...]}` und den
+  `window.consensNative = {version: 1, capabilities: [...], tabBarHeight}` und den
   Message-Handler `consens` (`WKScriptMessageHandlerWithReply`). Der
   Handler antwortet nur dem obersten Frame der eigenen Herkunft.
 - `static/js/native-bridge.js` (Head-Bundle, vor `app-bootstrap.js` und
   `firebase.js`) macht daraus `App.native`: `null` im Browser, sonst
   `{version, can(name), saveFile(blob, name), openExternal(url),
-  setAppearance('light'|'dark'), signInWithGoogle(), haptic(kind),
+  setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
+  signInWithGoogle(), haptic(kind),
   share(content), ready(), pickFiles({source, count, maxBytes})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
 - Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
@@ -271,6 +320,7 @@ App-Version**.
 | `save-file` | `{name, mime, data}` (Base64) | `{completed}`: im Teilen-Sheet gesichert oder geteilt | `App.saveFile(blob, name)`; im Browser ein Download |
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
+| `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`. |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
@@ -370,9 +420,15 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   bereit. Der Test tippt hinein, schreibt, schließt das Feld und schreibt
   erneut. Ein zweiter Test startet mit sehr großer Schrift und einer
   HTTP-503-Antwort. Er tippt auf „Erneut versuchen“ und schreibt in das
-  Feld der wieder erreichbaren Seite. Beide nutzen den regulären App-Start
+  Feld der wieder erreichbaren Seite. Der Tab-Test beginnt mit einem Tipp
+  auf die native Leiste, schreibt in die Seite und prüft Sprache, Auswahl,
+  Text und Sichtbarkeit beim Wechsel. Alle nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.
+- `pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_ios_navigation.py`
+  prüft die Gegenrichtung mit der echten Seite und dem Manifest aus
+  ConsensKit. Dazu gehören die erste Eingabe, der Wechsel während der
+  Anmeldung, Entwürfe, Suche, Watch-Feld, Anmerkungen und Korrekturen.
 - `check changed` startet sie, wenn sich etwas unter `ios/`,
   `static/js/native-bridge.js`, `dev.ps1` oder `scripts/check_ios.py`
   geändert hat (`IOS_READS` in `scripts/check_changed.py`). Die Dateinamen
