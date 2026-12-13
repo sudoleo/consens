@@ -204,23 +204,17 @@ def test_consensus_run_requires_two_selected_models_before_starting():
     assert "choose at least 2" in model_picker
 
 
-def test_cross_check_greeting_speaks_in_the_app_and_is_absent_from_the_landing_mock():
-    """Die Begruessung lebt nur in der App.
-
-    Sie spricht in der Stimme der Landing-H1 (halbfett, eng gesetzt).
-
-    Die Landing-Szene 01 zeigt sie nicht: das Feld tippt sich
-    eine echte Frage selbst hinein und sagt damit dasselbe, ohne eine Zeile
-    Text dafuer auszugeben. Der Test haelt beide Haelften fest - die
-    gesetzte Schrift in der App, und dass das Mock die Zeile nicht wieder einsammelt.
-    """
+def test_app_greeting_and_landing_title_share_the_same_type():
     app_css = read("static/css/components-input.css")
-    landing_css = read("static/css/landing.css")
+    landing_css = read("static/css/landing-chat.css")
     landing_html = read("templates/landing.html")
+    typography = read("static/css/typography.css")
 
-    app_rule = app_css.split(".hero-greeting {", 1)[1].split("}", 1)[0]
-    assert "font-weight: var(--font-weight-semibold)" in app_rule
-    assert "letter-spacing: -0.025em" in app_rule
+    assert "--tracking-hero:" in typography
+    for css, selector in ((app_css, ".hero-greeting"), (landing_css, ".lp-hero-claim")):
+        rule = css.split(selector + " {", 1)[1].split("}", 1)[0]
+        assert "font-weight: var(--font-weight-semibold)" in rule
+        assert "letter-spacing: var(--tracking-hero)" in rule
 
     assert "lp-app-greeting" not in landing_html
     assert ".lp-app-greeting {" not in landing_css

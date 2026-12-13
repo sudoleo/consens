@@ -70,7 +70,7 @@ def test_the_hero_prioritizes_the_galaxy_and_opens_the_real_composer(home):
     assert 'href="/app?demo=1"' in page and 'href="/s/example"' in page
     assert 'class="lc-dock"' not in page
     assert "watch-card.css" not in STYLES and "send-glow.css" not in STYLES
-    for image in ("brand/stardust.webp", "landing/venus.webp"):
+    for image in ("brand/stardust.webp", "brand/horizon.webp"):
         asset = ROOT / "static" / image
         assert asset.stat().st_size < 250_000
         with Image.open(asset) as picture:
@@ -125,7 +125,7 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
     page = response.text
     assert "/i18n/" not in page
     for text in ("Frage stellen", "Demo ansehen", "Prüfen", "Quellen", "Daten", "Video abspielen",
-                 "Video pausieren", "Eine Watch prüft", "Korrektur ansehen", "Modellübersicht",
+                 "Video pausieren", "Eine Watch prüft", "Korrektur im Film ansehen", "Modellübersicht",
                  "Ein Abo gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
         assert text in page, text
     assert 'href="/de/#watch"' in page and 'href="/de/ai-model-comparison"' in page
@@ -134,6 +134,7 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
 
 def test_the_correction_names_both_original_sources_and_links_back_to_the_film():
     example = LANDING.split('id="example-title"', 1)[1].split("</section>", 1)[0]
-    assert '<details class="lc-proof">' in example and 'href="#sources"' in example
+    assert "<details" not in example and 'href="#sources"' in example
+    assert example.count('class="lc-review"') == 2
     assert 'href="https://blogs.esa.int/' in example and 'href="https://science.nasa.gov/' in example
     assert "243 Earth days" in example and "117 Earth days" in example

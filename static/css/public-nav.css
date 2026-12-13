@@ -57,7 +57,10 @@ html { scroll-padding-top: 54px; }
 }
 .site-nav .nav-cta {
   position: relative;
-  font-size: .875rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   min-height: 34px;
   padding: 6px 16px;
@@ -88,7 +91,7 @@ html { scroll-padding-top: 54px; }
   :root { --page-gutter: max(20px, env(safe-area-inset-left), env(safe-area-inset-right)); }
 }
 @media (max-width: 359px) {
-  .site-nav .nav-cta { padding-inline: 12px; font-size: .8125rem; }
+  .site-nav .nav-cta { padding-inline: 12px; font-size: var(--font-size-ui); }
 }
 .nav-menu > summary {
   display: grid;

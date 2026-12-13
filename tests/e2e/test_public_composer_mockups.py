@@ -21,12 +21,12 @@ def scroll_to(page, selector, share):
     }""", [selector, share])
 
 
-@pytest.mark.parametrize('width,dark,reduced', [
-    (1440, False, False), (1440, True, False), (390, False, False),
-    (320, True, False), (390, True, True),
+@pytest.mark.parametrize('width,height,dark,reduced', [
+    (2503, 1273, True, False), (1440, 900, False, False), (1280, 720, True, False),
+    (390, 844, False, False), (320, 568, True, False), (390, 844, True, True),
 ])
-def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_server, width, dark, reduced):
-    context = browser.new_context(viewport={'width': width, 'height': 900},
+def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_server, width, height, dark, reduced):
+    context = browser.new_context(viewport={'width': width, 'height': height},
         reduced_motion='reduce' if reduced else 'no-preference')
     context.add_init_script("localStorage.setItem('theme', '" + ('dark' if dark else 'light') + "')")
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
@@ -38,6 +38,13 @@ def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_serv
         page.evaluate('() => document.fonts.ready')
         ask = page.get_by_role('link', name='Ask a question', exact=True)
         expect(ask).to_have_count(2)
+        assert page.locator('.nav-cta').evaluate("""button => {
+            const range = document.createRange();
+            range.selectNodeContents(button);
+            const label = range.getBoundingClientRect(), box = button.getBoundingClientRect();
+            return Math.abs(label.top + label.bottom - box.top - box.bottom) <= 2 &&
+                Math.abs(label.left + label.right - box.left - box.right) <= 2;
+        }""")
         expect(ask.first).to_have_attribute('href', '/app?focus=1')
         expect(ask.last).to_have_attribute('href', '/app?focus=1')
         expect(page.get_by_role('link', name='Try a sample chat')).to_have_attribute('href', '/app?demo=1')
@@ -50,23 +57,36 @@ def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_serv
             const centered = r => Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1;
             return centered(logo) && centered(sky) && logo.bottom < box('h1').top &&
                 Math.abs(sky.top + sky.height / 2 - logo.top - logo.height / 2) < 1 &&
-                box('#landingField').bottom < innerHeight && box('.lc-intro-hint').bottom < innerHeight;
+                Math.abs(box('#harness').top - innerHeight) <= 1 &&
+                box('#landingField').bottom < innerHeight && box('.lc-intro .lc-film-link').bottom < innerHeight;
         }""")
         output = Path('test-results/public-composer-mockups')
         output.mkdir(parents=True, exist_ok=True)
         suffix = f'{width}-{"dark" if dark else "light"}-{"still" if reduced else "motion"}'
         page.screenshot(path=str(output / f'hero-{suffix}.png'))
-        page.locator('.lc-intro-hint').click()
+        page.locator('.lc-intro .lc-film-link').click()
         page.wait_for_function("""() => location.hash === '#harness' &&
             Math.abs(document.getElementById('harness').getBoundingClientRect().top -
                 document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
-        expect(page.locator('.lc-toggle')).to_be_in_viewport()
+        expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
+        if width >= 900:
+            # The recording includes the space around the laptop. Keep its
+            # original desktop scale, centred below the chapter controls.
+            assert page.evaluate('''() => {
+                const box = selector => document.querySelector(selector).getBoundingClientRect();
+                const device = box('.lc-device');
+                return box('.lc-guide').bottom <= device.top &&
+                    Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 &&
+                    device.width >= 800 && device.width <= 970 &&
+                    box('.lc-tools').bottom <= innerHeight + 1;
+            }''')
         expect(page.locator('[data-chapter="harness"]')).to_have_attribute('aria-pressed', 'true')
         if reduced:
             expect(page.locator('#demo-video[src]')).to_have_count(0)
         scroll_to(page, '.lc-example', .1)
-        page.locator('.lc-proof summary').click()
         expect(page.locator('.lc-review a')).to_have_text(['ESA', 'NASA'])
+        for source in page.locator('.lc-review a').all():
+            expect(source).to_be_visible()
         page.locator('.lc-replay').click()
         expect(page.locator('video')).to_have_attribute('aria-labelledby', 'sources-title')
         page.wait_for_function("""() => Math.abs(document.getElementById('harness').getBoundingClientRect().top -
@@ -304,8 +324,9 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
         assert f'/films/de/demo{suffix}.mp4' in fallback.get_attribute('href')
         expect(page.locator('.lc-families li').last).to_be_visible()
         expect(page.locator('.lc-access')).to_contain_text('Ein Abo gibt es noch nicht.')
-        page.locator('.lc-proof summary').click()
-        expect(page.locator('.lc-review').first).to_be_visible()
+        expect(page.locator('.lc-review strong')).to_have_text(['Claude', 'DeepSeek'])
+        for note in page.locator('.lc-review p').all():
+            expect(note).to_be_visible()
     finally:
         context.close()
 
@@ -344,8 +365,12 @@ def test_landscape_keeps_the_galaxy_and_both_actions_above_the_fold(browser, pha
         expect(page.locator('.lc-symbol')).to_be_in_viewport(ratio=1)
         expect(page.locator('.lc-orbit')).to_be_visible()
         expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
-        expect(page.locator('.lc-intro-hint')).to_be_in_viewport(ratio=1)
+        demo = page.locator('.lc-intro .lc-film-link')
+        expect(demo).to_be_in_viewport(ratio=1)
         expect(page.locator('#demo-video[src]')).to_have_count(0)
+        expect(page.locator('#harness')).not_to_be_in_viewport()
+        demo.click()
+        expect(page.locator('.lc-toggle')).to_be_in_viewport(ratio=1)
     finally:
         context.close()
 
