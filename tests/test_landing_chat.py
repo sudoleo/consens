@@ -1,4 +1,4 @@
-"""A single localized landing movie with chapter cues for both device formats."""
+"""Localized, theme-aware films and an interactive sample site."""
 import re
 from pathlib import Path
 
@@ -27,20 +27,24 @@ def home(monkeypatch):
     return TestClient(app)
 
 
-def test_four_chapters_share_one_player_between_intro_and_models():
+def test_five_chapters_share_the_main_player_before_the_three_clips():
     assert LANDING.count("<h1") == 1
     assert LANDING.index('id="product"') < LANDING.index('id="demo-video"') < LANDING.index('id="models"')
-    assert LANDING.count("<video ") == LANDING.count('class="lc-device"') == 1
-    assert re.findall(r'data-desktop="([\d.]+)" data-phone="([\d.]+)" aria-controls="demo-video"', LANDING) == [
-        ("0", "0"), ("33.5", "31.5"), ("46", "44"), ("65", "59")]
-    assert LANDING.count('class="lc-caption"') == 4
-    assert "data-reveal" not in LANDING
+    assert LANDING.count('id="demo-video"') == LANDING.count('class="lc-device"') == 1
+    assert re.findall(r'data-at="([\d.]+)" aria-controls="demo-video"', LANDING) == [
+        "0", "7", "21", "31.35", "42"]
+    assert LANDING.count('class="lc-caption"') == 5
+    assert re.findall(r'<section class="scene" id="(.*?)"', LANDING) == ["workspace", "websites", "watch"]
+    assert "Venus" not in LANDING
     assert '<details class="lc-credits">' in LANDING
-    assert "simulated replies and sample data" in LANDING
+    assert "sample account and simulated replies" in LANDING
 
 
-def test_each_localized_film_has_a_matching_poster_and_can_stream():
-    for name, size, budget in [("demo", (1952, 1220), 15_000_000), ("demo-phone", (780, 1504), 7_000_000)]:
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_each_localized_film_has_a_matching_poster_and_can_stream(theme):
+    for kind, size, budget in [("demo", (1920, 1200), 15_000_000), ("pc", (1648, 944), 5_000_000),
+                               ("web", (1648, 1228), 3_500_000), ("watch", (1648, 800), 1_500_000)]:
+        name = f"{kind}-{theme}"
         for lang in ("de", "en"):
             poster = FILMS / lang / f"{name}.webp"
             video = FILMS / lang / f"{name}.mp4"
@@ -123,17 +127,22 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
     assert response.status_code == 200 and response.headers["content-language"] == "de"
     page = response.text
     assert "/i18n/" not in page
-    for text in ("Frage stellen", "Demo ansehen", "Prüfen", "Quellen", "Daten", "Video abspielen",
-                 "Video pausieren", "Eine Watch prüft", "Korrektur im Film ansehen", "Modellübersicht",
+    for text in ("Frage stellen", "Demo ansehen", "Hinweise", "Korrektur", "Video abspielen",
+                 "Video pausieren", "Eine Watch prüft", "Beispielseite öffnen", "Modellübersicht",
                  "Ein Abo gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
-        assert text in page, text
+        assert text in page
     assert 'href="/de/#watch"' in page and 'href="/de/ai-model-comparison"' in page
-    assert 'data-phone="/static/landing/films/de/demo-phone.mp4' in page
+    assert 'data-dark="/static/landing/films/de/demo-dark.mp4' in page
 
 
-def test_the_correction_names_both_original_sources_and_links_back_to_the_film():
-    example = LANDING.split('id="example-title"', 1)[1].split("</section>", 1)[0]
-    assert "<details" not in example and 'href="#sources"' in example
-    assert example.count('class="lc-review"') == 2
-    assert 'href="https://blogs.esa.int/' in example and 'href="https://science.nasa.gov/' in example
-    assert "243 Earth days" in example and "117 Earth days" in example
+@pytest.mark.parametrize("prefix,route", [("", "Pass loop"), ("/de", "Passrunde")])
+def test_localized_clips_and_sample_site(home, prefix, route):
+    html = home.get(prefix + "/").text
+    assert html.count("<video ") == 4
+    assert f'href="{prefix}/demo/sunday-ride"' in html
+    assert "morningstar.com/markets/" in html and "gmt8press.com/flash/" in html
+    assert ("specialized.com/de/de/" if prefix else "specialized.com/ie/en/") in html
+    sample = home.get(prefix + "/demo/sunday-ride")
+    assert sample.status_code == 200 and route in sample.text
+    assert "/i18n/" not in sample.text
+    assert 'name="robots" content="noindex"' in sample.text

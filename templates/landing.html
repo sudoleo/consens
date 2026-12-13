@@ -87,67 +87,67 @@
           <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6"/>
           <path d="M10 8.6a.6.6 0 0 1 .9-.5l5 3.4a.6.6 0 0 1 0 1l-5 3.4a.6.6 0 0 1-.9-.5Z" fill="currentColor"/>
         </g>
-        <clipPath id="lc-laptop" clipPathUnits="objectBoundingBox">
-          <path d="M.1237 .8778V.119Q.1237 .0856 .1448 .0856H.8552Q.8763 .0856 .8763 .119V.8778H.928Q.9303 .8778 .9303 .8802V.888Q.9303 .9045 .9095 .9045H.852V.908H.789V.9045H.211V.908H.148V.9045H.0905Q.0697 .9045 .0697 .888V.8802Q.0697 .8778 .072 .8778Z"/>
-        </clipPath>
       </defs>
     </svg>
     <section class="lc-films" id="harness" aria-label="Product demo">
-      {# Chapter links land at the top of the player in both orientations. #}
-      <span class="lc-anchor" id="watch" aria-hidden="true"></span>
+      <span class="lc-anchor" id="notes" aria-hidden="true"></span>
+      <span class="lc-anchor" id="refinement" aria-hidden="true"></span>
       <span class="lc-anchor" id="sources" aria-hidden="true"></span>
-      <span class="lc-anchor" id="workspace" aria-hidden="true"></span>
+      <span class="lc-anchor" id="follow-up" aria-hidden="true"></span>
       <div class="lc-theatre">
         <div class="lc-guide" id="review">
           <div class="lc-captions">
             <div class="lc-caption">
-              <h2 class="lc-h2" id="review-title">A second look at the price.</h2>
-              <p class="lc-summary" id="review-summary">Claude and DeepSeek spot a <span class="lc-amount">€150 final payment</span>. Buying the phone outright <span class="lc-amount">saves €100</span>.</p>
+              <h2 class="lc-h2" id="review-title">Are AI stocks expensive?</h2>
+              <p class="lc-summary" id="review-summary">ChatGPT and Claude check the figures as you read the answer.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="watch-title">When the price drops.</h2>
-              <p class="lc-summary" id="watch-summary">A Watch checks daily and alerts you when the price drops <span class="lc-amount">below €700</span>.</p>
+              <h2 class="lc-h2" id="notes-title">Doubt or error?</h2>
+              <p class="lc-summary" id="notes-summary"><mark class="clue-gold">Yellow</mark> flags a difference between two estimates. <mark class="clue-red">Red</mark> marks a claim that contradicts the source.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="sources-title">Go straight to the source.</h2>
-              <p class="lc-summary" id="sources-summary">Is a day on Venus 243 or 117 Earth days? Two models check the ESA and NASA sources.</p>
+              <h2 class="lc-h2" id="refinement-title">What does Consens change?</h2>
+              <p class="lc-summary" id="refinement-summary">With automatic refinement on, Consens rewrites the last sentence. The question about Nvidia stays open.</p>
             </div>
             <div class="lc-caption">
-              <h2 class="lc-h2" id="workspace-title">Where did you lose time?</h2>
-              <p class="lc-summary" id="workspace-summary">The agent compares two rides from a CSV file. One climb cost you 96 seconds.</p>
+              <h2 class="lc-h2" id="sources-title">Before and after</h2>
+              <p class="lc-summary" id="sources-summary">The notes show both versions of the sentence and the source behind the correction.</p>
+            </div>
+            <div class="lc-caption">
+              <h2 class="lc-h2" id="follow-up-title">Without those seven stocks?</h2>
+              <p class="lc-summary" id="follow-up-summary">How much difference can seven companies make to the valuation of an entire market?</p>
             </div>
           </div>
           <div class="lc-chapters" role="group" aria-label="Video chapters">
-            <button type="button" data-chapter="harness" data-desktop="0" data-phone="0" aria-controls="demo-video" aria-pressed="true">Review</button>
-            <button type="button" data-chapter="watch" data-desktop="33.5" data-phone="31.5" aria-controls="demo-video" aria-pressed="false">Watch</button>
-            <button type="button" data-chapter="sources" data-desktop="46" data-phone="44" aria-controls="demo-video" aria-pressed="false">Sources</button>
-            <button type="button" data-chapter="workspace" data-desktop="65" data-phone="59" aria-controls="demo-video" aria-pressed="false">Data</button>
+            <button type="button" data-chapter="harness" data-at="0" aria-controls="demo-video" aria-pressed="true">Question</button>
+            <button type="button" data-chapter="notes" data-at="7" aria-controls="demo-video" aria-pressed="false">Findings</button>
+            <button type="button" data-chapter="refinement" data-at="21" aria-controls="demo-video" aria-pressed="false">Refine</button>
+            <button type="button" data-chapter="sources" data-at="31.35" aria-controls="demo-video" aria-pressed="false">Compare</button>
+            <button type="button" data-chapter="follow-up" data-at="42" aria-controls="demo-video" aria-pressed="false">Follow-up</button>
           </div>
         </div>
-        {% set base = '/static/landing/films/' ~ film_language ~ '/demo' %}
+        {% set films = '/static/landing/films/' ~ film_language ~ '/' %}
+        {% set base = films ~ 'demo' %}
         <figure class="lc-film" aria-labelledby="review-title">
           <div class="lc-device">
             <div class="lc-screen">
               <picture>
-                <source media="(max-width: 720px) and (orientation: portrait)" srcset="{{ asset_url(base ~ '-phone.webp') }}">
-                <img width="1952" height="1220" loading="lazy" decoding="async" alt="" src="{{ asset_url(base ~ '.webp') }}">
+                <source media="(prefers-color-scheme: dark)" srcset="{{ asset_url(base ~ '-dark.webp') }}">
+                <img width="1920" height="1200" loading="lazy" decoding="async" alt="" src="{{ asset_url(base ~ '-light.webp') }}">
               </picture>
               <video id="demo-video" playsinline muted loop preload="none" lang="{{ film_language }}" aria-labelledby="review-title" aria-describedby="review-summary"
-                     data-desktop="{{ asset_url(base ~ '.mp4') }}" data-phone="{{ asset_url(base ~ '-phone.mp4') }}"></video>
-            </div>
-            <div class="lc-status" aria-hidden="true">
-              <span data-i18n-skip>9:41</span><span class="lc-camera"></span>
-              <svg viewBox="0 0 74 14" fill="currentColor">
-                <path d="M1 9h3v4H1zM6 7h3v6H6zM11 4h3v9h-3zM16 1h3v12h-3z"/>
-                <path d="M23 4q9-8 18 0l-2 2q-7-6-14 0zm3.3 3.2q5.7-5 11.4 0l-2 2q-3.7-3-7.4 0zM30 10.5q2-2 4 0l-2 2.4z"/>
-                <rect x="46" y="1" width="24" height="12" rx="3.5" stroke="currentColor" fill="none" opacity=".65"/>
-                <rect x="48" y="3" width="20" height="8" rx="2"/><path d="M72 5q3 2 0 4Z"/>
-              </svg>
+                     data-light="{{ asset_url(base ~ '-light.mp4') }}" data-dark="{{ asset_url(base ~ '-dark.mp4') }}"></video>
             </div>
           </div>
           <div class="lc-explainer">
-            <p data-desktop="26.2" data-phone="22.8" data-end-desktop="30.3" data-end-phone="27.6" aria-hidden="true">Notes show what the agent changed and why.</p>
-            <p data-desktop="56.8" data-phone="48.7" data-end-desktop="63.5" data-end-phone="54.5" aria-hidden="true">Each correction links to the source the reviewer used.</p>
+            <p data-at="0.12" data-end="3.54" aria-hidden="true">Are AI stocks expensive or cheap right now?</p>
+            <p data-at="7.4" data-end="12.95" aria-hidden="true">The answer says <strong>8–13×</strong> for Nvidia. Claude finds <strong>17×</strong>. Are both figures from the same day?</p>
+            <p data-at="13.48" data-end="20.73" aria-hidden="true">ChatGPT spots a mix-up. The discount was <strong>20%</strong> for tech stocks and <strong>11%</strong> for the US market.</p>
+            <p data-at="21.34" data-end="25.17" aria-hidden="true">The same answer with automatic refinement turned on.</p>
+            <p data-at="25.3" data-end="30.93" aria-hidden="true">The last sentence changes in place.</p>
+            <p data-at="31.7" data-end="35.04" aria-hidden="true">One sentence was corrected. One note remains open.</p>
+            <p data-at="35.2" data-end="41.41" aria-hidden="true">The notes show why Consens changed 20% to 11% in the last sentence.</p>
+            <p data-at="48.94" data-end="54.41" aria-hidden="true">The market was 11% below fair value with the seven stocks and 1% above without them.</p>
           </div>
           <div class="lc-tools">
             <button type="button" class="lc-toggle">
@@ -162,49 +162,92 @@
               </svg>
             </button>
           </div>
-          <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '.mp4') }}">Open video</a>
-          <a class="lp-link lc-fallback lc-fallback-phone" href="{{ asset_url(base ~ '-phone.mp4') }}">Open video</a>
+          <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '-light.mp4') }}">Open video</a>
         </figure>
       </div>
       <div class="lc-film-meta">
-        {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
         <details class="lc-credits"><summary>About the demo</summary>
-          <p>This demo uses a fictional account, simulated replies and sample data.</p>
+          <p>Based on a real chat, with a sample account and simulated replies. The film shows the same answer with review notes and then with automatic refinement. The follow-up is illustrative. The market estimates refer to November 30, 2026.</p>
+          <p data-i18n-skip><a href="https://www.morningstar.com/markets/2027-stock-market-outlook-how-position-your-portfolio-stock-selection-gets-trickier" rel="noreferrer">Morningstar</a> · <a href="https://gmt8press.com/flash/detail/1541647" rel="noreferrer">GMT Eight</a></p>
+          <p>The workspace demo uses screenshots of the Specialized shop. The interactions, routes and price alert are examples.</p>
+          <a data-i18n-skip href="https://www.specialized.com/{{ 'de/de/allez-sport' if film_language == 'de' else 'ie/en/allez-sport-shimano-tiagra' }}/p/4221797" rel="noreferrer">Specialized Allez Sport</a>
         </details>
       </div>
     </section>
 
-    <section class="lc-example" id="correction" aria-labelledby="example-title">
-      <div class="lc-result">
-        <h2 class="lc-question" id="example-title">How long is a solar day on Venus?</h2>
-        <p class="lc-answer" aria-hidden="true">
-          <s>243</s>
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M3 12h17m-7-7 7 7-7 7" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <strong>117 Earth days</strong>
-        </p>
-        <p class="lc-read">Corrected from 243 to 117 Earth days.</p>
-      </div>
-      <div class="lc-evidence">
-        <div class="lc-review">
-          <img src="{{ asset_url('/static/icons/chat_icons/claude.png') }}" alt="" width="24" height="24" loading="lazy">
-          <strong>Claude</strong>
-          <p>Venus takes 243 Earth days to spin once relative to the stars.</p>
-          <a data-i18n-skip href="https://blogs.esa.int/venustransit/2012/05/31/venus-and-earth-worlds-apart/">ESA</a>
+    {% macro reel(kind, ident, height, duration) %}
+      {% set base = films ~ kind %}
+      <figure class="reel" aria-labelledby="{{ ident }}-heading">
+        <div class="screen">
+          <video muted playsinline preload="none" width="1648" height="{{ height }}" lang="{{ film_language }}"
+                 aria-labelledby="{{ ident }}-heading" aria-describedby="{{ ident }}-script"
+                 poster="{{ asset_url(base ~ '-light.webp') }}" data-dark-poster="{{ asset_url(base ~ '-dark.webp') }}"
+                 data-light="{{ asset_url(base ~ '-light.mp4') }}" data-dark="{{ asset_url(base ~ '-dark.mp4') }}"></video>
         </div>
-        <div class="lc-review">
-          <img src="{{ asset_url('/static/icons/chat_icons/deepseek.png') }}" alt="" width="24" height="24" loading="lazy">
-          <strong>DeepSeek</strong>
-          <p>A solar day runs from one sunrise to the next. On Venus that takes about 117 Earth days.</p>
-          <a data-i18n-skip href="https://science.nasa.gov/earth/climate-change/nasa-climate-modeling-suggests-venus-may-have-been-habitable/">NASA</a>
+        <div class="reel-tools">
+          <button type="button" class="play-clip" aria-label="Play video" data-show="Play video" data-hide="Pause video" data-label="Replay video">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16l13-8Z"/></svg>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10a8.3 8.3 0 1 1 0 5M3 4v6h6"/></svg>
+          </button>
+          <input aria-label="Video position" type="range" min="0" max="{{ duration }}" step="0.05" value="0">
+          <span class="reel-clock" data-i18n-skip>0:{{ duration }}</span>
+          <button type="button" class="expand" aria-label="Full screen" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg>
+          </button>
         </div>
-      </div>
-      <a class="lc-film-link lc-replay" href="#sources">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="#lc-play-icon"/></svg>
-        <span>Watch the correction</span>
-      </a>
-    </section>
+        <figcaption class="reel-text" id="{{ ident }}-script">{{ caller() }}</figcaption>
+        <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '-light.mp4') }}">Open video</a>
+      </figure>
+    {% endmacro %}
+    <div class="scenes">
+      <section class="scene" id="workspace" aria-labelledby="workspace-heading">
+        <div class="scene-text">
+          <div class="scene-tag"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><rect height="14" rx="2.5" width="20" x="2" y="3.5"></rect><path d="M12 17.5v3m-4 0h8"></path></svg><span>Workspace</span></div>
+          <h2 id="workspace-heading">Your own PC in Consens.</h2>
+          <p id="workspace-summary">Your agent can browse the web, work with files and run code on your virtual PC. Take over the browser at any time or work in the terminal yourself.</p>
+        </div>
+        {% call reel("pc", "workspace", 944, 13) %}
+          <p data-at="0" aria-hidden="false">Your agent found the Allez Sport.</p>
+          <p data-at="2.24" aria-hidden="true">Your PC’s browser opens next to the chat.</p>
+          <p data-at="3.98" aria-hidden="true">Select “Take over” to control the browser.</p>
+          <p data-at="6.14" aria-hidden="true">Better in light grey?</p>
+          <p data-at="7.94" aria-hidden="true">Or maybe teal?</p>
+          <p data-at="10.33" aria-hidden="true">Hand the browser back with teal selected.</p>
+        {% endcall %}
+      </section>
+      <section class="scene" id="websites" aria-labelledby="websites-heading">
+        <div class="scene-text">
+          <div class="scene-tag"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><rect height="17" rx="2.6" width="20" x="2" y="3.5"></rect><path d="M2 8h20m-16-2.25h.2m2.8 0h.2M9 12l-2.5 2.5L9 17m6-5 2.5 2.5L15 17"></path></svg><span>Websites</span></div>
+          <h2 id="websites-heading">Where should we ride on Sunday?</h2>
+          <p id="websites-summary">Ask Consens to build a website for your Sunday ride. Compare both routes right in the chat, then explore the climbs on the interactive elevation profile.</p>
+          <a class="ride-link" href="/demo/sunday-ride" target="_blank" rel="noopener">Open the sample site <span aria-hidden="true">↗</span></a>
+        </div>
+        {% call reel("web", "websites", 1228, 15) %}
+          <p data-at="0" aria-hidden="false">Two routes, each with its own elevation profile.</p>
+          <p data-at="1.34" aria-hidden="true">Consens writes the HTML file.</p>
+          <p data-at="3.37" aria-hidden="true">The finished site appears in the chat.</p>
+          <p data-at="5.66" aria-hidden="true">The lake loop is 36 kilometres long.</p>
+          <p data-at="8.05" aria-hidden="true">The pass loop is twice as long.</p>
+          <p data-at="10.03" aria-hidden="true">Move the pointer over the elevation profile.</p>
+          <p data-at="12.09" aria-hidden="true">The pass tops out at 962 metres.</p>
+        {% endcall %}
+      </section>
+      <section class="scene" id="watch" aria-labelledby="watch-heading">
+        <div class="scene-text">
+          <div class="scene-tag"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg><span>Watches</span></div>
+          <h2 id="watch-heading">Let me know when the price drops.</h2>
+          <p id="watch-summary">Set your price limit. A Watch checks the bike’s price every morning at eight. When it drops below €1,600, you get a message in the chat.</p>
+          {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
+        </div>
+        {% call reel("watch", "watch", 800, 10) %}
+          <p data-at="0" aria-hidden="false">Your request becomes a Watch.</p>
+          <p data-at="2.37" aria-hidden="true">You start it. The next check is tomorrow at eight.</p>
+          <p data-at="4.65" aria-hidden="true">The Watch keeps running even when you close the chat.</p>
+          <p data-at="6.28" aria-hidden="true">The bike is now €51 below your limit.</p>
+        {% endcall %}
+      </section>
+    </div>
 
     <section class="lc-models" id="models" aria-labelledby="team-title">
       <h2 class="lc-h2" id="team-title">You pick the team.</h2>

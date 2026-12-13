@@ -259,7 +259,7 @@ def test_landing_navigation_has_a_direct_watch_cue():
     navigation = read("templates/partials/public_nav.html")
 
     assert 'id="watch"' in landing
-    assert 'data-chapter="watch" data-desktop="33.5" data-phone="31.5"' in landing
+    assert '{% call reel("watch", "watch", 800, 10) %}' in landing
     assert 'href="/#watch">Watches</a>' in navigation
     assert '<section class="lc-films" id="harness"' in landing
     assert 'href="/#harness">Demo</a>' in navigation
@@ -305,9 +305,7 @@ def test_every_bar_link_keeps_the_width_of_its_semibold_self():
     assert nav.count("{{ sections() }}") == 2
     bar = nav.split("{% macro sections() -%}", 1)[1].split("{%- endmacro %}", 1)[0]
     links = re.findall(r"<a ([^>]*)>([^<]+)</a>", bar)
-    # Product, Demo, Watches, Topics, Questions: the Benchmark stands in
-    # the footer (it measures the engine, not how the app answers).
-    assert [text for _, text in links] == ["Product", "Demo", "Watches", "Topics", "Questions"]
+    assert [text for _, text in links] == ["Product", "Demo", "Workspace", "Websites", "Watches", "Topics", "Questions"]
     for attributes, text in links:
         assert f'data-label="{text}"' in attributes, text
     tokens = re.sub(r"/\*.*?\*/", "", read("static/css/public-tokens.css"), flags=re.S)

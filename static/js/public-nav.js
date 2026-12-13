@@ -121,7 +121,7 @@
     const bar = document.querySelector(".site-nav");
     if (!bar) return;
     const demo = document.getElementById("harness");
-    const watch = document.getElementById("watch");
+    const scenes = [...document.querySelectorAll(".scene[id]")];
     const links = [...bar.querySelectorAll('a[href*="#"]')].filter(link =>
       link.pathname.replace(/\/$/, "") === location.pathname.replace(/\/$/, "")
     );
@@ -133,15 +133,15 @@
       bar.classList.toggle("is-scrolled", window.scrollY > 0);
       if (!links.length) return;
       const edge = bar.getBoundingClientRect().height;
-      const middle = (window.innerHeight + edge) / 2;
+      // A linked film can be shorter than half the viewport on tall screens.
+      const marker = edge + Math.min((window.innerHeight - edge) / 2, 300);
       const inView = section => {
         if (!section) return false;
         const box = section.getBoundingClientRect();
-        return box.top <= middle && box.bottom > middle;
+        return box.top <= marker && box.bottom > marker;
       };
       const inDemo = inView(demo);
-      const watching = inView(watch) || (inDemo && watch?.hasAttribute("data-current"));
-      const section = watching ? "watch" : inDemo ? "harness" : "product";
+      const section = scenes.find(inView)?.id || (inDemo ? "harness" : "product");
       if (section === current) return;
       current = section;
       for (const link of links) {
@@ -160,9 +160,6 @@
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("pageshow", update);
     window.addEventListener("hashchange", update);
-    if (watch) {
-      new MutationObserver(update).observe(watch, { attributes: true, attributeFilter: ["data-current"] });
-    }
     update();
   }
 

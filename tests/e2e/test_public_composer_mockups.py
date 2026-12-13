@@ -80,20 +80,22 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
                 const device = box('.lc-device');
                 return box('.lc-guide').bottom <= device.top &&
                     Math.abs(device.left + device.width / 2 - innerWidth / 2) <= 1 &&
-                    device.width >= 800 && device.width <= 970 &&
+                    device.width >= Math.min(800, (innerHeight - 300) * 1.6) && device.width <= 1060 &&
                     box('.lc-tools').bottom <= innerHeight + 1;
             }''')
         expect(page.locator('[data-chapter="harness"]')).to_have_attribute('aria-pressed', 'true')
         if reduced:
             expect(page.locator('#demo-video[src]')).to_have_count(0)
-        scroll_to(page, '.lc-example', .1)
-        expect(page.locator('.lc-review a')).to_have_text(['ESA', 'NASA'])
-        for source in page.locator('.lc-review a').all():
-            expect(source).to_be_visible()
-        page.locator('.lc-replay').click()
-        expect(page.locator('video')).to_have_attribute('aria-labelledby', 'sources-title')
-        page.wait_for_function("""() => Math.abs(document.getElementById('harness').getBoundingClientRect().top -
-            document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
+        for name in ('workspace', 'websites', 'watch'):
+            # On small screens the description can fill most of the viewport.
+            scroll_to(page, '#' + name + ' video', .2)
+            clip = page.locator('#' + name + ' video')
+            expect(clip).to_be_in_viewport()
+            if reduced:
+                expect(clip).not_to_have_attribute('src', re.compile('.+'))
+            else:
+                expect(clip).to_have_attribute('src', re.compile(('-dark' if dark else '-light') + r'\.mp4'))
+                assert page.locator('video').evaluate_all("videos => videos.filter(v => !v.paused).length <= 1")
         scroll_to(page, '#models', .1)
         expect(page.locator('.lc-families li')).to_have_count(11)
         for family in page.locator('.lc-families li').all():
@@ -146,19 +148,19 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
         expect(page.locator('#benchmark')).to_have_count(0)
         expect(page.locator('.lp-live-pulse')).to_have_count(0)
         expect(page.locator('footer a[href="/benchmark"]')).to_have_count(1)
-        expect(page.locator('.lc-chapters button')).to_have_count(4)
-        expect(page.locator('.lc-caption')).to_have_count(4)
+        expect(page.locator('.lc-chapters button')).to_have_count(5)
+        expect(page.locator('.lc-caption')).to_have_count(5)
         expect(page.locator('#models .lc-families li')).to_have_count(11)
-        expect(page.locator('#review-summary')).to_contain_text('final payment')
-        expect(page.locator('.lc-credits')).to_contain_text('simulated replies and sample data')
-        expect(page.locator('.lc-credits a')).to_have_count(0)
+        expect(page.locator('#review-summary')).to_contain_text('ChatGPT and Claude')
+        expect(page.locator('.lc-credits')).to_contain_text('simulated replies')
+        expect(page.locator('.lc-credits a')).to_have_count(3)
         expect(page.locator('.lc-film video')).to_have_count(1)
         for device in page.locator('.lc-device').all():
             device.scroll_into_view_if_needed()
             poster = device.locator('picture img')
             expect(poster).to_be_visible()
             poster.evaluate("img => img.decode()")
-            assert poster.evaluate("img => img.naturalWidth") == (780 if width == 390 else 1952)
+            assert poster.evaluate("img => img.naturalWidth") == 1920
         expect(page.locator('.lc-film video[src]')).to_have_count(0)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
         assert errors == []
@@ -178,27 +180,27 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
         video = page.locator('#demo-video')
         base = f"/static/landing/films/{lang}/demo"
         expect(video).to_have_attribute("lang", lang)
-        assert base + ".mp4" in video.get_attribute("data-desktop")
-        assert base + "-phone.mp4" in video.get_attribute("data-phone")
-        assert base + ".webp" in page.locator(".lc-film img").get_attribute("src")
-        assert base + "-phone.webp" in page.locator(".lc-film source").get_attribute("srcset")
+        assert base + "-light.mp4" in video.get_attribute("data-light")
+        assert base + "-dark.mp4" in video.get_attribute("data-dark")
+        assert base + "-light.webp" in page.locator(".lc-film img").get_attribute("src")
+        assert base + "-dark.webp" in page.locator(".lc-film source").get_attribute("srcset")
         expect(page.locator('.lc-film video[src]')).to_have_count(0)
         page.locator('.lc-device').evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
-        suffix = "-phone" if width == 390 else ""
+        suffix = "-light"
         expect(video).to_have_attribute("src", re.compile(re.escape(base + suffix + ".mp4")))
         if video.evaluate("el => !!el.canPlayType('video/mp4; codecs=\"avc1.640028\"')"):
             expect(page.locator('.lc-film')).to_have_class(re.compile('lc-playing'))
             device = page.locator('.lc-device')
             top = device.evaluate('el => el.getBoundingClientRect().top + scrollY')
             source = video.get_attribute("src")
-            for index, name in [(2, 'sources'), (3, 'workspace'), (1, 'watch'), (0, 'review')]:
+            for index, name in [(2, 'refinement'), (3, 'sources'), (1, 'notes'), (4, 'follow-up'), (0, 'review')]:
                 button = page.locator('.lc-chapters button').nth(index)
                 button.click()
                 expect(video).to_have_attribute("aria-labelledby", name + "-title")
                 expect(page.locator(f'#{name}-title')).to_be_visible()
                 assert video.get_attribute("src") == source
                 assert abs(device.evaluate('el => el.getBoundingClientRect().top + scrollY') - top) < 1
-                cue = float(button.get_attribute('data-phone' if width == 390 else 'data-desktop'))
+                cue = float(button.get_attribute('data-at'))
                 assert cue <= video.evaluate('el => el.currentTime') < cue + 2
             page.locator('.lc-toggle').click()
             assert video.evaluate("el => el.paused")
@@ -206,15 +208,15 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
             controls = page.locator('.lc-tools')
             controls_top = controls.evaluate('el => el.getBoundingClientRect().top + scrollY')
             for moment, word in [
-                (24 if width == 390 else 28, 'Anmerkungen' if lang == 'de' else 'Notes'),
-                (50 if width == 390 else 59, 'Quelle' if lang == 'de' else 'source'),
+                (28, 'Satz' if lang == 'de' else 'sentence'),
+                (38, 'Anmerkungen' if lang == 'de' else 'notes'),
             ]:
                 video.evaluate('(el, time) => { el.currentTime = time; }', moment)
                 expect(hint).to_have_count(1)
                 expect(hint).to_contain_text(word)
                 assert abs(controls.evaluate('el => el.getBoundingClientRect().top + scrollY') - controls_top) < 1
             video.evaluate('el => { el.currentTime = el.duration - 2; }')
-            expect(video).to_have_attribute("aria-labelledby", "workspace-title")
+            expect(video).to_have_attribute("aria-labelledby", "follow-up-title")
             # Sample the start of the dissolve, when hiding the old heading
             # immediately used to leave both headings invisible.
             assert video.evaluate("""el => {
@@ -290,7 +292,6 @@ def test_landing_bar_holds_still_when_it_marks_another_section(browser, phase4_s
             return [top, ...marks];
         }""")
         top, harness, watch = boxes
-        # The Watch link addresses a cue within the same player.
         assert top['current'] == [product] and harness['current'] == ['Demo'] and watch['current'] == ['Watches']
         assert watch['boxes'] == top['boxes'] == harness['boxes']
         # The invisible second line does not reach the accessible name.
@@ -321,14 +322,12 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
             expect(caption).to_be_visible()
         expect(page.locator('.lc-chapters')).to_be_hidden()
         fallback = page.get_by_role('link', name='Video öffnen')
-        expect(fallback).to_have_count(1)
-        suffix = '-phone' if width == 390 else ''
-        assert f'/films/de/demo{suffix}.mp4' in fallback.get_attribute('href')
+        expect(fallback).to_have_count(4)
+        for link, kind in zip(fallback.all(), ['demo', 'pc', 'web', 'watch'], strict=True):
+            assert f'/films/de/{kind}-light.mp4' in link.get_attribute('href')
         expect(page.locator('.lc-families li').last).to_be_visible()
         expect(page.locator('.lc-access')).to_contain_text('Ein Abo gibt es noch nicht.')
-        expect(page.locator('.lc-review strong')).to_have_text(['Claude', 'DeepSeek'])
-        for note in page.locator('.lc-review p').all():
-            expect(note).to_be_visible()
+        expect(page.locator('.ride-link')).to_have_attribute('href', '/de/demo/sunday-ride')
     finally:
         context.close()
 
@@ -398,5 +397,43 @@ def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, w
                 }''')
         page.locator('.page-header a[href="/de/#harness"]').click()
         expect(page.locator('#review-summary')).to_be_in_viewport()
+    finally:
+        context.close()
+
+@pytest.mark.parametrize("language,path", [("en", "/"), ("de", "/de/")])
+def test_watch_and_ride_follow_theme_and_language(browser, phase4_server, language, path):
+    context = browser.new_context(viewport={"width": 1280, "height": 850}, color_scheme="light", reduced_motion="reduce")
+    context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + path + "#websites")
+        expect(page.locator(".reel video[src]")).to_have_count(0)
+        box = page.locator(".film-theme").bounding_box()
+        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        for media in page.locator(".reel video").all():
+            expect(media).to_have_attribute("poster", re.compile(f"/films/{language}/.*-dark.webp"))
+        page.locator("#websites .play-clip").click()
+        clip = page.locator("#websites video")
+        expect(clip).to_have_attribute("src", re.compile(f"/films/{language}/web-dark.mp4"))
+        if clip.evaluate("v => !!v.canPlayType('video/mp4')"):
+            expect(page.locator("#websites .reel")).to_have_class(re.compile("playing"))
+            page.locator("#websites .play-clip").click()
+            clip.evaluate("v => v.currentTime = 9")
+            expect(page.locator("#websites .reel-text [aria-hidden=false]")).to_contain_text(
+                "doppelt" if language == "de" else "twice")
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            expect(clip).to_have_attribute("src", re.compile("web-light.mp4"))
+            page.wait_for_function("() => {const v = document.querySelector('#websites video'); return v.paused && v.readyState >= 2 && Math.abs(v.currentTime - 9) < .1}")
+        with page.expect_popup() as popup:
+            page.locator(".ride-link").click()
+        sample = popup.value
+        expect(sample.locator("html")).to_have_attribute("lang", language)
+        expect(sample.locator("#dist")).to_have_text("36 km")
+        sample.locator("#long").click()
+        expect(sample.locator("#dist")).to_have_text("72 km")
+        expect(sample.locator("#climb")).to_have_text("916 m")
+        expect(sample.locator("output")).to_contain_text("962 m")
+        sample.locator("input").press("ArrowLeft")
+        expect(sample.locator("output")).to_contain_text("km 37")
     finally:
         context.close()

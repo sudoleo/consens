@@ -227,6 +227,11 @@ def terms(req: Request):
     response.headers["X-Robots-Tag"] = "noindex, noarchive"
     return response
 
+@router.get("/demo/sunday-ride", response_class=HTMLResponse, include_in_schema=False)
+def sunday_ride(request: Request):
+    return templates.TemplateResponse(request=request, name="sunday_ride.html")
+
+
 @router.get("/about", response_class=HTMLResponse)
 def about(req: Request):
     return templates.TemplateResponse(request=req, name="about.html", context={"providers": cfg.PROVIDERS})

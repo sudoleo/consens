@@ -5,9 +5,15 @@
 {% macro sections() -%}
     <a data-label="Product" href="/#product"{% if public_path == '/' %} aria-current="page"{% endif %}>Product</a>
     <a data-label="Demo" href="/#harness">Demo</a>
+    {% if public_path == '/' %}
+    <a data-label="Workspace" href="/#workspace">Workspace</a>
+    <a data-label="Websites" href="/#websites">Websites</a>
+    {% endif %}
     <a data-label="Watches" href="/#watch">Watches</a>
+    {% if public_path != '/' %}
     <a data-label="Topics" href="/topics"{% if public_path == '/topics' or public_path.startswith('/topics/') %} aria-current="page"{% endif %}>Topics</a>
     <a data-label="Questions" href="/questions"{% if public_path == '/questions' %} aria-current="page"{% endif %}>Questions</a>
+    {% endif %}
 {%- endmacro %}
 <nav class="site-nav" aria-label="Primary">
   <a href="/" class="brand" aria-label="consens.io home">
@@ -15,6 +21,19 @@
     <span>consens.io</span>
   </a>
   <div class="nav-links">{{ sections() }}</div>
+  {% if public_path == '/' %}
+  <div class="film-prefs">
+    {% if request.state.language == 'de' %}
+    <a class="film-lang" href="?lang=en" hreflang="en" aria-label="Auf Englisch ansehen" translate="no" lang="en">EN</a>
+    {% else %}
+    <a class="film-lang" href="?lang=de" hreflang="de" aria-label="View in German" data-i18n-skip>DE</a>
+    {% endif %}
+    <button class="film-theme" type="button" hidden aria-label="Dark mode" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.8 14.2a9.3 9.3 0 0 1-11-11 9.3 9.3 0 1 0 11 11Z"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="4.3"/><path d="M12 1.5v2m0 17v2M1.5 12h2m17 0h2M4.6 4.6 6 6m12 12 1.4 1.4M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+    </button>
+  </div>
+  {% endif %}
   <a id="navCtaButton" href="/app"
      class="nav-cta"{% if public_nav_event %} data-umami-event="{{ public_nav_event }}"{% endif %}>Open app</a>
   <details class="nav-menu">

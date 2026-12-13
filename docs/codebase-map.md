@@ -756,42 +756,38 @@ teilen sich den Pfeil (`partials/send_icon.html`) und die Füllfarbe mit der
 App. Bei normaler Fensterhöhe beginnt das erste Beispiel bereits im
 sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
-`#harness` enthält einen stummen Produktfilm mit vier Kapiteln.
-Im ersten vergleichen die Prüfmodelle ein Handyangebot und den Einzelkauf
-und entdecken eine Schlussrate. `#watch` zeigt die Preisüberwachung,
-`#sources` eine Korrektur mit Quellen und `#workspace` eine Datenauswertung.
-Die Sprungmarken landen am selben Player. `data-chapter` an den vier
-Knöpfen verbindet sie mit ihren Zeitpunkten. `landing-chat.js` merkt sich
-die Auswahl auch vor dem Laden der Metadaten. `public-nav.js` folgt dem
-aktiven Kapitel über `#watch[data-current]`. Die beiden Hinweise unter
-dem Gerät (`.lc-explainer`) haben für jedes Format eigene Zeitfenster.
-`.lc-credits` erklärt die Beispieldaten. Ein Link zur laufenden Watch
-erscheint nur bei gesetztem `live_watch_path`.
+In `#harness` zeigt der stumme Hauptfilm anhand einer Frage zu KI-Aktien,
+wie Prüfhinweise, automatische Überarbeitung und der Vergleich beider
+Fassungen zusammenhängen. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
+`#refinement`, `#sources` und `#follow-up`. In `templates/landing.html` steht
+die Startzeit in Sekunden in `data-at` der Kapitelknöpfe. Unter dem Film
+erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
+`.lc-credits` nennt die Quellen und die nachgestellten Teile der Demo.
 
-- `request.state.language` wählt `static/landing/films/{de,en}/`. Zu
-  `demo.mp4` und der eigenen mobilen Aufnahme `demo-phone.mp4` gehört je
-  ein WebP des ersten Bildes. Die Media Query des `picture` gilt auch für das
-  Video (Hochformat bis 720 px). `landing-chat.css` zeichnet den iPhone-Rahmen.
-  Der Desktopfilm enthält den Laptop samt Rand und steht zentriert unter
-  Text und Kapiteln. Seine Breite ist auf 970 px begrenzt, davon entfallen
-  rund 835 px auf den Laptop. In schmalen oder niedrigen Fenstern stehen
-  die Bedienelemente über dem Gerät.
-- Kapitelanfänge stehen in `templates/landing.html` in
-  Sekunden an den Knöpfen (`data-desktop`, `data-phone`).
-  Beim Neuschnitt die Werte je Format und die gleichnamigen Vorschaubilder
-  prüfen. `static/js/landing-chat.js` setzt bei einem Kapitelwechsel die Zeit
-  im selben Video. `timeupdate` hält Auswahl und Überschrift auch beim Spulen
-  und beim Neustart synchron. Die erste Überschrift blendet schon in der
-  Mitte der letzten Überblendung ein, 0,75 Sekunden vor dem Ende. Beide
-  Beschriftungen bleiben beim Wechsel in derselben Grid-Zelle sichtbar,
-  damit sich der Bildschirm bei längeren Übersetzungen nicht verschiebt.
-- Erst beim Abspielen erhält das Video eine Quelle. Ein IntersectionObserver
-  pausiert es beim Verlassen. Manuelle Pausen bleiben erhalten. Bei
-  reduzierter Bewegung oder Datensparmodus startet nur ein Klick den Film.
-  Ohne Skript bleiben Vorschau, Text und Videolink.
-- Das Beispiel unter `#correction` zeigt beide Anmerkungen und die Links
-  zu ESA und NASA auch ohne JavaScript. Der Link zur Korrektur im Film
-  führt direkt zum Kapitel `#sources`.
+- `#workspace`, `#websites` und `#watch` sind eigene Abschnitte mit je einem
+  Kurzfilm. Das Jinja-Makro `reel` verbindet den Player mit den zeitgesteuerten
+  Untertiteln der jeweiligen Szene. Der optionale Link aus `live_watch_path`
+  steht beim Preisalarm. `public-nav.js` markiert den sichtbaren Abschnitt.
+  Auf der Startseite verlinkt die Leiste die Filme, auf den übrigen Seiten
+  Topics und Questions. Die Fußzeile enthält beide Links überall.
+- `request.state.language` wählt `static/landing/films/{de,en}/`. Pro Sprache
+  gibt es für `demo`, `pc`, `web` und `watch` jeweils `-light` und `-dark` als
+  MP4 mit vorangestellten Metadaten und WebP-Vorschaubild. Beide Varianten
+  eines Films haben denselben Schnitt. Beim Wechsel der Farbe behält
+  `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
+  Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
+  Landingpage. Die App-Einstellung bleibt unberührt.
+- Die Player setzen die Videoquelle erst beim Start. Ein IntersectionObserver
+  pausiert unsichtbare Videos. Bei reduzierter Bewegung oder aktiviertem
+  Datensparmodus startet der Film nur auf Wunsch. Ohne JavaScript bleiben die
+  Vorschauen und direkte Videolinks. Die CSS-Dateien `landing-chat.css` und
+  `landing-scenes.css` gehören zum Bundle `home`.
+- Die verlinkte Beispielseite `/demo/sunday-ride` (deutsch mit Präfix `/de`)
+  rendert über `pages.sunday_ride` die Vorlage `sunday_ride.html`.
+  `sunday-ride.js` zeichnet das Höhenprofil aus den Beispieldaten und
+  schaltet zwischen zwei Strecken um. Es gibt keine Abfrage von Standort
+  oder Kontodaten. Die Seite verwendet die serverseitige Übersetzung und
+  ist mit `noindex` ausgezeichnet.
 - `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
   und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen
@@ -799,7 +795,7 @@ erscheint nur bei gesetztem `live_watch_path`.
   zeigen beide Seiten die Anbieter und die Namen aus der App.
 - `tests/js/landing-chat.test.mjs` verwendet das Player-Markup der Vorlage.
   `tests/e2e/test_public_composer_mockups.py` prüft unter anderem die Sprünge,
-  die Sprachen, beide Videoformate und den Einstieg in die App.
+  die Sprachen, die Farbvarianten, die Streckenauswahl und den Einstieg in die App.
 
 `/consensus-engine` und `/benchmark` beschreiben die Engine hinter Topics und
 API, nicht die Antworten der App und nicht die Watches: Die sind Agent-Läufe

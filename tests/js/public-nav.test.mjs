@@ -14,6 +14,7 @@ const NAV = `
   <div class="nav-links">
     <a href="/#product" aria-current="page">Product</a>
     <a href="/#harness">Demo</a>
+    <a href="/#workspace">Workspace</a>
     <a href="/#watch">Watches</a>
   </div>
   <a id="navCtaButton" href="/app" class="nav-cta">Open app</a>
@@ -22,7 +23,7 @@ const NAV = `
       <div class="nav-menu-panel"><a href="/#watch">Watches</a><a href="/topics">Topics</a></div>
     </details>
 </nav>
-<main><p id="outside">Text</p><section id="harness"><span id="watch"></span></section></main>`;
+<main><p id="outside">Text</p><section id="harness"></section><section id="workspace" class="scene"></section><section id="watch" class="scene"></section></main>`;
 
 function page({ url = "https://consens.io/about", reduced = true, readyState = "interactive" } = {}) {
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${NAV}</body></html>`, {
@@ -110,7 +111,7 @@ describe("public navigation (Apple-Audit I3, L1)", () => {
     expect(menu.open).toBe(false);
   });
 
-  it("marks the current cue when a seek changes the chapter without scrolling", async () => {
+  it("follows the workspace section independently of the main movie", () => {
     const window = page({ url: "https://consens.io/" });
     const { document } = window;
     const nav = document.querySelector(".nav-links");
@@ -119,13 +120,10 @@ describe("public navigation (Apple-Audit I3, L1)", () => {
     demo.getBoundingClientRect = () => ({ top: 54, bottom: 900 });
     window.dispatchEvent(new window.Event("scroll"));
     expect(current()).toBe("Demo");
-    const watch = document.getElementById("watch");
-    watch.setAttribute("data-current", "");
-    await Promise.resolve();
-    expect(current()).toBe("Watches");
-    watch.removeAttribute("data-current");
-    await Promise.resolve();
-    expect(current()).toBe("Demo");
+    demo.getBoundingClientRect = () => ({ top: -800, bottom: 0 });
+    document.getElementById("workspace").getBoundingClientRect = () => ({ top: 54, bottom: 900 });
+    window.dispatchEvent(new window.Event("scroll"));
+    expect(current()).toBe("Workspace");
   });
 
   it("marks Watches while the Watch section fills the landing page", () => {

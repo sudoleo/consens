@@ -1,5 +1,5 @@
 {
-  "sources": "4453e6236db9",
+  "sources": "ef80acf9c503",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -40,6 +40,7 @@
     "static/css/first-run.css",
     "static/css/foundation.css",
     "static/css/landing-chat.css",
+    "static/css/landing-scenes.css",
     "static/css/landing.css",
     "static/css/layout.css",
     "static/css/letter-clouds.css",
@@ -62,6 +63,7 @@
     "static/css/skeleton.css",
     "static/css/source-pill.css",
     "static/css/status-palette.css",
+    "static/css/sunday-ride.css",
     "static/css/topics.css",
     "static/css/typography.css",
     "static/css/variables.css",
@@ -632,7 +634,7 @@
   ],
   "styles": {
     "app": "/static/dist/app.14b324a676d4.css",
-    "home": "/static/dist/home.e01a0c879861.css",
+    "home": "/static/dist/home.32d04db3d83a.css",
     "landing": "/static/dist/landing.afb469e72fcc.css",
     "public": "/static/dist/public.d34e38eaedcc.css"
   },
@@ -692,10 +694,11 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "ac673afe4ba5",
+      "hash": "9bc987009460",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
+        "static/css/landing-scenes.css",
         "static/css/product-base.css",
         "static/css/public-nav.css",
         "static/css/public-tokens.css",
@@ -748,8 +751,8 @@
     "firebase.e3156ad3c4b4.js",
     "head.102ecef011fd.js",
     "head.64eb7f0d8d7d.js",
+    "home.e01a0c879861.css",
     "home.2cde4af75e9c.css",
-    "home.9fef49732e1e.css",
     "landing.e0001d114905.css",
     "landing.d36570fda5af.css",
     "public.142e1c6702a1.css",
