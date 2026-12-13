@@ -207,6 +207,16 @@ def test_an_account_with_chats_gets_predicted_questions_from_the_first_frame(bro
         # Three predicted, in one row, without "Check an AI answer".
         expect(visible).to_have_text([item["label"] for item in PREDICTED])
         assert asked == ["POST"]
+        # A solid fill from the high-contrast fallback would paint a square
+        # over the history illustration on every personal suggestion.
+        icons = visible.evaluate_all("""buttons => buttons.map(button => {
+            const icon = getComputedStyle(button, '::before');
+            return [icon.backgroundImage, icon.backgroundColor, icon.maskImage];
+        })""")
+        for image, color, mask in icons:
+            assert "ios-suggestions.svg" in image
+            assert color == "rgba(0, 0, 0, 0)"
+            assert mask == "none"
         page.locator('[data-starter="predicted"]').first.click()
         expect(page.locator("#questionInput")).to_have_value(PREDICTED[0]["question"])
         page.fill("#questionInput", "")

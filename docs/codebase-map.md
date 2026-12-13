@@ -10576,9 +10576,13 @@ stehen seit 2026-10-22 in ihren eigenen Farben (auch im Landing-Mockup
 `.lp-composer-model`): bei 14 px erkennt man eine Marke an der Farbe, und auf
 dem Handy gibt es keinen Hover. Unter den Antworten und im Modell-Picker ruhen
 sie weiter einfarbig mit Farbe bei Hover. Unter einem leeren
-neuen Chat (Hero) stehen seit 2026-10-31 drei Beispielfragen in einer Zeile
-(`#composerStarters`, Themensymbole aus `templates/partials/starter_icon.html`,
-am Handy drei Zeilen). Ein Klick füllt nur das Feld (`composer-invite.js`).
+neuen Chat (Hero) stehen drei Beispielfragen in einer Zeile
+(`#composerStarters`, am Handy drei Zeilen). Ein Klick füllt nur das Feld
+(`composer-invite.js`). `composer.css` verwendet die Illustrationen aus
+`static/icons/ios-suggestions.svg` für Themen und die Uhr für persönliche
+Vorschläge. Bei erzwungenen Systemfarben bleiben die Themensymbole aus
+`templates/partials/starter_icon.html` sichtbar. Die monochrome Maske für
+den Verlauf gilt am Desktop nur in diesem Modus.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
 Lernen (`/app`-Kontext `starters`). Kurze Titel halten die Zeile am Desktop

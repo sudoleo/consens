@@ -909,19 +909,24 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     display: flex;
     align-items: flex-start;
   }
-  .composer-starter .starter-icon,
-  .composer-starter[data-starter="predicted"]::before {
-    position: absolute;
-    top: 14px;
-    left: var(--hero-edge);
-    width: 21px;
-    height: 21px;
-    color: var(--ink);
-  }
-  .composer-starter[data-starter="predicted"]::before {
-    content: "";
-    background: currentColor;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10a8.5 8.5 0 1 1 2 8M3 5v6h6M12 8v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+  /* The monochrome history marker is only a forced-colors fallback.
+     Its solid fill would otherwise cover the shared illustration. */
+  @media (forced-colors: active) {
+    .composer-starter .starter-icon,
+    .composer-starter[data-starter="predicted"]::before {
+      position: absolute;
+      top: 14px;
+      left: var(--hero-edge);
+      width: 21px;
+      height: 21px;
+      color: var(--ink);
+    }
+    .composer-starter[data-starter="predicted"]::before {
+      content: "";
+      forced-color-adjust: none;
+      background: ButtonText;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' fill='none' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10a8.5 8.5 0 1 1 2 8M3 5v6h6M12 8v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
   }
   body.is-hero:not(.direct-comparison-active) .composer-starter::after {
     content: "";
@@ -1515,7 +1520,6 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
       left: var(--hero-edge);
       width: var(--illustration-size);
       height: var(--illustration-size);
-      mask: none;
     }
     body.is-hero:not(.direct-comparison-active) .composer-starter::after { top: 26px; }
   }
