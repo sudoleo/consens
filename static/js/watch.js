@@ -576,7 +576,13 @@
     closeShareDialog();
     acknowledgeViewSwitchHint();
     if (!onWatchPagePath()) {
-      window.history.pushState({ watchPage: true }, "", WATCH_PAGE_PATH);
+      // iPhone tabs share one history entry. A queued browser Back would
+      // otherwise undo a second tap on Watches after returning to Chat.
+      if (document.documentElement.classList.contains("native-tabs-ready")) {
+        window.history.replaceState(null, "", WATCH_PAGE_PATH);
+      } else {
+        window.history.pushState({ watchPage: true }, "", WATCH_PAGE_PATH);
+      }
     }
     showWatchPage(options);
   }

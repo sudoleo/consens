@@ -108,12 +108,17 @@ describe("composer keyboard in the iPhone app", () => {
 
   it("discards a suspended ride and resumes at the last edge without replay", () => {
     const { window, document, tell, section, body } = phone({ app: true });
+    const cancelled = [];
+    section().getAnimations = () => ["bottom", "transform", "height"].map(transitionProperty => ({
+      transitionProperty, cancel: () => cancelled.push(transitionProperty),
+    }));
     const visibility = hidden => {
       Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
       document.dispatchEvent(new window.Event("visibilitychange"));
     };
     tell(comes.detail);
     visibility(true);
+    expect(cancelled).toEqual(["bottom", "transform"]);
     expect(body.classList.contains("keyboard-moving")).toBe(false);
     tell(goes.detail);
     tell({ ...comes.detail, height: 312 });

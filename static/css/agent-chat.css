@@ -1073,9 +1073,10 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   position: relative; box-sizing: border-box; min-height: 32px; padding-right: 22px;
   cursor: pointer; list-style: none; font-size: var(--font-size-sm);
 }
-.agent-audit-panel .agent-audit-by > img { filter: grayscale(1); transition: filter var(--dur-state) var(--ease-standard); }
+/* The mark itself owns the dark-mode inversion of monochrome logos. */
+.agent-audit-panel .agent-audit-by { filter: grayscale(1); transition: filter var(--dur-state) var(--ease-standard); }
 @media (hover: hover) and (pointer: fine) {
-  .agent-audit-panel .agent-audit-note-head:hover .agent-audit-by > img { filter: none; }
+  .agent-audit-panel .agent-audit-note-head:hover .agent-audit-by { filter: none; }
   .agent-audit-fold > summary:hover::after { color: var(--ink); }
 }
 .agent-audit-fold > summary::-webkit-details-marker { display: none; }

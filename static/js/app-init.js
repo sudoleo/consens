@@ -580,7 +580,8 @@
           });
           const active = document.activeElement;
           if (open) {
-            const target = sidebar.querySelector("#sidebarToggleInner") || sidebar.querySelector("button:not([disabled])");
+            const target = sidebar.querySelector("#nativeHistoryHeader:has(#newRunButton) h2")
+              || sidebar.querySelector("#sidebarToggleInner") || sidebar.querySelector("button:not([disabled])");
             if (target && !sidebar.contains(active)) target.focus({ preventScroll: true });
           } else if (!active || active === document.body || sidebar.contains(active)) {
             // The menu button was inert a moment ago; now it takes focus back.

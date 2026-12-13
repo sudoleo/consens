@@ -13,6 +13,7 @@
   const output = document.getElementById('consensusOutput');
   const watch = document.getElementById('watchDashboard');
   const drawerFoot = document.querySelector('.sidebar-footer-row');
+  const historyHeader = document.getElementById('nativeHistoryHeader');
   const newChat = document.getElementById('newRunButton');
   const homes = new Map();
   [actions, views, sidebarViews, newChat].filter(Boolean).forEach(node => {
@@ -88,7 +89,10 @@
   // keeps tab order, the Watches badge and the chat reset handler intact.
   function placeDrawerActions() {
     if (!drawerFoot || !newChat) return;
-    if (phone.matches && document.body.classList.contains('is-guest')) {
+    if (phone.matches && historyHeader && document.documentElement.classList.contains('native-tabs-ready')) {
+      place(newChat, historyHeader);
+      place(sidebarViews, drawerFoot);
+    } else if (phone.matches && document.body.classList.contains('is-guest')) {
       // The guest list starts with New chat. Keep VoiceOver traversal in
       // the same order, including after an in-place sign-out.
       if (drawerFoot.firstElementChild !== newChat) drawerFoot.prepend(newChat, sidebarViews);
@@ -99,6 +103,9 @@
     }
   }
   phone.addEventListener('change', placeDrawerActions);
+  if (document.documentElement.classList.contains('native-tabs')) {
+    new MutationObserver(placeDrawerActions).observe(document.documentElement, { attributes:true, attributeFilter:['class'] });
+  }
   const title = document.getElementById('mobileChatTitle');
   const titleText = title?.querySelector('.app-mobile-title-text');
   const heading = document.getElementById('appHeading');

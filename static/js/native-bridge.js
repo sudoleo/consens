@@ -54,6 +54,8 @@
       openExternal: url =>
         post("open-external", { url: String(url) }, "The link couldn’t be opened. Try again.").then(() => undefined),
       setAppearance: scheme => post("appearance", { scheme }, "").then(() => undefined),
+      setNavigation: ({ tab, visible, language }) =>
+        post("navigation", { tab, visible, language }, "").then(() => undefined),
       // Google's ID token, for signInWithCredential. Google refuses its
       // sign-in inside the app's web view, so the app shows it in Safari's
       // sheet. Rejects with code "cancelled" when the person closed it.
@@ -107,6 +109,16 @@
   // already gives (the legal line in the drawer, shell.css). A bridge this
   // file does not speak counts as a browser, the careful side.
   if (App.native) document.documentElement.classList.add("native-app");
+
+  // Reserve the bar before the first frame, including when sign-in is slow.
+  // Only the working navigation controller replaces the drawer controls.
+  if (App.native?.can("navigation")) {
+    const height = window.consensNative.tabBarHeight;
+    if (Number.isFinite(height) && height >= 44 && height <= 100) {
+      document.documentElement.style.setProperty("--native-tab-height", height + "px");
+      document.documentElement.classList.add("native-tabs");
+    }
+  }
 
   App.saveFile = function (blob, name) {
     if (App.native && App.native.can("save-file")) {

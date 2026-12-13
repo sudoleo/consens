@@ -933,8 +933,6 @@
     }
     return [...marks.values()];
   }
-  // The reviewers' notes on the sentences the agent corrected.
-  const correctedNotes = audit => correctedFindings(audit).flatMap(finding => finding.notes);
   // The notes can be read: every reviewer ended, or the review was stopped
   // (or never reached its final round) and kept what the reviewers found
   // while the agent worked (``live``).
@@ -952,9 +950,13 @@
   // Every note of a review, once: the row under the answer, the activity
   // and the reader count the same number, also those on a sentence the
   // agent corrected (the reader lists them with the change).
-  function auditCount(audit) {
-    return auditMarks(audit).length + auditWork(audit).length + correctedNotes(audit).length;
+  function noteCounts(audit) {
+    const fixed = correctedFindings(audit);
+    const work = auditWork(audit).length;
+    const corrected = fixed.reduce((count, finding) => count + finding.notes.length, 0);
+    return { total: auditMarks(audit).length + work + corrected, work, fixed, corrected };
   }
+  const auditCount = audit => noteCounts(audit).total;
   // The passages of the answer that carry a colour; only these are "marked".
   function auditPassages(audit) {
     const findings = findingsOf(audit);
@@ -1194,6 +1196,9 @@
     }
     return line;
   }
+  function correctionTitle(count) {
+    return count === 1 ? '1 correction' : App.t('{count} corrections', { count });
+  }
   function correctedPassage(finding, audit, expanded) {
     const passage = node('section', 'agent-audit-passage agent-audit-corrected');
     const [before, after] = [plainWords(finding.before), plainWords(finding.after)];
@@ -1280,8 +1285,7 @@
     groups.forEach((group, index) => panel.append(auditPassage(group.quote, group.items, audit, shared ? null : verdicts[index])));
     if (fixed.length) {
       const section = node('section', 'agent-audit-group');
-      const heading = !onlyCorrections ? 'Corrected by the agent'
-        : fixed.length === 1 ? '1 correction' : App.t('{count} corrections', { count: fixed.length });
+      const heading = !onlyCorrections ? 'Corrected by the agent' : correctionTitle(fixed.length);
       section.append(node('h5', 'agent-audit-work-head', heading));
       for (const finding of fixed) section.append(correctedPassage(finding, audit, onlyCorrections && fixedNotes.length <= 2));
       panel.append(section);
@@ -1662,11 +1666,16 @@
     if (relight && App.streamReveal?.rewrite) App.streamReveal.rewrite(body, place);
     else place();
     body._markSignature = null;
-    const count = auditCount(review.audit);
-    // The phone's sheet of notes lists only marked passages; it names the
-    // full count on its way to the rest (consensus-insights.js markList).
-    body._cxNoteCount = count;
-    body._cxWorkCount = auditWork(review.audit).length;
+    const { total: count, work, fixed, corrected } = noteCounts(review.audit);
+    // A correction belongs to an earlier draft. Use the reader's actual
+    // before/after and attribution, never another mark on the final answer.
+    // Build the diff only when Notes opens and only for this exact version.
+    const corrections = App.native && done && exact && corrected ? {
+      label: correctionTitle(fixed.length),
+      only: corrected === count,
+      passages: () => fixed.map(finding => correctedPassage(finding, review.audit, corrected <= 2)),
+    } : null;
+    body._cxNotes = { total: count, work, corrections };
     // The answers the agent asked for (compare_models), read in their own
     // reader context; the first comparison with an answer opens, the others
     // in its picker.
@@ -1710,7 +1719,7 @@
   // setting, keep the reader.
   function notesSheet(body, count) {
     if (!App.popover?.phone?.() || !App.claimPopover?.list) return false;
-    if (!count) return true;
+    if (!count || body._cxNotes?.corrections?.only) return true;
     return !document.body.classList.contains('consensus-markers-hidden')
       && !!body.querySelector('.cx-claim.is-audit.is-interactive:not(.is-marker-filtered)');
   }

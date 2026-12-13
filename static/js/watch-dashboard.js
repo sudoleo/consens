@@ -418,6 +418,7 @@
         composer()?.setTask(App.t(words) + ' ', { interval, starter: true });
         composer()?.focus();
       });
+      starter.dataset.starter = icon;
       starter.prepend(glyph(icon, 'aw-starter-icon'));
       starters.append(starter);
     }

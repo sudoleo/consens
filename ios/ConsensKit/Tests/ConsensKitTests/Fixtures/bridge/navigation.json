@@ -1,0 +1,9 @@
+{
+  "event": "consens-native:navigate",
+  "tabs": ["chat", "history", "watches", "profile"],
+  "request": {
+    "v": 1,
+    "type": "navigation",
+    "payload": {"tab": "history", "visible": true, "language": "de"}
+  }
+}

@@ -1,0 +1,534 @@
+"""The iPhone holds the tabs. Only the real page can accept a destination,
+decide when the keyboard or a sheet needs the space, and keep the draft."""
+import json
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import expect
+
+from test_agent_audit_frontend import feedback_events, finished_events
+from test_direct_comparison_preview import settle
+from test_first_frame import _context, _routes
+from test_mobile_navigation import with_agent_access
+from test_phase4_frontend import FIREBASE_AUTH_STUB, _json, _real_firebase_page, phase4_server  # noqa: F401
+from test_run_mode_selector import choose
+from test_touch_layers import lift, swipe
+
+
+BRIDGE = Path(__file__).resolve().parents[2] / "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge"
+MANIFEST = json.loads((BRIDGE / "manifest.json").read_text())
+NAVIGATION = json.loads((BRIDGE / "navigation.json").read_text())
+
+
+def host(refusal=False):
+    return (f"window.consensNative = {json.dumps(MANIFEST)};"
+            f"window.refusal = {json.dumps(refusal)};" + """
+        window.bar = [];
+        window.webkit = {messageHandlers: {consens: {postMessage: async message => {
+          if (message.type === "navigation") {
+            window.bar.push(message.payload);
+            if (window.refusal) return {ok:false, error:"unsupported"};
+          }
+          if (message.type === "ready") window.firstTab = bar.at(-1)?.tab;
+          return {ok:true};
+        }}}};
+    """)
+
+
+@contextmanager
+def phone(browser, server, *, width=390, height=844, guest=False, refusal=False, lang="en"):
+    errors = []
+
+    def setup(page):
+        page.set_viewport_size({"width": width, "height": height})
+        page.context.add_cookies([{"name": "consens_lang", "value": lang, "url": server}])
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script(host(refusal))
+        with_agent_access(page)
+        page.route("**/agent/watches", lambda r: _json(r, {
+            "watches": [], "intervals": ["daily", "weekly"], "active_count": 0, "active_limit": 2}))
+        page.route("**/api/my/watches*", lambda r: _json(r, {"watches": []}))
+        page.route("**/api/my/telegram", lambda r: _json(r, {"telegram": {"configured": False}}))
+        page.route("**/api/my/starter-questions", lambda r: _json(r, {"questions": []}))
+        page.route("**/api/my/memory", lambda r: _json(r, {"memory": {"content": "", "revision": 0}}))
+
+    context, page = _real_firebase_page(browser, server, initial_uid=None if guest else "account-a",
+                                        has_touch=True, before_goto=setup)
+    try:
+        page.wait_for_function("() => bar.length && !document.documentElement.classList.contains('agent-shell-expected')")
+        yield page
+        assert not errors
+    finally:
+        context.close()
+
+
+def tap(page, *tabs):
+    page.evaluate("""({event, tabs}) => {
+        for (const tab of tabs) dispatchEvent(new CustomEvent(event, {detail: {tab}}));
+    }""", {"event": NAVIGATION["event"], "tabs": tabs})
+
+
+def state(page, tab, visible=True):
+    page.wait_for_function("""([tab, visible]) => bar.at(-1)?.tab === tab && bar.at(-1).visible === visible""",
+                           arg=[tab, visible], timeout=4000)
+
+
+def keyboard(page, height):
+    page.evaluate("""height => dispatchEvent(new CustomEvent("consens-native:keyboard",
+        {detail:{height, duration:0, easing:"ease-out"}}))""", height)
+
+
+def expect_docked_editor(page, keyboard_height):
+    # WebKit includes the translated icon twice in the accessibility bounds
+    # of Send. The visual location alone cannot detect this regression.
+    page.wait_for_function("""height => Math.abs(
+        document.querySelector('.chat-input-container').getBoundingClientRect().bottom
+        - (innerHeight - height - 8)) < 1""", arg=keyboard_height)
+    dock = page.locator(".input-section")
+    expect(dock).to_have_css("transform", "none")
+    expect(dock).to_have_css("translate", "none")
+    box = page.locator(".chat-input-container").bounding_box()
+    assert box["x"] == 16 and box["width"] == page.viewport_size["width"] - 32
+    button = page.locator("#sendButton")
+    expect(button).to_be_visible()
+    # On a first comparison, Send scales in as the demo gives up its slot.
+    settle(page)
+    send = button.bounding_box()
+    assert send["width"] == 44 and send["height"] == 44
+
+
+@pytest.mark.parametrize("last_action", ["history", "typing", "models"])
+def test_first_tap_while_sign_in_loads(browser, phase4_server, last_action):
+    context = _context(browser, 390, 844, mobile=True, init_script=host())
+    page = context.new_page()
+    errors, pending = [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _routes(page)
+    page.route("**/firebase-auth.js", lambda route: pending.append(route))
+    try:
+        page.goto(phase4_server + "/app", wait_until="commit")
+        page.wait_for_function("() => 'firstTab' in window", timeout=6000)
+        assert page.evaluate("!window.auth && firstTab === 'chat'")
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
+        tap(page, "profile", "history")
+        field = page.locator("#questionInput")
+        if last_action == "typing":
+            field.tap()
+            page.keyboard.type("An early draft")
+        elif last_action == "models":
+            page.locator(".hero-greeting #composerModelPicker").tap()
+        pending[0].fulfill(content_type="application/javascript", body=FIREBASE_AUTH_STUB)
+        page.wait_for_load_state("domcontentloaded")
+        if last_action == "typing":
+            state(page, "chat")
+            expect(field).to_be_focused()
+            expect(field).to_have_value("An early draft")
+        elif last_action == "models":
+            state(page, "chat", False)
+            expect(page.locator("[data-sheet=in] [data-focus-key=reviewers-switch]")).to_be_visible()
+        else:
+            state(page, "history")
+            expect(page.locator("#nativeHistoryHeader")).to_be_visible()
+        assert not errors
+    finally:
+        context.close()
+
+
+def test_tabs_keep_the_draft_and_leave_a_settings_page_to_its_own_back_button(browser, phase4_server):
+    with phone(browser, phase4_server, lang="de") as page:
+        state(page, "chat")
+        expect(page.locator("#toggleSidebarButton")).to_be_hidden()
+        field = page.locator("#questionInput")
+        field.fill("Vier Tage in Lissabon")
+        field.blur()
+        tap(page, "history")
+        state(page, "history")
+        assert page.evaluate("bar.at(-1)") == NAVIGATION["request"]["payload"]
+        expect(page.locator("#nativeHistoryHeader h2")).to_be_focused()
+        expect(page.locator("#nativeHistoryHeader #newRunButton")).to_be_visible()
+        expect(page.locator(".native-history-empty")).to_be_visible()
+        assert page.locator("#appSidebar").evaluate("el => el.offsetWidth === document.documentElement.clientWidth")
+        tap(page, "profile")
+        state(page, "profile")
+        page.locator("#settingsTabDisplay").tap()
+        state(page, "profile", False)
+        tap(page, "chat")
+        expect(page.locator("#settingsBackButton")).to_be_visible()
+        page.locator("#settingsBackButton").tap()
+        state(page, "profile")
+        tap(page, "watches")
+        state(page, "watches")
+        expect(page.locator("#watchDashboard")).to_be_visible()
+        expect(page.locator("#systemPromptModal")).to_be_hidden()
+        expect(page.locator("#toggleSidebarButton")).to_have_attribute("aria-expanded", "false")
+        tap(page, "chat")
+        state(page, "chat")
+        expect(page.locator("#watchDashboard")).to_be_hidden()
+        expect(field).to_have_value("Vier Tage in Lissabon")
+
+
+@pytest.mark.parametrize("width,height", [(320, 568), (393, 852)])
+def test_reviewers_and_composer_share_the_picker_and_make_room_for_the_keyboard(browser, phase4_server, width, height):
+    with phone(browser, phase4_server, width=width, height=height) as page:
+        state(page, "chat")
+        picker = page.locator(".hero-greeting #composerModelPicker")
+        expect(picker).to_be_visible()
+        expect(picker.locator("img").first).to_be_visible()
+        assert picker.bounding_box()["height"] >= 44
+        assert picker.bounding_box()["y"] + picker.bounding_box()["height"] <= page.locator("#composerStarters").bounding_box()["y"]
+        dock = page.locator(".chat-input-container")
+        assert dock.bounding_box()["y"] + dock.bounding_box()["height"] == height - MANIFEST["tabBarHeight"] - 8
+        picker.tap()
+        state(page, "chat", False)
+        expect(page.locator("[data-sheet=in] [data-focus-key=reviewers-switch]")).to_be_visible()
+        tap(page, "history")
+        expect(page.locator("[data-sheet=in]")).to_be_visible()
+        # A tap on the dim belongs to the old page while the sheet rises.
+        page.evaluate("() => new Promise(resolve => setTimeout(resolve, App.motion.ms('sheet')))")
+        page.locator(".sheet-scrim").tap(position={"x": 20, "y": 45})
+        state(page, "chat")
+        expect(picker).to_be_visible()
+        field = page.locator("#questionInput")
+        field.tap()
+        keyboard(page, 300)
+        state(page, "chat", False)
+        expect(page.locator(".composer-models #composerModelPicker")).to_be_visible()
+        expect_docked_editor(page, 300)
+        done = page.get_by_role("button", name="Done, hide keyboard")
+        expect(done).to_be_visible()
+        expect(page.locator("#mobileNewRunButton")).to_be_hidden()
+        done.tap()
+        expect(field).not_to_be_focused()
+        keyboard(page, 0)
+        state(page, "chat")
+        expect(done).to_be_hidden()
+        expect(picker).to_be_visible()
+        page.set_viewport_size({"width": 852, "height": 393})
+        state(page, "chat", False)
+        expect(page.locator("#toggleSidebarButton")).to_be_visible()
+        expect(page.locator(".composer-models #composerModelPicker")).to_be_attached()
+        page.set_viewport_size({"width": width, "height": height})
+        state(page, "chat")
+        expect(picker).to_be_visible()
+
+
+def test_a_starter_keeps_its_draft_and_leaves_room_when_the_keyboard_closes(browser, phase4_server):
+    with phone(browser, phase4_server, width=375, height=667, lang="de") as page:
+        page.locator("#composerStarters .composer-starter:visible").first.tap()
+        field = page.locator("#questionInput")
+        expect(field).to_be_focused()
+        draft = field.input_value()
+        assert draft
+        keyboard(page, 300)
+        state(page, "chat", False)
+        page.locator("#nativeKeyboardDone").tap()
+        keyboard(page, 0)
+        state(page, "chat")
+        expect(page.locator("#composerStarters")).to_be_hidden()
+        heading = page.locator(".hero-greeting").first
+        expect(heading).to_be_visible()
+        assert heading.bounding_box()["y"] + heading.bounding_box()["height"] < field.bounding_box()["y"]
+        expect(field).to_have_value(draft)
+        expect(page.locator(".composer-models #composerModelPicker")).to_be_visible()
+        field.fill("")
+        field.blur()
+        expect(page.locator("#composerStarters .composer-starter").first).to_be_visible()
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
+
+
+def test_picking_reviewers_from_the_start_does_not_open_an_editor(browser, phase4_server):
+    with phone(browser, phase4_server, width=375, height=667, lang="de") as page:
+        picker = page.locator(".hero-greeting #composerModelPicker")
+        presets = page.locator("[data-sheet=in] .model-picker-preset-option[data-preset]")
+        before = picker.inner_text()
+        picker.tap()
+        state(page, "chat", False)
+        expect(presets.first).to_be_visible()
+        options = presets.evaluate_all("""list => list.map(el => {
+            const label = el.querySelector('.model-picker-preset-name');
+            return { reads: label.scrollWidth <= label.clientWidth, height: el.clientHeight };
+        })""")
+        assert all(option["reads"] and option["height"] >= 44 for option in options)
+        page.locator('[data-sheet=in] [data-preset][aria-disabled=false][aria-selected=false]').first.tap()
+        state(page, "chat")
+        expect(picker).to_be_visible()
+        expect(picker).not_to_have_text(before)
+        expect(page.locator("#questionInput")).not_to_be_focused()
+        assert page.evaluate("() => App.composer.isCollapsed()")
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_reminder_accompanies_the_providers_and_dismissal_keeps_the_question(browser, phase4_server, language):
+    with phone(browser, phase4_server, width=375, height=667, lang=language) as page:
+        page.route("**/user_status", lambda r: _json(r, {
+            "tier": "free", "agent_access": True, "limit": 3, "ai_consent": False}))
+        submitted = []
+
+        def capture(route):
+            submitted.append(route.request.url)
+            route.abort()
+
+        for path in ["agent", "prepare", "api/my/ai-consent"]:
+            page.route("**/" + path, capture)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("() => App.aiConsent.needed()")
+        state(page, "chat")
+        footer = page.locator(".input-section .feedback-note")
+        expect(footer).to_be_hidden()
+        field = page.locator("#questionInput")
+        field.fill("Berlin – Wien")
+        page.locator("#sendButton").tap()
+        sheet = page.locator('#firstRunDialog .first-run-content:not([data-sheet="ghost"])')
+        state(page, "chat", False)
+        sheet.locator(".first-run-next").tap()
+        reminder = sheet.locator(".first-run-reminder")
+        expect(reminder).to_be_visible()
+        expect(reminder).to_have_text(footer.text_content().strip())
+        expect(reminder).to_contain_text("KI-Modelle" if language == "de" else "AI models")
+        expect(sheet.locator('a[href="/privacy#providers"]')).to_be_visible()
+        expect(sheet.locator(".confirm-accept")).to_be_in_viewport()
+        sheet.locator(".first-run-providers summary").tap()
+        expect(sheet.locator(".first-run-providers li").first).to_be_visible()
+        sheet.locator(".close-button").tap()
+        state(page, "chat")
+        expect(field).to_have_value("Berlin – Wien")
+        assert page.evaluate("App.aiConsent.needed()") and not submitted
+
+
+@pytest.mark.parametrize("draft", ["", "What is the best way to get to Vienna?"])
+def test_compare_stays_a_start_screen_until_the_question_is_sent(browser, phase4_server, draft):
+    with phone(browser, phase4_server, width=375, height=667) as page:
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
+        choose(page, "compare")
+        expect(page.locator("#answerReaderPreviewIntro")).to_be_visible()
+        settle(page)
+        state(page, "chat")
+        expect(page.locator("#toggleSidebarButton")).to_be_hidden()
+        expect(page.locator("#mobileNewRunButton")).to_be_hidden()
+        field = page.locator("#questionInput")
+        editor = page.locator(".chat-input-container")
+        box = editor.bounding_box()
+        assert box["x"] == 16 and box["width"] == 375 - 32
+        assert box["y"] + box["height"] == 667 - MANIFEST["tabBarHeight"] - 8
+        field.tap()
+        keyboard(page, 300)
+        state(page, "chat", False)
+        if draft:
+            field.fill(draft)
+            expect_docked_editor(page, 300)
+        page.get_by_role("button", name="Done, hide keyboard").tap()
+        keyboard(page, 0)
+        state(page, "chat")
+        tap(page, "profile")
+        state(page, "profile")
+        tap(page, "chat")
+        state(page, "chat")
+        expect(page.locator("#answerReaderPreviewIntro")).to_be_visible()
+        expect(field).to_have_value(draft)
+        choose(page, "agent")
+        holder = ".composer-models" if draft else ".hero-greeting"
+        expect(page.locator(f"{holder} #composerModelPicker")).to_be_visible()
+        expect(field).to_have_value(draft)
+        expect(field).not_to_be_focused()
+
+
+def test_a_guest_sees_sign_in_and_the_modal_owns_the_screen(browser, phase4_server):
+    with phone(browser, phase4_server, guest=True) as page:
+        tap(page, "history")
+        state(page, "history")
+        expect(page.locator(".native-history-login")).to_be_visible()
+        expect(page.locator(".native-history-empty")).to_be_hidden()
+        page.locator("#drawerLoginButton").tap()
+        state(page, "history", False)
+        expect(page.locator("dialog[open]")).to_be_visible()
+        tap(page, "watches")
+        expect(page.locator("#watchDashboard")).to_be_hidden()
+
+
+def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
+    with phone(browser, phase4_server, refusal=True) as page:
+        expect(page.locator("#toggleSidebarButton")).to_be_visible()
+        page.locator("#toggleSidebarButton").tap()
+        expect(page.locator("#mobileSidebarViews")).to_be_visible()
+        expect(page.locator("#editSystemPromptBtn")).to_be_visible()
+        expect(page.locator("#nativeHistoryHeader")).to_be_hidden()
+
+
+def test_last_tap_wins_even_during_a_view_transition(browser, phase4_server):
+    with phone(browser, phase4_server) as page:
+        tap(page, "watches", "chat", "watches")
+        state(page, "watches")
+        expect(page.locator("#awHeroTitle")).to_be_visible()
+        expect(page).to_have_url(phase4_server + "/app/watches")
+        tap(page, "history", "chat")
+        state(page, "chat")
+        expect(page.locator("#watchDashboard")).to_be_hidden()
+        expect(page).to_have_url(phase4_server + "/app")
+
+
+def test_search_can_be_cancelled_and_watch_draft_survives_tab_change(browser, phase4_server):
+    with phone(browser, phase4_server, lang="de") as page:
+        tap(page, "history")
+        search = page.locator("#chatSearch")
+        search.tap()
+        keyboard(page, 330)
+        state(page, "history", False)
+        search.fill("Lissabon")
+        expect(page.locator("#nativeHistoryHeader")).to_be_hidden()
+        tap(page, "profile")
+        expect(search).to_be_focused()
+        page.locator("#chatSearchCancel").tap()
+        keyboard(page, 0)
+        state(page, "history")
+        expect(search).to_have_value("")
+        expect(page.locator("#nativeHistoryHeader")).to_be_visible()
+        tap(page, "watches")
+        page.locator(".aw-starter[data-starter=price]").tap()
+        task = page.locator(".aw-hero-compose .wc-task")
+        expect(task).to_be_focused()
+        expect(task).to_have_value("Melde mir Preissenkungen für ")
+        keyboard(page, 330)
+        state(page, "watches", False)
+        page.keyboard.type("die Zugfahrt nach Wien")
+        page.get_by_role("button", name="Fertig, Tastatur ausblenden").tap()
+        expect(task).not_to_be_focused()
+        keyboard(page, 0)
+        state(page, "watches")
+        tap(page, "chat")
+        expect(page.locator("#watchDashboard")).to_be_hidden()
+        tap(page, "watches")
+        expect(task).to_be_visible()
+        expect(task).to_have_value("Melde mir Preissenkungen für die Zugfahrt nach Wien")
+
+
+@pytest.mark.parametrize("width,height,top,bottom,guest", [(375, 667, 20, 0, False), (390, 844, 47, 34, True)])
+def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_server, width, height, top, bottom, guest):
+    with phone(browser, phase4_server, lang="de", width=width, height=height, guest=guest) as page:
+        page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {
+            "insets": {"top": top, "bottom": bottom, "left": 0, "right": 0}})
+        page.emulate_media(reduced_motion="reduce")
+        tap(page, "watches")
+        state(page, "watches")
+        note = page.locator(".aw-hero-note")
+        expect(note).to_be_visible()
+        task = page.locator(".aw-hero-compose")
+        expect(task.locator(".wc-task")).to_be_visible()
+        assert note.bounding_box()["y"] + note.bounding_box()["height"] <= task.bounding_box()["y"]
+        assert task.bounding_box()["y"] + task.bounding_box()["height"] <= height - bottom - MANIFEST["tabBarHeight"]
+        assert page.locator(".aw-starter").evaluate_all("list => list.every(el => el.clientHeight >= 44)")
+        if guest:
+            page.locator(".aw-hero-login").tap()
+            state(page, "watches", False)
+            expect(page.locator("dialog[open]")).to_be_visible()
+
+
+def open_review(page, final=None):
+    final = final or finished_events()[-1][1]
+    page.route("**/agent/chats/*/turns/*/agents", lambda r: _json(r, {"agents": [], "status": "succeeded"}))
+    page.evaluate("""({chat_id, turn}) => {
+        App.runRegistry.showSavedView({type:'bookmark'}, {
+          chatId:chat_id, turnId:turn.id, executionMode:'agent', question:turn.question,
+          consensus:turn.consensus, currentTurn:turn
+        });
+        window.exitHeroMode();
+        App.setThreadQuestion(turn.question);
+    }""", final)
+    state(page, "chat", False)
+    expect(page.locator("#agentAnswerBody")).to_be_visible()
+    expect(page.locator("#toggleSidebarButton")).to_be_visible()
+
+
+@pytest.mark.parametrize("only_corrections", [False, True])
+def test_what_changed_in_the_answer_is_in_notes_without_marking_it_wrong_again(browser, phase4_server, only_corrections):
+    final = feedback_events("done", final=True)[-1][1]
+    if only_corrections:
+        audit = final["turn"]["agent_review"]["audit"]
+        audit.update(claims=[], unplaced=[], process=[])
+        audit["feedback"]["findings"] = audit["feedback"]["findings"][:1]
+    with phone(browser, phase4_server) as page:
+        open_review(page, final)
+        answer = page.locator("#agentAnswerBody")
+        expect(answer).to_contain_text("24 euros since 2025")
+        expect(answer).not_to_contain_text("18 euros")
+        expect(answer.locator(".cx-claim").filter(has_text="24 euros")).to_have_count(0)
+        page.locator("#agentAnswer .agent-evidence-link[data-section=differences]").tap()
+        pop = page.locator("#claimPopover")
+        change = pop.locator(".agent-audit-corrected")
+        if only_corrections:
+            expect(pop.locator(".cx-sheet-title")).to_have_text("1 correction")
+            expect(pop.locator(".cx-sheet-empty")).to_have_count(0)
+        else:
+            expect(change).to_be_hidden()
+            pop.get_by_role("button", name="1 correction").tap()
+        expect(change).to_be_visible()
+        expect(change.locator(".agent-audit-diff del")).to_have_text("18")
+        expect(change.locator(".agent-audit-diff ins")).to_have_text(["24", "since 2025"])
+        expect(change.locator(".agent-audit-text")).to_contain_text("Since 2025 the standard ticket costs 24 euros")
+        expect(change.locator(".agent-audit-source")).to_be_visible()
+        assert pop.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        pop.locator(".cx-sheet-secondary").tap()
+        expect(pop).to_be_hidden()
+        expect(page.locator(".answer-reader-inspector .agent-audit-corrected")).to_be_visible()
+
+
+def test_swiping_a_note_and_asking_about_the_passage_preserves_the_draft(browser, phase4_server):
+    with phone(browser, phase4_server) as page:
+        open_review(page)
+        field = page.locator("#questionInput")
+        field.fill("What is your source?")
+        field.blur()
+        page.locator("#agentAnswerBody .cx-claim.is-major").first.tap()
+        pop = page.locator("#claimPopover")
+        count = pop.locator(".cx-sheet-count")
+        expect(count).to_have_text("2 / 3")
+        cdp = page.context.new_cdp_session(page)
+
+        def drag(left, right):
+            page.wait_for_function("""() => {
+                const pop = document.querySelector('#claimPopover');
+                return pop.dataset.sheet === "in" && !pop.hasAttribute('data-sheet-turning')
+                  && !pop.getAnimations().some(a => a.playState === 'running');
+            }""")
+            y = pop.locator(".cx-sheet-quote").bounding_box()["y"] + 12
+            swipe(cdp, page, (left, y), (right, y + 3))
+            lift(cdp)
+
+        drag(320, 63)
+        expect(count).to_have_text("3 / 3")
+        expect(pop.locator("[data-step=next]")).to_be_disabled()
+        drag(310, 80)
+        expect(count).to_have_text("3 / 3")
+        drag(50, 300)
+        expect(count).to_have_text("2 / 3")
+        quote = pop.locator(".cx-sheet-words").inner_text()
+        assert "18 euros" in quote
+        pop.get_by_role("button", name="Ask about this").tap()
+        expect(pop).to_be_hidden()
+        expect(field).to_be_focused()
+        expect(field).to_have_value("What is your source?")
+        expect(page.locator("#composerQuoteText")).to_have_text(quote)
+        assert page.evaluate("() => App.quote.text()") == quote
+        keyboard(page, 300)
+        expect_docked_editor(page, 300)
+        field.blur()
+        keyboard(page, 0)
+        page.locator("#agentAnswerBody .cx-claim.is-major").first.tap()
+        expect(count).to_be_visible()
+        expect(pop.get_by_role("button", name="Ask about this")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(pop).to_be_hidden()
+        expect(page.locator("#composerQuoteText")).to_have_text(quote)
+
+
+def test_history_opens_from_a_thread_and_returns_to_the_same_answer(browser, phase4_server):
+    with phone(browser, phase4_server) as page:
+        open_review(page)
+        page.locator("#toggleSidebarButton").tap()
+        state(page, "history")
+        tap(page, "chat")
+        state(page, "chat", False)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("The arena floor")
+        page.locator("#mobileNewRunButton").tap()
+        state(page, "chat")
+        expect(page.locator("#questionInput")).to_have_value("")

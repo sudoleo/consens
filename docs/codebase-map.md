@@ -1230,8 +1230,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `consensio:auth-unavailable` informiert insbesondere den Watch-Deep-Link.
 - **`native-bridge.js`** (seit 2026-12-10, `head`-Gruppe nach `app-text.js`)
   — `App.native`: `null` im Browser, in der iPhone-App die Brücke v1
-  (`can(name)`, `saveFile`, `openExternal`, `setAppearance`,
-  `signInWithGoogle`, `haptic`, `share`, `ready`; Vertrag in §8
+  (`can(name)`, `saveFile`, `pickFiles`, `openExternal`, `setAppearance`,
+  `setNavigation`, `signInWithGoogle`, `haptic`, `share`, `ready`, Vertrag in §8
   und [ios-app.md](ios-app.md)). Immer da, auch im Browser:
   **`App.haptic(kind)`** (`selection|light|medium|success|warning|error`;
   ohne App nichts, nie `navigator.vibrate`, wirft nie, höchstens ein Impuls je
@@ -1251,6 +1251,28 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`App.windowColour` meldet das Theme) und `firebase.js` (fragt nach
   `sign-in.google` und `universal-links`). Tests:
   `tests/js/native-bridge.test.mjs`.
+- **`native-navigation.js`** (Gruppe `auth` nach `popover.js`) verbindet
+  die SwiftUI-Leiste (`AppTabBar`) mit den vorhandenen Ansichten von
+  `/app`. Die Seite meldet den jeweils vordersten Bereich aus
+  `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`.
+  `consens-native:navigate` bedient die vorhandenen Schalter. Der letzte
+  Tipp vor `DOMContentLoaded` wartet, solange keine Eingabe oder Ebene
+  Vorrang hat. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
+  ihre Entwürfe und ihren Anmeldestatus. `watch.js` ersetzt beim Wechsel
+  den Verlaufseintrag der App. Der Browser behält seinen Zurück-Weg.
+  `native-navigation.css` berücksichtigt bis 640 px die übergebene Höhe
+  (`--native-tab-height`) und den unteren Schutzbereich. Erst nach
+  Bestätigung (`html.native-tabs-ready`) ersetzen die Tabs das Menü auf
+  dem Start. Dazu zählt `App.composer.isStartScreen()` auch die leere
+  Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
+  Verlaufs (`#nativeHistoryHeader`). `#composerModelPicker` steht bei
+  eingeklappter Eingabe auf dem Start unter der Begrüßung und kehrt beim
+  Tippen in die Modellzeile zurück. `static/icons/ios-suggestions.svg`
+  liefert die Bilder zu `data-starter` für Beispielfragen und Watches
+  sowie die Uhr für einen leeren Verlauf.
+  `#nativeKeyboardDone` schließt die Tastatur am Entwurf. Die Leiste
+  weicht im Thread, bei Tastatur, Blättern und tieferen Einstellungen.
+  Tests in `tests/e2e/test_ios_navigation.py`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -4310,7 +4332,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`--hero-grow`): die Breite der Box läuft dann in derselben Bewegung mit,
   und die Spalte wechselt ihre Breite sofort
   (`body.composer-gliding .container { transition: none }`, sonst bräche die
-  erste Frage beim Lesen neu um). Der Hinweis `.app-footer` gehört zum
+  erste Frage beim Lesen neu um). Im Browser gehört der Hinweis `.app-footer` zum
   gleitenden Abschnitt: steht er vorher und nachher an derselben Stelle (am
   Seitenfuß, siehe Startblock), nimmt er die Bewegung per Gegen-`translate`
   zurück und bleibt stehen; stand er unter den Beispielfragen (Handy), blendet
@@ -5178,8 +5200,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zweifelhaft, „Unvollständig“ eingeklappt unter „N minor notes“; eine Zeile
   dreht das Blatt zu ihrer Karte, „All details“ öffnet den Leser (Anmerkungen
   zum Ablauf, korrigierte Sätze); hat die Prüfung mehr Anmerkungen als
-  Stellen, heißt der Knopf „All N notes“ (`body._cxNoteCount`, agent-review.js).
-  `body._cxWorkCount` schlüsselt den Anteil zum Ablauf in der Liste auf.
+  Stellen, heißt der Knopf „All N notes“. `agent-review.js` gibt dem Blatt
+  `body._cxNotes` mit `total`, `work` (Anteil zum Ablauf) und optional
+  `corrections`. Auf dem iPhone erscheinen Korrekturen zur angezeigten
+  Antwort getrennt von offenen Einwänden. `correctedPassage` zeichnet
+  dieselbe Änderung samt Begründung wie im Leser. Bei ausschließlich
+  korrigierten Stellen öffnet sich die Änderung direkt.
+  Im Blatt der App blättert auch ein horizontaler Wisch über
+  `[data-sheet-page]` mit den vorhandenen Pfeilen. `popover.js` entscheidet
+  einmal über die Richtung, lässt Textauswahl und `[data-own-swipe]`
+  in Ruhe und überlässt aufklappenden Abschnitten (`data-disclosing`)
+  ihre Bewegung. „Dazu fragen“ übernimmt nur die zitierte Passage über
+  `App.quote`. Ein vorhandenes Zitat bleibt stehen, die Frage ungesendet.
   `renderStoredAuditMarks` hängt dafür `group.listing` an jede Passage und
   `body._cxDetails`.
   **Die Vorschau ist erreichbar (seit 2026-10-23, Max: dass ein Klick sie
@@ -5567,11 +5599,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (seit 2026-12-11, bis 640 px, `dockedStart()`, nicht im Compare-Start): dort
   dockt das Feld unten an wie im Chat (`composer.css` „Phones: the start
   screen docks the field“, `position: fixed` über die volle Breite in
-  Seitenfarbe, per `transform` um `--keyboard-lift` abzüglich `--dock-safe`
-  angehoben wie im Chat, mit konstantem Innenabstand für die Safe Area) und ruht als dieselbe Pille, ab dem ersten
+  Seitenfarbe, um `--keyboard-lift` abzüglich `--dock-safe` angehoben
+  wie im Chat, mit konstantem Innenabstand für die Safe Area) und ruht als dieselbe Pille, ab dem ersten
   Bild: `app-bootstrap.js` setzt `composer-collapsed` vor dem ersten Paint,
   wenn das Feld leer ist. Über der Pille stehen die Beispielfragen
-  (`#composerStarters`, 16 px in 52 px hohen Zeilen) und der Hinweis.
+  (`#composerStarters`, 16 px in mindestens 52 px hohen Zeilen) und
+  im Browser der Hinweis. In der App weichen die Zeilen einem Entwurf
+  ganz, damit er nach dem Schließen der Tastatur die Begrüßung nicht verdrängt.
   Bis 640 px stellt `placeGreetings` die vorhandenen Begrüßungen neben
   die `.input-section`, bei größeren Breiten wieder hinein. So bleibt
   der Spruch an seinem Platz im Fenster, auch wenn sich Höhe und
@@ -5708,7 +5742,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   scrollt zum Feld) und sendet vor jeder Bewegung `consens-native:keyboard`
   mit `{height, duration, easing}`. Das Modul folgt dann allein diesem Wort:
   Composer per `--keyboard-lift` in Zeit und Kurve der Tastatur
-  (`--dur-keyboard`/`--ease-keyboard` an `<body>`), Platz am Thread-Ende
+  (`--dur-keyboard`/`--ease-keyboard` an `<body>`). `--keyboard-travel`
+  wählt auf dem iPhone mit Tabs die Position `bottom`, sonst `transform`.
+  Ein verschobener Vorfahr eines animierten Symbols verfälscht WebKits
+  Bedienungshilfen-Rahmen. `stopGlide` beendet beide Varianten.
+  Dazu kommen Platz am Thread-Ende
   (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
   das Ende des Threads (Oberkante von `.chat-scroll-reserve`) per
   rAF-Scroll mit hoch und zurück. Bei Richtungswechsel zählt der tatsächlich
@@ -11159,6 +11197,11 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (2) „Who gets your question?“ zeigt Anbieter aus `window.MODEL_FAMILIES`
   als Logo-Reihe mit ausklappbaren Namen (`citationLabel`, `icon`, `iconClass`,
   bei fehlendem Logo von vornherein offen) und den Link zu `/privacy#providers`.
+  In der iPhone-App (`html.native-app`) gehört der Hinweis auf sensible
+  Daten und mögliche KI-Fehler zu diesem Schritt. `first-run.js` übernimmt
+  dafür den übersetzten Text der `.feedback-note`. Der Fuß am Eingabefeld
+  bleibt im DOM für die Startfragen, ist in der App aber ausgeblendet.
+  Im Browser steht der Hinweis weiterhin beim Feld.
   Die Einwilligung fürs Diktat bleibt separat beim Mikrofon. Der Zurückpfeil
   behält die Auswahl (`App.popover.turn`). X, Escape oder Hintergrund
   schließen ohne Senden, die Frage bleibt im Feld. „Agree and start“
@@ -14889,12 +14932,14 @@ zählen nicht):
 
 - **Die Brücke zur iPhone-App ist ein Vertrag mit Version** (seit
   2026-12-10, [ios-app.md](ios-app.md)). Die App setzt beim Dokumentstart
-  `window.consensNative = {version: 1, capabilities}` und den Handler
+  `window.consensNative = {version: 1, capabilities, tabBarHeight}` und den Handler
   `webkit.messageHandlers.consens`; `native-bridge.js` macht daraus
   `App.native`. Fähigkeiten: `save-file`, `open-external`, `appearance`,
   `sign-in.google` (Googles ID-Token aus einem nativen Sheet; die Sitzung
   bleibt beim Firebase-Web-SDK), `haptics`, `share`, `ready` (die Seite hat
-  gemalt) und `keyboard` (keine Anfrage: die App sendet
+  gemalt), `pick-files`, `microphone`, `navigation` (die Seite meldet
+  `{tab, visible, language}`, die App sendet `consens-native:navigate`
+  mit `detail.tab`) und `keyboard` (die App sendet
   `consens-native:keyboard`). Für jedes Layout stehen `App.haptic(kind)`,
   `App.share(...)` → `Promise<boolean>` und, von `composer-keyboard.js`,
   `body.keyboard-open` und `--keyboard-inset` an `<body>` bereit. Das Web fragt `App.native?.can(name)`, **nie User-Agent

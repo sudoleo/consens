@@ -33,6 +33,7 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case keyboard
     /// The shell declares microphone use. WebKit handles capture and permission.
     case microphone
+    case navigation
     case openExternal = "open-external"
     /// Files from the camera, the photo library or Files, as the page names
     /// them: WebKit tells the app neither an input's `accept` nor its
@@ -49,10 +50,13 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
 public struct BridgeManifest: Codable, Equatable, Sendable {
     public let version: Int
     public let capabilities: [Capability]
+    /// Points above the safe area. The field reserves the same space before its first paint.
+    public let tabBarHeight: Int
 
     public static let current = BridgeManifest(
         version: Bridge.version,
-        capabilities: Capability.allCases.sorted { $0.rawValue < $1.rawValue }
+        capabilities: Capability.allCases.sorted { $0.rawValue < $1.rawValue },
+        tabBarHeight: 60
     )
 
     /// The script that defines `window.consensNative`, frozen and not
@@ -79,6 +83,7 @@ public enum BridgeCommand: Equatable, Sendable {
     case signInWithGoogle
     /// A moment the person should feel, as a tap of the Taptic Engine.
     case haptic(HapticKind)
+    case navigation(AppNavigation)
     /// Text and a link for iOS's share sheet.
     case share(SharedContent)
     /// The page stands as it will stay: the cover over it can go.
@@ -140,6 +145,23 @@ public struct PickedFile: Codable, Equatable, Sendable {
 public enum Appearance: String, Codable, Sendable {
     case light
     case dark
+}
+
+/// Only the page knows which surface is in front. A tap requests a change;
+/// the tab bar follows the resulting screen, including changes by swipe.
+public struct AppNavigation: Decodable, Equatable, Sendable {
+    public enum Tab: String, CaseIterable, Decodable, Sendable {
+        case chat, history, watches, profile
+    }
+
+    public enum Language: String, Decodable, Sendable {
+        case en, de
+    }
+
+    public static let eventName = "consens-native:navigate"
+    public let tab: Tab
+    public let visible: Bool
+    public let language: Language
 }
 
 /// The moments the page may mark. `selection`: a choice changed; `light`:
@@ -235,6 +257,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return .success(.haptic(payload.kind))
+        case Capability.navigation.rawValue:
+            guard let navigation = try? decoder.decode(Body<AppNavigation>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return .success(.navigation(navigation))
         case Capability.share.rawValue:
             guard let payload = try? decoder.decode(Body<SharePayload>.self, from: json).payload else {
                 return .failure(.invalid)

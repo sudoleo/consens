@@ -15,9 +15,9 @@
 // und schreibt, wie weit die Unterkante des sichtbaren Viewports ueber der
 // des Layout-Viewports liegt, als --keyboard-lift an den Composer selbst
 // (nicht an <html>: eine Variable am Wurzelelement liess bei jedem Scroll
-// die Styles der ganzen Seite neu rechnen). shell.css hebt
-// den unten fixierten Composer per transform um diesen Betrag an, ohne
-// Layout. Jede offene Ebene mit Feldern (jeder modale Dialog, das Memory-
+// die Styles der ganzen Seite neu rechnen). Die iPhone-Tabs verwenden
+// bottom fuer unverzerrte Bedienungshilfen-Rahmen, der Browser transform.
+// Jede offene Ebene mit Feldern (jeder modale Dialog, das Memory-
 // und das Gmail-&-Calendar-Sheet) bekommt den sichtbaren Bereich als
 // --keyboard-top/--keyboard-height und endet damit an der Tastatur
 // (overlays.css): was man tippt und die Knoepfe darunter
@@ -217,14 +217,14 @@
 
   // Removing the transition class alone can leave a running transition
   // alive when the destination did not change (lock and unlock at the same
-  // keyboard height). Stop just the keyboard transform, never the chat glide.
+  // keyboard height). Stop just the keyboard movement, never the chat glide.
   function stopGlide() {
     clearTimeout(moveTimer);
     const moving = document.body.classList.contains(MOVING_CLASS);
     document.body.classList.remove(MOVING_CLASS);
     if (!moving) return;
     for (const animation of composer()?.getAnimations?.() || []) {
-      if (animation.transitionProperty === "transform") animation.cancel();
+      if (animation.transitionProperty === "transform" || animation.transitionProperty === "bottom") animation.cancel();
     }
   }
 
@@ -347,7 +347,7 @@
     return Number.isFinite(end) ? end : null;
   }
 
-  // Measure relative to the dock: only its transform is still moving.
+  // Measure relative to the dock while its position is still changing.
   // Its home indicator padding extends under the keyboard on phones.
   function fieldTopOnKeyboard() {
     const section = composer();

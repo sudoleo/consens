@@ -112,6 +112,7 @@
   <header class="app-mobile-header" aria-label="App navigation">
   <!-- iPhone-Safari liest hier die Farbe hinter der Statusleiste (shell.css). -->
   <span class="app-mobile-header-edge" aria-hidden="true"></span>
+  <button type="button" id="nativeKeyboardDone" aria-label="Done, hide keyboard">Done</button>
   <div class="app-nav-float">
     <button id="toggleSidebarButton" class="sidebar-toggle" type="button" aria-label="Open sidebar" aria-controls="appSidebar" aria-expanded="false" title="Open sidebar">
       {% include "partials/menu_icon.html" %}
@@ -179,6 +180,9 @@
          damit die Leiste sich auch waehrend der Suche schliessen laesst.
          Ohne Konto gibt es nichts zu durchsuchen: der Suchknopf bleibt
          deaktiviert und unsichtbar (firebase.js setBookmarksAccess). -->
+    <div id="nativeHistoryHeader" class="native-history-header">
+      <h2 tabindex="-1">History</h2>
+    </div>
     <div class="sidebar-head">
       <button type="button" id="newRunButton" class="sidebar-new-run" title="Start a new chat">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -264,6 +268,7 @@
              Ueberschrift ordnet sie nur fuer Screenreader ein. -->
         <h2 class="visually-hidden">Chats</h2>
         <div id="bookmarksContainer"></div>
+        <p class="native-history-empty">Your saved chats will appear here.</p>
       </div>
     </div>
     <!-- In the phone drawer the account lives in Settings. -->
@@ -338,6 +343,7 @@
           </span>
           <span class="guest-settings-label" aria-hidden="true">Settings</span>
         </button>
+        <p class="native-history-login">Log in to see your chats on this iPhone.</p>
         <button type="button" id="drawerLoginButton" class="sidebar-login">Log in</button>
       </div>
       <!-- Fußzeile: eine Zeile. Links die rechtlichen Seiten als leise

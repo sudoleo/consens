@@ -1660,6 +1660,35 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Text eingeben, die Tastatur schließen und erneut tippen. Mehrmals
       wiederholen, auch mit Doppeltipp zum Markieren. Die App bleibt offen,
       der Entwurf erhalten und die Eingabe reagiert bei jedem Versuch.
+- [ ] Auf dem Start „Chat“ erneut antippen, eine Frage schreiben und oben
+      „Fertig“ wählen. Über Verlauf, Watches und Profil zurück zu Chat.
+      Die Frage steht noch im Feld. In der Verlaufssuche lässt sich die
+      Tastatur mit „Abbrechen“ schließen. Der Wechsel zwischen den Tabs
+      verwirft auch keinen angefangenen Watch-Auftrag.
+- [ ] Mit einem frischen Testkonto eine Frage stellen. Der Hinweis auf
+      sensible Daten und KI-Fehler steht bei „Wer liest mit?“ vor der
+      Zustimmung. Anbieter aufklappen, Datenschutzlink prüfen und abbrechen.
+      Die Frage bleibt als Entwurf. Beim nächsten Senden wird erneut gefragt.
+- [ ] Die iOS-Schrift vergrößern. Frage, Antwort und Einwand wachsen mit.
+      Der Text bricht um, das Blatt scrollt bis zur Rückfrage und die
+      Senden-Taste bleibt erreichbar.
+- [ ] Bei geöffneter Tastatur mit VoiceOver die Senden-Taste und den
+      Modellwähler ansteuern. Der Fokusrahmen bleibt am jeweiligen
+      Bedienelement. „Senden“ löst mit einer Aktivierung genau einen
+      Auftrag aus, beim Start, im Vergleich und bei einer Rückfrage.
+- [ ] Über (+) in den Vergleich und zurück wechseln. Die leere Vorschau
+      lässt Platz für die vier Tabs. Das Eingabefeld behält beim Tippen
+      auf jeder Seite 16 Punkte Abstand zum sicheren Bildschirmbereich.
+      Eine gesendete Frage gibt der Antwort die ganze Höhe. Über den
+      Verlauf lässt sich dieselbe Antwort wieder aufrufen.
+- [ ] In einer Antwort mit mehreren Einwänden eine Markierung öffnen,
+      horizontal zwischen den Einwänden wischen und „Dazu fragen“ wählen.
+      Im Feld steht das Zitat neben dem eigenen Entwurf. Die Rückfrage
+      wird erst beim Senden gestellt. Bei einer überarbeiteten Antwort
+      in den Anmerkungen die Korrektur samt Begründung aufklappen.
+- [ ] Im Profil eine Unterseite öffnen, zurückgehen, die Hilfe öffnen
+      und eine Frage aufklappen. Die Tab-Leiste weicht der Unterseite
+      und dem Hilfeblatt. Beim Schließen ist wieder „Profil“ ausgewählt.
 - [ ] Tastatur, auch am Gerät: keine Leiste mit Pfeilen und „Fertig“ über
       ihr; der Composer fährt im Takt der Tastatur, steht an ihrer Kante,
       ohne Lücke und ohne Sprung, Senden bleibt sichtbar, auf dem
