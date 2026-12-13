@@ -32,7 +32,8 @@ SOURCES = (
     "ConsensKit/Package.swift", "ConsensKit/Sources", "ConsensKit/Tests",
 )
 # The CI's macOS image has the same device (.github/workflows/tests.yml, job ios).
-DESTINATION = "platform=iOS Simulator,name=iPhone 18 Pro"
+SIMULATOR = "iPhone 18 Pro"
+DESTINATION = f"platform=iOS Simulator,name={SIMULATOR}"
 WARNING = re.compile(r"^(?P<path>/[^:\n]+\.swift):\d+:\d+: warning: .+$", re.M)
 # On failure, the end of a step's output says why; the rest is build noise.
 TAIL_LINES = 80
@@ -52,7 +53,14 @@ def own_warnings(output: str, ios: Path = IOS) -> list[str]:
 def reasons(output: str) -> list[str]:
     """The lines that say why a step failed, else its last lines."""
     lines = output.splitlines()
-    return [line for line in lines if REASON.search(line)][:ANNOTATED_LINES] or lines[-ANNOTATED_LINES:]
+    # Quiet xcodebuild lists the test names on separate, indented lines.
+    failures = []
+    listing = False
+    for line in lines:
+        listing = line.strip() == "Failing tests:" or (listing and line.startswith((" ", "\t")) and bool(line.strip()))
+        if listing or REASON.search(line):
+            failures.append(line)
+    return failures[:ANNOTATED_LINES] or lines[-ANNOTATED_LINES:]
 
 
 def annotate(title: str, lines: list[str]) -> None:
@@ -85,14 +93,18 @@ def main() -> int:
     if sys.platform != "darwin" or not shutil.which("xcodebuild"):
         print("[ios] The iPhone app is checked on a Mac with Xcode (docs/ios-app.md); the CI does it (job ios).")
         return 2
-    steps = (
+    steps = [
         ("Format (swift format lint)", ["swift", "format", "lint", "--strict", "--recursive", *SOURCES], False),
         ("ConsensKit (swift test)", ["swift", "test", "--package-path", "ConsensKit"], True),
-        ("App in the simulator (xcodebuild test)", [
-            "xcodebuild", "test", "-quiet", "-project", "Consens.xcodeproj", "-scheme", "Consens",
-            "-destination", DESTINATION, "-derivedDataPath", "build",
-        ], True),
-    )
+    ]
+    # On a cold runner XCTest can time out connecting to the device services
+    # while the simulator is still starting. Do not retry failed tests.
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        steps.append(("Simulator boot", ["xcrun", "simctl", "bootstatus", SIMULATOR, "-b"], False))
+    steps.append(("App in the simulator (xcodebuild test)", [
+        "xcodebuild", "test", "-quiet", "-project", "Consens.xcodeproj", "-scheme", "Consens",
+        "-destination", DESTINATION, "-derivedDataPath", "build",
+    ], True))
     for label, command, strict in steps:
         if not run(label, command, strict):
             return 1

@@ -23,6 +23,38 @@ def test_a_clean_build_has_none(tmp_path):
     assert check_ios.own_warnings("** BUILD SUCCEEDED **\n", tmp_path / "ios") == []
 
 
+def test_quiet_xcodebuild_includes_failed_test_names():
+    output = "Failing tests:\n\tExample.testInput()\n\tExample.testTabs()\n\n  Build log\n** TEST FAILED **"
+    assert check_ios.reasons(output) == [
+        "Failing tests:", "\tExample.testInput()", "\tExample.testTabs()", "** TEST FAILED **",
+    ]
+
+
+def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch):
+    monkeypatch.setattr(check_ios.sys, "platform", "darwin")
+    monkeypatch.setattr(check_ios.shutil, "which", lambda name: name)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    commands = []
+
+    def run(label, command, strict):
+        commands.append(command)
+        return command[0] != "xcrun" or boot_ok
+
+    monkeypatch.setattr(check_ios, "run", run)
+    boot_ok = False
+    assert check_ios.main() == 1
+    assert commands[-1] == ["xcrun", "simctl", "bootstatus", check_ios.SIMULATOR, "-b"]
+    boot_ok = True
+    commands.clear()
+    assert check_ios.main() == 0
+    assert [cmd[0] for cmd in commands] == ["swift", "swift", "xcrun", "xcodebuild"]
+    assert f"platform=iOS Simulator,name={commands[-2][3]}" in commands[-1]
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    commands.clear()
+    assert check_ios.main() == 0
+    assert [cmd[0] for cmd in commands] == ["swift", "swift", "xcodebuild"]
+
+
 def test_a_failure_is_an_annotation_in_the_ci(monkeypatch, capsys):
     output = "Compiling\n/x/ios/Consens/Shell.swift:3:1: error: 50% gone\n** TEST FAILED **\n"
     # This test also runs in GitHub Actions, which sets the variable.

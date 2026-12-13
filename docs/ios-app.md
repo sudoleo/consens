@@ -445,8 +445,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   (`keyboard.json`).
 - CI: Job `ios` in `.github/workflows/tests.yml` auf `runs-on: xcode-27`
   mit `DEVELOPER_DIR` auf Xcode 27.2, nur wenn `ios-scope` (dieselbe Regel)
-  ihn wählt, oder per `workflow_dispatch` mit `ios`/`full`. Fehler stehen als
-  Annotation im Lauf (`scripts/ci_status.py` liest sie ohne Login).
+  ihn wählt, oder per `workflow_dispatch` mit `ios`/`full`. Auf dem frischen
+  Runner wartet `xcrun simctl bootstatus "iPhone 18 Pro" -b` vor dem App-Test
+  auf den vollständigen Start des Zielgeräts. Ein Startfehler beendet den
+  Job. Fehler und die von Xcode genannten Testnamen stehen als Annotation
+  im Lauf (`scripts/ci_status.py` liest sie ohne Login).
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
   in `scripts/check_ios.py`).
