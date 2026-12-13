@@ -215,10 +215,11 @@ summary {
    parent, e.g. the 18px body of public pages). The one field designed
    larger is the question on a phone: it reads at the answer's 17px
    (composer.css). !important because component rules with IDs would
-   otherwise win. */
+   otherwise win. The hidden measuring field must keep the actual type
+   copied by composer-autosize.js, or a line can disappear on wrap. */
 @media (hover: none) and (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"]),
-  textarea,
+  textarea:not(:where(.input-field-twin)),
   select {
     font-size: 16px !important;
   }

@@ -4305,6 +4305,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Body-Ende, `aria-hidden`, `contain: layout style`) mit den Groessen-Styles
   des Feldes: das Feld selbst schrumpft nie fuer die Messung, die Seite wird nie
   kuerzer (Apple-Audit A12) und die Hoehe hat einen Startwert zum Gleiten (B5).
+  Die 16-px-Regel für Touch-Felder in `typography.css` nimmt den Zwilling aus.
+  Sie würde sonst die kopierte Schriftgröße des 17-px-Fragefelds überstimmen
+  und beim ersten Umbruch die obere Zeile abschneiden.
   Tippen verschiebt den Chat nie: Chrome holt den Cursor des sticky Composers
   ins Bild, als stuende er am Seitenende (42 px je Taste), verschiebt die Seite
   sofort und meldet es erst im Frame. Der Waechter (`beforeinput` merkt

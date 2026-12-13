@@ -213,6 +213,25 @@ def test_reviewers_and_composer_share_the_picker_and_make_room_for_the_keyboard(
         expect(picker).to_be_visible()
 
 
+def test_wrapping_a_question_never_hides_the_line_above_the_caret(browser, phase4_server):
+    with phone(browser, phase4_server, width=402, height=874, lang="de") as page:
+        field = page.locator("#questionInput")
+        field.tap()
+        keyboard(page, 330)
+        state(page, "chat", False)
+        # This sentence fits one line at 16px but wraps at the phone's 17px.
+        question = "Was kann ich in zwei Tagen in Wien sehen?"
+        twin = page.locator(".input-field-twin")
+        for draft in (question, question + " Und in Prag?", question, "Wien?"):
+            field.fill(draft)
+            expect(twin).to_have_value(draft)
+            settle(page)
+            expect(twin).to_have_css("font-size", field.evaluate("e => getComputedStyle(e).fontSize"))
+            assert field.evaluate("e => e.scrollHeight <= e.clientHeight && e.scrollTop === 0")
+            expect(field).to_have_value(draft)
+        expect_docked_editor(page, 330)
+
+
 def test_a_starter_keeps_its_draft_and_leaves_room_when_the_keyboard_closes(browser, phase4_server):
     with phone(browser, phase4_server, width=375, height=667, lang="de") as page:
         page.locator("#composerStarters .composer-starter:visible").first.tap()
