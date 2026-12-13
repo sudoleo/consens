@@ -153,6 +153,14 @@ def test_inter_parts_have_disjoint_ranges_and_a_small_latin_file():
             assert (font_dir / files[f"{style}-{part}.woff2"]).stat().st_size > 60_000
 
 
+def test_technical_labels_use_the_interface_font_and_code_shares_one_stack():
+    flow = read("static/css/consensus-engine.css")
+    label = flow.split(".ce-flow-kicker {", 1)[1].split("}", 1)[0]
+    assert "font-mono" not in label
+    assert "font-family: var(--font-mono)" in read("static/css/typography.css")
+    assert "font-family: var(--font-mono)" in read("static/css/agent-google.css")
+
+
 def test_font_files_are_named_by_their_content_and_cached_for_good():
     """The font used to be revalidated (no-cache, a 304) on every visit,
     arrived after the first paint and swapped every headline. Its name

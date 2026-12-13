@@ -304,7 +304,7 @@
 .agent-action-tech { margin-top: 8px; }
 .agent-action-tech > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--ink-3); font-size: var(--font-size-xs); cursor: pointer; }
 .agent-action-tech .agent-action-fields { margin: 4px 0 0; font-size: var(--font-size-xs); }
-.agent-action-tech .agent-action-fields dd { color: var(--ink-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--font-size-xs); }
+.agent-action-tech .agent-action-fields dd { color: var(--ink-2); font-family: var(--font-mono); font-size: var(--font-size-xs); }
 .agent-action-controls { padding: 12px 16px 14px; border-top: 1px solid var(--line-soft); }
 .agent-action-review { display: flex; align-items: flex-start; gap: 8px; min-height: 36px; padding: 4px 0 10px; color: var(--ink); cursor: pointer; }
 .agent-action-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

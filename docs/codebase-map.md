@@ -1003,9 +1003,9 @@ Browser fette Überschriften aus dem Normalschnitt breiter als Inter. Gemessen
 lokal (gedrosselt 120 ms/8 Mbit und 300 ms/1,6 Mbit, kalt/warm, 1440 und
 390 px): CLS beim Laden < 0,01 auf allen öffentlichen Seiten. Die Typografie-Grundlage
 definiert die verbindlichen Größen-, Gewichts-, Zeilenhöhen- und Laufweiten-Tokens
-und lässt Formularelemente die Produktschrift erben. Google-Fonts-Links und deren
-CSP-Freigaben existieren nicht mehr; Monospace bleibt ausschließlich für Code und
-technische Identifikatoren, KaTeX behält seine eigene Mathematikschrift.
+und lässt Formularelemente die Produktschrift erben. Beschriftungen der
+Ablaufgrafik verwenden ebenfalls Inter. Für Code, Tasten und technische
+Kennungen gilt `--font-mono`. KaTeX behält seine eigene Mathematikschrift.
 Die Typo-Skala hat seit dem Feinschliff (2026-10-02) neun Textstufen:
 `--font-size-xs` 12 (Untergrenze, `--font-size-micro` ist nur noch ein Alias),
 `-ui` 13 (Bedienelemente), `-sm` 14, `-base` 16, `-read` 17 (Antworttext),
@@ -1985,45 +1985,32 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Entfernen (×) ist an beiden Stellen derselbe neutrale Knopf, nie rot: es ist
   kein Alarm. Der einzige Farbträger ist die DeepSeek-Notiz in der
   Ampel-Gelbstufe `--partial-bg` (vorher ein eigenes Amber `#f59e0b`).
-- **Sidebar-Rhythmus** — Models liegt in `.sidebar-pinned`, Bookmarks im
-  scrollenden `.sidebar-content`. Diese Container-Grenze addiert 14 px (10 px
-  Flex-`gap` der Sidebar + 2 × 2 px Scroll-Padding) auf den Sektionsabstand;
-  `shell.css` zieht sie mit
-  `.sidebar > .sidebar-content { margin-top: -14px }` wieder heraus; ab
-  1100 px sind es `-10px`, weil beide Container dort ihre je 2 px
-  Scroll-Padding verlieren. Der
-  Zusatzabstand vor `.sidebar-pinned` ist auf 8 px reduziert (plus 10 px
-  Container-Gap), damit `New comparison → Models` enger bleibt. Seit
-  2026-10-20 (Apple-Audit G2) sind `#newRunButton` und `#sidebarModelPicker`
-  EIN Zeilenbauteil: Grid `18px minmax(0, 1fr) auto`,
-  16-px-Glyphe mittig in der 18-px-Spalte, 9 px Abstand, Label 14 px/500,
-  `min-height: 36px`, `padding: 6px 8px`, derselbe 4-px-Einzug wie die
-  Sektionen (Glyphen bei x = 24, Wörter bei x = 51); Models trägt die Anzahl
-  als zweite Zeile in `--ink-3` (12 px). New comparison ist in Ruhe transparent
-  und auf dem leeren Start als „hier bist du“ `--selected` getönt. In der
-  Schublade (≤1099 px) verlieren die Sektionen ihren 4-px-Einzug, damit Models
-  und Chat-Titel bündig mit New chat stehen. Die Suche der Chatliste ist bis
-  zum verifizierten Login nativ deaktiviert.
-- **Sidebar-Kopf in einer Zeile (seit 2026-11-20, Max' Wahl aus zwei
-  Entwürfen)** — `.sidebar-head` (`templates/index.html`, `shell.css`) ist die
-  erste Zeile der Sidebar: `#newRunButton`, dann `#bookmarkSearchTrigger`
-  (Lupe) und `#sidebarToggleInner` (Menüsymbol) als Glyphen-Paar außerhalb
-  der Tönung von New chat. Die App trägt keine Marke mehr, weder in der
-  Sidebar noch neben dem schwebenden Toggle noch im Handy-Kopf (Max: die
-  Adresszeile nennt sie schon); `#logoLink`, `.brand-float` und die
-  Überschrift „Chats“ samt Einklappen der Liste (`#bookmarksToggle`,
-  `toggleBookmarks`, `bookmarks_collapsed`) gibt es nicht mehr. Die Liste
-  beginnt mit ihren Gruppen (Projects, Today, …); ein unsichtbares
-  `<h2>Chats</h2>` ordnet sie für Screenreader ein. Die Suche legt ihr Feld
-  `.sidebar-search-box` über die Zeile bis vor das Menüsymbol
-  (`.sidebar-head.is-searching`, `--head-tools` = Platz des Glyphs), damit
-  sich die Leiste auch während der Suche schließen lässt; Zeile und Lupe
-  darunter sind dann `visibility: hidden`, das verborgene Feld ebenso (beides
-  aus der Tab-Reihenfolge). Escape leert, schließt und gibt den Fokus an die
-  Lupe zurück; ein leeres Feld schließt, sobald der Fokus es verlässt
-  (`app-init.js`). Gäste haben nichts zu durchsuchen: `body.is-guest` (vor
-  dem ersten Paint aus `app-bootstrap.js`) nimmt Lupe und Feld heraus, sodass
-  die Tönung von New chat nie nachträglich springt.
+- **Sidebar am Desktop** — Ab 1100 px hält `.sidebar-head` in
+  `templates/index.html` den hellen Button `#newRunButton`, die Lupe
+  `#bookmarkSearchTrigger` und `#sidebarToggleInner` in einer Zeile.
+  `shell.css` richtet die Symbole und Chattitel bei 22 px sowie die Texte
+  neben den Symbolen bei 50 px aus. Die Liste in `.sidebar-content` scrollt
+  unabhängig von Kopf und Konto. Die Gruppen beginnen 16 px unter
+  `.sidebar-pinned`. Im Agent-Modus entfällt dort die Modellauswahl.
+  Projekte, Chattitel, „Neuer Chat“ und Kontoname verwenden
+  `--font-size-sm` (14 px). Gruppenüberschriften verwenden `--font-size-xs`
+  (12 px) mit Gewicht 600. Die Zeilenhöhe bleibt beim Umbenennen und beim
+  Übergang vom laufenden zum gespeicherten Chat gleich.
+  Ein aktiver Chat behält seine volle Titelbreite. Die Maske am rechten
+  Rand folgt auf dem Desktop der Sichtbarkeit des Menübuttons in
+  `layout.css` bei Mauszeiger über der Zeile, offenem Menü oder
+  Tastaturfokus auf dem Button. Die Links unter dem Konto nutzen bei
+  geringer Breite den seitlichen Abstand mit.
+- **Suche in der Sidebar** — Die Liste beginnt mit ihren Gruppen.
+  Ein unsichtbares `<h2>Chats</h2>` ordnet sie für Screenreader ein.
+  `.sidebar-head.is-searching` legt `.sidebar-search-box` über die Zeile
+  bis vor das Menüsymbol. `--head-tools` hält dessen Platz frei, damit
+  sich die Leiste auch während der Suche schließen lässt. Die überdeckten
+  Elemente und im Ruhezustand das Suchfeld sind mit `visibility: hidden`
+  aus der Tab-Reihenfolge genommen. Escape leert das Feld, schließt die
+  Suche und gibt den Fokus an die Lupe zurück. Ein leeres Feld schließt
+  beim Verlassen (`app-init.js`). `body.is-guest` aus `app-bootstrap.js`
+  blendet Lupe und Suchfeld schon vor der ersten Anzeige aus.
 - **Ziehbare Sidebar-Breite** (seit 2026-10-08) — `static/js/sidebar-resize.js`
   (Head-Bundle, `App.sidebarResize` `{get, set, reset, bounds}`) setzt
   `--sidebar-width` auf `<html>` (Default 260px in `layout.css :root`), schon vor
@@ -2184,9 +2171,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   getönt (`--drawer-tint-strong`, aus `--ink` gemischt) ist nur, wo man ist:
   New chat auf dem leeren Startbildschirm (`body.is-hero` ohne offene
   Watch-Seite), Watches bei offener Watch-Seite, der offene Chat (`.is-active`).
-  „Chats“ (vorher „Bookmarks“, auch auf Desktop) ist eine leise Überschrift
-  ohne Symbol, der Pfeil erscheint nur bei eingeklappter Liste. Chat-Zeilen sind
-  40 px hoch, bei Hover oder Tastaturfokus erscheint rechts ··· (`.bookmark-menu-button`,
+  Chat-Zeilen sind mindestens 40 px hoch. Beim Überfahren mit der Maus
+  oder bei Tastaturfokus auf dem Menübutton erscheint rechts ··· (`.bookmark-menu-button`,
   `BOOKMARK_MENU_ICON` in `firebase.js`, auch für Desktop-Hover); es öffnet seit
   2026-10-20 ein echtes Menü (seit 2026-10-22 Pin, dann Rename, Share, seit 2026-12-10 Settle, Delete, siehe „Chatliste:
   Zeilen, Menü, Löschen mit Undo“). Die Liste läuft oben und unten

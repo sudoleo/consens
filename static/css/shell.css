@@ -230,9 +230,12 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
 /* Leave all three German legal links legible even at the 230px
    sidebar limit. Use the gutter before shortening a word. */
 @media (min-width: 1100px) {
+  .sidebar-footer-meta {
+    padding-left: 10px;
+    gap: clamp(4px, (var(--sidebar-width) - 220px) / 5, 12px);
+  }
   .sidebar-footer-meta:lang(de) {
-    margin-inline: clamp(-12px, var(--sidebar-width) - 242px, 0px) -6px;
-    gap: clamp(5px, (var(--sidebar-width) - 220px) / 5, 12px);
+    margin-inline: clamp(-16px, var(--sidebar-width) - 246px, 0px) -6px;
     letter-spacing: var(--tracking-tight);
   }
   .sidebar-footer-meta:lang(de) .sidebar-footer-icons { gap: 0; }
@@ -343,11 +346,6 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
   .sidebar-new-run:hover {
     background: var(--hover);
   }
-}
-
-/* Where you are: the empty start screen is the new comparison. */
-body.is-hero:not(:has(#watchDashboard:not([hidden]))) .sidebar-new-run {
-  background: var(--selected);
 }
 
 .sidebar-new-run svg {
@@ -581,24 +579,16 @@ body.is-guest .sidebar-search-box {
   background: transparent;
   box-shadow: none;
   color: var(--ink);
-  /* The title runs the whole row; the "…" menu (layout.css) shows over its
-     end only on the row pointed at, the open one and the focused one. On
-     touch it is always shown with a row-high tap target, so the room stays
-     free there. */
   padding: 6px 8px;
 }
 @media (hover: none) {
   .sidebar .bookmark { padding-right: 44px; }
 }
-/* Where "…" shows, the title fades out under it instead of every row
-   keeping that room empty. The drawer below 1100px keeps its room. */
+/* Match the menu button's visibility in layout.css. Selection and focus on
+   the title itself leave its full width available. Touch reserves padding. */
 @media (min-width: 1100px) {
-  .sidebar .bookmark:not(.run-entry, .is-pending):is(.is-active, .has-menu, :focus-within) > p {
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
-    mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
-  }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar .bookmark:not(.run-entry, .is-pending):hover > p {
+    .sidebar .bookmark:not(.run-entry, .is-pending):is(:hover, .has-menu, :has(> .bookmark-menu-button:focus-visible)) > p {
       -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
       mask-image: linear-gradient(to right, #000 calc(100% - 46px), transparent calc(100% - 24px));
     }
@@ -641,24 +631,6 @@ body.is-guest .sidebar-search-box {
 
 .sidebar-separator {
   background: var(--line-soft);
-}
-
-/* Models live in .sidebar-pinned, Bookmarks in the scrolling
-   .sidebar-content. That container boundary adds the sidebar's own flex gap
-   plus scroll padding, so compensate it here and keep both controls in one
-   even navigation rhythm:
-   the three sections are one list. */
-.sidebar > .sidebar-content {
-  margin-top: -14px;
-}
-
-/* Above the overlay breakpoint the pinned/content containers lose their
-   2px vertical padding (layout.css). Compensate those 4px here as well so
-   the three heading baselines keep exactly the same step on wide desktops. */
-@media (min-width: 1100px) {
-  .sidebar > .sidebar-content {
-    margin-top: -10px;
-  }
 }
 
 /* ---- Account + quota -----------------------------------------------------
@@ -4413,11 +4385,22 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar-head { min-height: 40px; padding-right: 3px; }
   .sidebar-search-box { --head-tools: 43px; }
 
-  /* Rows: glyph and word, regular like the chats, one inset. */
+  .sidebar-search-box input,
+  .sidebar-search-trigger,
+  .sidebar-toggle-square,
+  .sidebar-new-run { border-radius: var(--radius-pill); }
+  .sidebar-new-run {
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
+  .sidebar-new-run:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) {
+    .sidebar-new-run:active { background: var(--selected); }
+  }
+
   .sidebar-new-run,
   .sidebar-model-entry {
     margin: 0; column-gap: 10px; min-height: 36px; padding: 0 10px;
-    font-weight: var(--font-weight-regular);
   }
   .sidebar-new-run svg,
   .sidebar-model-entry > svg { width: 18px; height: 18px; }
@@ -4431,9 +4414,29 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     margin: 16px calc(-1 * var(--sidebar-gutter, 0px)) 0 0; padding: 0;
   }
 
-  /* The list: titles and group words on the glyph column. */
+  /* Match the title and its inline rename field, including pending runs. */
+  .sidebar .bookmark,
+  .sidebar .chat-project,
+  .sidebar .chat-project-empty {
+    font-size: var(--font-size-sm);
+    padding-block: 7px;
+    border-radius: var(--radius-sm);
+  }
+  .sidebar .chat-project-glyph { width: 17px; height: 17px; }
   .sidebar .bookmark { padding-left: 10px; }
-  .chat-list-heading { padding: 4px 10px; }
+  .chat-list-heading {
+    margin-block: 12px 1px;
+    padding: 4px 10px;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  #accountIdentity.account-identity {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+  }
+  .sidebar .email-icon { background: var(--selected); color: var(--ink); }
+  .sidebar .email-icon.is-pro { background: var(--ink); color: var(--well); }
+  .sidebar .email-icon.is-plus { background: var(--agree); color: var(--well); }
 }
 
 /* 44px to the finger (Apple-Audit F5) for what is smaller in the sidebar,
@@ -4522,10 +4525,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .chat-project:hover .bookmark-menu-button { opacity: 1; }
   .chat-project-empty:hover { background: var(--hover); color: var(--ink); }
 }
-/* A new chat in a project: the project's row is where you are, not New chat. */
-body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new-run { background: transparent; }
-
 @media (max-width: 1099px) {
+  /* Inside a project only its row carries the drawer's selection tint. */
+  body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new-run { background: transparent; }
   .chat-projects-heading { padding-right: 2px; }
   .chat-projects-add { width: 40px; height: 36px; margin-block: -10px; border-radius: var(--radius-xs); }
   .chat-projects-add svg { width: 16px; height: 16px; }

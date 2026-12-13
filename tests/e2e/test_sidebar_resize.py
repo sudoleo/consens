@@ -180,7 +180,7 @@ def test_toggle_and_switch_move_with_the_sidebar(app_page, get_console_errors):
     assert get_console_errors() == []
 
 
-def test_german_legal_links_stay_whole_at_the_minimum_sidebar_width(app_page, app_server):
+def test_german_sidebar_labels_stay_whole_at_the_minimum_width(app_page, app_server):
     page = app_page
     page.goto(f"{app_server}/app?lang=de", wait_until="domcontentloaded")
     _open_sidebar(page)
@@ -191,5 +191,6 @@ def test_german_legal_links_stay_whole_at_the_minimum_sidebar_width(app_page, ap
         if width == 230:
             page.locator("#sidebarResizer").press("Home")
         assert _geometry(page)["sidebar"] == width
+        assert page.locator("#newRunButton span").evaluate("label => label.scrollWidth <= label.clientWidth")
         assert links.evaluate_all("""items => items.every(link =>
             link.scrollWidth <= link.clientWidth && link.offsetTop === items[0].offsetTop)""")

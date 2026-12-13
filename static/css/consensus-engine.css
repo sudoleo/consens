@@ -205,9 +205,8 @@
   display: inline-flex;
   margin-bottom: 8px;
   color: var(--accent);
-  font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-normal);
 }
 

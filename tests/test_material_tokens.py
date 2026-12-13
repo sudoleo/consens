@@ -494,8 +494,7 @@ def test_switches_show_the_choice_without_a_bolder_label():
 
 
 def test_sidebar_rows_are_one_component():
-    """New chat and Models are one row part; Chats is the section word over
-    the list (test_sidebar_head_stands_on_one_grid)."""
+    """New chat and the model picker share their icon column and label size."""
     shell = strip_comments(read("shell.css"))
     for selector in (".sidebar-new-run", ".sidebar-model-entry"):
         body = rule_body(shell, selector)
@@ -507,12 +506,8 @@ def test_sidebar_rows_are_one_component():
 
 
 def test_sidebar_head_stands_on_one_grid():
-    """Max: the desktop head looked out of place, its spacing
-    unlike everything else (the mark at 18px, the row glyphs at 25, the
-    wordmark at 47, the words at 51; four right edges). Now one glyph column
-    at 22px, one word column at 50px, one right edge, steps of 4 and 8. The
-    head is New chat's row with the search and the panel glyph beside it;
-    the panel glyph keeps the place the floating toggle hands over."""
+    """The search field replaces New chat without moving the panel toggle.
+    Chat titles and project names use the same type as the head."""
     raw = read("shell.css")
     desktop = raw.split("Desktop head on one grid", 1)[1].split("44px to the finger", 1)[0]
     desktop = strip_comments(desktop.split("@media (min-width: 1100px) {", 1)[1])
@@ -521,9 +516,12 @@ def test_sidebar_head_stands_on_one_grid():
     # The search field ends before the panel glyph: 3 + 34 + the gap of 6.
     assert "--head-tools: 43px" in rule_body(desktop, ".sidebar-search-box")
     rows = rule_body(desktop, ".sidebar-new-run, .sidebar-model-entry")
-    for part in ("margin: 0", "column-gap: 10px", "min-height: 36px", "padding: 0 10px",
-                 "font-weight: var(--font-weight-regular)"):
+    for part in ("margin: 0", "column-gap: 10px", "min-height: 36px", "padding: 0 10px"):
         assert part in rows, part
+    assert "background: var(--well)" in rule_body(desktop, ".sidebar-new-run")
+    titles = rule_body(desktop, ".sidebar .bookmark, .sidebar .chat-project, .sidebar .chat-project-empty")
+    assert "font-size: var(--font-size-sm)" in titles
+    assert "font-weight: var(--font-weight-semibold)" in rule_body(desktop, ".chat-list-heading")
     assert "width: 18px; height: 18px" in rule_body(desktop, ".sidebar-new-run svg, .sidebar-model-entry > svg")
     assert "var(--sidebar-gutter, 0px)" in rule_body(desktop, ".sidebar > .sidebar-content")
     assert "padding-left: 10px" in rule_body(desktop, ".sidebar .bookmark")

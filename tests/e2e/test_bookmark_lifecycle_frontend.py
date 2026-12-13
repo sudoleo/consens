@@ -124,17 +124,23 @@ def test_chat_rows_open_by_keyboard_and_rename_in_place(browser, phase4_server, 
         expect(action).to_have_css('opacity', '0')
         expect(action).to_have_css('pointer-events', 'none')
         if width >= 1100:
+            expect(first.locator('p')).to_have_css('font-size', '14px')
             first.locator('p').click(button='right')
             expect(page.locator('.bookmark-menu')).to_be_visible()
             page.keyboard.press('Escape')
             expect(page.locator('.bookmark-menu')).to_have_count(0)
+            page.mouse.move(width // 2, 300)
         # The title is focusable and Enter opens the chat.
         first.locator('p').focus()
+        if width >= 1100:
+            expect(first.locator('p')).to_have_css('mask-image', 'none')
         page.keyboard.press('Enter')
         assert page.evaluate('window.__opened') == ['first']
         page.keyboard.press('Tab')
         assert page.evaluate("document.activeElement.classList.contains('bookmark-menu-button')")
         expect(action).to_have_css('opacity', '1')
+        if width >= 1100:
+            expect(first.locator('p')).not_to_have_css('mask-image', 'none')
         page.keyboard.press('Enter')
         menu = page.locator('.bookmark-menu')
         expect(menu).to_be_visible()
@@ -438,6 +444,9 @@ def test_choosing_a_chat_answers_at_once_and_loads_detail_and_transcript_togethe
         release('conversation', 'first'); release('detail', 'first')
         expect(page.locator('#agentAnswerBody')).to_contain_text('Answer of the first chat.')
         expect(page.locator('.thread-opening')).to_have_count(0)
+        # A selected row keeps the entire title until the menu button appears.
+        page.mouse.move(640, 300)
+        expect(page.locator('.bookmark[data-id="first"].is-active > p')).to_have_css('mask-image', 'none')
 
         page.locator('.bookmark[data-id="second"]').click()
         page.wait_for_timeout(150)
