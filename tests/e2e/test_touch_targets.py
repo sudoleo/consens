@@ -94,13 +94,12 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         page.locator("#questionInput").tap()
         page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
                                " && !document.body.classList.contains('composer-animating')")
-        # Open: (+), the reviewers and the chat model, Send or the demo and an
-        # example question; Reasoning is in the (+) menu and the chip's menu.
-        # The reviewers keep their words ("3 AIs"), up to 410px without their
-        # marks. (+) is drawn 38 px, as in the pill.
-        reviewers = page.locator("#composerModelPicker")
+        # With the field open, the reviewers keep both their words and
+        # their marks below the heading, even at the narrowest width.
+        reviewers = page.locator(".hero-greeting #composerModelPicker")
         expect(reviewers.locator(".composer-tool-label")).to_be_visible()
-        expect(reviewers.locator(".composer-model-icons")).to_be_visible(visible=width > 410)
+        expect(reviewers.locator(".composer-model-icons")).to_be_visible()
+        expect(reviewers.locator(".composer-model-icons img").first).to_be_visible()
         for selector in ("#attachTrigger", "#composerModelPicker", ".composer-models .model-picker-display:visible",
                          ".composer-starter:not([hidden])"):
             assert_tappable(page, selector)
@@ -150,7 +149,6 @@ def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width)
         assert_tappable(page, "#agentAnswer .agent-copy-pill", drawn=[44, 44])
         assert_tappable(page, '#agentAnswer .agent-evidence-link[data-section="sources"]')
         page.evaluate("() => App.quote.set('The race starts in Monaco and climbs La Turbie.')")
-        # Motion that ends: the light of an idle Send breathes on (send-glow.css).
         page.wait_for_function("""() => !document.body.classList.contains('composer-animating')
           && !document.body.classList.contains('composer-gliding')
           && !document.querySelector('.input-section').getAnimations({subtree: true})

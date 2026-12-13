@@ -329,18 +329,7 @@
           // While a response runs, the button is query-send.js's (Stop, or Send into it).
           if (sendButton && !sendButton.classList.contains("is-cancel-action") && !window.isRunActive?.()) {
             const disabled = !canStartRun && !guestCanSend;
-            const changed = sendButton.disabled !== disabled;
-            if (changed) sendButton.disabled = disabled;
-            // The light flares once when the question becomes sendable
-            // (send-glow.css send-glow-ignite); the class goes with the
-            // flare, so the breathing (shell.css) takes over again.
-            if (!sendButton._igniteBound) {
-              sendButton._igniteBound = true;
-              sendButton.addEventListener("animationend", event => {
-                if (event.animationName === "send-glow-ignite") sendButton.classList.remove("is-igniting");
-              });
-            }
-            if (changed) sendButton.classList.toggle("is-igniting", !disabled);
+            if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
             const title = !canAsk
               ? unverified
                 ? "Confirm your email address to start this run"

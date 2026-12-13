@@ -24,8 +24,8 @@
 // Am Handy (bis 640px) hat der leere Startbildschirm dieselbe Form wie der
 // Chat: das Feld steht unten als Pille und oeffnet sich beim Antippen
 // (composer.css "Phones: the start screen docks the field"). Die Tastatur
-// bewegt den Block per Transform. Die Begruessung bleibt neben dem Block
-// am Fenster verankert, unabhaengig von dessen Hoehe.
+// bewegt den Block im Browser per Transform, in der App mit Tabs per bottom.
+// Die Begruessung ist unabhaengig von der Feldhoehe am Fenster verankert.
 // app-bootstrap.js setzt die Pille schon vor dem ersten Bild.
 // Exporte: window.App.composer.{collapse,expand,isCollapsed,isStartScreen}
 // =====================================================================
@@ -217,47 +217,97 @@
     }
   }
 
+  function nativeDock() {
+    return phoneQuery.matches && document.documentElement.classList.contains("native-tabs");
+  }
+
   let phoneReveal = null;
+  function reveal(...animations) {
+    phoneReveal = animations;
+    animations[0].onfinish = () => {
+      if (phoneReveal === animations) phoneReveal = null;
+    };
+  }
+
   function cancelReveal() {
-    phoneReveal?.cancel();
+    if (!phoneReveal) return;
+    for (const animation of phoneReveal) animation.cancel();
     phoneReveal = null;
   }
 
+  // Measure relative to the bottom row: the entire dock can be on its way
+  // to the keyboard at the same time. The caret and hint share one baseline.
+  function phoneLayout(box, input) {
+    const rect = box.getBoundingClientRect();
+    const text = input.getBoundingClientRect();
+    return {
+      height: rect.height,
+      x: text.left + parseFloat(getComputedStyle(input).paddingLeft),
+      y: text.top + text.height / 2 - rect.bottom
+    };
+  }
+
+  function movePhoneField(box, input, before) {
+    const after = phoneLayout(box, input);
+    if (!before.height || !after.height || Math.abs(before.height - after.height) < 1) return;
+    // On dismissal focus can leave a frame before the keyboard starts.
+    // Both edges should travel on the same curve as the dock beneath them.
+    const keyboard = document.body.matches(".keyboard-open, .keyboard-moving") && document.body.style;
+    const duration = keyboard && parseFloat(keyboard.getPropertyValue("--dur-keyboard"));
+    const timing = duration
+      ? { duration, easing: keyboard.getPropertyValue("--ease-keyboard") || window.App.motion.ease("keyboard") }
+      : { duration: window.App.motion.ms("state"), easing: window.App.motion.ease("standard") };
+    const size = layout => ({ height: layout.height + "px", alignContent: "flex-end" });
+    const origin = (before.x - after.x) + "px " + (before.y - after.y) + "px";
+    reveal(box.animate([size(before), size(after)], timing),
+      input.animate([{ translate: origin }, { translate: "0px 0px" }], timing));
+    const models = box.querySelector(".composer-models");
+    if (models && after.height > before.height) {
+      // The hint must clear the lower row before the model name comes in.
+      phoneReveal.push(models.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], timing));
+    }
+  }
+
   function animateToggle(applyState, collapsing) {
-    cancelReveal();
-    const box = movingBox();
     // The step out of (or back to) the start screen animates the box itself
     // (app-core.js glideComposer); a second height animation here would pull
     // against it.
     if (document.body.classList.contains("composer-gliding")) {
       // The glide measures the field itself, once, before its first frame.
+      cancelReveal();
       applyState();
       return;
     }
-    if (!box || reducedMotion.matches) {
+    const box = movingBox();
+    if (!box || document.hidden || (window.App.motion?.reduced?.() ?? reducedMotion.matches)) {
+      cancelReveal();
       applyState();
       syncFieldHeight();
       return;
     }
 
-    // A phone can start lifting the keyboard in this same frame. Lay out
-    // the field once and reveal it from the resting bottom row. Animating
-    // height and padding here caused layout on every keyboard frame.
+    // The iPhone dock already lays out as its bottom follows the keyboard.
+    // Safari moves a composited layer instead and only reveals the new row.
     if (phoneQuery.matches) {
       const field = composerBox()?.querySelector(".chat-input-container");
-      const before = !collapsing && field?.offsetHeight;
+      const input = questionField();
+      const layout = nativeDock() && field?.animate && input && !input.value
+        && window.App.motion && phoneLayout(field, input);
+      const before = !layout && !collapsing && field?.offsetHeight;
+      cancelReveal();
       if (animationTimer) endAnimation();
       applyState();
       syncFieldHeight();
-      if (before && field.animate && !document.hidden) {
+      if (layout) movePhoneField(field, input, layout);
+      else if (before && field.animate) {
         const extra = field.offsetHeight - before;
         if (extra > 1) {
           const clip = inset => ({ clipPath: "inset(" + inset + " round var(--composer-pill-radius))" });
-          phoneReveal = field.animate([
+          reveal(field.animate([
             clip(extra + "px 0 0"),
             clip("-4px")
           ], { duration: window.App.motion?.ms("state") ?? 200,
-            easing: window.App.motion?.ease("out") || "ease-out" });
+            easing: window.App.motion?.ease("out") || "ease-out" }));
         }
       }
       return;
@@ -334,9 +384,10 @@
   // ohne Tastatur, und es kam kein Klick mehr: man musste ein zweites Mal
   // tippen.
   let clickGuard = null;
-  // Parts of the composer block whose tap is their own action.
+  // WebKit can focus the picker's wrapper between tapping a choice and
+  // delivering its click. That focus belongs to the sheet too.
   const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, .agent-composer-notice, "
-    + ".agent-hold, .agent-queue, #composerStarters, .app-footer";
+    + ".agent-hold, .agent-queue, #composerStarters, .app-footer, .model-picker-menu, .custom-model-picker.is-open";
 
   function releaseClickGuard() {
     if (!clickGuard) return;
@@ -402,13 +453,33 @@
     swallowNextClick();
   }, true);
 
-  // Hier oeffnet der Tap aufs Feld (siehe oben), ebenso ein Fokus ohne Tap
-  // (Tastatur, Sprachassistent, ein Skript, das eine Frage vorbefuellt).
+  // WebKit can pause rendering between focus and the keyboard notification.
+  // Keep the real focus from the tap, but unfold with the keyboard. Hardware
+  // keyboards never send the notification; typing always wins immediately.
+  let pendingFocus = 0;
+  function finishFocus() {
+    window.clearTimeout(pendingFocus);
+    pendingFocus = 0;
+    if (document.activeElement === questionField()) expand();
+  }
+
   document.addEventListener("focusin", function (event) {
     if (event.target.closest?.("#sendButton.is-cancel-action")) return;
     if (event.target.closest?.(OWN_TAPS)) return;
+    if (event.target === questionField() && isCollapsed() && nativeDock() && window.App.native?.can("keyboard")
+        && !document.body.classList.contains("keyboard-open") && !event.target.value) {
+      window.clearTimeout(pendingFocus);
+      pendingFocus = window.setTimeout(finishFocus, window.App.motion?.ms("state") ?? 200);
+      return;
+    }
     if (event.target.closest?.(".input-section")) expand();
   });
+
+  // An external keyboard can beat the system notification. Start from
+  // the empty field while its resting geometry is still measurable.
+  document.addEventListener("beforeinput", event => {
+    if (pendingFocus && event.target === questionField()) finishFocus();
+  }, true);
 
   // "Oeffnet sich, wenn man reintippt": auch dann, wenn der Fokus schon im
   // eingeklappten Feld sitzt (direkt nach dem Absenden bleibt er dort, wenn
@@ -419,7 +490,10 @@
   document.addEventListener("input", function (event) {
     const input = questionField();
     if (event.target !== input) return;
-    if (event.isTrusted && input?.value) cancelReveal();
+    // The native caret moves with the line. Let a quick first keystroke
+    // finish that motion, but never clip a wrapped line or a paste.
+    if (phoneReveal && event.isTrusted && input.value
+        && (!nativeDock() || input.scrollHeight > input.clientHeight)) cancelReveal();
     if (dockedStart() && !input.value && document.activeElement !== input) return;
     expand();
   }, true);
@@ -430,6 +504,10 @@
   // leaving it: closed, it hands the focus back into the field.
   document.addEventListener("focusout", function (event) {
     if (!event.target.closest?.(".input-section")) return;
+    if (pendingFocus && event.target === questionField()) {
+      window.clearTimeout(pendingFocus);
+      pendingFocus = 0;
+    }
     window.setTimeout(function () {
       const active = document.activeElement;
       if (active && active.closest?.(".input-section, dialog[open], [aria-modal='true']")) return;
@@ -452,6 +530,7 @@
   // Orientierungswechsel) bliebe der Composer sonst als Klasse haengen und
   // waere beim Zurueckdrehen im falschen Zustand.
   function syncBreakpoint() {
+    if (!phoneQuery.matches) cancelReveal();
     if (isCollapsible() || !isCollapsed()) return;
     endAnimation();
     document.body.classList.remove(COLLAPSED_CLASS);
@@ -485,6 +564,7 @@
     if (!window.document?.body) return;
     if (typing !== document.body.classList.contains("keyboard-open")) {
       typing = !typing;
+      if (typing && pendingFocus) finishFocus();
       if (animationTimer) settleAnimation();
     }
     const pill = isCollapsed();
@@ -494,8 +574,7 @@
     const docked = dockedStart();
     if (wasDocked && !docked) restsOnReturn = pill;
     if (docked && !wasDocked && nowStart === wasStart) {
-      // On iPhone the resting field also restores the reviewer picker
-      // above the suggestions. collapse() protects focus and pending input.
+      // collapse() protects focus and pending input when returning to Chat.
       const resting = restsOnReturn && !questionField()?.value
         && !document.querySelector(".input-section")?.contains(document.activeElement);
       if (resting || document.documentElement.classList.contains("native-tabs-ready")) collapse();
@@ -529,15 +608,28 @@
   const YIELD_CLASS = "start-greeting-yields";
   const dock = composerBox();
   const greetings = Array.from(dock?.querySelectorAll(":scope > .hero-greeting") || []);
+  const picker = document.getElementById("composerModelPicker");
+  const models = dock?.querySelector(".composer-models");
   let roomFrame = 0;
+  // Keep the actual button, its accessible name and its anchor through
+  // typing, orientation changes and tab switches. Only give up the heading
+  // when space runs out or the start belongs to a different mode.
+  function placePicker() {
+    if (!picker || !models) return;
+    const show = dockedStart() && !document.body.matches(".temporary-chat, .project-armed, .start-greeting-yields");
+    if (show && picker.parentElement !== greetings[0]) greetings[0].append(picker);
+    if (!show && picker.parentElement !== models) models.prepend(picker);
+  }
   function placeGreetings() {
     if (phoneQuery.matches) dock.before(...greetings);
     else if (greetings[0].parentNode !== dock) dock.prepend(...greetings);
+    placePicker();
     queueStartRoom();
   }
 
-  // Fade in place if the field would cover the heading. Measure the final
-  // position, independent of the keyboard's progress when we read it.
+  // Measure the destination, never the keyboard or heading mid-transition.
+  // Use the space above the greeting before handing the control back to
+  // the editor on a short screen.
   function syncStartRoom() {
     roomFrame = 0;
     if (!window.document?.body) return;
@@ -545,7 +637,7 @@
     let yields = false;
     if (greeting) {
       const header = document.querySelector(".app-mobile-header");
-      const bounds = greeting.getBoundingClientRect();
+      const top = (header?.getBoundingClientRect().bottom || 0) + 8;
       const open = document.body.classList.contains("keyboard-open");
       const lift = open ? parseFloat(dock.style.getPropertyValue("--keyboard-lift")) || 0 : 0;
       const style = getComputedStyle(dock);
@@ -553,7 +645,23 @@
         : parseFloat(style.getPropertyValue("--dock-rest")) || 0;
       const first = open ? dock.querySelector(".chat-input-container") : document.getElementById("composerStarters");
       const edge = window.innerHeight - inset - dock.offsetHeight + (first?.offsetTop || 0);
-      yields = (header && bounds.top < header.getBoundingClientRect().bottom + 8) || bounds.bottom + 8 > edge;
+      if (greeting === greetings[0]) {
+        // offsetTop is independent of the animated translation. Leave room
+        // for several lines so a wrap need not move the reviewers.
+        const height = greeting.offsetHeight;
+        const resting = greeting.offsetTop;
+        const preferred = open ? Math.round(window.innerHeight * .35) - height : resting;
+        const limit = edge - height - 8;
+        yields = limit < top;
+        const shift = yields ? 0 : Math.min(limit, Math.max(top, preferred)) - resting;
+        const distance = shift + "px";
+        if (greeting.style.getPropertyValue("--greeting-shift") !== distance) {
+          greeting.style.setProperty("--greeting-shift", distance);
+        }
+      } else {
+        const bounds = greeting.getBoundingClientRect();
+        yields = bounds.top < top || bounds.bottom + 8 > edge;
+      }
     }
     document.body.classList.toggle(YIELD_CLASS, Boolean(yields));
   }
@@ -567,7 +675,10 @@
   if (greetings.length) {
     placeGreetings();
     phoneQuery.addEventListener?.("change", placeGreetings);
-    new MutationObserver(queueStartRoom).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    new MutationObserver(() => {
+      placePicker();
+      queueStartRoom();
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
     new MutationObserver(queueStartRoom).observe(dock, { attributes: true, attributeFilter: ["style"] });
     if (typeof ResizeObserver === "function") {
       const observer = new ResizeObserver(queueStartRoom);

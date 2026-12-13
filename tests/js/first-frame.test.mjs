@@ -183,6 +183,32 @@ describe("the composer's first frame (B1, B2, B13)", () => {
     expect(chip(document).querySelector(".model-picker-display-level")).toBeNull();
   });
 
+  it("keeps a readable mark on a failed image and restores a successfully retried copy", () => {
+    const { document, window } = paint();
+    const retry = [];
+    window.setTimeout = fn => retry.push(fn);
+    const mark = document.querySelector('#composerModelIcons [data-provider="gemini"]');
+    const copy = document.createElement("span");
+    copy.className = "model-picker-preset-mark";
+    copy.append(mark.firstElementChild.cloneNode(true));
+    document.body.append(copy);
+    const images = [mark.firstElementChild, copy.firstElementChild];
+    const unrelated = document.body.appendChild(images[0].cloneNode(true));
+    for (const image of [...images, unrelated]) image.dispatchEvent(new window.Event("error"));
+    expect(unrelated.isConnected).toBe(true);
+    expect(mark.getAttribute("aria-label")).toBe("Gemini");
+    expect(mark.textContent).toBe("Ge");
+    expect(copy.textContent).toBe("Ge");
+    expect(retry).toHaveLength(2);
+    retry.forEach(resume => resume());
+    images[0].dispatchEvent(new window.Event("load"));
+    images[1].dispatchEvent(new window.Event("error"));
+    expect(mark.firstElementChild).toBe(images[0]);
+    expect(images[0].getAttribute("src")).toBe("/static/gemini.svg");
+    expect(copy.textContent).toBe("Ge");
+    expect(retry).toHaveLength(2);
+  });
+
   it("offers the demo to a guest once, decided before the first paint", () => {
     const fresh = paint().document;
     expect(fresh.querySelector(".demo-chip").hidden).toBe(false);

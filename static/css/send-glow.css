@@ -1,19 +1,4 @@
-/* ==========================================================================
-   Send glow — light from below on the controls that send a question
-
-   A small reflection inside the circle, brightest near the lower left.
-   Send picks up the warm light in the letter clouds. The demo keeps the
-   house green.
-
-   It belongs to the controls that send a question to the models: the /app
-   Send button, the Send of the landing mockups and "Try the demo" (the
-   first such control a guest sees). Nothing else carries it.
-
-   Layer: ::before on a negative z-index inside the control's own stacking
-   context (isolation), so it sits on the fill and under the icon/label.
-   States live with the control: shell.css (/app), landing.css (mockups).
-   ========================================================================== */
-
+/* Only the guest's demo keeps a green reflection inside its pill. */
 /* Registered so the light can rise smoothly on hover; browsers without
    @property simply jump. */
 @property --glow-lift {
@@ -21,13 +6,6 @@
   inherits: false;
   initial-value: 0%;
 }
-/* Where along the lower edge the light is brightest (send-glow-drift). */
-@property --glow-x {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 35%;
-}
-
 .send-glow {
   position: relative;
   isolation: isolate;
@@ -42,36 +20,6 @@
   --glow-rim: 58%;
 }
 
-/* The arrow, the Watches hint and the switches share Send's graphite,
-   pale grey and the warm star from letter-clouds.js. */
-:root {
-  --orbit-light: #e3c391;
-  --orbit-disc: #252525;
-  --orbit-arrow: #fff3da;
-}
-.dark-mode {
-  --orbit-disc: #e9e8e4;
-  --orbit-arrow: #27231d;
-}
-.send-glow:is(.input-action-btn-primary, .lp-send) {
-  --glow: var(--orbit-light);
-}
-/* Keep background-clip on the touch target when changing the fill. */
-.send-glow:is(.input-action-btn-primary:enabled, .lp-send.is-ready):not(.is-cancel-action) {
-  background-color: var(--orbit-disc);
-  color: var(--orbit-arrow);
-  --glow-wash: 50%;
-  --glow-rim: 78%;
-  --glow-rest: .72;
-  --glow-rise: 16%;
-}
-.send-glow:is(.input-action-btn-primary:disabled, .lp-send:not(.is-ready)) {
-  --glow-wash: 30%;
-  --glow-rim: 50%;
-  --glow-rest: .12;
-  --glow-rise: 12%;
-}
-
 /* On a light fill the reflection needs no extra line along the rim. */
 .dark-mode .send-glow::before {
   box-shadow: none;
@@ -84,7 +32,7 @@
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: radial-gradient(130% 100% at var(--glow-x) calc(112% - var(--glow-lift)),
+  background: radial-gradient(130% 100% at 35% calc(112% - var(--glow-lift)),
     color-mix(in srgb, var(--glow) var(--glow-wash), transparent), transparent 66%);
   box-shadow:
     inset 0 -1px 0.5px color-mix(in srgb, var(--glow) var(--glow-rim), transparent),
@@ -93,8 +41,8 @@
      top and the far right. On a circle this is the crescent; on a wide pill
      it keeps the rim from becoming a coloured bottom border. Sized in px so
      a 36px circle and a 160px pill get the same patch of light. */
-  -webkit-mask: radial-gradient(64px 42px at var(--glow-x) 100%, #000 35%, transparent 100%);
-  mask: radial-gradient(64px 42px at var(--glow-x) 100%, #000 35%, transparent 100%);
+  -webkit-mask: radial-gradient(64px 42px at 35% 100%, #000 35%, transparent 100%);
+  mask: radial-gradient(64px 42px at 35% 100%, #000 35%, transparent 100%);
   transition: opacity var(--dur-layer) var(--ease-standard);
 }
 
@@ -105,49 +53,10 @@
 
   /* Hover: the light climbs a little higher into the control. */
   @media (hover: hover) and (pointer: fine) {
-    .send-glow:not(:disabled):hover::before,
-    a.lp-hero-prompt:hover .send-glow::before {
+    .send-glow:not(:disabled):hover::before {
       --glow-lift: 14%;
     }
   }
-}
-
-/* A host can let the light breathe in place (the /app stop button does
-   while the models work, see shell.css). Opacity only: nothing travels. */
-@keyframes send-glow-breathe {
-  50% { opacity: 0.45; }
-}
-
-/* Send waiting for a question (shell.css, landing.css): the light rises
-   from the lower edge and sinks back, between the host's --glow-rest
-   (opacity at the low point) and --glow-rise (how far it climbs). */
-@keyframes send-glow-wait {
-  0%, 100% { opacity: var(--glow-rest, 0.3); --glow-lift: 0%; }
-  50% { opacity: 1; --glow-lift: var(--glow-rise, 12%); }
-}
-
-/* With it the light sways along the lower edge, as a reflection on a
-   curved surface moves with its source: run alternate at the breath's own
-   length, it crosses once per two breaths, so rise and sway never repeat
-   the same way twice in a row. It stays on the lower edge: nothing runs
-   round the rim. */
-@keyframes send-glow-drift {
-  from { --glow-x: 20%; }
-  to { --glow-x: 52%; }
-}
-
-/* The arrow rides the light: at its brightest the light lifts it by two
-   pixels (shell.css, landing.css). */
-@keyframes send-arrow-float {
-  50% { transform: translateY(-2px); }
-}
-
-/* The moment a question can go, the light flares up once to the top and
-   settles where the breathing starts (shell.css .is-igniting). */
-@keyframes send-glow-ignite {
-  0% { opacity: var(--glow-rest, 0.3); --glow-lift: 0%; }
-  35% { opacity: 1; --glow-lift: 46%; }
-  100% { opacity: var(--glow-rest, 0.3); --glow-lift: 0%; }
 }
 
 /* High-contrast themes: no light, the control stays a plain button. */

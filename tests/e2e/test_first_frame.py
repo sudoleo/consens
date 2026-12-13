@@ -44,6 +44,7 @@ SAMPLER = r"""
     if (!document.body) return;
     const send = document.getElementById('sendButton');
     const header = document.querySelector('.app-mobile-header');
+    const greeting = document.querySelector('.hero-greeting');
     const row = {
       send: shown(send) ? (send.disabled ? 'disabled' : 'enabled') : 'hidden',
       demo: shown(document.querySelector('.demo-chip')) ? 'demo' : '-',
@@ -55,7 +56,8 @@ SAMPLER = r"""
       // (since 2026-10-31); a phone keeps it in the chip's menu.
       level: (el => shown(el) ? text(el) : '')(document.querySelector('#agentModelControls .model-picker-display-level')),
       marks: document.querySelectorAll('#composerModelIcons .composer-model-icon').length,
-      greeting: shown(document.querySelector('.hero-greeting')) ? text(document.querySelector('.hero-greeting')) : '-',
+      greeting: shown(greeting) ? [...greeting.querySelectorAll(':scope > span')].map(text).join(' ') : '-',
+      reviewers: shown(greeting?.querySelector('#composerModelPicker')),
       tab: text(document.getElementById('viewSwitchConsensus')),
       switchInHeader: Boolean(header && shown(header.querySelector('.view-switch'))),
       newChat: text(document.getElementById('newRunButton')),
@@ -128,13 +130,14 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         # chat model and its level "Auto" (from 701px), no demo, no Consensus
         # chip, a quiet Send; "Chat" and "New chat". On a phone the empty
         # field rests as the chat's pill from the first frame (composer.css),
-        # its chips come with a tap into it.
+        # the reviewers are already beside the heading.
         assert len(frames) == 1, frames
         first = frames[0]
         assert first["agent"] == ("hidden" if mobile else "chip:DeepSeek V4.1 Flash"), first
         assert first["consensus"] == "hidden" and first["demo"] == "-" and first["send"] == "disabled", first
         # Daily's two reviewers (Claude, DeepSeek).
         assert first["level"] == ("" if mobile else "Auto") and first["marks"] == 2, first
+        assert first["reviewers"] is mobile, first
         assert first["tab"] == "Chat" and first["newChat"] == "New chat", first
         # On a phone the switch lives in the menu, never cut off in the bar;
         # on a desktop the bar is only a wrapper (display: contents) around it.
@@ -142,6 +145,7 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         if mobile:
             page.locator("#questionInput").tap()
             expect(page.locator("#agentModelControls .model-picker-display-text")).to_be_visible()
+            expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
             assert page.evaluate("document.body.classList.contains('composer-collapsed')") is False
     finally:
         context.close()
@@ -184,7 +188,37 @@ def test_native_first_tap_types_before_firebase_and_survives_its_arrival(browser
         context.close()
 
 
-def test_german_phone_heading_stays_anchored_when_the_keyboard_reverses_and_resumes(browser, phase4_server):
+@pytest.mark.parametrize("uid,typing", [("account-a", False), (None, False), ("account-a", True)],
+                         ids=["models", "login", "typing"])
+def test_mobile_reviewers_accept_an_early_tap_without_interrupting_a_draft(browser, phase4_server, uid, typing):
+    context = _context(browser, 390, 844, mobile=True, uid=uid)
+    page = context.new_page()
+    pending = []
+    _routes(page)
+    page.route("**/firebase-auth.js", lambda route: pending.append(route))
+    try:
+        page.goto(phase4_server + "/app", wait_until="commit")
+        page.wait_for_function("() => !!window.App?.composer && !window.auth")
+        page.locator(".hero-greeting #composerModelPicker").tap()
+        field = page.locator("#questionInput")
+        if typing:
+            field.tap()
+            page.keyboard.type("An early draft")
+        pending[0].fulfill(content_type="application/javascript", body=FIREBASE_AUTH_STUB)
+        _settled(page)
+        if typing:
+            expect(field).to_be_focused()
+            expect(field).to_have_value("An early draft")
+            expect(page.locator("dialog[open], [data-sheet=in]")).to_have_count(0)
+        elif uid:
+            expect(page.locator("[data-sheet=in] [data-focus-key=reviewers-switch]")).to_be_visible()
+        else:
+            expect(page.locator("#loginModal")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_german_phone_heading_keeps_its_reviewers_when_the_keyboard_reverses_and_resumes(browser, phase4_server):
     context = _context(browser, 393, 852, mobile=True, init_script="""
         window.consensNative = {version: 1, capabilities: ["ready", "keyboard", "appearance"]};
         window.webkit = {messageHandlers: {consens: {postMessage: async () => ({ok:true})}}};
@@ -204,6 +238,8 @@ def test_german_phone_heading_stays_anchored_when_the_keyboard_reverses_and_resu
         samples = page.evaluate("""async () => {
           await document.fonts.ready;
           const heading = document.querySelector(".hero-greeting");
+          const reviewers = heading.querySelector("#composerModelPicker");
+          const header = document.querySelector(".app-mobile-header");
           const field = document.querySelector(".chat-input-container");
           const input = document.getElementById("questionInput");
           const keyboard = (height, duration = 320) => dispatchEvent(new CustomEvent(
@@ -218,6 +254,8 @@ def test_german_phone_heading_stays_anchored_when_the_keyboard_reverses_and_resu
               await new Promise(requestAnimationFrame);
               const rect = heading.getBoundingClientRect();
               samples.push({stage, top: rect.top, left: rect.left, height: field.offsetHeight,
+                header: header.getBoundingClientRect().bottom,
+                reviewers: heading.contains(reviewers) && reviewers.getBoundingClientRect().height >= 44,
                 bottom: field.getBoundingClientRect().bottom, visible: getComputedStyle(heading).visibility,
                 moving: document.body.classList.contains("keyboard-moving")});
             }
@@ -243,13 +281,16 @@ def test_german_phone_heading_stays_anchored_when_the_keyboard_reverses_and_resu
           await frames("growing", 3);
           return samples;
         }""")
-        assert max(s["top"] for s in samples) - min(s["top"] for s in samples) <= 1, samples
+        assert all(s["header"] <= s["top"] <= samples[0]["top"] + 1 for s in samples), samples
+        assert all(s["visible"] == "visible" and s["reviewers"] for s in samples), samples
         assert max(s["left"] for s in samples) - min(s["left"] for s in samples) <= 1, samples
         assert len({s["height"] for s in samples if s["stage"] in ("focus", "up", "again")}) == 1, samples
         for sample in samples:
             if sample["stage"] == "resume":
                 assert not sample["moving"] and abs(sample["bottom"] - 508) <= 1, sample
-        expect(greeting).to_be_hidden()
+        expect(greeting.locator("#composerModelPicker")).to_be_visible()
+        picker = greeting.locator("#composerModelPicker").bounding_box()
+        assert picker["y"] + picker["height"] < page.locator(".chat-input-container").bounding_box()["y"]
         page.locator("#questionInput").fill("Test")
         expect(greeting).to_be_visible()
         expect(page.locator("#questionInput")).to_be_focused()
@@ -405,6 +446,7 @@ def test_a_guest_sees_agent_and_the_demo_offer_from_the_first_frame_and_it_fades
         assert first["agent"] == ("hidden" if mobile else f"chip:{default}"), first
         assert first["consensus"] == "hidden", first
         assert first["level"] == "" and first["marks"] == 2, first
+        assert first["reviewers"] is mobile, first
         assert first["greeting"] == "Get a second opinion. And a third.", first
         assert first["tab"] == "Chat" and first["switchInHeader"] is not mobile
         # Nothing a guest cannot have is asked for (the model list needs an account).

@@ -119,11 +119,8 @@ läuft im Hintergrund.
   Moment erreichen Eingaben und VoiceOver die Seite. Die Abdeckung blendet
   in 120 ms aus, bei „Bewegung reduzieren“ verschwindet sie sofort. Kommt kein `ready` (eine ältere
   Seite, ein Fehler im Skript), fällt sie spätestens 4 s nach dem Commit
-  (`Shell.coverLimit`). Weil die Abdeckung das Zeichen eben in der Mitte
-  gezeigt hat, lässt die Startseite ihr eigenes in der App weg
-  (`html.launch-covered`, gesetzt von `native-bridge.js` bei Fähigkeit
-  `ready`): Zwei Zeichen nacheinander lesen sich wie eines, das zur Seite
-  springt.
+  (`Shell.coverLimit`). Das Zeichen gehört zum Startbildschirm und zur
+  Abdeckung. Im Chat folgt sofort die Begrüßung mit den Prüfern.
 - **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
   zum ersten `appearance` der Seite das zuletzt gemeldete Theme
   (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten
@@ -218,6 +215,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   mit Leiste. Beim Schreiben in Chat und erster Watch schließt „Fertig“
   die Tastatur und lässt den Text stehen. Das Chat-Feld hat auf beiden
   Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich.
+  Beim Schließen der Tastatur gleitet die Leiste hinter ihr zurück.
+- Die Prüfer stehen auf dem regulären Startbildschirm unter der Überschrift,
+  auch beim Schreiben und nach einem Tabwechsel. Passt beides nicht mehr
+  zwischen Kopf und Eingabefeld, steht die Auswahl in der Modellzeile.
+  Im Auswahlblatt bleiben Rückweg und Schalter am oberen Rand, während
+  die Modelle darunter scrollen. Nach dem Besuch einer Modellfamilie
+  kehrt die Liste zur zuvor gewählten Zeile zurück.
 - Die Höhe ohne unteren Schutzbereich stammt aus `BridgeManifest`
   (`tabBarHeight` in Punkten). `native-bridge.js` reserviert sie vor dem
   ersten Bild (`html.native-tabs`). Erst eine bestätigte Nachricht
@@ -234,7 +238,11 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 
 ## Tastatur
 
-- Mit Tabs folgt die feste Eingabe der Tastatur über `bottom`.
+- Mit Tabs folgt die feste Eingabe der Tastatur über `bottom`. Ein Tipp
+  fokussiert das Feld sofort. Die Größenänderung beginnt mit der
+  Tastaturmeldung oder der ersten Eingabe. Bei angeschlossener Tastatur
+  ohne Meldung öffnet sich das Feld spätestens nach `--dur-state`.
+  „Bewegung reduzieren“ überspringt den Übergang.
   Im Thread zentrieren seitliche Ränder das Feld. Ein `transform`
   auf der Eingabe verschob in WebKit den für Bedienungshilfen
   gemeldeten Mittelpunkt der Senden-Taste und des Modellwählers.

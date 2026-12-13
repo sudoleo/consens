@@ -62,19 +62,18 @@ def test_no_script_keeps_the_poster_and_a_direct_link():
     assert 'playsinline muted loop preload="none"' in LANDING
 
 
-def test_the_hero_prioritizes_the_galaxy_and_opens_the_real_composer(home):
+def test_the_hero_shows_the_model_group_and_opens_the_real_composer(home):
     page = home.get("/").text
     intro = page.split('id="product"', 1)[1].split("</header>", 1)[0]
-    assert 'src="/static/brand/stardust.webp' in intro and 'fetchpriority="high"' in intro
+    assert re.findall(r'<img src="([^"]+)"', intro) == [
+        cfg.PROVIDERS[key].icon_url for key in ("openai", "anthropic", "deepseek")]
+    assert "Agent harness" in intro
+    assert "brand/stardust.webp" not in page and "brand/horizon.webp" not in page
+    assert "consens-silver" not in page
     assert 'href="/app?focus=1"' in intro and 'href="#harness"' in intro
     assert 'href="/app?demo=1"' in page and 'href="/s/example"' in page
     assert 'class="lc-dock"' not in page
     assert "watch-card.css" not in STYLES and "send-glow.css" not in STYLES
-    for image in ("brand/stardust.webp", "brand/horizon.webp"):
-        asset = ROOT / "static" / image
-        assert asset.stat().st_size < 250_000
-        with Image.open(asset) as picture:
-            assert f'width="{picture.width}" height="{picture.height}"' in page
 
 
 def test_all_model_families_are_visible_without_a_preset_or_a_sales_offer(home):

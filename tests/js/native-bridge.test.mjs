@@ -30,14 +30,6 @@ describe("native bridge", () => {
     expect(window.App.native).toBeNull();
   });
 
-  it("marks the page as launch-covered only where the app's cover showed the mark", () => {
-    expect(loadScripts(["static/js/native-bridge.js"]).document.documentElement.classList.contains("launch-covered")).toBe(false);
-    expect(inApp().document.documentElement.classList.contains("launch-covered")).toBe(true);
-    const manifest = fixture("manifest");
-    const older = inApp(replies.done, { ...manifest, capabilities: manifest.capabilities.filter(name => name !== "ready") });
-    expect(older.document.documentElement.classList.contains("launch-covered")).toBe(false);
-  });
-
   it("marks the page as inside the app only where the bridge speaks", () => {
     const marked = setup => setup.document.documentElement.classList.contains("native-app");
     expect(marked(loadScripts(["static/js/native-bridge.js"]))).toBe(false);

@@ -422,12 +422,8 @@
       ? `${counts.ready}/${counts.total}${counts.unavailable ? ` · ${counts.unavailable}!` : ""}` : "";
   }
 
-  // With Agent the comparison models review the agent’s work and have a
-  // control of their own: their marks stand before the
-  // chip, which names the chat model (model-picker.js), and say "2 AIs
-  // cross-check" (#composerModelPicker on the start screen,
-  // #composerReviewers in a chat). Both open the reviewers' level of the
-  // Agent menu.
+  // The reviewer button can sit under the greeting on a phone. Keep its
+  // accessible name and its marks with the control, wherever it stands.
   function renderReviewers(reviewing, start, count) {
     // The account's reviewers setting (Settings > Agent) says whether they
     // check at all: "Reviewers off", their marks stepped back (composer.css).
@@ -460,8 +456,7 @@
       if (reviewing) label.dataset.short = shortText; else delete label.dataset.short;
     }
     if (picker) {
-      // On the start screen the marks stand before the chip in every mode
-      // and say who answers; in a chat only the reviewers keep theirs.
+      // In a chat only the reviewers keep their marks.
       const wasHidden = picker.hidden;
       picker.hidden = !start;
       if (wasHidden && !picker.hidden) revealBar(picker);
@@ -485,12 +480,17 @@
       write(caption, "text", words);
       caption.dataset.short = shortText;
     }
-    // The bar's marks, the same nodes: they are drawn there in every mode.
+    // The start bar keeps the source marks in every mode.
     const marks = document.getElementById("composerModelIcons");
     const own = document.getElementById("composerReviewerIcons");
     if (marks && own && own.dataset.models !== marks.dataset.models) {
       own.replaceChildren(...Array.from(marks.children, mark => {
         const copy = mark.cloneNode(true);
+        // A copy made while the original is retrying would keep the
+        // initials forever. Give it its own image request.
+        if (copy.querySelector(".model-mark-fallback")) {
+          copy.replaceChildren(window.App.createModelMark(mark.dataset.provider));
+        }
         // Named once, by the button.
         copy.removeAttribute("role");
         copy.removeAttribute("aria-label");

@@ -94,7 +94,9 @@ def test_reviewers_switch_in_their_menu_is_the_account_setting(browser, phase4_s
         # overlaps through its cut-out ring.
         marks = page.locator('#composerModelPicker .composer-model-icon')
         expect(marks.first).to_have_css('opacity', '1')
-        expect(marks.first.locator('img')).to_have_css('opacity', '0.4')
+        expect(marks.first.locator('img')).to_have_css('opacity', '0.6')
+        if dark:
+            assert 'invert(1)' in marks.first.locator('img').evaluate("img => getComputedStyle(img).filter")
         _snapshot(page, f"reviewers-switch-off{'-dark' if dark else ''}")
         page.wait_for_function(saved)
         assert account['settings'].get('reviewers') == 'off'
@@ -143,6 +145,10 @@ def test_reviewer_rows_carry_logos_and_the_menu_holds_still_while_choosing(brows
             page.evaluate("() => { const models = document.querySelector('.composer-models');"
                           " models.style.maxWidth = `${models.getBoundingClientRect().width}px`; }")
         left = menu.evaluate(SETTLED_X)
+        head = menu.locator('.model-picker-custom-head')
+        header = head.bounding_box()
+        expect(head.get_by_role('button', name='Back to presets')).to_be_visible()
+        expect(menu.locator('.model-picker-row-check').first).to_have_css('border-radius', '50%')
         before = chip.bounding_box()
         # Another reviewer changes the chip's words and width under the menu;
         # neither the click nor the menu's own scroll may carry it along.
@@ -158,6 +164,25 @@ def test_reviewer_rows_carry_logos_and_the_menu_holds_still_while_choosing(brows
         page.wait_for_function("() => document.querySelector('.agent-model-picker .model-picker-menu').scrollTop > 0")
         page.evaluate("() => new Promise(requestAnimationFrame)")
         assert abs(menu.evaluate(SETTLED_X) - left) < 1
+        assert head.bounding_box() == header
+        # A keyboard user returns to the same family, at the same position.
+        family = rows.nth(7)
+        family.focus()
+        before_details = family.bounding_box()
+        assert before_details['y'] >= header['y'] + header['height']
+        page.keyboard.press('Enter')
+        expect(head).to_have_count(0)
+        menu.locator('.model-picker-back-option').click()
+        expect(family).to_be_focused()
+        assert family.bounding_box() == before_details
+        assert head.bounding_box() == header
+        # Arrow keys must leave the entire focus ring below the sticky head.
+        page.keyboard.press('End')
+        expect(rows.last).to_be_focused()
+        for _ in range(12):
+            page.keyboard.press('ArrowUp')
+            focused = menu.locator('.model-picker-row button:focus').bounding_box()
+            assert focused['y'] >= header['y'] + header['height']
     finally:
         context.close()
 

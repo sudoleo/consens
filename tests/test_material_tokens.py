@@ -367,23 +367,21 @@ def test_app_composer_uses_the_shared_field_material():
     assert "--composer-shadow: var(--field-lift)" in composer
 
 
-def test_send_arrow_stays_legible_when_the_warm_starlight_peaks():
-    css = read("send-glow.css")
-    button = ".send-glow:is(.input-action-btn-primary, .lp-send)"
-    light = block(css, ":root")
-    dark = block(css, ".dark-mode")
-    assert block(css, button)["--glow"] == "var(--orbit-light)"
-    clouds = (ROOT / "static/js/letter-clouds.js").read_text(encoding="utf-8")
-    assert light["--orbit-light"] in clouds
-    ready = block(css, ".send-glow:is(.input-action-btn-primary:enabled, .lp-send.is-ready):not(.is-cancel-action)")
-    for theme in (light, dark):
-        disc, arrow = theme["--orbit-disc"], theme["--orbit-arrow"]
-        peak = mix(light["--orbit-light"], percent(ready["--glow-wash"]), disc)
-        assert min(contrast(arrow, disc), contrast(arrow, peak)) >= 3
+def test_send_and_landing_actions_share_a_legible_fill():
+    light = block(read("foundation.css"), ":root")
+    dark = block(read("foundation.css"), ".dark-mode")
+    link = rule_body(strip_comments(read("landing-chat.css")), ".lc-action")
+    button = rule_body(strip_comments(read("shell.css")), ".input-action-btn-primary")
+    assert "color: var(--orbit-arrow)" in link and "var(--orbit-disc)" in link
+    assert "color: var(--ground)" in button and "background-color: var(--orbit-disc)" in button
+    for theme, material in ((light, LIGHT), (dark, DARK)):
+        disc = theme["--orbit-disc"]
+        assert contrast(theme["--orbit-arrow"], disc) >= 4.5
+        assert contrast(material["--ground"], disc) >= 4.5
 
 
 def test_watches_hint_and_on_switches_keep_contrast_in_both_themes():
-    css = read("send-glow.css")
+    css = read("foundation.css")
     base = block(css, ":root")
     for surface, palette in [(LIGHT, base), (DARK, {**base, **block(css, ".dark-mode")})]:
         def shade(name):

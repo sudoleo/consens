@@ -1025,154 +1025,50 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
   font-size: var(--font-size-xs);
 }
 
-/* The send button is the one filled control in the composer: an up arrow in
-   a circle. Ink when the question can go, a quiet grey while it cannot; the
-   arrow lifts a little on hover. Sending sends one short, faint ring out
-   from the button and the stop square fades in; while the run lasts nothing
-   moves (an orbiting light or a wide fan-out is too much motion for a
-   control people keep in view for a minute). */
+/* Keep the face of the control still while the field follows the keyboard.
+   Touch sizes and the concentric inset live in composer.css. */
 .input-action-btn-primary {
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 33px;
-  height: 33px;
   border-radius: 50%;
-  background: var(--ink);
-  color: var(--bg-color);
   border: 0;
+  background-color: var(--orbit-disc);
+  color: var(--ground);
   box-shadow: none;
   cursor: pointer;
-  transition: background-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard), transform var(--dur-press) var(--ease-standard);
 }
-
-.input-action-btn-primary svg {
-  width: 19px;
-  height: 19px;
-  transition: transform var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out);
-}
-
+.input-action-btn-primary svg { width: 21px; height: 21px; }
+.input-action-btn-primary[data-icon="send"] .send-stop,
+.input-action-btn-primary[data-icon="stop"] .send-arrow { display: none; }
 .input-action-btn-primary:disabled {
-  background-color: color-mix(in srgb, var(--ink) 10%, var(--composer-surface));
-  color: color-mix(in srgb, var(--ink) 56%, var(--composer-surface));
+  background-color: color-mix(in srgb, var(--ink) 9%, var(--composer-surface));
+  color: color-mix(in srgb, var(--ink) 52%, var(--composer-surface));
   opacity: 1;
   cursor: default;
 }
-
-/* The hover lift is its own translate, so it adds to the pixel the light
-   lifts the arrow by (send-arrow-float) instead of replacing it. */
+.input-action-btn-primary.is-cancel-action {
+  background-color: color-mix(in srgb, var(--ink) 9%, var(--composer-surface));
+  color: var(--ink);
+}
 @media (hover: hover) and (pointer: fine) {
-  .input-action-btn-primary:not(:disabled):not(.is-cancel-action):hover svg {
-    translate: 0 -2px;
+  .input-action-btn-primary:enabled:hover {
+    background-color: var(--button-bg-hover);
+  }
+  .input-action-btn-primary.is-cancel-action:hover {
+    background-color: var(--raise-selected);
   }
 }
-
-.input-action-btn-primary:not(:disabled):active {
-  transform: scale(var(--press-scale));
+@media (prefers-reduced-motion: no-preference) {
+  .input-action-btn-primary {
+    transition: background-color var(--dur-state) var(--ease-standard), color var(--dur-state) var(--ease-standard),
+      transform var(--dur-press) var(--ease-standard);
+  }
+  .input-action-btn-primary:enabled:active { transform: scale(var(--press-scale)); }
 }
-
 .input-action-btn-primary:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 3px;
-}
-
-.input-action-btn-primary.is-cancel-action {
-  background: color-mix(in srgb, var(--ink) 9%, var(--bg-color));
-  color: var(--ink);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .input-action-btn-primary.is-cancel-action:hover {
-    background: color-mix(in srgb, var(--ink) 15%, var(--bg-color));
-  }
-}
-
-.input-action-btn-primary.is-cancel-action svg {
-  width: 15px;
-  height: 15px;
-}
-
-/* The light below Send (send-glow.css) breathes while the field is empty:
-   it rises and sinks at the slow beat, the control waiting for a question.
-   With a question it is brighter and breathes on, higher
-   up and never quite out, so typing does not make it stop. Hover lifts it
-   to its brightest. While the models work it stays on the pale stop button
-   and breathes slowly in place (below): something is running, without a
-   spinner and without anything travelling round the rim. */
-.input-action-btn-primary.send-glow:disabled::before {
-  opacity: 0.6;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .input-action-btn-primary.send-glow:not(.is-cancel-action)::before {
-    animation: send-glow-wait calc(var(--dur-beat) * 2) var(--ease-standard) infinite,
-      send-glow-drift calc(var(--dur-beat) * 2) var(--ease-standard) infinite alternate;
-  }
-  .input-action-btn-primary.send-glow:not(.is-cancel-action):not(.is-returning) svg {
-    animation: send-arrow-float calc(var(--dur-beat) * 2) var(--ease-standard) infinite;
-  }
-  /* The question became sendable (app-init.js): one flare, then the
-     breathing goes on from its start. */
-  .input-action-btn-primary.send-glow.is-igniting:not(:disabled):not(.is-cancel-action)::before {
-    animation: send-glow-ignite var(--dur-light) var(--ease-out),
-      send-glow-drift calc(var(--dur-beat) * 2) var(--ease-standard) infinite alternate;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .input-action-btn-primary.send-glow:not(:disabled):not(.is-cancel-action):hover {
-      --glow-rest: 1;
-      --glow-rise: 20%;
-    }
-  }
-}
-
-.input-action-btn-primary.send-glow.is-cancel-action {
-  --glow-wash: 20%;
-  --glow-rim: 58%;
-}
-
-.dark-mode .input-action-btn-primary.send-glow.is-cancel-action {
-  --glow-wash: 34%;
-  --glow-rim: 78%;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .input-action-btn-primary.send-glow.is-cancel-action::before {
-    /* The stop light breathes at half the beat. */
-    animation: send-glow-breathe calc(var(--dur-beat) * 2) var(--ease-standard) infinite;
-  }
-}
-
-.input-action-btn-primary::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0;
-  background: conic-gradient(from 12deg, var(--ink) 0deg 62deg, transparent 62deg 120deg,
-    var(--ink) 120deg 182deg, transparent 182deg 240deg, var(--ink) 240deg 302deg, transparent 302deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.6px), #000 calc(100% - 1px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 1.6px), #000 calc(100% - 1px));
-}
-
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .input-action-btn-primary.is-launching::after {
-    animation: send-fan-out var(--dur-light) var(--ease-out);
-  }
-
-  .input-action-btn-primary.is-cancel-action svg,
-  .input-action-btn-primary.is-returning svg {
-    animation: send-stop-in var(--dur-state) var(--ease-out) var(--dur-press) backwards;
-  }
-}
-
-@keyframes send-fan-out {
-  0% { opacity: 0.3; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.25); }
-}
-
-@keyframes send-stop-in {
-  from { opacity: 0; transform: scale(0.88); }
 }
 
 @media (forced-colors: active) {

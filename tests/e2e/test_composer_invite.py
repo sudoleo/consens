@@ -136,6 +136,7 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
     try:
         page.set_viewport_size({"width": 375, "height": 812})
         expect(page.locator(".hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)")).to_be_visible()
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
         expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Ask anything")
         # The field rests at the foot as the chat's pill (composer.css
         # "Phones: the start screen docks the field"); over it the greeting,
@@ -155,7 +156,7 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
             noteBelowList: note.top >= row.getBoundingClientRect().bottom - 0.5,
             pageScroll: document.documentElement.scrollWidth > window.innerWidth };
         }""")
-        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "heights": [52], "size": "16px",
+        assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "heights": [58], "size": "16px",
                                                     "noteBelowList": True,
                                                     "pageScroll": False}, layout
 
@@ -173,6 +174,7 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
         page.wait_for_function("() => !document.body.classList.contains('composer-collapsed')"
                                " && !document.body.classList.contains('composer-animating')")
         assert starters.bounding_box()["height"] == room
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
         field = page.locator(".chat-input-container").bounding_box()
         assert abs(field["y"] + field["height"] - (foot["y"] + foot["height"])) < 1, (foot, field)
         assert page.evaluate(NOTE_BELOW_FIELD) < 0

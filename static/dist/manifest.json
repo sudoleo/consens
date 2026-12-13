@@ -1,5 +1,5 @@
 {
-  "sources": "b474c2f740a6",
+  "sources": "d29de7167425",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -601,13 +601,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.102ecef011fd.js",
+      "src": "/static/dist/head.3b2598d570b7.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.5b1f08fe8861.js",
+      "src": "/static/dist/auth.510632386271.js",
       "module": false,
       "defer": true
     },
@@ -625,21 +625,21 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.821589fb223c.js",
+      "src": "/static/dist/app.44eb236c7f4b.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.34d6b7b8ce98.css",
-    "home": "/static/dist/home.9fef49732e1e.css",
-    "landing": "/static/dist/landing.d36570fda5af.css",
-    "public": "/static/dist/public.b12cba2432e1.css"
+    "app": "/static/dist/app.88888e55e4c0.css",
+    "home": "/static/dist/home.2cde4af75e9c.css",
+    "landing": "/static/dist/landing.e0001d114905.css",
+    "public": "/static/dist/public.142e1c6702a1.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "6cce1b327c41",
+      "hash": "4600e4479068",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -692,7 +692,7 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "ab31e0201a38",
+      "hash": "9fd7c10475fe",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
@@ -705,7 +705,7 @@
     },
     "landing": {
       "entry": "static/css/landing.css",
-      "hash": "19f1bd70d00f",
+      "hash": "eef35dcbd140",
       "inputs": [
         "static/css/components-consensus-visuals.css",
         "static/css/foundation.css",
@@ -719,7 +719,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "304e6b465aa0",
+      "hash": "7b315d5f1729",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -736,23 +736,23 @@
     }
   },
   "previous_assets": [
+    "app.34d6b7b8ce98.css",
     "app.3d16488ea120.css",
-    "app.8f6c8d9d794d.css",
+    "app.821589fb223c.js",
     "app.062f852704e1.js",
-    "app.5e033b0b9c79.js",
+    "auth.5b1f08fe8861.js",
     "auth.1e8c17ff81cf.js",
-    "auth.bdbe2961fda2.js",
     "demo.4a3c6e6124b0.js",
     "demo.274397f8bb1b.js",
     "firebase.e4ad13737a13.js",
     "firebase.e3156ad3c4b4.js",
+    "head.102ecef011fd.js",
     "head.64eb7f0d8d7d.js",
-    "head.74f5c9e0e431.js",
+    "home.9fef49732e1e.css",
     "home.36bd83ff402a.css",
-    "home.532169b7848d.css",
+    "landing.d36570fda5af.css",
     "landing.a26050ca6792.css",
-    "landing.03cae5d09d29.css",
-    "public.68d86e861b58.css",
-    "public.cf26f5e11358.css"
+    "public.b12cba2432e1.css",
+    "public.68d86e861b58.css"
   ]
 }

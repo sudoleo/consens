@@ -198,7 +198,7 @@ def test_consensus_run_requires_two_selected_models_before_starting():
     assert "if (!hasValidComparisonSelection())" in read("static/js/agent-chat.js")
     assert ": (window.App.getSelectedModelCount?.() || 0) >= 2" in app_init
     assert "const disabled = !canStartRun && !guestCanSend;" in app_init
-    assert "if (changed) sendButton.disabled = disabled;" in app_init
+    assert "if (sendButton.disabled !== disabled) sendButton.disabled = disabled;" in app_init
     assert "if (selectedCount < 2)" in query_send
     assert 'reason: "minimum_models"' in query_send
     assert "choose at least 2" in model_picker

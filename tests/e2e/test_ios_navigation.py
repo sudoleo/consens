@@ -166,6 +166,18 @@ def test_tabs_keep_the_draft_and_leave_a_settings_page_to_its_own_back_button(br
         state(page, "chat")
         expect(page.locator("#watchDashboard")).to_be_hidden()
         expect(field).to_have_value("Vier Tage in Lissabon")
+        picker = page.locator(".hero-greeting #composerModelPicker")
+        expect(picker).to_be_visible()
+        expect(picker.locator("img").first).to_be_visible()
+        field.tap()
+        keyboard(page, 330)
+        expect_docked_editor(page, 330)
+        expect(picker).to_be_visible()
+        before = picker.bounding_box()
+        field.fill("Vier Tage in Lissabon\nWas kann ich bei Regen unternehmen?")
+        settle(page)
+        assert picker.bounding_box() == before
+        assert before["y"] + before["height"] < page.locator(".chat-input-container").bounding_box()["y"]
 
 
 @pytest.mark.parametrize("width,height", [(320, 568), (393, 852)])
@@ -193,8 +205,13 @@ def test_reviewers_and_composer_share_the_picker_and_make_room_for_the_keyboard(
         field.tap()
         keyboard(page, 300)
         state(page, "chat", False)
-        expect(page.locator(".composer-models #composerModelPicker")).to_be_visible()
         expect_docked_editor(page, 300)
+        if width == 320:
+            expect(page.locator(".composer-models #composerModelPicker")).to_be_visible()
+        else:
+            expect(picker).to_be_visible()
+            expect(picker.locator("img").first).to_be_visible()
+            assert picker.bounding_box()["y"] + picker.bounding_box()["height"] < dock.bounding_box()["y"]
         done = page.get_by_role("button", name="Done, hide keyboard")
         expect(done).to_be_visible()
         expect(page.locator("#mobileNewRunButton")).to_be_hidden()
@@ -204,6 +221,18 @@ def test_reviewers_and_composer_share_the_picker_and_make_room_for_the_keyboard(
         state(page, "chat")
         expect(done).to_be_hidden()
         expect(picker).to_be_visible()
+        if width == 320:
+            # Rotated, this phone still has the compact layout. Returning
+            # the reviewers to the closed field would make them unreachable.
+            page.set_viewport_size({"width": height, "height": width})
+            settle(page)
+            expect(picker).to_be_in_viewport(ratio=1)
+            examples = page.locator("#composerStarters")
+            assert picker.bounding_box()["y"] + picker.bounding_box()["height"] <= examples.bounding_box()["y"]
+            buttons = examples.locator("button:visible")
+            expect(buttons).to_have_count(3)
+            assert buttons.evaluate_all("""items => items.every(button =>
+                button.clientHeight >= 44 && button.clientWidth >= 44 && button.offsetTop === items[0].offsetTop)""")
         page.set_viewport_size({"width": 852, "height": 393})
         state(page, "chat", False)
         expect(page.locator("#toggleSidebarButton")).to_be_visible()
@@ -211,6 +240,67 @@ def test_reviewers_and_composer_share_the_picker_and_make_room_for_the_keyboard(
         page.set_viewport_size({"width": width, "height": height})
         state(page, "chat")
         expect(picker).to_be_visible()
+
+
+def test_a_first_keystroke_does_not_finish_the_keyboard_motion_in_one_frame(browser, phase4_server):
+    with phone(browser, phase4_server) as page:
+        field = page.locator("#questionInput")
+        box = page.locator(".chat-input-container")
+        rest = box.bounding_box()["height"]
+        # Stop just the height animation at a known position. A real key
+        # arriving before the next frame must leave the caret on that line.
+        midway = field.evaluate("""input => {
+            const box = input.closest('.chat-input-container');
+            input.focus();
+            const focused = box.getBoundingClientRect().height;
+            dispatchEvent(new CustomEvent("consens-native:keyboard",
+                {detail:{height:328, duration:380, easing:"ease-out"}}));
+            return new Promise(resolve => queueMicrotask(() => {
+                for (const animation of box.getAnimations({subtree:true})) {
+                    if (animation instanceof CSSAnimation || animation instanceof CSSTransition) continue;
+                    animation.pause();
+                    animation.currentTime = animation.effect.getTiming().duration * .2;
+                }
+                const resizing = box.getAnimations().find(a => a.effect.getKeyframes().some(k => k.height));
+                resolve([focused, box.getBoundingClientRect().height, resizing?.effect.getTiming().duration]);
+            }));
+        }""")
+        assert midway[0] == rest < midway[1]
+        assert midway[2] == 380
+        page.keyboard.type("Test")
+        expect(field).to_be_focused()
+        expect(field).to_have_value("Test")
+        assert box.bounding_box()["height"] == midway[1]
+        box.evaluate("""el => el.getAnimations({subtree:true}).forEach(a => {
+            if (a.playState === 'paused') a.finish();
+        })""")
+        assert box.bounding_box()["height"] > midway[1]
+        expect_docked_editor(page, 328)
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
+        field.blur()
+        # Native chrome slides in behind the departing keyboard.
+        assert page.evaluate("""async () => {
+            dispatchEvent(new CustomEvent("consens-native:keyboard",
+                {detail:{height:0, duration:380, easing:"ease-out"}}));
+            await Promise.resolve();
+            return document.body.classList.contains('keyboard-moving') && bar.at(-1).visible;
+        }""")
+
+
+@pytest.mark.parametrize("reduced", [False, True])
+def test_hardware_keyboard_can_type_without_a_software_keyboard_report(browser, phase4_server, reduced):
+    with phone(browser, phase4_server) as page:
+        page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
+        field = page.locator("#questionInput")
+        field.tap()
+        page.keyboard.type("First words")
+        expect(field).to_be_focused()
+        expect(field).to_have_value("First words")
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
+        expect(page.locator("#agentModelControls .model-picker-display")).to_be_visible()
+        if reduced:
+            assert page.locator(".chat-input-container").evaluate("el => !el.getAnimations().length")
+        state(page, "chat")
 
 
 def test_wrapping_a_question_never_hides_the_line_above_the_caret(browser, phase4_server):
@@ -249,7 +339,7 @@ def test_a_starter_keeps_its_draft_and_leaves_room_when_the_keyboard_closes(brow
         expect(heading).to_be_visible()
         assert heading.bounding_box()["y"] + heading.bounding_box()["height"] < field.bounding_box()["y"]
         expect(field).to_have_value(draft)
-        expect(page.locator(".composer-models #composerModelPicker")).to_be_visible()
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
         field.fill("")
         field.blur()
         expect(page.locator("#composerStarters .composer-starter").first).to_be_visible()
@@ -260,10 +350,14 @@ def test_picking_reviewers_from_the_start_does_not_open_an_editor(browser, phase
     with phone(browser, phase4_server, width=375, height=667, lang="de") as page:
         picker = page.locator(".hero-greeting #composerModelPicker")
         presets = page.locator("[data-sheet=in] .model-picker-preset-option[data-preset]")
+        editor = page.locator(".chat-input-container")
+        resting = editor.bounding_box()
         before = picker.inner_text()
         picker.tap()
         state(page, "chat", False)
         expect(presets.first).to_be_visible()
+        assert page.evaluate("() => App.composer.isCollapsed()")
+        assert editor.bounding_box() == resting
         options = presets.evaluate_all("""list => list.map(el => {
             const label = el.querySelector('.model-picker-preset-name');
             return { reads: label.scrollWidth <= label.clientWidth, height: el.clientHeight };
@@ -274,6 +368,77 @@ def test_picking_reviewers_from_the_start_does_not_open_an_editor(browser, phase
         expect(picker).to_be_visible()
         expect(picker).not_to_have_text(before)
         expect(page.locator("#questionInput")).not_to_be_focused()
+        assert page.evaluate("() => App.composer.isCollapsed()")
+        assert editor.bounding_box() == resting
+
+
+def test_full_reviewer_list_fits_the_smallest_phone_even_in_dark_mode(browser, phase4_server):
+    with phone(browser, phase4_server, width=320, height=568, lang="de") as page:
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("document.body.classList.add('dark-mode')")
+        picker = page.locator(".hero-greeting #composerModelPicker")
+        picker.tap()
+        sheet = page.locator(".model-picker-menu[data-sheet=in]")
+        sheet.locator("[data-focus-key=custom]").tap()
+        checks = sheet.get_by_role("checkbox", checked=True)
+        limit = page.evaluate("App.runFamilyCap()")
+        for count in range(checks.count(), limit):
+            sheet.get_by_role("checkbox", checked=False, disabled=False).first.tap()
+            expect(checks).to_have_count(count + 1)
+        marks = picker.locator(".composer-model-icon img")
+        expect(marks).to_have_count(limit)
+        label = picker.locator("#composerModelLabel")
+        assert label.evaluate("el => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight))")
+        assert picker.bounding_box()["x"] + picker.bounding_box()["width"] <= 320
+        sheet.locator("[data-focus-key=reviewers-switch]").tap()
+        page.keyboard.press("Escape")
+        state(page, "chat")
+        expect(label).to_have_text("Prüfer aus")
+        # Grayscale alone leaves black marks black on the dark surface.
+        assert marks.evaluate_all("""marks => marks.every(m => {
+            const style = getComputedStyle(m);
+            return m.naturalWidth && style.filter.includes('invert(1)') && Number(style.opacity) >= .5;
+        })""")
+
+
+def test_reviewers_keep_the_same_rows_under_the_finger(browser, phase4_server):
+    with phone(browser, phase4_server, lang="de") as page:
+        page.locator(".hero-greeting #composerModelPicker").tap()
+        sheet = page.locator(".model-picker-menu[data-sheet=in]")
+        sheet.locator("[data-focus-key=custom]").tap()
+        head = sheet.locator(".model-picker-custom-head")
+        expect(head).to_be_visible()
+        settle(page)
+        rows = sheet.locator(".model-picker-row")
+        expect(head.get_by_role("button", name="Zurück zu den Presets")).to_be_visible()
+        assert sheet.evaluate("el => el.scrollHeight > el.clientHeight")
+        assert rows.evaluate_all("""rows => rows.filter(row => {
+            const r = row.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight;
+        }).length""") == 5
+        assert rows.evaluate_all("""rows => rows.every(row => {
+            const icon = row.querySelector('img');
+            return icon?.naturalWidth && icon.clientWidth >= 18;
+        })""")
+        header = head.bounding_box()
+        sheet.evaluate("el => el.scrollTop = 201")
+        row = rows.nth(7)
+        before = row.bounding_box()
+        assert head.bounding_box() == header
+        toggle = row.locator(".model-picker-row-toggle")
+        included = toggle.get_attribute("aria-checked")
+        toggle.tap()
+        expect(toggle).not_to_have_attribute("aria-checked", included)
+        assert row.bounding_box() == before
+        row.locator(".model-picker-row-open").tap()
+        expect(head).to_have_count(0)
+        settle(page)
+        sheet.locator(".model-picker-back-option").tap()
+        expect(head).to_be_visible()
+        settle(page)
+        assert head.bounding_box() == header
+        assert row.bounding_box() == before
+        expect(row.locator(".model-picker-row-open")).to_be_focused()
         assert page.evaluate("() => App.composer.isCollapsed()")
 
 
@@ -346,8 +511,7 @@ def test_compare_stays_a_start_screen_until_the_question_is_sent(browser, phase4
         expect(page.locator("#answerReaderPreviewIntro")).to_be_visible()
         expect(field).to_have_value(draft)
         choose(page, "agent")
-        holder = ".composer-models" if draft else ".hero-greeting"
-        expect(page.locator(f"{holder} #composerModelPicker")).to_be_visible()
+        expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
         expect(field).to_have_value(draft)
         expect(field).not_to_be_focused()
 

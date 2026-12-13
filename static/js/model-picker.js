@@ -659,7 +659,7 @@
   // says with "Reviewers off", and the chosen preset stays for on again. It
   // stands at the end of the line that names them in their own levels (the
   // presets' way back, Custom's section); linked pickers are Agent's.
-  function createReviewersSwitch(select) {
+  function createReviewersSwitch() {
     if (typeof window.App.switchReviewers !== "function") return null;
     const control = document.createElement("button");
     control.type = "button";
@@ -672,7 +672,7 @@
       event.preventDefault();
       event.stopPropagation();
       window.App.switchReviewers(control.getAttribute("aria-checked") !== "true");
-      renderCustomModelPicker(select);
+      syncReviewersSwitch(control);
     });
     return control;
   }
@@ -690,7 +690,7 @@
     // Inside a linked menu the presets are one level below the overview.
     if (state.parent) {
       const back = renderBackRow(select, state, getModelPickerState(state.parent).companionLabel, "overview", state.parent, "level:companion");
-      const control = createReviewersSwitch(select);
+      const control = createReviewersSwitch();
       if (control) {
         // One line, one hairline under both (components-model-picker.css).
         const head = document.createElement("div");
@@ -820,15 +820,7 @@
     back.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
-      const target = getModelPickerState(targetSelect);
-      target.view = targetView;
-      turningBack = true;
-      renderCustomModelPicker(targetSelect);
-      // Browsing another provider must not send Back to the selected one.
-      const origin = returnKey && Array.from(target.menu.querySelectorAll("[data-focus-key]"))
-        .find(item => item.dataset.focusKey === returnKey && !item.disabled);
-      if (origin) origin.focus();
-      else if (target.grouped) focusPickerMenu(target);
+      returnToLevel(targetSelect, targetView, returnKey);
     });
 
     state.menu.appendChild(back);
@@ -923,8 +915,7 @@
       button.dataset.focusKey = `group:${group.dataset.modelGroup}`;
       button.addEventListener('click', event => {
         event.preventDefault(); event.stopPropagation();
-        state.view = `group:${group.dataset.modelGroup}`;
-        renderCustomModelPicker(select);
+        enterOwnLevel(select, state, `group:${group.dataset.modelGroup}`, button);
         // Prefer an actual model over the back button on entry.
         (state.menu.querySelector('[data-value].is-selected:not(:disabled)')
           || state.menu.querySelector('[data-value]:not(:disabled)'))?.focus();
@@ -988,9 +979,27 @@
     renderCustomModelPicker(companion);
   }
 
-  function enterOwnLevel(select, state, view) {
+  function enterOwnLevel(select, state, view, row = null) {
+    state.listPosition = row ? { key: row.dataset.focusKey, top: state.menu.scrollTop } : null;
     state.view = view;
     renderCustomModelPicker(select);
+  }
+
+  // Return to the provider that was opened, even if another is selected.
+  // WebKit would otherwise centre the focused row in a still growing sheet.
+  function returnToLevel(select, view, returnKey) {
+    const state = getModelPickerState(select);
+    const position = state.listPosition;
+    state.listPosition = null;
+    state.view = view;
+    renderCustomModelPicker(select, { back: true });
+    const origin = returnKey && Array.from(state.menu.querySelectorAll("[data-focus-key]"))
+      .find(item => item.dataset.focusKey === returnKey && !item.disabled);
+    if (origin && position?.key === returnKey) {
+      state.menu.scrollTop = position.top;
+      origin.focus({ preventScroll: true });
+    } else if (origin) origin.focus();
+    else if (state.grouped) focusPickerMenu(state);
   }
 
   function renderLinkedOverview(select, state) {
@@ -1129,8 +1138,7 @@
     open.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
-      state.view = providerViewId(pref);
-      renderCustomModelPicker(select);
+      enterOwnLevel(select, state, providerViewId(pref), open);
     });
 
     row.append(toggle, open);
@@ -1138,12 +1146,18 @@
   }
 
   function renderCustomOverview(select, state) {
-    renderBackRow(select, state, "Presets", "presets");
+    // Keep Back, the count and the switch in reach while the list scrolls.
+    const header = document.createElement("div");
+    header.className = "model-picker-custom-head";
+    const back = renderBackRow(select, state, "Presets", "presets");
+    back.setAttribute("aria-label", "Back to presets");
+    header.append(back);
+    state.menu.append(header);
 
     // Next to an Agent answer these models review it (and answer when the
     // agent asks them): none is a message nobody checks (Compare needs two).
     const comparisonOnly = select.dataset.comparisonOnly === "true";
-    // The count stands in the label's line from the start. A requirement
+    // The count has its own space from the start. A requirement
     // that appeared above the rows only below the minimum moved every row
     // under the pointer, one click before the last.
     const selectedCount = window.App.getSelectedModelCount?.() || 0;
@@ -1155,8 +1169,8 @@
     requirement.textContent = selectedCount < minimum ? `At least 2 · ${selectedCount} selected`
       : selectedCount < 1 ? "No cross-check"
         : selectedCount === 1 ? "1 model selected" : `${selectedCount} models selected`;
-    appendSectionLabel(state.menu, comparisonOnly ? "Reviewers" : "Answering models", requirement,
-      state.parent ? createReviewersSwitch(select) : null);
+    appendSectionLabel(header, comparisonOnly ? "Reviewers" : "Answering models", requirement,
+      state.parent ? createReviewersSwitch() : null);
     window.App.modelPrefs.forEach(pref => renderProviderRow(select, state, pref));
   }
 
@@ -1167,16 +1181,13 @@
   // (App.popover.turn), back the other way. The level drawn last is the
   // menu's, whichever picker drew it (a linked companion draws into its
   // parent's menu).
-  let turningBack = false;
-  function renderCustomModelPicker(select) {
+  function renderCustomModelPicker(select, { back = false } = {}) {
     const state = getModelPickerState(select);
     if (!state) return;
     const active = document.activeElement;
     const hadFocus = !!active && state.menu.contains(active);
     const focusKey = hadFocus ? active.dataset?.focusKey : null;
     const level = `${select.id}:${state.view}`;
-    const back = turningBack;
-    turningBack = false;
     const draw = () => drawModelPickerLevel(select, state);
     if (state.menu.__drawnLevel && state.menu.__drawnLevel !== level && window.App.popover?.turn) {
       window.App.popover.turn(state.menu, draw, { back });
@@ -1188,7 +1199,7 @@
       const same = focusKey
         ? Array.from(state.menu.querySelectorAll("[data-focus-key]")).find(el => el.dataset.focusKey === focusKey && !el.disabled)
         : null;
-      if (same) same.focus();
+      if (same) same.focus({ preventScroll: true });
       else focusPickerMenu(state);
     }
   }
@@ -1319,9 +1330,7 @@
         // Ein Provider-Modell ist eine Zeile in der Aufstellung, kein Abschluss:
         // zurueck in die Uebersicht statt das Menue zu schliessen.
         if (pref) {
-          state.view = "custom";
-          turningBack = true;
-          renderCustomModelPicker(select);
+          returnToLevel(select, "custom", `open:${pref.key}`);
           return;
         }
         const restoreFocus = state.menu.contains(document.activeElement);
@@ -1393,8 +1402,8 @@
     }
 
     state.anchor?.setAttribute("aria-expanded", "false");
-    // The reviewers can also be opened above the resting field. Their
-    // menu needed its parent visible, choosing a preset did not start a draft.
+    // Opening the sheet can dismiss the keyboard. An empty editor may now
+    // rest again, while collapse() keeps the draft or an attachment open.
     if (state.anchor?.closest(".hero-greeting")) window.App.composer?.collapse();
     state.anchor = null;
     if (expandedModelPicker === select) {
@@ -1406,7 +1415,8 @@
   // Fit composer menus to the visible viewport, including short windows and
   // the virtual keyboard. Keep the existing menu host and keyboard handlers.
   function fitComposerPicker(state) {
-    if (!state?.menu.classList.contains('is-open') || !state.host.closest('.chat-input-container')) return;
+    if (!state?.menu.classList.contains('is-open') || state.menu.hasAttribute('data-sheet')
+        || !state.host.closest('.chat-input-container')) return;
     // A menu opened from another control (the models under the field) comes
     // out of that control while it is on screen.
     const anchor = state.anchor?.isConnected && state.anchor.getClientRects().length ? state.anchor : null;
@@ -1485,9 +1495,11 @@
     if (!select || !state) return;
     if (select.disabled && !(companionOpen && (level === null || level === "companion"))) return;
 
-    // Toolbar shortcuts remain visible on mobile while the picker's parent
-    // is collapsed. Reveal that parent before measuring or focusing the menu.
-    if (state.host.closest('.chat-input-container')) window.App.composer?.expand();
+    // The iPhone greeting opens just the sheet. Unfolding its parent would
+    // move the examples and field behind the sheet, then back on dismissal.
+    if (state.host.closest('.chat-input-container') && !anchor?.closest('.hero-greeting')) {
+      window.App.composer?.expand();
+    }
 
     if (expandedModelPicker && expandedModelPicker !== select) {
       collapseExpandedModelPicker(expandedModelPicker);

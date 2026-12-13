@@ -228,6 +228,7 @@
   "A run compares up to {0} models — leave one out to add {label}": "Ein Lauf vergleicht bis zu {0} Modelle – lass eines weg, um {label} hinzuzufügen",
   "is left out — click to include it": "ist weggelassen – klicken, um es einzubeziehen",
   "Presets": "Presets",
+  "Back to presets": "Zurück zu den Presets",
   "Answering models": "Antwortende Modelle",
   "1 model selected": "1 Modell ausgewählt",
   "{selectedCount} models selected": "{selectedCount} Modelle ausgewählt",

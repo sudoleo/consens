@@ -25,7 +25,7 @@ def scroll_to(page, selector, share):
     (2503, 1273, True, False), (1440, 900, False, False), (1280, 720, True, False),
     (390, 844, False, False), (320, 568, True, False), (390, 844, True, True),
 ])
-def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_server, width, height, dark, reduced):
+def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_server, width, height, dark, reduced):
     context = browser.new_context(viewport={'width': width, 'height': height},
         reduced_motion='reduce' if reduced else 'no-preference')
     context.add_init_script("localStorage.setItem('theme', '" + ('dark' if dark else 'light') + "')")
@@ -49,16 +49,19 @@ def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_serv
         expect(ask.last).to_have_attribute('href', '/app?focus=1')
         expect(page.get_by_role('link', name='Try a sample chat')).to_have_attribute('href', '/app?demo=1')
         expect(page.locator('#demo-video[src]')).to_have_count(0)
-        expect(page.locator('.lc-orbit')).to_have_attribute('src', re.compile(r'/stardust\.webp'))
-        page.locator('.lc-orbit').evaluate("image => image.decode()")
+        marks = page.locator('.lc-reviewers img')
+        expect(marks).to_have_count(3)
+        marks.evaluate_all("images => Promise.all(images.map(image => image.decode()))")
         assert page.evaluate("""() => {
             const box = selector => document.querySelector(selector).getBoundingClientRect();
-            const logo = box('.lc-symbol'), sky = box('.lc-orbit');
+            const reviewers = box('.lc-reviewers');
+            const icons = Array.from(document.querySelectorAll('.lc-reviewers img'), el => el.getBoundingClientRect());
             const centered = r => Math.abs(r.left + r.width / 2 - innerWidth / 2) < 1;
-            return centered(logo) && centered(sky) && logo.bottom < box('h1').top &&
-                Math.abs(sky.top + sky.height / 2 - logo.top - logo.height / 2) < 1 &&
-                Math.abs(box('#harness').top - innerHeight) <= 1 &&
-                box('#landingField').bottom < innerHeight && box('.lc-intro .lc-film-link').bottom < innerHeight;
+            return centered(reviewers) && reviewers.top > box('.site-nav').bottom &&
+                icons.every((r, i) => r.width >= 24 && (!i || icons[i - 1].right < r.left)) &&
+                reviewers.bottom < box('.lp-hero-kind').top && box('.lp-hero-kind').bottom < box('h1').top &&
+                box('#landingField').bottom < box('#harness').top && box('#harness').top < innerHeight &&
+                box('.lc-intro .lc-film-link').bottom < box('#harness').top;
         }""")
         output = Path('test-results/public-composer-mockups')
         output.mkdir(parents=True, exist_ok=True)
@@ -100,7 +103,6 @@ def test_product_tour_keeps_the_galaxy_and_actions_in_reach(browser, phase4_serv
         expect(page.locator('#models a')).to_have_attribute('href', '/ai-model-comparison')
         page.evaluate("window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'})")
         expect(page.locator('.lc-foot')).to_be_visible()
-        page.wait_for_function("() => document.querySelector('.lc-horizon').naturalWidth > 0")
         assert page.evaluate("""() => {
             const last = document.querySelector('#start-title').getBoundingClientRect();
             const actions = document.querySelector('.lc-end .lc-actions').getBoundingClientRect();
@@ -356,14 +358,14 @@ def test_watch_deep_link_is_localized_and_respects_reduced_motion(browser, phase
         context.close()
 
 
-def test_landscape_keeps_the_galaxy_and_both_actions_above_the_fold(browser, phase4_server):
+def test_landscape_keeps_the_models_and_both_actions_above_the_fold(browser, phase4_server):
     context = browser.new_context(viewport={'width': 844, 'height': 390}, has_touch=True)
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
         page.goto(phase4_server + '/de/')
-        expect(page.locator('.lc-symbol')).to_be_in_viewport(ratio=1)
-        expect(page.locator('.lc-orbit')).to_be_visible()
+        expect(page.locator('.lc-reviewers')).to_be_in_viewport(ratio=1)
+        expect(page.locator('.lp-hero-kind')).to_have_text("Agent-Harness")
         expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
         demo = page.locator('.lc-intro .lc-film-link')
         expect(demo).to_be_in_viewport(ratio=1)

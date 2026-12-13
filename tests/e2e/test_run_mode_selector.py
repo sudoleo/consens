@@ -136,9 +136,8 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         # (+) keeps its place whichever mode is chosen.
         def lead():
             # One measurement once motion has settled (switching modes moves
-            # the whole composer). Only motion in time that ends: the phone's
-            # starter row fades with its scroll (composer.css), the light of an
-            # idle Send breathes on (send-glow.css).
+            # the whole composer). The starter row fades with its scroll,
+            # independently of the document timeline.
             return page.evaluate("""async () => {
               await Promise.all(document.getAnimations().filter(a => a.timeline === document.timeline
                 && a.effect?.getComputedTiming().iterations !== Infinity)

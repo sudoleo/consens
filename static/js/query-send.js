@@ -739,9 +739,6 @@
     return Boolean(context && registry.isExecuting(context.runId));
   }
 
-  const SEND_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5.5M6 11.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
-  const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="8" y="8" width="8" height="8" rx="1.6"></rect></svg>';
-
   function setSendButtonRunning(running) {
     const button = document.getElementById("sendButton");
     if (!button) return;
@@ -749,31 +746,9 @@
     const steer = running ? window.App.agentChat?.steering?.() : null;
     const stop = running && !steer;
     const state = stop ? "stop" : "send";
-    // Many projections call this per second; only a real change swaps the
-    // icon, so its entry animation plays once instead of on every update.
-    if (button.dataset.icon !== state) {
-      if (stop && button.dataset.icon === "send") {
-        // The question fans out: three arcs leave the button (shell.css).
-        // A launch still on screen restarts (a reflow between); the usual
-        // first send needs none, so the click forces no style pass.
-        if (button.classList.contains("is-launching")) {
-          button.classList.remove("is-launching");
-          void button.offsetWidth;
-        }
-        button.classList.add("is-launching");
-        clearTimeout(button._launchTimer);
-        button._launchTimer = setTimeout(() => button.classList.remove("is-launching"), 800);
-      }
-      // The arrow comes back the way the stop square came: the same short
-      // fade and scale, not in one frame.
-      button.classList.toggle("is-returning", !stop && button.dataset.icon === "stop");
-      clearTimeout(button._returnTimer);
-      if (button.classList.contains("is-returning")) {
-        button._returnTimer = setTimeout(() => button.classList.remove("is-returning"), 400);
-      }
-      button.dataset.icon = state;
-      button.innerHTML = stop ? STOP_ICON : SEND_ICON;
-    }
+    // Keep both glyphs in the button. A streaming update should not rebuild
+    // the touch target or restart its feedback under the user's finger.
+    if (button.dataset.icon !== state) button.dataset.icon = state;
     button.classList.toggle("is-cancel-action", stop);
     if (!running && window.updateQuestionInputAccess) {
       window.updateQuestionInputAccess();

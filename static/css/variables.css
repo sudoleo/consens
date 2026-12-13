@@ -37,7 +37,7 @@
   --pro-ink: #4e535a;
 
   /* A small discovery mark can hold more of the warm reflection than
-     a whole track. The arrow's three colours live in send-glow.css. */
+     a whole track. The arrow's three colours live in foundation.css. */
   --watch-hint: color-mix(in srgb, var(--orbit-light) 52%, var(--orbit-disc));
   --switch-on: color-mix(in srgb, var(--orbit-light) 7%, var(--orbit-disc));
   --switch-on-knob: #fff;

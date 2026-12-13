@@ -445,7 +445,7 @@
     </section>
     <div class="input-section">
       <!-- Nur im Agent-Mode-Hero und nur bei ausreichender Viewport-Fläche sichtbar. -->
-      <p class="hero-greeting"><span>Get a second opinion.</span> <span>And a third.</span>{{ brand_mark("hero-mark", width=76, height=54, silver=true) }}</p>
+      <p class="hero-greeting hero-greeting-main"><span>Get a second opinion.</span> <span>And a third.</span></p>
       <!-- In its place while the next chat is temporary (temporary-chat.js). -->
       <p class="hero-greeting hero-greeting-temporary"><span>Temporary chat.</span> <span>Gone when you leave it.</span></p>
       <!-- In its place while the next chat starts in a project (chat-projects.js). -->
@@ -573,7 +573,8 @@
                                Chatmodell + Pruefer in einem Menue,
                                sonst die antwortenden Modelle). Davor ihre
                                Marken: auf dem Startbildschirm immer
-                               (#composerModelPicker), im Chat nur die der
+                               (#composerModelPicker, am Handy unter der
+                               Begruessung), im Chat nur die der
                                Pruefer (#composerReviewers). Im Agent
                                nennt der Chip das Chatmodell, die Marken sagen
                                "2 KIs pruefen mit" (agent-mode.js). Die
@@ -661,8 +662,9 @@
                einzige massive Element im Composer (Stil in shell.css). Ein
                leeres Feld sendet nichts: disabled ab dem ersten Bild, app-init.js
                gibt ihn frei. -->
-          <button id="sendButton" class="input-action-btn-primary send-glow" data-icon="send" title="Write a message to send" aria-label="Write a message to send" aria-disabled="true" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5.5M6 11.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          <button id="sendButton" class="input-action-btn-primary" data-icon="send" title="Write a message to send" aria-label="Write a message to send" aria-disabled="true" disabled>
+            {% include "partials/send_icon.html" %}
+            <svg class="send-stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"></rect></svg>
           </button>
         </div>
       </div>

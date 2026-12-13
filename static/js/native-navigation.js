@@ -4,31 +4,19 @@
   "use strict";
   const App = window.App;
   const root = document.documentElement;
-  if (!App.native?.can("navigation") || !root.classList.contains("native-tabs")) return;
+  const hasTabs = App.native?.can("navigation") && root.classList.contains("native-tabs");
 
   const phone = window.matchMedia("(max-width: 640px)");
   const drawer = document.getElementById("appSidebar");
   const views = document.getElementById("viewSwitch");
   const settings = document.getElementById("systemPromptModal");
   const editor = document.querySelector(".chat-input-container");
-  const greeting = document.querySelector(".hero-greeting");
   const picker = document.getElementById("composerModelPicker");
-  const models = picker.parentElement;
   const language = root.lang === "de" ? "de" : "en";
   const destinations = ["chat", "history", "watches", "profile"];
   let sent = null;
   let wired = document.readyState === "complete";
   let waiting = null;
-
-  // The actual picker owns the names, provider marks, enabled state and
-  // popover anchor. Give it a home outside the collapsed one-line field.
-  function placePicker() {
-    const show = phone.matches && root.classList.contains("native-tabs")
-      && document.body.matches(".is-hero:not(.temporary-chat, .project-armed, .direct-comparison-active)")
-      && (App.composer.isCollapsed() || (picker.parentElement === greeting && picker.ariaExpanded === "true"));
-    if (show && picker.parentElement !== greeting) greeting.append(picker);
-    if (!show && picker.parentElement !== models) models.prepend(picker);
-  }
 
   function current() {
     if (settings.open) return "profile";
@@ -42,14 +30,15 @@
     if (!phone.matches || !root.classList.contains("native-tabs")) return false;
     if (tab === "chat" && !App.composer.isStartScreen()) return false;
     if (tab === "profile" && App.settingsPhone?.level() > 0) return false;
-    if (document.body.matches(".keyboard-open, .keyboard-moving, .file-viewer-open, .workspace-view-open")
+    // The bar sits under the system keyboard. Start its entrance as that
+    // keyboard leaves so the dock never waits above an empty strip.
+    if (document.body.matches(".keyboard-open, .file-viewer-open, .workspace-view-open")
         || editor.classList.contains("is-dictating")) return false;
     return !document.querySelector("dialog[open]:not(#systemPromptModal), [data-sheet]:not([data-sheet=ghost])");
   }
 
   async function sync() {
     if (!root.classList.contains("native-tabs")) return;
-    placePicker();
     const tab = current();
     const state = { tab, visible: visible(tab), language };
     if (sent?.tab === tab && sent.visible === state.visible) return;
@@ -61,7 +50,6 @@
       // An unavailable host must leave the page's own controls reachable.
       if (sent === state) {
         root.classList.remove("native-tabs", "native-tabs-ready");
-        placePicker();
       }
     }
   }
@@ -94,13 +82,31 @@
   }
 
   function connect() {
+    // All phones show the reviewers before app-init can open their menu.
+    // On iPhone the tabs are live too. Replay only the last choice, and
+    // never interrupt typing or a dialog that opened in the meantime.
+    if (!wired && picker) {
+      const chooseModels = () => { waiting = picker; };
+      picker.addEventListener("click", chooseModels);
+      document.addEventListener("DOMContentLoaded", () => {
+        wired = true;
+        picker.removeEventListener("click", chooseModels);
+        const target = waiting;
+        waiting = null;
+        if (!target || document.hidden || editor.contains(document.activeElement)) return;
+        if (target !== picker) return select(target);
+        if (picker.closest(".hero-greeting") && picker.getClientRects().length
+            && !document.querySelector("dialog[open], [data-sheet], .sidebar.active")) picker.click();
+      }, { once: true });
+    }
+    if (!hasTabs) return;
+
     // Observe the state changes, never the text or every streamed answer node.
     const observer = new MutationObserver(sync);
     for (const node of [document.body, drawer, editor]) {
       observer.observe(node, { attributes: true, attributeFilter: ["class"] });
     }
     observer.observe(views, { attributes: true, attributeFilter: ["data-active"] });
-    observer.observe(picker, { attributes: true, attributeFilter: ["aria-expanded"] });
     const layers = new MutationObserver(sync);
     layers.observe(document.body, {
       subtree: true, attributes: true, attributeFilter: ["open", "data-sheet", "data-settings-level"],
@@ -112,23 +118,6 @@
     done.addEventListener("pointerdown", event => event.preventDefault());
     done.addEventListener("click", () => document.activeElement?.blur());
     window.addEventListener("consens-native:navigate", event => select(event.detail?.tab));
-    // The field already takes taps while the account SDK loads. Retain
-    // only the last choice until app-init has bound the corresponding
-    // controls. Typing or a dialog takes precedence over that choice.
-    if (!wired) {
-      const chooseModels = () => { waiting = picker; };
-      picker.addEventListener("click", chooseModels);
-      document.addEventListener("DOMContentLoaded", () => {
-        wired = true;
-        picker.removeEventListener("click", chooseModels);
-        const target = waiting;
-        waiting = null;
-        if (!target || document.hidden || !visible(current()) || editor.contains(document.activeElement)) return;
-        if (target === picker) {
-          if (picker.parentElement === greeting && !picker.hidden) picker.click();
-        } else select(target);
-      }, { once: true });
-    }
     window.addEventListener("pageshow", event => {
       if (event.persisted) { sent = null; sync(); }
     });

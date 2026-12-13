@@ -239,12 +239,12 @@
 
 .model-picker-group-option { min-height: 36px; gap: 12px; }
 .model-picker-group-option.is-current-group { background: var(--selected); }
-.model-picker-current-name { display: none; }
 [data-popover][data-sheet].model-picker-menu .model-picker-option.model-picker-group-option {
   gap: 12px;
   --sheet-text-edge: 56px;
 }
-[data-popover][data-sheet] .model-picker-current-name {
+[data-popover][data-sheet] .model-picker-group-option [data-current-model]::after {
+  content: attr(data-current-model);
   display: block;
   color: var(--ink-3);
   font-size: 15px;
@@ -252,18 +252,14 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-[data-popover][data-sheet] .model-picker-group-option .model-picker-family-mark {
+[data-popover][data-sheet] .model-picker-family-mark {
   width: 24px;
   height: 24px;
   margin-right: 0;
 }
-[data-popover][data-sheet] .model-picker-group-option .model-picker-family-mark img {
+[data-popover][data-sheet] .model-picker-family-mark img {
   width: 20px;
   height: 20px;
-}
-[data-popover][data-sheet] .model-picker-group-option.is-current-group .model-picker-family-mark {
-  filter: none;
-  opacity: 1;
 }
 .model-picker-group-count { color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) {
@@ -403,10 +399,14 @@
   object-fit: contain;
 }
 
-.model-picker-preset-mark .model-mark-fallback {
+:is(.model-picker-preset-mark, .model-picker-family-mark, .composer-model-icon) .model-mark-fallback {
   width: auto;
   height: auto;
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-micro);
+  line-height: 1;
+  letter-spacing: var(--tracking-tight);
+  font-weight: var(--font-weight-semibold);
+  color: var(--ink);
 }
 
 .model-picker-preset-option:focus-visible:not(:disabled):not([aria-disabled="true"]):not(.is-selected) .model-picker-preset-mark {
@@ -606,34 +606,75 @@
   text-transform: uppercase;
 }
 
-/* The count shares the label's line, always there: below the minimum it
-   only changes its words and colour, so no row moves (model-picker.js). */
-.model-picker-section-label:has(> .model-picker-requirement) {
+/* Keep the count and switch in view when scrolling. The desktop menu's
+   six pixels of padding belong to the header too, or rows peek through. */
+.model-picker-menu:not([data-sheet]):has(> .model-picker-custom-head) {
+  --reviewer-header: 69px;
+  grid-auto-rows: max-content;
+  align-content: start;
+  overflow-anchor: none;
+  scroll-padding-block: calc(var(--reviewer-header) + 5px) 5px;
+}
+.model-picker-custom-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-/* Custom's "Reviewers" line ends in their switch, the count beside it. The
-   hit area reaches over the label's padding, so the line keeps its height. */
-.model-picker-section-label:has(> .model-picker-switch) {
   align-items: center;
-  padding-right: 4px;
+  box-shadow: 0 1px var(--line-soft);
 }
-.model-picker-section-label > .model-picker-requirement + .model-picker-switch {
-  margin: -8px 0 -6px -4px;
+.model-picker-menu:not([data-sheet]) > .model-picker-custom-head {
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  box-sizing: border-box;
+  min-height: var(--reviewer-header);
+  margin-top: -6px;
+  padding-top: 6px;
+  background: inherit;
 }
-.model-picker-section-label:has(> .model-picker-switch) > .model-picker-requirement {
-  margin-left: auto;
+.model-picker-custom-head .model-picker-back-option {
+  flex: 0 0 44px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.model-picker-custom-head .model-picker-back-option .model-picker-option-chevron {
+  width: 17px;
+  height: 17px;
+  color: var(--ink);
+}
+.model-picker-custom-head .model-picker-back-option .model-picker-option-label { display: none; }
+.model-picker-custom-head .model-picker-section-label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  padding: 3px 8px 7px 3px;
+}
+.model-picker-custom-head .model-picker-section-label > :first-child {
+  color: var(--ink);
+  font-size: .9375rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.28;
+}
+.model-picker-custom-head .model-picker-switch {
+  grid-area: 1 / 2 / 3 / 3;
+  margin: 0;
 }
 /* A quiet line at the menu's end (model-picker.js): what a change does now. */
 .model-picker-note { margin: 6px 10px 4px; color: var(--ink-3); font-size: var(--font-size-micro); line-height: var(--line-height-ui); }
 
 .model-picker-requirement {
-  flex: none;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: normal;
-  text-transform: none;
+  grid-column: 1;
+  color: var(--ink-3);
+  font-weight: var(--font-weight-regular);
+  font-size: var(--font-size-xs);
 }
 .model-picker-requirement.is-invalid { color: var(--partial); }
 
@@ -648,9 +689,12 @@
   min-width: 0;
 }
 
-.model-picker-row.is-excluded .model-picker-row-open {
-  opacity: 0.55;
-}
+.model-picker-menu .model-picker-row .model-picker-option.model-picker-row-open { padding-left: 4px; }
+.model-picker-row .model-picker-option-chevron { opacity: .55; }
+.model-picker-row .model-picker-family-mark { width: 20px; height: 20px; margin-right: 5px; }
+.model-picker-row .model-picker-family-mark img { width: 17px; height: 17px; }
+.model-picker-row.is-excluded .model-picker-row-open { color: var(--ink-3); }
+.model-picker-row.is-excluded .model-picker-preset-name { font-weight: var(--font-weight-medium); }
 
 .model-picker-row-toggle {
   flex: 0 0 auto;
@@ -686,9 +730,9 @@
   position: relative;
   width: 20px;
   height: 20px;
-  border: 1px solid var(--line, var(--sidebar-border));
-  border-radius: var(--radius-2xs);
-  background: var(--well, var(--glass-bg-strong));
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
+  border-radius: 50%;
+  background: transparent;
   transition: background-color var(--dur-press) var(--ease-standard), border-color var(--dur-press) var(--ease-standard);
 }
 
@@ -937,12 +981,35 @@
    menu's own follows here. The way back is the level's head: its chevron
    in a 44px column at the edge, the level's name as the title (17px
    semibold), the reviewers' switch at the end of the same line. */
-/* The grip is 24px high. Keep the route back within reach even if focus
-   scrolls to the last provider. Keyboard navigation must clear both rows. */
+/* Five full providers and a glimpse of the next. Shorter levels keep
+   their natural height. The grip and current heading stay above the list. */
+[data-popover][data-sheet].model-picker-menu {
+  max-height: min(var(--sheet-max), 72svh, var(--picker-limit, 426px)) !important;
+  scroll-padding-top: 24px;
+  scroll-padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  /* The sheet animates its height. The rows must neither stretch to fill
+     that height nor shrink to their minimums during the turn. */
+  grid-auto-rows: max-content;
+  align-content: start;
+  overflow-anchor: none;
+}
+[data-popover][data-sheet].model-picker-menu:has(> .model-picker-group-option) {
+  --picker-limit: 372px;
+}
+/* The sticky end sits above the safe area. Finish the fade at the glass
+   edge so the next row cannot show through again below the gradient. */
+[data-popover][data-sheet].model-picker-menu > .sheet-end::before {
+  bottom: calc(-1 * max(12px, env(safe-area-inset-bottom, 0px)));
+  height: 36px;
+  background: linear-gradient(transparent, var(--raise) 85%);
+}
 [data-popover][data-sheet].model-picker-menu:has(> :is(.model-picker-head, .model-picker-back-option)) {
   scroll-padding-top: 76px;
 }
-[data-popover][data-sheet].model-picker-menu > :is(.model-picker-head, .model-picker-back-option) {
+[data-popover][data-sheet].model-picker-menu:has(> .model-picker-custom-head) {
+  scroll-padding-top: 88px;
+}
+[data-popover][data-sheet].model-picker-menu > :is(.model-picker-head, .model-picker-custom-head, .model-picker-back-option) {
   position: sticky;
   top: 24px;
   z-index: 2;
@@ -1006,29 +1073,49 @@
   gap: 1px;
 }
 
+/* Keep the provider names available to assistive technology. Only a
+   cost notice or the chosen custom list needs a second visible line. */
+[data-popover][data-sheet] .model-picker-preset-option:not(:has(.model-picker-pro-badge), .model-picker-custom-option.is-selected) .model-picker-preset-hint {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+}
 [data-popover][data-sheet] .model-picker-preset-mark {
   --mark-ring: var(--raise);
-  width: 22px;
-  height: 22px;
+  width: clamp(24px, 7.5vw, 32px);
+  height: auto;
+  aspect-ratio: 1;
+  margin-left: -6px;
 }
+[data-popover][data-sheet] .model-picker-preset-mark img { width: 56%; height: 56%; }
 
-[data-popover][data-sheet] .model-picker-preset-mark img {
-  width: 13px;
-  height: 13px;
+/* Keep unselected families in one ink, without stacking filters on the
+   disc and image or relying on hover to bring a faint logo back. */
+.model-picker-row .model-picker-family-mark,
+[data-popover][data-sheet] :is(.model-picker-family-mark, .model-picker-preset-mark) {
+  filter: none;
+  opacity: 1;
 }
+.reviewers-off .composer-model-icon img,
+.model-picker-row.is-excluded .model-picker-family-mark img,
+[data-popover][data-sheet] :is(
+  .model-picker-group-option:not(.is-current-group),
+  .model-picker-preset-option:not(.is-selected)
+) :is(.model-picker-family-mark, .model-picker-preset-mark) img {
+  filter: brightness(0) invert(var(--picker-invert, 0));
+  opacity: .76;
+}
+.reviewers-off .composer-model-icon img { opacity: .6; }
+.dark-mode :is(.model-picker-menu, .reviewers-off) { --picker-invert: 1; }
 
-/* Custom: one line per provider, its box in the glyph column. */
+/* Custom: a separate tap target for including the provider and for
+   choosing its model. Keep the tick beside the logo, level with both lines. */
 [data-popover][data-sheet] .model-picker-row {
   min-height: 52px;
   padding-left: 12px;
   gap: 0;
-}
-
-[data-popover][data-sheet] .model-picker-row + .model-picker-row {
-  background-image: linear-gradient(var(--line-soft), var(--line-soft));
-  background-position: 56px 0;
-  background-size: 100% 1px;
-  background-repeat: no-repeat;
 }
 
 [data-popover][data-sheet] .model-picker-row .model-picker-row-toggle {
@@ -1078,12 +1165,24 @@
   transform: translateX(20px);
 }
 
-[data-popover][data-sheet] .model-picker-section-label:has(> .model-picker-switch) {
-  padding-right: 8px !important;
+[data-popover][data-sheet] .model-picker-custom-head {
+  min-height: 64px;
 }
-
-[data-popover][data-sheet] .model-picker-section-label > .model-picker-requirement + .model-picker-switch {
-  margin: -14px 0 -12px 0;
+[data-popover][data-sheet] .model-picker-custom-head .model-picker-back-option {
+  flex-basis: 52px;
+  padding: 0 !important;
+}
+[data-popover][data-sheet] .model-picker-custom-head .model-picker-section-label {
+  padding: 8px 12px 8px 0 !important;
+}
+[data-popover][data-sheet] .model-picker-custom-head .model-picker-section-label > :first-child {
+  font-size: 18px;
+}
+[data-popover][data-sheet] .model-picker-custom-head .model-picker-requirement {
+  font-size: 14px !important;
+}
+[data-popover][data-sheet] .model-picker-custom-head .model-picker-requirement.is-invalid {
+  color: var(--partial) !important;
 }
 
 [data-popover][data-sheet] .model-picker-note {

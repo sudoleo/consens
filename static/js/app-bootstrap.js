@@ -440,6 +440,34 @@
   function checkedFamilies() {
     return (window.MODEL_FAMILIES || []).filter(family => document.getElementById(family.checkboxId)?.checked);
   }
+
+  // The first frame, reviewer copies and the picker's rebuilt rows all use
+  // the same local family icons. A cloned image loses its own listeners.
+  document.addEventListener("error", event => {
+    const image = event.target;
+    if (image.tagName !== "IMG" || !image.parentElement?.matches(
+      ".composer-model-icon, .model-picker-family-mark, .model-picker-preset-mark")) return;
+    const provider = image.parentElement.dataset.provider;
+    const src = image.getAttribute("src");
+    const family = (window.MODEL_FAMILIES || []).find(item => provider ? item.provider === provider : item.icon === src);
+    if (!family?.icon) return;
+    const name = family.shortLabel || family.title || family.label || family.provider;
+    const capitals = name.match(/[A-Z]/g);
+    const fallback = document.createElement("span");
+    fallback.className = "model-mark-fallback";
+    fallback.setAttribute("aria-hidden", "true");
+    fallback.textContent = capitals?.length > 1 ? capitals.slice(0, 2).join("") : name.slice(0, 2);
+    image.replaceWith(fallback);
+    image.removeAttribute("src");
+    // Retry once, off the page. A second failure cannot re-enter this
+    // listener or leave a broken image in place of the initials.
+    window.setTimeout(() => {
+      if (!fallback.isConnected) return;
+      image.addEventListener("load", () => fallback.replaceWith(image), { once: true });
+      image.src = family.icon;
+    }, 500);
+  }, true);
+
   // The provider marks of the start bar (agent-mode.js renderComposerMode
   // draws the same nodes and keeps them while the families stay).
   function seedModelIcons(icons) {
@@ -515,8 +543,6 @@
     // buttons if it turns out to be a guest after all.
     const authTopActions = once("auth", document.getElementById("authTopActions"));
     if (authTopActions && guestExpected()) authTopActions.hidden = false;
-    // One greeting for every mode and for guests: it stands in the
-    // template and never changes while the page loads.
     // The composer starts with the words it will keep: Agent's new-chat line
     // (same words as agent-chat.js syncComposer), which a guest gets too
     // (app-init.js: guests type, and sign in when they send). A restored
@@ -579,7 +605,15 @@
     // (composer-starters.js): the curated ones swapped out in front of the
     // reader otherwise. Once the row is parsed: the note after it is there.
     const note = once("starters", document.querySelector("#composerStarters + .app-footer"));
-    if (note) window.App.composerStarters?.seed(note.previousElementSibling);
+    if (note) {
+      window.App.composerStarters?.seed(note.previousElementSibling);
+      // The control is fully parsed now. Show the same models while the
+      // account loads as on the first usable screen (composer-collapse.js).
+      if (agentLook && !watchPage && window.matchMedia("(max-width: 640px)").matches) {
+        const picker = document.getElementById("composerModelPicker");
+        if (picker) document.querySelector(".hero-greeting")?.append(picker);
+      }
+    }
     // The switch says "Watches" before it is ever painted as "Chat".
     if (!watchPage) {
       seeded.add("switch");

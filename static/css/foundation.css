@@ -73,6 +73,12 @@
      answer reader, sheets). One colour, sharp, never a blur. */
   --scrim: rgba(18, 19, 21, 0.32);
 
+  /* Question links and Send share the graphite fill. The warmer tint
+     also keeps enabled switches and the Watches indicator distinct. */
+  --orbit-light: #e3c391;
+  --orbit-disc: #252525;
+  --orbit-arrow: #fff3da;
+
   /* The agreement colour follows a run through to its result. */
   --light: var(--agree);
   --light-core: color-mix(in srgb, var(--agree) 88%, white);
@@ -147,6 +153,8 @@
 
 .dark-mode {
   --scrim: rgba(0, 0, 0, 0.56);
+  --orbit-disc: #e9e8e4;
+  --orbit-arrow: #27231d;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -183,7 +183,6 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
    field's colour cuts out the one before it. A see-through disc let the
    first logo show through the second. */
 :is(.composer-reviewers, .composer-mode-models).reviewers-off .composer-model-icon { color: var(--ink-3); }
-:is(.composer-reviewers, .composer-mode-models).reviewers-off .composer-model-icon img { opacity: .4; filter: grayscale(1); }
 :is(.composer-reviewers, .composer-mode-models).reviewers-off :is(.composer-reviewers-label, .composer-tool-label) { color: var(--ink-3); }
 .composer-reviewers[aria-expanded="true"] { background: var(--hover); }
 @media (hover: hover) and (pointer: fine) {
@@ -268,8 +267,6 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
     padding: 4px;
     background-clip: content-box;
   }
-  .chat-input-container .input-action-btn-primary::before { inset: 4px; }
-  .chat-input-container .input-action-btn-primary::after { inset: 3px; }
   /* Hit areas side by side, never over each other: (+) and the reviewers'
      chip each reach 4px out, so 8px stand between them (the row's gap and
      this margin; 4px + 4px from 360px down). The reviewers' chip is at
@@ -321,7 +318,7 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 .chat-input-container .agent-model-controls .model-picker-option:not(.model-picker-back-option) > .model-picker-option-chevron { margin-right: 0; }
 .chat-input-container .agent-model-controls .model-picker-back-option { min-height: 34px; padding-block: 6px; color: var(--ink-2); }
 .chat-input-container .agent-model-controls .model-picker-level-option .model-picker-preset-label { flex: 1 1 auto; }
-.chat-input-container .agent-model-controls .model-picker-section-label { padding: 8px 11px 4px; color: var(--ink-3); text-align: left; }
+.chat-input-container .agent-model-controls .model-picker-menu > .model-picker-section-label { padding: 8px 11px 4px; color: var(--ink-3); text-align: left; }
 .chat-input-container .agent-model-controls .model-picker-section-label ~ .model-picker-section-label { margin-top: 4px; border-top: 1px solid var(--line); padding-top: 10px; }
 
 /* An open menu must not be clipped by the row or covered by its neighbours. */
@@ -1095,8 +1092,6 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     margin: -3px;
     padding: 3px;
   }
-  .chat-input-container .input-action-btn-primary::before { inset: 3px; }
-  .chat-input-container .input-action-btn-primary::after { inset: 2px; }
 }
 
 /* ---- Phones: the start screen docks the field ------------------------------
@@ -1193,7 +1188,80 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
     margin-right: 13px;
     vertical-align: -5px;
   }
-  /* The heading stays put. Only fade it if there is no room above the field. */
+  /* One reviewer control, also while composing a draft. */
+  .hero-greeting > #composerModelPicker:not([hidden]) {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    min-height: 48px;
+    padding: 0 8px 0 0;
+    border: 0;
+    border-radius: 24px;
+    background: transparent;
+    color: var(--ink);
+    font: 500 .9375rem / 1.25 var(--font-sans);
+    letter-spacing: normal;
+    text-align: left;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .hero-greeting > #composerModelPicker:active { opacity: .65; }
+  .hero-greeting #composerModelLabel[data-short]:not([hidden]) { font-size: inherit; }
+  .hero-greeting #composerModelLabel::after { display: none; }
+  .hero-greeting > #composerModelPicker::after {
+    content: "";
+    position: static;
+    order: 2;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--ink-3);
+    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
+    mask: var(--chevron-mask) center / contain no-repeat;
+  }
+  .hero-greeting #composerModelIcons {
+    --mark-size: 38px;
+    --mark-overlap: 9px;
+    --logo-size: 21px;
+    padding-left: var(--mark-overlap);
+  }
+  .hero-greeting #composerModelIcons:empty { display: none; }
+  .hero-greeting #composerModelIcons .composer-model-icon {
+    width: var(--mark-size);
+    height: var(--mark-size);
+    margin-left: calc(-1 * var(--mark-overlap));
+    border: 2px solid var(--ground);
+    background: var(--raise);
+  }
+  .hero-greeting #composerModelIcons img { width: var(--logo-size); height: var(--logo-size); }
+  .hero-greeting #composerModelIcons:has(> :nth-child(5)) {
+    --mark-size: 32px;
+    --mark-overlap: 10px;
+    --logo-size: 17px;
+  }
+  @media (max-width: 360px) {
+    .hero-greeting > #composerModelPicker:not([hidden]) { gap: 7px; padding-right: 0; }
+    .hero-greeting #composerModelIcons:has(> :nth-child(4)) {
+      --mark-size: 30px;
+      --mark-overlap: 10px;
+      --logo-size: 16px;
+    }
+  }
+
+  /* The sheet lives inside the compact field. Only its menu needs to
+     participate in layout, including the last frame of dismissal. */
+  body.is-hero.composer-collapsed .composer-models:has(.model-picker-menu:is(.is-open, [data-sheet])) {
+    display: flex;
+    position: absolute;
+    width: 0;
+    height: 0;
+  }
+  body.is-hero.composer-collapsed .composer-models .model-picker-display { display: none; }
+
   /* Do not bring rows back halfway down the screen on dismissal. */
   body.is-hero:is(.keyboard-open, .keyboard-moving):not(.direct-comparison-active) .input-section > .composer-starters { display: none; }
   body.is-hero.start-greeting-yields:not(.direct-comparison-active) .hero-greeting {
@@ -1255,6 +1323,34 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 
   /* Keep the moving surface ready in the app, even after a lock/unlock. */
   html.native-app .input-section { will-change: transform; }
+}
+/* On a short screen the three full-height rows would cover the header
+   and push the reviewers into a field that is still closed. */
+@media (max-width: 640px) and (max-height: 520px) {
+  body.is-hero:not(.direct-comparison-active) {
+    & .hero-greeting-main {
+      font-size: 1.25rem;
+      padding-bottom: 48px;
+    }
+    & #composerStarters { margin-bottom: 8px; }
+    & .composer-starter { min-height: 44px; line-height: 44px; }
+    @media (orientation: landscape) {
+      & .hero-greeting-main > span { display: inline; }
+      & .composer-starters { flex-direction: row; gap: 6px; }
+      & .composer-starter {
+        --illustration-size: 20px;
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 0 4px;
+        font-size: var(--font-size-ui);
+      }
+      & .composer-starter::before { margin-right: 6px; }
+      & .composer-starter::after { display: none; }
+      @media (max-width: 540px) {
+        & .composer-starter::before { display: none; }
+      }
+    }
+  }
 }
 /* In a chat the keyboard leaves 8px of air too (shell.css lifts the block),
    the same as on the start screen. Opened, the field grows upward from the
@@ -1335,11 +1431,11 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   /* Send reaches 4px into the 6px gap. Leave the microphone its own 4px. */
   #dictate { margin-right: 2px; }
 }
-@media (max-width: 360px) {
-  /* Make room for the German hint in the closed pill. Send returns as
-     soon as the field opens or there is something to send. */
-  body.composer-collapsed .chat-input-container:has(> #questionInput:placeholder-shown)
-    #dictate:not([hidden]) ~ #sendButton[data-icon="send"]:disabled { display: none; }
+@media (max-width: 340px) {
+  /* The German hint fits beside both buttons at 320px. Keep the
+     microphone in place when the first keystroke enables Send. */
+  body.composer-collapsed .chat-input-container:has(#dictate:not([hidden])) > #questionInput { padding-inline: 0; }
+  body.composer-collapsed #questionInput::placeholder { letter-spacing: var(--tracking-tight); }
 }
 @media (pointer: coarse) and (min-width: 641px) {
   /* The touch gap beside (+) replaces the model row's auto margin.
@@ -1364,4 +1460,69 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 #dictationMeter i:first-child, #dictationMeter i:last-child { height: 10px; }
 @media (prefers-reduced-motion: reduce) {
   #dictationMeter i { transform: none; transition: none; }
+}
+
+/* Shared illustrations for Chat and Watches. Small landscape phones keep
+   a single line of examples. Forced colours keep the inline SVGs. */
+@media (forced-colors: none) and (max-width: 640px), (forced-colors: none) and (min-height: 501px) {
+  :is(.composer-starter, .aw-starter, .native-history-login, .native-history-empty)::before {
+    content: "";
+    display: inline-block;
+    width: var(--illustration-size);
+    height: var(--illustration-size);
+    margin: 0 12px 0 -2px;
+    vertical-align: middle;
+    background: url(../icons/ios-suggestions.svg) 0 calc(-1 * var(--starter-cell, 12) * var(--illustration-size)) / 100% auto no-repeat;
+  }
+  .composer-starters .starter-icon,
+  .aw-starters .aw-starter-icon { display: none; }
+  [data-starter="rail"] { --starter-cell: 0; }
+  [data-starter="phone"] { --starter-cell: 1; }
+  [data-starter="four_day_week"], [data-starter="calendar"] { --starter-cell: 2; }
+  [data-starter="city"] { --starter-cell: 3; }
+  [data-starter="season"] { --starter-cell: 4; }
+  [data-starter="coffee"] { --starter-cell: 5; }
+  [data-starter="bike"] { --starter-cell: 6; }
+  [data-starter="music"] { --starter-cell: 7; }
+  [data-starter="language"] { --starter-cell: 8; }
+  [data-starter="price"] { --starter-cell: 9; }
+  [data-starter="release"] { --starter-cell: 10; }
+  [data-starter="news"] { --starter-cell: 11; }
+
+  @media (max-width: 640px) {
+    .composer-starter, .aw-starter { --illustration-size: clamp(30px, 9.2vw, 40px); }
+  }
+  @media (max-width: 640px) and (min-height: 740px) {
+    body.is-hero:not(.direct-comparison-active) .composer-starter {
+      min-height: 58px;
+      line-height: 58px;
+    }
+    .aw-starters .aw-starter { min-height: 54px; line-height: 54px; }
+    .aw-hero .aw-starters { margin-top: clamp(12px, 42svh - 284px, 120px); }
+  }
+  @media (min-width: 641px) {
+    .aw-starter { --illustration-size: 24px; }
+    .aw-starter::before { margin-right: 7px; }
+    body.is-hero:not(.direct-comparison-active) .composer-starter {
+      --illustration-size: 32px;
+      padding-top: 52px;
+      color: var(--ink);
+      font-weight: 450;
+    }
+    body.is-hero:not(.direct-comparison-active) .composer-starter::before {
+      position: absolute;
+      top: 10px;
+      left: var(--hero-edge);
+      width: var(--illustration-size);
+      height: var(--illustration-size);
+      mask: none;
+    }
+    body.is-hero:not(.direct-comparison-active) .composer-starter::after { top: 26px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.composer-starter, .aw-starter)::before {
+      transition: transform var(--dur-press) var(--ease-out);
+    }
+    :is(.composer-starter, .aw-starter):active::before { transform: scale(.9); }
+  }
 }

@@ -655,6 +655,9 @@
     raise(ghost, null);
     const scrolled = element.scrollTop;
     draw();
+    // A redraw can replace the grip. The observer restores it after this
+    // task, too late to include its height in the destination of the slide.
+    placeChrome(current);
     element.scrollTop = 0;
     if (scrolled) ghost.scrollTop = scrolled;
     slide(current, ghost, { fromHeight: height, back, done: () => { lower(ghost); ghost.remove(); } });

@@ -68,10 +68,8 @@ html.native-app .input-section > .app-footer { display: none; }
     & .input-section > .chat-input-container { margin-bottom: 0; }
   }
 
-  /* Keep the heading still as the picker returns to the expanded field. */
   html.native-tabs body.is-hero:not(.direct-comparison-active) .hero-greeting {
     bottom: max(53svh, calc(252px + var(--native-foot)));
-    padding-bottom: 64px;
   }
   html.native-tabs body.is-hero:not(.direct-comparison-active) .composer-starters {
     margin-bottom: clamp(16px, 2.5svh, 24px);
@@ -81,81 +79,6 @@ html.native-app .input-section > .app-footer { display: none; }
   html.native-tabs body.is-hero:not(.direct-comparison-active) .input-section:has(#questionInput:not(:placeholder-shown)) > .composer-starters {
     display: none;
   }
-  .hero-greeting > #composerModelPicker:not([hidden]) {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    max-width: 100%;
-    min-height: 48px;
-    padding: 0 8px 0 0;
-    border: 0;
-    border-radius: 24px;
-    background: transparent;
-    color: var(--ink);
-    font: 500 .9375rem / 1.25 var(--font-sans);
-    letter-spacing: normal;
-    text-align: left;
-    cursor: pointer;
-    pointer-events: auto;
-  }
-  .hero-greeting > #composerModelPicker:active { opacity: .65; }
-  .hero-greeting #composerModelLabel[data-short]:not([hidden]) { font-size: inherit; }
-  .hero-greeting #composerModelLabel::after { display: none; }
-  .hero-greeting > #composerModelPicker::after {
-    content: "";
-    position: static;
-    order: 2;
-    flex: none;
-    width: 14px;
-    height: 14px;
-    background: var(--ink-3);
-    -webkit-mask: var(--chevron-mask) center / contain no-repeat;
-    mask: var(--chevron-mask) center / contain no-repeat;
-  }
-  .hero-greeting #composerModelIcons { padding-left: 9px; }
-  .hero-greeting #composerModelIcons:empty { display: none; }
-  .hero-greeting #composerModelIcons .composer-model-icon {
-    width: 38px;
-    height: 38px;
-    margin-left: -9px;
-    border: 2px solid var(--ground);
-    background: var(--raise);
-  }
-  .hero-greeting #composerModelIcons img { width: 21px; height: 21px; }
-  .hero-greeting #composerModelIcons:has(> :nth-child(5)) {
-    padding-left: 10px;
-  }
-  .hero-greeting #composerModelIcons:has(> :nth-child(5)) .composer-model-icon {
-    width: 32px;
-    height: 32px;
-    margin-left: -10px;
-  }
-  .hero-greeting #composerModelIcons:has(> :nth-child(5)) img { width: 17px; height: 17px; }
-
-  /* Name and reviewers read as one row. Keep the higher-cost notice
-     for Pro and the list of models in a custom selection. */
-  html.native-tabs [data-sheet] .model-picker-preset-option {
-    min-height: 56px;
-  }
-  html.native-tabs [data-sheet] .model-picker-preset-option:not(:has(.model-picker-pro-badge), .model-picker-custom-option.is-selected) .model-picker-preset-hint {
-    position: absolute;
-    clip-path: inset(50%);
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-  }
-  html.native-tabs [data-sheet] .model-picker-preset-mark {
-    width: clamp(24px, 7.5vw, 32px);
-    height: auto;
-    aspect-ratio: 1;
-    margin-left: -6px;
-    opacity: 1;
-  }
-  html.native-tabs [data-sheet] .is-selected .model-picker-preset-mark { filter: none; }
-  html.native-tabs [data-sheet] .model-picker-preset-mark img { width: 56%; height: 56%; }
 
   html.native-tabs-ready body:is(.is-hero, .direct-comparison-preview) #toggleSidebarButton,
   html.native-tabs-ready body:is(.is-hero, .direct-comparison-preview):not(.is-watch-view, .project-armed, .temporary-chat):has(#questionInput:placeholder-shown) #mobileNewRunButton,
@@ -360,51 +283,10 @@ html.native-app .input-section > .app-footer { display: none; }
   }
 }
 
-/* Chat and Watches share the same miniature drawings. Dynamic suggestions
-   refer to recent chats rather than a guessed subject. */
 @media (max-width: 640px) and (forced-colors: none) {
-  html.native-tabs :is(.composer-starter, .aw-starter) {
-    --illustration-size: clamp(30px, 9.2vw, 40px);
-  }
-  html.native-tabs :is(.composer-starter .starter-icon, .aw-starter .aw-starter-icon) { display: none; }
-  html.native-tabs :is(.composer-starter, .aw-starter, .native-history-login, .native-history-empty)::before {
-    content: "";
-    display: inline-block;
-    width: var(--illustration-size);
-    height: var(--illustration-size);
-    margin: 0 12px 0 -2px;
-    vertical-align: middle;
-    background: url(../icons/ios-suggestions.svg) 0 calc(-1 * var(--starter-cell, 12) * var(--illustration-size)) / 100% auto no-repeat;
-  }
   html.native-tabs :is(.native-history-login, .native-history-empty)::before {
     --illustration-size: 64px;
     display: block;
     margin: 0 auto 16px;
-  }
-  [data-starter="rail"] { --starter-cell: 0; }
-  [data-starter="phone"] { --starter-cell: 1; }
-  [data-starter="four_day_week"], [data-starter="calendar"] { --starter-cell: 2; }
-  [data-starter="city"] { --starter-cell: 3; }
-  [data-starter="season"] { --starter-cell: 4; }
-  [data-starter="coffee"] { --starter-cell: 5; }
-  [data-starter="bike"] { --starter-cell: 6; }
-  [data-starter="music"] { --starter-cell: 7; }
-  [data-starter="language"] { --starter-cell: 8; }
-  [data-starter="price"] { --starter-cell: 9; }
-  [data-starter="release"] { --starter-cell: 10; }
-  [data-starter="news"] { --starter-cell: 11; }
-  @media (min-height: 740px) {
-    html.native-tabs body.is-hero:not(.direct-comparison-active) .composer-starter {
-      min-height: 58px;
-      line-height: 58px;
-    }
-    html.native-tabs .aw-starter { min-height: 54px; line-height: 54px; }
-    html.native-tabs .aw-starters { margin-top: clamp(12px, 42svh - 284px, 120px); }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    html.native-tabs :is(.composer-starter, .aw-starter)::before {
-      transition: transform var(--dur-press) var(--ease-out);
-    }
-    html.native-tabs :is(.composer-starter, .aw-starter):active::before { transform: scale(.9); }
   }
 }

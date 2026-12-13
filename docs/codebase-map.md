@@ -740,22 +740,21 @@ Forschung und Anbieter. Der Sprachwechsel behält die erlaubten Query-Parameter.
 sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
 Änderungen in anderen Tabs und einer Wiederherstellung aus dem Browsercache.
 
-Die Startseite (`templates/landing.html`) zeigt hinter dem silbernen Signet
-die originale Galaxie aus `static/brand/stardust.webp`. Die CSS-Maske blendet
-die Textur vor der Schrift aus. Beide Farbschemata nutzen dasselbe Bild.
-`#product` nennt „Agent harness“ über dem Titel „One AI does the work.
-Several check it.“ / „Eine KI arbeitet, mehrere prüfen.“. Die Markenkarte
-`og-home-v2.png` stammt aus `og_image.BRAND_HEADLINE`. `#landingField`
-öffnet den Composer. Die Navigation und der Einstieg füllen zusammen
-mindestens die sichtbare Fensterhöhe (100 svh). Beim Scrollen oder über
-„Demo ansehen“ gelangt man zum Film.
-Der Titel und die Begrüßung in der Web-App teilen sich die Schriftstärke
-und den Buchstabenabstand (`--tracking-hero` in `typography.css`).
-Die App zeigt das Signet bei der regulären Begrüßung ab 680 px Höhe, am
-Handy (bis 640 px) links über der Begrüßung. In der iPhone-App entfällt es
-(`html.launch-covered`, [ios-app.md](ios-app.md) „Abdeckung“).
-`brand_mark(silver=true)` nutzt dieselbe Kontur wie die Wortmarke und
-enthält SVG-IDs für die Verläufe, deshalb nur einmal pro Seite einsetzen.
+Auf der Startseite (`templates/landing.html`) stehen die drei Modellmarken
+von ChatGPT, Claude und DeepSeek über „Agent harness“ / „Agent-Harness“.
+Die Gruppe `.lc-reviewers` nutzt dieselben gehashten `providers[key].icon_url`
+wie die vollständige Liste unter `#models`. Die Namen stehen in der Liste.
+Die Gruppe gehört zum Titelbild und ist für Screenreader ausgeblendet.
+Das einfarbige Zeichen bleibt bei der Wortmarke in der Navigation.
+
+`#product` zeigt „One AI does the work. Several check it.“ / „Eine KI arbeitet,
+mehrere prüfen.“. Die Markenkarte `og-home-v2.png` stammt aus
+`og_image.BRAND_HEADLINE`. Titel und App-Begrüßung verwenden die gemeinsame
+Schriftstärke und am Rechner `--tracking-hero` aus `typography.css`.
+`#landingField` öffnet den Composer über `/app?focus=1`. Beide Frage-Links
+teilen sich den Pfeil (`partials/send_icon.html`) und die Füllfarbe mit der
+App. Bei normaler Fensterhöhe beginnt das erste Beispiel bereits im
+sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
 `#harness` enthält einen stummen Produktfilm mit vier Kapiteln.
 Im ersten vergleichen die Prüfmodelle ein Handyangebot und den Einzelkauf
@@ -841,15 +840,13 @@ nimmt der Demo-Knopf den Platz des Senden-Knopfs ein (`components-misc.css`:
 `#sendButton[data-icon="send"]` ist ausgeblendet, solange der Chip sichtbar
 ist; im Lauf als Stopp-Knopf, beim Tippen, im Agent-Modus und im
 eingeklappten Handy-Composer steht Senden wie immer da).
-Das Licht am Senden-Knopf kommt aus `static/css/send-glow.css`.
-Für `#sendButton` in der App liegt der Reflex unten links auf dem Kreis. Der Pfeil wechselt je nach Theme zwischen
-Elfenbein und Graphit. „Try the demo“ behält das Hausgrün. Die Bewegung
-steht beim Bedienelement. In `shell.css` steigt und sinkt das Licht seit
-2026-10-31 im halben Takt (`send-glow-wait`, Grenzen per `--glow-rest`/
-`--glow-rise`), schwach, solange das Feld leer ist, heller mit Text, Hover am
-hellsten; ohne Bewegung steht es (leer halb so stark). Beim Stopp-Knopf atmet
-es seit 2026-10-02 nur in der Deckkraft (`send-glow-breathe`, kein
-umlaufendes Licht, Start-Ring und Stopp-Einblendung deutlich kleiner).
+`#sendButton` enthält den Pfeil `.send-arrow` und das Quadrat `.send-stop`
+dauerhaft. `query-send.js` setzt `data-icon` auf `send` oder `stop` und
+aktualisiert `.is-cancel-action` und den zugänglichen Namen. Auch im
+laufenden Chat kann eine Nachricht an den Agenten das Senden freigeben.
+`shell.css` zeigt das passende Symbol. Der inaktive Kreis ist grau, die
+aktive Füllung wechselt je nach Theme zwischen Graphit und warmem Weiß.
+`send-glow.css` gehört nur zum grünen Demo-Angebot für Gäste.
 `static/demo.js` erkennt den Parameter und startet die Demo automatisch in der
 echten App. Dabei wird zuerst die vollständige Frage in den Composer getippt;
 beim simulierten Absenden wandert sie in den Thread-Kopf, der Composer wird
@@ -1265,11 +1262,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bestätigung (`html.native-tabs-ready`) ersetzen die Tabs das Menü auf
   dem Start. Dazu zählt `App.composer.isStartScreen()` auch die leere
   Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
-  Verlaufs (`#nativeHistoryHeader`). `#composerModelPicker` steht bei
-  eingeklappter Eingabe auf dem Start unter der Begrüßung und kehrt beim
-  Tippen in die Modellzeile zurück. `static/icons/ios-suggestions.svg`
-  liefert die Bilder zu `data-starter` für Beispielfragen und Watches
-  sowie die Uhr für einen leeren Verlauf.
+  Verlaufs (`#nativeHistoryHeader`). `composer-collapse.js` platziert
+  `#composerModelPicker` in App und mobilem Browser unter der Begrüßung.
+  `native-navigation.js` merkt sich bis zum Anschluss der Bedienelemente
+  durch `app-init.js` den letzten Tipp auf die Prüfer oder einen Tab.
+  Eine begonnene Eingabe oder ein Dialog hat Vorrang.
+  `static/icons/ios-suggestions.svg` liefert die Bilder zu `data-starter`
+  für Beispielfragen und Watches im Web und auf dem iPhone sowie die Uhr
+  für den leeren iPhone-Verlauf.
   `#nativeKeyboardDone` schließt die Tastatur am Entwurf. Die Leiste
   weicht im Thread, bei Tastatur, Blättern und tieferen Einstellungen.
   Tests in `tests/e2e/test_ios_navigation.py`.
@@ -1463,7 +1463,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Fläche unter der schwebenden Tastaturleiste weiter. Zustände:
     `data-sheet="start"` (unterer Bildschirmrand), `"in"` (offen), `"out"` (fährt in
     `--dur-sheet-out` hinab), `"ghost"` (die Ebene, die beim Weiterblättern zur
-    Seite gleitet). Beim Schließen bleibt das Blatt bis zum Ende mit seinem
+    Seite gleitet). `turn()` setzt den Griff nach dem Aufbau der neuen
+    Ebene vor dem Messen der Zielhöhe wieder ein. Beim Schließen bleibt
+    das Blatt bis zum Ende mit seinem
     bisherigen `display` sichtbar, auch wenn sein Modul `hidden` setzt oder es
     über `leave` entfernen lässt. Während der Bewegung sind sowohl das
     ausfahrende Blatt als auch die abgelöste Ebene `aria-hidden` und `inert` (die Kopie
@@ -1754,10 +1756,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`model-picker.js`** — Beim Start synchronisiert `initCustomModelPicker`
   nur den sichtbaren Knopf. Die Optionen entstehen beim Öffnen, unveränderte
   Beschriftungen bleiben stehen. In der mobilen Anbieterliste steht das gewählte
-  Modell unter seinem Anbieter. Der Kopf mit dem Rückweg bleibt beim Scrollen
-  unter dem Griff stehen. `renderBackRow` stellt den Fokus anhand des
-  `data-focus-key` auf der besuchten Zeile wieder her, auch wenn ein anderes
-  Modell aktiv ist. Modellauswahl/Custom-Picker, Default-Modelle,
+  Modell unter seinem Anbieter. Der Kopf `.model-picker-custom-head` mit
+  Rückweg, Anzahl und Schalter bleibt beim Scrollen im Desktop-Menü und
+  im mobilen Blatt stehen. `scroll-padding` hält die Tastaturmarkierung
+  unter dem Kopf sichtbar. Auf üblichen Telefonen zeigt die eigene
+  Auswahl fünf ganze Zeilen, die restlichen sind im Blatt scrollbar.
+  `enterOwnLevel` merkt sich den Scrollstand und den `data-focus-key`.
+  `returnToLevel` stellt beim Zurückgehen und bei der Modellwahl den
+  Ausschnitt und den Fokus auf der besuchten Zeile wieder her.
+  `app-bootstrap.js` fängt Ladefehler der Modellbilder auch für kopierte
+  Marken ab. Die Initialen halten den Platz, während ein einzelner
+  Ladeversuch nach 500 ms das Bild im Hintergrund erneut anfordert.
+
+  Modellauswahl/Custom-Picker, Default-Modelle,
   Persistenz als Kontoeinstellungen `compare_models`, `consensus_model` und
   `consensus_preset` über `App.userSettings` (lokale Kopie unter den bisherigen
   `pref_check_*`/`pref_select_*`/`pref_consensus_preset`-Schlüsseln;
@@ -2148,7 +2159,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (7 px) am Menü-Knopf und am Watches-Reiter der Sidebar, bis Watches geöffnet
   wurde. Beide verwenden wie der Desktop-Reiter `--watch-hint`. Der Ton und die
   eingeschalteten Schalter (`--switch-on`, `--switch-on-knob` in `variables.css`)
-  folgen dem Senden-Knopf (`--orbit-*` in `send-glow.css`). Bei reduzierter
+  verwenden die gemeinsame Palette (`--orbit-*` in `foundation.css`). Bei reduzierter
   Bewegung wechseln Schalter direkt in die neue Position. Die Statusfarben
   für Watch-Ergebnisse und Modellübereinstimmung bleiben davon unabhängig.
   Alle Icons teilen Tinte (`--ink`), 22-px-Glyphen und
@@ -4157,8 +4168,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`agent-mode.js`** — gruppiertes Lauf-Panel (Status-Hub, Timer; die Namen
   „agent-mode" sind historisch und meinen den Consensus-Lauf, nicht Agent Beta),
   der Moduswähler `#runModeSelect` samt Settings-Spiegel `#runModeSetting` und
-  die Werkzeuge des Startbildschirms. Seit 2026-10-30 ist der Composer dort
-  **eine Fläche, eine Reihe** (Max): `(+)` · `#composerTools` (Arbeitsplatz
+  die Werkzeuge des Startbildschirms. Auf dem Desktop teilen sie sich eine
+  Zeile mit der Modellauswahl und dem Sendeknopf. Die Reihenfolge ist
+  `(+)` · `#composerTools` (Arbeitsplatz
   `#composerWorkspaceButton`) · `#composerModelPicker` (Anbieter-Marken der
   nächsten Frage, in Agent mit „N KIs prüfen mit“) · Modell-Chip · Senden.
   Reasoning hat seit 2026-10-31 keinen eigenen Knopf mehr in der Reihe (Max,
@@ -5549,8 +5561,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   frühestens nach 10 min erneut). Verborgene Seiten fragen nie periodisch
   und laden nicht wiederholt — jeder Reload kostet die Start-Reads des Kontos.
   Umami: `app_updated` (`reopened`).
-- **Der Lichtweg (Agent, seit 2026-10-02)** — das Hauslicht aus
-  `send-glow.css` sitzt am Senden-Knopf und an der Agreement-Zahl: beim ersten
+- **Hervorhebung im Agenten** — Beim ersten
   Markieren einer geprüften Antwort (`#agentAnswerBody.is-marks-revealing`)
   fängt `.agent-agreement-num` das Licht einmal ein. Den Fortschritt der
   Vergleichsmodelle zeigen seit 2026-10-07 die Modell-Icons in der
@@ -5610,20 +5621,34 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Browser der Hinweis. In der App weichen die Zeilen einem Entwurf
   ganz, damit er nach dem Schließen der Tastatur die Begrüßung nicht verdrängt.
   Bis 640 px stellt `placeGreetings` die vorhandenen Begrüßungen neben
-  die `.input-section`, bei größeren Breiten wieder hinein. So bleibt
-  der Spruch an seinem Platz im Fenster, auch wenn sich Höhe und
-  Tastaturversatz des Felds gleichzeitig ändern. Beim Öffnen legt
-  `animateToggle` die Feldhöhe einmal fest und blendet die zusätzliche
-  Fläche von unten über `clip-path` ein. Das (+)-Menü öffnet nach oben.
+  die `.input-section`, bei größeren Breiten wieder hinein. So bewegt
+  sich die Begrüßung mit den Prüfern unabhängig vom Eingabefeld.
+  `app-bootstrap.js` setzt den Knopf schon im ersten Bild unter die
+  Überschrift. `placePicker` verschiebt denselben Knopf samt zugänglichem
+  Namen und Menüanker bei Platzmangel, im Projekt, im temporären Chat oder
+  im Vergleich zurück in die Modellzeile. Öffnen unter der Begrüßung
+  lässt die leere Eingabe eingeklappt.
+
+  Im mobilen Browser blendet `animateToggle` die zusätzliche Fläche bei
+  fester Zielhöhe über `clip-path` ein. Mit nativen Tabs bekommt das Feld
+  sofort den Fokus. Es öffnet sich mit der Tastaturmeldung, spätestens
+  bei `beforeinput` oder nach `--dur-state` bei externer Tastatur.
+  `movePhoneField` bewegt Höhe und Text relativ zum unteren Feldrand.
+  Die Bewegung übernimmt `--dur-keyboard` und `--ease-keyboard` von der
+  iOS-Tastatur. Ohne Tastaturmeldung gilt die normale Dauer `--dur-state`.
+  Die erste Zeile kann währenddessen schon Eingaben annehmen. Bei einem
+  Umbruch hat die neue Texthöhe Vorrang. Das (+)-Menü öffnet nach oben.
   Konnten die Chatmodelle nicht laden, öffnet sich die
   Pille für „Reload models“ in ihrer Zeile (`agent-chat.js`). Hat die Person
   das Feld selbst geöffnet, bleibt es offen, wenn der Start wieder andockt,
   und ebenso hinter einem Dialog, den es öffnet (Login eines Gasts). Ein `input` eines leeren,
   nicht fokussierten Feldes (die Seite meldet ein geleertes Feld) lässt die
   Pille stehen. Mit offener Tastatur gehen Liste und Hinweis (`composer.css`),
-  die Begrüßung bleibt stehen. Nur bei Platzmangel blendet sie aus
-  (`body.start-greeting-yields`). `syncStartRoom` vergleicht den Platz
-  mit der Zielkante des Felds, auch während einer Richtungsänderung.
+  die Begrüßung rückt mit den Prüfern nach oben. Erst wenn der Platz
+  unter der Kopfleiste ausgeht, blendet sie aus (`body.start-greeting-yields`).
+  `syncStartRoom` misst den unverschobenen Block und die Zielkante des
+  Felds, auch während einer Richtungsänderung. Bei höchstens 520 px Höhe
+  werden die Beispiele kompakter und stehen im Querformat nebeneinander.
   Die erste Frage
   bewegt das Feld damit nicht mehr: es steht schon, wo der Chat es hat. Ein
   stehendes Zitat (`#composerQuote`) zählt wie ein Anhang als „Angefangenes“
@@ -6927,9 +6952,9 @@ Review, Quellen oder `_agentRenderSerial` neu (sonst würde jede Live-Aktualisie
 die Animation neu starten); `revealMarks` setzt eine laufende Animation nach einem
 neuen DOM über negative Verzögerungen fort — seit 2026-10-03 auch, wenn der
 neue Render selbst kein `reveal` verlangt (`reveal: false`), solange derselbe
-`answer_hash` noch im Reveal-Fenster ist; vorher standen dann alle Marken schlagartig da. `query-send.js::setSendButtonRunning`
-tauscht das Icon nur bei echtem Zustandswechsel (`data-icon`) und setzt beim Start
-eines Laufs einmal `is-launching` (drei Bögen fächern aus, `shell.css`).
+`answer_hash` noch im Reveal-Fenster ist; vorher standen dann alle Marken schlagartig da.
+`query-send.js::setSendButtonRunning` steuert über `data-icon`, welches
+der beiden Symbole im Sendeknopf sichtbar ist.
 `agent-chat.js::project` rendert die Leiste unter der Antwort schon während des
 Laufs, sobald die Review die fixierte Antwort als Version hält: `renderAudit`
 baut sie mit wartendem „Notes“ und „Reviewing the answer…“ am Ende (UX-Audit

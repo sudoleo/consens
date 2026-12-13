@@ -246,6 +246,10 @@ describe("agent mode panel projection", () => {
     expect(picker.hidden).toBe(false);
     expect(reviewers.hidden).toBe(true);
 
+    // Enter the chat while the start mark is waiting for its retry.
+    const source = document.querySelector("#composerModelIcons .composer-model-icon");
+    source.innerHTML = '<span class="model-mark-fallback">OA</span>';
+    window.App.createModelMark = provider => Object.assign(document.createElement("img"), { src: `/${provider}.svg` });
     document.body.classList.remove("is-hero");
     window.App.renderComposerMode();
     expect(document.getElementById("composerTools").hidden).toBe(true);
@@ -260,6 +264,8 @@ describe("agent mode panel projection", () => {
     expect(reviewers.title).toBe("Independent reviewers follow the agent’s work and pause it when in doubt. Choose them here.");
     const [mark] = reviewers.querySelectorAll(".composer-model-icon");
     expect(mark.dataset.provider).toBe("openai");
+    expect(mark.querySelector("img").getAttribute("src")).toBe("/openai.svg");
+    expect(source.textContent).toBe("OA");
     // Named once, by the button.
     expect(mark.getAttribute("aria-hidden")).toBe("true");
     expect(mark.hasAttribute("role")).toBe(false);

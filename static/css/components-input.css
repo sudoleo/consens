@@ -230,39 +230,12 @@ body.is-hero .input-section:has(> .agent-composer-notice:not([hidden])) > .compo
 }
 .hero-greeting > span { display: block; }
 .hero-greeting > span + span { color: var(--ink-3); }
-.hero-mark { display: none; }
-@media (min-height: 680px) {
-  .hero-mark {
-    position: absolute;
-    display: block;
-    right: var(--hero-edge, 25px);
-    top: 50%;
-    transform: translateY(-50%);
-    width: min(13%, 102px);
-    height: auto;
-  }
-}
-/* A phone's greeting stands on the 20px edge of the docked block
-   (below): the mark keeps that edge, over the greeting. */
+/* On phones the reviewers and their marks belong with the greeting. */
 @media (max-width: 640px) {
-  .hero-mark {
-    top: auto;
-    bottom: calc(100% + 20px);
-    left: 0;
-    right: auto;
-    transform: none;
-    width: 56px;
-  }
   body.is-hero:not(.direct-comparison-active) {
     --hero-greeting-size: clamp(1.125rem, 6.65vw, 2rem);
   }
 }
-/* In the iPhone app the launch cover has shown the mark a moment before
-   (native-bridge.js): the start screen does not repeat it. With the keyboard
-   up the room over the greeting is the header's: the mark goes with the
-   examples. */
-html.launch-covered .hero-mark,
-body.keyboard-open .hero-mark { display: none; }
 /* The narrowest phones (a zoomed display, 320px): one size down, so the
    longer German sentence keeps its one line. */
 @media (max-width: 359px) {
@@ -351,12 +324,12 @@ body.is-hero .hero-greeting {
   }
 }
 
-/* Phone: a viewport anchor over the three 52px examples, note and pill.
-   Its position is independent of the keyboard, current text and list size. */
+/* Phone: reserve the reviewer's slot even while the button is in the field.
+   The resting height is what decides if it can come back (syncStartRoom). */
 @media (max-width: 640px) {
   body.is-hero:not(.direct-comparison-active) .hero-greeting {
     position: fixed;
-    bottom: calc(max(302px, 60svh - 78px) + env(safe-area-inset-bottom, 0px));
+    bottom: max(53svh, calc(310px + env(safe-area-inset-bottom, 0px)));
     left: calc(20px + env(safe-area-inset-left, 0px));
     right: calc(20px + env(safe-area-inset-right, 0px));
     z-index: 6;
@@ -365,21 +338,21 @@ body.is-hero .hero-greeting {
     transition: opacity var(--dur-press) var(--ease-out), visibility var(--dur-press) var(--ease-linear);
     font-size: var(--hero-greeting-size, var(--font-size-xl));
     line-height: 1.22;
+    letter-spacing: var(--tracking-tight);
     text-align: left;
     text-wrap: wrap;
     opacity: 1;
     visibility: visible;
     transform: none;
   }
-  html.native-app body.is-hero:not(.direct-comparison-active) .hero-greeting {
-    letter-spacing: var(--tracking-tight);
-    bottom: max(57svh, calc(302px + env(safe-area-inset-bottom, 0px)));
+  body.is-hero:not(.direct-comparison-active) .hero-greeting-main {
+    padding-bottom: 64px;
+    translate: 0 var(--greeting-shift, 0px);
   }
-  /* A third line in the small phone's privacy note raises all three
-     examples. Keep a little breathing room over the first one. */
-  @media (max-height: 640px) {
-    body.is-hero:not(.direct-comparison-active) .hero-greeting {
-      bottom: calc(350px + env(safe-area-inset-bottom, 0px));
+  @media (prefers-reduced-motion: no-preference) {
+    body.is-hero.keyboard-moving:not(.direct-comparison-active) .hero-greeting {
+      transition: translate var(--dur-keyboard) var(--ease-keyboard),
+        opacity var(--dur-press) var(--ease-out), visibility var(--dur-press) var(--ease-linear);
     }
   }
   body.is-hero:not(.direct-comparison-active) .hero-greeting > span { display: block; }
@@ -448,10 +421,16 @@ body.is-hero .consensus-section { display: none; }
   padding-bottom: 50px;
   position: relative;
   box-shadow: var(--card-shadow);
-  transition: border-color var(--dur-layer) var(--ease-standard), box-shadow var(--dur-layer) var(--ease-standard), background-color var(--dur-layer) var(--ease-standard),
-    border-radius var(--dur-state) var(--ease-out);
   overflow: hidden;
   isolation: isolate;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-input-container {
+    transition: border-color var(--dur-layer) var(--ease-standard),
+      box-shadow var(--dur-layer) var(--ease-standard), background-color var(--dur-layer) var(--ease-standard),
+      border-radius var(--dur-state) var(--ease-out);
+  }
 }
 
 /* Im Light Theme ist das Eingabefeld eine wirklich weiße Arbeitsfläche statt

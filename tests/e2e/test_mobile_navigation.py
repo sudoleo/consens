@@ -445,7 +445,6 @@ def test_one_line_thread_composer_is_a_pill(browser, phase4_server, width):
         seed_long_answer(page)
         page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
         expect(composer).to_have_css('border-top-left-radius', pill)
-        # Motion that ends: the light of an idle Send breathes on (send-glow.css).
         page.wait_for_function("() => !document.getAnimations().some(animation => animation.playState === 'running'"
                                " && animation.effect?.getComputedTiming().iterations !== Infinity)")
         box = composer.bounding_box()

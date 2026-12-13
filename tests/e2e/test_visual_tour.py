@@ -114,7 +114,7 @@ AUDIT_JS = r"""
   const ownText = el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim();
   const lum = ([r, g, b]) => { const f = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const over = (top, bottom) => { const a = top[3]; return [0, 1, 2].map(i => top[i] * a + bottom[i] * (1 - a)).concat(1); };
-  // A fill drawn by ::before/::after (Send, Sign up) is invisible to the walk.
+  // A fill drawn by ::before/::after is invisible to the walk.
   const paintedByPseudo = n => ['::before', '::after'].some(pseudo => {
     const st = getComputedStyle(n, pseudo);
     return st.content !== 'none' && (rgba(st.backgroundColor)[3] > 0 || st.backgroundImage !== 'none');

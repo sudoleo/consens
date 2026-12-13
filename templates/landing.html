@@ -63,16 +63,16 @@
   {% set film_language = 'de' if request.state.language is defined and request.state.language == 'de' else 'en' %}
   <main id="main" class="lc">
     <header class="lc-intro" id="product">
-      {% from "partials/brand.html" import brand_mark %}
-      <div class="lc-sky" aria-hidden="true">
-        <img class="lc-orbit" src="{{ asset_url('/static/brand/stardust.webp') }}" width="2880" height="960" fetchpriority="high" alt="">
-        {{ brand_mark("lc-symbol", width=140, height=100, silver=true) }}
+      <div class="lc-reviewers" aria-hidden="true">
+        {% for key in ("openai", "anthropic", "deepseek") if key in providers %}
+        <span><img src="{{ providers[key].icon_url }}" width="32" height="32" alt="" data-provider="{{ key }}"></span>
+        {% endfor %}
       </div>
       <div class="lc-pitch">
         <p class="lp-hero-kind">Agent harness</p>
         <h1 class="lp-hero-claim"><span>One AI does the work.</span> <span>Several check it.</span></h1>
         <div class="lc-actions">
-          <a id="landingField" class="lc-action" href="/app?focus=1" data-umami-event="landing_hero_open_app">Ask a question</a>
+          <a id="landingField" class="lc-action" href="/app?focus=1" data-umami-event="landing_hero_open_app">Ask a question{% include "partials/send_icon.html" %}</a>
           <a class="lc-film-link" href="#harness">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="#lc-play-icon"/></svg>
             <span>Watch the demo</span>
@@ -102,11 +102,11 @@
           <div class="lc-captions">
             <div class="lc-caption">
               <h2 class="lc-h2" id="review-title">A second look at the price.</h2>
-              <p class="lc-summary" id="review-summary">Claude and DeepSeek spot a €150 final payment. Buying the phone outright saves €100.</p>
+              <p class="lc-summary" id="review-summary">Claude and DeepSeek spot a <span class="lc-amount">€150 final payment</span>. Buying the phone outright <span class="lc-amount">saves €100</span>.</p>
             </div>
             <div class="lc-caption">
               <h2 class="lc-h2" id="watch-title">When the price drops.</h2>
-              <p class="lc-summary" id="watch-summary">A Watch checks daily and alerts you when the price drops below €700.</p>
+              <p class="lc-summary" id="watch-summary">A Watch checks daily and alerts you when the price drops <span class="lc-amount">below €700</span>.</p>
             </div>
             <div class="lc-caption">
               <h2 class="lc-h2" id="sources-title">Go straight to the source.</h2>
@@ -222,10 +222,9 @@
     </section>
 
     <section class="lc-end" aria-labelledby="start-title">
-      <img class="lc-horizon" src="{{ asset_url('/static/brand/horizon.webp') }}" width="2400" height="480" loading="lazy" alt="">
       <h2 class="lc-h2" id="start-title">Try it with your own question.</h2>
       <div class="lc-actions">
-        <a class="lc-action" href="/app?focus=1" data-umami-event="landing_bottom_open_app">Ask a question</a>
+        <a class="lc-action" href="/app?focus=1" data-umami-event="landing_bottom_open_app">Ask a question{% include "partials/send_icon.html" %}</a>
         <a class="lp-link" href="/app?demo=1" data-umami-event="landing_try_demo">Try a sample chat</a>
       </div>
       <p class="lc-foot">Please avoid personal or sensitive data. AI models can make mistakes.</p>

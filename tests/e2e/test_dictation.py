@@ -207,14 +207,18 @@ def test_dictation_touch_targets_stay_clear_of_send_and_model_picker(browser, ph
         page.set_viewport_size({"width": width, "height": 850})
         page.emulate_media(reduced_motion="reduce")
         expect(page.locator("#dictate")).to_be_visible()
-        if width == 320:
+        if width <= 640:
             page.wait_for_function("() => document.body.classList.contains('composer-collapsed')")
-            assert_tappable(page, "#dictate")
-            expect(page.locator("#sendButton")).to_be_hidden()
+            check_row()
+            expect(page.locator("#sendButton")).to_be_disabled()
+            mic_x = page.locator("#dictate").bounding_box()["x"]
             page.locator("#questionInput").tap()
             expect(page.locator("#sendButton")).to_be_visible()
+            assert abs(page.locator("#dictate").bounding_box()["x"] - mic_x) <= 1
         page.locator("#questionInput").fill("First question")
         check_row()
+        if width <= 640:
+            assert abs(page.locator("#dictate").bounding_box()["x"] - mic_x) <= 1
         _agent_answer_with_sources(page)
         page.locator("#questionInput").fill("Follow-up")
         check_row()

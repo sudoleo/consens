@@ -5,21 +5,34 @@
 .lc-page { background: var(--ground); }
 
 .lc-intro {
-  position: relative;
-  isolation: isolate;
-  overflow: clip;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: calc(100svh - 54px);
-  padding: clamp(68px, 10svh, 112px) var(--page-gutter);
-  background: radial-gradient(ellipse 52% 42% at 50% 30%, color-mix(in srgb, var(--ink-3) 9%, transparent), transparent);
+  min-height: clamp(440px, calc(82svh - 54px), 920px);
+  padding: clamp(64px, 11svh, 148px) var(--page-gutter) clamp(72px, 13svh, 186px);
   text-align: center;
 }
-.lc-pitch { position: relative; }
+.lc-reviewers {
+  display: flex;
+  margin-bottom: clamp(19px, 3.2svh, 34px);
+}
+.lc-reviewers span {
+  display: grid;
+  place-items: center;
+  width: clamp(46px, 6.6vw, 66px);
+  aspect-ratio: 1;
+  background: var(--raise);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.lc-reviewers span + span { margin-left: clamp(-11px, -1.1vw, -8px); }
+.lc-reviewers img { width: 55%; height: 55%; object-fit: contain; }
+/* Optically centre the mark in the visible part of an overlapping disc. */
+.lc-reviewers span:not(:last-child) img { margin-right: 8%; }
+.dark-mode .lc-reviewers [data-provider="openai"] { filter: brightness(0) invert(1); }
 .lp-hero-kind {
-  margin: 0 0 clamp(12px, 1.8svh, 22px);
+  margin: 0 0 clamp(14px, 2.25svh, 22px);
   color: var(--ink-3);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
@@ -29,63 +42,24 @@
 }
 .lp-hero-claim {
   margin: 0;
-  font-size: clamp(1.875rem, min(9.2vw, 9.6svh), 6.25rem);
+  font-size: clamp(1.875rem, min(9.4vw, 10svh), 6.25rem);
   font-weight: var(--font-weight-semibold);
   line-height: 1.05;
   letter-spacing: var(--tracking-hero);
   text-wrap: balance;
 }
-:lang(de) .lp-hero-claim { font-size: clamp(2.125rem, min(11.9vw, 9.6svh), 6.25rem); }
+:lang(de) .lp-hero-claim { font-size: clamp(2.125rem, min(12.5vw, 10svh), 6.25rem); }
 .lp-hero-claim span { display: block; }
 .lp-hero-claim span:last-child { color: var(--ink-3); }
-.lc-sky {
-  position: relative;
-  width: clamp(68px, min(15svh, 22vw), 152px);
-  margin-bottom: clamp(42px, 7svh, 84px);
-  pointer-events: none;
-}
-.lc-symbol {
-  display: block;
-  width: 100%;
-  height: auto;
-  position: relative;
-  overflow: visible;
-  filter: drop-shadow(0 4px 6px rgb(15 21 32 / 36%));
-}
-.lc-orbit {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-  width: 1220%;
-  max-width: none;
-  height: auto;
-  mix-blend-mode: multiply;
-  filter: invert(1) hue-rotate(180deg) saturate(1.6);
-  opacity: .67;
-  mask-image: radial-gradient(ellipse closest-side, #000 44%, transparent),
-    linear-gradient(#000 52%, transparent 70%);
-  mask-composite: intersect;
-}
-.dark-mode .lc-orbit {
-  filter: none;
-  mix-blend-mode: screen;
-  opacity: 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .lc-orbit { animation: lcUnfold var(--dur-beat) var(--ease-out); }
-}
-@keyframes lcUnfold {
-  from { scale: .92; }
-}
 @media (max-height: 430px) {
-  .lc-intro { padding-block: 22px; }
-  .lc-sky { width: clamp(44px, 14svh, 64px); margin-bottom: 20px; }
+  .lc-intro { min-height: calc(100svh - 54px); padding-block: 22px; }
+  .lc-reviewers { margin-bottom: 14px; }
+  .lc-reviewers span { width: 40px; }
   .lc-intro .lc-actions { margin-top: 12px; }
   .lp-hero-kind { margin-bottom: 8px; }
 }
-@media (forced-colors: active) {
-  .lc-sky { display: none; }
+@media (max-width: 359px) and (min-height: 431px) {
+  .lc-intro { min-height: calc(82svh - 54px); }
 }
 .lc-actions {
   display: flex;
@@ -106,10 +80,14 @@
   border-radius: var(--radius-pill);
 }
 .lc-action {
-  padding: 8px clamp(18px, 2vw, 26px);
-  background: var(--ink);
-  color: var(--ground);
+  min-height: 48px;
+  gap: 10px;
+  padding: 8px clamp(16px, 1.56vw, 20px) 8px clamp(20px, 2vw, 26px);
+  background: var(--orbit-disc);
+  color: var(--orbit-arrow);
+  font-weight: 550;
 }
+.lc-action svg { width: 19px; height: 19px; flex: none; }
 .lc-film-link { gap: 8px; }
 .lc-film-link svg { width: 21px; height: 21px; }
 .lc-example {
@@ -191,12 +169,12 @@
   .lc-replay { display: flex; width: fit-content; margin: 12px auto 0; }
 }
 @media (hover: hover) and (pointer: fine) {
-  .lc-action:hover { opacity: .88; }
+  .lc-action:hover { background-color: var(--button-bg-hover); }
   .lc-film-link:hover span, .lc-review a:hover { text-decoration: underline; text-underline-offset: .22em; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .lc-action, .lc-film-link {
-    transition: transform var(--dur-state) var(--ease-standard), opacity var(--dur-state) var(--ease-standard);
+    transition: transform var(--dur-state) var(--ease-standard), background-color var(--dur-state) var(--ease-standard);
   }
   .lc-action:active, .lc-film-link:active { transform: scale(var(--press-scale)); }
 }
@@ -206,7 +184,7 @@
 @media (max-width: 359px) {
   .lc-actions { gap: 6px 14px; }
   .lc-action, .lc-film-link { font-size: .875rem; }
-  .lc-action { padding-inline: 14px; }
+  .lc-action { gap: 5px; padding-inline: 14px 11px; }
 }
 
 .lc-h2 {
@@ -219,31 +197,11 @@
   text-wrap: balance;
 }
 .lc-end {
-  position: relative;
-  margin-top: clamp(116px, 16vw, 202px);
+  margin-top: clamp(76px, 10vw, 144px);
   text-align: center;
   padding-inline: var(--page-gutter);
 }
 .lc-actions .lp-link { font-size: clamp(.9375rem, 1.2vw, 1.0625rem); }
-.lc-horizon {
-  position: absolute;
-  pointer-events: none;
-  bottom: 100%;
-  left: 50%;
-  translate: -50% min(12%, calc(7vw - 27px));
-  width: min(1160px, calc(100vw - 32px));
-  height: auto;
-  max-width: none;
-  mix-blend-mode: multiply;
-  filter: invert(1) hue-rotate(180deg);
-  opacity: .63;
-  mask-image: radial-gradient(ellipse closest-side, #000 48%, transparent);
-}
-.dark-mode .lc-horizon { filter: none; mix-blend-mode: screen; opacity: .92; }
-@media (forced-colors: active) {
-  .lc-horizon { display: none; }
-}
-
 .lc-cutout { position: absolute; pointer-events: none; }
 .lc-films {
   position: relative;
@@ -275,6 +233,7 @@
   line-height: 1.4;
   text-wrap: pretty;
 }
+.lc-amount { white-space: nowrap; }
 .lc-chapters {
   display: none;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -584,16 +543,30 @@
   row-gap: 30px;
 }
 .lc-families li {
+  --family-size: 48px;
   display: grid;
   justify-items: center;
-  gap: 12px;
+  gap: 8px;
   width: calc(100% / 6);
   color: var(--ink-3);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   letter-spacing: -.015em;
 }
+/* Only the mark changes ink in dark mode. Its disc keeps the sheet tone. */
+.lc-families li::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: var(--family-size);
+  height: var(--family-size);
+  background: var(--raise);
+  border-radius: 50%;
+}
 .lc-families img {
+  grid-area: 1 / 1;
+  align-self: center;
+  width: calc(var(--family-size) - 20px);
+  height: calc(var(--family-size) - 20px);
   object-fit: contain;
   filter: brightness(0);
   opacity: .73;
@@ -610,8 +583,7 @@
 }
 @media (max-width: 640px) {
   .lc-families { row-gap: 26px; }
-  .lc-families li { width: 25%; gap: 8px; font-size: .8125rem; }
-  .lc-families img { width: 26px; height: 26px; }
+  .lc-families li { --family-size: 44px; width: 25%; font-size: .8125rem; }
 }
 .lc-foot {
   margin: 18px 0 0;
