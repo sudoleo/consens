@@ -145,8 +145,10 @@ bleiben mit einem Hinweis deaktiviert sichtbar; es werden keine Preise erfunden.
 
 Der vorhandene Consensus-Preset-/Model-Picker erscheint im Menü des Agent-Chips
 als Abschnitt „Reviewers“/„Prüfer“. Er wählt die Prüfer (die zugleich
-`compare_models` beantworten) aus derselben Konfiguration; Standard seit
-2026-11-01: Daily mit Claude Haiku 5.5 und DeepSeek V4.1 Flash. Agent
+`compare_models` beantworten) aus derselben Konfiguration. Standard ist
+Daily mit Claude Haiku 5.5 und GPT-6 Luna. Bei einem gespeicherten Daily
+aus Haiku und DeepSeek Flash ersetzt die App einmalig Flash durch Luna.
+Eine eigene Auswahl bleibt erhalten. Agent
 bietet keine zusätzliche Presetliste und keinen Synthese-/Consensus-Modell-Picker
 an. Manuelle Familien-/Modellwahl bleibt möglich. Null bis sechs Modelle sind
 erlaubt (Compare braucht weiter zwei). Ohne Modell steht im Composer „No
@@ -611,11 +613,12 @@ zum letzten Prüfer vergingen im Median 5 s, am p90 34 s.
   reviewer adds“), `tests/e2e/test_agent_audit_frontend.py`
   (`test_a_reviewers_marks_stand_while_the_other_still_reviews`).
 
-Seit 2026-10-29 hat die Schlussrunde eine eigene Frist und Hedging (A-T2):
-ohne brauchbare Antwort nach `final_hedge_seconds` (p90 der letzten
-Schlussrunden des Modells im Prozess, mindestens 12 s, sonst 30 s) dieselbe
-Anfrage auf neuer Sitzung, die erste brauchbare gewinnt; nach
-`FINAL_ROUND_SECONDS` (90 s) `no_time` mit den Live-Befunden (Einzelheiten
+Für die Schlussrunde bestimmt `final_hedge_seconds` aus dem p90 der letzten
+Schlussrunden des Modells, wann eine zweite Sitzung dieselbe Anfrage
+übernimmt (12–25 s, bei weniger als acht Messungen 25 s). Fehlt das erste
+Token noch, beginnt sie spätestens nach 20 s. Beide laufen bis zur ersten
+brauchbaren Antwort. Nach `FINAL_ROUND_SECONDS` (90 s) bleiben die
+Live-Befunde mit `no_time` erhalten (Einzelheiten
 in [agent-work-log.md](agent-work-log.md), „Fehler“). Der Hedge meidet das
 Endpoint der laufenden Anfrage (`FinalRequest.endpoint` aus deren Stream,
 `worker_request(avoid_endpoint=…)`, `DelegationLoop._step`); hat das Modell
@@ -6163,12 +6166,15 @@ damit der App:
 
 - als Werkzeugergebnis im Gespräch (`{"note", "searches": [{"query",
   "results": [{url, title, published, excerpts}]}]}`; eine Seite, die mehrere
-  Suchen fanden, steht einmal, danach unter `also_above`),
+  Suchen fanden, steht einmal mit allen unterschiedlichen Auszügen in
+  Suchreihenfolge, danach unter `also_above`),
 - im Arbeitsprotokoll als Web-Inhalt (`agent_work_log.TOOL_DATA`), den die
   Prüfer strukturiert lesen (`agent_audit.review_entry`,
   `SEARCH_ENTRY_CHARS`: ganz, so viel wie der Agent selbst las; erst eine enge
-  Runde kürzt, dann jeden Auszug gleich, damit keine Suche die anderen
-  verdeckt),
+  Runde verteilt den Platz über die Auszüge aller Suchen und den Text
+  gelesener Seiten. Kurze Stellen, Titel und URLs bleiben dabei erhalten,
+  solange die Struktur ins Budget passt. Andernfalls bekommt jede Suche
+  zunächst Platz für ihren ersten Treffer),
 - in `DelegationLoop.search_sources` (was `read_source`, die Linkprüfung und
   ein Watch als „von dieser Nachricht gefunden“ kennen),
 - in der Timeline: die Suchwörter (`queries`), die Zahl der gelaufenen

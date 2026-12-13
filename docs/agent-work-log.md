@@ -317,16 +317,16 @@ Agent-Panel.
   dasselbe auf einer neuen Sitzung (eigene OpenRouter-Sitzung, eigener Slot,
   Beleg `round: hedge`). Die erste brauchbare Antwort gewinnt, die andere
   Anfrage stoppt (Sitzung „stopped“, `superseded`, ohne Nachricht; das Panel
-  zeigt weiter eine Zeile je Prüfer). Die Hedge-Zeit ist das p90
-  (`FINAL_HEDGE_QUANTILE`; bis zum Tempo-Test vom 2026-10-29 das p75) der letzten 50
-  Schlussrunden des Modells, ab `FINAL_HEDGE_MIN_SAMPLES`
-  (8), mindestens `FINAL_HEDGE_MIN_SECONDS` (12 s), sonst
-  `FINAL_HEDGE_SECONDS` (30 s). Seit 2026-11-15 hält `agent_final_rounds`
-  die Schlussrunden über Deploys hinweg (`ops_metrics/agent-final-rounds`,
-  einmal je Prozess gelesen, nach jeder Prüfung geschrieben, beides neben
-  dem Lauf): Im Prozess allein gezählt kamen die 8 Runden nie zusammen (ein
-  Deploy begann die Zählung neu, ein Modell hat eine Handvoll Schlussrunden
-  am Tag), und alle Hedges in Prod starteten nach den 30 s. Dasselbe Modul
+  zeigt weiter eine Zeile je Prüfer). Das p90 der letzten 50 Schlussrunden
+  bestimmt ab acht Messungen die Wartezeit je Modell, mindestens 12 und
+  höchstens 25 Sekunden (`FINAL_HEDGE_MIN_SECONDS`, `FINAL_HEDGE_SECONDS`).
+  Mit weniger Messungen gelten 25 Sekunden. Solange kein erstes Token
+  vorliegt, gilt zusätzlich die Obergrenze von 20 Sekunden
+  (`FINAL_HEDGE_SILENT_SECONDS`). Bei einem Gewinner hält `hedge_won` für
+  Runden mit zweiter Anfrage fest, ob deren Antwort zählte. Der Audit-Bericht
+  weist Siege mit bekannter Entscheidung sowie die gemessenen Kosten der
+  Ersatzanfragen getrennt aus. `agent_final_rounds` hält die Messwerte über
+  Deploys hinweg (`ops_metrics/agent-final-rounds`). Dasselbe Modul
   sagt, welche Endpunkte seines Modells ein Prüfer meidet
   (`slow_endpoints`, `ReviewerSession.avoided`, als `provider.ignore` in
   jeder seiner Runden, damit sein Gespräch dort gecacht wird, wo es bleibt):

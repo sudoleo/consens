@@ -471,21 +471,56 @@ def audit_sessions(store, loop, family):
 
 def test_the_hedge_time_follows_the_models_final_rounds(monkeypatch):
     monkeypatch.setattr(agent_final_rounds, "_rounds", {})
-    assert agent_audit.final_hedge_seconds("m") == agent_audit.FINAL_HEDGE_SECONDS == 30
+    assert agent_audit.final_hedge_seconds("m") == agent_audit.FINAL_HEDGE_SECONDS == 25
     for seconds in (1, 2, 3, 4, 5, 6, 7):
         agent_audit.record_final_seconds("m", seconds)
-    assert agent_audit.final_hedge_seconds("m") == 30
+    assert agent_audit.final_hedge_seconds("m") == 25
     agent_audit.record_final_seconds("m", 8)
     # Fast rounds: never earlier than FINAL_HEDGE_MIN_SECONDS.
     assert agent_audit.final_hedge_seconds("m") == agent_audit.FINAL_HEDGE_MIN_SECONDS == 12
     for seconds in (30, 30, 35, 40, 45, 50, 55, 60):
         agent_audit.record_final_seconds("slow", seconds)
-    # The p90: a hedge for the long tail only.
-    assert agent_audit.final_hedge_seconds("slow") == 60
+    # Repeated stalls cannot move the hedge past the ceiling.
+    assert agent_audit.final_hedge_seconds("slow") == 25
     # The last agent_final_rounds.ROUNDS count.
     for _ in range(agent_final_rounds.ROUNDS):
         agent_audit.record_final_seconds("slow", 14)
     assert agent_audit.final_hedge_seconds("slow") == 14
+
+
+@pytest.mark.parametrize("streaming,expected", [(False, 20), (True, 25)])
+def test_silent_finals_get_their_hedge_earlier(monkeypatch, streaming, expected):
+    import queue
+    from types import SimpleNamespace
+
+    class Clock:
+        now = 0
+
+        def get(self, timeout):
+            assert timeout > 0
+            self.now += timeout
+            raise queue.Empty
+
+    class HedgeStarted(Exception):
+        pass
+
+    clock = Clock()
+    monkeypatch.setattr(agent_final_rounds, "_rounds", {})
+    monkeypatch.setattr(agent_audit, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(agent_audit, "queue", SimpleNamespace(Queue=lambda: clock, Empty=queue.Empty))
+
+    def ask(worker, messages, kind, *args, **kwargs):
+        if kind == "hedge":
+            raise HedgeStarted
+        completion = SimpleNamespace(first_token_at=1 if streaming else None)
+        return SimpleNamespace(kind=kind, endpoint="", completion=completion)
+
+    session = SimpleNamespace(worker=object(), messages=[], model=SimpleNamespace(model="m"),
+                              cancellation=SimpleNamespace(cancelled=False), avoided=(),
+                              _ask=ask, _open=lambda **kwargs: object())
+    with pytest.raises(HedgeStarted):
+        agent_audit.ReviewerSession._final_request(session, "Final round.", set())
+    assert clock.now == expected
 
 
 def test_a_reviewer_stays_away_from_its_models_slow_endpoints_in_every_round(store, monkeypatch):
@@ -548,6 +583,7 @@ def test_a_final_round_that_hangs_gets_its_hedge_and_the_first_reply_wins(store,
     assert [(r["provider"], r["hedged"], type(r["final_ms"])) for r in review["audit"]["reviewers"]] == [
         ("anthropic", False, int), ("openai", True, int)]
     assert review["audit"]["reviewers"][1]["final_ms"] >= 300
+    assert review["audit"]["reviewers"][1]["hedge_won"] is True
 
 
 def test_the_hedge_goes_to_another_endpoint_than_the_request_at_work(store, monkeypatch):

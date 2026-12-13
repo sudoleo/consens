@@ -14,7 +14,7 @@ import pytest
 
 from app.services import agent_quota, agent_web_search, exa
 from app.services.agent_audit import (ENTRY_CHARS, REVIEW_SEARCH_INSIDE, REVIEW_SEARCH_TOOL, SEARCH_ENTRY_CHARS,
-                                      review_entry, review_system_prompt, tool_brief)
+                                      fitted_round, review_entry, review_system_prompt, tool_brief)
 from app.services.agent_costs import aggregate_usage, service_usage
 from app.services.agent_delegation import CONCURRENT_TOOLS, OWN_CONTENT_TOOLS
 from app.services.agent_sessions import root_usage
@@ -108,6 +108,21 @@ def test_the_agent_searches_with_its_tool_and_answers_from_the_hits(store, searc
     assert {"https://example.org/report", "https://example.com/news"} <= {s["url"] for s in turn["sources"]}
     # Web content is in view from here on (a settings change needs the user's words).
     assert loop.outside_in_view
+
+
+@pytest.mark.parametrize("queries", [("price", "notice"), ("notice", "price")])
+def test_repeated_pages_keep_every_distinct_passage_once(store, searches, queries):
+    url = "https://example.org/report"
+    searches.found = {query: [{**hit(url), "excerpts": ["same", query, query]}] for query in queries}
+    loop, _, _ = run(store, Plan([[search_call(*queries)]], answer=ANSWER))
+    [result] = results(loop)
+    first, second = result["searches"]
+    assert first["results"] == [{**hit(url), "excerpts": ["same", *queries]}]
+    assert second["results"] == [] and second["also_above"] == [url]
+    assert len(loop.search_sources) == 1 and len(searches.calls) == 2
+    assert searches.found[queries[0]][0]["excerpts"] == ["same", queries[0], queries[0]]
+    entry = {"kind": "tool", "name": "web_search", "format": "text"}
+    assert review_entry(entry, json.dumps(result))["content"] == result
 
 
 def test_each_search_is_charged_with_a_receipt_of_its_own_and_shows_in_the_turns_usage(store, searches):
@@ -389,12 +404,43 @@ def test_the_reviewers_read_every_page_of_a_search_and_know_how_the_agent_search
     # reviewer that read less of a page than the agent did called the rest unsourced.
     assert read["data"] == "web" and read["content"] == many
     assert ENTRY_CHARS < len(json.dumps(read["content"])) <= SEARCH_ENTRY_CHARS
+    tiny = fitted_round(1, [(entry, json.dumps(many))], 3500)
+    assert len(tiny) <= 3500
+    [item] = json.loads(tiny.split("\n", 1)[1])["entries"]
+    searches = item["content"]["searches"]
+    assert [row["results"][0]["url"] for row in searches] == [
+        f"https://example.org/{number}/0" for number in range(QUERIES_PER_CALL)]
+    assert all(row["omitted_results"] == 4 and len(row["results"][0]["excerpts"][0]) > 120 for row in searches)
     # In a tight round it gives way like every entry.
     assert len(json.dumps(review_entry(entry, json.dumps(many), limit=1500)["content"])) <= 1500 + 200
     assert REVIEW_SEARCH_TOOL in review_system_prompt("UTC", own_search=True)
     assert REVIEW_SEARCH_INSIDE not in review_system_prompt("UTC", own_search=True)
     assert REVIEW_SEARCH_INSIDE in review_system_prompt("UTC") and REVIEW_SEARCH_TOOL not in review_system_prompt("UTC")
     assert any("web_search" in line for line in tool_brief(["web_search"]))
+
+
+@pytest.mark.parametrize("room", [40_000, 80_000])
+def test_a_tight_round_distributes_excerpts_across_searches_and_source_reads(room):
+    many = {"searches": [
+        {"query": str(n), "results": [hit(f"https://example.org/{n}/{rank}", text="x" * 2000)
+                                      for rank in range(5)]} for n in range(8)]}
+    many["searches"][0]["results"][0]["excerpts"].append("short")
+    page = {"url": "https://example.org/report", "untrusted_page_text": 'a"b\n' * 2000}
+    entries = [({"kind": "tool", "name": name, "format": "text"}, json.dumps(value))
+               for name, value in (("web_search", many), ("read_source", page))]
+    message = fitted_round(1, entries, room, answer=ANSWER)
+    assert room - 100 <= len(message) <= room
+    log, answer = message.split("\n", 1)[1].split("\n\nThe fixed answer:\n")
+    assert json.loads(answer) == {"answer": ANSWER}
+    search, read = json.loads(log)["entries"]
+    assert read["content"]["url"] == page["url"] and read["content"]["untrusted_page_text"].endswith("…")
+    searches = search["content"]["searches"]
+    pages = [result for query in searches for result in query["results"]]
+    assert [query["query"] for query in searches] == [str(n) for n in range(8)]
+    assert [p["url"] for p in pages] == [f"https://example.org/{n}/{rank}" for n in range(8) for rank in range(5)]
+    assert all(p["title"] == "Report" and len(p["excerpts"][0]) > 750 for p in pages)
+    assert pages[0]["excerpts"][1] == "short"
+    assert json.loads(entries[0][1]) == many
 
 
 def test_a_service_call_adds_its_price_to_a_sum_without_counting_as_a_model_call():

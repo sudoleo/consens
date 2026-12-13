@@ -160,7 +160,7 @@ class WebSearch:
         found = [outcome for outcome in outcomes if not isinstance(outcome, Exception)]
         if found:
             loop.book_service("search", sum(outcome["cost_nanos"] for outcome in found), searches=len(found))
-        seen, searches, pages = set(), [], []
+        by_url, searches, pages = {}, [], []
         for query, outcome in zip(queries, outcomes):
             if isinstance(outcome, Exception):
                 searches.append({"query": query, "failed": FAILURES.get(getattr(outcome, "code", ""), FAILED)})
@@ -168,11 +168,15 @@ class WebSearch:
             fresh, repeated = [], []
             for hit in outcome["hits"]:
                 key = url_key(hit["url"]) or hit["url"]
-                if key in seen:
+                # Highlights answer the individual query. A price and a
+                # cancellation period can be on the very same page.
+                if key in by_url:
+                    page = by_url[key]
+                    page["excerpts"] = list(dict.fromkeys([*page["excerpts"], *hit["excerpts"]]))
                     repeated.append(hit["url"])
                     continue
-                seen.add(key)
-                fresh.append(hit)
+                by_url[key] = {**hit, "excerpts": list(dict.fromkeys(hit["excerpts"]))}
+                fresh.append(by_url[key])
                 pages.append({"url": hit["url"], "title": hit["title"] or host_of(hit["url"])})
             entry = {"query": query, "results": fresh}
             if repeated:

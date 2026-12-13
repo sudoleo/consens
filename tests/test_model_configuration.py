@@ -96,6 +96,48 @@ class ModelConfigurationTests(unittest.TestCase):
             "limits": cfg.get_limits_config(),
         }
 
+    def test_daily_migrates_the_stored_pair_once_without_changing_explicit_choices(self):
+        from app.services.agent_comparison import comparison_selection
+
+        payload = self._valid_admin_payload()
+        payload["revision"] = 22
+        old = {"anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "deepseek": cfg.DEEPSEEK_FLASH_MODEL}
+        new = {"anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "openai": cfg.OPENAI_LUNA_MODEL}
+        payload["preset_models"]["fast"] = {"answers": old, "consensus": cfg.OPENAI_LUNA_MODEL}
+        doc = _MemoryModelsDocument(payload)
+        state, revision = cfg._capture_runtime_config(), cfg.ACTIVE_MODEL_CONFIG_REVISION
+        try:
+            with mock.patch("app.core.security.db_firestore", doc.database()), mock.patch.object(
+                    doc, "set", wraps=doc.set) as write:
+                cfg.load_models_from_db(strict=True, persist_backfill=False)
+                self.assertEqual(set(comparison_selection()), set(new))
+                self.assertEqual(set(comparison_selection(old)), set(old))
+                write.assert_not_called()
+                cfg.load_models_from_db(strict=True)
+                self.assertEqual(doc.data["preset_models"]["fast"], {"answers": new, "consensus": cfg.OPENAI_LUNA_MODEL})
+                self.assertEqual(doc.data["preset_models"]["balanced"], payload["preset_models"]["balanced"])
+                self.assertEqual(doc.data["preset_models_version"], cfg.PRESET_MODELS_VERSION)
+                self.assertEqual(doc.data["revision"], 23)
+                self.assertEqual(cfg.ACTIVE_MODEL_CONFIG_REVISION, 23)
+                [saved] = [call for call in write.call_args_list if "preset_models" in call.args[0]]
+                self.assertIn("preset_models", saved.kwargs["merge"])
+                cfg.load_models_from_db(strict=True)
+                self.assertEqual(cfg.CONSENSUS_PRESET_MODELS["fast"]["answers"], new)
+                self.assertEqual(doc.data["revision"], 23)
+                doc.data["preset_models"]["fast"]["answers"] = old
+                cfg.load_models_from_db(strict=True)
+                self.assertEqual(cfg.CONSENSUS_PRESET_MODELS["fast"]["answers"], old)
+        finally:
+            cfg._restore_runtime_config(state)
+            cfg.ACTIVE_MODEL_CONFIG_REVISION = revision
+
+    def test_daily_keeps_other_lineups_and_respects_model_access(self):
+        pair = {"anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "deepseek": cfg.DEEPSEEK_FLASH_MODEL}
+        presets = {"fast": {"answers": {**pair, "qwen": cfg.QWEN_BASE_MODEL}}}
+        self.assertEqual(cfg._stored_presets({"preset_models": presets}), presets)
+        with mock.patch.object(cfg, "PREMIUM_MODELS", {cfg.OPENAI_LUNA_MODEL}):
+            self.assertEqual(cfg._stored_presets({"preset_models": {"fast": pair}}), {"fast": pair})
+
     def test_rejected_admin_document_cannot_mutate_runtime_limits(self):
         payload = self._valid_admin_payload()
         payload["limits"] = {**payload["limits"], "free_consensus_run_limit": 999}

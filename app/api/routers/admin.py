@@ -1461,6 +1461,7 @@ def update_models(request: Request, data: dict = Body(...)):
             "premium": normalized["premium"],
             "consensus": normalized["consensus"],
             "preset_models": normalized["preset_models"],
+            "preset_models_version": cfg.PRESET_MODELS_VERSION,
             "defaults": normalized["defaults"],
             "watch_models": normalized["watch_models"],
             "watch_consensus_models": normalized["watch_consensus_models"],

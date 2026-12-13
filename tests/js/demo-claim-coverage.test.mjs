@@ -44,9 +44,9 @@ describe("the demo's one-mode turn (2026-10-31)", () => {
 
   it("has one note of each kind for the Daily lineup", () => {
     const data = readDemoData();
-    const daily = data.buildForModels(["Anthropic", "DeepSeek"]);
+    const daily = data.buildForModels(["OpenAI", "Anthropic"]);
     expect(daily.notes.map(note => [note.model, note.kind])).toEqual([
-      ["Anthropic", "wrong"], ["DeepSeek", "doubtful"], ["Anthropic", "incomplete"],
+      ["Anthropic", "wrong"], ["OpenAI", "doubtful"], ["Anthropic", "incomplete"],
     ]);
   });
 
