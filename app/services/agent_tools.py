@@ -79,12 +79,23 @@ def _flat_schema(arguments):
             return [resolve(item, seen) for item in node]
         if not isinstance(node, dict):
             return node
+        # Titles repeat the field names on every step. A property named
+        # "title" is a schema itself, and literal defaults/examples are data.
+        siblings = {}
+        for key, value in node.items():
+            if key == "$ref" or (key == "title" and isinstance(value, str)):
+                continue
+            if key == "properties":
+                siblings[key] = {field: resolve(child, seen) for field, child in value.items()}
+            elif key in {"default", "examples", "const", "enum"}:
+                siblings[key] = value
+            else:
+                siblings[key] = resolve(value, seen)
         if "$ref" not in node:
-            return {key: resolve(value, seen) for key, value in node.items()}
+            return siblings
         name = node["$ref"].rsplit("/", 1)[-1]
         if name in seen:
             raise ValueError("Tool argument schemas must not be recursive")
-        siblings = {key: resolve(value, seen) for key, value in node.items() if key != "$ref"}
         return {**resolve(definitions[name], seen | {name}), **siblings}
 
     return json.dumps(resolve(schema, frozenset()))

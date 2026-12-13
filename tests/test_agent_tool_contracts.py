@@ -16,6 +16,25 @@ from test_agent_runs import UID, store  # noqa: F401  (fixture)
 from test_agent_turn_limits import chat_loop, planned, probes, saved_turn, tool_result, with_probe
 
 
+def test_schema_titles_are_removed_without_losing_arguments_or_literal_data():
+    from app.services.agent_tools import argument_schema
+
+    class Section(BaseModel):
+        title: str
+        metadata: dict = {"title": "Literal"}
+
+    class Document(BaseModel):
+        sections: list[Section]
+
+    schema = argument_schema(Document)
+    sections = schema["properties"]["sections"]
+    nested = sections["items"]
+    assert all("title" not in node for node in (schema, sections, nested))
+    assert nested["required"] == ["title"]
+    assert nested["properties"]["title"] == {"type": "string"}
+    assert nested["properties"]["metadata"]["default"] == {"title": "Literal"}
+
+
 def test_the_prompt_says_when_text_beside_a_call_is_the_answer_and_how_many_calls_a_step_runs():
     """Text beside a memory save or a prepared card is the answer and ends
     the turn (agent_answer_mode.SIDE_TOOLS). The prompt only said "a note on

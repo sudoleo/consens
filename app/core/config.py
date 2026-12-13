@@ -595,16 +595,14 @@ CONSENSUS_PRESET_DEFINITIONS = [
     },
 ]
 
+PRESET_MODELS_VERSION = 1
 _BASE_CONSENSUS_PRESET_MODELS = {
-    # Haiku und DeepSeek Flash (Max): zwei Pruefer aus zwei
-    # Laboren, die nicht das des Standard-Chatmodells sind (GPT-6.1 Terra).
-    # Nicht Luna: OpenAI wie Terra, und in der Schlussrunde der Langsamste
-    # (Prod 14 Tage: p90 40 s gegen 15 s Haiku und 13 s DeepSeek); die Marken
-    # unter der Antwort und jede Aktion mit Aussenwirkung warten auf alle.
+    # Daily uses two reviewers from different labs. Open Models below
+    # stays open-weight even when the default reviewers change.
     "fast": {
         "answers": {
             "anthropic": DEFAULT_ANTHROPIC_MODEL,
-            "deepseek": DEEPSEEK_FLASH_MODEL,
+            "openai": OPENAI_LUNA_MODEL,
         },
         "consensus": "Gemini",
     },
@@ -1443,6 +1441,43 @@ def _consensus_engine_available(model_id: str | None) -> bool:
     return bool(config and config.provider)
 
 
+def _stored_presets(data):
+    """Only migrate the factory pair once. An admin can then pick it again."""
+    presets = data.get("preset_models")
+    if "preset_models_version" in data or not isinstance(presets, dict):
+        return presets
+    daily = presets.get("fast")
+    answers = _preset_answer_mapping(daily)
+    if (set(answers) == {"anthropic", "deepseek"}
+            and canonical_model_id(answers["anthropic"], "anthropic") == DEFAULT_ANTHROPIC_MODEL
+            and canonical_model_id(answers["deepseek"], "deepseek") == DEEPSEEK_FLASH_MODEL
+            and OPENAI_LUNA_MODEL in PROVIDERS["openai"].models and OPENAI_LUNA_MODEL not in PREMIUM_MODELS):
+        return {**presets, "fast": {**daily, "answers": _BASE_CONSENSUS_PRESET_MODELS["fast"]["answers"]}}
+    return presets
+
+
+def _backfill_presets(db, ref, data, normalized):
+    """A startup read must not undo an intervening save by the admin.
+    Replace the map as a field: a recursive merge retains removed reviewers."""
+    from app.services import persistence_guard
+
+    def save(transaction):
+        snapshot = persistence_guard._get(ref, transaction)
+        current = snapshot.to_dict() if snapshot.exists else None
+        if (not current or model_config_revision_of(current) != model_config_revision_of(data)
+                or current.get("preset_models") != data.get("preset_models")):
+            return None
+        fields = {"preset_models": normalized,
+                  "preset_models_version": data.get("preset_models_version", PRESET_MODELS_VERSION)}
+        if _stored_presets(data) != data.get("preset_models"):
+            # An admin tab opened before the change must reload the new lineup.
+            fields["revision"] = model_config_revision_of(data) + 1
+        persistence_guard._set(transaction, ref, fields, merge=list(fields))
+        return fields.get("revision")
+
+    return persistence_guard._run_transaction(db, save)
+
+
 def apply_consensus_preset_models(config: dict | None) -> None:
     """Validiert und aktiviert die Firestore-Model-Sets. Daily/Open Models duerfen
     keine Pro-Modelle enthalten; High Quality (ID: thorough) ist durch
@@ -2263,7 +2298,7 @@ def load_models_from_db(*, strict: bool = False, persist_backfill: bool = True) 
             # Preset-Model-Sets brauchen die finalen Provider-/Tier-Listen und
             # muessen vor der Consensus-Normalisierung aktiv sein, damit ihre
             # Consensus-Engines sicher im nativen Picker landen.
-            apply_consensus_preset_models(data.get("preset_models"))
+            apply_consensus_preset_models(_stored_presets(data))
 
             # Ein altes Feld "deep_think_model" wird bewusst ignoriert und
             # nicht geschrieben.
@@ -2319,9 +2354,6 @@ def load_models_from_db(*, strict: bool = False, persist_backfill: bool = True) 
                 for provider in PROVIDERS.values()
                 if provider.key not in data
             }
-            normalized_presets = get_consensus_preset_models()
-            if data.get("preset_models") != normalized_presets:
-                schema_backfill["preset_models"] = normalized_presets
             normalized_runtime_fields = {
                 "premium": sorted(PREMIUM_MODELS),
                 "consensus": list(ALLOWED_CONSENSUS_MODELS),
@@ -2340,9 +2372,13 @@ def load_models_from_db(*, strict: bool = False, persist_backfill: bool = True) 
                 doc_ref.set(
                     schema_backfill, merge=True, timeout=5.0, retry=None,
                 )
+            normalized_presets = get_consensus_preset_models()
+            revision = model_config_revision_of(data)
+            if persist_backfill and data.get("preset_models") != normalized_presets:
+                revision = _backfill_presets(db_firestore, doc_ref, data, normalized_presets) or revision
             ALL_ALLOWED_MODELS = _all_allowed_models()
             rebuild_model_configs()
-            ACTIVE_MODEL_CONFIG_REVISION = model_config_revision_of(data)
+            ACTIVE_MODEL_CONFIG_REVISION = revision
             logging.info("Models configuration loaded from Firestore successfully.")
         elif persist_backfill:
             # If document doesn't exist, create it with default values
@@ -2355,6 +2391,7 @@ def load_models_from_db(*, strict: bool = False, persist_backfill: bool = True) 
                 "premium": list(PREMIUM_MODELS),
                 "consensus": list(ALLOWED_CONSENSUS_MODELS),
                 "preset_models": get_consensus_preset_models(),
+                "preset_models_version": PRESET_MODELS_VERSION,
                 "judge_models": get_judge_models(),
                 "judge_models_pro": get_pro_judge_models(),
                 "judge_families": get_judge_families(),

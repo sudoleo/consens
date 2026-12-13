@@ -44,6 +44,7 @@ still completes.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from contextvars import copy_context
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -158,27 +159,12 @@ REPAIR_NOTE = ("Your previous reply to this round could not be read. Reply with 
 REVIEW_RESERVE_SECONDS = 240
 REVIEW_TIME_MARGIN = 15
 REVIEW_MIN_SECONDS = 30
-# A final round without a usable reply after its hedge time
-# (final_hedge_seconds) gets a second request on a new session with the
-# same messages (the hedge); the first usable reply wins and the other
-# request stops. Without it the slowest reviewer alone sets the time to the
-# marks (GPT-6 Luna p90 40 s, max 72 s), and a hung request holds the turn
-# until its hard stop. The hedge time is the FINAL_HEDGE_QUANTILE of
-# the model's last final rounds (agent_final_rounds, kept across deploys:
-# counted in the process alone it never left FINAL_HEDGE_SECONDS), from
-# FINAL_HEDGE_MIN_SAMPLES on, at least FINAL_HEDGE_MIN_SECONDS, else
-# FINAL_HEDGE_SECONDS. A request the hedge overtook counts with the time it
-# had run: a lower bound above the hedge time, so the quantile does not
-# drift down.
-# FINAL_ROUND_SECONDS bounds the final round, both requests and a repair
-# included; then the reviewer's live marks stand (no_time) and the turn
-# completes. Thinking and search stay as they are (no cuts: hangs are
-# caught by hedging). The p90, not the p75: a hedge pays only against a long
-# tail (Luna 13/40/72 s, MiMo Pro 9/14/67 s median/p90/max in Prod,
-# 25.–29.10.), and at the p75 a model without one (Qwen 20/25/29 s) paid a
-# second request in every fourth final round that could not come sooner;
-# 20 s without samples sat on Qwen's median (tempo test, 2026-10-29).
-FINAL_HEDGE_SECONDS = 30
+# The slowest reviewer holds up every mark. Bound the model's p90 even
+# after repeated stalls, but give a stream already producing tokens more
+# time before paying for another request. A request the hedge overtook
+# counts with the time it ran, a lower bound above its hedge time.
+FINAL_HEDGE_SECONDS = 25
+FINAL_HEDGE_SILENT_SECONDS = 20
 FINAL_HEDGE_MIN_SECONDS = 12
 FINAL_HEDGE_QUANTILE = .9
 FINAL_HEDGE_MIN_SAMPLES = 8
@@ -475,6 +461,54 @@ def compared_entry(entry):
     return entry.get("kind") == "tool" and entry.get("name") == "compare_models"
 
 
+def _search_rows(items):
+    for item in items:
+        content = item["content"]
+        if item.get("kind") == "tool" and item.get("name") == "web_search" and isinstance(content, dict):
+            searches = content.get("searches")
+            if isinstance(searches, list):
+                yield from (row for row in searches if isinstance(row, dict) and isinstance(row.get("results"), list))
+
+
+def _passages(items):
+    """Mutable references into the reviewer's decoded copies only."""
+    for item in items:
+        content = item["content"]
+        if (item.get("kind") == "tool" and item.get("name") == "read_source"
+                and isinstance(content, dict) and isinstance(content.get("untrusted_page_text"), str)):
+            yield content, "untrusted_page_text"
+    for search in _search_rows(items):
+        for page in search["results"]:
+            excerpts = page.get("excerpts") if isinstance(page, dict) else None
+            if isinstance(excerpts, list):
+                for index, text in enumerate(excerpts):
+                    if isinstance(text, str):
+                        yield excerpts, index
+
+
+def _share_passages(items, excess):
+    """Keep the URLs, titles and short passages intact. Divide the remaining
+    JSON space evenly among longer passages across the entire round."""
+    sizes = [(len(_dumps(owner[key])) - 2, owner, key) for owner, key in _passages(items)]
+    remaining = sum(size for size, _, _ in sizes) - excess
+    for index, (size, owner, key) in enumerate(sorted(sizes, key=lambda row: row[0])):
+        share = remaining // (len(sizes) - index)
+        if size <= share:
+            remaining -= size
+            continue
+        if share < 1:
+            return False
+        text = owner[key]
+        # A newline or a quote takes more than one character in the JSON.
+        end = share - 1
+        if size != len(text):
+            end = bisect_right(range(min(end, len(text)) + 1), end,
+                               key=lambda n: len(_dumps(text[:n])) - 2) - 1
+        owner[key] = text[:end] + "…"
+        remaining -= share
+    return bool(sizes)
+
+
 def review_entry(entry, text, limit=ENTRY_CHARS, *, brief=None, answer=None, compared_limit=None):
     """One log entry as a reviewer reads it (JSON-ready), its content within
     ``limit``. A step's or the run's structured content stays structured,
@@ -499,12 +533,13 @@ def review_entry(entry, text, limit=ENTRY_CHARS, *, brief=None, answer=None, com
     searched = entry.get("kind") == "tool" and entry.get("name") == "web_search"
     if searched and limit >= ENTRY_CHARS:
         limit = max(limit, SEARCH_ENTRY_CHARS)
-    if entry.get("kind") == "tool" and entry.get("name") == "read_source" and limit >= ENTRY_CHARS:
+    read = entry.get("kind") == "tool" and entry.get("name") == "read_source"
+    if read and limit >= ENTRY_CHARS:
         limit = max(limit, READ_ENTRY_CHARS)
     content = text
     if brief is not None and entry.get("seq") == brief["seq"]:
         content = brief["content"]
-    elif entry.get("format") == "json" or compared or searched:
+    elif entry.get("format") == "json" or compared or searched or read:
         try:
             content = json.loads(text)
         except ValueError:
@@ -533,6 +568,11 @@ def review_entry(entry, text, limit=ENTRY_CHARS, *, brief=None, answer=None, com
     elif entry.get("kind") == "context":
         from app.services.agent_review_feedback import redacted
         content = redacted(content)
+    if (searched or read) and isinstance(content, dict):
+        item["content"] = content
+        excess = len(_dumps(content)) - limit
+        if excess <= 0 or _share_passages([item], excess):
+            return item
     item["content"] = _fit(content, limit)
     return item
 
@@ -545,33 +585,60 @@ def _loads(text):
 
 
 def round_message(number, entries, *, limit=ENTRY_CHARS, answer=None, earlier=None, opening=None, brief=None,
-                  compared_limit=None):
+                  compared_limit=None, room=None):
     """The user message of one round: the new log entries (as JSON, data) and,
     in the final round, the fixed answer. A round in a new conversation, the
     last one being full, also gets ``earlier``, the reviewer's marks so far,
     and either ``opening``, the run's beginning before the entries since its
     last round, or (``opening`` None, a final round) the whole log as
     ``entries``. ``brief``, ``compared_limit``: see review_entry."""
+    rows = []
+
     def log(items):
-        return _dumps({"entries": [review_entry(entry, text, limit, brief=brief, answer=answer,
-                                                compared_limit=compared_limit)
-                                   for entry, text in items]})
+        batch = []
+        for entry, text in items:
+            # Shortening unrelated entries may free space for all the
+            # sources. Only fall back to the smallest tier if that fails.
+            evidence = entry.get("kind") == "tool" and entry.get("name") in {"web_search", "read_source"}
+            bound = ENTRY_CHARS if evidence and room is not None and limit == TIGHT_ENTRY_CHARS else limit
+            batch.append(review_entry(entry, text, bound, brief=brief, answer=answer, compared_limit=compared_limit))
+        rows.extend(batch)
+        return {"entries": batch}
     head = f"Round {number}." if answer is None else "Final round. The agent's answer is fixed."
     new = ("New entries of the work log; the agent is still working:" if answer is None
            else "New entries of the work log since your last round:")
     if earlier is None:
-        parts = [f"{head} {new}\n{log(entries)}"]
+        parts = [(f"{head} {new}", log(entries))]
     elif opening is None:
-        parts = [f"{head} Your earlier rounds no longer fit, so you get the whole work log again:\n{log(entries)}",
-                 "Your marks from the earlier rounds:\n" + _dumps({"marks": earlier})]
+        parts = [(f"{head} Your earlier rounds no longer fit, so you get the whole work log again:", log(entries)),
+                 ("Your marks from the earlier rounds:", {"marks": earlier})]
     else:
-        parts = [f"{head} Your earlier rounds no longer fit, so you go on in a new conversation. The beginning of "
-                 f"the work log, what the agent received:\n{log(opening)}",
-                 "Your marks from the earlier rounds:\n" + _dumps({"marks": earlier}),
-                 f"{new}\n{log(entries)}"]
+        parts = [(f"{head} Your earlier rounds no longer fit, so you go on in a new conversation. The beginning of "
+                  "the work log, what the agent received:", log(opening)),
+                 ("Your marks from the earlier rounds:", {"marks": earlier}),
+                 (new, log(entries))]
     if answer is not None:
-        parts.append("The fixed answer:\n" + _dumps({"answer": answer}))
-    return "\n\n".join(parts)
+        parts.append(("The fixed answer:", {"answer": answer}))
+
+    def render():
+        return "\n\n".join(f"{label}\n{_dumps(data)}" for label, data in parts)
+
+    message = render()
+    if room is None or len(message) <= room:
+        return message
+    if _share_passages(rows, len(message) - room):
+        return render()
+    if limit == TIGHT_ENTRY_CHARS:
+        # Even the page metadata will not fit. Give each query its top
+        # result before falling back to cutting the entry as one text.
+        for search in _search_rows(rows):
+            if len(search["results"]) > 1:
+                search["omitted_results"] = len(search["results"]) - 1
+                del search["results"][1:]
+        message = render()
+        if len(message) > room and _share_passages(rows, len(message) - room):
+            return render()
+    return message
 
 
 def opening_entries(entries):
@@ -605,7 +672,7 @@ def fitted_round(number, entries, room, *, answer=None, earlier=None, opening=No
         tiers = [(limit, None) for limit in (ENTRY_CHARS, TIGHT_ENTRY_CHARS, MIN_ENTRY_CHARS)]
     for limit, compared_limit in tiers:
         message = round_message(number, entries, limit=limit, answer=answer, earlier=earlier, opening=opening,
-                                brief=brief, compared_limit=compared_limit)
+                                brief=brief, compared_limit=compared_limit, room=room)
         if len(message) <= room:
             return message
     return None
@@ -1567,12 +1634,13 @@ def trim_marks(audit):
 
 def final_hedge_seconds(model):
     """Seconds after which a final round on ``model`` (its API id) gets its
-    hedge: FINAL_HEDGE_QUANTILE of its recent final rounds, at least
-    FINAL_HEDGE_MIN_SECONDS, FINAL_HEDGE_SECONDS before there are enough."""
+    hedge once streaming: its recent p90 within the floor and ceiling.
+    Use the ceiling before there are enough samples."""
     samples = agent_final_rounds.seconds(model)
     if len(samples) < FINAL_HEDGE_MIN_SAMPLES:
         return FINAL_HEDGE_SECONDS
-    return max(FINAL_HEDGE_MIN_SECONDS, samples[math.ceil(len(samples) * FINAL_HEDGE_QUANTILE) - 1])
+    quantile = samples[math.ceil(len(samples) * FINAL_HEDGE_QUANTILE) - 1]
+    return min(FINAL_HEDGE_SECONDS, max(FINAL_HEDGE_MIN_SECONDS, quantile))
 
 
 def record_final_seconds(model, seconds, endpoint=""):
@@ -2149,7 +2217,9 @@ class ReviewerSession:
         self.messages.append({"role": "user", "content": message})
         results = queue.Queue()
         started = time.monotonic()
-        hedge_at, deadline = started + final_hedge_seconds(self.model.model), started + FINAL_ROUND_SECONDS
+        deadline = started + FINAL_ROUND_SECONDS
+        streaming_at = started + final_hedge_seconds(self.model.model)
+        hedge_at = min(streaming_at, started + FINAL_HEDGE_SILENT_SECONDS)
         first = self._ask(self.worker, self.messages, "final", known, results)
         running, hedge, mended, winner = [first], None, False, None
         while winner is None:
@@ -2157,6 +2227,9 @@ class ReviewerSession:
             if now >= deadline:
                 break
             if hedge is None and now >= hedge_at and not self.cancellation.cancelled:
+                if now < streaming_at and getattr(running[-1].completion, "first_token_at", None) is not None:
+                    hedge_at = streaming_at
+                    continue
                 # The same messages as the request at work, on a new session
                 # (and OpenRouter session), within a slot of its own, and on
                 # another endpoint than that request's where the model has
@@ -2225,6 +2298,8 @@ class ReviewerSession:
             # Overtaken by the hedge: at least as long as it had run.
             record_final_seconds(self.model.model, time.monotonic() - first.started, first.endpoint)
         self.worker = winner.worker
+        if self.hedged:
+            self._set(hedge_won=winner is hedge)
         if winner is hedge:
             self.messages = list(hedge.messages)
         reply = winner.value.assistant_message()

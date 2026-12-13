@@ -117,7 +117,8 @@ def _one_lock_per_account(monkeypatch):
 @pytest.fixture
 def scaled(monkeypatch):
     """The audit's own times on the same scale; no hedge history from other tests."""
-    for name in ("FINAL_HEDGE_SECONDS", "FINAL_HEDGE_MIN_SECONDS", "FINAL_ROUND_SECONDS", "GATE_SECONDS",
+    for name in ("FINAL_HEDGE_SECONDS", "FINAL_HEDGE_SILENT_SECONDS", "FINAL_HEDGE_MIN_SECONDS",
+                 "FINAL_ROUND_SECONDS", "GATE_SECONDS",
                  "FAILURE_PAUSE_SECONDS"):
         monkeypatch.setattr(agent_audit, name, prod(getattr(agent_audit, name)))
     monkeypatch.setattr(agent_final_rounds, "_rounds", {})
@@ -553,8 +554,8 @@ def test_forty_workbench_steps_keep_their_tempo_with_three_and_six_reviewers(slo
     # FINAL_ROUND_SECONDS and miss Luna's.
     assert rows["openai"]["hedged"] is True and script.calls["openai"]["final"] == 2
     hedge = script.final_started["openai"][1] - script.fixed
-    assert agent_audit.FINAL_HEDGE_SECONDS <= hedge < agent_audit.FINAL_HEDGE_SECONDS + 1
-    critical = agent_audit.FINAL_HEDGE_SECONDS + prod(FINAL["openai"][0])
+    assert agent_audit.FINAL_HEDGE_SILENT_SECONDS <= hedge < agent_audit.FINAL_HEDGE_SILENT_SECONDS + 1
+    critical = agent_audit.FINAL_HEDGE_SILENT_SECONDS + prod(FINAL["openai"][0])
     assert critical <= values["marks after the last word"] < critical + 1 < agent_audit.FINAL_ROUND_SECONDS
     assert len({claim["anchor"] for claim in review["audit"]["claims"]}) == 1
     assert len(review["audit"]["claims"][0]["dissent"]) == len(reviewers)

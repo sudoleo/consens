@@ -135,7 +135,7 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         first = frames[0]
         assert first["agent"] == ("hidden" if mobile else "chip:DeepSeek V4.1 Flash"), first
         assert first["consensus"] == "hidden" and first["demo"] == "-" and first["send"] == "disabled", first
-        # Daily's two reviewers (Claude, DeepSeek).
+        # Daily's two reviewers (Haiku and Luna).
         assert first["level"] == ("" if mobile else "Auto") and first["marks"] == 2, first
         assert first["reviewers"] is mobile, first
         assert first["tab"] == "Chat" and first["newChat"] == "New chat", first

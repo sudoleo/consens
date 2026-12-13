@@ -178,7 +178,8 @@ def test_the_yield_of_each_reviewer_from_its_marks_findings_and_cost():
     source = data()
     reviewed = turn(reviewers=[LUNA, FLASH])
     reviewed["review"]["reviewers"] = [
-        {"model": LUNA, "status": "completed", "failure": None, "label": "OpenAI", "marks": 3},
+        {"model": LUNA, "status": "completed", "failure": None, "label": "OpenAI", "marks": 3,
+         "hedged": True, "hedge_won": True, "final_ms": 4500},
         {"model": FLASH, "status": "failed", "failure": "provider_rejected", "label": "Xiaomi", "marks": None}]
     reviewed["feedback"] = {"skipped": None, "counts": {}, "pass": None, "findings": [
         {"state": "corrected", "by": ["OpenAI"]}, {"state": "disputed", "by": ["OpenAI", "Xiaomi"]},
@@ -186,14 +187,21 @@ def test_the_yield_of_each_reviewer_from_its_marks_findings_and_cost():
         {"state": "open", "by": ["Other"]}]}
     source["turns"][(GUEST, "c1", "t4")] = reviewed
     source["receipts"].append(receipt(GUEST, "t4", "agent:" + "e" * 32 + ":0", LUNA, 3, 9, agent_id="e" * 32,
-                                      session_kind="audit", cost=5_000_000))
+                                      session_kind="audit", round="hedge", cost=5_000_000))
+    source["turns"][(OWN, "c1", "t1")]["review"]["reviewers"][0]["hedged"] = True
+    source["receipts"].append(receipt(OWN, "t1", "agent:" + "f" * 32 + ":0", LUNA, 35, 41, agent_id="f" * 32,
+                                      session_kind="audit", round="hedge", cost=None))
     result = report(source)
+    assert result["times"]["final_round_by_model"][LUNA]["p50"] == 7.5
     assert result["reviewer_yield"] == {
         FLASH: {"turns": 2, "completed": 1, "marks": 0, "turns_with_marks": 0, "findings": 1, "alone": 0,
+                "hedged": 0, "hedge_wins": 0, "hedge_outcomes": 0, "hedge_cost_usd": 0, "hedge_unpriced": 0,
                 "corrected": 0, "disputed": 1, "cost_usd": .002, "cost_per_turn_usd": .001},
         LUNA: {"turns": 2, "completed": 2, "marks": 3, "turns_with_marks": 1, "findings": 2, "alone": 1,
+               "hedged": 2, "hedge_wins": 1, "hedge_outcomes": 1, "hedge_cost_usd": .005, "hedge_unpriced": 1,
                "corrected": 1, "disputed": 1, "cost_usd": .007, "cost_per_turn_usd": .0035}}
     text = render(result)
+    assert "hedged=2 wins=1/1 known hedge_cost=$0.005 unpriced=1" in text
     assert "Yield per reviewer" in text and "findings=2 alone=1" in text and GUEST not in text
 
 
