@@ -1469,7 +1469,7 @@ def test_consensus_presets_apply_full_model_sets_and_gate_thorough(app_page):
           };
         }"""
     )
-    assert result["actual"] == result["expected"]
+    assert result["actual"] == result["expected"] == {"anthropic": "claude-haiku-5.5", "openai": "gpt-6-luna"}
     assert result["consensus"] == result["expectedConsensus"]
     assert result["storedPreset"] == "fast"
     assert result["understandableLabel"]
@@ -1512,12 +1512,9 @@ def test_attachment_pauses_deepseek_and_restores_previous_selection(app_page):
     result = app_page.evaluate(
         """() => {
           const checkbox = document.getElementById("selectDeepSeek");
-          window.App.setModelSelectionState("deepseekResponse", true, {
-            persist: false,
-            syncCheckbox: true,
-            animate: false,
-          });
-          const persistedBefore = localStorage.getItem("pref_check_DeepSeek");
+          window.App.setModelSelectionState("deepseekResponse", true, { persist: true, animate: false });
+          window.App.markConsensusPresetCustom();
+          const persistedBefore = JSON.stringify(window.App.userSettings.get("compare_models"));
 
           window.pendingAttachments = [{
             name: "brief.pdf",
@@ -1566,7 +1563,7 @@ def test_attachment_pauses_deepseek_and_restores_previous_selection(app_page):
           window.clearPendingAttachments();
           return {
             persistedBefore,
-            persistedAfter: localStorage.getItem("pref_check_DeepSeek"),
+            persistedAfter: JSON.stringify(window.App.userSettings.get("compare_models")),
             whileAttached,
             afterTierRefresh,
             withBookmarkPreview,
@@ -1584,13 +1581,13 @@ def test_attachment_pauses_deepseek_and_restores_previous_selection(app_page):
     assert result["whileAttached"]["disabled"] is True
     assert result["whileAttached"]["notice"] == "DeepSeek paused · No attachment support"
     assert result["whileAttached"]["responseExcluded"] is True
-    # Daily's two models without DeepSeek.
-    assert result["whileAttached"]["pickerText"].startswith("1 model")
+    # Only the manually added DeepSeek pauses. Both Daily models stay.
+    assert result["whileAttached"]["pickerText"].startswith("2 models")
     assert result["afterTierRefresh"] == {
         "checked": False,
         "disabled": True,
         "responseExcluded": True,
-        "includedProgressModels": 1,
+        "includedProgressModels": 2,
     }
     assert result["withBookmarkPreview"] == {
         "checked": True,
@@ -1620,13 +1617,9 @@ def test_attachment_block_survives_the_whole_run(app_page):
             checked: checkbox.checked,
             excluded: box.classList.contains("excluded"),
           });
-          const persistedBefore = localStorage.getItem("pref_check_DeepSeek");
-
           // Der Nutzer hat DeepSeek irgendwann bewusst eingeschaltet.
-          localStorage.setItem("pref_check_DeepSeek", "true");
-          window.App.setModelSelectionState("deepseekResponse", true, {
-            persist: false, syncCheckbox: true, animate: false,
-          });
+          window.App.setModelSelectionState("deepseekResponse", true, { persist: true, animate: false });
+          window.App.markConsensusPresetCustom();
 
           window.pendingAttachments = [{
             name: "screenshot.png",
@@ -1662,11 +1655,6 @@ def test_attachment_block_survives_the_whole_run(app_page):
           window.updatePremiumModelsState(window.isUserPro === true);
           const nextRunAfterRefresh = snap();
 
-          if (persistedBefore === null) {
-            localStorage.removeItem("pref_check_DeepSeek");
-          } else {
-            localStorage.setItem("pref_check_DeepSeek", persistedBefore);
-          }
           window.clearPendingAttachments();
 
           return {

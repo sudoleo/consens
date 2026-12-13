@@ -143,8 +143,8 @@ class ExistingModelFlowTests(unittest.TestCase):
         self.assertNotIn(current, cfg.PREMIUM_MODELS)
         self.assertEqual(cfg.DEFAULT_MODEL_BY_PROVIDER["deepseek"], current)
         self.assertEqual(cfg.get_model_label(current), "DeepSeek V4.1 Flash")
-        for preset in ("fast", "balanced"):
-            self.assertEqual(cfg._BASE_CONSENSUS_PRESET_MODELS[preset]["answers"]["deepseek"], current)
+        self.assertNotIn("deepseek", cfg._BASE_CONSENSUS_PRESET_MODELS["fast"]["answers"])
+        self.assertEqual(cfg._BASE_CONSENSUS_PRESET_MODELS["balanced"]["answers"]["deepseek"], current)
         request = build_provider_payload(
             "deepseek", question="payload dry run", system_prompt="system",
             model_override=legacy, max_output_tokens=123,
@@ -163,7 +163,7 @@ class ExistingModelFlowTests(unittest.TestCase):
         """V4.1 Flash 1017 liegt bei Artificial Analysis (Stand 2026-10-29) klar
         vor V4 Pro und kostet weniger. Prod speichert V4 Pro in High Quality,
         in der Familienliste und als Premium; alles laeuft ohne Firestore-Write
-        auf 1017. Daily und Open Models bleiben bei V4.1 Flash."""
+        auf 1017. Open Models verwendet V4.1 Flash."""
         legacy, current = "deepseek-v4-pro", "deepseek-v4.1-flash-1017"
         self.assertEqual(cfg.DEEPSEEK_PRO_MODEL, current)
         self.assertEqual(cfg.canonical_model_id(legacy, "deepseek"), current)
@@ -193,9 +193,8 @@ class ExistingModelFlowTests(unittest.TestCase):
         stored = {"glm": cfg.GLM_PRO_MODEL, "anthropic": cfg.ANTHROPIC_PRO_MODEL, "grok": cfg.GROK_PRO_MODEL,
                   "gemini": cfg.GEMINI_PRO_MODEL, "deepseek": legacy, "openai": cfg.OPENAI_SOL_MODEL}
         self.assertEqual(cfg._normalize_preset_answers("thorough", stored)["deepseek"], current)
-        for preset in ("fast", "balanced"):
-            self.assertEqual(cfg._BASE_CONSENSUS_PRESET_MODELS[preset]["answers"]["deepseek"],
-                             cfg.DEEPSEEK_FLASH_MODEL)
+        self.assertEqual(cfg._BASE_CONSENSUS_PRESET_MODELS["balanced"]["answers"]["deepseek"],
+                         cfg.DEEPSEEK_FLASH_MODEL)
 
     def test_kimi_k3_migrates_to_k31_pro(self):
         """K3.1 Pro kostet auf der Moonshot-Route (Stand 2026-10-25) 2/10 $
@@ -274,10 +273,8 @@ class ExistingModelFlowTests(unittest.TestCase):
             self.assertLessEqual(len(preset["models"]), cfg.MAX_RUN_FAMILIES)
             self.assertLessEqual(set(preset["models"]), set(cfg.DEFAULT_MODEL_BY_PROVIDER))
             self.assertTrue(preset["consensus_model"])
-        # Daily: two fast reviewers from two labs other than the default chat
-        # model's.
         self.assertEqual(presets["fast"]["models"], {
-            "anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "deepseek": cfg.DEEPSEEK_FLASH_MODEL,
+            "anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "openai": cfg.OPENAI_LUNA_MODEL,
         })
         # Open Models (ID balanced): only open-weight models, Luna writes the consensus.
         self.assertEqual(presets["balanced"]["label"], "Open Models")

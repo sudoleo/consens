@@ -6560,8 +6560,9 @@ Validierung), als den deklarierten Container (`_decode_stringified`); alles
 andere lehnt die Validierung ab, außer wo ein Werkzeug selbst mehr liest
 (`web_search` nimmt eine einzelne Suche oder Seite als Text als Liste mit
 einem Eintrag, `WebSearchArgs._one_as_text`). Werkzeugschemas gehen flach an den Provider
-(`argument_schema`, kein `$defs`/`$ref`; DeepSeek sah verschachtelte Modelle
-sonst nicht), die Dokument-Werkzeuge und `update_memory` nennen ihre
+(`argument_schema` löst `$defs`/`$ref` auf und entfernt die von Pydantic
+erzeugten Schema-Titel). Argumente namens `title`, Beispiele und Vorgabewerte
+bleiben erhalten. Die Dokument-Werkzeuge und `update_memory` nennen ihre
 Argumentform zusätzlich in der Beschreibung (`argument_shape`), und ein
 unbekanntes Feld nennt in der Ablehnung die erlaubten Felder seines Objekts;
 gleiche Fehler in Listeneinträgen werden zusammengefasst. Seit 2026-11-02
@@ -7203,8 +7204,8 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Nachricht, die der Dienst ohne Datenbank bauen kann (eigene Websuche,
   Bildersuche, GitHub, Bilder-Modell, Host für Apps), und zählt je Werkzeug
   die Zeichen von `ReadOnlyTool.schema()`: `closed` sind die Werkzeuge zum
-  Start, `workspace` die des offenen Arbeitsplatzes (Stand: 14 mit 18,8k
-  und 19 mit 21,4k Zeichen, davon `browser` 6,3k). Die Zahlen stehen in
+  Start, `workspace` die des offenen Arbeitsplatzes (14 mit 17.017
+  und 19 mit 19.557 Zeichen, davon `browser` 5.918). Die Zahlen stehen in
   `tests/fixtures/agent_tool_budget.json`; `tests/test_agent_tool_budget.py`
   wird rot, wenn ein Werkzeug neu ist, fehlt, über seinem Budget liegt oder
   mehr als `SLACK` (10 %) darunter (dann sinkt das Budget, damit der Text
@@ -8429,14 +8430,26 @@ ersten Runde (`ReviewerSession.avoided`; Haiku auf Azure lehnte jede solche
 Fortsetzung mit Bild ab); scheitert sie
 dann noch, gelten seine Live-Befunde (`live`). Seit 2026-10-29 läuft jede
 Anfrage der Schlussrunde als `FinalRequest` auf eigenem Thread
-(`_final_request`): nach `final_hedge_seconds` ein Hedge auf neuer Sitzung
+(`_final_request`). Die zweite Sitzung startet nach `final_hedge_seconds`
+(p90 des Modells innerhalb von 12–25 s, bei weniger als acht Messungen 25 s).
+Ohne erstes Token beginnt sie spätestens nach 20 s
 (`_open(own=True)`, Beleg `hedge`), auf einem anderen Endpoint als die
 laufende Anfrage, wo das Modell eines hat (`FinalRequest.endpoint`,
 `worker_request(avoid_endpoint=…)`; Begründung und Messung in
 `docs/agent-mode.md`), die erste brauchbare Antwort gewinnt, die
 andere endet `superseded` (`agent-delegation.js` `reviewerRows` lässt sie
 nicht für den Prüfer sprechen); `FINAL_ROUND_SECONDS` begrenzt alles
-(`ReviewCancellation.overtime`, `no_time`). Runden passen in den Platz des Prüfergesprächs
+(`ReviewCancellation.overtime`, `no_time`). Bei einer Entscheidung mit
+Ersatzanfrage hält `hedge_won` fest, welche Antwort zählte.
+`scripts/audit_report.py` nennt pro Modell Siege unter den bekannten
+Entscheidungen, erfasste Kosten der Ersatzanfragen und Belege ohne Preis.
+Für die Dauer zählt `final_ms`, ersatzweise die Belegzeit.
+Bei Platzmangel teilt `_share_passages` das verbleibende JSON-Budget der
+Runde auf lange Auszüge von `web_search` und Seitentexte von `read_source`
+auf. Kurze Auszüge, Titel und URLs bleiben stehen, solange das Gerüst passt.
+Wenn selbst die Metadaten zu groß sind, bleibt zuerst der beste Treffer
+je Suche mit der Anzahl ausgelassener Treffer (`omitted_results`). Erst
+danach greift die kürzeste Stufe des Prüfergesprächs
 (`session_budget` aus dem Kontextfenster, `fitted_round`, `_fit` je Eintrag;
 seit 2026-11-05 ohne den Anteil der Dateien der Nachricht, die jede Anfrage
 nach dem Gespräch trägt, `AnswerAudit.attached_tokens` mit `input_estimate`
@@ -12741,7 +12754,7 @@ app/services/
   agent_compaction.py        Kompaktierung langer VM-Läufe (seit 2026-10-26): über 150.000 Zeichen eigenem Gespräch werden ältere vm_exec/vm_read_file-Ergebnisse zu Stummeln (Exit-Code, Ausgabe-Ende, Pfad), neueste bleiben ganz; schneidet selten und groß wegen des Prompt-Caches, Assistant-Nachrichten bleiben unverändert. Zusammenfassungen (seit 2026-11-03, wie Claude Code/Codex): HISTORY_SUMMARY_*/history_keep für den Chatverlauf, run_summary_due/run_tail für die eigenen Schritte eines Laufs (über min(100k Token, 60 % Fenster, bei langen Läufen dem Ende bei 80 % abzüglich Antwort), nicht vor einer Antwort an Zeit-/Schritt-/Kontingentgrenze, die noch passt, solange der Lauf selbst mindestens die Hälfte ausmacht; Nutzernachrichten des Laufs bleiben wörtlich davor, run_state hängt Plan und gestartete Hintergrundprozesse an), summary_message/summary_text/is_summary (nie Nutzertext, im Arbeitsprotokoll Daten des Agenten). Bilder (older_pictures, seit 2026-10-30): gesammelt auf die neuesten 3, sobald die sichtbaren mehr wiegen als PICTURES_SHOWN_CHARS (Base64) oder mehr als 30 sind, und mit jeder Kompaktierung, nie die des aktuellen Batches; Ersatztext nach Herkunft (picture_gone). Dazu work_record: eine Zeile je Tool-Aufruf eines VM-Turns, seit 2026-10-27 jedes abgebrochenen und seit 2026-11-18 jedes Turns mit Werkzeugaufrufen (von der App, ohne Modell), am Turn als agent_work_record, im Verlauf der nächsten Nachricht nach der Antwort; is_work_record hält es aus allem, was als Nutzertext gilt
   agent_work_log.py          Arbeitsprotokoll des Agenten (seit 2026-10-25, seit 2026-10-31 jeder Chat-Lauf, lesbar für den Besitzer des Turns): WorkLog schreibt live, was der Agent sieht und tut (start, context nach Position im Gespräch samt Verlauf, step mit lesbarem Reasoning/Text/Tools/Suchtreffern, tool, app, end; Worker unter eigener ID, Prüfer nie; seit 2026-10-30 Messfelder ENTRY_FIELDS: started_at/duration_ms an tool, gate_ms an checked/paused), ein Schreib-Thread in eigenen Transaktionen (save_work_log, ohne Kontosperre und ohne Root-Beleg), lange Inhalte in PrivateObjects; Löschung mit dem Turn (delete_turn_log), 30 Tage Aufbewahrung (cleanup_expired_work_logs)
   exa.py                     Exa für die eigene Recherche des Agenten (seit 2026-11-09): search() fragt POST /search (Typ auto, Auszüge je Treffer, optional includeDomains und startPublishedDate), page() POST /contents (Text einer Seite, gespeicherte Kopie oder frisch geholt); ein Client mit Verbindungspool für den Prozess, _Pace hält die Suchen aller Läufe unter Exas Grenze (10/s je Team, EXA_SEARCH_QPS), 429/5xx/Zeitüberschreitung bis zu dreimal, ExaError mit code (rejected, busy, account, server, unreachable, unreadable); available() ist für BREAK_SECONDS falsch nach drei gescheiterten Aufrufen in Folge oder sofort bei abgelehntem Schlüssel/aufgebrauchtem Guthaben (ERROR im Log); EXA_API_KEY, aus mit AGENT_EXA=0; Preis aus costDollars, sonst Listenpreis
-  agent_web_search.py        Tool web_search (seit 2026-11-09, wenn exa.available(), Kontomodus, nie mit Google-Daten): bis zu QUERIES_PER_CALL (8) Suchen je Aufruf nebeneinander auf exa.search, optional domains (site() nimmt auch eine Adresse) und since; Ergebnis {note, searches: [{query, results | failed, also_above}]}, eine gescheiterte Suche ist Teil des Ergebnisses, nie ein Werkzeugfehler; Treffer nach DelegationLoop.search_sources, Kosten über DelegationLoop.book_service (eigener Beleg, Tageskonto), activity() liefert queries, count und sources für die Timeline; die Schritte des Agenten tragen dann keine Suche des Anbieters
+  agent_web_search.py        Tool web_search (seit 2026-11-09, wenn exa.available(), Kontomodus, nie mit Google-Daten): bis zu QUERIES_PER_CALL (8) Suchen je Aufruf nebeneinander auf exa.search, optional domains (site() nimmt auch eine Adresse) und since; Ergebnis {note, searches: [{query, results | failed, also_above}]}, gleiche URLs sammeln alle unterschiedlichen Auszüge beim ersten Treffer, eine gescheiterte Suche ist Teil des Ergebnisses, nie ein Werkzeugfehler; Treffer nach DelegationLoop.search_sources, Kosten über DelegationLoop.book_service (eigener Beleg, Tageskonto), activity() liefert queries, count und sources für die Timeline; die Schritte des Agenten tragen dann keine Suche des Anbieters
   agent_read_source.py       Tool read_source (an, AGENT_READ_SOURCES=0 schaltet ab): der Agent liest vor der Antwort eine öffentliche Seite; seit 2026-11-10 direkt bei Exa, wo es verfügbar ist (SourceReader.direct, exa.page ohne Modellaufruf: gespeicherte Kopie in Sekundenbruchteilen oder fresh, 24.000 Zeichen ab start mit Gesamtlänge im Ergebnis, Beleg über book_service), sonst und bei einem Ausfall von Exa über OpenRouters web_fetch (Responses API, PageFetch, Standard-Judge-Modell als Helfer): jede öffentliche Adresse, seit 2026-11-07 auch ohne Prüfer (Label: zitiert von einer Vergleichsantwort, eigener Suchtreffer, Quelle früherer Nachrichten, Link des Nutzers oder SourceReader.chosen/LABEL_CHOSEN); Grenzen READS_PER_MESSAGE 30 / READS_PER_STEP 5, Seitentext im Toolergebnis und im Arbeitsprotokoll, read_sources in der Review; SourceReader.knows für das Gate
   agent_answer_links.py      Links der fixierten Antwort, die ins Leere führen (seit 2026-11-07): LinkCheck startet in DelegationLoop._finish_merged (_check_links, nie in Chats mit Google-Daten, nie für Links des Nutzers) neben Übergabe und Prüfern, ruft jeden Link der Antwort einmal auf (answer_links: Markdown-Ziele und nackte URLs außerhalb von Code, höchstens 12; GET über pinned_target mit eigenen DNS-Plätzen _lookups, bis 4 Weiterleitungen, 3 zugleich, 4 s je Link, 6 s gesamt) und zählt nur 404/410, auf Code-Hosts (REPO_HOSTS) nur in einem öffentlichen Repo; _keep_links legt Funde als review.links {checked, missing:[{url, status, retrieved}]} ab (ComparisonTools.links, checkpoint vor dem Laufende); sources.js markMissingAnswerLinks streicht sie nach jedem agent-review.js render durch
   agent_web_images.py        Tools find_pictures und show_image (seit 2026-10-28, in jedem Chat-Lauf, wo read_source läuft): find_pictures nimmt bis zu 6 Adressen je Aufruf (18 je Nachricht), holt davon 3 gleichzeitig (FETCHES_AT_ONCE, das DNS-Tor der Quellen hat 4 Plätze), Bild oder Vorschaubild einer Seite (og:image/twitter:image/JSON-LD, page_picture) serverseitig über watch_images._fetch + pinned_target, nur echte Bildbytes neu als WebP (encode, ≤1600 px, keine Mindestgröße: Größe im Ergebnis), dazu Seitentitel und Alt-Text (page_words); Kandidaten mit ID p1… nur im Prozess, Bildmodelle sehen sie auf 768 px (smaller, take_pictures → DelegationLoop._show_pictures), der Nutzer nicht. Seit 2026-10-29 legt erst show_image(picture=ID, caption) einen Kandidaten unter die Antwort: Ablage AgentFiles kind web_image mit origin {source: web, url, page, host, caption}, resources-Event; höchstens 6 je Nachricht. Seit 2026-10-31 search_pictures (nur mit BRAVE_SEARCH_API_KEY, picture_search.py): bis zu 10 Treffer je Suche (FOUND_PER_SEARCH), 4 Suchen je Nachricht, als Kandidaten mit ID, Seite, Seitentitel und Größe, ohne Bild für das Modell; die ersten 6 (PREFETCH) holt ein ThreadPool mit 2 Plätzen sofort (PREFETCH_AT_ONCE, DNS-Tor; fetch_found: Original mit der Seite als Referer, sonst Braves 500-px-Kopie), show_image wartet darauf (_arrived, nur dns_busy wird einmal neu versucht), ein Bild, das nicht kommt, ist status failed statt Fehler, dasselbe Bild (Hash) zeigt es einmal (shown_digests); find_pictures mit der Adresse eines Treffers behält dessen ID; close() aus DelegationLoop.run beendet wartende Abrufe. Seit 2026-11-01 picture_file(key) für vm_save_picture (agent_vm_tools.py) und saved_as(data, extension) nach SAVE_FORMATS (JPEG auf Weiß, PNG, WebP unverändert); agent_browser hängt an einen abgelehnten Download (HTTP-Status) DOWNLOAD_REFUSED_PICTURE an, wo die Bildwerkzeuge da sind. PLACE_NOTE: Bilder auf einer Zeile oder auf Zeilen ohne Leerzeile dazwischen sind eine Galerie; seit 2026-11-09 nennen die Beschreibungen von search_pictures und show_image ihre Grenzen je Nachricht (4 Suchen, 6 Bilder): vorher lief ein Modell erst in der Absage hinein
@@ -13810,20 +13823,22 @@ High Quality bleibt unabhaengig von der Konfiguration Pro-only. Open Models
 (seit 2026-10-15, vorher das mit Daily deckungsgleiche „Balanced“) ist eine
 zweite Meinung aus Modellen mit offenen Gewichten (Beleg je Modell:
 `hugging_face_id` im OpenRouter-Katalog) mit demselben Schreiber wie Daily.
-Seit 2026-10-28 prüfen Daily und Open Models (Qwen3.8 27B, DeepSeek V4.1 Flash,
-GLM 5.3 Flash) mit drei Modellen statt sechs: Die Modelle sind die Prüfer, jeder
-Schritt nach außen wartet auf alle, sechs machten Aktionen zäh. Seit 2026-11-01
-(Max) prüft Daily mit zwei: Claude Haiku 5.5 und DeepSeek V4.1 Flash, zwei Labore,
-keins das des Standard-Chatmodells (GPT-6.1 Terra). GPT-6 Luna fiel raus: OpenAI
-wie Terra und in der Schlussrunde der Langsamste (Prod 14 Tage: p90 40 s gegen
-15 s Haiku, 13 s DeepSeek). High Quality prüft seitdem mit drei starken Modellen
-aus drei Laboren (Basis Anthropic, Gemini, Grok; vorher sechs). Die Basis greift
-nur ohne gespeichertes Set: Prod (`preset_models`, Revision 13) speichert Daily
-noch mit drei und High Quality mit sechs Modellen und wird zum Deploy des einen
-Modus über den Admin-Speicherpfad umgestellt (Daily: Haiku 5.5 + DeepSeek V4.1
-Flash; High Quality: Opus 5.5, Gemini 3.8 Flash, Grok 4.7). Die API läuft seitdem
-auf Open Models (`API_CONSENSUS_PRESET`), damit ein Konsens nicht an einem
-ausgefallenen von zwei Modellen scheitert. Free-Presets haben je Familie praktisch nur ein aktuelles
+Daily (`fast`) setzt für die Prüfung und für `compare_models` auf Claude
+Haiku 5.5 und GPT-6 Luna. `_stored_presets` ersetzt im unversionierten
+Daily aus Haiku und DeepSeek V4.1 Flash nur den zweiten Prüfer, sofern Luna
+verfügbar und frei ist. Der Schreiber und abweichende Aufstellungen bleiben
+erhalten. Beim Backfill ersetzt Firestore die komplette Preset-Map mit einer
+Feldmaske, damit der entfernte Schlüssel verschwindet. Die Transaktion
+prüft die gelesene Revision und die gespeicherten Presets vor dem Schreiben.
+Der Wechsel des Daily-Paars erhöht die Revision. Backfill und
+Admin-Speicherung markieren die Konfiguration mit `preset_models_version`.
+Damit kann der Admin die ursprüngliche Paarung wieder wählen.
+Die Demo ordnet den beiden aktiven Familien die beiden Perspektiven mit
+Hinweisen zu. Open Models verwendet Qwen3.8 27B, DeepSeek V4.1 Flash und
+GLM 5.3 Flash. Die API nutzt dieses Set (`API_CONSENSUS_PRESET`), damit
+bei einem Ausfall noch zwei Antworten für den Konsens vorliegen.
+High Quality setzt auf Anthropic, Gemini und Grok.
+Free-Presets haben je Familie praktisch nur ein aktuelles
 Modell, ein zweites Free-Preset unterscheidet sich deshalb nur in der
 Aufstellung. Bis 2026-10-22 stand dort gpt-oss-120b (OpenAI, also das Labor
 des Schreibers; las nur Text und nannte in der Live-Probe trotz Suche
@@ -13930,7 +13945,7 @@ DeepSeek-Pro, High Quality und der Alias „DeepSeek-Pro“). Laut Artificial An
 liegt 1017 klar vor V4 Pro, über die schnellste Route kostet es 0,30/1,20 $ je
 Mio. Token. In einer Live-Probe mit dem echten Vergleichsaufruf gegen V4.1 Flash
 stand es blind 8:8, 1017 dachte aber etwa doppelt so lang. Deshalb steht es nur im
-Pro-Slot, Daily und Open Models bleiben bei V4.1 Flash. 1017 läuft mit dem
+Pro-Slot. Open Models verwendet V4.1 Flash. 1017 läuft mit dem
 Standard-Denkaufwand des Anbieters (`high`, keine `MODEL_REQUEST_CONFIG`). Wählbar
 ist es für jede Stufe (`FREE_PRO_MODELS`, Max): Der Code-Default nimmt es nicht
 in `PREMIUM_MODELS` auf, Laden (`load_models_from_db`) und Admin-Speichern

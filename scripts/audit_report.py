@@ -131,7 +131,8 @@ def _turn(turn):
                               "failure": (item.get("failure") or {}).get("code") if isinstance(item.get("failure"), dict)
                               else None, "final_ms": item.get("final_ms"), "backlog": item.get("backlog"),
                               # The name its findings carry (feedback notes' "model").
-                              "label": item.get("provider_label"), "marks": item.get("marks")})
+                              "label": item.get("provider_label"), "marks": item.get("marks"),
+                              "hedged": item.get("hedged"), "hedge_won": item.get("hedge_won")})
     saved_holds = turn.get("agent_holds")
     holds = ([{key: hold.get(key) for key in ("kind", "gate", "ask", "domain", "decision", "seconds")}
               for hold in saved_holds if isinstance(hold, dict)] if isinstance(saved_holds, list) else
@@ -493,16 +494,23 @@ def reviewer_yield(rows):
     time is in times.final_round_by_model. Whether a reviewer's marks were
     right the data cannot say; this counts what it found, not its worth."""
     items = defaultdict(lambda: {"turns": 0, "completed": 0, "marks": 0, "turns_with_marks": 0, "findings": 0,
-                                 "alone": 0, "corrected": 0, "disputed": 0, "costs": []})
+                                 "alone": 0, "corrected": 0, "disputed": 0, "costs": [],
+                                 "hedged": 0, "hedge_wins": 0, "hedge_outcomes": 0,
+                                 "hedge_cost": 0, "hedge_unpriced": 0})
     for row in rows:
         info = row["info"]
         review = info.get("review") or {}
         if info.get("status") != "completed" or review.get("status") in {None, "off"}:
             continue
-        cost = Counter()
+        cost, hedge_cost, unpriced = Counter(), Counter(), Counter()
         for role, receipt in row["calls"]:
             if role.startswith("reviewer_") and isinstance(receipt.get("cost"), int):
                 cost[receipt["model"]] += receipt["cost"]
+            if role == "reviewer_final" and receipt.get("round") == "hedge":
+                if isinstance(receipt.get("cost"), int):
+                    hedge_cost[receipt["model"]] += receipt["cost"]
+                else:
+                    unpriced[receipt["model"]] += 1
         labels = {}
         for reviewer in review.get("reviewers") or []:
             model, item = reviewer["model"], items[reviewer["model"]]
@@ -513,6 +521,11 @@ def reviewer_yield(rows):
             item["marks"] += marks
             item["turns_with_marks"] += marks > 0
             item["costs"].append(cost[model] / 1e9)
+            item["hedged"] += reviewer.get("hedged") is True
+            item["hedge_outcomes"] += isinstance(reviewer.get("hedge_won"), bool)
+            item["hedge_wins"] += reviewer.get("hedge_won") is True
+            item["hedge_cost"] += hedge_cost[model]
+            item["hedge_unpriced"] += unpriced[model]
         for finding in (info.get("feedback") or {}).get("findings") or []:
             raisers = {labels[label] for label in finding["by"] if label in labels}
             for model in raisers:
@@ -521,7 +534,8 @@ def reviewer_yield(rows):
                 item["alone"] += len(raisers) == 1
                 item["corrected"] += finding["state"] == "corrected"
                 item["disputed"] += finding["state"] == "disputed"
-    return {model: {**{key: value for key, value in item.items() if key != "costs"},
+    return {model: {**{key: value for key, value in item.items() if key not in {"costs", "hedge_cost"}},
+                    "hedge_cost_usd": round(item["hedge_cost"] / 1e9, 6),
                     "cost_usd": round(sum(item["costs"]), 3),
                     "cost_per_turn_usd": round(statistics.median(item["costs"]), 4)}
             for model, item in sorted(items.items())}
@@ -572,10 +586,16 @@ def report(data):
                 live_by_model[receipt["model"]].append(_seconds(receipt.get("created_at"), receipt.get("settled_at")))
         live_per_turn.append(live)
         if id(row) in finished:
+            # A superseded request can settle after the winning reply.
+            elapsed = {r["model"]: r["final_ms"] / 1000 for r in (row["info"].get("review") or {}).get("reviewers", [])
+                       if isinstance(r.get("final_ms"), (float, int))}
             for model, receipts in finals.items():
-                start = min(_time(r.get("created_at")) for r in receipts)
-                stop = max(_time(r.get("settled_at")) or start for r in receipts)
-                final_by_model[model].append(_seconds(start, stop))
+                if model not in elapsed:
+                    start = min(_time(r.get("created_at")) for r in receipts)
+                    stop = max(_time(r.get("settled_at")) or start for r in receipts)
+                    elapsed[model] = _seconds(start, stop)
+            for model, duration in elapsed.items():
+                final_by_model[model].append(duration)
     times["final_round_by_model"] = {model: quantiles(values) for model, values in sorted(final_by_model.items())}
     times["live_request_by_model"] = {model: quantiles(values) for model, values in sorted(live_by_model.items())}
     times["agent_step"] = step_split(data["receipts"])
@@ -729,6 +749,9 @@ def render(result):
             f"turns_with_marks={item['turns_with_marks']} findings={item['findings']} alone={item['alone']} "
             f"corrected={item['corrected']} disputed={item['disputed']} cost=${item['cost_usd']} "
             f"per_turn=${item['cost_per_turn_usd']} final_round {_q(final)}")
+        if item["hedged"]:
+            add(f"    hedged={item['hedged']} wins={item['hedge_wins']}/{item['hedge_outcomes']} known "
+                f"hedge_cost=${item['hedge_cost_usd']} unpriced={item['hedge_unpriced']}")
     counters = result["counters"]
     add(f"\nDaily counters (ops_metrics): {counters if counters.get('days') else 'none in the window'}")
     add("\nTargets")

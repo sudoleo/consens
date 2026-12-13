@@ -188,7 +188,7 @@ const DEMO_DATA = demoInPageLanguage({
   // What the reviewers note on that answer, in the review's own shape
   // (agent_audit.place_marks): the sentence it concerns (anchor), the
   // quoted words in it (target), its kind and the reviewer's note. Daily's
-  // two reviewers (Claude, DeepSeek) carry one note of each
+  // two reviewers carry one note of each
   // kind between them; a reviewer the lineup does not have stays out. The
   // numbers are scripts/demo_assets.py's: with 5.5 % buying pulls ahead in
   // year 13, with 1 % value growth in year 20; after 15 years €157,116 is owed.
@@ -222,9 +222,13 @@ const DEMO_DATA = demoInPageLanguage({
 // admin changes a preset family (for example Claude -> Kimi). These are
 // local demo fixtures.
 function buildDemoDataForModels(models) {
-  const replacements = models.filter(model => !DEMO_MODELS.includes(model));
-  const mapping = Object.fromEntries(DEMO_MODELS.map(model => [model,
-    models.includes(model) ? model : replacements.shift()]));
+  // Fill the viewpoints with notes first, even when a selected family
+  // already has a later viewpoint. Keep the mapping one-to-one.
+  const active = DEMO_MODELS.slice(0, models.length);
+  const replacements = models.filter(model => !active.includes(model));
+  const order = active.map(model => models.includes(model) ? model : replacements.shift());
+  order.push(...DEMO_MODELS.filter(model => !models.includes(model)));
+  const mapping = Object.fromEntries(DEMO_MODELS.map((model, index) => [model, order[index]]));
   function remap(value) {
     if (typeof value === 'string') return mapping[value] || value;
     if (Array.isArray(value)) return value.map(remap);

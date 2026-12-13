@@ -7,6 +7,26 @@ from app.api.routers import admin
 from native_support import native_db
 
 
+def test_daily_backfill_replaces_the_pair_and_never_undoes_an_admin_save(native_db):
+    from app.core import config as cfg
+
+    ref = native_db.tracked("app_config")
+    old = {"anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "deepseek": cfg.DEEPSEEK_FLASH_MODEL}
+    data = {"revision": 4, "preset_models": {"fast": {"answers": old, "consensus": cfg.OPENAI_LUNA_MODEL}},
+            "other": "keep"}
+    ref.set(data)
+    normalized = cfg._stored_presets(data)
+    assert cfg._backfill_presets(native_db, ref, data, normalized) == 5
+    saved = ref.get().to_dict()
+    assert saved["preset_models"]["fast"]["answers"] == {
+        "anthropic": cfg.DEFAULT_ANTHROPIC_MODEL, "openai": cfg.OPENAI_LUNA_MODEL}
+    assert saved["other"] == "keep" and saved["revision"] == 5
+    admin = {**data, "revision": 6, "preset_models_version": cfg.PRESET_MODELS_VERSION}
+    ref.set(admin)
+    assert cfg._backfill_presets(native_db, ref, data, normalized) is None
+    assert ref.get().to_dict() == admin
+
+
 @pytest.mark.parametrize("existing", [False, True])
 def test_native_failed_model_activation_preserves_other_writer(native_db, monkeypatch, existing):
     db, ref = native_db, native_db.tracked("app_config")
