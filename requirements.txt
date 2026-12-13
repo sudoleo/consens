@@ -8,9 +8,10 @@ annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.7.0
     # via pydantic
-anyio==4.15.1
+anyio==4.16.0
     # via
     #   -r requirements.in
+    #   fastapi
     #   httpx
     #   openai
     #   starlette
@@ -33,10 +34,6 @@ charset-normalizer==3.4.1
     #   requests
 click==8.1.8
     # via uvicorn
-colorama==0.4.6
-    # via
-    #   click
-    #   tqdm
 cryptography==50.0.2
     # via
     #   -r requirements.in
@@ -46,7 +43,7 @@ deprecated==1.2.18
     # via limits
 distro==1.9.0
     # via openai
-fastapi==0.143.2
+fastapi==0.165.0
     # via -r requirements.in
 firebase-admin==6.9.0
     # via -r requirements.in
@@ -60,7 +57,7 @@ google-api-core==2.33.0
     #   google-cloud-storage
 google-api-python-client==2.161.0
     # via firebase-admin
-google-auth==2.62.0
+google-auth==2.63.1
     # via
     #   -r requirements.in
     #   google-api-core
@@ -79,7 +76,7 @@ google-cloud-firestore==2.27.0
     # via
     #   -r requirements.in
     #   firebase-admin
-google-cloud-storage==3.17.0
+google-cloud-storage==3.17.2
     # via
     #   -r requirements.in
     #   firebase-admin
@@ -144,7 +141,7 @@ mdurl==0.1.2
     # via markdown-it-py
 msgpack==1.2.3
     # via cachecontrol
-nh3==0.3.7
+nh3==0.3.8
     # via -r requirements.in
 openai==1.109.1
     # via -r requirements.in
@@ -174,12 +171,12 @@ pyasn1-modules==0.4.1
     # via google-auth
 pycparser==2.22
     # via cffi
-pydantic==2.14.1
+pydantic==2.14.4
     # via
     #   -r requirements.in
     #   fastapi
     #   openai
-pydantic-core==2.50.1
+pydantic-core==2.50.5
     # via pydantic
 pyjwt==2.15.1
     # via
@@ -214,7 +211,7 @@ sniffio==1.3.1
     # via openai
 soupsieve==4.1
     # via beautifulsoup4
-starlette==1.8.0
+starlette==1.10.0
     # via
     #   -r requirements.in
     #   fastapi
@@ -249,7 +246,7 @@ urllib3==2.8.0
     #   requests
 uvicorn==0.54.0
     # via -r requirements.in
-websockets==17.2
+websockets==17.4
     # via -r requirements.in
 wrapt==1.17.2
     # via deprecated
