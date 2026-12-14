@@ -24,9 +24,9 @@
   {% if public_path == '/' %}
   <div class="film-prefs">
     {% if request.state.language == 'de' %}
-    <a class="film-lang" href="?lang=en" hreflang="en" aria-label="Auf Englisch ansehen" translate="no" lang="en">EN</a>
+    <a class="film-lang" href="?lang=en" hreflang="en" aria-label="EN, auf Englisch ansehen" translate="no">EN</a>
     {% else %}
-    <a class="film-lang" href="?lang=de" hreflang="de" aria-label="View in German" data-i18n-skip>DE</a>
+    <a class="film-lang" href="?lang=de" hreflang="de" aria-label="DE, view in German" data-i18n-skip>DE</a>
     {% endif %}
     <button class="film-theme" type="button" hidden aria-label="Dark mode" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20.8 14.2a9.3 9.3 0 0 1-11-11 9.3 9.3 0 1 0 11 11Z"/></svg>

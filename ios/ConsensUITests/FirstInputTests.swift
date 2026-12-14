@@ -6,6 +6,12 @@ import XCTest
     /// The hosted tests create WebPage after launch. Only a separate process
     /// exercises the real App initializer and UIKit's first touch dispatch.
     final class FirstInputTests: XCTestCase {
+        /// The first page after a launch. The app gives it 15 s to answer and
+        /// 4 s more to say it stands (Shell.open, Shell.coverLimit). On a cold
+        /// CI simulator WebKit started so late that the cover still stood
+        /// 20 s after the app was on screen; on a Mac the page is there in 1 s.
+        private static let firstPage: TimeInterval = 30
+
         @MainActor func testFirstTouchAfterLaunchAndRefocus() throws {
             continueAfterFailure = false
             let server = try serveInput()
@@ -15,7 +21,7 @@ import XCTest
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launch()
             let field = app.textViews["Question"]
-            XCTAssertTrue(field.waitForExistence(timeout: 12))
+            XCTAssertTrue(field.waitForExistence(timeout: Self.firstPage))
             field.tap()
             field.typeText("1")
             expectText("1", in: field)
@@ -41,7 +47,7 @@ import XCTest
             ]
             app.launch()
             let history = app.buttons["navigation.history"]
-            XCTAssertTrue(history.waitForExistence(timeout: 12))
+            XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
             XCTAssertEqual(history.label, "Verlauf")
             XCTAssertGreaterThanOrEqual(history.frame.height, 44)
             XCTAssertGreaterThanOrEqual(history.frame.width, 44)
@@ -73,7 +79,7 @@ import XCTest
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
             app.launch()
             let retry = app.buttons["launch.retry"]
-            XCTAssertTrue(retry.waitForExistence(timeout: 12))
+            XCTAssertTrue(retry.waitForExistence(timeout: Self.firstPage))
             XCTAssertTrue(retry.isHittable)
             // A 503 is an HTML page too. Its input must never be shown.
             XCTAssertFalse(app.textViews["Question"].exists)
