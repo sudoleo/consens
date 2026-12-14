@@ -18,13 +18,13 @@ import XCTest
             XCTAssertTrue(field.waitForExistence(timeout: 12))
             field.tap()
             field.typeText("1")
-            XCTAssertEqual(field.value as? String, "1")
+            expectText("1", in: field)
             app.buttons["Close"].tap()
             XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 3))
             field.tap()
             // WebKit can put the caret on either side of the first character.
             field.typeText("1")
-            XCTAssertEqual(field.value as? String, "11")
+            expectText("11", in: field)
             XCTAssertEqual(app.state, .runningForeground)
         }
 
@@ -51,7 +51,7 @@ import XCTest
             chat.tap()
             let field = app.textViews["Question"]
             field.typeText("A")
-            XCTAssertEqual(field.value as? String, "A")
+            expectText("A", in: field)
             app.buttons["Close"].tap()
             history.tap()
             XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: 4))
@@ -83,8 +83,19 @@ import XCTest
             XCTAssertTrue(field.waitForExistence(timeout: 12))
             field.tap()
             field.typeText("1")
-            XCTAssertEqual(field.value as? String, "1")
+            expectText("1", in: field)
             XCTAssertFalse(retry.exists)
+        }
+
+        /// WebKit passes a typed character on to accessibility a moment after
+        /// the keystroke. Right after a fresh install the first one arrived
+        /// after the read, though it stood in the field.
+        @MainActor private func expectText(
+            _ text: String, in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+        ) {
+            let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+            _ = XCTWaiter().wait(for: [typed], timeout: 4)
+            XCTAssertEqual(field.value as? String, text, file: file, line: line)
         }
 
         // Use the Debug build's ordinary local origin. No network outside the
