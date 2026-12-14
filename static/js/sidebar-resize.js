@@ -18,9 +18,10 @@
   const App = window.App = window.App || {};
   const STORAGE_KEY = 'sidebar_width';
   const DEFAULT_WIDTH = 260;
-  // The head is one row (New chat, search, panel glyph): narrower than this
-  // the German "Neuer Chat" no longer fits beside the two glyphs.
-  const MIN_WIDTH = 230;
+  // The head is one row (New chat, search, panel glyph): the German "Neuer
+  // Chat" keeps its room beside the two glyphs. 230 left it 2 px on a Mac,
+  // and Chromium on Linux draws the word wider than that.
+  const MIN_WIDTH = 240;
   const MAX_WIDTH = 480;
   // The reading column keeps at least 60 % of the window.
   const MAX_SHARE = 0.4;

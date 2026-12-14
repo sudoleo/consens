@@ -81,13 +81,13 @@ def test_dragging_the_edge_resizes_the_sidebar_and_everything_beside_it(app_page
     assert page.evaluate("() => document.querySelector('.sidebar').getBoundingClientRect().width") == 380
 
     # Limits: never wider than 480 px (40 % of a 1440 px window is more),
-    # never narrower than 230 px: the head's one row (New chat, search, panel
+    # never narrower than 240 px: the head's one row (New chat, search, panel
     # glyph) still holds its word there, in German too.
     _open_sidebar(page)
     _drag(page, 600)
     assert _geometry(page)["sidebar"] == 480
     _drag(page, -800)
-    assert _geometry(page)["sidebar"] == 230
+    assert _geometry(page)["sidebar"] == 240
     fits = page.evaluate("""() => { const word = document.querySelector('#newRunButton span');
       return word.scrollWidth <= word.clientWidth
         && word.getBoundingClientRect().right <= document.getElementById('bookmarkSearchTrigger').getBoundingClientRect().left; }""")
@@ -113,9 +113,9 @@ def test_keyboard_resizing_and_collapsed_or_narrow_sidebars(app_page):
     page.keyboard.press("End")
     assert _geometry(page)["sidebar"] == 480
     page.keyboard.press("Home")
-    assert _geometry(page)["sidebar"] == 230
+    assert _geometry(page)["sidebar"] == 240
     page.keyboard.press("ArrowRight")
-    assert _geometry(page)["stored"] == "240"
+    assert _geometry(page)["stored"] == "250"
 
     # A collapsed sidebar has no handle.
     page.locator("#sidebarToggleInner").click()
@@ -123,7 +123,7 @@ def test_keyboard_resizing_and_collapsed_or_narrow_sidebars(app_page):
     expect(handle).to_be_hidden()
     page.locator(".app-nav-float .sidebar-toggle").click()
     expect(handle).to_be_visible()
-    assert _geometry(page)["sidebar"] == 240
+    assert _geometry(page)["sidebar"] == 250
 
     # A smaller window caps the chosen width without forgetting it; the
     # narrow overlay sidebar keeps its own width and has no handle.
@@ -187,8 +187,8 @@ def test_german_sidebar_labels_stay_whole_at_the_minimum_width(app_page, app_ser
     links = page.locator(".sidebar-footer-meta > .sidebar-footer-link")
     expect(links).to_have_text(["Impressum", "Datenschutz", "AGB"])
     page.evaluate("document.fonts.ready")
-    for width in (260, 230):
-        if width == 230:
+    for width in (260, 240):
+        if width == 240:
             page.locator("#sidebarResizer").press("Home")
         assert _geometry(page)["sidebar"] == width
         assert page.locator("#newRunButton span").evaluate("label => label.scrollWidth <= label.clientWidth")

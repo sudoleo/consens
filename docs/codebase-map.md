@@ -2018,8 +2018,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Overlay-Sidebar (≤1099px) behält `min(82vw, 360px)`. Ziehen (Pointer
   Capture, `body.is-resizing-sidebar` schaltet Transitions und Textauswahl ab),
   Doppelklick = 260px und Speicher löschen, Pfeiltasten ±10 (Shift ±40),
-  Pos1/Ende = Grenzen. Grenzen 230px (darunter passt „Neuer Chat“ nicht mehr
-  neben Lupe und Menüsymbol der Kopfzeile) bis min(480px, 40 % des Fensters); ein
+  Pos1/Ende = Grenzen. Grenzen 240px („Neuer Chat“ passt neben Lupe und
+  Menüsymbol der Kopfzeile; bei 230px blieben am Mac 2px, Chromium unter Linux
+  schnitt das Wort ab) bis min(480px, 40 % des Fensters); ein
   schmaleres Fenster deckelt nur die Anzeige, die gewählte Breite bleibt
   gespeichert. Neue Stellen, die neben der Sidebar Platz rechnen, nutzen
   `var(--sidebar-width)` statt 260px. Seit 2026-10-29 misst dasselbe Skript vor
@@ -10628,7 +10629,7 @@ großen Zeichen, Feedback (`#feedbackButton`, Sprechblase; öffnet
 `#feedbackModal`, für Gäste mit Login-Hinweis statt Formular, siehe
 `feedback-dialog.js`) und GitHub (Build-Commit
 im Tooltip). Bei den längeren deutschen Linknamen rückt die Zeile am
-Desktop in den Rand, sodass sie bis 230 px Seitenbreite vollständig bleibt
+Desktop in den Rand, sodass sie bis zur Mindestbreite von 240 px vollständig bleibt
 (`test_sidebar_resize.py`). About steht im Public-Footer. Das Kontingent-Glyph über ihr ist
 ein Kuchen (Tagesrest) in einem feinen Ring statt eines offenen Bogens, der wie
 ein Ladekreisel aussah (`#quotaRingArc` r=3.5, stroke-width 7, gleiche
