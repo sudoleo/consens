@@ -404,7 +404,12 @@ def test_comparison_review_and_saved_projection(browser, phase4_server, width, d
                 assert label["width"] >= 90, label
                 if width <= 410 and hero:
                     expect(page.locator("#composerModelLabel")).to_be_visible()
-                    expect(page.locator("#composerModelIcons")).to_be_hidden()
+                    # Under the greeting the reviewers have the room for their
+                    # marks; it yields to the row when the start runs out of
+                    # height (composer-collapse.js placePicker), and the
+                    # example questions it holds change that height.
+                    in_greeting = page.locator("#composerModelPicker").evaluate("el => !!el.closest('.hero-greeting')")
+                    expect(page.locator("#composerModelIcons")).to_be_visible(visible=in_greeting)
         expect(page.locator(".consensus-model-inline")).to_be_hidden()
         # The chip names the chat model; the reviewers have their own words.
         expect(page.locator(".agent-model-picker .model-picker-display-text")).to_have_text("DeepSeek V4.1 Flash")

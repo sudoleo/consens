@@ -191,6 +191,9 @@ def test_german_sidebar_labels_stay_whole_at_the_minimum_width(app_page, app_ser
         if width == 240:
             page.locator("#sidebarResizer").press("Home")
         assert _geometry(page)["sidebar"] == width
-        assert page.locator("#newRunButton span").evaluate("label => label.scrollWidth <= label.clientWidth")
+        word = page.locator("#newRunButton span")
+        assert word.evaluate("label => label.scrollWidth <= label.clientWidth"), (
+            width, word.evaluate("label => [label.scrollWidth, label.clientWidth]"))
         assert links.evaluate_all("""items => items.every(link =>
-            link.scrollWidth <= link.clientWidth && link.offsetTop === items[0].offsetTop)""")
+            link.scrollWidth <= link.clientWidth && link.offsetTop === items[0].offsetTop)"""), (
+            width, links.evaluate_all("items => items.map(link => [link.scrollWidth, link.clientWidth, link.offsetTop])"))

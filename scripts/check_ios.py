@@ -18,6 +18,7 @@ Exit code: 0 green, 1 a step failed, 2 no Xcode here.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
@@ -39,6 +40,9 @@ WARNING = re.compile(r"^(?P<path>/[^:\n]+\.swift):\d+:\d+: warning: .+$", re.M)
 TAIL_LINES = 80
 REASON = re.compile(r"error:|✘|recorded an issue|failed", re.I)
 ANNOTATED_LINES = 20
+# Quiet xcodebuild names a failed test but not its message; the bundle holds
+# both, and the CI keeps it (with the screen recording) when the job fails.
+RESULT_BUNDLE = IOS / "build" / "Tests.xcresult"
 
 
 def own_warnings(output: str, ios: Path = IOS) -> list[str]:
@@ -63,6 +67,38 @@ def reasons(output: str) -> list[str]:
     return failures[:ANNOTATED_LINES] or lines[-ANNOTATED_LINES:]
 
 
+def failure_messages(tree: dict) -> list[str]:
+    """``Suite.test(): message`` for each failure in xcresulttool's test tree."""
+    found = []
+
+    def walk(node: dict, suite: str, test: str) -> None:
+        kind = node.get("nodeType")
+        if kind == "Test Suite":
+            suite = node.get("name", suite)
+        elif kind == "Test Case":
+            test = node.get("name", test)
+        elif kind == "Failure Message":
+            found.append(f"{suite}.{test}: {node.get('name', '')}")
+        for child in node.get("children", []):
+            walk(child, suite, test)
+
+    for node in tree.get("testNodes", []):
+        walk(node, "", "")
+    return found
+
+
+def failed_tests(bundle: Path) -> list[str]:
+    result = subprocess.run(
+        ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", str(bundle)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if result.returncode != 0:
+        return []
+    try:
+        return failure_messages(json.loads(result.stdout))
+    except ValueError:
+        return []
+
+
 def annotate(title: str, lines: list[str]) -> None:
     """In GitHub Actions, a failure as an annotation: unlike the job's log,
     scripts/ci_status.py reads it without a login."""
@@ -71,14 +107,18 @@ def annotate(title: str, lines: list[str]) -> None:
         print(f"::error title={title}::{text}")
 
 
-def run(label: str, command: list[str], strict: bool) -> bool:
+def run(label: str, command: list[str], strict: bool, bundle: Path | None = None) -> bool:
     print(f"[ios] {label}", flush=True)
+    if bundle:
+        # xcodebuild refuses to write over an existing bundle.
+        shutil.rmtree(bundle, ignore_errors=True)
     result = subprocess.run(command, cwd=IOS, capture_output=True, text=True, encoding="utf-8", errors="replace")
     output = result.stdout + result.stderr
     if result.returncode != 0:
-        print("\n".join(output.splitlines()[-TAIL_LINES:]))
+        failures = failed_tests(bundle) if bundle else []
+        print("\n".join(output.splitlines()[-TAIL_LINES:] + failures))
         print(f"[ios] {label} failed (exit {result.returncode}).")
-        annotate(f"iPhone app: {label}", reasons(output))
+        annotate(f"iPhone app: {label}", (failures + reasons(output))[:ANNOTATED_LINES])
         return False
     warnings = own_warnings(output) if strict else []
     if warnings:
@@ -94,19 +134,19 @@ def main() -> int:
         print("[ios] The iPhone app is checked on a Mac with Xcode (docs/ios-app.md); the CI does it (job ios).")
         return 2
     steps = [
-        ("Format (swift format lint)", ["swift", "format", "lint", "--strict", "--recursive", *SOURCES], False),
-        ("ConsensKit (swift test)", ["swift", "test", "--package-path", "ConsensKit"], True),
+        ("Format (swift format lint)", ["swift", "format", "lint", "--strict", "--recursive", *SOURCES], False, None),
+        ("ConsensKit (swift test)", ["swift", "test", "--package-path", "ConsensKit"], True, None),
     ]
     # On a cold runner XCTest can time out connecting to the device services
     # while the simulator is still starting. Do not retry failed tests.
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        steps.append(("Simulator boot", ["xcrun", "simctl", "bootstatus", SIMULATOR, "-b"], False))
+        steps.append(("Simulator boot", ["xcrun", "simctl", "bootstatus", SIMULATOR, "-b"], False, None))
     steps.append(("App in the simulator (xcodebuild test)", [
         "xcodebuild", "test", "-quiet", "-project", "Consens.xcodeproj", "-scheme", "Consens",
-        "-destination", DESTINATION, "-derivedDataPath", "build",
-    ], True))
-    for label, command, strict in steps:
-        if not run(label, command, strict):
+        "-destination", DESTINATION, "-derivedDataPath", "build", "-resultBundlePath", str(RESULT_BUNDLE),
+    ], True, RESULT_BUNDLE))
+    for label, command, strict, bundle in steps:
+        if not run(label, command, strict, bundle):
             return 1
     print("[ios] OK")
     return 0

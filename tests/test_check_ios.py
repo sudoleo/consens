@@ -36,7 +36,7 @@ def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     commands = []
 
-    def run(label, command, strict):
+    def run(label, command, strict, bundle):
         commands.append(command)
         return command[0] != "xcrun" or boot_ok
 
@@ -65,3 +65,32 @@ def test_a_failure_is_an_annotation_in_the_ci(monkeypatch, capsys):
     check_ios.annotate("iPhone app: tests", check_ios.reasons(output))
     assert capsys.readouterr().out == (
         "::error title=iPhone app: tests::/x/ios/Consens/Shell.swift:3:1: error: 50%25 gone%0A** TEST FAILED **\n")
+
+
+def test_a_failed_test_brings_its_message_from_the_result_bundle():
+    tree = {"testNodes": [{"nodeType": "Test Plan", "name": "Consens", "children": [
+        {"nodeType": "UI test bundle", "name": "ConsensUITests", "children": [
+            {"nodeType": "Test Suite", "name": "FirstInputTests", "children": [
+                {"nodeType": "Test Case", "name": "testFirstTouch()", "result": "Failed", "children": [
+                    {"nodeType": "Failure Message", "name": 'XCTAssertEqual failed: ("Optional("")") is not equal'},
+                ]},
+                {"nodeType": "Test Case", "name": "testTabs()", "result": "Passed"},
+            ]},
+        ]},
+    ]}]}
+    assert check_ios.failure_messages(tree) == [
+        'FirstInputTests.testFirstTouch(): XCTAssertEqual failed: ("Optional("")") is not equal']
+    assert check_ios.failure_messages({}) == []
+
+
+def test_the_app_test_writes_its_result_bundle(monkeypatch):
+    monkeypatch.setattr(check_ios.sys, "platform", "darwin")
+    monkeypatch.setattr(check_ios.shutil, "which", lambda name: name)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    calls = []
+    monkeypatch.setattr(check_ios, "run", lambda label, command, strict, bundle: calls.append((command, bundle)) or True)
+    assert check_ios.main() == 0
+    command, bundle = calls[-1]
+    assert bundle == check_ios.RESULT_BUNDLE
+    assert command[command.index("-resultBundlePath") + 1] == str(bundle)
+    assert [b for _, b in calls[:-1]] == [None, None]

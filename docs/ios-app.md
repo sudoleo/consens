@@ -448,8 +448,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   ihn wählt, oder per `workflow_dispatch` mit `ios`/`full`. Auf dem frischen
   Runner wartet `xcrun simctl bootstatus "iPhone 18 Pro" -b` vor dem App-Test
   auf den vollständigen Start des Zielgeräts. Ein Startfehler beendet den
-  Job. Fehler und die von Xcode genannten Testnamen stehen als Annotation
-  im Lauf (`scripts/ci_status.py` liest sie ohne Login).
+  Job. Fehler, die von Xcode genannten Testnamen und ihre Meldungen aus dem
+  Ergebnisbündel (`ios/build/Tests.xcresult`) stehen als Annotation im Lauf
+  (`scripts/ci_status.py` liest sie ohne Login). Ist der Job rot, lädt die CI
+  das Bündel samt Bildschirmaufnahme als Artefakt `ios-test-results` hoch
+  (7 Tage).
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
   in `scripts/check_ios.py`).

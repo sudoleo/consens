@@ -254,6 +254,14 @@ jobs:
       - uses: actions/checkout@v7
       - name: Format, ConsensKit and the app in the simulator
         run: python3 scripts/check_ios.py
+      # The failure messages and the screen recording of a red app test.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ios-test-results
+          path: ios/build/Tests.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
 
   windows-entry-points:
     if: github.event.action == 'ready_for_review' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'windows-entry-points' || inputs.suite == 'full'))

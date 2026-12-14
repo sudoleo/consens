@@ -227,15 +227,16 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
   }
 }
 
-/* Leave all three German legal links legible even at the 230px
-   sidebar limit. Use the gutter before shortening a word. */
+/* Leave all three German legal links legible even at the sidebar's least
+   width (240px, sidebar-resize.js), with room to spare: Chromium on Linux
+   draws them wider than a Mac. Use the gutter before shortening a word. */
 @media (min-width: 1100px) {
   .sidebar-footer-meta {
     padding-left: 10px;
     gap: clamp(4px, (var(--sidebar-width) - 220px) / 5, 12px);
   }
   .sidebar-footer-meta:lang(de) {
-    margin-inline: clamp(-16px, var(--sidebar-width) - 246px, 0px) -6px;
+    margin-inline: clamp(-16px, var(--sidebar-width) - 256px, 0px) -6px;
     letter-spacing: var(--tracking-tight);
   }
   .sidebar-footer-meta:lang(de) .sidebar-footer-icons { gap: 0; }
