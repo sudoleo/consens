@@ -49,8 +49,11 @@ def test_gmail_draft_revision_document_download_and_restoration(browser,phase4_s
         sheet.get_by_label('Use Gmail for this message',exact=True).check()
         sheet.get_by_role('button',name='Done',exact=True).click()
         consent=page.locator('#agentGoogleChips').get_by_label('Share with the models in this chat',exact=True)
+        # A phone's start rests as a pill: the selection and its consent stand
+        # in the field once it opens for the question (composer-collapse.js).
+        page.locator('#questionInput').fill('Compare the offers, create a decision brief and prepare an email with the PDF.')
         expect(page.locator('#agentGoogleChips')).to_contain_text('Gmail · owner@example.org')
-        consent.check();page.locator('#questionInput').fill('Compare the offers, create a decision brief and prepare an email with the PDF.')
+        consent.check()
         page.locator('#sendButton').click();first_sent=page.evaluate('Date.now()')
         expect(page.locator('#agentGoogleActions')).to_contain_text('Decision-v1.pdf')
         assert requests[0]['google_selection']['gmail'] is True and requests[0]['google_selection']['calendar'] is False

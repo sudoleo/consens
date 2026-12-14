@@ -763,7 +763,7 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | Anlass | Prüfungen |
 |---|---|
 | Push auf `main`, PR geöffnet/aktualisiert/wieder geöffnet | Python und JavaScript/Build, `dependency-audit`; keine Browser-/Emulator- oder Windows-Suite |
-| Nachts um 02:17 UTC auf `main` (GitHub startet oft Stunden später) | `browser-and-rules` und `dependency-audit` |
+| Nachts um 02:17 UTC auf `main` (GitHub startet oft Stunden später) | `browser-and-rules` (in drei parallelen Jobs) und `dependency-audit` |
 | PR wechselt von Entwurf zu „Ready for review“ | Alle vier Testgruppen, einschließlich Chromium/Firestore/Clientregeln und Windows-Einstiegen, dazu `dependency-audit` |
 | „Run workflow“ → `quick` (Standard) | Python und JavaScript/Build, `dependency-audit` |
 | „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
@@ -810,6 +810,14 @@ Fehlgeschlagene Backend- und Browser-Tests stehen als Annotationen am Lauf
 Annotationen nicht, also ist ein roter Lauf aus der Fehler-Mail heraus lesbar.
 Die zweite Zeile nennt die Stelle im Test (`at tests/...py:<Zeile>`), auch wenn
 die Meldung selbst in Bibliotheks-Frames endet (abgelaufenes Playwright-Warten).
+`browser-and-rules` läuft in drei parallelen Jobs (Matrix `shard`), weil die
+Suite in einem Job nicht mehr ins Zeitlimit von 35 Minuten passte. Jeder Job
+setzt `E2E_SHARD=<Teil>/<Anzahl>`, und `tests/e2e/conftest.py` behält nur die
+Testdateien dieses Teils (`tests/e2e_shards.py`): Eine Datei bleibt ganz in
+einem Teil, die größten Dateien gehen zuerst an den Teil mit den wenigsten
+Tests. Jeder Job rechnet dieselbe Aufteilung selbst aus, es gibt keine Liste zu
+pflegen. Die Clientregeln laufen im ersten Teil. Wird ein Teil zu langsam, bekommt
+die Matrix einen weiteren Eintrag.
 Läuft die Browser-Suite ins Zeitlimit des Jobs, bricht GitHub sie ab, bevor
 pytest den JUnit-Bericht schreibt. Dafür protokolliert `tests/e2e/conftest.py`
 mit `E2E_PROGRESS_LOG` jeden Test schon während des Laufs; die Annotation nennt

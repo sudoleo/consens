@@ -16,12 +16,14 @@ import time
 import socket
 import urllib.error
 import urllib.request
+from collections import Counter
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
 
 from app.core.e2e_profile import E2E_PROJECT_ID, assert_safe_e2e_environment
+from tests.e2e_shards import files_of_shard, parse_shard
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 E2E_PORT = int(os.environ.get("E2E_PORT", "8031"))
@@ -59,6 +61,20 @@ def _log_progress(event, nodeid):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as log:
         log.write(f"{time.time():.1f} {event} {nodeid}\n")
+
+
+def pytest_collection_modifyitems(config, items):
+    """E2E_SHARD=<shard>/<count> keeps the files of one CI shard."""
+    shard = os.environ.get("E2E_SHARD")
+    if not shard:
+        return
+    index, count = parse_shard(shard)
+    file_of = lambda item: item.nodeid.split("::", 1)[0]
+    mine = files_of_shard(Counter(map(file_of, items)), index, count)
+    dropped = [item for item in items if file_of(item) not in mine]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = [item for item in items if file_of(item) in mine]
 
 
 def pytest_runtest_logstart(nodeid, location):

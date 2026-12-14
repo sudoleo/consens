@@ -135,9 +135,18 @@ jobs:
 
   browser-and-rules:
     if: github.event_name == 'schedule' || github.event.action == 'ready_for_review' || (github.event_name == 'workflow_dispatch' && (inputs.suite == 'browser-and-rules' || inputs.suite == 'full'))
+    # In one job the suite outgrew the time limit. Each job runs a share of
+    # the test files (tests/e2e_shards.py); the first also the client rules.
+    # One shard's failure must not cancel the others' results.
+    name: browser-and-rules (${{ matrix.shard }}/${{ strategy.job-total }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
+      E2E_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       RUN_E2E: "1"
       E2E_TEST_MODE: "1"
       PYTHONUTF8: "1"
@@ -174,7 +183,7 @@ jobs:
       - name: Client rules, native transactions and Chromium
         run: >-
           firebase emulators:exec --only firestore --project demo-consensio-e2e --config firebase.json --non-interactive
-          "npm run test:rules && python -m pytest tests/e2e -q --junitxml=test-results/browser.xml"
+          "${{ matrix.shard == 1 && 'npm run test:rules && ' || '' }}python -m pytest tests/e2e -q --junitxml=test-results/browser.xml"
       - name: Failed tests as annotations
         # Also when the job's time limit cancels the suite before its report;
         # a green report prints nothing.
@@ -183,7 +192,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: browser-emulator-results
+          name: browser-emulator-results-${{ matrix.shard }}
           path: |
             test-results/
             *-debug.log

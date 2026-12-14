@@ -802,17 +802,15 @@ def test_compare_is_direct_answers_only(browser, phase4_server):
         )
         page.route("**/bookmark", model_bookmark_route)
         mode = page.locator("#runModeSelect")
-        # Without Agent access an account starts in Compare.
-        expect(mode).to_have_value("compare")
-        page.locator("#attachTrigger").click()
-        page.locator('#runModeControl [data-value="compare"]').click()
+        # Without Agent access an account is in Compare and the (+) menu has
+        # no mode to switch to (test_run_mode_selector.py).
         expect(mode).to_have_value("compare")
         expect(page.locator("#runModeSetting")).to_have_value("compare")
         page.fill("#questionInput", "Give me direct answers only.")
         page.evaluate("() => window.sendQuestion()")
 
         # The families of the default preset Daily (two).
-        for response_id in ("claudeResponse", "deepseekResponse"):
+        for response_id in ("claudeResponse", "openaiResponse"):
             expect(page.locator(f"#{response_id}")).to_contain_text(
                 "Direct answer from", timeout=10000
             )
@@ -830,7 +828,7 @@ def test_compare_is_direct_answers_only(browser, phase4_server):
         )
         assert consensus_requests == []
         assert {body["modelName"] for body in model_bookmark_bodies} == {
-            "Anthropic", "DeepSeek",
+            "Anthropic", "OpenAI",
         }
         assert all(
             body["question"] == "Give me direct answers only."
