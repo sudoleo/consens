@@ -138,7 +138,6 @@ jobs:
     # In one job the suite outgrew the time limit. Each job runs a share of
     # the test files (tests/e2e_shards.py); the first also the client rules.
     # One shard's failure must not cancel the others' results.
-    name: browser-and-rules (${{ matrix.shard }}/${{ strategy.job-total }})
     strategy:
       fail-fast: false
       matrix:

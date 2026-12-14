@@ -108,6 +108,9 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         hint = control.locator('[data-value="compare"] .attach-menu-hint')
         if width <= 640:
             expect(hint).to_be_hidden()
+            # The segment is the sheet's layout; popover.js presents the menu
+            # as a sheet once it has been drawn, a frame or two after the tap.
+            expect(page.locator(".chat-input-container .attach-menu")).to_have_attribute("data-sheet", "in")
             halves = [options.nth(i).bounding_box() for i in range(2)]
             assert abs(halves[0]["y"] - halves[1]["y"]) < 1 and abs(halves[0]["width"] - halves[1]["width"]) < 1
             assert min(halves[0]["height"], halves[1]["height"]) >= 44
