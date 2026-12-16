@@ -102,8 +102,8 @@ def test_accounts_without_a_pick_start_on_ember_1_1(monkeypatch):
     monkeypatch.setattr(metadata, "snapshot", baseline)
     operator_default = agent_model().selection_id
     assert agent_client.CHAT_DEFAULT_MODEL == cfg.MUSE_EMBER_11_MODEL != operator_default
-    # Only the free variant exists at OpenRouter so far.
-    assert cfg.openrouter_model_id(cfg.MUSE_EMBER_11_MODEL, "meta") == "meta/muse-ember-1.1:free"
+    # The paid model, never the free variant (config.MUSE_EMBER_11_MODEL).
+    assert cfg.openrouter_model_id(cfg.MUSE_EMBER_11_MODEL, "meta") == "meta/muse-ember-1.1"
 
     options = agent_model_options()
     assert options["default_model_id"] == cfg.MUSE_EMBER_11_MODEL
@@ -117,7 +117,7 @@ def test_accounts_without_a_pick_start_on_ember_1_1(monkeypatch):
         assert agent_model_options()["default_model_id"] == operator_default
     with monkeypatch.context() as patch:
         patch.setattr(metadata, "snapshot", lambda: {key: value for key, value in baseline().items()
-                                                     if key != "meta/muse-ember-1.1:free"})
+                                                     if key != "meta/muse-ember-1.1"})
         assert agent_model_options()["default_model_id"] == operator_default
 
 

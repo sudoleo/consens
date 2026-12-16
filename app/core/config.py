@@ -240,11 +240,10 @@ GLM_PRO_MODEL = "glm-5.3"
 # Anbieter Prompts sammelt (Routing data_collection=deny).
 MUSE_BASE_MODEL = "muse-ember"
 # Embers Nachfolger, Standard-Chatmodell jedes Kontos ohne eigene Wahl
-# (agent_client.CHAT_DEFAULT_MODEL).
-# OpenRouter fuehrt ihn bisher nur als Gratis-Variante ":free"
-# (OPENROUTER_MODEL_ALIASES); deren Endpunkte nehmen Anfragen mit
-# data_collection=deny an. OpenRouter begrenzt Gratis-Varianten je Konto, also
-# fuer alle Nutzer zusammen, auf Anfragen pro Minute und Tag.
+# (agent_client.CHAT_DEFAULT_MODEL), bezahlt bei denselben Anbietern wie
+# Ember (Meta, Google Vertex). Nie die Gratis-Variante ":free": OpenRouter
+# begrenzt sie je Konto, also fuer alle Nutzer zusammen, und ein 429 mitten
+# im Lauf kostet die schon bezahlte Arbeit davor.
 MUSE_EMBER_11_MODEL = "muse-ember-1.1"
 MUSE_GLIMMER_MODEL = "muse-glimmer-30b"
 MUSE_PRO_MODEL = "muse-spark-1.3"
@@ -1011,9 +1010,6 @@ OPENROUTER_MODEL_ALIASES = {
     # DeepSeek V4 Flash und V4 Pro (migriert) ebenso.
     ("deepseek", DEEPSEEK_V4_FLASH_MODEL): DEEPSEEK_FLASH_MODEL,
     ("deepseek", DEEPSEEK_V4_PRO_MODEL): DEEPSEEK_PRO_MODEL,
-    # Only the free variant exists so far. Once a paid one does, this line
-    # goes: the registry ID and saved picks stay the same.
-    ("meta", MUSE_EMBER_11_MODEL): MUSE_EMBER_11_MODEL + ":free",
 }
 
 

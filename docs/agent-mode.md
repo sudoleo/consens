@@ -110,13 +110,13 @@ Neue Chats eines Kontos ohne eigene Wahl starten auf Muse Ember 1.1
 steht, verfügbar und nicht Premium ist; sonst auf dem Standard oben. Ein
 gespeicherter Chat behält sein Modell. Der Standard oben bleibt das Modell für
 Läufe ohne Modellangabe, Watches und Helfer und bleibt im Picker als „Early
-access“ an erster Stelle. Ember 1.1 gibt es bei OpenRouter bisher nur als
-Gratis-Variante: 20 Anfragen pro Minute und 1000 pro Tag (mit gekauftem
-Guthaben), für alle Gratis-Modelle des Kontos und damit alle Nutzer zusammen;
-auch abgelehnte Anfragen zählen. Ein 429 fällt nicht auf ein anderes Modell
-zurück. Live-Probe 2026-12-09 mit dem App-Routing: drei einfache Aufrufe ok,
-dazu drei Runden mit Suchwerkzeug (sucht, nutzt das Ergebnis, sucht bei der
-Folgefrage wieder, rund 2 s je Schritt).
+access“ an erster Stelle. Ember 1.1 läuft bezahlt (`meta/muse-ember-1.1`,
+0,07/0,35 $ je Mio. Token, bei Meta und Google Vertex wie Ember), nie als
+Gratis-Variante `:free`: Die begrenzt OpenRouter auf 20 Anfragen pro Minute und
+1000 pro Tag für alle Gratis-Modelle des Kontos und damit alle Nutzer zusammen.
+Im Chat-Report vom 15.12.2026 scheiterten so 2 von 4 Ember-Nachrichten externer
+Nutzer, eine davon nach 14 bezahlten Suchen; am 16.12. führte OpenRouter die
+Gratis-Variante ohne Endpunkt.
 
 **Auto zeigt seine Stufe.** Im Picker, im (+)-Menü und auf der
 Einstellungskarte steht bei „Auto“ die Stufe, mit der die Anfrage für dieses

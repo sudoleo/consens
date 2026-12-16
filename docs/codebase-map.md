@@ -13732,9 +13732,10 @@ wählbare Muse Glimmer 30B nicht — die Familie bekommt deshalb den Text-Fallba
 **Meta ohne Spark:** Basis ist `meta/muse-ember` (0,10/0,50 $ je Mio., 1 Mio.
 Kontext, keine offenen Gewichte), `meta/muse-glimmer-30b` (offene Gewichte)
 bleibt wählbar. Embers Nachfolger `muse-ember-1.1` (Startmodell ohne eigene Wahl)
-gibt es bei OpenRouter bisher nur gratis als `meta/muse-ember-1.1:free`
-(`OPENROUTER_MODEL_ALIASES`); OpenRouter begrenzt Gratis-Varianten je Konto
-auf Anfragen pro Minute und Tag, für alle Nutzer zusammen. `meta/muse-spark-1.3` ist nicht wählbar. Sein einziger OpenRouter-Endpunkt („Meta“) steht nicht in
+läuft bezahlt als `meta/muse-ember-1.1` (0,07/0,35 $ je Mio.) bei denselben
+Anbietern wie Ember, nie als Gratis-Variante `:free`: OpenRouter begrenzt sie je
+Konto auf Anfragen pro Minute und Tag, für alle Nutzer zusammen, und ihr 429
+brach Läufe nach bezahlter Recherche ab. `meta/muse-spark-1.3` ist nicht wählbar. Sein einziger OpenRouter-Endpunkt („Meta“) steht nicht in
 `GET /api/v1/endpoints/zdr`, und ohne die 18+-Bestätigung des Kontos antwortet
 er vorher schon mit `403 … age_18plus`. Spark steht deshalb in
 `ZDR_UNAVAILABLE_MODEL_IDS`; die Familie hat kein wählbares Pro-Modell und
