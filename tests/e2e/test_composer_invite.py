@@ -143,6 +143,12 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
         # with room above the examples on tall screens.
         page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
                                " && !document.body.classList.contains('composer-animating')")
+        # The switch to the phone layout brings the list and the note in from
+        # their starting style (composer.css @starting-style). Measure where
+        # they rest: a frame of the glide is off by its translate, and its
+        # transformed rects carry float noise (a 58.00006px row on Linux).
+        page.locator(".input-section").evaluate("""el => Promise.all(el.getAnimations({subtree: true})
+          .filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => null)))""")
         layout = page.evaluate("""() => {
           const row = document.getElementById('composerStarters');
           const shown = [...row.children].filter(button => !button.hidden);
