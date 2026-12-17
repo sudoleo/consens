@@ -56,6 +56,32 @@ function phone({ app = false, hero = false, capabilities, before } = {}) {
   return { ...setup, viewport, tell, section, body, settle, scrolled };
 }
 
+// A long answer with a controllable Web Animation, including the
+// interval between a keyboard notification and the first paint.
+function longThread() {
+  const app = phone({ app: true });
+  const { window, document } = app;
+  const column = document.querySelector(".container");
+  const answer = document.createElement("section");
+  answer.className = "agent-answer";
+  column.append(answer);
+  column.getBoundingClientRect = () => ({ bottom: 1200 });
+  answer.getClientRects = () => [{}];
+  Object.defineProperty(document.documentElement, "scrollHeight", { value: 3000 });
+  window.scrollY = 500;
+  window.scrollTo = vi.fn((_, next) => { window.scrollY = next; });
+  const animations = [];
+  window.Element.prototype.animate = function (frames, timing) {
+    const animation = {
+      element: this, frames, timing, cancel: vi.fn(), progress: 0,
+      effect: { getComputedTiming: () => ({ progress: animation.progress }) },
+    };
+    animations.push(animation);
+    return animation;
+  };
+  return { ...app, answer, animations };
+}
+
 describe("composer keyboard in Safari", () => {
   it("lifts the composer by what the keyboard covers and says it on <body>", async () => {
     const { window, viewport, section, body, settle } = phone();
@@ -136,26 +162,62 @@ describe("composer keyboard in the iPhone app", () => {
     expect(body.classList.contains("keyboard-moving")).toBe(true);
   });
 
-  it("reverses an interrupted lift without scrolling past the reader's starting point", () => {
-    const { window, tell, body, section } = phone({ app: true });
-    let y = 500;
-    Object.defineProperty(window, "scrollY", { get: () => y });
-    Object.defineProperty(window.document.documentElement, "scrollHeight", { value: 3000 });
-    window.scrollTo = (_, next) => { y = next; };
-    window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
-    let step;
-    window.requestAnimationFrame = fn => { step = fn; return 1; };
-    window.cancelAnimationFrame = () => { step = null; };
+  it("reverses from the visible line and gives control to a drag immediately", () => {
+    const { window, tell, body, section, answer, animations } = longThread();
     tell(comes.detail);
-    step(window.performance.now() + 30);
-    expect(y).toBeGreaterThan(500);
-    expect(y).toBeLessThan(500 + comes.detail.height);
-    tell({ ...goes.detail, duration: 0 });
-    expect(y).toBeCloseTo(500);
-    expect(step).toBeNull();
+    expect(window.scrollY).toBe(828);
+    expect(animations).toHaveLength(1);
+    expect(animations[0].element).toBe(answer);
+    expect(animations[0].timing).toEqual({ duration: comes.detail.duration, easing: comes.detail.easing });
+    expect(animations[0].frames[0].translate).toBe("0 328px");
+    animations[0].progress = .25;
+    tell(goes.detail);
+    expect(animations[0].cancel).toHaveBeenCalledOnce();
+    expect(window.scrollY).toBe(500);
+    expect(animations[1].frames[0].translate).toBe("0 -82px");
     expect(section().style.getPropertyValue("--keyboard-lift")).toBe("");
+    tell({ ...comes.detail, height: 200, duration: 0 });
+    expect(animations[1].cancel).toHaveBeenCalledOnce();
+    expect(animations).toHaveLength(2);
+    expect(window.scrollY).toBe(700);
     expect(body.classList.contains("keyboard-moving")).toBe(false);
-    window.close();
+    tell({ ...goes.detail, duration: 0 });
+    expect(window.scrollY).toBe(500);
+  });
+
+  it("only returns the part of the lift that the finger has not covered", () => {
+    const { window, tell, section, animations } = longThread();
+    section().style.setProperty("--dock-safe", "34px");
+    tell({ ...comes.detail, duration: 0 });
+    expect(window.scrollY).toBe(794);
+    window.scrollY -= 200;
+    tell(goes.detail);
+    expect(window.scrollY).toBe(500);
+    expect(animations[0].frames[0].translate).toBe("0 -94px");
+  });
+
+  it("does not flash a full lift when dismissal precedes the first frame", () => {
+    const { window, tell, animations } = longThread();
+    tell(comes.detail);
+    tell(goes.detail);
+    expect(animations[0].cancel).toHaveBeenCalledOnce();
+    expect(animations).toHaveLength(1);
+    expect(window.scrollY).toBe(500);
+  });
+
+  it("honours reduced motion and leaves a short conversation still", () => {
+    const { window, tell, animations, document } = longThread();
+    window.App.motion = { reduced: () => true };
+    tell(comes.detail);
+    expect(window.scrollY).toBe(828);
+    tell(goes.detail);
+    expect(window.scrollY).toBe(500);
+    window.App.motion.reduced = () => false;
+    document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 300 });
+    tell(comes.detail);
+    tell(goes.detail);
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    expect(animations).toHaveLength(0);
   });
 
   it("clears new native lines only when the last answer was in view", () => {
@@ -184,17 +246,16 @@ describe("composer keyboard in the iPhone app", () => {
     window.close();
   });
 
-  it("cancels the keyboard ride when a chat jump takes ownership", () => {
-    const { window, tell } = phone({ app: true });
-    const frames = new Map();
-    window.requestAnimationFrame = fn => { frames.set(1, fn); return 1; };
-    window.cancelAnimationFrame = id => frames.delete(id);
-    window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
+  it("starts a chat jump at the line on screen and releases the keyboard offset", () => {
+    const { window, tell, animations } = longThread();
     tell(comes.detail);
-    expect(frames.size).toBe(1);
+    animations[0].progress = .5;
     window.App.composerKeyboard.anchor();
-    expect(frames.size).toBe(0);
-    window.close();
+    expect(animations[0].cancel).toHaveBeenCalledOnce();
+    expect(window.scrollY).toBe(664);
+    tell(goes.detail);
+    expect(window.scrollY).toBe(664);
+    expect(animations).toHaveLength(1);
   });
 
   it("leaves the question Send put at the top where it is when the keyboard goes", () => {

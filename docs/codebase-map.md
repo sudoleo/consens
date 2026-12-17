@@ -4671,9 +4671,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Landeposition geschrieben (`behavior: "instant"`, nicht ans absolute Ende,
   mobil also nie unter dem schwebenden Kopf) und folgt ihr nur noch
   `OPEN_SETTLE_MS` (600 ms) lang, falls spätes Layout sie verschiebt; jede
-  Leseinteraktion beendet das. Beim Senden (`sent()`) und bei „Latest message“
-  beginnt die Fahrt mit nativem Editor oder Desktop-Zeiger im ersten Frame
-  und dauert `--dur-layer` (240 bzw. 320 ms). Die mobile Web-Eingabe bekommt
+  Leseinteraktion beendet das. Beim Öffnen der nativen Eingabe beendet
+  `composer-keyboard.js` diese Korrektur über `App.chatScroll.writing()`,
+  da der Tipp auf das native Feld die Seite nicht erreicht.
+  Beim Senden (`sent()`) und bei „Latest message“ beginnt die Fahrt mit
+  nativem Editor oder Desktop-Zeiger im ersten Frame und dauert `--dur-layer` (240 bzw. 320 ms). Die mobile Web-Eingabe bekommt
   vor ihrer 420-ms-Fahrt einen Frame für den Umbruch. `closeMenu()` schließt das
   Handy-Menü; `openBookmark` ruft es schon beim Antippen.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
@@ -5799,11 +5801,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bedienungshilfen-Rahmen. `stopGlide` beendet beide Varianten.
   Dazu kommen Platz am Thread-Ende
   (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
-  das Ende des Threads (Oberkante von `.chat-scroll-reserve`) per
-  rAF-Scroll mit hoch und zurück. Bei Richtungswechsel zählt der tatsächlich
-  gescrollte Weg, bei Dauer 0 endet eine laufende Animation sofort. Ein
-  Sprung des Threads (Senden, „Neueste Nachricht“, ein geöffneter Chat;
-  `chat-scroll.js` ruft `anchor()`) beendet sofort die laufende
+  die Bewegung des Threads. Die Oberkante von `.chat-scroll-reserve`
+  bestimmt, wie weit der Text mitfährt. Die Seite scrollt einmal zum Ziel.
+  WebKit gleicht den tatsächlichen Versatz zunächst mit `translate` aus und
+  baut ihn in Dauer und Kurve der Tastatur ab. Die Animation umfasst nur
+  die Inhalte. Der feste Composer und die Messpunkte für die neueste Frage
+  und die Reserve bleiben davon frei. Bei einem Richtungswechsel zählt die
+  noch sichtbare Verschiebung. Beim Herunterziehen zählt der Weg mit,
+  den die Seite unter dem Finger bereits zurückgelegt hat. Bei Dauer 0
+  oder reduzierter Bewegung gilt die Zielposition sofort.
+  Bei einem Sprung des Threads (Senden, „Neueste Nachricht“, ein geöffneter
+  Chat) ruft `chat-scroll.js` die Methode `anchor()` auf. Sie beendet die laufende
   Tastaturbewegung und setzt den Platz neu. Was vorher mitfuhr,
   gibt die sinkende Tastatur nicht zurück, und der Boden unter der neuesten
   Frage (`chat-scroll.js` `floorTop`) hält sie oben. Der Platz zählt in
@@ -5821,8 +5829,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Tastatur decken würde, scrollt knapp darüber. Meldet WebKit doch eine
   Tastatur, gilt wie in Safari dessen Meldung.
   `tests/js/composer-keyboard.test.mjs` (liest `keyboard.json` der
-  Brücken-Fixtures).
-  Export `window.App.composerKeyboard` = `{sync, anchor, room}`.
+  Brücken-Fixtures) und `tests/e2e/test_ios_keyboard.py` (langer Chat,
+  Auf- und Zuklappen und Richtungswechsel).
+  Export `window.App.composerKeyboard` = `{sync, anchor, room, resizeTarget}`.
 - **`composer-quote.js`** (seit 2026-08-17) — **„Ask about this"**: der in einer
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht

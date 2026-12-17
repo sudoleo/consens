@@ -369,7 +369,11 @@ verwerfen die lokale Aufnahme.
   Kurve (`--keyboard-lift`), setzt `body.keyboard-open` und
   `--keyboard-inset` genau so lange wie die Tastatur steht, gibt dem Thread
   unten Platz (`body.keyboard-room`, `--keyboard-room`) und nimmt sein Ende
-  über dem Feld mit hoch und wieder herunter. Auf dem Startbildschirm steigt
+  über dem Feld mit hoch und wieder herunter. Pro Bewegung setzt die Seite
+  die Scrollposition einmal. WebKit bewegt den Text mit der gemeldeten
+  Tastaturkurve von seiner sichtbaren Position zum Ziel, auch wenn die
+  Richtung unterwegs wechselt. Beim Herunterziehen legt der Text nur
+  den Weg zurück, der nach dem Wischen noch fehlt. Auf dem Startbildschirm steigt
   der Block nur so weit, dass das Feld frei bleibt
   (`body.keyboard-hero-rise`, `--keyboard-hero-room`), und wieder, wenn das
   Feld wächst: ein `ResizeObserver` am Feld, weil ein Starter oder ein
@@ -525,10 +529,11 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.
-- `pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_ios_navigation.py`
+- `pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_ios_navigation.py,tests/e2e/test_ios_keyboard.py`
   prüft die Gegenrichtung mit der echten Seite und dem Manifest aus
   ConsensKit. Dazu gehören die erste Eingabe, der Wechsel während der
-  Anmeldung, Entwürfe, Suche, Watch-Feld, Anmerkungen und Korrekturen.
+  Anmeldung, Entwürfe, Suche, Watch-Feld, Anmerkungen, Korrekturen und die
+  Bewegung eines langen Chats beim Öffnen und Schließen der Tastatur.
 - `check changed` startet sie, wenn sich etwas unter `ios/`,
   `static/js/native-bridge.js`, `dev.ps1` oder `scripts/check_ios.py`
   geändert hat (`IOS_READS` in `scripts/check_changed.py`). Die Dateinamen

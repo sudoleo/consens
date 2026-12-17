@@ -95,7 +95,7 @@
   const HERO_RISE_CLASS = "keyboard-hero-rise";
   const ROOM_CLASS = "keyboard-room";
   // --ease-keyboard (foundation.css), for an app that sends none.
-  const KEYBOARD_CURVE = [0.38, 0.7, 0.125, 1];
+  const KEYBOARD_CURVE = "cubic-bezier(0.38, 0.7, 0.125, 1)";
   // Between a field the keyboard would cover and the keyboard's edge.
   const FIELD_GAP_PX = 12;
   const appKeyboard = Boolean(window.App.native && window.App.native.can("keyboard"));
@@ -284,18 +284,25 @@
     sleepingEdge = null;
     // Capture the thread and viewport before changing any keyboard CSS.
     // The pending focus frame is superseded by this synchronous message.
-    const end = threadEnd();
+    const offset = stopRide();
+    const thread = threadGeometry();
     const view = readViewport();
     const was = appCover;
     appCover = Math.max(0, height);
+    // UIKit receives this tap instead of the document. Stop the chat's
+    // opening scroll before it can restore the previous offset over the lift.
+    if (thread && !was && appCover > KEYBOARD_MIN_PX && root.classList.contains("native-chat")) {
+      window.App.chatScroll?.writing?.();
+    }
     let ms = Number(detail.duration);
     ms = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : 0;
-    const easing = typeof detail.easing === "string" && detail.easing ? detail.easing : "";
+    const easing = typeof detail.easing === "string" && window.CSS?.supports("animation-timing-function", detail.easing)
+      ? detail.easing : KEYBOARD_CURVE;
     if (window.App.motion?.reduced?.()) ms = 0;
     if (ms) {
       const body = document.body.style;
       body.setProperty("--dur-keyboard", `${ms}ms`);
-      if (easing) body.setProperty("--ease-keyboard", easing);
+      body.setProperty("--ease-keyboard", easing);
       glide(ms + 20);
     } else {
       // Interactive corrections already follow the finger, even mid-glide.
@@ -303,7 +310,7 @@
     }
     syncViewport(view);
     if (appCover > room) setRoom(appCover);
-    carry(appCover - was, end, ms, easing);
+    carry(was, thread, ms, easing, offset);
     if (appCover > KEYBOARD_MIN_PX) reveal(view.layoutHeight - appCover);
   }
 
@@ -315,8 +322,8 @@
   // keyboard never takes the end of the thread out of sight, and a short
   // thread moves only as far as its end needs.
   let room = 0;
-  let carried = 0;
-  let rideFrame = 0;
+  let carried = 0, carriedTo = 0;
+  let ride = null;
 
   // The floor under the newest question (chat-scroll.js) ends the page a
   // viewport below it with this room in it. Shrinking, the floor grows
@@ -336,24 +343,25 @@
   // Where the thread's content ends now (it ends where its reserved space
   // starts, chat-scroll.js; without one, where the column ends); null where
   // nothing rides (the start screen, a composer not on the foot).
-  function threadEnd() {
+  function threadGeometry() {
     const section = composer();
-    if (!media.matches || !section || document.body.classList.contains("is-hero")
-      || getComputedStyle(section).position !== "fixed") return null;
+    if (!media.matches || !section || document.body.classList.contains("is-hero")) return null;
+    const style = getComputedStyle(section);
+    if (style.position !== "fixed") return null;
+    const safe = parseFloat(style.getPropertyValue("--dock-safe")) || 0;
     const reserve = document.querySelector(".container > .chat-scroll-reserve");
     const column = document.querySelector(".container");
     const end = reserve?.getClientRects().length ? reserve.getBoundingClientRect().top
       : column?.getBoundingClientRect().bottom;
-    return Number.isFinite(end) ? end : null;
+    return Number.isFinite(end) ? { end, safe } : null;
   }
 
   // Measure relative to the dock while its position is still changing.
   // Its home indicator padding extends under the keyboard on phones.
-  function fieldTopOnKeyboard() {
+  function fieldTopOnKeyboard(safe) {
     const section = composer();
     const field = section?.querySelector(".chat-input-container") || section;
     if (!field) return null;
-    const safe = parseFloat(getComputedStyle(section).getPropertyValue("--dock-safe")) || 0;
     return root.clientHeight - appCover + safe - (section.getBoundingClientRect().bottom - field.getBoundingClientRect().top);
   }
 
@@ -361,30 +369,33 @@
   // keyboard. Give it only the room it needs, and leave the reader alone
   // once they have scrolled away. Measure before the column changes size.
   function resizeTarget(delta) {
-    if (!delta || rideFrame || appCover <= KEYBOARD_MIN_PX || !root.classList.contains("native-chat")) return null;
-    const end = threadEnd();
-    if (end === null) return null;
-    const edge = fieldTopOnKeyboard();
+    if (!delta || ride || appCover <= KEYBOARD_MIN_PX || !root.classList.contains("native-chat")) return null;
+    const thread = threadGeometry();
+    if (!thread) return null;
+    const { end, safe } = thread;
+    const edge = fieldTopOnKeyboard(safe);
     if (edge === null || end > edge + delta + 1) return null;
     if (delta > 0) return end > edge ? window.scrollY + Math.min(delta, end - edge) : null;
     if (end < edge + delta - 1) return null;
     return Math.max(0, window.scrollY + delta, window.App.chatScroll?.floorTop?.() ?? 0);
   }
 
-  function carry(delta, end, ms, easing) {
-    if (rideFrame) cancelAnimationFrame(rideFrame);
-    rideFrame = 0;
-    const settle = () => {
-      rideFrame = 0;
+  function carry(was, thread, ms, easing, offset) {
+    if (!thread || was === appCover) {
       if (appCover < room) setRoom(appCover);
-    };
-    if (!delta || end === null) { settle(); return; }
+      if (!appCover) carried = 0;
+      return;
+    }
+    const { end, safe } = thread;
+    // At rest the field already clears the home indicator.
+    const delta = Math.max(appCover, safe) - Math.max(was, safe);
     const top = window.scrollY;
+    // A downward swipe scrolls the page before UIKit reports dismissal.
+    // Only the part the finger hasn't already returned can ride back.
+    carried = Math.max(0, carried - Math.max(0, carriedTo - top));
     let target;
     if (delta > 0) {
-      // As far as the thread's end must go to stay above the field, never
-      // further than the keyboard itself moves.
-      const edge = fieldTopOnKeyboard();
+      const edge = fieldTopOnKeyboard(safe);
       const amount = edge === null ? 0 : Math.min(delta, Math.max(0, end - edge));
       target = top + amount;
     } else {
@@ -396,58 +407,41 @@
         window.App.chatScroll?.floorTop?.() ?? 0);
       target = Math.max(0, Math.min(top - back, last));
     }
-    ride(target, ms, easing, settle);
+    // Commit the scroll once, then undo it visually until the keyboard
+    // arrives. Per-frame scrolls cross WebKit's process boundary and run
+    // the page's scroll handlers on a different clock from the dock.
+    if (target !== top) window.scrollTo(0, target);
+    if (appCover < room) setRoom(appCover);
+    carriedTo = window.scrollY;
+    const moved = carriedTo - top;
+    carried = appCover ? Math.max(0, carried + moved) : 0;
+    const shift = moved + offset;
+    if (!ms || Math.abs(shift) < 1 || !root.animate) return;
+
+    // The column contains the fixed dock. Keep it, the reserve and the
+    // question's layout box (chat-scroll.js measures it) stationary.
+    const parts = Array.from(document.querySelectorAll(
+      ".container > :is(.thread-history, .agent-answer, .consensus-section, .response-section, .run-blocked, .verify-banner),"
+      + " .container > .thread-ask > *"
+    )).filter(el => el.getClientRects().length);
+    if (!parts.length) return;
+    const frames = [{ translate: `0 ${shift}px` }, { translate: "0 0" }];
+    const animations = parts.map(el => el.animate(frames, { duration: ms, easing }));
+    ride = { shift, animations };
+    animations[0].onfinish = () => {
+      if (ride?.animations === animations) ride = null;
+    };
   }
 
-  // The window scrolls to ``target`` in the keyboard's time and curve.
-  function ride(target, ms, easing, done) {
-    const from = window.scrollY;
-    // A reversal can arrive before the first frame. Return only the
-    // distance actually scrolled, leaving the reader's own offset intact.
-    const move = y => {
-      const before = window.scrollY;
-      window.scrollTo(0, y);
-      carried = Math.max(0, carried + window.scrollY - before);
-    };
-    if (!ms || Math.abs(target - from) < 1) {
-      move(target);
-      done();
-      return;
-    }
-    const ease = curve(easing);
-    const start = performance.now();
-    const step = now => {
-      const t = Math.max(0, Math.min(1, (now - start) / ms));
-      move(from + (target - from) * ease(t));
-      if (t < 1) rideFrame = requestAnimationFrame(step);
-      else done();
-    };
-    rideFrame = requestAnimationFrame(step);
-  }
-
-  // A CSS timing function as the app sends it (a keyword or cubic-bezier),
-  // as progress over time.
-  function curve(easing) {
-    const named = {
-      linear: [0, 0, 1, 1], "ease-in": [0.42, 0, 1, 1],
-      "ease-out": [0, 0, 0.58, 1], "ease-in-out": [0.42, 0, 0.58, 1],
-    };
-    let points = named[easing];
-    const match = !points && /^cubic-bezier\(([^)]*)\)$/.exec(easing || "");
-    if (match) points = match[1].split(",").map(Number);
-    if (!points || points.length !== 4 || !points.every(Number.isFinite)) points = KEYBOARD_CURVE;
-    const [x1, y1, x2, y2] = points;
-    const at = (a, b, t) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
-    return x => {
-      let low = 0, high = 1, t = x;
-      for (let i = 0; i < 24; i += 1) {
-        const value = at(x1, x2, t);
-        if (Math.abs(value - x) < 1e-4) break;
-        if (value < x) low = t; else high = t;
-        t = (low + high) / 2;
-      }
-      return at(y1, y2, t);
-    };
+  // A reversal starts at the text's visible position, even before its
+  // first frame. The scroll offset itself is already at the destination.
+  function stopRide() {
+    if (!ride) return 0;
+    const { shift, animations } = ride;
+    ride = null;
+    const progress = animations[0].effect.getComputedTiming().progress ?? 1;
+    for (const animation of animations) animation.cancel();
+    return shift * (1 - progress);
   }
 
   // A field in the page itself (not the composer, not a layer, which end at
@@ -473,7 +467,12 @@
     if (appKeyboard && !(unzoomed && covered > KEYBOARD_MIN_PX)) {
       // The app's word alone: nothing pans, the keyboard covers appCover of
       // the layout viewport's bottom for as long as it is up.
-      const open = media.matches && appCover > KEYBOARD_MIN_PX;
+      // While dismissing an open native editor, small remaining overlaps
+      // still move the field. The minimum only distinguishes a fresh keyboard
+      // from browser chrome or a hardware keyboard's accessory bar.
+      const following = appCover > 0 && appCover <= KEYBOARD_MIN_PX && root.classList.contains("native-chat")
+        && document.body.classList.contains(OPEN_CLASS) && appCover > threadGeometry()?.safe;
+      const open = media.matches && (appCover > KEYBOARD_MIN_PX || following);
       write(open, appCover, layoutHeight - appCover, 0);
       heroRise(open, layoutHeight - appCover);
       panned(false);
@@ -544,11 +543,10 @@
   // (the viewport's scroll above).
   function suspend() {
     if (frame) window.cancelAnimationFrame(frame);
-    if (rideFrame) window.cancelAnimationFrame(rideFrame);
-    frame = rideFrame = predictedUntil = pannedSince = 0;
+    stopRide();
+    frame = predictedUntil = pannedSince = 0;
     clearTimeout(holdTimer);
     stopGlide();
-    if (appCover < room) setRoom(appCover);
   }
   function resume() {
     if (document.hidden) return;
@@ -565,12 +563,10 @@
   // not given back when the keyboard goes. The question Send had put at
   // the top fell by the keyboard's height.
   function anchor() {
-    // An explicit chat jump owns scrolling from this point. A remaining
-    // keyboard frame would otherwise keep pulling it back to the old turn.
-    if (rideFrame) cancelAnimationFrame(rideFrame);
-    rideFrame = 0;
+    // Start the chat jump where the text actually is on screen.
+    const offset = stopRide();
+    if (offset) window.scrollTo(0, window.scrollY - offset);
     carried = 0;
-    if (appCover < room) setRoom(appCover);
   }
 
   window.App.composerKeyboard = { sync, anchor, room: () => room, resizeTarget };

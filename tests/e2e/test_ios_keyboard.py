@@ -1,0 +1,128 @@
+"""The iPhone chat and the keyboard should travel together in both directions."""
+from playwright.sync_api import expect
+
+from test_ios_navigation import phone, surface
+from test_phase4_frontend import phase4_server  # noqa: F401
+
+
+def open_thread(page):
+    page.add_style_tag(content=".input-section { --dock-safe: 34px !important; }")
+    page.evaluate(r"""() => {
+        const run = App.runRegistry.create({question: 'Which route?', config: {executionMode: 'agent'}});
+        App.runRegistry.update(run.runId, r => {
+            r.status = 'running';
+            r.phase = 'answers';
+            r.consensus.status = 'streaming';
+            r.consensus.streamText = Array.from({length: 40}, (_, i) =>
+                'Section ' + i + '. Take the train to Rome and continue on foot.').join('\n\n');
+        });
+        App.composer.collapse({force: true});
+    }""")
+    surface(page, "thread")
+    expect(page.locator("#agentAnswerBody p")).to_have_count(40)
+    page.wait_for_function("() => !document.body.matches('.composer-gliding, .composer-animating')")
+    page.evaluate("""async () => {
+        await document.fonts.ready;
+        dispatchEvent(new WheelEvent('wheel', {deltaY: 100}));
+        scrollTo({top: document.scrollingElement.scrollHeight - innerHeight, behavior: 'instant'});
+        await new Promise(requestAnimationFrame);
+    }""")
+
+
+def test_native_keyboard_carries_text_without_scrolling_every_frame(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        # Sample the same instants on both animations, independent of CI frame rate.
+        up, down = page.evaluate("""() => {
+            const line = document.querySelector('#agentAnswerBody p:last-of-type');
+            const dock = document.querySelector('.chat-input-container');
+            const read = () => [line.getBoundingClientRect().bottom, dock.getBoundingClientRect().top, scrollY];
+            const move = height => {
+                const frames = [read()];
+                dispatchEvent(new CustomEvent('consens-native:keyboard',
+                    {detail: {height, duration: 350, easing: 'cubic-bezier(0.38, 0.7, 0.125, 1)'}}));
+                const animations = document.querySelector('.container').getAnimations({subtree: true})
+                    .filter(a => a.transitionProperty === 'bottom' || a.effect.getKeyframes().some(k => k.translate));
+                for (const ms of [0, 70, 140, 210, 280, 350]) {
+                    for (const a of animations) {
+                        a.pause();
+                        a.currentTime = ms;
+                    }
+                    frames.push(read());
+                }
+                for (const a of animations) a.finish();
+                return frames;
+            };
+            return [move(328), move(0)];
+        }""")
+        for frames, sign in ((up, -1), (down, 1)):
+            # The field already clears the 34px home indicator at rest.
+            assert abs(sign * (frames[-1][0] - frames[0][0]) - 294) <= 1, frames
+            assert len({y for _, _, y in frames[1:]}) == 1, frames
+            gap = frames[0][1] - frames[0][0]
+            assert all(abs(dock - line - gap) <= 2 for line, dock, _ in frames), frames
+            assert all(sign * (b[0] - a[0]) > 0 for a, b in zip(frames[1:], frames[2:])), frames
+        assert abs(down[-1][0] - up[0][0]) <= 1
+        assert down[-1][2] == up[0][2]
+
+
+def test_native_keyboard_reverses_midway_and_tracks_dragged_heights(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        result = page.evaluate("""() => {
+            const line = document.querySelector('#agentAnswerBody p:last-of-type');
+            const bottom = () => line.getBoundingClientRect().bottom;
+            const dock = document.querySelector('.chat-input-container');
+            const move = (height, duration = 0) => dispatchEvent(new CustomEvent('consens-native:keyboard',
+                {detail: {height, duration, easing: 'linear'}}));
+            const initial = bottom();
+            const gap = dock.getBoundingClientRect().top - initial;
+            move(328, 350);
+            const midpoint = () => {
+                for (const a of document.querySelector('.container').getAnimations({subtree: true})) {
+                    if (!a.effect.getKeyframes().some(k => k.translate || k.bottom)) continue;
+                    a.pause();
+                    a.currentTime = 175;
+                }
+                return bottom();
+            };
+            const rising = midpoint();
+            move(0, 350);
+            const turning = bottom();
+            const falling = midpoint();
+            const gaps = [210, 165, 256, 328, 200, 80, 20, 0].map(height => {
+                move(height);
+                return dock.getBoundingClientRect().top - bottom();
+            });
+            const end = bottom();
+            // The scroll view has already followed the finger by more than
+            // the field's whole travel when UIKit reports dismissal.
+            move(328);
+            scrollBy(0, -445);
+            const dragged = scrollY;
+            move(0, 350);
+            return {initial, rising, turning, falling, gap, gaps, end, dragged, released: scrollY};
+        }""")
+        assert abs(result["turning"] - result["rising"]) < 1, result
+        assert result["rising"] < result["falling"] < result["initial"], result
+        assert all(abs(gap - result["gap"]) <= 2 for gap in result["gaps"]), result
+        assert abs(result["initial"] - result["end"]) <= 1, result
+        assert result["dragged"] == result["released"], result
+
+
+def test_tapping_native_editor_while_chat_opens_keeps_the_keyboard_position(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        # A tap on UIKit doesn't deliver a pointer event to the web page.
+        start, lifted, settled = page.evaluate("""async () => {
+            const start = scrollY;
+            App.chatScroll.returnTo(() => start);
+            App.chatScroll.opened();
+            dispatchEvent(new CustomEvent('consens-native:keyboard',
+                {detail: {height: 328, duration: 350, easing: 'ease-out'}}));
+            const lifted = scrollY;
+            await new Promise(requestAnimationFrame);
+            return [start, lifted, scrollY];
+        }""")
+        assert lifted > start + 250
+        assert lifted == settled

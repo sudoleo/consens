@@ -517,5 +517,5 @@
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
   App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, returnTo, floorTop,
-    writing: () => { if (attached || jump === "latest") pause(); } };
+    writing: () => { if (attached || jump === "latest" || jump === "open") pause(); } };
 })();
