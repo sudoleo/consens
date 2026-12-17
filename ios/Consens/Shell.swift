@@ -67,9 +67,12 @@ final class Shell {
         configuration.deviceSensorAuthorization = .init { permission, frame, origin in
             guard permission == .mediaCapture(.microphone), frame.isMainFrame,
                 policy.isOwnOrigin(scheme: origin.protocol, host: origin.host, port: origin.port),
-                let shell = relay.shell, shell.canRecordAtLaunch, shell.launchDictation.takeGrant()
+                let shell = relay.shell, shell.phase == .ready, shell.page.url?.path == "/app",
+                UIApplication.shared.applicationState == .active,
+                AVAudioApplication.shared.recordPermission == .granted
             else { return .prompt }
-            return .grant
+            if shell.chat.takeMicrophoneTap() { return .grant }
+            return shell.canRecordAtLaunch && shell.launchDictation.takeGrant() ? .grant : .prompt
         }
         // Server logs tell the app from Safari by this; nothing stores it.
         configuration.applicationNameForUserAgent = "ConsensApp/\(Bundle.main.marketingVersion)"
@@ -274,6 +277,7 @@ final class Shell {
     }
 
     func leftForeground() {
+        chat.forgetMicrophoneTap()
         launchDictation.invalidate()
         guard phase == .ready else { return }
         Task { [page] in

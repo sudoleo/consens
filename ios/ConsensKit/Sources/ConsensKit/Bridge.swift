@@ -28,6 +28,10 @@ public enum Bridge {
 public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
     case chatControls = "chat-controls"
+    /// The shell requests the current system menu on demand from the page.
+    case chatMenus = "chat-menus"
+    /// The recorder stays in the page. Only its three buttons are native.
+    case chatVoice = "chat-voice"
     case haptics
     /// Not a request: the app tells the page about its keyboard before it
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.

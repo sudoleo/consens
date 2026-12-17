@@ -269,6 +269,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Eine ältere Seite mit Web-Eingabe kann den frühen Entwurf übernehmen.
   `AnswerSymbols` erzeugt die Masken der Antwortaktionen lokal aus SF
   Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich.
+- Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
+  die Menüs für Modell, Nachdenken, Prüfer und Plus beim Öffnen als
+  `UIMenu` auf. Die Seite validiert jede Auswahl über Schlüssel, Index und
+  den weiterhin passenden Pfad. Am leeren Start zeigt `StartMark` die Marke
+  mit 44 pt Breite und den aktuellen Prüfstatus. Ein Tipp auf die
+  Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** übernimmt nur Text.
+  Ältere Clients behalten die Web-Menüs.
 - „…“ öffnet die jeweils verfügbaren Aktionen. „Quellen“ zeigt bis zu
   drei verschiedene Websites und öffnet die Liste aller Quellseiten.
   Ein fehlendes Bild lässt die Größe der Taste unverändert.
@@ -288,11 +295,28 @@ Systemfreigabe vorliegen. Die App muss im Vordergrund bleiben. Eine
 Interaktion, ein Entwurf, ein Fehler oder eine zweite Navigation beenden
 den Versuch. Für diesen einen Start gilt das WebKit-Recht einmalig bis zu
 zwei Sekunden, ausschließlich für das Mikrofon im eigenen Hauptframe.
-Das Aufnahmefenster zeigt den Pegel und die verbleibende Zeit. „Stoppen“
-bestätigt die Übertragung. Nach 90 Sekunden wartet die Aufnahme lokal auf
-„In Text umwandeln“. Abbruch und Wechsel in den Hintergrund verwerfen
-die lokale Aufnahme. Das Transkript erscheint als Entwurf.
-Bei manuellem Diktat startet die Umwandlung auch am Zeitlimit.
+Ein Tipp auf das native Mikrofon erlaubt WebKit denselben einmaligen
+Zugriff für höchstens zwei Sekunden, wenn die App im Vordergrund ist,
+die Seite zu `/app` gehört und iOS das Mikrofon bereits freigegeben hat.
+Eine neue Seite, ein Kontowechsel und Verlassen der App löschen den Tipp.
+
+Die Seite zeigt Wellenform, Status und Restzeit. Bei `chat-voice` blendet
+sie die eigenen Tasten erst nach Bestätigung durch die App aus.
+`DictationButtons` verwendet den Schlüssel der aktuellen Phase, damit ein
+Doppeltipp kein weiteres Diktat abschicken kann. „Stopp & senden“ gibt
+den Text an den bestehenden Chat weiter. Der Stift übernimmt den Text
+zum Bearbeiten, × verwirft ihn. Bei einem vorübergehenden Fehler ist
+ein weiterer Versuch bis zu einer Minute möglich.
+
+**Nach Sprechpause senden** ist eine eigene Option, standardmäßig aus.
+Bei leerer Eingabe ohne Anhänge, Zitat oder laufende Antwort erkennt
+ein lokales Modell Sprache und anschließend etwa 1,6 Sekunden Pause.
+Es gilt auch beim Diktieren direkt nach dem App-Start. Weiterreden
+unterbricht den Countdown. Eine Denkpause kann genügen.
+Nach 90 Sekunden wartet ein Startdiktat oder Diktat mit Pausenoption
+auf Bestätigung. Beim manuellen Diktat ohne Pausenoption wird der
+Text am Zeitlimit zum Entwurf. Abbruch und der Hintergrundwechsel
+verwerfen die lokale Aufnahme.
 
 ## Tastatur
 
@@ -392,6 +416,8 @@ App-Version**.
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
+| `chat-menus` | keine Anfrage | keine | `App.nativeChat.menu` liefert beim Öffnen eines Systemmenüs einen Einmalschlüssel und die Menühierarchie. |
+| `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |

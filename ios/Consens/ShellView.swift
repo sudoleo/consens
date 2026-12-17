@@ -32,6 +32,11 @@ struct ShellView: View {
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: shell.navigation?.visible)
                 .ignoresSafeArea(.keyboard)
             if shell.phase == .ready, let controls = shell.chat.controls, controls.visible {
+                if controls.surface == .start && controls.mark == true && !shell.chat.editing {
+                    StartMark(chat: shell.chat, controls: controls)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                }
                 VStack {
                     ChatHeader(chat: shell.chat, controls: controls)
                     Spacer(minLength: 0)
@@ -47,9 +52,19 @@ struct ShellView: View {
             }
             ChatComposer(chat: shell.chat, launching: shell.phase == .covered)
                 .ignoresSafeArea(.keyboard)
+                .accessibilityHidden(
+                    shell.phase != .covered && (shell.phase != .ready || shell.chat.controls?.visible != true)
+                )
                 .opacity(shell.phase.failed ? 0 : 1)
                 .allowsHitTesting(
                     shell.phase == .covered || (shell.phase == .ready && shell.chat.controls?.visible == true))
+            if shell.phase == .ready, let controls = shell.chat.controls, let voice = controls.voice {
+                DictationButtons(chat: shell.chat, voice: voice)
+                    .environment(\.locale, Locale(identifier: controls.language.rawValue))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.keyboard)
+                    .transition(.opacity)
+            }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.phase)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.retrying)

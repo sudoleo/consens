@@ -18,6 +18,9 @@
   const demo = box?.querySelector(".demo-chip");
   if (!section || !send || !plus || !window.crypto?.randomUUID) return;
 
+  const menus = App.native.can("chat-menus") && App.native.can("pick-files");
+  const voice = App.native.can("chat-voice");
+  let openMenu = null;
   const maxNativeText = 262144;
   let channel = crypto.randomUUID();
   let account = App.authState?.uid;
@@ -43,6 +46,116 @@
     return byId(byId("agentModelControls")?.hidden ? "consensusModelDropdown" : "agentModelDropdown");
   }
 
+  function plainStart() {
+    return !document.body.matches(".temporary-chat, .project-armed, .direct-comparison-active, .direct-comparison-preview")
+      && !window.pendingAttachments?.length && !App.quote?.has();
+  }
+
+  function optionsMenu(model) {
+    const items = [];
+    const choice = (button, symbol) => ({
+      identity: button.id || button.dataset.value,
+      title: button.querySelector(".attach-menu-label, .attach-menu-source-label").textContent.trim(),
+      detail: button.querySelector(".attach-menu-value")?.textContent.trim(),
+      symbol, disabled: button.disabled, run: () => button.click(),
+    });
+    const available = (id, symbol) => {
+      const el = byId(id);
+      return el && !el.hidden ? [choice(el, symbol)] : [];
+    };
+    const files = [
+      ...available("attachCameraOption", "camera"), ...available("attachPhotosOption", "photo"),
+      ...available("attachUploadOption", "paperclip"), ...available("attachDriveOption", "externaldrive"),
+    ];
+    if (files.length) items.push({ section: true, children: files });
+    items.push(...available("agentGoogleMenuOption", "envelope"));
+    if (document.body.classList.contains("viewer-has-workspace")) items.push(...available("attachWorkspaceOption", "desktopcomputer"));
+    if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
+      const children = [...document.querySelectorAll("#composerStarters .composer-starter[data-question]")].map(el => ({
+        title: el.textContent.trim(), identity: el.dataset.question, run: () => el.click(),
+      }));
+      if (children.length) items.push({ title: App.t("Example questions"), symbol: "lightbulb", children });
+    }
+
+    const tools = [];
+    const modes = byId("runModeControl");
+    if (modes && !modes.hidden) {
+      const children = [...modes.querySelectorAll(".attach-menu-mode:not([hidden])")].map(button => ({
+        ...choice(button), checked: button.getAttribute("aria-pressed") === "true",
+        detail: button.querySelector(".attach-menu-hint")?.textContent,
+      }));
+      if (children.length) tools.push({ title: App.t("Mode"), detail: children.find(c => c.checked)?.title,
+        symbol: "switch.2", children });
+    }
+    const reasoning = byId("reasoningToggle");
+    if (reasoning && !reasoning.closest("label").hidden) {
+      tools.push({ title: App.t("Reasoning"), checked: reasoning.checked, disabled: reasoning.disabled,
+        symbol: "brain", run: () => reasoning.click() });
+    } else if (App.isGuest?.()) {
+      tools.push(...available("agentReasoningMenuOption", "brain"), ...available("agentComparisonMenuOption", "checkmark.shield"));
+    } else {
+      if (model.reasoning && !model.reasoning.disabled) tools.push(model.reasoning);
+      if (model.reviewers) tools.push(model.reviewers);
+    }
+    if (tools.length) items.push({ section: true, children: tools });
+    return items;
+  }
+
+  // Match a single, still available path. The row above a user's choice
+  // may have arrived in the meantime (e.g. Drive), shifting every index.
+  // Only transient indices go to the host, never option values or handlers.
+  function menuContents(kind) {
+    const model = App.nativeModelMenu(modelSelect());
+    const actions = [];
+    let rows = [];
+    if (kind === "model" && !App.isGuest?.()) {
+      rows = model.models ? Object.values(model) : model.reviewers?.children || [];
+    } else if (kind === "reviewers" && !App.isGuest?.() && App.composer.isStartScreen()
+        && plainStart() && !input.value && !model.reviewers?.disabled) {
+      rows = model.reviewers?.children || [];
+    } else if (kind === "options" && !plus.disabled && !plus.hidden) {
+      rows = optionsMenu(model);
+    }
+    function encode({ children, run, identity, ...row }, path = []) {
+      const next = [...path, identity ?? row.title, row.checked];
+      if (!row.disabled && children?.length) row.children = children.map(child => encode(child, next));
+      if (!row.disabled && run) row.run = actions.push({ path: JSON.stringify(next), run }) - 1;
+      return row;
+    }
+    return { items: rows.filter(row => !row.section || row.children.length).map(row => encode(row)), actions };
+  }
+
+  async function menu(request) {
+    reconcile();
+    const view = surface();
+    if (!menus || !wired || failed || !App.nativeModelMenu || request?.channel !== channel
+        || request.revision !== revision || view === "web" || view === "covered") return null;
+    if (request.kind === "options" && App.agentDrive) {
+      // The first + also learns whether this account can use Google. Don't
+      // hold up the local camera and files menu on a slow connection.
+      await Promise.race([App.agentDrive.refresh(), new Promise(resolve => setTimeout(resolve, 75))]);
+      reconcile();
+      if (request.channel !== channel || request.revision !== revision || view !== surface()) return null;
+    }
+    const { items, actions } = menuContents(request.kind);
+    const key = crypto.randomUUID();
+    openMenu = { key, kind: request.kind, view, paths: actions.map(a => a.path), owner: account, revision };
+    return { key, json: JSON.stringify(items) };
+  }
+
+  function choose(message) {
+    const current = openMenu;
+    if (!current || current.key !== message.key || current.view !== surface() || !Number.isInteger(message.index)) return false;
+    openMenu = null;
+    if (current.owner !== account || current.revision !== revision) return false;
+    const path = current.paths[message.index];
+    if (!path) return false;
+    const matches = menuContents(current.kind).actions.filter(action => action.path === path);
+    if (matches.length !== 1) return false;
+    matches[0].run();
+    return true;
+  }
+
   function submit() {
     if (!wired) return "disabled";
     if (demo?.isConnected && !demo.hidden && !demo.classList.contains("is-leaving") && !input.value
@@ -56,6 +169,7 @@
     const uid = App.authState?.uid;
     if (account && uid !== account) {
       channel = crypto.randomUUID();
+      openMenu = null;
       focus = 0;
     }
     account = uid;
@@ -78,8 +192,16 @@
     const title = byId("mobileChatTitle");
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();
+    const mark = menus && view === "start" && !text && plainStart();
+    const label = mark && byId("composerModelLabel");
+    const reviewers = label && !label.hidden ? label.textContent.trim() : "";
     return {
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",
+      menus: menus && wired && !!App.nativeModelMenu,
+      voice: voice && view === "web" ? App.dictation?.voice?.() ?? null : null,
+      mark, reviewers,
+      providers: reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
+        ? byId("composerModelIcons")?.dataset.providers || "" : "",
       text: text.length > maxNativeText ? "" : text, caret: text.length > maxNativeText ? null : input.selectionEnd,
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,
@@ -120,6 +242,8 @@
       sync();
     }
     root.classList.toggle("native-chat", native);
+    root.classList.toggle("native-chat-menus", native && state.menus);
+    root.classList.toggle("native-voice", mounted && !!state.voice);
     prepared();
     if (!native) {
       box.style.removeProperty("--native-editor-height");
@@ -164,6 +288,9 @@
       return true;
     }
     if (message.revision !== revision) { sync(); return false; }
+    if (voice && last?.voice && message.key === last.voice.key) {
+      return App.dictation?.control?.(message) === true;
+    }
     // Resigning an editor at the edge of a sheet flushes its last few
     // characters. No command may act behind that sheet.
     if (message.action === "edit") { edit(message); return true; }
@@ -192,8 +319,10 @@
         break;
       case "demo": if (submit() === "demo") demo.click(); break;
       case "options": plus.click(); break;
+      case "choice": if (!choose(message)) return false; break;
       case "dictate": if (mic && !mic.hidden) mic.click(); break;
       case "model": App.openModelPicker?.(modelSelect()); break;
+      case "reviewers": byId("composerModelPicker")?.click(); break;
       case "history": byId("toggleSidebarButton")?.click(); break;
       case "new": byId("mobileNewRunButton")?.click(); break;
       case "top": byId("mobileChatTitle")?.click(); break;
@@ -210,7 +339,7 @@
   function connect() {
     if (!App.nativeNavigation) return;
     App.nativeChat = {
-      sync, receive, ready, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
+      sync, receive, menu, ready, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
       available: () => !failed, submitting: () => submitting,
     };
     // Never observe message text or the entire document for child changes.
@@ -220,10 +349,10 @@
         attributes: true, attributeFilter: ["disabled", "hidden", "placeholder", "aria-pressed", "data-icon", "class"],
       });
     }
-    for (const node of [byId("mobileChatTitle"), byId("agentModelControls"), box.querySelector(".consensus-model")]) {
+    for (const node of [byId("mobileChatTitle"), byId("agentModelControls"), byId("composerModelPicker"), box.querySelector(".consensus-model")]) {
       if (node) controls.observe(node, {
         subtree: true, childList: true, characterData: true,
-        attributes: true, attributeFilter: ["hidden", "disabled", "class"],
+        attributes: true, attributeFilter: ["hidden", "disabled", "class", "data-providers"],
       });
     }
     input.addEventListener("input", () => { reconcile(); sync(); });

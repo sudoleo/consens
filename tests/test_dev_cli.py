@@ -28,6 +28,7 @@ SHELLS = [shell for shell in SHELLS if shell] if WINDOWS or sys.platform == "dar
 pytestmark = pytest.mark.skipif(not SHELLS, reason="PowerShell entry point on Windows or macOS")
 VENV_PYTHON = "venv\\Scripts\\python.exe" if WINDOWS else "venv/bin/python"
 QUEUE_MUTEX = "consensio-dev-emulator-9876" if WINDOWS else "Global\\consensio-dev-emulator-9876"
+VAD_WEIGHTS = "node_modules/@jorastechnologies/silvero-vad-js/weights/silero_vad_v5.bin"
 
 
 @pytest.fixture(params=SHELLS or [None], ids=lambda value: Path(value).stem if value else "unavailable")
@@ -52,7 +53,7 @@ def cli(tmp_path, request):
         )
 
     for relative in ("tests/js/example.test.mjs", "tests/e2e/test_example.py", "tests/test_example.py", "tests/rules/firestore.rules.test.mjs",
-                     "node_modules/vitest/vitest.mjs", "node_modules/esbuild/package.json"):
+                     "node_modules/vitest/vitest.mjs", "node_modules/esbuild/package.json", VAD_WEIGHTS):
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
@@ -490,9 +491,10 @@ def test_venv_matching_python_version_passes_with_patch_level(cli):
     assert [call["tool"] for call in calls] == ["pytest"]
 
 
-def test_missing_dependencies_have_actionable_error(cli):
+@pytest.mark.parametrize("dependency", ["node_modules/vitest/vitest.mjs", "node_modules/esbuild/package.json", VAD_WEIGHTS])
+def test_missing_dependencies_have_actionable_error(cli, dependency):
     root, run = cli
-    (root / "node_modules/vitest/vitest.mjs").unlink()
+    (root / dependency).unlink()
     result, calls = run("frontend")
     assert result.returncode == 1
     assert "npm ci" in result.stderr

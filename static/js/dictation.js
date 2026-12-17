@@ -9,6 +9,8 @@
   const bar = composer.querySelector(".dictation-bar");
   const cancel = document.getElementById("dictationCancel");
   const stop = document.getElementById("dictationStop");
+  const draft = document.getElementById("dictationDraft");
+  const send = document.getElementById("sendButton");
   const status = document.getElementById("dictationStatus");
   const timer = document.getElementById("dictationTime");
   const meter = document.getElementById("dictationMeter");
@@ -17,32 +19,26 @@
   const withdrawHint = document.getElementById("dictationWithdrawHint");
   const launchSetting = document.getElementById("dictationLaunchSetting");
   const launchSwitch = document.getElementById("dictationLaunchSwitch");
+  const autoSetting = document.getElementById("dictationAutoSetting");
+  const autoSwitch = document.getElementById("dictationAutoSwitch");
   const t = text => App.t ? App.t(text) : text;
   const supported = Boolean(window.isSecureContext && navigator.mediaDevices?.getUserMedia
     && window.AudioWorkletNode && window.AudioContext && window.OfflineAudioContext
     && (!window.consensNative || App.native?.can("microphone")));
   const canLaunch = supported && launchSwitch && App.native?.can("launch-dictation")
     && App.native.can("chat-controls") && App.native.can("navigation") && App.native.can("ready");
+  const canDetect = supported && !!window.Worker && !!mic.dataset.detector;
+  const nativeButtons = App.native?.can("chat-voice") && !!window.crypto?.randomUUID;
   let launching = Boolean(canLaunch);
   let account = null;
   let active = null;
 
   // An automatic capture must be unmistakable, including before the first
-  // sound. The modal uses the same real Stop and Cancel as manual dictation.
+  // sound. Keep the same waveform and controls when started from UIKit.
   function presentRecorder(session) {
     const dialog = session.dialog = document.createElement("dialog");
     dialog.id = "launchDictationDialog";
     dialog.setAttribute("aria-label", t("Dictation"));
-    const wave = session.wave = document.createElement("canvas");
-    wave.width = 900;
-    wave.height = 270;
-    wave.setAttribute("aria-hidden", "true");
-    const label = session.label = document.createElement("span");
-    label.setAttribute("aria-hidden", "true");
-    session.levels = new Float32Array(45);
-    session.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    stop.append(label);
-    bar.append(wave);
     dialog.append(bar);
     document.body.append(dialog);
     dialog.addEventListener("cancel", event => {
@@ -54,17 +50,22 @@
 
   function drawLevel(session, rms) {
     if (session.reduced.matches && session.drawn) return;
-    const ctx = session.wave.getContext("2d");
+    const ctx = meter.getContext("2d");
     if (!ctx) return;
     const levels = session.levels;
     levels.copyWithin(0, 1);
-    levels[levels.length - 1] = Math.min(1, Math.sqrt(Math.max(0, rms - .001) * 8));
-    ctx.clearRect(0, 0, 900, 270);
+    levels[levels.length - 1] = Math.tanh(Math.sqrt(Math.max(0, rms - .001) * 5));
+    const { width, height } = meter;
+    const step = width / levels.length;
+    const weight = session.dialog ? 11 : 6;
+    ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = "#000";
     ctx.beginPath();
     for (let i = 0; i < levels.length; i++) {
-      const height = 11 + 252 * levels[i];
-      ctx.roundRect(20 * i + 4.5, (270 - height) / 2, 11, height, 5.5);
+      const h = weight + (height - weight) * levels[i];
+      const x = step * (i + .5) - weight / 2;
+      if (ctx.roundRect) ctx.roundRect(x, (height - h) / 2, weight, h, weight / 2);
+      else ctx.rect(x, (height - h) / 2, weight, h);
     }
     ctx.fill();
     session.drawn = true;
@@ -73,23 +74,39 @@
   function render() {
     mic.hidden = !account?.enabled || !supported || Boolean(active);
     launchSetting.hidden = !canLaunch || !account?.enabled;
-    setting.hidden = !account?.allowed && launchSetting.hidden;
+    autoSetting.hidden = !canDetect || !account?.enabled;
+    setting.hidden = !account?.allowed && launchSetting.hidden && autoSetting.hidden;
     revoke.hidden = withdrawHint.hidden = !account?.allowed;
     bar.hidden = !active;
     composer.classList.toggle("is-dictating", Boolean(active));
     input.readOnly = Boolean(active);
+    App.nativeChat?.sync();
     if (!active) return;
     const recording = active.phase === "recording";
     const paused = active.phase === "paused";
-    meter.hidden = timer.hidden = !recording;
-    stop.hidden = !recording && !paused;
-    stop.title = paused ? t("Transcribe recording") : t("Stop and transcribe");
+    const retry = active.phase === "retry";
+    timer.hidden = !recording;
+    meter.hidden = !recording && !active.dialog;
+    draft.hidden = !recording && !paused;
+    stop.hidden = draft.hidden && !retry;
+    stop.title = retry ? t("Try again") : paused ? t("Send recording") : t("Stop and send");
     stop.setAttribute("aria-label", stop.title);
-    status.textContent = paused || active.phase === "finishing" ? t("Recording finished") : recording ? t("Recording") : active.phase === "waiting"
-      ? t("Waiting for microphone…") : t("Transcribing…");
-    if (active.dialog) {
-      active.dialog.dataset.phase = active.phase;
-      active.label.textContent = paused ? t("Transcribe") : t("Stop");
+    stop.querySelector("span").textContent = paused || retry ? stop.title : t("Stop & send");
+    bar.dataset.phase = active.phase;
+    bar.dataset.auto = active.detection || "";
+    let message;
+    if (retry) message = t("Transcription failed");
+    else if (paused || active.phase === "finishing") message = t("Recording finished");
+    else if (active.phase === "waiting") message = t("Waiting for microphone…");
+    else if (!recording) message = t("Transcribing…");
+    else if (active.manualStop) message = t("Stop manually");
+    else if (active.detection === "pause") message = t("Sending soon…");
+    else message = active.detector ? t("Listening…") : t("Recording");
+    if (status.textContent !== message) status.textContent = message;
+    if (active.dialog) active.dialog.dataset.phase = active.phase;
+    if (nativeButtons && active.dialog && active.voice?.phase !== active.phase) {
+      // A late second tap must never retry an upload or stop the next capture.
+      active.voice = { key: crypto.randomUUID(), phase: active.phase };
     }
   }
 
@@ -97,9 +114,13 @@
     if (account && uid !== account.uid) {
       interruptLaunch();
       forgetLaunch(account);
+      forgetAuto(account);
     }
-    if (uid !== account?.uid || !enabled || (account?.allowed && !allowed) || (active?.automatic && !aiAllowed)) reset();
+    if (uid !== account?.uid || !enabled || (account?.allowed && !allowed) || aiAllowed === false) reset();
     account = uid ? { uid, enabled: enabled === true, allowed: allowed === true } : null;
+    if (account && (allowed === false || aiAllowed === false)) forgetAuto(account);
+    autoSwitch.checked = canDetect && account?.enabled && allowed && aiAllowed && autoEnabled(account);
+    autoSwitch.disabled = false;
     launchSwitch.checked = false;
     launchSwitch.disabled = true;
     render();
@@ -111,7 +132,7 @@
 
   function interruptLaunch() {
     launching = false;
-    if (active?.automatic) reset();
+    if (active?.automatic || (active?.handsFree && active.phase !== "waiting")) reset();
   }
 
   function forgetLaunch(owner) {
@@ -147,10 +168,56 @@
       // An older or unavailable host always leaves manual dictation usable.
       if (account === owner && launchSwitch.disabled) {
         launchSetting.hidden = true;
-        setting.hidden = !owner.allowed;
+        setting.hidden = !owner.allowed && autoSetting.hidden;
       }
     } finally {
       if (account === owner) launching = false;
+    }
+  }
+
+  function autoKey(owner) {
+    return "consens.speechEnd." + owner.uid;
+  }
+
+  function autoEnabled(owner) {
+    try { return localStorage.getItem(autoKey(owner)) === "yes"; }
+    catch { return false; }
+  }
+
+  function forgetAuto(owner) {
+    autoSwitch.checked = false;
+    try { localStorage.removeItem(autoKey(owner)); } catch {}
+  }
+
+  async function changeAuto() {
+    const owner = account;
+    if (!canDetect || !owner?.enabled || owner.uid !== window.auth?.currentUser?.uid) return;
+    if (!autoSwitch.checked) {
+      forgetAuto(owner);
+      App.haptic?.("selection");
+      return;
+    }
+    autoSwitch.checked = false;
+    autoSwitch.disabled = true;
+    interruptLaunch();
+    try {
+      if (!await App.aiConsent.ensure() || owner !== account) return;
+      if (!owner.allowed && !await allowAudio(owner)) return;
+      if (owner !== account || !await App.confirm({
+        title: t("Send after a pause?"),
+        body: t("Your device detects when you pause. After about 1.6 seconds of silence, the recording goes through OpenRouter to OpenAI for transcription and the message goes to your chat. A thinking pause or another person’s voice can also trigger sending.")
+          + "\n\n" + (canLaunch ? t("This also applies when you dictate on launch. Cancel with × or tap the pencil to edit first.")
+            : t("Cancel with × or use the pencil to edit first.")),
+        confirmLabel: t("Turn on"),
+      })) return;
+      if (owner !== account || !owner.allowed || owner.uid !== window.auth?.currentUser?.uid) return;
+      localStorage.setItem(autoKey(owner), "yes");
+      autoSwitch.checked = true;
+      App.haptic?.("selection");
+    } catch {
+      if (owner === account) App.toast({ message: t("Your preference could not be saved. Try again."), tone: "error" });
+    } finally {
+      if (owner === account) autoSwitch.disabled = false;
     }
   }
 
@@ -189,6 +256,7 @@
     if (!allowed) {
       reset();
       forgetLaunch(owner);
+      forgetAuto(owner);
     }
     revoke.disabled = true;
     try {
@@ -214,6 +282,7 @@
 
   function release(session) {
     clearInterval(session.clock);
+    stopDetection(session);
     session.stream?.getTracks().forEach(track => track.stop());
     session.node?.port.close();
     session.context?.close().catch(() => {});
@@ -227,44 +296,109 @@
     const session = active;
     active = null;
     clearTimeout(session.deadline);
-    session.controller.abort();
+    session.controller?.abort();
     release(session);
     session.chunks.length = 0;
+    session.pcm = null;
     if (session.dialog) {
       session.dialog.close();
-      session.wave.remove();
-      session.label.remove();
       mic.after(bar);
       session.dialog.remove();
     }
+    meter.getContext("2d")?.clearRect(0, 0, meter.width, meter.height);
     render();
     if (message) App.toast({ message, tone: "error" });
   }
 
   function current(session) {
     if (active !== session) return false;
-    if (session.uid === window.auth?.currentUser?.uid && input.value === session.draft
-      && !input.disabled && !document.hidden) return true;
+    if (session.uid === window.auth?.currentUser?.uid && session.uid === account?.uid
+      && input.value === session.draft && !input.disabled && !document.hidden) return true;
     reset();
     return false;
   }
 
+  function obscured() {
+    return document.body.matches(".is-watch-view, .workspace-view-open, .file-viewer-open, .answer-reader-modal")
+      || !!document.querySelector("dialog[open]:not(#launchDictationDialog), .sidebar.active, [data-sheet]:not([data-sheet=ghost])");
+  }
+
   function tick(session) {
     if (!current(session)) return;
+    if ((session.automatic || session.handsFree) && obscured()) return reset();
     const elapsed = Math.floor((performance.now() - session.started) / 1000);
     const left = Math.max(0, 90 - elapsed);
     const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
     if (timer.textContent !== time) timer.textContent = time;
-    if (!left) finish(true);
+    if (!left) finish("limit");
   }
 
-  function finish(limit = false) {
+  function emptyMessage() {
+    return !input.value && !window.pendingAttachments?.length && !App.attachments?.isImporting()
+      && !App.quote?.has() && !window.isRunActive?.();
+  }
+
+  function stopDetection(session) {
+    clearTimeout(session.loading);
+    session.detector?.terminate();
+    session.detector = null;
+    session.detection = "";
+  }
+
+  function manualStop(session) {
+    if (active !== session || session.manualStop || !["waiting", "recording"].includes(session.phase)) return;
+    stopDetection(session);
+    session.manualStop = true;
+    render();
+    // A native recorder is a top-layer dialog. A toast behind it is invisible.
+    if (!session.dialog) App.toast({ message: t("Automatic sending is unavailable. Tap Stop and send when you finish."), tone: "error" });
+  }
+
+  function detectSpeech(session) {
+    session.handsFree = autoSwitch.checked && autoEnabled(account);
+    if (!canDetect || !session.handsFree || !emptyMessage()) return;
+    session.samples = 0;
+    const unavailable = () => manualStop(session);
+    try {
+      const worker = session.detector = new Worker(mic.dataset.detector, { type: "module" });
+      session.loading = setTimeout(unavailable, 10000);
+      worker.onmessageerror = unavailable;
+      worker.onerror = event => {
+        event.preventDefault();
+        if (worker === session.detector) unavailable();
+      };
+      worker.onmessage = ({ data }) => {
+        if (worker !== session.detector || !current(session)) return;
+        if (data.phase === "failed") return unavailable();
+        if (data.phase === "ready") { clearTimeout(session.loading); return; }
+        // A slow model download can replay an old pause after the speaker
+        // has continued. Only decisions about the live edge are actionable.
+        if (session.phase !== "recording" || !Number.isInteger(data.samples) || data.samples > session.samples
+            || session.samples - data.samples > session.rate / 10) return;
+        if (!emptyMessage() || !autoSwitch.checked || !account.allowed) return unavailable();
+        if (data.phase === "end") {
+          if (!autoEnabled(account)) return unavailable();
+          const track = session.stream.getAudioTracks()[0];
+          if (track?.readyState !== "live" || track.muted || !track.enabled || session.context.state !== "running") return unavailable();
+          return finish("speech");
+        }
+        if (session.detection !== data.phase) {
+          session.detection = data.phase;
+          render();
+        }
+      };
+    } catch { unavailable(); }
+  }
+
+  function finish(intent) {
     const session = active;
-    if (session?.phase === "paused" && !limit && current(session)) return void transcribe(session);
-    if (session?.phase !== "recording") return;
-    session.requested = !limit;
-    session.phase = limit && session.automatic ? "finishing" : "sending";
+    if (!session || !["recording", "paused"].includes(session.phase) || !current(session)) return;
+    session.intent = intent;
+    if (session.phase === "paused") return void transcribe(session);
+    session.phase = intent === "limit" && (session.automatic || session.handsFree) ? "finishing" : "sending";
     clearInterval(session.clock);
+    stopDetection(session);
+    if (intent !== "limit" && !session.voice) App.haptic?.("light");
     session.node.port.postMessage("finish");
     session.stream.getTracks().forEach(track => track.stop());
     render();
@@ -275,13 +409,17 @@
   }
 
   async function encode(session) {
-    const length = session.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    let length = session.chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    // Keep the end of the last word. Only the detector's confirmed
+    // trailing silence is expendable, never a manually stopped syllable.
+    if (session.intent === "speech") length -= Math.floor(session.rate);
     if (length < session.rate / 4 || !session.audible) return null;
     const target = new OfflineAudioContext(1, Math.min(90 * 16000, Math.round(length * 16000 / session.rate)), 16000);
     const buffer = target.createBuffer(1, length, session.rate);
     let offset = 0;
     for (const chunk of session.chunks) {
-      buffer.copyToChannel(chunk, 0, offset);
+      if (offset >= length) break;
+      buffer.copyToChannel(chunk.subarray(0, length - offset), 0, offset);
       offset += chunk.length;
     }
     session.chunks.length = 0;
@@ -295,12 +433,14 @@
     for (let i = 0; i < samples.length; i++) {
       view.setInt16(i * 2, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true);
     }
+    if (bytes.toBase64) return bytes.toBase64();
     let binary = "";
     for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return btoa(binary);
   }
 
   function insert(session, text) {
+    const submit = session.intent === "send" || (session.intent === "speech" && emptyMessage() && autoEnabled(account));
     const before = session.draft.slice(0, session.start);
     const after = session.draft.slice(session.end);
     if (/\S$/u.test(before) && !/[(\[{„“‘/]$/u.test(before) && !/^[.,?!:;)]/u.test(text)) text = " " + text;
@@ -308,36 +448,85 @@
     reset();
     input.setRangeText(text, session.start, session.end, "end");
     input.dispatchEvent(new Event("input", { bubbles: true }));
+    // The real button owns validation, consent, quota, steering and draft
+    // recovery. A delayed transcript must never become a Stop command.
+    if (submit && !send.disabled && !send.classList.contains("is-cancel-action")
+        && (!window.isRunActive?.() || App.agentChat?.steering?.()) && !input.disabled
+        && !document.hidden && !App.attachments?.isImporting() && !App.aiConsent.needed()
+        && !obscured()
+        && session.uid === window.auth?.currentUser?.uid) {
+      send.click();
+      return;
+    }
     App.composer?.expand?.();
     if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
     App.haptic?.("success");
   }
 
+  function offerRetry(session) {
+    if (!current(session)) return;
+    clearTimeout(session.deadline);
+    if (!session.pcm || session.retried) return reset(t("Couldn’t transcribe your recording. Your draft is unchanged."));
+    session.transcribing = false;
+    session.phase = "retry";
+    render();
+    stop.focus({ preventScroll: true });
+    // Keep at most one retry in memory. An automatic send never retries
+    // by itself, even when the network comes back.
+    session.deadline = setTimeout(() => {
+      if (active === session) reset(t("Recording expired. Your draft is unchanged."));
+    }, 60000);
+  }
+
+  function retry() {
+    if (active?.phase !== "retry" || !current(active)) return;
+    active.retried = true;
+    void transcribe(active);
+  }
+
   async function transcribe(session) {
+    if (session.transcribing) return;
+    session.transcribing = true;
     clearTimeout(session.deadline);
     release(session);
     session.phase = "sending";
     render();
     const failed = t("Couldn’t transcribe your recording. Your draft is unchanged.");
     const empty = t("No speech detected. Check your microphone and try again.");
-    session.deadline = setTimeout(() => { if (current(session)) reset(failed); }, 45000);
+    session.deadline = setTimeout(() => {
+      if (!current(session)) return;
+      session.controller.abort();
+      offerRetry(session);
+    }, 45000);
+    const controller = session.controller = new AbortController();
     try {
-      const pcm16 = await encode(session);
-      if (!current(session)) return;
+      // Start authentication immediately. Keep the audio eligible for a
+      // manual retry even if token refresh fails before encoding finishes.
+      const credentials = window.auth.currentUser.getIdToken().catch(() => null);
+      const pcm16 = session.pcm || await encode(session);
+      if (controller.signal.aborted || !current(session)) return;
       if (!pcm16) return reset(empty);
-      const token = await window.auth.currentUser.getIdToken();
-      if (!current(session)) return;
-      if (!account?.allowed) return reset();
+      session.pcm = pcm16;
+      const token = await credentials;
+      if (controller.signal.aborted || !current(session)) return;
+      if (!token) return offerRetry(session);
+      if (!account?.allowed || App.aiConsent.needed() || obscured()) return reset();
+      if (session.intent === "speech" && (!autoEnabled(account) || !emptyMessage())) return reset();
       const response = await fetch("/api/my/dictation", {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ pcm16 }), signal: session.controller.signal,
+        body: JSON.stringify({ pcm16 }), signal: controller.signal,
       });
+      if (controller.signal.aborted || !current(session)) return;
+      if (response.status >= 500) return offerRetry(session);
       const result = await response.json();
-      if (!current(session)) return;
+      if (controller.signal.aborted || !current(session)) return;
       if (!response.ok) {
         if (result.code === "audio_consent_required") account.allowed = false;
-        if (!account.allowed || result.code === "ai_consent_required") forgetLaunch(account);
+        if (!account.allowed || result.code === "ai_consent_required") {
+          forgetLaunch(account);
+          forgetAuto(account);
+        }
         App.aiConsent.refused(result);
         if (result.code === "dictation_limit") return reset(t("Daily dictation limit reached. Try again tomorrow."));
         if (response.status === 429) return reset(t("Too many recordings. Wait a moment and try again."));
@@ -347,15 +536,15 @@
       if (!text) return reset(empty);
       insert(session, text);
     } catch {
-      if (current(session)) reset(failed);
+      if (!controller.signal.aborted) offerRetry(session);
     }
   }
 
   function collect(session, chunk) {
-    if (!current(session)) return;
-    // The automatic recorder never uploads on a timer. The worklet can
-    // still flush its last samples after the microphone has stopped.
-    if (chunk === null && session.automatic && !session.requested) {
+    if (!current(session) || !session.node) return;
+    // A worklet may reach its sample cap before the clock. Neither the
+    // launch nor hands-free setting authorizes an upload on timeout.
+    if (chunk === null && (session.automatic || session.handsFree) && (!session.intent || session.intent === "limit")) {
       clearTimeout(session.deadline);
       release(session);
       session.phase = "paused";
@@ -364,13 +553,17 @@
       return;
     }
     if (chunk === null) return void transcribe(session);
+    if (session.detector) {
+      session.samples += chunk.length;
+      try { session.detector.postMessage({ chunk, rate: session.rate }); }
+      catch { manualStop(session); }
+    }
     session.chunks.push(chunk);
     let energy = 0;
     for (const value of chunk) energy += value * value;
     const rms = Math.sqrt(energy / (chunk.length || 1));
     if (rms > 0.001) session.audible = true;
-    if (session.wave) drawLevel(session, rms);
-    else meter.style.setProperty("--level", String(Math.min(1, rms * 14)));
+    drawLevel(session, rms);
   }
 
   async function allowAudio(owner, session = null) {
@@ -379,10 +572,8 @@
     const yes = await App.confirm({
       title: t("Dictate your question"),
       body: t("The microphone is only active while you dictate. You can stop or discard the recording at any time.")
-        + "\n\n" + (forLaunch
-          ? t("Tap Stop to send your recording through OpenRouter to OpenAI for transcription. Both providers may temporarily store the recording and text.")
-            + "\n\n" + t("At 90 seconds, recordings started on launch wait for your confirmation. Manually started recordings are transcribed automatically.")
-          : t("When you stop or reach 90 seconds, we send your recording through OpenRouter to OpenAI to turn it into text. Both providers may temporarily store the recording and text.")),
+        + "\n\n" + t("Your recording goes through OpenRouter to OpenAI for transcription. Both providers may temporarily store the recording and text. Stop and send submits the message to your chat. The pencil lets you edit first.")
+        + "\n\n" + t("At 90 seconds, recordings started on launch wait for your confirmation. Manual dictation becomes a draft. With automatic sending enabled, the time limit always waits for you."),
       note: t("You can withdraw permission in Settings › Account."),
       confirmLabel: forLaunch ? t("Allow dictation") : t("Start dictation"),
       link: { href: "/privacy#dictation", label: t("More in the privacy notice") },
@@ -396,7 +587,7 @@
     const session = {
       automatic,
       uid: account.uid, draft: input.value, start: input.selectionStart, end: input.selectionEnd,
-      phase: "waiting", chunks: [], controller: new AbortController(),
+      phase: "waiting", chunks: [],
     };
     try {
       active = session;
@@ -411,7 +602,12 @@
         }
       }
       if (!current(session)) return;
-      if (automatic) presentRecorder(session);
+      if (automatic || (nativeButtons && document.documentElement.classList.contains("native-chat"))) presentRecorder(session);
+      session.reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+      session.levels = new Float32Array(session.dialog ? 45 : 56);
+      meter.width = session.dialog ? 900 : 672;
+      meter.height = session.dialog ? 270 : 88;
+      drawLevel(session, 0);
       render();
       cancel.focus({ preventScroll: true });
       const context = session.context = new AudioContext();
@@ -419,17 +615,19 @@
       session.deadline = setTimeout(() => {
         if (current(session)) reset(t("Couldn’t start recording. Check your microphone and try again."));
       }, 30000);
-      // WebKit can leave the context suspended until the page is capturing.
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      // Fetch the processor while WebKit opens the mic. A late permission
+      // result still owns its stream, including after Cancel or a load error.
+      detectSpeech(session);
+      const capture = navigator.mediaDevices.getUserMedia({ audio: {
         channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-      } });
-      if (!current(session)) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      session.stream = stream;
-      await Promise.all([context.resume(), context.audioWorklet.addModule(mic.dataset.processor)]);
+      } }).then(stream => {
+        if (!current(session)) return stream.getTracks().forEach(track => track.stop());
+        session.stream = stream;
+        return context.resume();
+      });
+      await Promise.all([capture, context.audioWorklet.addModule(mic.dataset.processor)]);
       if (!current(session)) return;
+      const stream = session.stream;
       clearTimeout(session.deadline);
       const node = session.node = new AudioWorkletNode(context, "dictation-capture", {
         channelCount: 1, channelCountMode: "explicit",
@@ -437,7 +635,12 @@
       const interrupted = () => {
         if (active === session && session.phase === "recording") reset(t("Recording was interrupted. Try again."));
       };
-      stream.getAudioTracks()[0].onended = interrupted;
+      const track = stream.getAudioTracks()[0];
+      track.onended = interrupted;
+      // Silence caused by a muted device is not the end of a sentence.
+      track.onmute = () => {
+        if (session.detector && session.phase === "recording") manualStop(session);
+      };
       node.onprocessorerror = interrupted;
       context.onstatechange = () => { if (context.state === "interrupted") interrupted(); };
       node.port.onmessage = event => collect(session, event.data);
@@ -467,7 +670,9 @@
   }
   mic.addEventListener("click", () => start());
   revoke.addEventListener("click", () => saveConsent(false));
-  stop.addEventListener("click", () => finish());
+  autoSwitch.addEventListener("change", changeAuto);
+  stop.addEventListener("click", () => active?.phase === "retry" ? retry() : finish("send"));
+  draft.addEventListener("click", () => finish("draft"));
   cancel.addEventListener("click", () => { reset(); mic.focus({ preventScroll: true }); });
   input.addEventListener("input", () => reset());
   document.addEventListener("keydown", event => {
@@ -486,5 +691,15 @@
   });
   App.dictation = {
     setAccount, interruptLaunch, busy: () => Boolean(active),
+    voice: () => active?.voice ?? null,
+    control({ action, key }) {
+      if (!key || key !== active?.voice?.key || !current(active)) return false;
+      if (action === "voiceCancel") reset();
+      else if (action === "voiceRetry" && active.phase === "retry") retry();
+      else if (action === "voiceDraft" && !draft.hidden) finish("draft");
+      else if (action === "voiceSend" && !draft.hidden) finish("send");
+      else return false;
+      return true;
+    },
   };
 })();

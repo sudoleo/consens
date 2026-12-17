@@ -32,7 +32,7 @@ def h(http_adapter, monkeypatch):
         h.calls.append((url, kwargs))
         return httpx.Response(200, json={"text": "  Guten Tag!  "}, request=httpx.Request("POST", url))
 
-    monkeypatch.setattr(dictation.httpx, "post", provider)
+    monkeypatch.setattr(dictation._client(), "post", provider)
     return h
 
 
@@ -78,6 +78,15 @@ def test_exact_wav_no_context_no_audio_persistence(h):
     assert h.db.documents[("users", "owner", "chat_state", "dictation")]["seconds"] == 2
 
 
+def test_german_page_gives_a_short_language_hint_only(h):
+    agree(h)
+    result = h.client.post(PATH, json=BODY, headers={**OWNER, "Accept-Language": "de-CH, de;q=0.8"})
+    assert result.status_code == 200
+    _, call = h.calls[0]
+    assert call["json"]["language"] == "de" and "GitHub Pull Request" in call["json"]["keyterms"]
+    assert "de-CH" not in repr(call)
+
+
 @pytest.mark.parametrize("limit", ["GLOBAL_SECONDS", "ACCOUNT_SECONDS"])
 def test_reservations_before_provider_even_on_timeout(h, monkeypatch, limit):
     agree(h)
@@ -87,12 +96,36 @@ def test_reservations_before_provider_even_on_timeout(h, monkeypatch, limit):
         h.calls.append(1)
         raise httpx.ReadTimeout("private text")
 
-    monkeypatch.setattr(dictation.httpx, "post", timeout)
+    monkeypatch.setattr(dictation._client(), "post", timeout)
     result = h.client.post(PATH, json=BODY, headers=OWNER)
     assert result.status_code == 502 and "private text" not in result.text
     result = h.client.post(PATH, json=BODY, headers=OWNER)
     assert result.status_code == 429 and result.json()["code"] == "dictation_limit"
     assert len(h.calls) == 1
+
+
+def test_batched_quota_checks_still_block_deletion_and_incomplete_reads(h, monkeypatch):
+    from test_chat_history import FakeTransaction
+
+    agree(h)
+    original = FakeTransaction.get_all
+    reads = []
+    deletion = dictation.persistence_guard.deletion_ref(h.db, "owner")
+
+    def batch(tx, refs):
+        reads.append([ref.path for ref in refs])
+        snapshots = original(tx, refs)
+        if len(reads) == 1:
+            return [doc for doc in snapshots if doc.reference.path != deletion.path]
+        return snapshots
+
+    monkeypatch.setattr(FakeTransaction, "get_all", batch)
+    assert h.client.post(PATH, json=BODY, headers=OWNER).status_code == 503
+    h.db.documents[deletion.path] = {"status": "pending"}
+    with pytest.raises(dictation.persistence_guard.AccountDeletionInProgress):
+        dictation.reserve(h.db, "owner", 1)
+    assert len(reads) == 2 and len(set(reads[0])) == 4 and reads[0] == reads[1]
+    assert not h.calls and ("global_usage", "dictation") not in h.db.documents
 
 
 def test_invalid_audio_and_context_cannot_reach_provider(h):

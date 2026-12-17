@@ -639,7 +639,7 @@
         </div>
         <!-- Actions bottom right -->
         <div class="input-actions-container">
-          <button type="button" class="dictation-button" id="dictate" hidden aria-label="Dictate" title="Dictate" data-processor="{{ asset_url('/static/audio/dictation.js') }}">
+          <button type="button" class="dictation-button" id="dictate" hidden aria-label="Dictate" title="Dictate" data-processor="{{ asset_url('/static/audio/dictation.js') }}" data-detector="{{ asset_url('/static/audio/voice-activity.js') }}">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
           </button>
           <div class="dictation-bar" hidden>
@@ -647,10 +647,14 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
             </button>
             <span id="dictationStatus" role="status"></span>
-            <span id="dictationMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <canvas id="dictationMeter" aria-hidden="true" width="672" height="88"></canvas>
             <span id="dictationTime" role="timer"></span>
-            <button type="button" class="dictation-button" id="dictationStop" aria-label="Stop and transcribe" title="Stop and transcribe">
+            <button type="button" class="dictation-button" id="dictationDraft" aria-label="Edit before sending" title="Edit before sending">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l5-1L21 7a2.83 2.83 0 0 0-4-4L5 15z"/></svg>
+            </button>
+            <button type="button" class="dictation-button" id="dictationStop" aria-label="Stop and send" title="Stop and send">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+              <span>Stop &amp; send</span>
             </button>
           </div>
           <!-- "Try the demo": an onboarding offer that takes Send's place
@@ -1742,6 +1746,27 @@
               </section>
             </div>
             <div class="settings-group">
+              <div class="settings-section" id="dictationSetting" data-settings-page data-label="Dictation" data-settings-keywords="diktieren diktat mikrofon dictation microphone autostart app-start transkription launch voice pause freihändig automatisch senden hands-free silence" hidden>
+                <h4 class="settings-field-label">Dictation</h4>
+                <div id="dictationLaunchSetting" hidden>
+                  <label for="dictationLaunchSwitch" class="custom-checkbox-label settings-switch-row">
+                    <strong>Dictate on launch</strong>
+                    <input type="checkbox" role="switch" id="dictationLaunchSwitch" aria-describedby="dictationLaunchHint" disabled>
+                  </label>
+                  <p id="dictationLaunchHint">Start the microphone in an empty chat when you launch consens on this iPhone. Switching back to the app keeps it off.</p>
+                </div>
+                <div id="dictationAutoSetting" hidden>
+                  <label for="dictationAutoSwitch" class="custom-checkbox-label settings-switch-row">
+                    <strong>Send after a pause</strong>
+                    <input type="checkbox" role="switch" id="dictationAutoSwitch" aria-describedby="dictationAutoHint">
+                  </label>
+                  <p id="dictationAutoHint">When you pause for about 1.6 seconds, your recording is transcribed and sent. Only with an empty input on this device.</p>
+                </div>
+                <p id="dictationWithdrawHint">Stop sharing new recordings with OpenAI via OpenRouter. You can allow dictation again from the microphone.</p>
+                <button type="button" id="revokeDictation" aria-describedby="dictationWithdrawHint" class="btn">Withdraw permission</button>
+              </div>
+            </div>
+            <div class="settings-group">
               <div class="settings-section" data-settings-keywords="archiv archivierte chats archive archived chats">
                 <button type="button" id="settingsArchiveRow" class="settings-row settings-account-action">
                   <span class="settings-row-text"><span class="settings-row-name">Archived chats</span></span>
@@ -1756,18 +1781,6 @@
               </div>
             </div>
             <div class="settings-group">
-              <div class="settings-section" id="dictationSetting" data-settings-page data-label="Dictation" data-settings-keywords="diktieren diktat mikrofon dictation microphone autostart app-start transkription launch" hidden>
-                <h4>Dictation</h4>
-                <div id="dictationLaunchSetting" hidden>
-                  <label for="dictationLaunchSwitch" class="custom-checkbox-label settings-switch-row">
-                    <strong>Dictate on launch</strong>
-                    <input type="checkbox" role="switch" id="dictationLaunchSwitch" aria-describedby="dictationLaunchHint" disabled>
-                  </label>
-                  <p id="dictationLaunchHint">The microphone starts in an empty chat when you launch consens on this iPhone. Tap Stop to transcribe. Switching back to the app keeps the microphone off.</p>
-                </div>
-                <p id="dictationWithdrawHint">Stop sharing new recordings with OpenAI via OpenRouter. You can allow dictation again from the microphone.</p>
-                <button type="button" id="revokeDictation" class="btn">Withdraw permission</button>
-              </div>
               <div class="settings-section settings-danger-section" id="deleteAccountSetting" data-settings-page data-settings-row-tone="danger" data-settings-keywords="löschen delete entfernen remove kündigen cancel daten data dsgvo gdpr">
                 <div>
                   <h4>Delete account</h4>

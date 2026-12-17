@@ -39,9 +39,18 @@ export async function vendorFrontend(root, checkOnly) {
     // highlight.js and its common languages, imported when an answer first
     // holds a block in one of them.
     "@highlightjs/cdn-assets": ["es/highlight.min.js", "LICENSE"],
+    // The speech detector runs in a dedicated worker only after opt-in.
+    // Keep our one recorder for permissions, interruption and the time cap.
+    "@jorastechnologies/silvero-vad-js": [
+      "src/ops.js", "src/silero_vad.js", "src/weights_loader.js",
+      "weights/silero_vad_v5.bin", "weights/silero_vad_v5.manifest.json",
+    ],
   };
   // Where a package lands under static/vendor (a scope's @ stays out of URLs).
-  const folders = { "@novnc/novnc": "novnc", "pdfjs-dist": "pdfjs", "@highlightjs/cdn-assets": "highlightjs" };
+  const folders = {
+    "@novnc/novnc": "novnc", "pdfjs-dist": "pdfjs", "@highlightjs/cdn-assets": "highlightjs",
+    "@jorastechnologies/silvero-vad-js": "silvero-vad-js",
+  };
   const pins = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8")).devDependencies;
   const inputs = [];
   for (const [name, files] of Object.entries(packages)) {

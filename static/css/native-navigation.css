@@ -295,8 +295,12 @@ html.native-app {
   }
 }
 
-/* Only the automatic start takes the whole screen. A manual dictation
-   leaves its question and place in the conversation visible. */
+/* Use a single modal while recording in the iPhone app. Its web controls
+   stay available until the host acknowledges the actual native buttons. */
+html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
+  visibility: hidden;
+  pointer-events: none;
+}
 #launchDictationDialog {
   position: fixed;
   inset: 0;
@@ -315,7 +319,7 @@ html.native-app {
   &::backdrop { background: var(--ground); }
   & .dictation-bar:not([hidden]) {
     display: grid;
-    grid-template-columns: auto auto;
+    grid-template-columns: auto auto auto;
     grid-template-rows: 1fr auto auto auto 1.15fr auto;
     align-items: center;
     justify-content: center;
@@ -326,17 +330,18 @@ html.native-app {
     color: var(--ink);
     text-align: center;
   }
-  & #dictationMeter { display: none; }
-  & canvas {
+  & #dictationMeter {
     grid-row: 3;
     grid-column: 1 / -1;
     justify-self: center;
     width: min(78vw, 320px, 65svh);
     height: auto;
+    opacity: 1;
   }
   & #dictationStatus {
     grid-row: 2;
     grid-column: 1 / -1;
+    margin-inline: auto;
     font-size: clamp(22px, 6vw, 28px);
     font-weight: 600;
     letter-spacing: -.025em;
@@ -348,6 +353,10 @@ html.native-app {
     font-size: 19px;
     font-variant-numeric: tabular-nums;
     color: var(--ink-2);
+  }
+  & #dictationTime[hidden] {
+    display: block;
+    visibility: hidden;
   }
   & #dictationTime::before {
     content: "";
@@ -376,7 +385,7 @@ html.native-app {
   /* The manual control extends its hit area. These buttons are already
      58pt and must never intercept Cancel or a touch on the waveform. */
   & .dictation-button::before { content: none; }
-  & #dictationCancel {
+  & :is(#dictationCancel, #dictationDraft) {
     justify-self: end;
     color: var(--ink);
     background: var(--well);
@@ -384,7 +393,7 @@ html.native-app {
   }
   & #dictationStop {
     justify-self: start;
-    padding-inline: 24px;
+    padding-inline: clamp(10px, 4vw, 24px);
   }
   & #dictationStop[hidden], &[data-phase="paused"] #dictationStop svg { display: none; }
   &:has(#dictationStop[hidden]) #dictationCancel {
@@ -392,24 +401,54 @@ html.native-app {
     justify-self: center;
   }
 }
-body.dark-mode #launchDictationDialog canvas { filter: invert(1); }
 
-/* UIKit owns the row. The same document still sizes the scroll reserve,
-   displays attachments and quotations and presents the actual menus. */
 @media (max-width: 640px) {
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] :is(#settingsBackButton:not([hidden]), [data-settings-level="0"] #closeSystemPromptModal) {
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--menu-edge);
+    background: var(--menu-fill, var(--menu-panel));
+    box-shadow: inset 0 1px 0 var(--menu-shine), 0 2px 6px rgb(0 0 0 / .045);
+    -webkit-backdrop-filter: var(--menu-filter, none);
+    backdrop-filter: var(--menu-filter, none);
+    padding-inline: 14px;
+    margin-inline: 10px;
+    &:active { opacity: .68; }
+  }
   #systemPromptModal[data-presentation="page"] #dictationSetting.is-settings-page {
     & > h4 { display: none; }
+    & .settings-switch-row.custom-checkbox-label {
+      padding: 8px 14px;
+      min-height: 54px;
+      box-sizing: border-box;
+      border-radius: 18px;
+      background: var(--well);
+    }
     & p {
-      margin: 0 0 16px;
+      margin: 8px 8px 23px;
       color: var(--ink-2);
       line-height: 1.45;
       font-size: 15px;
     }
-    & #dictationLaunchSetting:not([hidden]) + #dictationWithdrawHint {
+    & > div:not([hidden]) ~ #dictationWithdrawHint {
       padding-top: 20px;
       border-top: 1px solid var(--line-soft);
     }
-    & #revokeDictation:not([hidden]) { min-height: 44px; }
+    & #dictationWithdrawHint { margin-bottom: 12px; }
+    & #revokeDictation:not([hidden]) {
+      min-height: 46px;
+      width: 100%;
+      background: var(--well);
+      border-color: var(--line-soft);
+      font-size: 16px;
+      font-weight: 500;
+    }
+  }
+  /* The native model menu owns reviewers. Examples stay in the document
+     for the + menu and for hosts that fall back to the web editor. */
+  html.native-chat-menus body.is-hero {
+    & .hero-greeting-main,
+    & #composerModelPicker,
+    & #composerStarters { display: none !important; }
   }
   html.native-chat {
     & .chat-scroll-latest,

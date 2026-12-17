@@ -3,8 +3,8 @@ import ConsensKit
 import CryptoKit
 import Foundation
 
-/// Only an explicit choice on this iPhone may skip WebKit's per-page
-/// prompt. An OS permission alone says nothing about launching a recorder.
+/// Starting without a tap requires a separate opt-in on this iPhone.
+/// An OS permission alone says nothing about launching a recorder.
 final class LaunchDictation {
     private let defaults: UserDefaults
     private let key: String
@@ -69,7 +69,7 @@ final class LaunchDictation {
         invalidate()
         let message = String(
             localized:
-                "Start the microphone whenever you launch consens with an empty chat on this iPhone? Tap Stop to send the recording through OpenRouter to OpenAI for transcription. Cancel discards it."
+                "Start the microphone whenever you launch consens with an empty chat on this iPhone? Stop and send transcribes via OpenRouter and OpenAI and sends the message. If enabled, a pause can also send it. Cancel discards it."
         )
         guard
             await Presenter.ask(message, cancel: String(localized: "Cancel"), confirm: String(localized: "Turn on"))

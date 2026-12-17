@@ -1,5 +1,5 @@
 {
-  "sources": "85a1801cc117",
+  "sources": "72086fdab6bb",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -599,7 +599,12 @@
     "static/vendor/pdfjs/6.4.299/standard_fonts/LiberationSans-Italic.ttf",
     "static/vendor/pdfjs/6.4.299/standard_fonts/LiberationSans-Regular.ttf",
     "static/vendor/pdfjs/6.4.299/wasm/jbig2_nowasm_fallback.js",
-    "static/vendor/pdfjs/6.4.299/wasm/openjpeg_nowasm_fallback.js"
+    "static/vendor/pdfjs/6.4.299/wasm/openjpeg_nowasm_fallback.js",
+    "static/vendor/silvero-vad-js/0.1.0/src/ops.js",
+    "static/vendor/silvero-vad-js/0.1.0/src/silero_vad.js",
+    "static/vendor/silvero-vad-js/0.1.0/src/weights_loader.js",
+    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.bin",
+    "static/vendor/silvero-vad-js/0.1.0/weights/silero_vad_v5.manifest.json"
   ],
   "scripts": [
     {
@@ -610,7 +615,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.5c27c7d618e3.js",
+      "src": "/static/dist/auth.9dc2ae114dc7.js",
       "module": false,
       "defer": true
     },
@@ -628,13 +633,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.ebb9185db3bc.js",
+      "src": "/static/dist/app.11a9d1d6ca31.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.5620b67f0e16.css",
+    "app": "/static/dist/app.4d5cdda1d92f.css",
     "home": "/static/dist/home.4d06ca211c84.css",
     "landing": "/static/dist/landing.b6f879720ff3.css",
     "public": "/static/dist/public.7865cabe56d5.css"
@@ -642,7 +647,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "885ee0736c45",
+      "hash": "4feec5c1157a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -740,12 +745,12 @@
     }
   },
   "previous_assets": [
+    "app.5620b67f0e16.css",
     "app.46b81e40d384.css",
-    "app.14b324a676d4.css",
+    "app.ebb9185db3bc.js",
     "app.dd9867bc231d.js",
-    "app.44eb236c7f4b.js",
+    "auth.5c27c7d618e3.js",
     "auth.510632386271.js",
-    "auth.5b1f08fe8861.js",
     "demo.b85fcc68d354.js",
     "demo.ac84a651a291.js",
     "firebase.a2faf23e394d.js",

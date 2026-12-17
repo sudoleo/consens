@@ -10,8 +10,10 @@ class DictationCapture extends AudioWorkletProcessor {
   }
 
   finish() {
+    if (!this.buffer) return;
     this.remaining = 0;
-    this.port.postMessage(this.buffer.slice(0, this.offset));
+    if (this.offset) this.port.postMessage(this.buffer.subarray(0, this.offset), [this.buffer.buffer]);
+    this.buffer = null;
     this.port.postMessage(null);
   }
 
@@ -22,7 +24,8 @@ class DictationCapture extends AudioWorkletProcessor {
     for (const sample of input) {
       this.buffer[this.offset++] = sample;
       if (this.offset === this.buffer.length) {
-        this.port.postMessage(this.buffer);
+        this.port.postMessage(this.buffer, [this.buffer.buffer]);
+        this.buffer = new Float32Array(2048);
         this.offset = 0;
       }
       if (--this.remaining === 0) {

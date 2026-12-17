@@ -1,5 +1,5 @@
 {
-  "capabilities": ["appearance", "chat-controls", "haptics", "keyboard", "launch-dictation", "microphone", "navigation", "open-external", "pick-files", "ready", "save-file", "share", "sign-in.google"],
+  "capabilities": ["appearance", "chat-controls", "chat-menus", "chat-voice", "haptics", "keyboard", "launch-dictation", "microphone", "navigation", "open-external", "pick-files", "ready", "save-file", "share", "sign-in.google"],
   "tabBarHeight": 60,
   "version": 1
 }

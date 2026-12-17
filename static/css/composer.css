@@ -226,6 +226,11 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
   .chat-input-container .composer-models .model-picker-display-level { display: none; }
 }
 .chat-input-container .agent-model-picker .model-picker-display { color: var(--ink); }
+@media (min-width: 641px) {
+  .chat-input-container .composer-models :is(.model-picker-display, .composer-mode-models) {
+    border-radius: var(--radius-pill);
+  }
+}
 .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display::after {
   content: ''; flex: 0 0 1em; width: 1em; height: 1em; color: var(--ink-3);
   background: currentColor; -webkit-mask: var(--chevron-mask) center / contain no-repeat; mask: var(--chevron-mask) center / contain no-repeat;
@@ -482,8 +487,8 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
    model menus: a 16px glyph in the row's ink, the name, at the end a value
    (Auto, Off), a chevron or a switch. Only a mode keeps a line under its
    name, because it explains a choice. On a phone the menu is a sheet
-   ("The (+) menu as a sheet" below). No borders on hover, no glass, no
-   tier badges: files are open to every account, the rest is settings. */
+   ("The (+) menu as a sheet" below). The floating panel shares its
+   material with the other menus in overlays.css. */
 .chat-input-container .attach-menu {
   width: 300px;
   min-width: 0;
@@ -1449,22 +1454,75 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
 }
 @media (hover: hover) and (pointer: fine) {
   .chat-input-container .dictation-button:hover { background: var(--hover); }
+  .chat-input-container #dictationStop:hover { background: color-mix(in srgb, var(--ink) 82%, var(--ground)); }
 }
-#dictationStop { background: var(--ink); color: var(--ground); }
-#dictationTime { font-variant-numeric: tabular-nums; }
-#dictationMeter { display: flex; align-items: center; gap: 3px; margin-inline: auto; }
-#dictationMeter i {
-  background: currentColor;
-  border-radius: 3px;
-  width: 3px;
-  height: 22px;
-  transform: scaleY(calc(.16 + var(--level, 0) * .84));
-  transition: transform var(--dur-press) var(--ease-linear);
+#dictationStop {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: auto;
+  gap: 5px;
+  padding: 0 14px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 100px;
+  white-space: nowrap;
 }
-#dictationMeter i:nth-child(even) { height: 16px; }
-#dictationMeter i:first-child, #dictationMeter i:last-child { height: 10px; }
-@media (prefers-reduced-motion: reduce) {
-  #dictationMeter i { transform: none; transition: none; }
+#dictationStop svg { width: 17px; height: 17px; }
+.dictation-bar .dictation-button:active { opacity: .68; }
+#dictationStop[hidden], #dictationDraft[hidden] { display: none; }
+#dictationTime[hidden] { display: none; }
+@media (max-width: 640px) {
+  .chat-input-container .dictation-bar { gap: 8px; }
+  .chat-input-container .dictation-bar:is([data-phase="recording"], [data-phase="paused"]):not([data-auto="pause"]) #dictationStatus {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .chat-input-container #dictationStop { padding-inline: 10px; font-size: 13px; }
+  .chat-input-container .dictation-bar[data-auto="pause"] {
+    & #dictationMeter, & #dictationTime { display: none; }
+    & #dictationStatus { margin-right: auto; font-size: 13px; line-height: 1.15; }
+  }
+}
+@media (max-width: 360px) {
+  .chat-input-container #dictationStop svg { display: none; }
+}
+.dictation-bar #dictationTime { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.chat-input-container #dictationTime::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 6px 1px 0;
+  display: inline-block;
+  background: #ff453a;
+  border-radius: 50%;
+}
+@media (max-width: 360px) {
+  .chat-input-container #dictationTime::before { display: none; }
+}
+.chat-input-container .dictation-bar #dictationMeter:not([hidden]) {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+  height: 28px;
+  margin-inline: auto;
+  opacity: .63;
+}
+.dictation-bar[data-auto="pause"] #dictationMeter { opacity: 1; }
+body.dark-mode .dictation-bar #dictationMeter { filter: invert(1); }
+.dictation-bar[data-phase="retry"] #dictationStop svg { display: none; }
+.dictation-bar:is([data-phase="retry"], [data-phase="sending"], [data-phase="waiting"]) #dictationStatus {
+  margin-right: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-bar[data-phase="sending"] #dictationStatus { animation: dictation-pulse var(--dur-beat) var(--ease-standard) infinite alternate; }
+  @keyframes dictation-pulse { to { opacity: .62; } }
 }
 
 /* Shared illustrations for Chat and Watches. Small landscape phones keep

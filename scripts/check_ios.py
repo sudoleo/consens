@@ -143,6 +143,9 @@ def main() -> int:
         steps.append(("Simulator boot", ["xcrun", "simctl", "bootstatus", SIMULATOR, "-b"], False, None))
     steps.append(("App in the simulator (xcodebuild test)", [
         "xcodebuild", "test", "-quiet", "-project", "Consens.xcodeproj", "-scheme", "Consens",
+        # Use the booted destination. Cold clones competing for WebKit and the
+        # software keyboard on the same runner distort first-touch tests.
+        "-parallel-testing-enabled", "NO",
         "-destination", DESTINATION, "-derivedDataPath", "build", "-resultBundlePath", str(RESULT_BUNDLE),
     ], True, RESULT_BUNDLE))
     for label, command, strict, bundle in steps:

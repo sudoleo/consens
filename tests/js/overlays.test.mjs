@@ -4,11 +4,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
+import { lineOf, parseCss, splitSelectors, walkRules } from "./helpers/css-rules.mjs";
 import { ENGLISH_QUESTION, GERMAN_SCRIPTS, settleGerman, useGerman } from "./helpers/german.mjs";
 
 /**
  * The layers above the page are one family:
- *   - no browser alert()/confirm() outside the admin, no blur anywhere;
+ *   - no browser alert()/confirm() outside the admin, no full-screen blur;
  *   - every modal window is a native <dialog> opened through App.modalDialog,
  *     with the one scrim, the one surface and a way in and out;
  *   - exactly one popover is open, and every menu has the same keyboard;
@@ -33,7 +34,7 @@ function files(dir, extensions) {
 
 const isAdmin = (file) => /(^|\/)admin[^/]*$/.test(file);
 
-describe("no browser windows and no glass (E1, G1)", () => {
+describe("no browser windows and no full-screen glass (E1, G1)", () => {
   const sources = [...files("static", [".js"]), ...files("templates", [".html"])].filter(file => !isAdmin(file));
 
   it("never calls alert() or confirm() outside the admin", () => {
@@ -50,18 +51,32 @@ describe("no browser windows and no glass (E1, G1)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("draws no backdrop blur anywhere in the app or on the public pages", () => {
+  it("limits the optional backdrop to small menu, confirmation and settings controls", () => {
     const offenders = [];
     for (const file of files("static", [".css"]).filter(file => !isAdmin(file))) {
-      read(file).split("\n").forEach((line, index) => {
-        const match = /(?:-webkit-)?backdrop-filter\s*:\s*([^;]+)/.exec(line);
-        if (match && match[1].trim() !== "none") offenders.push(`${file}:${index + 1}: ${line.trim()}`);
-      });
+      const css = read(file);
+      for (const rule of walkRules(parseCss(css))) {
+        for (const [, value] of rule.body.matchAll(/(?:-webkit-)?backdrop-filter\s*:\s*([^;}]+)/g)) {
+          if (value.trim() === "none") continue;
+          for (const selector of splitSelectors(rule.selector)) {
+            const menu = file === "static/css/overlays.css" && (selector.endsWith("[data-popover]:not([data-sheet])")
+              || selector === ".confirm-dialog > .confirm-modal-content");
+            const navigation = file === "static/css/native-navigation.css" &&
+              selector === 'html.native-tabs-ready #systemPromptModal[data-presentation="page"] :is(#settingsBackButton:not([hidden]), [data-settings-level="0"] #closeSystemPromptModal)';
+            if ((!menu && !navigation) || value.trim() !== "var(--menu-filter, none)") {
+              offenders.push(`${file}:${lineOf(css, rule.start)}: ${selector}`);
+            }
+          }
+        }
+      }
     }
     for (const file of sources) {
       if (/backdropFilter\s*=|["']backdrop-filter["']\s*,/.test(read(file))) offenders.push(file);
     }
     expect(offenders).toEqual([]);
+    const material = read("static/css/overlays.css");
+    expect(material).toMatch(/@media not \(prefers-reduced-transparency: reduce\)\s*\{\s*html:not\(\.raw-display\) body \{[^}]*--menu-filter: [^;]*blur/);
+    expect(material).toMatch(/@media \(prefers-contrast: more\), \(forced-colors: active\)\s*\{[^}]*--menu-filter: none/);
   });
 
   it("keeps one scrim token behind every modal layer", () => {

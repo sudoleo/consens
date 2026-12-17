@@ -479,6 +479,29 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
 
 #systemPromptModal #dictationSetting > [hidden] { display: none; }
 
+#systemPromptModal #revokeDictation {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+}
+#systemPromptModal #revokeDictation:focus-visible { background: var(--hover); }
+@media (hover: hover) and (pointer: fine) {
+  #systemPromptModal #revokeDictation:hover { background: var(--hover); }
+}
+@media (min-width: 641px) {
+  #systemPromptModal #dictationSetting {
+    & > div:not([hidden]) { margin-bottom: 16px; }
+    & > h4 { font-size: 16px; }
+    & #dictationWithdrawHint { padding-block: 4px 10px; }
+    & > div:not([hidden]) ~ #dictationWithdrawHint {
+      border-top: 1px solid var(--line-soft);
+      padding-top: 16px;
+    }
+  }
+}
+
 .settings-switch-row {
   width: 100%;
   display: flex;

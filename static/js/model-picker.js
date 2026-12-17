@@ -1081,6 +1081,104 @@
     return option ? window.App.getModelOptionLabel(option) : "";
   }
 
+  function chooseOption(select, option) {
+    if (select.disabled || option.disabled || option.closest("optgroup")?.disabled
+        || select.options[option.index] !== option) return false;
+    // Agent, reasoning and individual reviewer models all persist through
+    // their existing change listeners, whichever menu made the choice.
+    select.selectedIndex = option.index;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+
+  // Only requested while opening an iOS menu. No catalogue or menu state
+  // travels with typing, scrolling, or an answer streaming into the page.
+  function nativeModelMenu(select) {
+    const state = getModelPickerState(select);
+    if (!state || window.App.isGuest?.()) return {};
+    const { t, getModelOptionLabel, modelPrefs } = window.App;
+    const options = (target, group = target) => Array.from(group.querySelectorAll("option"), option => ({
+      title: target === state.secondarySelect ? t(getModelOptionLabel(option)) : getModelOptionLabel(option),
+      identity: [target.id, option.value],
+      detail: [option.dataset.modelDetail, option.dataset.description, option.dataset.modelBadge].filter(Boolean).map(s => t(s)).join(" · "),
+      checked: option.selected, disabled: target.disabled || option.disabled,
+      run: () => chooseOption(target, option),
+    }));
+    const result = {};
+    if (!state.presets) {
+      const groups = state.grouped ? Array.from(select.querySelectorAll("optgroup")) : [];
+      const models = groups.length ? groups.map(group => ({
+        title: t(group.label), detail: group.contains(select.selectedOptions[0]) ? currentOptionLabel(select) : "",
+        disabled: group.disabled || !group.querySelector("option:not(:disabled)"),
+        children: options(select, group),
+      })) : options(select);
+      result.models = {
+        title: t("Model"), symbol: "cube", detail: currentOptionLabel(select) || t("Choose a model"),
+        disabled: select.disabled, children: models,
+      };
+      const effort = state.secondarySelect;
+      if (effort?.dataset.available === "true") {
+        result.reasoning = {
+          title: t(state.secondaryLabel), symbol: "brain", disabled: effort.disabled,
+          detail: t(effort.selectedOptions[0]?.textContent || "Auto"), children: options(effort),
+        };
+      }
+      if (select.dataset.running === "true") {
+        result.note = { title: t("The running response keeps its settings. Changes apply to your next message."), disabled: true };
+      }
+    }
+
+    const target = state.presets ? select : state.companion;
+    if (!target) return result;
+    const active = getActiveConsensusPresetId();
+    const presets = getConsensusPresets();
+    const children = [];
+    const on = window.App.words?.reviewerSetting?.() !== "off";
+    if (!state.presets && window.App.switchReviewers) {
+      children.push({
+        title: t(state.companionLabel), checked: on,
+        run: () => window.App.switchReviewers(!on),
+      });
+    }
+    children.push({ section: true, children: presets.map(preset => {
+      const locked = preset.pro_only && window.isUserPro !== true;
+      return {
+        title: t(preset.label), detail: preset.hint && t(preset.hint), identity: preset.id,
+        symbol: locked ? "lock" : undefined, checked: active === preset.id,
+        disabled: !locked && !resolveConsensusPresetValue(target, preset.id),
+        run: () => selectConsensusPreset(target, preset.id),
+      };
+    }) });
+    const providers = [];
+    for (const pref of modelPrefs) {
+      const provider = document.getElementById(pref.selectId);
+      const check = document.getElementById(pref.checkId);
+      if (!provider || !check) continue;
+      const included = check.checked;
+      providers.push({
+        title: pref.label, detail: included ? currentOptionLabel(provider) : t("Off"),
+        children: [
+          { title: t("Include"), checked: included, disabled: check.disabled || (!included && capBlocksInclusion(pref)),
+            run() {
+              setModelSelectionState(pref, !included, { persist: true });
+              markConsensusPresetCustom();
+            } },
+          { section: true, children: options(provider) },
+        ],
+      });
+    }
+    children.push({ title: t("Custom"), symbol: "slider.horizontal.3", children: providers });
+    const count = window.App.getSelectedModelCount?.() || 0;
+    const name = t(presets.find(p => p.id === active)?.label || "Custom");
+    result.reviewers = {
+      title: t(state.presets ? "Models" : state.companionLabel), symbol: "checkmark.shield",
+      detail: !state.presets && !on ? t("Off") : `${t(count === 1 ? "1 model" : count + " models")} · ${name}`,
+      disabled: target.disabled, children,
+    };
+    return result;
+  }
+
   function renderProviderRow(select, state, pref) {
     const providerSelect = document.getElementById(pref.selectId);
     if (!providerSelect) return;
@@ -1316,16 +1414,7 @@
       function commitSelection(event) {
         event.preventDefault();
         event.stopPropagation();
-        if (option.disabled || targetSelect.disabled) return;
-
-        // Das change-Event traegt die ganze Persistenz (app-init.js speichert
-        // die Wahl ueber markConsensusPresetCustom und schaltet auf "custom"
-        // um) — deshalb wird es auch
-        // fuer die Provider-Selects hier gefeuert, nicht nur fuer die Engine.
-        targetSelect.selectedIndex = option.index;
-        targetSelect.value = option.value;
-        targetSelect.dispatchEvent(new Event("input", { bubbles: true }));
-        targetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        if (!chooseOption(targetSelect, option)) return;
 
         // Ein Provider-Modell ist eine Zeile in der Aufstellung, kein Abschluss:
         // zurueck in die Uebersicht statt das Menue zu schliessen.
@@ -1747,6 +1836,7 @@
   window.App.setModelSelectionState = setModelSelectionState;
   window.App.setRunModelBlock = setRunModelBlock;
   window.App.openModelPicker = openModelPicker;
+  window.App.nativeModelMenu = nativeModelMenu;
   window.App.collapseExpandedModelPicker = collapseExpandedModelPicker;
   window.App.initCustomModelPicker = initCustomModelPicker;
   window.App.linkModelPicker = linkModelPicker;

@@ -113,7 +113,10 @@ struct ChatComposer: UIViewRepresentable {
             plus.setImage(symbol("plus", size: 19, weight: .medium), for: .normal)
             plus.tintColor = .label
             plus.accessibilityIdentifier = "chat.options"
-            plus.addAction(UIAction { [weak chat] _ in chat?.perform(.options) }, for: .touchUpInside)
+            plus.addAction(
+                UIAction { [weak chat] _ in
+                    if chat?.controls?.menus != true { chat?.perform(.options) }
+                }, for: .touchUpInside)
             latest.configuration = .glass()
             latest.configuration?.image = symbol("arrow.down", size: 17, weight: .semibold)
             latest.configuration?.contentInsets = .zero
@@ -329,6 +332,11 @@ struct ChatComposer: UIViewRepresentable {
             input.accessibilityLabel = hint.text
             input.isEditable = launching || controls?.editable == true
             plus.isEnabled = !launching && controls?.attach == true
+            if (plus.menu != nil) != (controls?.menus == true) {
+                plus.menu = controls?.menus == true ? chat.systemMenu(.options) : nil
+                plus.showsMenuAsPrimaryAction = plus.menu != nil
+                plus.preferredMenuElementOrder = .fixed
+            }
             plus.accessibilityLabel = String(localized: "Chat options", locale: locale)
             latest.accessibilityLabel = String(localized: "Scroll to the latest message", locale: locale)
             updateLatest(controls?.latestInset)

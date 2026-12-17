@@ -85,7 +85,7 @@ dialog.modal[open] {
   transition-timing-function: var(--ease-out);
 }
 
-/* One material for every layer. The parent part is :where(), so the rule
+/* The opaque fallback for every layer. The parent part is :where(), so the rule
    weighs no more than a class: a layer that takes another shape on a phone
    (the Gmail & Calendar sheet, agent-google.css) says so with its own,
    slightly more specific rule instead of losing to this one. */
@@ -421,6 +421,65 @@ dialog.modal > .modal-content > .close-button {
    In with --ease-out, back faster with --ease-in. A menu that is removed
    when it closes leaves through .is-leaving (App.popover.leave).
    -------------------------------------------------------------------------- */
+/* Keep the canvas behind a dialog unfiltered. Only the small floating
+   surface samples its backdrop, never the moving chat or a whole sheet. */
+body {
+  --menu-panel: var(--well);
+  --menu-edge: color-mix(in srgb, var(--ink) 10%, transparent);
+  --menu-shine: rgb(255 255 255 / .9);
+  --menu-shadow: 0 2px 6px rgb(0 0 0 / .045), 0 14px 40px rgb(0 0 0 / .105);
+}
+body.dark-mode {
+  --menu-panel: #232323;
+  --menu-edge: rgb(255 255 255 / .12);
+  --menu-shine: rgb(255 255 255 / .055);
+  --menu-shadow: 0 3px 8px rgb(0 0 0 / .18), 0 16px 42px rgb(0 0 0 / .42);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    html:not(.raw-display) body {
+      --menu-fill: color-mix(in srgb, var(--menu-panel) 84%, transparent);
+      --menu-filter: saturate(145%) blur(22px);
+    }
+  }
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  html:not(.raw-display) body {
+    --menu-fill: var(--well);
+    --menu-edge: var(--ink-2);
+    --menu-filter: none;
+  }
+}
+body :is(.model-picker-menu, .attach-menu, .bookmark-menu, .email-popup, .consensus-actions-menu,
+  .agent-files-menu, .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover)[data-popover]:not([data-sheet]),
+.confirm-dialog > .confirm-modal-content {
+  background: var(--menu-fill, var(--menu-panel));
+  border: 1px solid var(--menu-edge);
+  border-radius: 21px;
+  box-shadow: inset 0 1px 0 var(--menu-shine), var(--menu-shadow);
+  -webkit-backdrop-filter: var(--menu-filter, none);
+  backdrop-filter: var(--menu-filter, none);
+}
+body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:not([data-sheet]) {
+  padding: 7px;
+  & :is(.model-picker-option, .attach-menu-item, .attach-menu-toggle, .attach-menu-source, .attach-menu-mode) {
+    border-radius: 14px;
+  }
+  & .model-picker-section-label { letter-spacing: .05em; }
+}
+@media (min-width: 641px) {
+  #systemPromptModal > .settings-modal-content {
+    border: 1px solid var(--menu-edge);
+    border-radius: 24px;
+    box-shadow: inset 0 1px 0 var(--menu-shine), var(--menu-shadow);
+    background: var(--well);
+  }
+  #systemPromptModal .settings-header { background: transparent; border-bottom-color: var(--line-soft); }
+  #systemPromptModal .settings-side { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+  #systemPromptModal :is(.settings-nav-item, .settings-search input) { border-radius: 14px; }
+  #systemPromptModal :is(.close-button, .help-button) { border-radius: 50%; }
+}
+
 :is(.attach-menu, .email-popup, .model-picker-menu, .sidebar-quota,
   .consensus-actions-menu, .claim-popover, .insight-preview, .bookmark-menu, .agent-files-menu,
   .memory-selection-menu, .file-viewer-menu, .answer-reader-picker-menu, .wc-popover, .source-sheet) {
@@ -1056,6 +1115,15 @@ dialog.modal > .modal-content > .close-button {
   margin: clamp(24px, 18vh, 160px) auto;
 }
 
+body dialog.confirm-dialog .confirm-modal-actions button { border-radius: var(--radius-pill); }
+/* data-presentation describes the phone layout even on a desktop. */
+@media (min-width: 641px) {
+  body .confirm-dialog > .confirm-modal-content {
+    width: min(410px, 92vw);
+    border-radius: 24px;
+  }
+}
+
 .confirm-dialog p {
   white-space: pre-line;
 }
@@ -1126,6 +1194,7 @@ dialog.modal > .modal-content > .close-button {
   #appConfirmDialog[data-presentation="sheet"] .confirm-modal-content {
     width: auto;
     padding-top: 0;
+    box-shadow: inset 0 1px 0 var(--menu-shine);
   }
 
   #appConfirmDialog[data-presentation="sheet"] .confirm-modal-content h2 {
@@ -1164,7 +1233,7 @@ dialog.modal > .modal-content > .close-button {
     flex: none;
     width: 100%;
     min-height: 50px;
-    border-radius: 14px;
+    border-radius: var(--radius-pill);
     font-size: 17px;
   }
 

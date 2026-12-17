@@ -7,6 +7,7 @@ import math
 import os
 import wave
 from datetime import datetime, timezone
+from functools import lru_cache
 
 import httpx
 
@@ -18,7 +19,8 @@ from app.services.llm.credentials import openrouter_api_key, resolve_developer_a
 MODEL = "openai/gpt-transcribe"
 # Static vocabulary only. A draft, a previous turn or memory would expose
 # content the person never chose to include in the recording.
-KEYTERMS = ["consens.io", "OpenAI", "Claude", "Gemini", "ChatGPT", "OpenRouter", "GitHub", "Pull Request", "TypeScript"]
+KEYTERMS = ["consens.io", "OpenAI", "Claude", "Gemini", "ChatGPT", "OpenRouter", "GitHub",
+            "Pull Request", "GitHub Pull Request", "Commit", "TypeScript"]
 SAMPLE_RATE = 16_000
 BYTES_PER_SECOND = 2 * SAMPLE_RATE
 MAX_SECONDS = 90
@@ -61,16 +63,21 @@ def reserve(db, uid: str, seconds: int) -> None:
     now = datetime.now(timezone.utc)
     day = now.date().isoformat()
     user = db.collection("users").document(uid)
+    deletion = persistence_guard.deletion_ref(db, uid)
     account = user.collection("chat_state").document("dictation")
     total = db.collection("global_usage").document("dictation")
 
     def operation(tx):
-        persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx, now=now)
-        if not audio_allowed(user.get(transaction=tx).to_dict() or {}):
+        # One round trip before the upload. Firestore may reorder snapshots.
+        # A missing result must fail closed, especially for the deletion fence.
+        snapshots = {doc.reference.path: doc for doc in tx.get_all((deletion, user, account, total))}
+        persistence_guard.ensure_account_write_allowed(
+            uid=uid, db=db, transaction=tx, now=now, snapshot=snapshots[deletion.path])
+        if not audio_allowed(snapshots[user.path].to_dict() or {}):
             raise ConsentRequired
         updates = []
         for ref, limit in ((account, ACCOUNT_SECONDS), (total, GLOBAL_SECONDS)):
-            record = ref.get(transaction=tx).to_dict() or {}
+            record = snapshots[ref.path].to_dict() or {}
             used = int(record["seconds"]) if record.get("day") == day else 0
             if used + seconds > limit:
                 raise DailyLimit
@@ -81,24 +88,34 @@ def reserve(db, uid: str, seconds: int) -> None:
     persistence_guard._run_transaction(db, operation)
 
 
-def transcribe(db, uid: str, key: str, pcm: bytes) -> str:
+@lru_cache(maxsize=1)
+def _client() -> httpx.Client:
+    # Dictated follow-ups often arrive only seconds apart. Reuse the TLS
+    # connection, keeping credentials and audio scoped to the request.
+    return httpx.Client(timeout=httpx.Timeout(30, connect=5),
+                        limits=httpx.Limits(max_keepalive_connections=8, keepalive_expiry=40))
+
+
+def transcribe(db, uid: str, key: str, pcm: bytes, *, language: str) -> str:
     reserve(db, uid, math.ceil(len(pcm) / BYTES_PER_SECOND))
     audio = io.BytesIO()
     with wave.open(audio, "wb") as wav:
         wav.setparams((1, 2, SAMPLE_RATE, 0, "NONE", ""))
         wav.writeframes(pcm)
     try:
-        response = httpx.post(
+        response = _client().post(
             f"{OPENROUTER_BASE_URL}/audio/transcriptions",
             headers={"Authorization": f"Bearer {key}", "HTTP-Referer": OPENROUTER_REFERER,
                      "X-Title": OPENROUTER_TITLE},
             json={
                 "model": MODEL,
                 "keyterms": KEYTERMS,
+                # Short German utterances carry too little context for
+                # language detection. Never forward a raw locale or header.
+                **({"language": "de"} if language == "de" else {}),
                 "input_audio": {"format": "wav", "data": base64.b64encode(audio.getvalue()).decode("ascii")},
                 "provider": {"data_collection": "deny"},
             },
-            timeout=httpx.Timeout(30, connect=5),
         )
         response.raise_for_status()
         result = response.json()

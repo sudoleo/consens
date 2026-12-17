@@ -49,6 +49,7 @@ def test_ci_waits_for_the_test_destination_and_stops_on_boot_failure(monkeypatch
     assert check_ios.main() == 0
     assert [cmd[0] for cmd in commands] == ["swift", "swift", "xcrun", "xcodebuild"]
     assert f"platform=iOS Simulator,name={commands[-2][3]}" in commands[-1]
+    assert commands[-1][commands[-1].index("-parallel-testing-enabled") + 1] == "NO"
     monkeypatch.delenv("GITHUB_ACTIONS")
     commands.clear()
     assert check_ios.main() == 0

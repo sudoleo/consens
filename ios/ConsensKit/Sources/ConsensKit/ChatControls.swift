@@ -12,6 +12,16 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         case disabled, send, stop, demo
     }
 
+    public struct Voice: Decodable, Equatable, Sendable {
+        public enum Phase: String, Decodable, Sendable {
+            case waiting, recording, finishing, paused, sending, retry
+        }
+
+        public let key: UUID
+        public let phase: Phase
+        public var canFinish: Bool { phase == .recording || phase == .paused }
+    }
+
     public let channel: String
     public let revision: Int
     public let focus: Int
@@ -21,6 +31,11 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let placeholder: String
     public let title: String
     public let model: String
+    public let menus: Bool?
+    public let voice: Voice?
+    public let mark: Bool?
+    public let reviewers: String?
+    public let providers: String?
     public let caret: Int?
     public let latestInset: Int?
     public let pasteLimit: Int?
@@ -38,6 +53,8 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         !channel.isEmpty && channel.utf8.count <= 100 && revision >= 0 && focus >= 0
             && (0...text.utf16.count).contains(caret ?? 0) && (0...1200).contains(latestInset ?? 0)
             && (1...1_048_576).contains(pasteLimit ?? 1)
+            && (voice == nil || surface == .web)
+            && (providers?.utf8.count ?? 0) <= 256 && (reviewers?.utf8.count ?? 0) <= 512
             && text.utf8.count <= 1_048_576 && [placeholder, title, model].allSatisfy { $0.utf8.count <= 2048 }
     }
 }

@@ -93,7 +93,9 @@ function Assert-VenvPython([string]$Python, [string]$Expected) {
 function Find-Npm {
     $null = Find-DevCommand 'node' 'Install Node.js and add it to PATH.'
     $found = Find-DevCommand "npm$shim" 'Install Node.js including npm.'
-    if (-not (Test-Path -LiteralPath 'node_modules/vitest/vitest.mjs') -or -not (Test-Path -LiteralPath 'node_modules/esbuild/package.json')) {
+    if (-not (Test-Path -LiteralPath 'node_modules/vitest/vitest.mjs') -or
+        -not (Test-Path -LiteralPath 'node_modules/esbuild/package.json') -or
+        -not (Test-Path -LiteralPath 'node_modules/@jorastechnologies/silvero-vad-js/weights/silero_vad_v5.bin')) {
         throw 'Frontend dependencies are missing. Run npm ci.'
     }
     return $found

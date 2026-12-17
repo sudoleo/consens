@@ -97,6 +97,33 @@ import WebKit
         #expect(sent == 1)
     }
 
+    @Test func theNativeMicrophoneTapIsShortLivedAndSingleUse() async throws {
+        let shell = try await page()
+        let file = Self.checkout.appending(
+            path: "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/chat-controls.json")
+        _ = try await shell.page.callJavaScript(
+            """
+            App.nativeChat = { receive: () => true };
+            window.snapshot = JSON.parse(fixture).request.payload;
+            return await App.native.setChatControls({...snapshot, dictate:true})
+            """, arguments: ["fixture": try String(contentsOf: file, encoding: .utf8)])
+        #expect(!shell.chat.takeMicrophoneTap())
+        shell.chat.perform(.dictate)
+        #expect(shell.chat.takeMicrophoneTap())
+        #expect(!shell.chat.takeMicrophoneTap())
+        shell.chat.perform(.dictate)
+        #expect(!shell.chat.takeMicrophoneTap(now: .now + .seconds(3)))
+        shell.chat.perform(.dictate)
+        shell.leftForeground()
+        #expect(!shell.chat.takeMicrophoneTap())
+        shell.chat.perform(.dictate)
+        _ = try await shell.page.callJavaScript(
+            "return await App.native.setChatControls({...snapshot, channel:'other'})")
+        #expect(!shell.chat.takeMicrophoneTap())
+        shell.chat.perform(.dictate)
+        #expect(!shell.chat.takeMicrophoneTap())
+    }
+
     @Test func aReplacedDocumentOrAccountNeverInheritsPendingEdits() async throws {
         let shell = try await page()
         let file = Self.checkout.appending(

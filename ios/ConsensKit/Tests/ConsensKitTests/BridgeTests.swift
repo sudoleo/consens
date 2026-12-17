@@ -75,6 +75,30 @@ import UniformTypeIdentifiers
         #expect(state.latestInset == 8)
     }
 
+    @Test func recordingButtonsRequireTheRecorderAndAFreshKey() throws {
+        let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
+        var request = try #require(fixture["request"] as? [String: Any])
+        var payload = try #require(request["payload"] as? [String: Any])
+        let key = UUID()
+        func decode() throws -> Result<BridgeCommand, BridgeFailure> {
+            request["payload"] = payload
+            return BridgeRequest.decode(try JSONSerialization.data(withJSONObject: request))
+        }
+        payload["voice"] = ["key": key.uuidString, "phase": "recording"]
+        #expect(try decode() == .failure(.invalid))
+        payload["surface"] = "web"
+        guard case .chatControls(let state) = try decode().get() else {
+            Issue.record("Expected voice controls")
+            return
+        }
+        #expect(state.voice?.key == key)
+        #expect(state.voice?.canFinish == true)
+        payload["voice"] = ["key": key.uuidString, "phase": "unknown"]
+        #expect(try decode() == .failure(.invalid))
+        payload["voice"] = ["key": "", "phase": "recording"]
+        #expect(try decode() == .failure(.invalid))
+    }
+
     @Test func chatControlsRejectUnknownActionsAndInvalidBounds() throws {
         let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
         var request = try #require(fixture["request"] as? [String: Any])

@@ -153,6 +153,45 @@ def test_desktop_popover_fades_back_to_the_button(phone):
     expect(menu).to_be_hidden()
 
 
+def test_desktop_model_submenus_keep_the_keyboard_and_surface(browser, phase4_server):
+    from test_mobile_navigation import with_agent_access
+
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
+    try:
+        page.set_viewport_size({"width": 1350, "height": 900})
+        model = page.locator(".agent-model-picker .model-picker-display")
+        expect(model).to_be_enabled()
+        model.press("Enter")
+        menu = page.locator("#agentModelDropdown-menu")
+        expect(menu).to_be_visible()
+        first = menu.locator(".model-picker-level-option").first
+        expect(first).to_be_focused()
+        surface = """node => {
+            const style = getComputedStyle(node);
+            return [style.backgroundColor, style.borderTopLeftRadius, style.backdropFilter];
+        }"""
+        initial = menu.evaluate(surface)
+        assert initial[2] != "none"
+        page.keyboard.press("ArrowRight")
+        expect(menu.locator(".model-picker-back-option")).to_be_visible()
+        assert menu.evaluate(surface) == initial
+        assert menu.evaluate("node => node.contains(document.activeElement)")
+        page.keyboard.press("ArrowLeft")
+        expect(first).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(model).to_be_focused()
+        page.locator("#attachTrigger").click()
+        plus = page.locator("#attachMenu")
+        expect(plus).to_be_visible()
+        assert plus.evaluate(surface) == initial
+        page.emulate_media(contrast="more")
+        expect(plus).to_have_css("backdrop-filter", "none")
+        page.keyboard.press("Escape")
+        expect(plus).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_long_question_folds_back_to_its_first_lines(phone):
     phone.evaluate("""() => {
       App.setThreadQuestion('Line\\n'.repeat(16));

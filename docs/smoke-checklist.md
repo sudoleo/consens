@@ -1675,13 +1675,28 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Anmerkungen öffnen. „Quellen“ führt direkt zur vollständigen Liste,
       auch bei mehreren Seiten derselben Domain und ohne geladene Icons.
       Nach dem Schließen ist wieder die zugehörige Taste erreichbar.
-- [ ] Diktat mit einem Testkonto und Testton prüfen. Die Startoption
-      unter Einstellungen › Konto › Diktieren ist zunächst aus. Einschalten,
-      Freigaben bestätigen und mit leerem Chat kalt starten. Die Aufnahme
-      ist sichtbar. Abbrechen, Hintergrund und das 90-Sekunden-Limit lösen
-      keinen Upload aus. Erst „Stoppen“ bzw. „In Text umwandeln“ füllt den Entwurf.
+- [ ] Im leeren iPhone-Chat auf den Prüfstatus tippen. Modelle und
+      Anbieter stimmen mit der Auswahl überein. Nach dem Ausschalten
+      steht „Prüfer aus“ dort. Modell, Denkstufe und Plus öffnen
+      Systemmenüs. Plus › Beispielfragen füllt nur den Entwurf.
+- [ ] Auf dem Desktop Modellmenü mit Enter öffnen. Pfeil rechts und links
+      wechseln die Ebene, Escape führt zum Auslöser zurück. Plus-Menü,
+      Modellauswahl und Prüfer in beiden Farbschemata und mit erhöhtem
+      Kontrast prüfen.
+- [ ] Beide Schalter unter Einstellungen › Konto › Diktieren sind für ein
+      neues Testkonto aus. „Beim Start direkt diktieren“ auf dem iPhone
+      einschalten, Freigaben bestätigen und mit leerem Chat kalt starten.
+      Abbruch, Hintergrund und das Zeitlimit lösen keinen Upload aus.
       Bei Rückkehr, mit bestehendem Entwurf, nach Widerruf und nach
       Kontowechsel bleibt das Mikrofon aus.
+- [ ] Im Browser und auf dem iPhone mit Testton eine Auswahl ersetzen.
+      Der Stift führt zurück ins Feld. „Stopp & senden“ sendet genau
+      einmal. Bei kurz unterbrochener Verbindung ist ein erneuter Versuch
+      möglich, ohne nochmal zu sprechen.
+- [ ] „Nach Sprechpause senden“ separat bestätigen. Stille allein sendet
+      nichts. Bei kurzer Pause und Weiterreden bleibt die Aufnahme offen,
+      nach dem letzten Wort geht die Nachricht nach etwa 1,6 Sekunden
+      zur Transkription. Mit Text im Feld bleibt der Stopp manuell.
 - [ ] Auf dem Start „Chat“ erneut antippen, eine Frage schreiben und oben
       „Tastatur ausblenden“ wählen. Über Verlauf, Watches und Profil zurück zu Chat.
       Die Frage steht noch im Feld. In der Verlaufssuche lässt sich die

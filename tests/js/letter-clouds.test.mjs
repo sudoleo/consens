@@ -25,7 +25,7 @@ function boot({ hero = true, reduce = false, hidden = false, canvas = true, watc
   const files = letters === undefined ? [] : ["static/js/user-settings.js"];
   const { window, document } = loadScripts([...files, "static/js/letter-clouds.js"], {
     body: `<div class="container"><div class="input-section"><p class="hero-greeting">Hi</p>
-      <textarea id="questionInput"></textarea><button id="send">Send</button></div>
+      <textarea id="questionInput"></textarea><button id="send">Send</button><div class="dictation-bar" hidden></div></div>
       <div id="empty"></div></div>
       <section class="watch-page"${watchHidden ? " hidden" : ""}></section>`,
     before(window) {
@@ -74,6 +74,21 @@ function boot({ hero = true, reduce = false, hidden = false, canvas = true, watc
 }
 
 describe("letter clouds", () => {
+  it("holds the desktop background still during dictation and resumes after Cancel", async () => {
+    const app = boot();
+    app.frame();
+    const bar = app.document.querySelector(".dictation-bar");
+    const fog = app.fog();
+    bar.hidden = false;
+    await app.settle();
+    app.frame();
+    expect(app.state()).toMatchObject({ active: true, running: false });
+    bar.hidden = true;
+    await app.settle();
+    expect(app.state()).toMatchObject({ active: true, running: true });
+    expect(app.fog()).toBe(fog);
+  });
+
   it("draws on the empty start screen and stops completely once a chat is open", async () => {
     const app = boot();
     expect(app.state()).toMatchObject({ supported: true, active: true, running: true });

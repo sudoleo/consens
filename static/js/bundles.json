@@ -118,7 +118,7 @@
         },
         {
           "file": "static/js/dictation.js",
-          "note": "App.dictation: microphone capture and editable text in the shared composer. firebase.js supplies availability and consent."
+          "note": "App.dictation: microphone, sending or editing, and local speech detection on request. firebase.js supplies availability and consent."
         },
         {
           "file": "static/js/auth-bootstrap.js",

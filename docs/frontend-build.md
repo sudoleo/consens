@@ -117,6 +117,17 @@ das alte Vendor-Verzeichnis entfernen und `tests/e2e/test_code_highlight.py`
 laufen lassen. Kennt die neue Fassung andere Sprachnamen, `CODE_LANGUAGES` in
 `app/services/public_markdown.py` nachziehen.
 
+Die optionale Pausenerkennung für Diktate verwendet
+`@jorastechnologies/silvero-vad-js`. Der Build übernimmt die drei benötigten
+ES-Module sowie Gewichte und Manifest aus der festgelegten Paketversion in
+`static/vendor/silvero-vad-js/<version>/`. `static/audio/voice-activity.js`
+importiert sie nur im Worker. Bei einem Versionswechsel die Pfade dort,
+die Lizenz und `tests/js/voice-activity.test.mjs` mitprüfen. Der Worker
+wird wie der Audioprozessor über `asset_url` ausgeliefert. Im normalen
+Chat fallen keine Downloads des Sprachmodells an. Fehlt die Gewichtsdatei in
+`node_modules`, weist `dev.ps1` vor Frontend- und Browserprüfungen auf
+`npm ci` hin.
+
 **Source-Maps.** Jedes JS-Bundle bekommt eine externe Map
 `static/dist/<name>.<hash>.js.map` (ohne `sourcesContent`, ohne `names`, ohne
 `sourceMappingURL`-Kommentar im Bundle — der Dateinamen-Hash bleibt ein Hash der

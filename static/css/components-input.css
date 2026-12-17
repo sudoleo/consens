@@ -314,6 +314,11 @@ body.is-hero .hero-greeting {
     --hero-edge: calc(25px + var(--hero-grow) * 0.054);
     --hero-greeting-size: calc(clamp(1.75rem, 3vw, 2.5rem) + var(--hero-grow) * 0.09);
   }
+  body.is-hero:not(.is-guest, .direct-comparison-active) .hero-greeting-main {
+    --hero-greeting-size: clamp(1.6rem, 2.55vw, 2.25rem);
+    letter-spacing: -.038em;
+    line-height: 1.14;
+  }
   body.is-hero:not(.direct-comparison-active) .hero-greeting {
     box-sizing: border-box;
     margin-bottom: calc(26px + var(--hero-grow) * 0.072);

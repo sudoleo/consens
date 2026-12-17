@@ -14,32 +14,28 @@ struct ChatHeader: View {
                     circle("line.3.horizontal", Text("History"), id: "history") { chat.perform(.history) }
                 }
                 if !controls.model.isEmpty {
-                    Button {
-                        chat.perform(.model)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(verbatim: controls.model)
-                                .font(.body.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            Image(systemName: "chevron.down")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
+                    if controls.menus == true && !controls.guest {
+                        modelLabel
+                            .accessibilityHidden(true)
+                            .overlay { ModelMenuButton(chat: chat, controls: controls) }
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                    } else {
+                        Button {
+                            chat.perform(.model)
+                        } label: {
+                            modelLabel
                         }
-                        .padding(.horizontal, 15)
-                        .frame(minHeight: 44)
-                        .contentShape(.capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .accessibilityIdentifier("chat.model")
-                    .accessibilityHint(Text("Choose model"))
-                    .contextMenu {
-                        if !controls.title.isEmpty {
-                            Button {
-                                chat.perform(.top)
-                            } label: {
-                                Label(controls.title, systemImage: "arrow.up.to.line")
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .accessibilityIdentifier("chat.model")
+                        .accessibilityHint(Text("Choose model"))
+                        .contextMenu {
+                            if !controls.title.isEmpty {
+                                Button {
+                                    chat.perform(.top)
+                                } label: {
+                                    Label(controls.title, systemImage: "arrow.up.to.line")
+                                }
                             }
                         }
                     }
@@ -82,6 +78,21 @@ struct ChatHeader: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .environment(\.locale, Locale(identifier: controls.language.rawValue))
         .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: chat.editing)
+    }
+
+    private var modelLabel: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: controls.model)
+                .font(.body.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 15)
+        .frame(minHeight: 44)
+        .contentShape(.capsule)
     }
 
     private func temporaryButton(active: Bool) -> some View {

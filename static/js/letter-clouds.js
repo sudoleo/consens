@@ -66,6 +66,7 @@
   ].join(",");
 
   const body = document.body;
+  const recorder = document.querySelector(".dictation-bar");
   // Ohne matchMedia lässt sich „reduzierte Bewegung“ nicht respektieren:
   // dann lieber gar keine Animation (betrifft auch jsdom in den Tests).
   if (!body || !window.matchMedia) {
@@ -462,7 +463,7 @@
   // Uhr, nicht ts: ts ist der Beginn des Bildtakts und kann vor dem Timer liegen.
   function loop(ts) {
     raf = 0;
-    if (!active || document.hidden) return;
+    if (!active || document.hidden || recorder?.hidden === false) return;
     const at = performance.now(), due = at - lastCloud >= IDLE_MS - 12;
     if (rip.length || due) {
       if (due) lastCloud = at;
@@ -473,7 +474,7 @@
   }
   function wake() {
     if (timer) { clearTimeout(timer); timer = 0; }
-    if (!raf && active && supported && !document.hidden) raf = window.requestAnimationFrame(loop);
+    if (!raf && active && supported && !document.hidden && recorder?.hidden !== false) raf = window.requestAnimationFrame(loop);
   }
 
   // Einstellungen > Anzeige > Buchstaben-Animationen aus (Kontoeinstellung):
@@ -559,6 +560,9 @@
     darkQuery?.addEventListener?.("change", themeCheck);
     reduceQuery?.addEventListener?.("change", () => { rip.length = 0; lastCloud = -1e9; wake(); });
     document.addEventListener("visibilitychange", wake);
+    // Let the meter own the frames during dictation. Keep the last
+    // background frame so an edit or a cancellation needs no repaint.
+    if (recorder) new MutationObserver(wake).observe(recorder, { attributes: true, attributeFilter: ["hidden"] });
     let resizeTimer = 0;
     // Hinter einem Chat malt die Ebene bei einer Größenänderung nichts neu;
     // sie misst beim nächsten Start neu.

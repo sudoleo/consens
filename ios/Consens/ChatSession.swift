@@ -11,7 +11,7 @@ import WebKit
 final class ChatSession {
     enum Action: String {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, new, top, latest, temporary,
-            login, signup
+            login, signup, choice, reviewers, voiceCancel, voiceDraft, voiceSend, voiceRetry
     }
 
     private(set) var controls: ChatControls?
@@ -26,6 +26,7 @@ final class ChatSession {
     @ObservationIgnored private(set) var interacted = false
     @ObservationIgnored private var pendingFocus = false
     @ObservationIgnored private var height = 0
+    @ObservationIgnored private var microphoneTap: ContinuousClock.Instant?
     @ObservationIgnored private let page: WebPage
     @ObservationIgnored private let origin: String
 
@@ -37,6 +38,7 @@ final class ChatSession {
     func committed() {
         // Keep only what was typed over the initial launch screen. Subsequent
         // documents must negotiate independently, including process restarts.
+        microphoneTap = nil
         defer { hasDocument = true }
         guard hasDocument || controls != nil else { return }
         delivery?.cancel()
@@ -54,6 +56,11 @@ final class ChatSession {
             Task { [page, origin] in await AnswerSymbols.install(in: page, origin: origin) }
         }
         let changedOwner = old?.channel != next.channel
+        if changedOwner || old?.revision != next.revision || next.surface == .covered
+            || old?.voice != nil && next.voice?.phase != .waiting
+        {
+            microphoneTap = nil
+        }
         let opening = old == nil && !draft.isEmpty
         if changedOwner {
             pendingFocus = false
@@ -144,8 +151,13 @@ final class ChatSession {
 
     func perform(_ action: Action) {
         interacted = true
+        microphoneTap = nil
         guard let controls, controls.visible else { return }
-        if action == .send || action == .stop {
+        if action == .dictate {
+            guard controls.dictate else { return }
+            microphoneTap = .now
+            haptics?.play(.light)
+        } else if action == .send || action == .stop {
             guard controls.submit.rawValue == action.rawValue else { return }
             haptics?.play(action == .send ? .medium : .light)
         }
@@ -161,6 +173,31 @@ final class ChatSession {
         if action != .top && action != .latest { endEditing() }
     }
 
+    /// Only a physical press of the native mic can authorize the next
+    /// capture. A bridge command or a synthetic click cannot create a tap.
+    func takeMicrophoneTap(now: ContinuousClock.Instant = .now) -> Bool {
+        defer { microphoneTap = nil }
+        guard let microphoneTap else { return false }
+        return now >= microphoneTap && now < microphoneTap + .seconds(2)
+    }
+
+    func forgetMicrophoneTap() {
+        microphoneTap = nil
+    }
+
+    func voiceAction(_ action: Action, for voice: ChatControls.Voice) {
+        guard controls?.voice == voice else { return }
+        microphoneTap = nil
+        switch action {
+        case .voiceCancel: break
+        case .voiceSend, .voiceDraft: guard voice.canFinish else { return }
+        case .voiceRetry: guard voice.phase == .retry else { return }
+        default: return
+        }
+        haptics?.play(.light)
+        deliver(action)
+    }
+
     func paste(_ text: String) {
         deliver(.paste, pastedText: text)
     }
@@ -169,12 +206,58 @@ final class ChatSession {
         deliver(.paste, images: images)
     }
 
-    private func deliver(_ action: Action, pastedText: String? = nil, images: [UIImage] = []) {
+    func menu(_ kind: Action) async -> [UIMenuElement] {
+        guard let state = controls, state.menus == true, state.visible else { return [] }
+        interacted = true
+        await finishEditing()
+        guard belongs(to: state) else { return [] }
+        let reply = try? await page.callJavaScript(
+            """
+            if (location.origin === new URL(origin).origin && location.pathname === "/app")
+                return await window.App?.nativeChat?.menu?.({kind, channel, revision})
+            """,
+            arguments: ["origin": origin, "kind": kind.rawValue, "channel": state.channel, "revision": state.revision])
+        guard belongs(to: state) else { return [] }
+        guard let response = reply as? [String: String], let key = response["key"], UUID(uuidString: key) != nil,
+            let json = response["json"], let entries = ChatMenuEntry.decode(json), !entries.isEmpty
+        else {
+            // A partial web deployment must still leave the original controls reachable.
+            perform(kind)
+            return []
+        }
+        var result = entries.map { entry in
+            entry.element { [weak self] index in
+                guard let self, self.belongs(to: state) else { return }
+                self.deliver(.choice, choice: (key, index))
+            }
+        }
+        if kind == .model && !state.title.isEmpty {
+            let label = String(localized: "Top of chat", locale: Locale(identifier: state.language.rawValue))
+            let top = UIAction(title: label, image: UIImage(systemName: "arrow.up.to.line")) { [weak self] _ in
+                if self?.belongs(to: state) == true { self?.perform(.top) }
+            }
+            result.append(UIMenu(options: .displayInline, children: [top]))
+        }
+        return result
+    }
+
+    private func belongs(to state: ChatControls) -> Bool {
+        controls?.channel == state.channel && controls?.revision == state.revision && controls?.surface == state.surface
+    }
+
+    private func deliver(
+        _ action: Action, pastedText: String? = nil, images: [UIImage] = [], choice: (String, Int)? = nil
+    ) {
         guard let controls else { return }
         var message: [String: Any] = [
             "channel": controls.channel, "revision": controls.revision, "action": action.rawValue,
         ]
-        if action == .height {
+        if let (key, index) = choice {
+            message["key"] = key
+            message["index"] = index
+        } else if let voice = controls.voice, [.voiceCancel, .voiceDraft, .voiceSend, .voiceRetry].contains(action) {
+            message["key"] = voice.key.uuidString.lowercased()
+        } else if action == .height {
             message["height"] = height
         } else if [.edit, .send, .stop, .dictate].contains(action) || pastedText != nil {
             let selection = field?.selectedRange ?? NSRange(location: draft.utf16.count, length: 0)

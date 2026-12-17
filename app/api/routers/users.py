@@ -344,7 +344,7 @@ def dictate(request: Request, payload: DictationRequest):
         raise HTTPException(status_code=422, detail="Invalid recording.") from None
     try:
         api_uid_limiter.check(uid, "dictation", 8)
-        text = dictation.transcribe(db_firestore, uid, key, pcm)
+        text = dictation.transcribe(db_firestore, uid, key, pcm, language=request_language(request))
     except ApiUidRateLimitExceeded as exc:
         raise HTTPException(status_code=429, detail="Too many recordings.", headers=exc.headers) from None
     except dictation.ConsentRequired:

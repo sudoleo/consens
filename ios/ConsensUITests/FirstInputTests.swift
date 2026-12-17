@@ -20,16 +20,15 @@ import XCTest
             let app = XCUIApplication()
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launch()
-            let field = app.textViews["Question"]
-            XCTAssertTrue(field.waitForExistence(timeout: Self.firstPage))
+            let field = webField(in: app)
             field.tap()
-            expectFocus(in: field)
+            expectFocus(in: app)
             field.typeText("1")
             expectText("1", in: field)
             app.buttons["Close"].tap()
             XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 3))
             field.tap()
-            expectFocus(in: field)
+            expectFocus(in: app)
             // WebKit can put the caret on either side of the first character.
             field.typeText("1")
             expectText("11", in: field)
@@ -58,10 +57,13 @@ import XCTest
             // The very first tap can land outside WebKit.
             chat.tap()
             let field = app.textViews["Question"]
-            expectFocus(in: field)
+            expectFocus(in: app)
             field.typeText("A")
             expectText("A", in: field)
             app.buttons["Close"].tap()
+            XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.wait(for: \.exists, toEqual: false, timeout: 10))
+            XCTAssertTrue(history.wait(for: \.isHittable, toEqual: true, timeout: 5))
             history.tap()
             XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: 4))
             XCTAssertFalse(chat.isSelected)
@@ -88,10 +90,9 @@ import XCTest
             XCTAssertFalse(app.textViews["Question"].exists)
             online.withLock { $0 = true }
             retry.tap()
-            let field = app.textViews["Question"]
-            XCTAssertTrue(field.waitForExistence(timeout: 12))
+            let field = webField(in: app)
             field.tap()
-            expectFocus(in: field)
+            expectFocus(in: app)
             field.typeText("1")
             expectText("1", in: field)
             XCTAssertFalse(retry.exists)
@@ -101,7 +102,7 @@ import XCTest
             continueAfterFailure = false
             let gate = DispatchSemaphore(value: 0)
             let server = try serveInput(nativeEditor: true) {
-                gate.wait(timeout: .now() + 14) == .success
+                gate.wait(timeout: .now() + Self.firstPage) == .success
             }
             defer {
                 gate.signal()
@@ -119,7 +120,7 @@ import XCTest
             question.typeText("12")
             expectText("12", in: question)
             gate.signal()
-            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: Self.firstPage))
             // No second tap. Replacing the responder when the page arrives
             // would leave this keystroke without a destination.
             question.typeText("3")
@@ -158,12 +159,21 @@ import XCTest
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
         }
 
-        /// A tap can finish before WebKit publishes keyboard focus to XCTest.
-        /// A second tap would hide a dropped first touch.
+        /// A WebKit accessibility snapshot can expose the text area while
+        /// the launch editor is still on top. Wait for the host's reply.
+        @MainActor private func webField(in app: XCUIApplication) -> XCUIElement {
+            let field = app.textViews["Question"]
+            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            return field
+        }
+
+        /// WebKit can mark the whole subtree focused before keyboard focus
+        /// reaches the field. Only a DOM focus event exposes the Close button.
         @MainActor private func expectFocus(
-            in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+            in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
         ) {
-            XCTAssertTrue(field.wait(for: \.hasFocus, toEqual: true, timeout: 5), file: file, line: line)
+            XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 8), file: file, line: line)
         }
 
         /// WebKit passes a typed character on to accessibility a moment after
@@ -199,8 +209,9 @@ import XCTest
                         <!doctype html>
                         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
                         <body style="padding-top:120px">
-                        <button id="dismiss" onclick="document.querySelector('textarea').blur()">Close</button>
+                        <button id="dismiss" onclick="document.querySelector('textarea').blur()">Loading</button>
                         <p><textarea aria-label="Question" style="font-size:18px"
+                          onfocus="document.getElementById('dismiss').textContent='Close'"
                           onblur="document.getElementById('dismiss').textContent='Closed'"></textarea></p>
                         <script>
                         document.addEventListener('touchstart', () => {}, {passive:true});
@@ -239,7 +250,9 @@ import XCTest
                             }}};
                             await update();
                           }
-                          await bridge.postMessage({v:1,type:'ready',payload:{}});
+                          const reply = await bridge.postMessage({v:1,type:'ready',payload:{}});
+                          const dismiss = document.getElementById('dismiss');
+                          if (reply.ok && dismiss.textContent === 'Loading') dismiss.textContent = 'Ready';
                         })()
                         </script>
                         """

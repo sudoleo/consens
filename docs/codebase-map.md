@@ -1289,7 +1289,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihnen steht. Das leere Feld nutzt immer die kompakte Zeile.
   Die Höhe kommt als `--native-editor-height`. `composer-keyboard.js` hält
   beim Umbruch einer Rückfrage das sichtbare Ende über dem wachsenden Feld.
-  Tests in `tests/js/native-chat.test.mjs`, `ChatComposerTests.swift` und `FirstInputTests.swift`.
+  `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
+  Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
+  und `#composerModelIcons`. Auf dem iPhone stehen Beispielfragen im Plus-Menü.
+  `ChatMenu.swift` fordert beim Öffnen die Hierarchie von `App.nativeChat.menu`
+  an. `model-picker.js` liefert Modelle, Denkstufen und Prüfer mit denselben
+  Auswahlfunktionen wie im Web. `native-chat.js` hält zu einem einmaligen
+  Schlüssel die Auswahlpfade fest und prüft beim Antippen den Pfad erneut
+  gegen Konto, Ansicht, Revision, Verfügbarkeit und aktive Auswahl.
+  Die App bekommt Indizes und Beschriftungen. `chat-voice` stellt bei
+  `surface: "web"` die Tasten des Rekorders über dem Dialog dar. Jede Phase
+  hat einen eigenen Schlüssel, die Tonspur bleibt in der Seite.
+  Tests in `tests/js/native-chat.test.mjs`, `tests/e2e/test_ios_navigation.py`,
+  `ChatMenuTests.swift`, `ChatComposerTests.swift` und `FirstInputTests.swift`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -1439,8 +1451,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   - **Scrim:** ein Token `--scrim` (`foundation.css`, hell/dunkel) hinter
     jedem modalen Fenster, dem Antwortleser (`::backdrop`), dem Memory-Dialog,
     dem Gmail-/Calendar-Sheet, dem Satzkarten-Sheet, dem Agent-Aktivitäts-Sheet und der Handy-Schublade;
-    nirgends mehr `backdrop-filter` (`tests/js/overlays.test.mjs` verbietet
-    jeden Wert außer `none`, Admin ausgenommen).
+    der Hintergrund bleibt scharf. Nur kleine Menüs mit `data-popover`
+    außerhalb von Sheets, die Fläche von `App.confirm` und die Navigationstasten
+    der iPhone-Einstellungen verwenden `--menu-filter`. Bei reduzierter
+    Transparenz, erhöhtem Kontrast, Systemfarben oder `raw-display` bleibt
+    die Fläche deckend. `tests/js/overlays.test.mjs` prüft die Ausnahmen.
   - **Dialogfläche:** `--raise`, `--lift`, `--radius-lg`, eine Haarlinie
     `--line-soft` für `.modal-content` (und Memory-/Google-Sheet). Der
     Elternteil des Selektors steht in `:where()`, die Regel wiegt also nur
@@ -11213,8 +11228,8 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Datenschutzhinweise prüfen. `/user_status` meldet `dictation` und `audio_consent`.
   `App.dictation` (Gruppe `auth`) verlangt einen sicheren Kontext mit Web Audio
   und getUserMedia, in der iPhone-App zusätzlich die Fähigkeit `microphone`.
-  Der erste Tipp aufs Mikrofon oder die Einrichtung des automatischen Starts
-  fragt über `App.confirm` nach der Einwilligung fürs Diktat.
+  Der erste Tipp aufs Mikrofon oder die Einrichtung einer der beiden
+  Einstellungen fragt über `App.confirm` nach der Einwilligung fürs Diktat.
   Fehlt die allgemeine Zustimmung, kommt vorher der normale
   Anbieterdialog. Dessen Bestätigung erlaubt keine Aufnahme. Abbrechen
   behält den Entwurf und fordert keinen Mikrofonzugriff an. „Diktat starten“
@@ -11229,23 +11244,46 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   `/user_status` mit `dictation`, `audio_consent` und `ai_consent` sowie
   Vordergrund und Systemfreigabe sind nötig. Eingabe, Entwurf, andere
   Ansicht, Neuladen und Rückkehr aus dem Hintergrund sperren den Start.
-  Im automatischen Modus zeigt `#launchDictationDialog` die Aufnahme, nach
-  90 Sekunden wartet sie lokal auf „In Text umwandeln“. Abbruch und Verlassen
-  verwerfen sie. Nur eine ausdrückliche Bestätigung löst den Upload aus.
-  `static/audio/dictation.js` nimmt Mono am Gerät auf. Beim manuellen
-  Diktat lösen Stopp oder 90 Sekunden
-  die Umwandlung zu PCM16 LE mit 16 kHz und `POST /api/my/dictation`
-  aus. Abbruch vor dem Stopp verwirft die Aufnahme lokal. Nach dem Upload
-  kann ein Abbruch nur noch das Ergebnis verwerfen. Ein Chat- oder Kontowechsel
-  verwirft verspätete Ergebnisse. Nur Text gelangt ins Feld, nie automatischer Versand.
-  `app/services/dictation.py` sendet WAV mit festem Fachwortschatz an OpenRouter
+  `#launchDictationDialog` zeigt das Startdiktat und manuelle Diktate mit
+  nativen Tasten. Im Browser bleibt der Rekorder im Eingabefeld. Die
+  Buchstabenanimation pausiert, solange der Pegel sichtbar ist.
+  `static/audio/dictation.js` nimmt maximal 90 Sekunden Mono auf. Der
+  Audioprozessor lädt parallel zur Mikrofonanfrage und übergibt die Puffer
+  an die Seite. Nach dem Stopp bereitet Web Audio PCM16 LE mit 16 kHz für
+  `POST /api/my/dictation` auf. „Stopp & senden“ fügt das Transkript an
+  der Auswahl ein und betätigt einmal die weiterhin freigegebene Sendetaste.
+  Der Stift lässt den Text im Entwurf. Bei App-, Chat- oder Kontowechsel,
+  Abbruch oder verändertem Entwurf verwirft die Seite verspätete Ergebnisse.
+  Nach Beginn des Uploads kann sie die bereits übertragenen Daten nicht
+  zurückholen. Bei einem vorübergehenden Verbindungs- oder Serverfehler
+  bleibt die Aufnahme maximal 60 Sekunden im Speicher für einen bewussten
+  weiteren Versuch.
+  **Nach Sprechpause senden** ist separat ausgeschaltet. Erst nach
+  Bestätigung gilt die Einstellung auf dem Gerät für das jeweilige Konto
+  (`consens.speechEnd.<uid>` in localStorage). Nur bei leerem Feld ohne
+  Zitat, Anhänge oder laufende Antwort lädt `static/audio/voice-activity.js`
+  als Modul-Worker das lokale Silero-Modell aus `static/vendor/silvero-vad-js`.
+  Nach erkannter Sprache zählt der Worker stille 32-ms-Fenster. Bei 25 erscheint
+  „Sende gleich…“, bei 48 endet das Diktat. Weiterreden setzt die Pause
+  zurück. Veraltete Entscheidungen nach einem langsamen Download lösen
+  keinen Versand aus. Bei einem stummgeschalteten Mikrofon oder fehlender
+  Erkennung wechselt die laufende Aufnahme auf „Manuell stoppen“.
+  Das Zeitlimit sendet nie eine Chatnachricht. Beim Startdiktat oder mit
+  der Pausenoption wartet die Aufnahme lokal auf Bestätigung, sonst wird
+  das manuelle Diktat zum Textentwurf.
+  `app/services/dictation.py` sendet WAV mit festem Fachwortschatz und bei
+  deutscher Oberfläche dem Sprachhinweis `de` über OpenRouter an OpenAI
   (`openai/gpt-transcribe`, `data_collection: deny`, keine ZDR-Garantie).
-  Kein Chatkontext, keine Ablage von Audio oder Transkript beim Diktieren.
-  Die Transaktion prüft nach `require_ai_consent` die Audiofreigabe frisch und
-  reserviert vor dem Aufruf volle aufgerundete Sekunden in
+  Kein Chatkontext und keine persistente Ablage von Audio oder Transkript
+  beim Diktieren. Erst gesendete Nachrichten gehören zum Chat.
+  Die Transaktion liest Löschsperre, Audiofreigabe und beide Kontingente
+  gemeinsam mit `get_all`. Sie prüft nach `require_ai_consent` die
+  Audiofreigabe frisch und reserviert vor dem Aufruf volle aufgerundete
+  Sekunden in
   `users/{uid}/chat_state/dictation` (30 min) und `global_usage/dictation`
   (100 h) pro UTC-Tag. Fehlversuche nach Reservierung zählen mit.
-  Tests in `tests/test_dictation.py` und `tests/e2e/test_dictation.py`.
+  Tests in `tests/test_dictation.py`, `tests/js/voice-activity.test.mjs`
+  und `tests/e2e/test_dictation.py`.
 - **Zustimmung zur Weitergabe an KI-Anbieter (seit 2026-11-06, App-Store-Regel
   5.1.2(i), im Web genauso):** Bevor eine Frage eines Kontos an ein Modell geht,
   stimmt es einmal zu. Gespeichert als `users/{uid}.ai_consent = {version, at}`
@@ -15032,6 +15070,7 @@ zählen nicht):
   gemalt), `pick-files`, `microphone`, `navigation` (die Seite meldet
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
+  `chat-menus` (Systemmenüs), `chat-voice` (Aufnahmetasten),
   `launch-dictation` (`status`, `enable`, `disable`, `begin`)
   und `keyboard` (die App sendet
   `consens-native:keyboard`). Für jedes Layout stehen `App.haptic(kind)`,

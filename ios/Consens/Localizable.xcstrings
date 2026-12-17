@@ -21,6 +21,16 @@
         }
       }
     },
+    "Cancel dictation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diktat abbrechen"
+          }
+        }
+      }
+    },
     "Chat" : {
       "localizations" : {
         "de" : {
@@ -61,22 +71,22 @@
         }
       }
     },
-    "consens is unavailable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "consens ist nicht erreichbar"
-          }
-        }
-      }
-    },
     "Dictate" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diktieren"
+          }
+        }
+      }
+    },
+    "Edit before sending" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor dem Senden bearbeiten"
           }
         }
       }
@@ -191,6 +201,16 @@
         }
       }
     },
+    "Send recording" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diktat senden"
+          }
+        }
+      }
+    },
     "Sign up" : {
       "localizations" : {
         "de" : {
@@ -201,12 +221,22 @@
         }
       }
     },
-    "Start the microphone whenever you launch consens with an empty chat on this iPhone? Tap Stop to send the recording through OpenRouter to OpenAI for transcription. Cancel discards it." : {
+    "Start the microphone whenever you launch consens with an empty chat on this iPhone? Stop and send transcribes via OpenRouter and OpenAI and sends the message. If enabled, a pause can also send it. Cancel discards it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei jedem App-Start mit leerem Chat auf diesem iPhone das Mikrofon einschalten? Mit „Stoppen“ schickst du die Aufnahme über OpenRouter an OpenAI, um sie in Text umzuwandeln. Mit „Abbrechen“ verwirfst du sie."
+            "value" : "Bei jedem App-Start mit leerem Chat auf diesem iPhone das Mikrofon einschalten? „Stopp & senden“ wandelt die Aufnahme über OpenRouter und OpenAI in Text um und sendet die Nachricht. Bei aktivierter Automatik kann auch eine Pause sie senden. Mit × verwirfst du sie."
+          }
+        }
+      }
+    },
+    "Stop & send" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp & senden"
           }
         }
       }
@@ -247,6 +277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieser Chat verschwindet, sobald du ihn verlässt."
+          }
+        }
+      }
+    },
+    "Top of chat" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Chatanfang"
           }
         }
       }
@@ -297,6 +337,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wir versuchen es wieder, sobald du online bist."
+          }
+        }
+      }
+    },
+    "consens is unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens ist nicht erreichbar"
           }
         }
       }
