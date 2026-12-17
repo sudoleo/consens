@@ -569,6 +569,61 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // The chat model has no endpoint at its provider: the same message again
+  // fails at once. The notice names the model and offers another one by
+  // name; only the click switches, and the chip shows the switch.
+  it('offers to send with a named other model when the chat model is not reachable', async () => {
+    const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o' } });
+    d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div><div id="bookmarksContainer"></div>');
+    await selectAgent(w);
+    w.streamSSERequest.mockImplementationOnce(async (_u, _p, _s, handlers) => {
+      handlers.accepted.receive({ chat_id: 'a'.repeat(32), turn_id: 'c'.repeat(32) });
+      return { ok: false, status: 200, streamed: true, data: { error: 'This model is currently unavailable at its provider. Choose another model or try again later.',
+        code: 'provider_unavailable', recoverable: false } };
+    });
+    d.getElementById('questionInput').value = 'image.jpg';
+    await w.App.agentChat.send();
+    w.App.agentChat.project(w.App.runRegistry.visible());
+    expect(d.getElementById('agentAnswerError').textContent)
+      .toBe('DeepSeek V4.1 Flash isn’t reachable at its provider right now. You can send your message with GPT-4o instead.');
+    const buttons = [...d.querySelectorAll('#agentAnswerErrorActions button')];
+    expect(buttons.map(b => b.textContent)).toEqual(['Send with GPT-4o', 'Choose another model']);
+    // Nothing switched before the click.
+    expect(d.getElementById('agentModelDropdown').value).toBe(CATALOG.default_model_id);
+    buttons[0].click();
+    await vi.waitFor(() => expect(w.App.runRegistry.visible().status).toBe('succeeded'));
+    const [first, second] = w.streamSSERequest.mock.calls.map(call => call[1]);
+    expect(first.model_id).toBe(CATALOG.default_model_id);
+    expect(second).toMatchObject({ chat_id: first.chat_id, question: 'image.jpg', model_id: 'gpt-4o', recover_only: false });
+    expect(d.getElementById('agentModelDropdown').value).toBe('gpt-4o');
+    expect(w.App.userSettings.get('agent_model')).toMatchObject({ model_id: 'gpt-4o' });
+    dom.window.close();
+  });
+
+  it('offers the default model when a picked model is not reachable, and nothing it cannot offer', async () => {
+    const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, fallback_model_id: 'gpt-4o',
+      models: CATALOG.models.map(model => model.id === 'gpt-4o' ? { ...model, available: false } : model) } });
+    d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div><div id="bookmarksContainer"></div>');
+    await selectAgent(w);
+    const unreachable = async (_u, _p, _s, handlers) => {
+      handlers.accepted.receive({ chat_id: 'a'.repeat(32), turn_id: 'c'.repeat(32) });
+      return { ok: false, status: 200, streamed: true, data: { error: 'This model is currently unavailable at its provider. Choose another model or try again later.',
+        code: 'provider_unavailable', recoverable: false } };
+    };
+    const select = d.getElementById('agentModelDropdown');
+    select.value = 'gpt-5.6-sol';
+    select.dispatchEvent(new w.Event('change', { bubbles: true }));
+    w.streamSSERequest.mockImplementationOnce(unreachable);
+    d.getElementById('questionInput').value = 'Question';
+    await w.App.agentChat.send();
+    w.App.agentChat.project(w.App.runRegistry.visible());
+    expect(d.getElementById('agentAnswerError').textContent)
+      .toBe('GPT-5.6 Sol isn’t reachable at its provider right now. You can send your message with DeepSeek V4.1 Flash instead.');
+    expect([...d.querySelectorAll('#agentAnswerErrorActions button')].map(b => b.textContent))
+      .toEqual(['Send with DeepSeek V4.1 Flash', 'Choose another model']);
+    dom.window.close();
+  });
+
   // A pause nobody decided stops the response with its own code; the
   // notice says why, also under the text written before the pause.
   it('says that a pause without a decision stopped the response', async () => {

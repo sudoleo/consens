@@ -134,6 +134,23 @@ y^2
     window.close();
   });
 
+  // Gemini Flash-Lite marks the right options of a multiple-choice question
+  // this way, in a list and beside bold text.
+  it("typesets a check mark written as $\\checkmark$ in a list item", () => {
+    const { window, document } = bootRenderPipeline();
+    const answer = document.getElementById("answer");
+    window.injectMarkdown(answer, String.raw`* $\checkmark$ **Unions are strong:** they cover most workers.
+* $\times$ Taxes are low.`);
+    const marks = answer.querySelectorAll("li .katex");
+    expect(marks).toHaveLength(2);
+    expect(answer.querySelector(".katex-error")).toBeNull();
+    expect([...marks].map(mark => mark.querySelector("annotation").textContent)).toEqual([String.raw`\checkmark`, String.raw`\times`]);
+    expect(marks[0].querySelector(".katex-html").textContent).toBe("✓");
+    expect(answer.querySelector("li strong").textContent).toBe("Unions are strong:");
+    expect(answer.textContent).not.toContain("$");
+    window.close();
+  });
+
   it("keeps code literal and renders ordinary Markdown and currency as before", () => {
     const { window, document } = bootRenderPipeline();
     const answer = document.getElementById("answer");

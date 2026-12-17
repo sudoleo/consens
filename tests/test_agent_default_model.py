@@ -121,6 +121,27 @@ def test_accounts_without_a_pick_start_on_ember_1_1(monkeypatch):
         assert agent_model_options()["default_model_id"] == operator_default
 
 
+def test_an_unreachable_default_offers_gemini_flash_lite_open_to_every_tier(monkeypatch):
+    import app.core.config as cfg
+    from app.services.llm import agent_client
+    monkeypatch.delenv("AGENT_MODEL", raising=False)
+    monkeypatch.setattr(metadata, "snapshot", baseline)
+    assert agent_client.CHAT_FALLBACK_MODEL == cfg.DEFAULT_GEMINI_MODEL
+    options = agent_model_options()
+    assert options["fallback_model_id"] == cfg.DEFAULT_GEMINI_MODEL != options["default_model_id"]
+    fallback = next(item for item in options["models"] if item["id"] == options["fallback_model_id"])
+    assert fallback["available"] is True and fallback["premium"] is False
+
+    # Never a model a free account cannot send with, nor the default itself.
+    with monkeypatch.context() as patch:
+        patch.setattr(cfg, "PREMIUM_MODELS", [*cfg.PREMIUM_MODELS, cfg.DEFAULT_GEMINI_MODEL])
+        assert agent_model_options()["fallback_model_id"] is None
+    with monkeypatch.context() as patch:
+        patch.setattr(agent_client, "CHAT_DEFAULT_MODEL", cfg.DEFAULT_GEMINI_MODEL)
+        options = agent_model_options()
+        assert options["default_model_id"] == cfg.DEFAULT_GEMINI_MODEL and options["fallback_model_id"] is None
+
+
 def test_ember_1_1_reasons_on_its_own_as_chat_model_and_low_elsewhere():
     import app.core.config as cfg
     entry = cfg.get_model_config(cfg.MUSE_EMBER_11_MODEL, "meta")

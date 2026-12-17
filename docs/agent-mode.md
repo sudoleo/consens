@@ -5685,7 +5685,13 @@ Verbindung, gespeicherter Fehl-Turn) steht „Retry“: Es schickt dieselbe Frag
 mit denselben Dateien als neuen Turn in denselben Chat und denselben Bookmark,
 mit neuer Request-Identität und dem *jetzt* gewählten Modell. Bei
 `provider_rate_limited`/`provider_unavailable` steht daneben „Choose another
-model“. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
+model“. Bei `provider_unavailable` hat das Modell beim Anbieter keinen Endpunkt
+mehr (der Server hat einen anderen schon versucht, wo es einen gibt): Dieselbe
+Nachricht scheitert sofort wieder. Statt „Retry“ nennt der Hinweis dann das
+Modell und bietet „Send with <Modell>“ an, das Startmodell oder, wenn das
+selbst ausgefallen ist, Gemini 3.5 Flash-Lite (`fallback_model_id`). Der Klick
+wählt das Modell wie der Picker und schickt die Nachricht neu; still gewechselt
+wird nie. Budget-Absagen behalten ihre eigenen Aktionen; ein vor dem Start
 abgelehnter Text kommt wie bisher ins Eingabefeld zurück (kein Retry).
 
 **Ein Lauf hängt nicht an der Verbindung (seit 2026-10-08).** Der Server

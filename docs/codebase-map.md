@@ -6277,7 +6277,18 @@ Blindtest in `docs/agent-mode.md`. **Startmodell ohne eigene Wahl:**
 `agent_settings._catalog`) ist `agent_client.CHAT_DEFAULT_MODEL` (Muse Ember
 1.1), solange es gelistet, verfügbar und nicht Premium ist, sonst das
 Standardmodell. Eine eigene Wahl (`agent_model` in den Kontoeinstellungen)
-und das gespeicherte Modell eines Chats gewinnen immer. API-Aufrufe ohne Modell,
+und das gespeicherte Modell eines Chats gewinnen immer. **Ersatz bei
+`provider_unavailable`:** `fallback_model_id` in `/agent/models` ist
+`agent_client.CHAT_FALLBACK_MODEL` (Gemini 3.5 Flash-Lite), solange es gelistet,
+verfügbar, nicht Premium und nicht selbst `default_model_id` ist, sonst `null`.
+Scheitert das Chatmodell eines Laufs daran, dass es beim Anbieter keinen
+Endpunkt mehr hat, nennt der Fehlerhinweis das Modell und bietet „Send with
+<Modell>“ an (`agent-chat.js` `replacementModel`/`unreachableNotice`): erst
+`default_model_id`, sonst `fallback_model_id`, nie das gescheiterte und nur ein
+wählbares. Der Klick ist eine Wahl wie im Picker (Chip und Kontoeinstellung
+`agent_model` zeigen sie) und schickt die Nachricht wie „Retry“ noch einmal;
+ohne Klick wechselt nichts. Gibt es kein solches Modell, bleibt es bei „Retry“
+und „Choose another model“. API-Aufrufe ohne Modell,
 Watches und Helfer nutzen weiter `default_agent_model_id()`. Uploads (`POST /agent/chats/{chat}/files`) folgen
 der Anhangregel ab Plus (`require_uploads`); Liste, Download und Löschen
 bleiben offen, weil Agent Dokumente für jedes Konto in denselben Speicher schreibt. Detail und Turn-Stop laufen owner- und

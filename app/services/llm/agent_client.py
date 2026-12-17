@@ -64,6 +64,11 @@ class AgentModel:
 # helpers use, and stays first and free in the picker. While this model is
 # not listed, not available or premium, accounts get that default instead.
 CHAT_DEFAULT_MODEL = cfg.MUSE_EMBER_11_MODEL
+# The model a failure of the default chat model offers by name when that one
+# is not reachable at its provider (agent-chat.js replacementModel): cheap,
+# fast and reads images and PDFs, as the default does. The user sends with it
+# by a click; nothing switches without one.
+CHAT_FALLBACK_MODEL = cfg.DEFAULT_GEMINI_MODEL
 
 
 def agent_model_label() -> str:
@@ -370,11 +375,10 @@ def agent_model_options():
     ids = {model['id'] for model in models}
     aliases = {legacy: target for migrations in cfg.PROVIDER_MODEL_MIGRATIONS.values()
                for legacy, target in migrations.items() if target in ids and legacy not in ids}
-    default_id = default['id']
-    if any(model['id'] == CHAT_DEFAULT_MODEL and model.get('available') is not False
-           and not model.get('premium') for model in models):
-        default_id = CHAT_DEFAULT_MODEL
-    return {'default_model_id': default_id, 'models': models, 'aliases': aliases}
+    open_to_all = {model['id'] for model in models if model.get('available') is not False and not model.get('premium')}
+    default_id = CHAT_DEFAULT_MODEL if CHAT_DEFAULT_MODEL in open_to_all else default['id']
+    fallback_id = CHAT_FALLBACK_MODEL if CHAT_FALLBACK_MODEL in open_to_all - {default_id} else None
+    return {'default_model_id': default_id, 'fallback_model_id': fallback_id, 'models': models, 'aliases': aliases}
 
 
 def metered_model(model_id, *, max_tokens=2048):

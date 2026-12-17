@@ -538,7 +538,8 @@
       App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: basis.chatId,
         turnId: basis.currentTurn?.status === 'completed' ? basis.currentTurn.id || basis.turnId : '',
         checked: basis.currentTurn?.task_checks });
-      renderAnswer(basis.consensus || "", failure?.error ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "")
+      renderAnswer(basis.consensus || "", failure?.error ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
+        { model: basis.currentTurn?.agent_settings?.model_id })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
           : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })));
       markLiveTurn(basis.currentTurn);
@@ -763,7 +764,7 @@
   const BOOKMARK_FAILURES = new Set(['bookmark_count_limit', 'bookmark_storage_limit', 'bookmark_too_large', 'bookmark_unavailable']);
   // Budget refusals carry a stable code; show a plain next step in the
   // reader's unit, the allowance, never ledger terms.
-  function failureNotice(failure, review, text, { retry = true } = {}) {
+  function failureNotice(failure, review, text, { retry = true, model = null } = {}) {
     const code = failure?.code || failure?.error_code;
     if (code === 'agent_token_reservation') {
       return { text: 'Not enough of today’s allowance is left for this step. '
@@ -782,6 +783,8 @@
     // reader must know to free space and recover it.
     if (BOOKMARK_FAILURES.has(code)) return { text: failure.error || failure.message || '' };
     const note = App.agentReview?.failureNote?.(failure, review, text);
+    const unreachable = code === 'provider_unavailable' && retry ? unreachableNotice(model, note) : null;
+    if (unreachable) return unreachable;
     // Any other stop (provider busy, timeout, lost connection) can be sent
     // again as it was; a busy model can also be swapped first. A refusal of
     // the request itself (agent_provider_limits) would fail again unchanged.
@@ -790,6 +793,36 @@
     // A refused request names the way out itself: another chat model.
     if (['provider_rate_limited', 'provider_unavailable', 'provider_rejected', 'model_declined'].includes(code)) actions.push(['choose-model', 'Choose another model']);
     return { text: note ?? (failure?.error || failure?.message || ''), actions };
+  }
+  // The chat model is not reachable at its provider (provider_unavailable:
+  // no endpoint left, after the server's own retry on another one where the
+  // model has it). Sent again unchanged, it fails at once; another model is
+  // the way out. The notice names both models, and the click is the user's
+  // pick as in the picker: the chip shows it and later messages keep it.
+  // The app never switches the model without that click.
+  function replacementModel(failedId) {
+    if (!catalog || catalogStatus !== 'ready' || !canUse()) return null;
+    const failed = canonicalId(failedId) || catalog.models[0]?.id;
+    return [catalog.default_model_id, catalog.fallback_model_id]
+      .map(id => catalog.models.find(item => item.id === id))
+      .find(item => selectable(item) && item.id !== failed) || null;
+  }
+  function unreachableNotice(failedId, note) {
+    const other = replacementModel(failedId);
+    if (!other) return null;
+    const failedLabel = modelLabel(failedId) || modelLabel(catalog.models[0]?.id);
+    const text = failedLabel
+      ? `${failedLabel} isn’t reachable at its provider right now. You can send your message with ${other.label} instead.`
+      : `This model isn’t reachable at its provider right now. You can send your message with ${other.label} instead.`;
+    return { text: note ?? text,
+      actions: [[`send-with:${other.id}`, `Send with ${other.label}`], ['choose-model', 'Choose another model']] };
+  }
+  function sendWith(id) {
+    const model = catalog?.models.find(item => item.id === id);
+    if (!selectable(model) || !canUse()) return runNoticeAction('choose-model');
+    rememberSelection({ model_id: model.id, reasoning_effort: effortFor(model, selection().reasoning_effort) });
+    render();
+    retryFailed();
   }
   // Under an answer that ended at a limit of its message (agent-review.js
   // wrapUpNote): which limit, and Continue where a follow-up goes on with the
@@ -936,7 +969,8 @@
     App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: context.metadata.chatId,
       turnId: savedTurn ? savedTurn.id || savedTurn.turn_id : '', checked: savedTurn?.task_checks });
     renderAnswer(state.text || state.streamText || "", failure ? failureNotice(failure,
-      state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "", { retry })
+      state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
+      { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id })
       : (running ? "" : wrapUpNotice(state.completedTurn)),
       { streaming: running && !state.text && !settled });
     // A finished turn is what the next message continues (setCompletedBasis).
@@ -1280,6 +1314,7 @@
     else if (action === 'google-open') App.agentGoogle?.open?.();
     else if (action === 'reload') { catalogStatus = 'idle'; render(); }
     else if (action === 'retry') retryFailed();
+    else if (action?.startsWith('send-with:')) sendWith(action.slice('send-with:'.length));
     else if (action === 'continue') continueWork();
     else if (action === 'status-retry') App.retryAccountStatus?.();
     window.updateQuestionInputAccess?.();
