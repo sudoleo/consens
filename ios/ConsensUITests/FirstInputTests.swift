@@ -23,11 +23,13 @@ import XCTest
             let field = app.textViews["Question"]
             XCTAssertTrue(field.waitForExistence(timeout: Self.firstPage))
             field.tap()
+            expectFocus(in: field)
             field.typeText("1")
             expectText("1", in: field)
             app.buttons["Close"].tap()
             XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 3))
             field.tap()
+            expectFocus(in: field)
             // WebKit can put the caret on either side of the first character.
             field.typeText("1")
             expectText("11", in: field)
@@ -56,6 +58,7 @@ import XCTest
             // The very first tap can land outside WebKit.
             chat.tap()
             let field = app.textViews["Question"]
+            expectFocus(in: field)
             field.typeText("A")
             expectText("A", in: field)
             app.buttons["Close"].tap()
@@ -88,6 +91,7 @@ import XCTest
             let field = app.textViews["Question"]
             XCTAssertTrue(field.waitForExistence(timeout: 12))
             field.tap()
+            expectFocus(in: field)
             field.typeText("1")
             expectText("1", in: field)
             XCTAssertFalse(retry.exists)
@@ -152,6 +156,14 @@ import XCTest
             question.typeKey("\n", modifierFlags: [])
             XCTAssertTrue(app.buttons["Sent 4|5"].waitForExistence(timeout: 5))
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
+        }
+
+        /// A tap can finish before WebKit publishes keyboard focus to XCTest.
+        /// A second tap would hide a dropped first touch.
+        @MainActor private func expectFocus(
+            in field: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+        ) {
+            XCTAssertTrue(field.wait(for: \.hasFocus, toEqual: true, timeout: 5), file: file, line: line)
         }
 
         /// WebKit passes a typed character on to accessibility a moment after
