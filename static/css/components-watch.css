@@ -1060,8 +1060,28 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 }
 .agent-copy-pill:not(.is-copied) .agent-copied-glyph,
 .agent-copy-pill.is-copied .agent-copy-glyph { display: none; }
-/* Phones: the actions are glyphs in the evidence row, cells like its links
-   (agent-chat.css "Phones: one row of glyphs under the answer"). */
+/* On a desktop the evidence keeps its names and counts. Each secondary
+   action has a tooltip and a stable, keyboard-focusable hit area. An
+   active Watch is also a status, so it keeps its label. */
+@media (hover: hover) and (pointer: fine) {
+  @media (min-width: 641px) {
+    .agent-answer :is(.agent-review, .agent-watch-pill-row) {
+      column-gap: var(--space-1);
+      margin-top: var(--space-3);
+      & > .agent-evidence-links { column-gap: var(--space-1); }
+      & > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill:not(.is-watching), .agent-share-pill) {
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        margin: 0;
+        padding: 0;
+        border-radius: 50%;
+        & > span { display: none; }
+        & > .share-pill-icon { width: 16px; height: 16px; }
+      }
+    }
+  }
+}
 /* The actions keep their space so the evidence links never move. The
    reviewers-off note would sit alone after that space. It follows the
    actions, while active watches, progress and warnings stay visible.
@@ -1072,7 +1092,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
     transition: opacity var(--dur-press) var(--ease-standard);
   }
   .agent-answer:not(:hover, :has(:focus-visible)) :is(.agent-review, .agent-watch-pill-row)
-    > :is(.agent-copy-pill, .agent-watch-pill:not(.is-watching), .agent-share-pill, .agent-review-status[data-state="off"]) {
+    > :is(.agent-copy-pill:not(.is-copied), .agent-watch-pill:not(.is-watching), .agent-share-pill, .agent-review-status[data-state="off"]) {
     opacity: 0;
   }
 }

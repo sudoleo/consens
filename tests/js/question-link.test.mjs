@@ -142,6 +142,29 @@ describe("a question brought by the address", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("keeps UIKit edits through the programmatic reset at sign-in, but accepts explicit deletion", () => {
+    const { window, document } = open("/app");
+    const input = field(document);
+    const typed = value => {
+      const stroke = new window.Event("input", { bubbles: true });
+      window.App.nativeChat = { isEdit: event => event === stroke };
+      input.value = value;
+      input.dispatchEvent(stroke);
+    };
+    typed("A draft from UIKit");
+    input.value = "";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    window.App.restoreQuestionDraft();
+    expect(input.value).toBe("A draft from UIKit");
+    typed("");
+    window.App.restoreQuestionDraft();
+    expect(input.value).toBe("");
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+    window.auth = { currentUser: { emailVerified: true } };
+    typed("Private question");
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
   it("keeps the question of a guest or an unconfirmed address through the sign-in, but not a confirmed account's", () => {
     const guest = open("/app#q=Guest+question").window;
     const kept = guest.localStorage.getItem(DRAFT_KEY);

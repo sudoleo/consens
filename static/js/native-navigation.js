@@ -26,37 +26,48 @@
     return views.dataset.active === "watches" ? "watches" : "chat";
   }
 
+  const backdrops = ".memory-edit-backdrop, .agent-google-overlay, .claim-sheet-backdrop";
+  function covered() {
+    return document.body.matches(".file-viewer-open, .workspace-view-open, .agent-sidebar-sheet, .answer-reader-modal")
+      || editor.classList.contains("is-dictating")
+      || !!document.querySelector(`dialog[open]:not(#systemPromptModal), [data-sheet]:not([data-sheet=ghost]),
+        :is(${backdrops}):not([hidden])`);
+  }
+
   function visible(tab) {
     if (!phone.matches || !root.classList.contains("native-tabs")) return false;
     if (tab === "chat" && !App.composer.isStartScreen()) return false;
     if (tab === "profile" && App.settingsPhone?.level() > 0) return false;
     // The bar sits under the system keyboard. Start its entrance as that
     // keyboard leaves so the dock never waits above an empty strip.
-    if (document.body.matches(".keyboard-open, .file-viewer-open, .workspace-view-open")
-        || editor.classList.contains("is-dictating")) return false;
-    return !document.querySelector("dialog[open]:not(#systemPromptModal), [data-sheet]:not([data-sheet=ghost])");
+    return !document.body.classList.contains("keyboard-open") && !covered();
   }
 
   async function sync() {
     if (!root.classList.contains("native-tabs")) return;
+    App.nativeChat?.sync();
     const tab = current();
     const state = { tab, visible: visible(tab), language };
     if (sent?.tab === tab && sent.visible === state.visible) return;
     sent = state;
     try {
       await App.native.setNavigation(state);
-      if (sent === state && !root.classList.contains("native-tabs-ready")) root.classList.add("native-tabs-ready");
+      if (sent === state && !root.classList.contains("native-tabs-ready")) {
+        root.classList.add("native-tabs-ready");
+        App.nativeChat?.sync();
+      }
     } catch (_) {
       // An unavailable host must leave the page's own controls reachable.
       if (sent === state) {
         root.classList.remove("native-tabs", "native-tabs-ready");
+        App.nativeChat?.sync();
       }
     }
   }
 
   function reselect(tab) {
     if (tab === "chat") {
-      document.getElementById("questionInput")?.focus({ preventScroll: true });
+      if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
       return;
     }
     const scroller = tab === "profile" ? settings.querySelector(".settings-side")
@@ -85,12 +96,12 @@
     // All phones show the reviewers before app-init can open their menu.
     // On iPhone the tabs are live too. Replay only the last choice, and
     // never interrupt typing or a dialog that opened in the meantime.
-    if (!wired && picker) {
+    if (!wired) {
       const chooseModels = () => { waiting = picker; };
-      picker.addEventListener("click", chooseModels);
+      picker?.addEventListener("click", chooseModels);
       document.addEventListener("DOMContentLoaded", () => {
         wired = true;
-        picker.removeEventListener("click", chooseModels);
+        picker?.removeEventListener("click", chooseModels);
         const target = waiting;
         waiting = null;
         if (!target || document.hidden || editor.contains(document.activeElement)) return;
@@ -100,6 +111,10 @@
       }, { once: true });
     }
     if (!hasTabs) return;
+    App.nativeNavigation = {
+      chatInFront: () => current() === "chat" && !covered(),
+      phone,
+    };
 
     // Observe the state changes, never the text or every streamed answer node.
     const observer = new MutationObserver(sync);
@@ -107,9 +122,13 @@
       observer.observe(node, { attributes: true, attributeFilter: ["class"] });
     }
     observer.observe(views, { attributes: true, attributeFilter: ["data-active"] });
-    const layers = new MutationObserver(sync);
+    // The full-screen activity panel uses a body class. Some sheets
+    // share no <dialog> and only toggle their backdrop's hidden property.
+    const layers = new MutationObserver(records => {
+      if (records.some(r => r.attributeName !== "hidden" || r.target.matches(backdrops))) sync();
+    });
     layers.observe(document.body, {
-      subtree: true, attributes: true, attributeFilter: ["open", "data-sheet", "data-settings-level"],
+      subtree: true, attributes: true, attributeFilter: ["open", "data-sheet", "data-settings-level", "hidden"],
     });
     phone.addEventListener("change", sync);
     // Keep focus in the editor through touch-down. Otherwise WebKit can
@@ -124,6 +143,7 @@
     sync();
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", connect, { once: true });
-  else connect();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { wired = true; connect(); }, { once: true });
+  } else connect();
 })();

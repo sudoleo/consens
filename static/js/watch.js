@@ -722,7 +722,8 @@
     }
     if (!button) {
       button = watchPill(history ? "" : LIVE_PILL_ID,
-        trigger => startWatch({ task: button._question, chatId: button._chatId, source: "agent_answer", trigger }));
+        trigger => startWatch({ task: button._question, chatId: button._chatId, source: "agent_answer",
+          trigger: window.App.answerCopy?.opener?.(trigger) || trigger }));
       button.classList.add("agent-watch-pill");
       answerBody._watchPill = button;
     }

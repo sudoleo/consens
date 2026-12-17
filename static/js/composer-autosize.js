@@ -138,7 +138,7 @@
 
   const measuredWidths = new WeakMap();
   function sizeQuestionInput(input, options = {}) {
-    if (!input || !input.isConnected) return null;
+    if (!input || !input.isConnected || document.documentElement.classList.contains("native-chat")) return null;
     // Not shown (Watches hides the chat column): at width 0 the twin set
     // every word on its own line and the multiline form stayed after the
     // way back. The width observer measures again once the field returns.
@@ -204,6 +204,7 @@
     // that builds the thread, and a measurement in between forced the whole
     // new layout once more.
     function schedule(immediateHeight) {
+      if (document.documentElement.classList.contains("native-chat")) return;
       instant ||= immediateHeight;
       if (measureFrame !== null) return;
       measureFrame = requestAnimationFrame(() => {

@@ -332,7 +332,7 @@ body:has(.sidebar.collapsed) .app-nav-float {
 /* Not on Watches; and a guest's top right is Log in and Sign up alone (a
    phone has no room for a third control there): the switch comes with the
    account (temporary-chat.js also disarms it for a guest). */
-body:has(.watch-page:not([hidden])) .temporary-chat-button,
+body.is-watch-view .temporary-chat-button,
 .app-top-actions:has(> .auth-top-actions:not([hidden])) > .temporary-chat-button {
   display: none;
 }

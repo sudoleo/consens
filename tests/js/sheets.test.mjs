@@ -83,8 +83,10 @@ function touch(window, target, type, y, time) {
 describe("App.popover on a phone: one sheet", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("tracks a disclosure's own height without animating the sheet against it", async () => {
+  it("tracks height during entry and disclosure, then glides from the settled height", async () => {
     const { window, document } = boot({ files: ["static/js/disclosure.js"] });
+    let clock = 1000;
+    Object.defineProperty(window.performance, "now", { value: () => clock, configurable: true });
     let resize;
     window.ResizeObserver = class {
       constructor(notify) { resize = notify; }
@@ -100,6 +102,10 @@ describe("App.popover on a phone: one sheet", () => {
     menu.animate = vi.fn(() => ({}));
     panel.animate = vi.fn(() => motion);
     resize();
+    menu.getBoundingClientRect = () => ({ height: 420 });
+    resize();
+    expect(menu.animate).not.toHaveBeenCalled();
+    clock += 400;
     window.App.disclosure.panel(panel, true);
     menu.getBoundingClientRect = () => ({ height: 440 });
     resize();
@@ -108,6 +114,7 @@ describe("App.popover on a phone: one sheet", () => {
     menu.getBoundingClientRect = () => ({ height: 500 });
     resize();
     expect(menu.animate).toHaveBeenCalledTimes(1);
+    expect(menu.animate.mock.calls[0][0]).toEqual([{ height: "440px" }, { height: "500px" }]);
   });
 
   it("presents the open popover as a sheet with a grip, over a scrim, the page inert", async () => {

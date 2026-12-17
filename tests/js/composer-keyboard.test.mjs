@@ -158,6 +158,32 @@ describe("composer keyboard in the iPhone app", () => {
     window.close();
   });
 
+  it("clears new native lines only when the last answer was in view", () => {
+    const { window, document, tell, section } = phone({ app: true });
+    document.documentElement.classList.add("native-chat");
+    const { resizeTarget } = window.App.composerKeyboard;
+    tell({ ...comes.detail, height: 328, duration: 0 });
+    let end = 487;
+    Object.defineProperty(window, "scrollY", { value: 1100 });
+    document.querySelector(".container").getBoundingClientRect = () => ({ bottom: end });
+    section().getBoundingClientRect = () => ({ bottom: 546 });
+    const field = document.querySelector(".chat-input-container");
+    field.getBoundingClientRect = () => ({ top: 465 });
+    expect(resizeTarget(22)).toBe(1122);
+    end = 474;
+    expect(resizeTarget(22)).toBe(1109);
+    end = 620;
+    expect(resizeTarget(22)).toBeNull();
+    end = 465;
+    field.getBoundingClientRect = () => ({ top: 487 });
+    expect(resizeTarget(-22)).toBe(1078);
+    window.App.chatScroll = { floorTop: () => 1092 };
+    expect(resizeTarget(-22)).toBe(1092);
+    document.documentElement.classList.remove("native-chat");
+    expect(resizeTarget(-22)).toBeNull();
+    window.close();
+  });
+
   it("cancels the keyboard ride when a chat jump takes ownership", () => {
     const { window, tell } = phone({ app: true });
     const frames = new Map();

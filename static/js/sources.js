@@ -177,9 +177,9 @@ function createSourceGlyph() {
   return glyph;
 }
 
-function createSourceRefIcon(src, label) {
+function createSourceRefIcon(src) {
   const host = getSourceHost(src);
-  if (!host) return createSourceGlyph(label);
+  if (!host) return createSourceGlyph();
   // Same privacy-preserving proxy as the model-answer chips and the public
   // pages: the browser only ever talks to consens.io.
   const fav = document.createElement("img");
@@ -193,9 +193,32 @@ function createSourceRefIcon(src, label) {
   fav.width = 14;
   fav.height = 14;
   fav.addEventListener("error", () => {
-    if (fav.isConnected || fav.parentNode) fav.replaceWith(createSourceGlyph(label));
+    if (!fav.parentNode) return;
+    // Keep the same grid cell and size when the network fails.
+    const globe = createSourceGlyph();
+    for (const cls of fav.classList) if (cls !== "src-ref-favicon") globe.classList.add(cls);
+    fav.replaceWith(globe);
   });
   return fav;
+}
+
+// A stack identifies sites. The button and its sheet count individual
+// pages, including multiple citations hosted on the same site.
+function sourceSiteStack(sources) {
+  const stack = document.createElement("span");
+  stack.className = "answer-source-sites";
+  stack.setAttribute("aria-hidden", "true");
+  const sites = new Set();
+  for (const source of sources) {
+    const host = getSourceHost(source);
+    if (!host || sites.has(host) || !getSafeSourceHref(source)) continue;
+    sites.add(host);
+    const site = document.createElement("span");
+    site.append(createSourceRefIcon(source));
+    stack.append(site);
+    if (sites.size === 3) break;
+  }
+  return stack;
 }
 
 // Entries: [{src, number, token}] in citation order, unique by number/token.
@@ -233,7 +256,7 @@ function fillSourceRef(el, refs, options = {}) {
   const label = sourceRefLabel(first);
   const href = getSafeSourceHref(first.src);
   el.replaceChildren();
-  el.append(createSourceRefIcon(first.src, label));
+  el.append(createSourceRefIcon(first.src));
   const text = document.createElement("span");
   text.className = "src-ref-label";
   text.textContent = label;
@@ -1107,7 +1130,7 @@ const sourceTeaser = (function () {
         meta.appendChild(index);
       }
       const label = getSourcePillLabel(src, entry.token);
-      const icon = createSourceRefIcon(src, label);
+      const icon = createSourceRefIcon(src);
       icon.classList.add("source-teaser-favicon");
       meta.appendChild(icon);
       const hostEl = document.createElement("span");
@@ -1297,7 +1320,7 @@ const sourceSheet = (function () {
     const label = getSourcePillLabel(entry.src, entry.token);
     const meta = document.createElement("span");
     meta.className = "source-sheet-meta";
-    const icon = createSourceRefIcon(entry.src, label);
+    const icon = createSourceRefIcon(entry.src);
     icon.classList.add("source-sheet-icon");
     const host = document.createElement("span");
     host.className = "source-sheet-host";
@@ -1512,6 +1535,5 @@ window.prepareResponseSources = prepareResponseSources;
 window.renderModelResponseWithSources = renderModelResponseWithSources;
 window.App.sourceTeaser = sourceTeaser;
 window.App.sourceSheet = sourceSheet;
-// Copy paths (Copy consensus, citation) read pills through these helpers:
-// a pill's text in the DOM is "domain +2", which is no plain-text citation.
-window.App.sourceRefs = Object.freeze({ plainText: sourceRefPlainText, urls: sourceRefUrls });
+// The display text "domain +2" is neither a list of sites nor a citation.
+window.App.sourceRefs = Object.freeze({ plainText: sourceRefPlainText, urls: sourceRefUrls, stack: sourceSiteStack });

@@ -83,6 +83,7 @@
   // Der Composer waechst gerade um eine Zeile: erst danach steht fest, wohin
   // gescrollt werden muss, damit Zitat UND Feld im Bild sind.
   function focusComposer() {
+    if (window.App.nativeChat?.focus()) return;
     const { input, box } = els();
     window.App.composer?.expand?.();
     if (input) {

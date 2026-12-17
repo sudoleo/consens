@@ -60,6 +60,83 @@ import WebKit
         #expect(shell.navigation?.visible == false)
     }
 
+    @Test func earlyTypingSurvivesRestoreAndAnAcknowledgementCannotMoveTheCaret() async throws {
+        let shell = try await page()
+        let early = "Mein Entwurf 👋 ' \" \\"
+        shell.chat.edited(early)
+        let file = Self.checkout.appending(
+            path: "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/chat-controls.json")
+        let request = try String(contentsOf: file, encoding: .utf8)
+        let mounted =
+            try await shell.page.callJavaScript(
+                """
+                window.edits = [];
+                App.nativeChat = { receive: message => { edits.push(message); return true; } };
+                window.snapshot = JSON.parse(fixture).request.payload;
+                return await App.native.setChatControls(snapshot)
+                """, arguments: ["fixture": request]) as? Bool
+        #expect(mounted == true)
+        let combined = early + "\n\nMehr dazu? 🪐"
+        #expect(shell.chat.draft == combined)
+        shell.chat.edited(combined + "!")
+        _ = try await shell.page.callJavaScript("return await App.native.setChatControls({...snapshot, model:'B'})")
+        #expect(shell.chat.draft == combined + "!")
+        shell.chat.perform(.send)
+        await shell.chat.finishEditing()
+        let edits = try await shell.page.callJavaScript("return edits.map(m => m.text)") as? [String]
+        #expect(edits?.first == combined)
+        #expect(edits?.last == combined + "!")
+        let last = try await shell.page.callJavaScript("return edits.at(-1).action") as? String
+        #expect(last == "send")
+        _ = try await shell.page.callJavaScript(
+            "return await App.native.setChatControls({...snapshot, revision:4, text:'', caret:0, submit:'stop'})")
+        #expect(shell.chat.draft.isEmpty)
+        shell.chat.perform(.send)
+        await shell.chat.finishEditing()
+        let sent = try await shell.page.callJavaScript("return edits.filter(m => m.action === 'send').length") as? Int
+        #expect(sent == 1)
+    }
+
+    @Test func aReplacedDocumentOrAccountNeverInheritsPendingEdits() async throws {
+        let shell = try await page()
+        let file = Self.checkout.appending(
+            path: "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/chat-controls.json")
+        _ = try await shell.page.callJavaScript(
+            """
+            window.edits = [];
+            App.nativeChat = { receive: m => { edits.push(m); return true; } };
+            window.snapshot = JSON.parse(fixture).request.payload;
+            return await App.native.setChatControls(snapshot)
+            """, arguments: ["fixture": try String(contentsOf: file, encoding: .utf8)])
+        shell.chat.edited("private")
+        _ = try await shell.page.callJavaScript(
+            "return await App.native.setChatControls({...snapshot, channel:'other', text:'second', caret:6})")
+        #expect(shell.chat.draft == "second")
+        await shell.chat.finishEditing()
+        let sent = try await shell.page.callJavaScript("return edits.filter(m => m.channel === 'other').length") as? Int
+        #expect(sent == 0)
+        shell.chat.edited("pending")
+        shell.chat.committed()
+        #expect(shell.chat.controls == nil && shell.chat.draft.isEmpty)
+    }
+
+    @Test func answerSymbolsAreCompleteAndOnlyInstalledOnOurPage() async throws {
+        let shell = try await page()
+        let active = "return document.documentElement.classList.contains('native-answer-icons')"
+        await AnswerSymbols.install(in: shell.page, origin: "https://example.org")
+        #expect(try await shell.page.callJavaScript(active) as? Bool == false)
+        await AnswerSymbols.install(in: shell.page, origin: origin.absoluteString)
+        #expect(try await shell.page.callJavaScript(active) as? Bool == true)
+        let complete =
+            try await shell.page.callJavaScript(
+                """
+                const style = getComputedStyle(document.documentElement);
+                return ['copy','clear','share','notes','sources','watch','watching','more','answers','differences']
+                    .every(key => style.getPropertyValue('--answer-icon-' + key).includes('data:image/png;base64,'));
+                """) as? Bool
+        #expect(complete == true)
+    }
+
     @Test func aHapticTheAppDoesNotHaveIsRefusedAndTheAlwaysThereOneStaysQuiet() async throws {
         let shell = try await page()
         let code =

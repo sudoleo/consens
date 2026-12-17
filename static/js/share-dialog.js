@@ -754,7 +754,8 @@
       button.title = "Share this answer as a public page";
       button.setAttribute("aria-label", "Share this answer publicly");
       button.addEventListener("click", () => shareAgentAnswer({
-        chatId: button._chatId || visibleChatId(), turnId: button._turnId, trigger: button, question: button._question
+        chatId: button._chatId || visibleChatId(), turnId: button._turnId,
+        trigger: window.App.answerCopy?.opener?.(button) || button, question: button._question
       }));
       answerBody._sharePill = button;
     }

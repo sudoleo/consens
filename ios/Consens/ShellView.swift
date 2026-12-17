@@ -2,13 +2,12 @@ import ConsensKit
 import SwiftUI
 import WebKit
 
-/// consens.io/app edge to edge: the page draws under the status bar and
-/// the home indicator and keeps clear of them with its own safe-area insets,
-/// and it meets the keyboard itself (composer-keyboard.js, told by
-/// `KeyboardRelay`). Until the page has painted, the cover stands over it.
+/// The document keeps its full viewport while the native editor follows
+/// the keyboard independently. Only the foreground surface accepts taps.
 struct ShellView: View {
     let shell: Shell
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -32,6 +31,13 @@ struct ShellView: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: shell.navigation?.visible)
                 .ignoresSafeArea(.keyboard)
+            if shell.phase == .ready, let controls = shell.chat.controls, controls.visible {
+                VStack {
+                    ChatHeader(chat: shell.chat, controls: controls)
+                    Spacer(minLength: 0)
+                }
+                .ignoresSafeArea(.keyboard)
+            }
             if shell.phase != .ready {
                 Cover(phase: shell.phase, retrying: shell.retrying, retry: shell.retry)
                     // A disappearing cover may still be on screen when the
@@ -39,9 +45,17 @@ struct ShellView: View {
                     .allowsHitTesting(shell.phase.failed)
                     .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
+            ChatComposer(chat: shell.chat, launching: shell.phase == .covered)
+                .ignoresSafeArea(.keyboard)
+                .opacity(shell.phase.failed ? 0 : 1)
+                .allowsHitTesting(
+                    shell.phase == .covered || (shell.phase == .ready && shell.chat.controls?.visible == true))
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.phase)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.retrying)
         .preferredColorScheme(shell.appearance.map { $0 == .dark ? .dark : .light })
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { shell.leftForeground() }
+        }
     }
 }

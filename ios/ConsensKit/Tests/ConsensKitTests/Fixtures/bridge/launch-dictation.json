@@ -1,0 +1,7 @@
+{
+  "request": {
+    "v": 1,
+    "type": "launch-dictation",
+    "payload": { "action": "begin", "account": "example" }
+  }
+}

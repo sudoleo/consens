@@ -41,7 +41,9 @@ def test_source_pill_favicons_only_use_the_own_proxy():
     assert '"/api/topics/favicon?d=" + encodeURIComponent(host)' in js
     assert "google.com" not in js and "s2/favicons" not in js
     # A failed favicon becomes a neutral glyph, never a broken image.
-    assert "createSourceGlyph(label)" in js
+    assert 'fav.addEventListener("error"' in js
+    assert "const globe = createSourceGlyph()" in js
+    assert "fav.replaceWith(globe)" in js
 
 
 def test_copy_paths_read_pills_through_the_shared_helper():

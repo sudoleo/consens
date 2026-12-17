@@ -1740,31 +1740,37 @@
     // is a detour on a phone. Only Agent reads a text file whole; a guest,
     // a draft with no free slot, or a short paste (a sentence into a long
     // draft) keeps the text in the field, where Send says what is wrong.
-    function pasteLongText(event) {
+    function pasteLongText(text) {
       if (window.App?.runMode?.effective?.() !== "agent" || !canAttach()) return;
       if (window.pendingAttachments.length + pendingFileReads >= ATTACH_MAX_FILES) return;
-      const text = String(event.clipboardData?.getData?.("text/plain") || "");
       const maxChars = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
       if (!text.trim() || messageLength(text) <= maxChars / 8) return;
       const value = questionInput.value;
       const start = questionInput.selectionStart ?? value.length;
       const end = questionInput.selectionEnd ?? start;
       if (messageLength(value.slice(0, start) + text + value.slice(end)) <= maxChars) return;
-      event.preventDefault();
       addFiles([new File([text], pastedTextName(), { type: "text/plain" })], { source: "paste_text" });
       const limit = window.App?.format?.number?.(maxChars) || String(maxChars);
       window.App?.composerNotice?.show(`With the pasted text your message would be over ${limit} characters, so it is attached as a text file.`, { tone: "info" });
+      return true;
     }
+
+    function pasteImages(files) {
+      addFiles(files, { source: "paste", imagesOnly: true });
+    }
+
+    window.App.attachments.pasteLongText = pasteLongText;
+    window.App.attachments.pasteImages = pasteImages;
 
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {
         const files = isOfficeText(event.clipboardData) ? [] : transferFiles(event.clipboardData).filter(isImageLike);
         if (!files.length) {
-          pasteLongText(event);
+          if (pasteLongText(String(event.clipboardData?.getData?.("text/plain") || ""))) event.preventDefault();
           return;
         }
         event.preventDefault();
-        addFiles(files, { source: "paste", imagesOnly: true });
+        pasteImages(files);
       });
     }
 

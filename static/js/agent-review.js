@@ -461,7 +461,7 @@
     differences: 'M12 20v-7M12 13 5 6M12 13l7-7M5 11V6h5M14 6h5v5',
     answers: 'M4 4h12v10H8l-4 4V4ZM16 8h4v12l-4-4h-4',
     sources: 'M14 3H5v18h14V8ZM14 3v5h5M8 12h8M8 16h6',
-    notes: 'M4 5h16v11H10l-5 4v-4H4V5ZM8 9h8M8 12.5h5',
+    notes: 'M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-8l-5 4v-4.2A3 3 0 0 1 3 14V7a3 3 0 0 1 3-3ZM8 9h8M8 12.5h5',
     clear: 'M5 12.5l4.5 4.5L19 7',
   };
   // A cell's count is read with its word, "4 notes": on a phone the row
@@ -484,6 +484,7 @@
     button.dataset.i18nContext = 'answer tabs';
     button.type = 'button';
     button.dataset.section = section;
+    button.dataset.glyph = glyph;
     button.setAttribute('aria-controls', 'modelAnswerReader');
     button.setAttribute('aria-label', count === null ? label : countedLabel(label, count));
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -497,9 +498,16 @@
     if (count !== null) button.append(node('span', 'consensus-tab-count', String(count)));
     return button;
   }
-  // The row under an answer is one part, whatever it holds (sources only, a
-  // comparison, a review, Watch and Share): the same nav, the same cells,
-  // on a phone one row of glyphs (agent-chat.css).
+  const actionOpener = button => App.answerCopy?.opener?.(button) || button;
+  function sourceAction(sources) {
+    const button = evidenceButton('sources', 'Sources', sources.length);
+    if (App.sourceRefs?.stack) {
+      const sites = App.sourceRefs.stack(sources);
+      if (sites.childElementCount) button.prepend(sites);
+    }
+    return button;
+  }
+  // The same cells back both the evidence row and its action menu.
   function evidenceNav() {
     const nav = node('nav', 'consensus-footer-tabs agent-evidence-links agent-evidence-grid');
     nav.setAttribute('aria-label', 'Explore answer evidence');
@@ -547,14 +555,17 @@
     const fresh = marks.filter(el => !body._revealAt.has(el.textContent));
     // New marks follow one another from now on, or from the end of a
     // sequence still under way.
-    const step = Math.min(38, REVEAL_STROKE_MS / Math.max(1, fresh.length));
+    const compact = document.documentElement.classList.contains('native-chat')
+      || window.matchMedia?.('(min-width: 641px)').matches;
+    const stroke = compact ? (App.motion?.ms('sheet') ?? 240) : REVEAL_STROKE_MS;
+    const step = Math.min(compact ? 16 : 38, stroke / Math.max(1, fresh.length));
     let at = Math.max(now, body._revealNext || 0);
     for (const el of fresh) {
       body._revealAt.set(el.textContent, still ? -Infinity : at);
       at += step;
     }
     if (fresh.length && !still) body._revealNext = at;
-    const end = Math.max(...marks.map(el => body._revealAt.get(el.textContent))) + REVEAL_STROKE_MS;
+    const end = Math.max(...marks.map(el => body._revealAt.get(el.textContent))) + stroke;
     if (!(end > now)) return; // Every stroke is over: the marks stand.
     let start = now;
     for (const el of moving) {
@@ -562,7 +573,8 @@
       // A node that carries its delay already is mid-stroke: left alone.
       if (el.style.getPropertyValue('--cx-reveal-delay')) continue;
       // Long over (a mark that stood before these): far enough back that it never strokes again.
-      const delay = Number.isFinite(start) ? Math.round((el.matches(MARKS) ? start : start + 260) - now) : -60000;
+      const badgeDelay = compact ? 60 : 260;
+      const delay = Number.isFinite(start) ? Math.round((el.matches(MARKS) ? start : start + badgeDelay) - now) : -60000;
       el.style.setProperty('--cx-reveal-delay', `${Math.max(delay, -60000)}ms`);
     }
     body.classList.add('is-marks-revealing');
@@ -1692,19 +1704,23 @@
     if (advice.length && answered) cells.push(['answers', 'Answers', answered, 'answers']);
     if (turnSources.length) cells.push(['sources', 'Sources', turnSources.length, 'sources']);
     for (const [section, label, number, glyph] of cells) {
-      const button = evidenceButton(section, label, number, glyph);
+      const button = section === 'sources' ? sourceAction(turnSources) : evidenceButton(section, label, number, glyph);
       if (pending && !early && section === 'differences') {
         button.disabled = true; button.classList.add('is-pending');
       } else if (section === 'answers') {
-        button.addEventListener('click', () => App.answerReader?.openContext(firstAnswered, { section, trigger: button }));
+        button.addEventListener('click', () => App.answerReader?.openContext(firstAnswered, { section, trigger: actionOpener(button) }));
       } else if (section === 'differences') {
         button.addEventListener('click', () => {
-          if (notesSheet(body, count)) App.claimPopover.list(body, { trigger: button, details: () => open(section, { trigger: button }) });
-          else open(section, { trigger: button });
+          const trigger = actionOpener(button);
+          if (notesSheet(body, count)) App.claimPopover.list(body, { trigger, details: () => open(section, { trigger }) });
+          else open(section, { trigger });
         });
       } else if (section === 'sources') {
-        button.addEventListener('click', () => sourcesSheet(turnSources, button) || open(section, { trigger: button }));
-      } else button.addEventListener('click', () => open(section, { trigger: button }));
+        button.addEventListener('click', () => {
+          const trigger = actionOpener(button);
+          sourcesSheet(turnSources, trigger) || open(section, { trigger });
+        });
+      } else button.addEventListener('click', () => open(section, { trigger: actionOpener(button) }));
       tabs.append(button);
     }
     for (const context of advice) App.answerReader?.refreshContext(context);
@@ -1771,9 +1787,11 @@
       const context = { key: `agent-sources:${evidence.key || body.id || evidence.question}`, question: evidence.question || 'Answer sources',
         answers: [], sections: ['sources'], renderPanel: () => sourcePanel(turnSources, read) };
       const nav = evidenceNav();
-      const button = evidenceButton('sources', 'Sources', turnSources.length);
-      button.addEventListener('click', () => sourcesSheet(turnSources, button)
-        || App.answerReader?.openContext(context, {section: 'sources', trigger: button}));
+      const button = sourceAction(turnSources);
+      button.addEventListener('click', () => {
+        const trigger = actionOpener(button);
+        sourcesSheet(turnSources, trigger) || App.answerReader?.openContext(context, {section: 'sources', trigger});
+      });
       nav.append(button);
       // The answer's actions stay behind the links (renderAudit).
       host.replaceChildren(nav, ...[...host.children].filter(child => child.matches('.consensus-share-pill')));
@@ -1922,8 +1940,12 @@
       const agreement = agreementNode(context.check, context.modelCount);
       if (agreement) host.append(agreement);
       for (const [section, label, count] of context.links()) {
-        const button = evidenceButton(section, label, count);
-        button.addEventListener("click", () => App.answerReader?.openContext(context, { section, trigger: button }));
+        const button = section === 'sources' ? sourceAction(turnSources) : evidenceButton(section, label, count);
+        button.addEventListener("click", () => {
+          const trigger = actionOpener(button);
+          if (section === 'sources' && App.nativeChat && sourcesSheet(turnSources, trigger)) return;
+          App.answerReader?.openContext(context, { section, trigger });
+        });
         tabs.append(button);
       }
     }

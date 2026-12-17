@@ -1,9 +1,10 @@
 # iPhone-App
 
-Die App verbindet eine SwiftUI-Tab-Leiste mit einer einzigen `WebPage` für
-`https://www.consens.io/app`. Chat, Modellwahl und Prüfung nutzen dieselbe
-Oberfläche wie das Web. iOS übernimmt außerdem Google-Anmeldung, Dateien und
-Fotos, externe Links in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild.
+Die App verbindet die SwiftUI-Tab-Leiste und den Chat-Kopf mit einem nativen
+UIKit-Textfeld. Eine gemeinsame `WebPage` für `https://www.consens.io/app`
+zeigt den Verlauf, die Nachrichten, die Modellwahl und die Prüfung.
+iOS übernimmt außerdem Google-Anmeldung, Dateien und Fotos, externe Links
+in Safari, Teilen, Haptik, Tastatur und Erscheinungsbild.
 Später kommen Apple-Login, Universal Links, Push
 und „Frag consens“ über Siri und Kurzbefehle dazu.
 
@@ -114,9 +115,12 @@ läuft im Hintergrund.
   Zeichen an derselben Stelle (`Cover.markWidth`, `test_brand_assets.py`
   hält beide gleich). Sie steht über der WebView, bis die Seite `ready`
   sagt. Dauert es länger als 1,3 Sekunden, erscheint ein kleines
-  Fortschrittsrad unter dem Zeichen. `native-bridge.js` meldet dies zwei Animationsframes nach Einrichtung
-  von Eingabefeld und Tastatur, auch wenn Firebase noch lädt. Ab diesem
-  Moment erreichen Eingaben und VoiceOver die Seite. Die Abdeckung blendet
+  Fortschrittsrad unter dem Zeichen. Über der Abdeckung ist das native
+  Eingabefeld bereits bedienbar. Senden und Anhänge warten auf die
+  Freigabe durch die Seite. Zwei Animationsframes nach Einrichtung des
+  Web-Felds wartet `native-bridge.js` noch höchstens 150 ms auf die
+  erste Rückmeldung von `App.nativeChat` und meldet `ready`. Damit
+  erreichen Gesten und VoiceOver auch die Seite. Die Abdeckung blendet
   in 120 ms aus, bei „Bewegung reduzieren“ verschwindet sie sofort. Kommt kein `ready` (eine ältere
   Seite, ein Fehler im Skript), fällt sie spätestens 4 s nach dem Commit
   (`Shell.coverLimit`). Das Zeichen gehört zum Startbildschirm und zur
@@ -212,8 +216,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
   Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf
-  mit Leiste. Beim Schreiben in Chat und erster Watch schließt „Fertig“
-  die Tastatur und lässt den Text stehen. Das Chat-Feld hat auf beiden
+  mit Leiste. Beim Schreiben schließen „Tastatur ausblenden“ im nativen
+  Chat und „Fertig“ im Web-Feld die Tastatur und lassen den Text stehen.
+  Das Chat-Feld hat auf beiden
   Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich.
   Beim Schließen der Tastatur gleitet die Leiste hinter ihr zurück.
 - Die Prüfer stehen auf dem regulären Startbildschirm unter der Überschrift,
@@ -236,9 +241,70 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   im Feld. Der Dialog und die Prüfung der Zustimmung auf dem Server sind
   dieselben wie im Browser.
 
+## Native Chat-Bedienung
+
+- `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
+  verbindet ein `UITextView` mit Plus, Mikrofon und Senden auf derselben
+  Glasfläche. Eine kurze Frage und der Platzhalter stehen zwischen den
+  Tasten. Sobald der Text dort umbricht, nutzt er die Breite über den
+  Tasten mit je 16 pt Rand. Den Wechsel zurück entscheidet weiter der Platz
+  zwischen den Tasten. So bleibt eine Frage, die nur oben einzeilig ist,
+  beim nächsten Zeichen stabil. Die untere Tastenzeile bleibt an ihrem Ort.
+  Dynamische Schrift, Eingabemethoden und das Rückgängigmachen bleiben bei
+  UIKit. Die lokale Darstellung reagiert auf jede Eingabe. Erste Eingabe
+  und Leeren gehen sofort an die Seite, weitere Änderungen werden bis zu
+  90 ms gebündelt. Senden, Stopp und Diktat liefern die letzte Fassung
+  mit. Vor einem Tabwechsel übergibt die App noch ausstehende Zeichen.
+- `ChatHeader` folgt Modell, Titel und Status der Seite. `native-chat.js`
+  nutzt die vorhandenen Web-Aktionen und kontrolliert Konto, Entwurf,
+  Sendezustand und Vordergrund vor jedem Aufruf. `channel` kennzeichnet
+  Dokument und Konto, `revision` eine Ersetzung des Entwurfs durch die
+  Seite. Ein verspäteter Tastendruck kann dadurch eine abgeschickte Frage
+  nicht zurückholen. Ein früher Entwurf und ein gleichzeitig
+  wiederhergestellter Text bleiben gemeinsam editierbar.
+- `chat-controls` greift zusammen mit `navigation` bis 640 px. Erst eine
+  Bestätigung mit `completed: true` aktiviert `html.native-chat`.
+  `start` und `thread` zeigen die nativen Bedienelemente, `covered`
+  lässt Platz für die Vordergrundansicht und `web` für die Web-Eingabe.
+  Eine ältere Seite mit Web-Eingabe kann den frühen Entwurf übernehmen.
+  `AnswerSymbols` erzeugt die Masken der Antwortaktionen lokal aus SF
+  Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich.
+- „…“ öffnet die jeweils verfügbaren Aktionen. „Quellen“ zeigt bis zu
+  drei verschiedene Websites und öffnet die Liste aller Quellseiten.
+  Ein fehlendes Bild lässt die Größe der Taste unverändert.
+
+### Direkt diktieren
+
+Die Voreinstellung ist aus. Unter **Einstellungen › Konto › Diktieren ›
+Beim Start direkt diktieren** bestätigen Nutzer die Anbieter und die
+Audiofreigabe sowie die Wahl auf dem Gerät. iOS fragt nach Mikrofonzugriff.
+`LaunchDictation` merkt sich lokal pro Herkunft einen SHA-256-Wert des
+gewählten Kontos. Abmelden, Kontowechsel, Widerruf oder entzogene
+Mikrofonfreigabe heben die Wahl auf.
+
+Beim Kaltstart müssen in den ersten acht Sekunden eine bestätigte leere
+Startansicht, der aktuelle Kontostatus mit beiden Einwilligungen und die
+Systemfreigabe vorliegen. Die App muss im Vordergrund bleiben. Eine
+Interaktion, ein Entwurf, ein Fehler oder eine zweite Navigation beenden
+den Versuch. Für diesen einen Start gilt das WebKit-Recht einmalig bis zu
+zwei Sekunden, ausschließlich für das Mikrofon im eigenen Hauptframe.
+Das Aufnahmefenster zeigt den Pegel und die verbleibende Zeit. „Stoppen“
+bestätigt die Übertragung. Nach 90 Sekunden wartet die Aufnahme lokal auf
+„In Text umwandeln“. Abbruch und Wechsel in den Hintergrund verwerfen
+die lokale Aufnahme. Das Transkript erscheint als Entwurf.
+Bei manuellem Diktat startet die Umwandlung auch am Zeitlimit.
+
 ## Tastatur
 
-- Mit Tabs folgt die feste Eingabe der Tastatur über `bottom`. Ein Tipp
+- Das native Feld folgt `keyboardLayoutGuide`, auch beim Ziehen und
+  Zurückfedern der Tastatur. Die Seite erhält die Höhe des Felds als
+  `--native-editor-height`. Die erste Tastaturmeldung kann vor dem Laden
+  der Web-Seite eintreffen. Bei der Übergabe wiederholt die App dann nur
+  die aktuelle Kante ohne Animation. Return auf einer Hardware-Tastatur
+  sendet eine sendebereite Frage. Shift-Return und die Bildschirmtastatur
+  fügen einen Umbruch ein. Die Bestätigung einer laufenden
+  Eingabemethoden-Auswahl hat Vorrang.
+- Beim Web-Feld mit Tabs folgt die feste Eingabe der Tastatur über `bottom`. Ein Tipp
   fokussiert das Feld sofort. Die Größenänderung beginnt mit der
   Tastaturmeldung oder der ersten Eingabe. Bei angeschlossener Tastatur
   ohne Meldung öffnet sich das Feld spätestens nach `--dur-state`.
@@ -259,13 +325,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Geräts erhalten. `KeyboardDelivery` puffert bei inaktiver Szene nur
   die letzte Tastaturkante und liefert beim Aktivieren eine geänderte
   Höhe mit Dauer null. Die Seite verwirft beim Ausblenden laufende
-  Tastatur- und Scrollbewegungen. Während der Finger die Tastatur
-  zieht, meldet iOS keine Rahmen, erst beim Loslassen das Ziel: Der Composer
-  bleibt so lange stehen und sinkt dann in der Kurve der Tastatur. Ihm
-  Bild für Bild nachzuliefern (Finger oder `keyboardLayoutGuide` mit
-  Display-Link, Seite ohne Mitnehmen des Threads, ein Zurückfedern der
-  Tastatur ohne eigene Meldung) hieße, die Seite zu bewegen, während derselbe
-  Finger sie scrollt; das ist bewusst offen gelassen.
+  Tastatur- und Scrollbewegungen. Das Web-Feld erhält beim interaktiven
+  Ziehen erst beim Loslassen das Ziel. Das native Feld bewegt sich bereits
+  während des Ziehens mit der Tastatur.
 - **WebKit bleibt draußen:** `KeyboardRelay` meldet die WebView von den
   Tastatur-Benachrichtigungen ab. Ohne das verkleinert WebKit den sichtbaren
   Bereich, schiebt ihn über die Seite und scrollt zum Feld; der Composer
@@ -329,6 +391,8 @@ App-Version**.
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`. |
+| `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
+| `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |
 | `haptics` | `{kind}`: `selection`, `light`, `medium`, `success`, `warning`, `error` | `{}` | `App.haptic(kind)`; ein anderer `kind` ist `invalid` |
 | `share` | `{title?, text?, url?}` (Text oder Link nötig, Link nur `http(s)`) | `{completed}`: geteilt oder Sheet geschlossen | `App.share(...)`; im Browser `navigator.share` |
@@ -430,7 +494,9 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   HTTP-503-Antwort. Er tippt auf „Erneut versuchen“ und schreibt in das
   Feld der wieder erreichbaren Seite. Der Tab-Test beginnt mit einem Tipp
   auf die native Leiste, schreibt in die Seite und prüft Sprache, Auswahl,
-  Text und Sichtbarkeit beim Wechsel. Alle nutzen den regulären App-Start
+  Text und Sichtbarkeit beim Wechsel. Der Editor-Test schreibt schon beim
+  Laden und prüft die Tasten in der mehrzeiligen Eingabe. Die Tests
+  nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.
 - `pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_ios_navigation.py`

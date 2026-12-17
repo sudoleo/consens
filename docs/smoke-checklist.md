@@ -1660,8 +1660,30 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Text eingeben, die Tastatur schließen und erneut tippen. Mehrmals
       wiederholen, auch mit Doppeltipp zum Markieren. Die App bleibt offen,
       der Entwurf erhalten und die Eingabe reagiert bei jedem Versuch.
+- [ ] Die Antwort auf `/app` verzögern. Über der Abdeckung schreiben,
+      bis der Text umbricht. Nach dem Laden bleiben Entwurf und Tastatur
+      erhalten. Plus, Mikrofon und Senden sitzen in einer Fläche auf
+      derselben Höhe. Kurze Eingaben stehen zwischen den Tasten. Beim
+      ersten Umbruch wechselt der ganze Text über die Tasten, auch bei
+      einem manuellen Zeilenwechsel. Beim Kürzen bleibt er dort, bis er
+      zwischen die Tasten passt. Nach Senden oder Leeren steht der
+      Platzhalter wieder neben dem Plus. Auch mit großer Schrift prüfen.
+      Das Ende einer langen Antwort öffnen und eine mehrzeilige Rückfrage
+      schreiben. Das Ende bleibt über dem Feld sichtbar. Wer nach oben
+      scrollt, behält die Lesestelle.
+- [ ] In einer geprüften Antwort „…“ antippen, kopieren und die
+      Anmerkungen öffnen. „Quellen“ führt direkt zur vollständigen Liste,
+      auch bei mehreren Seiten derselben Domain und ohne geladene Icons.
+      Nach dem Schließen ist wieder die zugehörige Taste erreichbar.
+- [ ] Diktat mit einem Testkonto und Testton prüfen. Die Startoption
+      unter Einstellungen › Konto › Diktieren ist zunächst aus. Einschalten,
+      Freigaben bestätigen und mit leerem Chat kalt starten. Die Aufnahme
+      ist sichtbar. Abbrechen, Hintergrund und das 90-Sekunden-Limit lösen
+      keinen Upload aus. Erst „Stoppen“ bzw. „In Text umwandeln“ füllt den Entwurf.
+      Bei Rückkehr, mit bestehendem Entwurf, nach Widerruf und nach
+      Kontowechsel bleibt das Mikrofon aus.
 - [ ] Auf dem Start „Chat“ erneut antippen, eine Frage schreiben und oben
-      „Fertig“ wählen. Über Verlauf, Watches und Profil zurück zu Chat.
+      „Tastatur ausblenden“ wählen. Über Verlauf, Watches und Profil zurück zu Chat.
       Die Frage steht noch im Feld. In der Verlaufssuche lässt sich die
       Tastatur mit „Abbrechen“ schließen. Der Wechsel zwischen den Tabs
       verwirft auch keinen angefangenen Watch-Auftrag.
@@ -1690,13 +1712,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       und eine Frage aufklappen. Die Tab-Leiste weicht der Unterseite
       und dem Hilfeblatt. Beim Schließen ist wieder „Profil“ ausgewählt.
 - [ ] Tastatur, auch am Gerät: keine Leiste mit Pfeilen und „Fertig“ über
-      ihr; der Composer fährt im Takt der Tastatur, steht an ihrer Kante,
-      ohne Lücke und ohne Sprung, Senden bleibt sichtbar, auf dem
+      ihr. Die native Eingabe folgt der Tastatur mit gleichmäßigem
+      Abstand. Senden bleibt sichtbar, auf dem
       Startbildschirm und im Chat. Der Thread darüber rutscht nicht weg.
-      Die Tastatur nach unten ziehen: sie folgt dem Finger; der Composer
-      bleibt stehen, solange der Finger zieht, und sinkt beim Loslassen in
-      ihrer Kurve an den Fuß (docs/ios-app.md), das Feld ist danach nicht
-      mehr aktiv.
+      Die Tastatur nach unten ziehen und wieder loslassen, auch einmal
+      auf halbem Weg abbrechen. Das native Feld bleibt an der Tastatur,
+      der Entwurf erhalten. Nach vollständigem Schließen endet die Eingabe.
 - [ ] Mit Hardware-Tastatur (am Gerät oder Simulator mit „Connect Hardware
       Keyboard“): Tippen ins Feld hebt nichts an, Senden mit Return.
 - [ ] Im Chat mit dem Finger schräg und seitlich über den Hintergrund
@@ -2074,15 +2095,14 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   Während der Antwort bleibt Stop nutzbar und ein neuer Entwurf kann entstehen.
 - [ ] Ein Fehler/Stop vor dem Versand erhält Text und Zitat im Composer.
   Ein inzwischen neu geschriebener Entwurf oder anderer Chat bleibt unverändert.
-- [ ] Unter jeder fertigen Agent-Antwort steht „Kopieren“ als Zelle der
-      Leiste (Anmerkungen · Quellen · Kopieren · Watch · Teilen), auch an
-      älteren Antworten im Chat und nach dem Neuladen. Ein Klick: Wort und
-      Glyphe wechseln kurz zu „Kopiert“ und Haken, nichts daneben rückt, kein
-      Toast. Einfügen in Word oder Mail behält Überschriften, Tabellen und
+- [ ] Im Browser lässt sich jede fertige Agent-Antwort über die Leiste
+      kopieren, auch im Verlauf und nach dem Neuladen. Der Haken und die
+      zugängliche Beschriftung „Kopiert“ erscheinen kurz, nichts daneben
+      rückt. Einfügen in Word oder Mail behält Überschriften, Tabellen und
       Links, Einfügen in ein Textfeld (Notizen, WhatsApp) gibt das Markdown;
       keine Prüfmarken, Quellen-Pillen als „(domain)“, Diagramme als Quelle.
       Nach einer Korrektur des Agenten stehen Kopieren, Watch und Teilen
-      weiter da. Handy (375 und 440 px, hell und dunkel): eine kleine Reihe
+      weiter zur Verfügung. Der mobile Browser (375 und 440 px, hell und dunkel) zeigt eine Reihe
       nur aus Glyphen, Kopieren · Teilen · Anmerkungen (mit Zahl) · Quellen
       (mit Zahl) · Watch, die erste Glyphe bündig mit dem Text, keine Wörter;
       Kopieren zeigt 1,6 s einen Haken und vibriert, nichts rückt. Hat die
@@ -2097,9 +2117,10 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Kopieren, Watch und Teilen unter einer Agent-Antwort erscheinen mit der
       Maus erst, wenn der Zeiger auf dieser Antwort steht (per Tab auch mit
       der Tastatur), und blenden danach wieder aus; Anmerkungen und Quellen
-      stehen immer da und rücken dabei nicht. Eine laufende Watch
-      („Watching“) bleibt sichtbar. Am Handy und Tablet ohne Maus stehen alle
-      drei immer da.
+      stehen immer da und rücken dabei nicht. Bis zu drei Seitenlogos
+      neben „Quellen“ sehen auch beim Ladefehler mit Ersatzsymbol gut aus.
+      Eine laufende Watch („Watching“) bleibt sichtbar. Im Browser ohne
+      Maus stehen alle drei immer da, in der iPhone-App unter „…“.
 - [ ] Stift links neben der neuesten eigenen Nachricht eines Agent-Chats,
       nur wenn kein Lauf läuft; mit der Maus erst, wenn der Zeiger auf der
       Nachricht steht (per Tab auch mit der Tastatur), am Handy immer

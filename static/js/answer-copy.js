@@ -2,7 +2,7 @@
 // answer-copy.js
 // Copy under an Agent answer, and the one preparation of an answer for the
 // clipboard (Copy consensus in consensus-actions.js copies through it too).
-// Export: window.App.answerCopy {button, clean, text, payload, write}.
+// Export: window.App.answerCopy {button, opener, clean, text, payload, write}.
 // (write: also what copies one table of an answer, markdown-stream.js.)
 // Uses window.App.sourceRefs (sources.js) and App.answerTail
 // (agent-workspace.js) at runtime.
@@ -129,7 +129,7 @@
   // share-dialog.js), a glyph and a word. Its feedback swaps both in place:
   // "Copied" stands over "Copy" in the same cell (components-watch.css), so
   // nothing beside it moves.
-  const COPY_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="agent-copy-glyph" d="M9 9h11v11H9zM15 5V3H3v12h2"></path><path class="agent-copied-glyph" d="M5 12.5l4.5 4.5L19 7"></path></svg>';
+  const COPY_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="agent-copy-glyph" d="M10.5 8h8A2.5 2.5 0 0 1 21 10.5v8a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 8 18.5v-8A2.5 2.5 0 0 1 10.5 8ZM15.5 5.5A2.5 2.5 0 0 0 13 3H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5"></path><path class="agent-copied-glyph" d="M5 12.5l4.5 4.5L19 7"></path></svg>';
   const COPIED_MS = 1600;
   function createPill(body) {
     const pill = document.createElement("button");
@@ -164,6 +164,10 @@
       }
       pill.classList.add("is-copied");
       label(true);
+      // On the phone the button itself lives behind "…" once its menu
+      // closes. Updating its label alone would be silent for VoiceOver.
+      const line = document.getElementById("answerStatus");
+      if (line && pill.isConnected) line.textContent = App.t("Copied");
       App.haptic?.("success");
       pill._copiedTimer = setTimeout(() => {
         pill.classList.remove("is-copied");
@@ -179,15 +183,12 @@
   const reviewRow = answerBody => answerBody._agentReview?.parentNode
     && answerBody._agentReview.parentNode === answerBody.parentNode ? answerBody._agentReview : null;
 
-  // On a phone the row under an answer is glyphs without words, five at
-  // most (agent-chat.css); a cell it has no room for (Answers) waits behind
-  // "…", a sheet that names each with its glyph and word. Which cells wait
-  // is the stylesheet's to say (display: none on a phone): this only reads
-  // it, and the "…" shows only where one waits. The evidence row keeps it
-  // among the answer's actions when it renders anew (agent-review.js keeps
-  // .consensus-share-pill), so it is placed once, at the row's end.
+  // The phone browser puts the overflow here, the native chat the whole
+  // row. Only CSS decides which cells wait. Keep the actual controls as
+  // the source of truth for this turn's permissions, counts and actions.
   const MORE_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>';
   let moreMenu = null;
+  let invoked = null;
   function closeMore() {
     if (!moreMenu) return;
     const { menu, more } = moreMenu;
@@ -196,23 +197,45 @@
     if (App.popover?.leave) App.popover.leave(menu, () => { App.popover.unregister(menu); menu.remove(); });
     else menu.remove();
   }
+  function opener(cell) {
+    // A sheet opened from "…" must return focus to a visible button.
+    // Keep its origin across the synchronous click without a layout read.
+    return invoked?.cell === cell ? invoked.more : cell;
+  }
+  const menuOrder = ["copy", "share", "differences", "sources", "answers", "watch"];
+  function action(cell) {
+    if (cell.classList.contains("agent-copy-pill")) return "copy";
+    if (cell.classList.contains("agent-share-pill")) return "share";
+    if (cell.classList.contains("agent-watch-pill")) return "watch";
+    return cell.dataset.section;
+  }
   function waitingCells(more) {
     const row = more.parentElement;
     return row ? [...row.querySelectorAll(".agent-evidence-link, .consensus-share-pill")]
-      .filter(cell => cell !== more && !cell.hidden && !cell.disabled && getComputedStyle(cell).display === "none") : [];
+      .filter(cell => cell !== more && !cell.hidden && !cell.disabled && getComputedStyle(cell).display === "none")
+      .sort((a, b) => menuOrder.indexOf(action(a)) - menuOrder.indexOf(action(b))) : [];
   }
-  function moreItem(cell) {
+  function moreItem(cell, more) {
     const item = document.createElement("button");
     item.type = "button";
     item.className = "bookmark-menu-item";
     item.setAttribute("role", "menuitem");
     item.tabIndex = -1;
     if (cell.dataset.i18nContext) item.dataset.i18nContext = cell.dataset.i18nContext;
+    const key = action(cell);
+    const watching = cell.classList.contains("is-watching");
+    item.dataset.answerAction = key;
+    item.dataset.glyph = watching ? "watching" : cell.dataset.glyph || key;
     const glyph = cell.querySelector("svg")?.cloneNode(true) || document.createElement("span");
+    glyph.querySelector(".agent-copied-glyph")?.remove();
     const word = document.createElement("span");
-    word.textContent = cell.querySelector(".consensus-tab-label, :scope > span")?.textContent || "";
+    if (key === "copy") word.textContent = "Copy answer";
+    else if (key === "share") word.textContent = "Share publicly";
+    else if (key === "watch") word.textContent = watching ? "Open Watch" : "Start Watch";
+    else word.textContent = cell.querySelector(".consensus-tab-label, :scope > span")?.textContent || "";
     const count = cell.querySelector(".consensus-tab-count")?.textContent;
     if (count) {
+      if (cell.hasAttribute("aria-label")) item.setAttribute("aria-label", cell.getAttribute("aria-label"));
       const number = document.createElement("span");
       number.className = "answer-more-count";
       number.textContent = count;
@@ -222,7 +245,9 @@
     item.addEventListener("click", event => {
       event.stopPropagation();
       closeMore();
-      cell.click();
+      if (!more.isConnected || !more.parentElement?.contains(cell) || cell.disabled || cell.hidden) return;
+      invoked = { cell, more };
+      try { cell.click(); } finally { invoked = null; }
     });
     return item;
   }
@@ -234,7 +259,7 @@
     menu.className = "bookmark-menu answer-more-menu";
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", "More actions");
-    menu.append(...cells.map(moreItem));
+    menu.append(...cells.map(cell => moreItem(cell, more)));
     App.popover?.register(menu, { close: () => closeMore() });
     App.popover?.opened(menu, { trigger: more });
     App.popover?.menuKeys?.(menu, { close: () => closeMore(), opener: more });
@@ -263,14 +288,13 @@
     });
     return more;
   }
-  function syncMore(answerBody) {
-    const review = reviewRow(answerBody);
-    if (!review?.querySelector(".agent-evidence-links")) {
+  function syncMore(answerBody, row) {
+    if (!row) {
       answerBody._morePill?.remove();
       return;
     }
     const more = answerBody._morePill || (answerBody._morePill = createMore());
-    if (more.parentNode !== review) review.append(more);
+    if (more.parentNode !== row) row.append(more);
   }
 
   // Every finished Agent answer has its Copy: the live one (agent-chat.js,
@@ -282,7 +306,9 @@
   // row Watch and Share stand in.
   function syncAnswerCopyButton(answerBody, { eligible = false } = {}) {
     if (!answerBody) return;
-    syncMore(answerBody);
+    const review = reviewRow(answerBody);
+    const nav = review?.querySelector(".agent-evidence-links");
+    if (nav || !eligible) syncMore(answerBody, nav && review);
     let pill = answerBody._copyPill;
     const ownRow = rowOf(pill);
     if (!eligible) {
@@ -296,8 +322,6 @@
       answerBody._copyPill = pill;
     }
     // Also off the page: a history turn is built before it is inserted.
-    const review = reviewRow(answerBody);
-    const nav = review ? review.querySelector(".agent-evidence-links") : null;
     if (nav) {
       if (nav.nextElementSibling !== pill) nav.after(pill);
       if (ownRow && !ownRow.children.length) ownRow.remove();
@@ -310,10 +334,11 @@
       row.className = "agent-watch-pill-row";
     }
     if (row.firstElementChild !== pill) row.prepend(pill);
+    if (App.nativeChat) syncMore(answerBody, row);
     if (ownRow && ownRow !== row && !ownRow.children.length) ownRow.remove();
     const after = review || App.answerTail?.(answerBody) || answerBody;
     if (!row.parentNode || (!sharedRow && after.nextElementSibling !== row)) after.after(row);
   }
 
-  App.answerCopy = { button: syncAnswerCopyButton, clean, text, payload, write };
+  App.answerCopy = { button: syncAnswerCopyButton, opener, clean, text, payload, write };
 })();

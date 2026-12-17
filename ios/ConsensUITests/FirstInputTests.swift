@@ -93,6 +93,67 @@ import XCTest
             XCTAssertFalse(retry.exists)
         }
 
+        @MainActor func testNativeFieldTakesTheFirstWordsBeforeTheServerAnswers() throws {
+            continueAfterFailure = false
+            let gate = DispatchSemaphore(value: 0)
+            let server = try serveInput(nativeEditor: true) {
+                gate.wait(timeout: .now() + 14) == .success
+            }
+            defer {
+                gate.signal()
+                server.cancel()
+            }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launch()
+            let question = app.textViews["chat.question"]
+            let send = app.buttons["chat.submit"]
+            XCTAssertTrue(question.waitForExistence(timeout: Self.firstPage))
+            XCTAssertFalse(send.isEnabled)
+            question.tap()
+            question.typeText("12")
+            expectText("12", in: question)
+            gate.signal()
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+            // No second tap. Replacing the responder when the page arrives
+            // would leave this keystroke without a destination.
+            question.typeText("3")
+            expectText("123", in: question)
+            XCTAssertGreaterThanOrEqual(send.frame.height, 44)
+            XCTAssertTrue(send.isHittable)
+            send.tap()
+            XCTAssertTrue(app.buttons["Sent 123"].waitForExistence(timeout: 5))
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+
+            // Only the newline input synthesizes a physical Return press
+            // in the iPhone simulator. The named .return key can be a no-op.
+            question.tap()
+            question.typeText("4")
+            XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            let options = app.buttons["chat.options"]
+            let mic = app.buttons["chat.dictate"]
+            let compact = question.frame
+            XCTAssertLessThanOrEqual(options.frame.maxX, compact.minX)
+            XCTAssertLessThanOrEqual(compact.minX - options.frame.maxX, 4)
+            XCTAssertLessThanOrEqual(compact.maxX, mic.frame.minX)
+            question.typeKey("\n", modifierFlags: .shift)
+            question.typeText("5")
+            expectText("4\n5", in: question)
+            XCTAssertTrue(options.isHittable && mic.isHittable)
+            XCTAssertGreaterThanOrEqual(options.frame.width, 44)
+            XCTAssertEqual(options.frame.midY, send.frame.midY, accuracy: 1)
+            XCTAssertEqual(options.frame.midY, mic.frame.midY, accuracy: 1)
+            let wide = question.frame
+            XCTAssertLessThanOrEqual(wide.maxY, options.frame.minY + 1)
+            XCTAssertLessThan(wide.minX, options.frame.midX)
+            XCTAssertGreaterThan(wide.maxX, send.frame.midX)
+            XCTAssertEqual(wide.maxY, send.frame.minY, accuracy: 1)
+            question.typeKey("\n", modifierFlags: [])
+            XCTAssertTrue(app.buttons["Sent 4|5"].waitForExistence(timeout: 5))
+            XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
+        }
+
         /// WebKit passes a typed character on to accessibility a moment after
         /// the keystroke. Right after a fresh install the first one arrived
         /// after the read, though it stood in the field.
@@ -106,7 +167,9 @@ import XCTest
 
         // Use the Debug build's ordinary local origin. No network outside the
         // simulator, production data or extra launch paths in the app.
-        private func serveInput(navigation: Bool = false, available: @escaping @Sendable () -> Bool = { true }) throws
+        private func serveInput(
+            navigation: Bool = false, nativeEditor: Bool = false, available: @escaping @Sendable () -> Bool = { true }
+        ) throws
             -> NWListener
         {
             let parameters = NWParameters.tcp
@@ -139,7 +202,33 @@ import XCTest
                           });
                           show('chat');
                         }
-                        window.webkit.messageHandlers.consens.postMessage({v:1,type:'ready',payload:{}});
+                        (async () => {
+                          const bridge = window.webkit.messageHandlers.consens;
+                          if (\(nativeEditor)) {
+                            const payload = {
+                              channel:'first', revision:0, focus:0, surface:'start', language:'de',
+                              text:'', placeholder:'Frage', title:'', model:'Model A', editable:true,
+                              attach:true, dictate:true, guest:false, newChat:false, submit:'disabled'
+                            };
+                            const update = () => bridge.postMessage({v:1,type:'chat-controls',payload});
+                            window.App = { nativeChat: { receive(message) {
+                              if (message.channel !== payload.channel || message.revision !== payload.revision) return;
+                              if (message.action === 'edit') {
+                                payload.text = message.text;
+                                payload.submit = payload.text ? 'send' : 'disabled';
+                                update();
+                              } else if (message.action === 'send') {
+                                document.getElementById('dismiss').textContent = 'Sent ' + message.text.split('\\n').join('|');
+                                payload.text = '';
+                                payload.submit = 'disabled';
+                                payload.revision++;
+                                update();
+                              }
+                            }}};
+                            await update();
+                          }
+                          await bridge.postMessage({v:1,type:'ready',payload:{}});
+                        })()
                         </script>
                         """
                     let status = available() ? "200 OK" : "503 Service Unavailable"

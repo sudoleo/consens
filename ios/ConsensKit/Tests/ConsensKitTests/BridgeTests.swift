@@ -42,6 +42,57 @@ import UniformTypeIdentifiers
         }
     }
 
+    @Test func launchDictationRequiresAnAccountAndExplicitIntent() throws {
+        let fixture = try #require(try Fixture.json("launch-dictation") as? [String: Any])
+        let data = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(try BridgeRequest.decode(data).get() == .launchDictation(.init(action: .begin, account: "example")))
+        for payload in [
+            ["action": "begin"], ["action": "enable", "account": ""],
+            ["action": "begin", "account": String(repeating: "x", count: 129)],
+            ["action": "record", "account": "example"],
+        ] {
+            let request = try JSONSerialization.data(withJSONObject: [
+                "v": 1, "type": "launch-dictation", "payload": payload,
+            ])
+            #expect(BridgeRequest.decode(request) == .failure(.invalid))
+        }
+    }
+
+    @Test func chatControlsCarryOnlyOneVersionedDraft() throws {
+        let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
+        let data = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        guard case .chatControls(let state) = try BridgeRequest.decode(data).get() else {
+            Issue.record("Expected chat controls")
+            return
+        }
+        let edit = try #require(fixture["edit"] as? [String: Any])
+        #expect(state.visible && state.editable && state.submit == .send)
+        #expect(state.language == .de && state.surface == .thread)
+        #expect(state.channel == edit["channel"] as? String)
+        #expect(state.revision == edit["revision"] as? Int)
+        #expect(state.text == edit["text"] as? String)
+        #expect(state.caret == edit["start"] as? Int)
+        #expect(state.latestInset == 8)
+    }
+
+    @Test func chatControlsRejectUnknownActionsAndInvalidBounds() throws {
+        let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
+        var request = try #require(fixture["request"] as? [String: Any])
+        let original = try #require(request["payload"] as? [String: Any])
+        let invalid: [String: Any] = [
+            "surface": "unknown", "submit": "share", "language": "unknown", "channel": "", "revision": -1,
+            "focus": -1, "caret": 99, "latestInset": -1, "pasteLimit": 0, "title": String(repeating: "x", count: 2049),
+            "text": String(repeating: "🪐", count: 262145),
+        ]
+        for (key, value) in invalid {
+            var payload = original
+            payload[key] = value
+            request["payload"] = payload
+            let data = try JSONSerialization.data(withJSONObject: request)
+            #expect(BridgeRequest.decode(data) == .failure(.invalid), "Unexpected value accepted for \(key)")
+        }
+    }
+
     @Test func saveFileDecodesAsTheFixtureExpects() throws {
         let fixture = try #require(try Fixture.json("save-file") as? [String: Any])
         let expected = try #require(fixture["expected"] as? [String: String])

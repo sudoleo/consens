@@ -1,14 +1,14 @@
 import ConsensKit
 import SwiftUI
 
-/// A single WebPage holds the draft, live answer and scroll position across
-/// all four destinations. Only the controls are native.
+/// One indicator follows the page's confirmed selection, including swipes.
 struct AppTabBar: View {
     let navigation: AppNavigation
     let select: (AppNavigation.Tab) async -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Namespace private var selection
 
     var body: some View {
         HStack(spacing: 0) {
@@ -16,10 +16,11 @@ struct AppTabBar: View {
                 item(tab)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(4)
         .frame(height: CGFloat(BridgeManifest.current.tabBarHeight))
-        .background(Color(.ground).ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Divider() }
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: navigation.tab)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .environment(\.locale, Locale(identifier: navigation.language.rawValue))
@@ -31,11 +32,11 @@ struct AppTabBar: View {
         return Button {
             Task { await select(tab) }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 1) {
                 Image(systemName: tab.symbol)
                     .symbolVariant(selected ? .fill : .none)
-                    .font(.system(size: 21, weight: selected ? .medium : .regular))
-                    .frame(height: 24)
+                    .font(.system(size: 20, weight: selected ? .medium : .regular))
+                    .frame(height: 23)
                     .accessibilityHidden(true)
                 tab.title
                     .font(.caption2.weight(selected ? .semibold : .medium))
@@ -45,6 +46,12 @@ struct AppTabBar: View {
             }
             .foregroundStyle(Color(.ink).opacity(selected ? 1 : secondary))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if selected {
+                    Capsule().fill(Color(.ink).opacity(contrast == .increased ? 0.16 : 0.09))
+                        .matchedGeometryEffect(id: "selection", in: selection)
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(TabPress(reduceMotion: reduceMotion))
@@ -67,7 +74,9 @@ private struct TabPress: ButtonStyle {
         configuration.label
             .opacity(configuration.isPressed ? 0.7 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .animation(
+                reduceMotion || configuration.isPressed ? nil : .easeOut(duration: 0.14), value: configuration.isPressed
+            )
     }
 }
 

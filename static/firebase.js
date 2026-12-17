@@ -448,7 +448,7 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       window.App.agentAccess = { uid: user.uid, allowed: data.agent_access === true };
       // Whether its questions may go to the AI providers yet (ai-consent.js).
       window.App.aiConsent?.set?.(user.uid, data.ai_consent);
-      window.App.dictation?.setAccount(user.uid, data.dictation, data.audio_consent);
+      window.App.dictation?.setAccount(user.uid, data.dictation, data.audio_consent, data.ai_consent);
 
       // A) Der saubere Weg (falls vorhanden):
       if (typeof window.updateUserTierUI === "function") {

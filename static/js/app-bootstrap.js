@@ -553,7 +553,7 @@
       if (agentLook || guestExpected()) input.placeholder = window.App.askPlaceholder();
       const waiting = !input.value && waitingDraft(true);
       input.addEventListener("input", event => {
-        if (!event.isTrusted) return;
+        if (!event.isTrusted && !window.App.nativeChat?.isEdit(event)) return;
         // A signed-in draft belongs only to this field. Do not copy it to
         // shared browser storage while a remembered session is restoring.
         if (window.auth?.currentUser?.emailVerified

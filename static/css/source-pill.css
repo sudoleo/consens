@@ -6,8 +6,9 @@
 
    The site icon: a rounded square (radius a quarter of its side), the logo
    inset on a light plate. On light surfaces the plate disappears; in the
-   dark it keeps a black mark visible. Two sizes by role: 14 px in a line of
-   text, 20 px at the head of a list row (--site-icon-size). A missing icon
+   dark it keeps a black mark visible. Sizes by role: 14 px in a line of text,
+   17 px in the stack of sites and 20 px at the head of a list row
+   (--site-icon-size). A missing icon
    is the same box with a globe, never a broken image or a letter.
 
    The citation pill: favicon + short domain on the text baseline, a quiet
@@ -60,6 +61,26 @@
   background: var(--ink-3);
   -webkit-mask: var(--globe-mask) center / 86% no-repeat;
   mask: var(--globe-mask) center / 86% no-repeat;
+}
+
+/* Site identity stays put while the lazy image loads or the fallback
+   globe takes over. The label counts pages, the circles distinct sites. */
+.answer-source-sites { display: none; isolation: isolate; }
+.answer-source-sites > span {
+  --site-icon-size: 17px;
+  display: grid;
+  place-items: center;
+  width: var(--site-icon-size);
+  height: var(--site-icon-size);
+  border-radius: 50%;
+  background: var(--raise);
+  box-shadow: 0 0 0 1.5px var(--ground);
+  overflow: hidden;
+  &:first-child { z-index: 2; }
+  &:nth-child(2) { z-index: 1; }
+  & + span { margin-left: -6px; }
+  & > .src-ref-favicon { padding: 1px; border-radius: 50%; }
+  & > .src-ref-glyph { background: var(--ink-2); mask-size: 100%; }
 }
 
 /* The reader's list keeps its markup (a box with the image and its

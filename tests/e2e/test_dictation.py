@@ -134,6 +134,188 @@ def test_only_the_microphone_offers_dictation_and_cancel_leaves_the_draft(browse
         context.close()
 
 
+@pytest.fixture(scope="module")
+def dictation_phone(browser):
+    # A muted oscillator needs a playback gesture. A synthetic capture
+    # device gives the worklet the same activation as the iPhone's mic.
+    phone = browser.browser_type.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
+    yield phone
+    phone.close()
+
+
+def launch_page(browser, server, *, enabled=False, path="/app", audio=True, ai=True, delayed=False):
+    from test_agent_chat_frontend import CATALOG
+    from test_ios_navigation import host
+
+    uploads, consents = [], []
+    bridge = host(native_chat=True) + """
+        window.microphoneStarts = 0;
+        const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async constraints => {
+            window.microphoneStarts++;
+            const stream = await capture(constraints);
+            window.track = stream.getAudioTracks()[0];
+            return stream;
+        };
+        const Worklet = window.AudioWorkletNode;
+        window.AudioWorkletNode = class extends Worklet {
+            constructor(...args) {
+                super(...args);
+                window.captureNode = this;
+            }
+        };
+        const realHost = webkit.messageHandlers.consens.postMessage;
+        window.launchRequests = [];
+        webkit.messageHandlers.consens.postMessage = async message => {
+            if (message.type !== "launch-dictation") return realHost(message);
+            const { action, account } = message.payload;
+            launchRequests.push(message.payload);
+            if (action === "disable") sessionStorage.setItem("opt-in", "no");
+            if (action === "enable") sessionStorage.setItem("opt-in", "yes");
+            if (action === "begin" && window.delayGrant)
+                await new Promise(resolve => { window.releaseGrant = resolve; });
+            return {ok: true, completed: action === "disable" ||
+                (sessionStorage.getItem("opt-in") || window.launchDefault) === "yes"};
+        };
+    """ + f"window.launchDefault = '{'yes' if enabled else 'no'}'; window.delayGrant = {str(delayed).lower()};"
+
+    def routes(page):
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.route("**/agent/models", lambda r: _json(r, CATALOG))
+        page.route("**/user_status", lambda r: _json(r, {
+            "dictation": True, "audio_consent": audio, "ai_consent": ai, "agent_access": True,
+            "tier": "pro", "is_pro": True,
+        }))
+        page.route("**/api/my/dictation", lambda r: uploads.append(r.request.post_data_json) or _json(r, {"text": "My words"}))
+        page.route("**/api/my/dictation-consent", lambda r: consents.append(r.request.post_data_json) or _json(r, {}))
+
+    context, page = _real_firebase_page(browser, server, path=path, init_script=bridge, has_touch=True, before_goto=routes)
+    return context, page, uploads, consents
+
+
+def open_dictation_settings(page):
+    from test_ios_navigation import tap, state
+
+    state(page, "chat")
+    tap(page, "profile")
+    page.locator("#settingsAccountRow").tap()
+    page.locator('[data-settings-open-page="dictationSetting"]').tap()
+    return page.locator("#dictationLaunchSwitch")
+
+
+def test_iphone_launch_is_opt_in_and_stop_only_fills_a_draft(dictation_phone, phase4_server):
+    context, page, uploads, consents = launch_page(dictation_phone, phase4_server)
+    try:
+        switch = open_dictation_settings(page)
+        expect(switch).not_to_be_checked()
+        switch.tap()
+        expect(switch).to_be_checked()
+        assert page.evaluate("microphoneStarts") == 0
+        assert not consents and not uploads
+        # A fresh host, with its own one-shot launch permission.
+        page.reload()
+        dialog = page.locator("#launchDictationDialog")
+        stop = dialog.locator("#dictationStop")
+        expect(stop).to_be_visible()
+        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        assert page.evaluate("microphoneStarts") == 1
+        assert page.evaluate("launchRequests") == [{"action": action, "account": "account-a"} for action in ("status", "begin")]
+        assert not uploads
+        stop.tap()
+        expect(page.locator("#questionInput")).to_have_value("My words")
+        expect(dialog).to_have_count(0)
+        page.wait_for_function("() => snapshots.at(-1)?.text === 'My words' && snapshots.at(-1).focus > 0")
+        assert len(uploads) == 1 and len(uploads[0]["pcm16"]) > 8000
+        assert page.evaluate("track.readyState") == "ended"
+        assert not consents
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("reason", ["cancel", "background", "limit", "timer"])
+def test_iphone_auto_recording_never_uploads_by_itself(dictation_phone, phase4_server, reason):
+    context, page, uploads, consents = launch_page(dictation_phone, phase4_server, enabled=True)
+    try:
+        dialog = page.locator("#launchDictationDialog")
+        expect(dialog.locator("#dictationStop")).to_be_visible()
+        assert dialog.locator("canvas").evaluate("""wave => {
+            const r = wave.getBoundingClientRect();
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === wave;
+        }""")
+        if reason in ("limit", "timer"):
+            # Either the worklet runs out of samples first, or the clock
+            # tells it to flush. Neither one is a tap on Stop.
+            if reason == "limit":
+                page.evaluate("captureNode.port.postMessage('finish')")
+            else:
+                page.evaluate("() => { const now = performance.now(); performance.now = () => now + 91000; }")
+            expect(dialog).to_have_attribute("data-phase", "paused")
+            expect(dialog.get_by_role("button", name="Transcribe recording")).to_be_visible()
+            assert page.evaluate("track.readyState") == "ended"
+        if reason == "background":
+            page.evaluate("App.dictation.interruptLaunch()")
+        else:
+            dialog.locator("#dictationCancel").tap()
+        expect(dialog).to_have_count(0)
+        expect(page.locator("#questionInput")).to_have_value("")
+        assert page.evaluate("track.readyState") == "ended"
+        assert not consents and not uploads
+    finally:
+        context.close()
+
+
+def test_iphone_launch_switch_requests_audio_consent_and_revocation_disables_it(dictation_phone, phase4_server):
+    context, page, uploads, consents = launch_page(dictation_phone, phase4_server, audio=False)
+    try:
+        switch = open_dictation_settings(page)
+        switch.tap()
+        confirm = page.locator("#appConfirmDialog")
+        expect(confirm).to_contain_text("OpenRouter to OpenAI")
+        expect(confirm).to_contain_text("recordings started on launch wait for your confirmation")
+        confirm.get_by_role("button", name="Allow dictation").click()
+        expect(switch).to_be_checked()
+        assert consents == [{"version": "openai-v1", "allowed": True}]
+        switch.tap()
+        expect(switch).not_to_be_checked()
+        switch.tap()
+        expect(switch).to_be_checked()
+        page.locator("#revokeDictation").tap()
+        expect(switch).not_to_be_checked()
+        expect(page.locator("#revokeDictation")).to_be_hidden()
+        assert consents[-1]["allowed"] is False
+        assert page.evaluate("launchRequests.at(-1).action") == "disable"
+        assert not uploads and page.evaluate("microphoneStarts") == 0
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("reason", ["draft", "ai", "audio", "typing", "background"])
+def test_iphone_never_starts_over_a_draft_or_without_both_consents(dictation_phone, phase4_server, reason):
+    delayed = reason in ("typing", "background")
+    context, page, uploads, consents = launch_page(
+        dictation_phone, phase4_server, enabled=True, path="/app#q=My%20draft" if reason == "draft" else "/app",
+        audio=reason != "audio", ai=reason != "ai", delayed=delayed)
+    try:
+        page.wait_for_function("() => !dictationLaunchSwitch.disabled")
+        if delayed:
+            page.wait_for_function("() => !!window.releaseGrant")
+            if reason == "typing":
+                from test_ios_navigation import command
+                assert command(page, "edit", text="My draft")
+            else:
+                page.evaluate("App.dictation.interruptLaunch()")
+            page.evaluate("releaseGrant()")
+        if reason in ("typing", "draft"):
+            expect(page.locator("#questionInput")).to_have_value("My draft")
+        page.evaluate("App.dictation.setAccount('account-a', true, true, true)")
+        page.wait_for_function("() => !dictationLaunchSwitch.disabled")
+        assert page.evaluate("microphoneStarts") == 0
+        expect(page.locator("#launchDictationDialog, dialog[open]")).to_have_count(0)
+        assert not consents and not uploads
+    finally:
+        context.close()
+
+
 def test_refusal_pending_capture_and_navigation_never_upload(browser, phase4_server):
     uploads = []
 

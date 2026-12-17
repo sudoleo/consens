@@ -1756,11 +1756,16 @@
               </div>
             </div>
             <div class="settings-group">
-              <div class="settings-section" id="dictationSetting" data-settings-page data-settings-keywords="diktieren diktat mikrofon dictation microphone" hidden>
-                <div>
-                  <h4>Dictation</h4>
-                  <p>Stop sharing new recordings with OpenAI via OpenRouter. You can allow dictation again from the microphone.</p>
+              <div class="settings-section" id="dictationSetting" data-settings-page data-label="Dictation" data-settings-keywords="diktieren diktat mikrofon dictation microphone autostart app-start transkription launch" hidden>
+                <h4>Dictation</h4>
+                <div id="dictationLaunchSetting" hidden>
+                  <label for="dictationLaunchSwitch" class="custom-checkbox-label settings-switch-row">
+                    <strong>Dictate on launch</strong>
+                    <input type="checkbox" role="switch" id="dictationLaunchSwitch" aria-describedby="dictationLaunchHint" disabled>
+                  </label>
+                  <p id="dictationLaunchHint">The microphone starts in an empty chat when you launch consens on this iPhone. Tap Stop to transcribe. Switching back to the app keeps the microphone off.</p>
                 </div>
+                <p id="dictationWithdrawHint">Stop sharing new recordings with OpenAI via OpenRouter. You can allow dictation again from the microphone.</p>
                 <button type="button" id="revokeDictation" class="btn">Withdraw permission</button>
               </div>
               <div class="settings-section settings-danger-section" id="deleteAccountSetting" data-settings-page data-settings-row-tone="danger" data-settings-keywords="löschen delete entfernen remove kündigen cancel daten data dsgvo gdpr">

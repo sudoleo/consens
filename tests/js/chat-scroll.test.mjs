@@ -5,7 +5,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // the top once, nothing follows streamed output, "Latest message" and opening
 // a conversation jump to the end once. Geometry is faked: `askAt` is the
 // question's document position, `height` the document height.
-function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false } = {}) {
+function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, executing = false } = {}) {
   let y = 0, height = 3200, now = 0, serial = 0, resize, ask = askAt;
   // The run itself; `executing` also keeps the floor in the geometry below,
   // which outlasts the run as in the layout.
@@ -16,7 +16,7 @@ function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false
   const result = loadScripts(["static/js/app-core.js", "static/js/chat-scroll.js"], {
     body: '<main class="container"><div id="threadPendingAsk" hidden></div><div id="threadAsk">New question</div><section class="input-section"><textarea id="questionInput"></textarea></section></main>',
     before(window) {
-      window.matchMedia = () => ({ matches: reduced });
+      window.matchMedia = query => ({ matches: query.includes("pointer: fine") ? desktop : reduced && query.includes("reduce") });
       window.App = { runRegistry: { visible: () => visible, isAuthCurrent: () => true, getSelectedConversationIdentity: () => basis,
         isExecuting: runId => working && runId === visible?.runId } };
       Object.defineProperty(window, "scrollY", { get: () => y });
@@ -64,7 +64,7 @@ function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false
         current.forEach(fn => fn(now));
       }
     },
-    grow(amount) { height += amount; resize(); },
+    grow(amount, entries) { height += amount; resize(entries); },
     moveAsk(to) { ask = to; },
     wheel(delta = -100) { result.window.dispatchEvent(new result.window.WheelEvent("wheel", { deltaY: delta })); },
     scroll(top) { y = top; result.window.dispatchEvent(new result.window.Event("scroll")); },
@@ -75,6 +75,34 @@ function boot({ reduced = false, mode = "agent", askAt = 2000, executing = false
 }
 
 describe("conversation scroll", () => {
+  it("uses the first desktop frame and finishes with the composer's glide", () => {
+    const app = boot({ desktop: true });
+    app.window.App.motion = { ms: () => 320 };
+    app.window.App.chatScroll.sent();
+    app.tick(1);
+    expect(app.window.scrollY).toBeGreaterThan(0);
+    app.tick(19);
+    expect(app.window.scrollY).toBe(2000);
+    app.dom.window.close();
+  });
+
+  it("starts moving a native follow-up on the first frame and yields immediately to a touch", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.window.App.motion = { ms: () => 240 };
+    app.window.App.chatScroll.sent();
+    app.tick(1);
+    const y = app.window.scrollY;
+    expect(y).toBeGreaterThan(0);
+    expect(y).toBeLessThan(2000);
+    app.document.body.dispatchEvent(new app.window.Event("touchstart", { bubbles: true }));
+    app.tick(20);
+    expect(app.window.scrollY).toBe(y);
+    app.window.App.chatScroll.sent();
+    app.tick(15);
+    expect(app.window.scrollY).toBe(2000);
+  });
+
   it('keeps the reading position when offscreen activity shrinks, including native anchoring', () => {
     const app = boot();
     app.scroll(1200);
@@ -191,6 +219,16 @@ describe("conversation scroll", () => {
     app.show({ runId: 'two', config: { executionMode: 'agent', agentMode: true } });
     app.grow(0);
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 2900px)');
+    app.dom.window.close();
+  });
+
+  it("releases the height of provisional table text outside ResizeObserver delivery", () => {
+    const app = boot({ askAt: 100, executing: true });
+    app.grow(0);
+    app.grow(-44, [{ target: app.document.querySelector(".chat-scroll-reserve") }]);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 3200px)");
+    app.tick(1);
+    expect(floorOf(app)).toBe("max(calc(100dvh - 10px), 3156px)");
     app.dom.window.close();
   });
 

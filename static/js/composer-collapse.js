@@ -269,6 +269,10 @@
   }
 
   function animateToggle(applyState, collapsing) {
+    if (document.documentElement.classList.contains("native-chat")) {
+      applyState();
+      return;
+    }
     // The step out of (or back to) the start screen animates the box itself
     // (app-core.js glideComposer); a second height animation here would pull
     // against it.
@@ -416,7 +420,7 @@
   function focusField() {
     const input = questionField();
     if (!input || input.disabled || document.activeElement === input) return;
-    input.focus({ preventScroll: true });
+    if (!window.App.nativeChat?.focus()) input.focus({ preventScroll: true });
   }
 
   document.addEventListener("pointerdown", function (event) {

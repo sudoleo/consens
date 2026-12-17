@@ -9,6 +9,11 @@
    the first submission. Leave the footer in place for starter seeding. */
 html.native-app .input-section > .app-footer { display: none; }
 
+html.native-app {
+  --font-sans: -apple-system, system-ui, sans-serif;
+  --font: var(--font-sans);
+}
+
 /* WebKit takes the reading size from Dynamic Type. Scope it to the
    conversation so a large text setting never pushes Send off the screen. */
 @supports (font: -apple-system-body) {
@@ -17,13 +22,12 @@ html.native-app .input-section > .app-footer { display: none; }
       .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body,
       .cx-sheet-quote, .cx-sheet-note, .agent-audit-text, .agent-audit-quote) {
     font: -apple-system-body;
-    font-family: var(--font-sans);
-    line-height: 1.5;
+    line-height: 1.4;
     overflow-wrap: anywhere;
   }
   html.native-app :is(.agent-answer > .consensus-answer-body, .consensus-main > .consensus-answer-body,
       .thread-history-answer-body, .model-answer-reader.is-direct .answer-reader-body) {
-    line-height: 1.7;
+    line-height: 1.48;
   }
 }
 
@@ -288,5 +292,277 @@ html.native-app .input-section > .app-footer { display: none; }
     --illustration-size: 64px;
     display: block;
     margin: 0 auto 16px;
+  }
+}
+
+/* Only the automatic start takes the whole screen. A manual dictation
+   leaves its question and place in the conversation visible. */
+#launchDictationDialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  color: var(--ink);
+  background: var(--ground);
+  overscroll-behavior: contain;
+
+  &::backdrop { background: var(--ground); }
+  & .dictation-bar:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: 1fr auto auto auto 1.15fr auto;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(8px, 2.4svh, 22px) 14px;
+    height: 100%;
+    padding-bottom: clamp(16px, 5svh, 52px);
+    box-sizing: border-box;
+    color: var(--ink);
+    text-align: center;
+  }
+  & #dictationMeter { display: none; }
+  & canvas {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(78vw, 320px, 65svh);
+    height: auto;
+  }
+  & #dictationStatus {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    font-size: clamp(22px, 6vw, 28px);
+    font-weight: 600;
+    letter-spacing: -.025em;
+    line-height: 1.25;
+  }
+  & #dictationTime {
+    grid-row: 4;
+    grid-column: 1 / -1;
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  & #dictationTime::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin: 0 8px 2px 0;
+    background: #ff453a;
+  }
+  & .dictation-button:not([hidden]) {
+    position: relative;
+    display: inline-flex;
+    grid-row: 6;
+    align-items: center;
+    justify-content: center;
+    min-width: 58px;
+    min-height: 58px;
+    padding: 0;
+    gap: 8px;
+    border: 0;
+    border-radius: 40px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  /* The manual control extends its hit area. These buttons are already
+     58pt and must never intercept Cancel or a touch on the waveform. */
+  & .dictation-button::before { content: none; }
+  & #dictationCancel {
+    justify-self: end;
+    color: var(--ink);
+    background: var(--well);
+    box-shadow: inset 0 0 0 1px var(--line-soft);
+  }
+  & #dictationStop {
+    justify-self: start;
+    padding-inline: 24px;
+  }
+  & #dictationStop[hidden], &[data-phase="paused"] #dictationStop svg { display: none; }
+  &:has(#dictationStop[hidden]) #dictationCancel {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+}
+body.dark-mode #launchDictationDialog canvas { filter: invert(1); }
+
+/* UIKit owns the row. The same document still sizes the scroll reserve,
+   displays attachments and quotations and presents the actual menus. */
+@media (max-width: 640px) {
+  #systemPromptModal[data-presentation="page"] #dictationSetting.is-settings-page {
+    & > h4 { display: none; }
+    & p {
+      margin: 0 0 16px;
+      color: var(--ink-2);
+      line-height: 1.45;
+      font-size: 15px;
+    }
+    & #dictationLaunchSetting:not([hidden]) + #dictationWithdrawHint {
+      padding-top: 20px;
+      border-top: 1px solid var(--line-soft);
+    }
+    & #revokeDictation:not([hidden]) { min-height: 44px; }
+  }
+  html.native-chat {
+    & .chat-scroll-latest,
+    & .app-mobile-header > :not(.app-mobile-header-edge),
+    & .chat-input-container > :is(.input-field, .composer-lead, .composer-tools, .input-actions-container, .composer-dashed-edge) {
+      display: none !important;
+    }
+
+    & body .input-section > .chat-input-container {
+      order: 10;
+      margin: 0;
+      padding: 0 0 var(--native-editor-height, 50px);
+      border: none;
+      box-shadow: none;
+      background: transparent !important;
+      pointer-events: none;
+    }
+    & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips, .attach-menu),
+    & .chat-input-container [data-sheet] { pointer-events: auto; }
+    & .chat-input-container > :is(.attachment-bar, .composer-quote, .agent-google-chips):not([hidden]) {
+      margin-bottom: 8px;
+      border-radius: 16px;
+      background: var(--raise);
+    }
+    /* A model sheet stays inside this group in the DOM, even when it
+       presents in the top layer. Keep its ancestors out of the layout. */
+    & body .chat-input-container > .composer-models {
+      position: absolute;
+      inset: auto 0 0;
+      height: 0;
+      visibility: hidden;
+    }
+    & .composer-models [data-sheet] { visibility: visible; }
+    & body:not(.is-hero) .input-section {
+      display: flex;
+      flex-direction: column;
+      padding-top: 0;
+      will-change: auto;
+    }
+    & body:not(.is-hero) .input-section::before {
+      --thread-fade: linear-gradient(transparent, rgb(0 0 0 / .35) 22px, rgb(0 0 0 / .82) 52px, #000 84px);
+    }
+    & body:not(.is-hero) .app-mobile-header::before {
+      --header-fade: linear-gradient(to top, transparent, rgb(0 0 0 / .6) 28px, #000 68px);
+    }
+    & body.is-hero:not(.direct-comparison-active) .hero-greeting {
+      font-weight: 600;
+      letter-spacing: -0.025em;
+    }
+
+    /* The 44pt disclosure already separates question and answer. Keep
+       the same space when a follow-up moves the turn into history. */
+    & body.single-agent-active .thread-ask,
+    & .thread-history-turn.is-agent-turn > .thread-history-question { margin-bottom: 10px; }
+    & .thread-ask-bubble { border-radius: 21px; padding: 11px 16px; }
+    & body.dark-mode .thread-ask-bubble { background: color-mix(in srgb, var(--ink) 9%, var(--ground)); }
+    & .agent-answer-activity .agent-activity { margin-bottom: 5px; }
+    & .agent-activity > summary { column-gap: 5px; font-size: .875rem; }
+    & .agent-activity .agent-activity-title { font-weight: var(--font-weight-medium); }
+    & .agent-activity .agent-activity-chevron { font-size: 12px; }
+    /* A workspace has a separate shortcut at the trailing edge. A
+       reviewer note has its own responsive layout and names the models. */
+    & .agent-answer-activity .agent-activity:not(.has-check-note)
+      > summary > .agent-inline-models:has(.agent-model-stack:not(:empty)) {
+      display: contents;
+    }
+    & .agent-activity:not(.has-check-note) > summary .agent-model-stack:not(:empty) {
+      order: -1;
+      flex: none;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      justify-content: center;
+    }
+    & .agent-activity:not(.has-check-note) > summary .agent-model-stack .agent-inline-model:first-child { margin-left: 0; }
+    & .agent-activity:not(.has-check-note) > summary .agent-inline-controls { margin-left: auto; }
+    & .agent-activity > summary > .agent-history-models .agent-model-stack::after { inset: 0; }
+    & .agent-answer > .consensus-answer-body, & .thread-history-answer-body { line-height: 1.43; }
+    & :is(.agent-answer > .consensus-answer-body, .thread-history-answer-body) > p:not(:last-child) {
+      margin-bottom: .76em;
+    }
+    /* The menu reads display:none, not hidden. Unavailable actions
+       never become menu entries. Keep progress and errors in the chat. */
+    & :is(.agent-review, .agent-watch-pill-row):has(> .agent-more-pill) {
+      margin-top: 6px;
+      & > .agent-evidence-grid > .agent-evidence-link:not([data-section="sources"]),
+      & > .consensus-share-pill:not(.agent-more-pill) { display: none; }
+      & > .consensus-share-pill.agent-more-pill { display: none; }
+      &:has(> .consensus-share-pill:not(.agent-more-pill, :disabled, [hidden]),
+            > .agent-evidence-grid > .agent-evidence-link:not([data-section="sources"], :disabled, [hidden]))
+        > .consensus-share-pill.agent-more-pill {
+        display: inline-flex;
+        left: -9px;
+        padding-inline: 10px;
+      }
+    }
+    /* Each site reserves its circle before the image arrives. The stack
+       takes one tap for the full source list, including repeated hosts. */
+    & .agent-review > .agent-evidence-grid > .agent-evidence-link:has(> .answer-source-sites) {
+      order: 8;
+      left: -9px;
+      padding-inline: 9px;
+      gap: 8px;
+      font-size: .875rem;
+      font-weight: var(--font-weight-medium);
+      color: var(--ink-2);
+      & > :is(.agent-evidence-icon, .consensus-tab-count) { display: none; }
+      & > .consensus-tab-label { display: inline; }
+      & > .answer-source-sites:not(:empty) { display: inline-flex; isolation: isolate; }
+    }
+    & .answer-more-menu .bookmark-menu-item > span {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      white-space: normal;
+      text-align: start;
+    }
+    & #agentAnswerBody:is(.is-stream-revealing, .is-marks-revealing) {
+      --dur-light: var(--dur-sheet);
+      --dur-layer: var(--dur-state);
+    }
+  }
+}
+
+/* iOS supplies these masks in one batch. Feedback replaces the ellipsis
+   without moving its hit target or disturbing the next turn. */
+@media (max-width: 640px) and (forced-colors: none) {
+  html.native-chat.native-answer-icons :is(.agent-review, .agent-watch-pill-row, .answer-more-menu) {
+    & [data-glyph="copy"], & [data-section="copy"] { --symbol: var(--answer-icon-copy); }
+    & .agent-copy-pill.is-copied, & [data-glyph="clear"] { --symbol: var(--answer-icon-clear); }
+    & [data-glyph="share"] { --symbol: var(--answer-icon-share); }
+    & [data-glyph="notes"] { --symbol: var(--answer-icon-notes); }
+    & [data-glyph="differences"] { --symbol: var(--answer-icon-differences); }
+    & [data-glyph="sources"], & [data-section="sources"] { --symbol: var(--answer-icon-sources); }
+    & [data-glyph="answers"] { --symbol: var(--answer-icon-answers); }
+    & [data-glyph="watch"] { --symbol: var(--answer-icon-watch); }
+    & [data-glyph="watching"] { --symbol: var(--answer-icon-watching); }
+    & .agent-more-pill { --symbol: var(--answer-icon-more); }
+    &:has(> .agent-copy-pill.is-copied) > .agent-more-pill { --symbol: var(--answer-icon-clear); }
+    & :is(.agent-evidence-icon, .agent-more-pill > .share-pill-icon, [data-answer-action] > .share-pill-icon) {
+      width: 22px;
+      height: 22px;
+      background: currentColor;
+      mask: var(--symbol) center / contain no-repeat;
+      & > * { visibility: hidden; }
+    }
+    & .agent-more-pill > .share-pill-icon { width: 18px; height: 18px; }
+  }
+}
+
+@media (max-width: 640px) and (forced-colors: none) and (prefers-contrast: no-preference) {
+  html.native-chat:not(.raw-display) body:not(.marks-underlined) .cx-claim.is-split {
+    --cx-dots: color-mix(in srgb, var(--ink) 44%, transparent);
+    --cx-dots-size: max(1.2px, .07em);
   }
 }

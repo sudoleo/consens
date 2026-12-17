@@ -5,6 +5,26 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 // model icons after it stay put while it counts and when it ends. The words
 // themselves do not change.
 describe("activity clock", () => {
+  it("keeps the compact disclosure free of zero seconds without losing errors or elapsed time", () => {
+    const app = loadScripts(["static/js/agent-activity.js"], { body: '<div id="host"></div>' });
+    app.document.documentElement.classList.add("native-chat");
+    const host = app.document.getElementById("host");
+    const activity = app.window.App.agentActivity;
+    const title = (elapsedMs, status) => {
+      activity.render(host, { running: status === "running", elapsedMs, status, events: [] });
+      return host.querySelector(".agent-activity-title").textContent;
+    };
+    expect(title(80, "running")).toBe("Working");
+    expect(title(550, "succeeded")).toBe("Activity");
+    expect(title(0, "failed")).toBe("Failed");
+    expect(title(770, "cancelled")).toBe("Stopped");
+    expect(title(4000, "running")).toBe("Working · 4s");
+    expect(title(64000, "succeeded")).toBe("Activity · 1m 4s");
+    expect(title(65000, "failed")).toBe("Failed · 1m 5s");
+    activity.dispose(host);
+    app.dom.window.close();
+  });
+
   it("keeps its words and sizes its time slot by unit, with the other verb reserved", () => {
     vi.useFakeTimers();
     const app = loadScripts(["static/js/agent-activity.js"], { body: '<div id="host"></div>' });
@@ -385,6 +405,26 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 sentences kept");
     expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(false);
     vi.useRealTimers();
+    app.dom.window.close();
+  });
+
+  it("uses the iPhone disclosure for writing and refining without moving the first paragraph", () => {
+    const { app, host, activity } = boot();
+    app.document.documentElement.classList.add("native-chat");
+    const render = changes => {
+      activity.render(host, { status: "running", running: true, events: [
+        { id: "thought", kind: "reasoning", format: "summary", step_id: "one", text: "Checking the sources." },
+        { id: "r1", kind: "status", status: "responding" }],
+        refines: true, reviewLive: true, answerText: "First. Second.", ...changes });
+      expect(host.querySelector(".agent-progress").hidden).toBe(true);
+      return head(host);
+    };
+    expect(render({ elapsedMs: 9000 })).toBe("Writing · 9s");
+    const live = review({ status: "running", feedback: { status: "live", findings: findings("open") } });
+    expect(render({ elapsedMs: 14000, review: live })).toBe("Refining · 14s");
+    expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false }))
+      .toBe("Answer in 14s · refining…");
+    activity.dispose(host);
     app.dom.window.close();
   });
 

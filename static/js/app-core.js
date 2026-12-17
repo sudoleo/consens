@@ -525,12 +525,14 @@
   // The note's line, not its box: the box has other margins in a chat.
   const noteTop = () => document.querySelector(".input-section > .app-footer .feedback-note")?.getBoundingClientRect().top;
   function anchorGlide() {
+    if (document.documentElement.classList.contains("native-chat")) return;
     const box = document.querySelector(".input-section .chat-input-container");
     if (!box || anchoredBox) return;
     anchoredBox = { rect: box.getBoundingClientRect(), note: noteTop() };
     setTimeout(() => { anchoredBox = null; }, 0);
   }
   function glideComposer(change) {
+    if (document.documentElement.classList.contains("native-chat")) return change();
     const body = document.body;
     const composer = document.querySelector(".input-section");
     const box = composer?.querySelector(".chat-input-container");

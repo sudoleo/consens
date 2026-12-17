@@ -1,0 +1,43 @@
+import Foundation
+
+/// A snapshot of the controls, never the conversation, account or model configuration.
+/// An edit belongs to one document and draft. A delayed keystroke must not restore a
+/// sent message, replace a starter or follow the user into a different account.
+public struct ChatControls: Decodable, Equatable, Sendable {
+    public enum Surface: String, Decodable, Sendable {
+        case start, thread, covered, web
+    }
+
+    public enum Submit: String, Decodable, Sendable {
+        case disabled, send, stop, demo
+    }
+
+    public let channel: String
+    public let revision: Int
+    public let focus: Int
+    public let surface: Surface
+    public let language: AppNavigation.Language
+    public let text: String
+    public let placeholder: String
+    public let title: String
+    public let model: String
+    public let caret: Int?
+    public let latestInset: Int?
+    public let pasteLimit: Int?
+    public let newChat: Bool
+    public let editable: Bool
+    public let attach: Bool
+    public let dictate: Bool
+    public let temporary: Bool?
+    public let guest: Bool
+    public let submit: Submit
+
+    public var visible: Bool { surface == .start || surface == .thread }
+
+    var valid: Bool {
+        !channel.isEmpty && channel.utf8.count <= 100 && revision >= 0 && focus >= 0
+            && (0...text.utf16.count).contains(caret ?? 0) && (0...1200).contains(latestInset ?? 0)
+            && (1...1_048_576).contains(pasteLimit ?? 1)
+            && text.utf8.count <= 1_048_576 && [placeholder, title, model].allSatisfy { $0.utf8.count <= 2048 }
+    }
+}

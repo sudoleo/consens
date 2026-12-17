@@ -901,6 +901,19 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
 .agent-review-status:is([data-state="partial"], [data-state="failed"], [data-state="missing"])::before { background: var(--partial); }
 .agent-evidence-links { justify-content: flex-start; gap: var(--space-1) var(--space-3); margin-left: -8px; }
 .agent-evidence-link .consensus-tab-label { white-space: nowrap; }
+@media (min-width: 641px) {
+  .thread-ask-text, .thread-history-question-text { text-wrap: pretty; }
+  .agent-answer > .consensus-answer-body, .thread-history-answer-body { line-height: 1.6; }
+  :is(.agent-answer > .consensus-answer-body, .thread-history-answer-body) > p:not(:last-child) {
+    margin-bottom: .85em;
+  }
+  #agentAnswerBody:is(.is-stream-revealing, .is-marks-revealing) {
+    --dur-light: var(--dur-sheet);
+    --dur-layer: var(--dur-state);
+  }
+  .agent-evidence-link > .answer-source-sites:not(:empty) { display: inline-flex; margin-inline-end: 2px; }
+  .agent-evidence-link > .answer-source-sites:not(:empty) + .agent-evidence-icon { display: none; }
+}
 /* "…" holds what a phone's row has no room for (answer-copy.js); with a
    pointer every cell has its place and it never shows. Its sheet counts
    in the second ink, as the row does. */
@@ -955,7 +968,8 @@ body.agreement-verdict-hidden .agent-agreement { display: none; }
   /* Only a row with its "…" hands Answers to it; a row without one (the
      demo's answer has no actions) keeps the cell. */
   .agent-review:has(> .agent-more-pill) > .agent-evidence-grid > .agent-evidence-link[data-section="answers"],
-  .agent-review:not(:has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]))) > .consensus-share-pill.agent-more-pill { display: none; }
+  .agent-review:not(:has(> .agent-evidence-grid > .agent-evidence-link[data-section="answers"]:not([hidden]))) > .consensus-share-pill.agent-more-pill,
+  .agent-watch-pill-row > .consensus-share-pill.agent-more-pill { display: none; }
   .agent-evidence-grid .consensus-tab-label,
   :is(.agent-review, .agent-watch-pill-row) > .consensus-share-pill > span { display: none; }
   .agent-evidence-grid .consensus-tab-count { padding: 0; color: inherit; font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1; }

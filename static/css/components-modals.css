@@ -477,6 +477,8 @@ body:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group
   line-height: var(--line-height-heading);
 }
 
+#systemPromptModal #dictationSetting > [hidden] { display: none; }
+
 .settings-switch-row {
   width: 100%;
   display: flex;

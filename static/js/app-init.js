@@ -279,7 +279,7 @@
             questionInput.setAttribute("aria-disabled", String(!canType));
             if (pendingComposerFocus && canType) {
               pendingComposerFocus = false;
-              questionInput.focus({ preventScroll: true });
+              if (!window.App.nativeChat?.focus()) questionInput.focus({ preventScroll: true });
               const end = questionInput.value.length;
               questionInput.setSelectionRange(end, end);
               if (window.App.questionLink?.filled) window.App.questionLink.showStart(questionInput);
@@ -522,8 +522,11 @@
           if (moving) return;
 
           const value = `${composerHeight}px`;
-          if (composerHeight > 0 && threadColumn.style.getPropertyValue("--thread-composer-height") !== value) {
+          const previous = threadColumn.style.getPropertyValue("--thread-composer-height");
+          if (composerHeight > 0 && previous !== value) {
+            const target = previous ? window.App.composerKeyboard?.resizeTarget?.(composerHeight - parseFloat(previous)) : null;
             threadColumn.style.setProperty("--thread-composer-height", value);
+            if (Number.isFinite(target)) window.scrollTo(0, target);
           }
         }
 
@@ -1020,7 +1023,7 @@
           const topRevealDistance = 64;
           const directionTravel = 14;
           const mainState = { lastY: window.scrollY, direction: 0, travel: 0, frame: 0 };
-          const watchState = { lastY: watchPage?.scrollTop || 0, direction: 0, travel: 0, frame: 0 };
+          const watchState = { lastY: watchIsOpen() ? watchPage.scrollTop : 0, direction: 0, travel: 0, frame: 0 };
 
           function watchIsOpen() {
             return Boolean(watchPage && !watchPage.hidden);
@@ -1034,8 +1037,8 @@
               // Agent chats hide the Consensus output with CSS while an older
               // answer may still sit in it; hidden text is not being read.
               && !document.body.classList.contains("single-agent-active")
-              && consensusOutput.getClientRects().length > 0
               && document.getElementById("consensusAnswerBody")?.textContent?.trim()
+              && consensusOutput.getClientRects().length > 0
             );
           }
 
@@ -1090,7 +1093,7 @@
           function revealAndResync() {
             setChromeHidden(false);
             resetState(mainState, window.scrollY);
-            resetState(watchState, watchPage?.scrollTop || 0);
+            resetState(watchState, watchIsOpen() ? watchPage.scrollTop : 0);
           }
 
           window.addEventListener("scroll", () => handleScroll(window, mainState), { passive: true });
@@ -1112,11 +1115,16 @@
           // hero can happen without a scroll event. Keep the chrome state in
           // sync with those view transitions as well.
           const syncEligibility = () => {
-            if (!watchIsOpen() && !consensusIsReadable()) revealAndResync();
-            else {
-              resetState(mainState, window.scrollY);
-              resetState(watchState, watchPage?.scrollTop || 0);
+            // While the chat owns the header its classes change on every
+            // send. Reading a hidden Watch list would force WebKit to lay
+            // out the whole thread in the middle of those edits.
+            const watchOpen = watchIsOpen();
+            if (!watchOpen && !consensusIsReadable()) {
+              setChromeHidden(false);
+              return;
             }
+            resetState(mainState, window.scrollY);
+            resetState(watchState, watchOpen ? watchPage.scrollTop : 0);
           };
           const observer = new MutationObserver(syncEligibility);
           observer.observe(body, { attributes: true, attributeFilter: ["class"] });

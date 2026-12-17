@@ -1224,7 +1224,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-bridge.js`** (seit 2026-12-10, `head`-Gruppe nach `app-text.js`)
   — `App.native`: `null` im Browser, in der iPhone-App die Brücke v1
   (`can(name)`, `saveFile`, `pickFiles`, `openExternal`, `setAppearance`,
-  `setNavigation`, `signInWithGoogle`, `haptic`, `share`, `ready`, Vertrag in §8
+  `setNavigation`, `setChatControls`, `launchDictation`, `signInWithGoogle`,
+  `haptic`, `share`, `ready`, Vertrag in §8
   und [ios-app.md](ios-app.md)). Immer da, auch im Browser:
   **`App.haptic(kind)`** (`selection|light|medium|success|warning|error`;
   ohne App nichts, nie `navigator.vibrate`, wirft nie, höchstens ein Impuls je
@@ -1269,6 +1270,26 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `#nativeKeyboardDone` schließt die Tastatur am Entwurf. Die Leiste
   weicht im Thread, bei Tastatur, Blättern und tieferen Einstellungen.
   Tests in `tests/e2e/test_ios_navigation.py`.
+- **`native-chat.js`** (Gruppe `auth` direkt nach `native-navigation.js`)
+  verbindet `App.nativeChat` mit `ChatSession`, `ChatComposer` und `ChatHeader`.
+  Das erste native Textfeld nimmt Eingaben schon über der Abdeckung an.
+  Die Übergabe braucht `navigation`, `chat-controls` und die ausdrückliche
+  Bestätigung `completed: true`. Dann ersetzt `html.native-chat` die
+  Web-Bedienelemente bis 640 px. Die Seite bestimmt die Ansicht
+  (`start`, `thread`, `covered` oder `web`), die verfügbaren Aktionen und
+  das Sendeziel. Dialoge, Seitenleisten und Blätter erhalten Vorrang.
+  `receive` prüft Dokument und Konto über `channel` und den Entwurf über
+  `revision`. Web-Änderungen an der Frage erhöhen die Revision. Antworten
+  auf eigene Tastendrücke lassen Auswahl und laufende Texteingabe in UIKit
+  stehen. Senden, Diktat und Stopp liefern den aktuellen Text direkt mit.
+  `#questionInput`, `#sendButton` und die bestehenden Prüfungen bleiben
+  maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
+  Das `UITextView` bleibt beim Umbruch erhalten. `ChatComposer` prüft die
+  freie Breite zwischen den Tasten auch dann, wenn der Text bereits über
+  ihnen steht. Das leere Feld nutzt immer die kompakte Zeile.
+  Die Höhe kommt als `--native-editor-height`. `composer-keyboard.js` hält
+  beim Umbruch einer Rückfrage das sichtbare Ende über dem wachsenden Feld.
+  Tests in `tests/js/native-chat.test.mjs`, `ChatComposerTests.swift` und `FirstInputTests.swift`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
   `token-budget.js` jederzeit da) — wie die App schreibt, an einer Stelle:
@@ -4635,8 +4656,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Landeposition geschrieben (`behavior: "instant"`, nicht ans absolute Ende,
   mobil also nie unter dem schwebenden Kopf) und folgt ihr nur noch
   `OPEN_SETTLE_MS` (600 ms) lang, falls spätes Layout sie verschiebt; jede
-  Leseinteraktion beendet das. Die 420-ms-Fahrt gibt es nur noch für Senden
-  (`sent()`, Frage nach oben) und „Latest message“. `closeMenu()` schließt das
+  Leseinteraktion beendet das. Beim Senden (`sent()`) und bei „Latest message“
+  beginnt die Fahrt mit nativem Editor oder Desktop-Zeiger im ersten Frame
+  und dauert `--dur-layer` (240 bzw. 320 ms). Die mobile Web-Eingabe bekommt
+  vor ihrer 420-ms-Fahrt einen Frame für den Umbruch. `closeMenu()` schließt das
   Handy-Menü; `openBookmark` ruft es schon beim Antippen.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
   außer Reichweite bleibt (`SHOW_AFTER_MS`, `SHOW_FAR`, `showWhenFar`, seit
@@ -4791,8 +4814,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Dazu das „…“ der Leiste am Handy (`.agent-more-pill`, am Ende der
   Evidenzzeile): ein Blatt über `App.popover` mit einer Zeile aus Glyphe und
   Wort je Zelle, die das Stylesheet am Handy ausblendet (`display: none`,
-  heute „Answers“, unter 360 px auch Watch); die Zeile klickt die versteckte
-  Zelle selbst. Details
+  im mobilen Browser „Answers“, bei wenig Platz auch Watch). Auf dem iPhone
+  mit nativem Editor stehen im Chat nur „…“ und die direkten Quellen.
+  `opener` gibt der aufgerufenen Aktion die sichtbare Taste für die
+  Fokusrückgabe. Das Menü löst die Aktion der Originalzelle aus. Details
   unter „Die Leiste unter einer Agent-Antwort“.
 - **`consensus-actions.js`** — Copy/Citation/Share-Buttons am Consensus. Das
   Menü schließt beim Scrollen nur, wenn sich die Seite wirklich bewegt (ein
@@ -7631,19 +7656,12 @@ unter Connections. Bis
 schickte sie mit POST `/agent`; Datei, Zeilen und Einstellung sind entfernt
 (`user-settings.js` `dropRetired` räumt die alten localStorage-Schlüssel ab,
 der Server ignoriert das Feld, siehe „Kontoeinstellungen“).
-Kopieren ist eine Zelle der Leiste unter der Antwort (`answer-copy.js`,
-`App.answerCopy.button(answerBody, {eligible})`, seit 2026-11-16 nach dem
-Produkt-Audit; der lose Knopf unter der Antwort war am 2026-10-04 entfallen):
-Bauweise und Klassen von Watch und Teilen (`consensus-share-pill
-agent-copy-pill`, am Handy nur die Glyphe), als erste der Aktionen
-direkt hinter den Evidenz-Links (Notes · Answers · Sources · Copy · Watch ·
-Share), damit sie auch an älteren Antworten ohne Watch an derselben Stelle
-steht; Watch (`watch.js`) und Teilen (`share-dialog.js`) setzen sich dahinter.
-Ohne Evidenzzeile öffnet sie die `.agent-watch-pill-row`. Jede stehende
-Antwort hat sie (live, sobald der Turn nicht mehr läuft, mit Watch und Teilen
-also erst nach einem Korrekturdurchgang, der noch Sätze ändern kann; auch
-gestoppt; wiedergeöffnet; jeder Agent-Turn im Verlauf; auch im temporären
-Chat). Ein Klick legt das Markdown
+`answer-copy.js` setzt `App.answerCopy.button(answerBody, {eligible})` als
+erste Aktion hinter die Evidenz-Links, danach folgen Watch und Teilen.
+Die Reihenfolge im DOM bleibt in allen Ansichten gleich. Ohne Evidenzzeile
+beginnt mit Kopieren die `.agent-watch-pill-row`. Sobald der Turn einschließlich
+möglicher Korrekturen abgeschlossen oder gestoppt ist, lässt sich jede Antwort
+kopieren, auch im Verlauf und im temporären Chat. Ein Klick legt das Markdown
 der Antwort als `text/plain` und die gerenderte Fassung als `text/html` in
 die Zwischenablage (`ClipboardItem`, sonst ein `copy`-Ereignis über
 `execCommand`, sonst nur Text). Die eine Aufbereitung `App.answerCopy.clean`
@@ -7652,13 +7670,12 @@ Diagramme als ihre Quelle) nutzt auch „Copy consensus“
 (`consensus-actions.js`, `App.answerCopy.text`); das HTML lässt dazu Bilder des
 Arbeitsplatzes, Knöpfe, `aria-hidden`-Teile und alle Attribute außer
 Link-Adressen (nur http/https/mailto), Bildquellen und Tabellenspannen weg,
-der Text die Bildplätze `![…](picture:pN)`. Rückmeldung ohne Toast: Wort und
-Glyphe wechseln 1,6 s zu „Copied“ und Haken; „Copied“ liegt über „Copy“
-(`.agent-copy-word`, die Zelle behält die Breite von „Copy“, am Desktop hält
-die Zelle 12 px Luft hinter dem Wort, 4 px davon aus dem Abstand zur
-nächsten), nichts daneben rückt, und in Ruhe steht keine Lücke für ein Wort,
-das nicht da ist. Am Handy, wo die Zelle kein Wort zeigt, wechselt nur die
-Glyphe zum Haken, mit Haptik `success`. Ein Fehler sagt es als Toast („Copy to
+der Text die Bildplätze `![…](picture:pN)`. Bei Erfolg wechselt die Glyphe
+für 1,6 s zum Haken, ohne benachbarte Zellen zu verschieben. Wo ein
+Textlabel sichtbar ist, liegt „Copied“ über „Copy“ (`.agent-copy-word`).
+Im nativen Chat schließt sich das Menü nach der Auswahl. Zusätzlich zur
+Haptik `success` meldet `#answerStatus` den Erfolg an den Screenreader.
+Ein Fehler sagt es als Toast („Copy to
 clipboard failed.“). Kopiert wird, was beim Klick steht
 (`answerBody.dataset.markdown`, auch nach einer Korrektur). Folgefragen
 verwenden direkt den Composer, ohne zusätzliche Antwortaktion. `agent-review.js::evidenceButton`
@@ -7687,7 +7704,22 @@ der Agent nach Anmerkungen geprüft hatte. Abstände aus der Skala (`foundation.
 die erste Glyphe auf der Textkante (`margin-left: -8px`). Eine
 Container-Query auf der Leiste (`container: agent-review`, ≤ 720 px) stellt
 den Score in eine eigene Zeile darüber, damit die Links auch neben der
-offenen Agent-Leiste einzeilig bleiben. Bis 640 px ist die Leiste eine
+offenen Agent-Leiste einzeilig bleiben.
+
+Bei feinem Zeiger mit Hover ab 641 px bleiben Anmerkungen und Quellen im
+Blick. Kopieren, Watch und Teilen erscheinen bei Hover oder Tastaturfokus
+als Symbole in 36 px breiten Zellen. Eine aktive Watch behält ihren Namen.
+Die Quellen zeigen am Desktop und im nativen Chat über `App.sourceRefs.stack`
+bis zu drei verschiedene Domains mit verzögert geladenen Bildern vom
+bestehenden Proxy `/api/topics/favicon` oder dem Globus als Ersatz. Die
+zugängliche Beschriftung und die Liste zählen weiterhin alle verlinkten
+Seiten. Im nativen Chat öffnet „Quellen“ direkt das Quellenblatt. Die
+anderen Aktionen stehen im Menü „…“ derselben Antwort, auch im Verlauf
+und bei Antworten ohne Prüfung. Beide Ziele sind mindestens 44 pt hoch.
+`AnswerSymbols` liefert lokal gerenderte SF Symbols, bei fehlender
+Unterstützung bleiben die SVG-Symbole verwendbar.
+
+Im mobilen Browser bis 640 px ist die Leiste eine
 linksbündige Reihe nur aus Glyphen: Kopieren, Teilen, Anmerkungen, Quellen,
 Watch (CSS `order`, die DOM-Reihenfolge bleibt die des Desktops), was keinen
 Platz hat (Answers), hinter „…“ (`answer-copy.js`), unter 360 px mit Watch
@@ -11181,16 +11213,28 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Datenschutzhinweise prüfen. `/user_status` meldet `dictation` und `audio_consent`.
   `App.dictation` (Gruppe `auth`) verlangt einen sicheren Kontext mit Web Audio
   und getUserMedia, in der iPhone-App zusätzlich die Fähigkeit `microphone`.
-  Erst der Tipp aufs Mikrofon fragt über `App.confirm` nach der Einwilligung
-  fürs Diktat. Fehlt die allgemeine Zustimmung, kommt vorher der normale
+  Der erste Tipp aufs Mikrofon oder die Einrichtung des automatischen Starts
+  fragt über `App.confirm` nach der Einwilligung fürs Diktat.
+  Fehlt die allgemeine Zustimmung, kommt vorher der normale
   Anbieterdialog. Dessen Bestätigung erlaubt keine Aufnahme. Abbrechen
   behält den Entwurf und fordert keinen Mikrofonzugriff an. „Diktat starten“
   speichert die Freigabe vor dem ersten Zugriff, weitere Diktate beginnen
   mit dem Mikrofonknopf. `PUT /api/my/dictation-consent` speichert
   `users/{uid}.audio_consent` mit Version und Zeitpunkt, beim Widerruf in
   Einstellungen › Konto null. Der Widerruf geht auch bei abgeschalteter Funktion.
-  `static/audio/dictation.js` nimmt Mono am Gerät auf. Stopp oder 90 Sekunden
-  lösen die Umwandlung zu PCM16 LE mit 16 kHz und `POST /api/my/dictation`
+  Auf dem iPhone kann **Einstellungen › Konto › Diktieren › Beim Start direkt
+  diktieren** die Aufnahme einmal beim Kaltstart mit leerem Chat öffnen.
+  Standard ist aus. `LaunchDictation` speichert die Wahl lokal für dieses
+  Konto. `App.nativePresented`, bestätigte Chat-Steuerung, frischer
+  `/user_status` mit `dictation`, `audio_consent` und `ai_consent` sowie
+  Vordergrund und Systemfreigabe sind nötig. Eingabe, Entwurf, andere
+  Ansicht, Neuladen und Rückkehr aus dem Hintergrund sperren den Start.
+  Im automatischen Modus zeigt `#launchDictationDialog` die Aufnahme, nach
+  90 Sekunden wartet sie lokal auf „In Text umwandeln“. Abbruch und Verlassen
+  verwerfen sie. Nur eine ausdrückliche Bestätigung löst den Upload aus.
+  `static/audio/dictation.js` nimmt Mono am Gerät auf. Beim manuellen
+  Diktat lösen Stopp oder 90 Sekunden
+  die Umwandlung zu PCM16 LE mit 16 kHz und `POST /api/my/dictation`
   aus. Abbruch vor dem Stopp verwirft die Aufnahme lokal. Nach dem Upload
   kann ein Abbruch nur noch das Ergebnis verwerfen. Ein Chat- oder Kontowechsel
   verwirft verspätete Ergebnisse. Nur Text gelangt ins Feld, nie automatischer Versand.
@@ -14987,7 +15031,9 @@ zählen nicht):
   bleibt beim Firebase-Web-SDK), `haptics`, `share`, `ready` (die Seite hat
   gemalt), `pick-files`, `microphone`, `navigation` (die Seite meldet
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
-  mit `detail.tab`) und `keyboard` (die App sendet
+  mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
+  `launch-dictation` (`status`, `enable`, `disable`, `begin`)
+  und `keyboard` (die App sendet
   `consens-native:keyboard`). Für jedes Layout stehen `App.haptic(kind)`,
   `App.share(...)` → `Promise<boolean>` und, von `composer-keyboard.js`,
   `body.keyboard-open` und `--keyboard-inset` an `<body>` bereit. Das Web fragt `App.native?.can(name)`, **nie User-Agent
@@ -16184,9 +16230,9 @@ Seit 2026-10-20 (Apple-Audit D4) malt `follow()` gestreamten Text einmal pro
 Frame (`schedulePaint` → `renderAnswerBody(..., 'stream')`, nur in eine Antwort,
 die dieser sichtbare Lauf schon streamt), getrennt vom 100-ms-Takt der übrigen
 Projektion; ein Frame über 8 ms rückt den nächsten um das Doppelte hinaus.
-Die ersten Wörter einer Antwort (`#agentAnswerBody` noch ohne Text) projiziert
-derselbe Frame sofort ganz (`flush()`, seit 2026-11-05, P6); vorher warteten
-sie auf den 100-ms-Takt. Sind nur Wörter hinzugekommen und hat der Frame sie
+Das erste Textpaket des sichtbaren Laufs geht direkt in `flush()`.
+Damit wechselt die Aktivitätsanzeige mit den ersten Worten der Antwort.
+Sind nur Wörter hinzugekommen und hat der Frame sie
 schon an die sichtbare Antwort übergeben, entfällt die doppelte Projektion
 über das Register. Bei verzögertem Frame, Aktivität oder Review greift der
 100-ms-Takt weiterhin.
@@ -16198,24 +16244,22 @@ einer Tabelle endet, zeigt sie so schon während der Prüfung.
 `App.streamReveal.active()` gilt, malt `renderAnswerBody` im Modus `stream` nicht
 selbst, sondern reicht den angekommenen Text mit `renderMarkdownStream` als
 Maler an `App.streamReveal.stream`. Das Modul malt in eigenen Frames ein
-wachsendes Präfix aus ganzen Wörtern, etwa 0,15 s hinter dem angekommenen Text
-(bis 0,8 s, wenn ein Proxy in Sekundenbrocken puffert: der Abstand folgt der
-gemessenen Pause zwischen zwei Brocken); ein großer Brocken wird schneller
-nachgeholt, nie in einem Sprung. Ein vom Stream zerschnittenes Wort wartet
-250 ms auf seinen Rest; „-“, „###“, „1.“, „>“ am Zeilenanfang stehen nur mit
-ihrem ersten Wort (vorher stand für etwa 25 Frames je Antwort ein leerer
-Punkt oder eine leere Überschrift da). Über 1200 Zeichen Rückstand (Reload
-eines laufenden Turns) wird sofort gezeigt. Ein Frame mit mehr als 8 ms
-Malzeit rückt den nächsten um das Doppelte hinaus (vorher in `follow()`).
-Ein gemaltes Wort steht sofort ganz im Layout (bricht nie halb um), seine
-Buchstaben kommen aber im Tempo des Texts nacheinander ins Bild, höchstens
-100 ms nach dem Malen. Das erste Wort einer Antwort hat noch kein Tempo
-(seit 2026-11-05, P6): seine Buchstaben kommen binnen 40 ms
-(`FIRST_LEAD_MS`) im kürzesten Licht (380 ms), und ein allein angekommenes
-erstes Wort, das mit Buchstabe oder Ziffer beginnt, wartet nur 60 ms
-(`FIRST_IDLE_MS`) statt 250 ms auf seinen Rest; es steht am Zeilenanfang und
-kann nicht halb umbrechen. Vorher war es erst nach bis zu 0,15 s halb im
-Bild. Jeder Buchstabe blendet weich ein und erscheint in
+wachsendes Präfix aus ganzen Wörtern. Die Reserve passt sich an den
+Paketabstand an und liegt zwischen 80 und 320 ms. Das erste vollständige
+Wort steht bereits im Aufruf von `stream` lesbar im Dokument, auch wenn
+erst ein weiteres Paket die Markdown-Formatierung schließt. Ein erstes
+Wort, das mit Buchstabe oder Ziffer beginnt, wartet bei einer Pause 30 ms
+auf seine Fortsetzung, spätere Wortteile 200 ms. „-“, „###“, „1.“ und „>“
+am Zeilenanfang stehen erst zusammen mit ihrem ersten Wort. Mehr als
+1200 Zeichen Rückstand (etwa bei einem Reload) erscheinen sofort.
+Ein Frame mit mehr als 8 ms Malzeit rückt den nächsten um das Doppelte
+hinaus. Ein `IntersectionObserver` erfasst die vom Licht betroffenen Blöcke
+mit 100 px Vorlauf. Außerhalb des Sichtbereichs entfallen die
+Highlight-Bereiche, ein weiterwachsendes Ende aktualisiert Markdown dann
+höchstens alle 80 ms. Benachbarte Zeichen derselben Helligkeitsstufe
+teilen sich einen Bereich. Ein Wort steht sofort ganz im Layout.
+Seine Buchstaben haben bis zu 55 ms Vorlauf, beim ersten Wort 16 ms.
+Jeder Buchstabe blendet weich ein und erscheint in
 `--stream-light` (hell `--agree`, dunkel heller gemischt, `variables.css`), das
 in etwa sechs Wörtern zu Tinte abkühlt. Gezeichnet wird mit der CSS Custom
 Highlight API (`stream-light-<Farbe>-<Stufe>`, Regeln in einem
@@ -16224,9 +16268,11 @@ kein Knoten kommt hinzu, Auswahl und Links im wachsenden Absatz bleiben. Was
 kein Text ist (Aufzählungspunkt, Quellen-Pill, Kästchen, Linie, Tabelle), blendet
 `agent-chat.css` über `#agentAnswerBody.is-stream-revealing` mit ein. Wird der
 Text fest (Modus `full`), rendert `renderAnswerBody` über
-`App.streamReveal.settle(body, text, render)`: Ein Rückstand läuft im Takt
-weiter, die volle Darstellung folgt, sobald die letzten Buchstaben im Bild
-sind (`inView`), nicht im Frame des letzten Worts. Solange sie aussteht, ist
+`App.streamReveal.settle(body, text, render)`. Sind bereits Wörter zu
+sehen und fehlen höchstens 45 Zeichen derselben Zeile, stehen diese sofort
+lesbar mit den Aktionen da. Außerhalb des Sichtbereichs wird ebenfalls
+sofort fertig gerendert. Ein größerer Rückstand oder eine weitere Zeile
+im Bild läuft weiter, bis alle Zeichen lesbar sind (`inView`). Solange sie aussteht, ist
 `App.streamReveal.pending(body)` wahr, und `project()` lässt weg, was unter
 die fertige Antwort gehört (seit 2026-11-20: die Zeile von
 `agentReview.render`, Copy, Watch und Share, die Karten für Watch,

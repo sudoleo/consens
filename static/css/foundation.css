@@ -84,6 +84,19 @@
   --light-core: color-mix(in srgb, var(--agree) 88%, white);
 }
 
+/* Keep the phone's sheets, navigation and pressed states in time with
+   the system controls. Keyboard travel always uses UIKit's own curve. */
+@media (max-width: 640px) {
+  :root.native-tabs {
+    --dur-press: 80ms;
+    --dur-state: 150ms;
+    --dur-layer: 240ms;
+    --dur-sheet: 240ms;
+    --dur-sheet-out: 160ms;
+    --dur-release: 120ms;
+  }
+}
+
 /* Interaction tokens, derived from the theme values in variables.css /
    public-tokens.css. Declared on .dark-mode as well: /app puts the dark
    class on <body>, and a custom property that names another one is resolved

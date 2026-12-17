@@ -97,6 +97,10 @@
           "note": "The iPhone bar and the reviewer's picker belong to the first usable field. After composer-collapse.js and popover.js, before the Firebase SDK. app-init.js wires the target controls."
         },
         {
+          "file": "static/js/native-chat.js",
+          "note": "The iPhone editor and toolbar use the navigation and composer state before the Firebase download. Actions stay with the page."
+        },
+        {
           "file": "static/js/notices.js",
           "note": "App.toast (the one notice line; App.undoNotice forwards here), App.composerNotice (input mistakes at the composer)."
         },

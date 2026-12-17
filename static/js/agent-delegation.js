@@ -895,7 +895,9 @@
       }
       inline._toggle.hidden = !view.agents.size && !(view.seed || []).length && !shownLog(view);
       // In the page's language, also for a screen reader.
-      const activityLabel = App.t("Activity · {n}", { n: App.format.number(rowsFor(view).length) });
+      const n = App.format.number(rowsFor(view).length);
+      const activityLabel = document.documentElement.classList.contains("native-chat")
+        ? App.t("Details · {n}", { n }) : App.t("Activity · {n}", { n });
       inline._toggle.setAttribute("aria-label", activityLabel);
       if (inline._toggle.classList.contains("agent-activity-link")) setText(inline._toggle.firstElementChild, activityLabel);
       else inline._toggle.title = activityLabel;

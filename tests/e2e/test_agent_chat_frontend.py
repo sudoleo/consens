@@ -1134,6 +1134,7 @@ def test_removed_preference_and_legacy_phantom_search(browser, phase4_server, wi
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
         turn = {"id": "b" * 32, "status": "completed", "execution_mode": "agent", "question": "was geht ab",
                 "consensus": "Hey! Wie kann ich dir helfen?",
+                "created_at": "2026-10-12T12:00:00Z", "completed_at": "2026-10-12T12:00:02Z",
                 "agent_settings": {"model_id": CATALOG["default_model_id"], "label": "DeepSeek V4.1 Flash", "reasoning_effort": "default"},
                 "agent_activity": [
                     {"version": 1, "id": "r1", "kind": "reasoning", "format": "text", "text": "A casual greeting. No tool needed."},
@@ -1185,7 +1186,7 @@ def test_removed_preference_and_legacy_phantom_search(browser, phase4_server, wi
         page.locator("#sendButton").click()
         expect(page.locator("#agentAnswerBody")).to_have_text(turn["consensus"])
         details = page.locator("#agentAnswerActivity details")
-        expect(details.locator("summary")).to_contain_text("Thought for")
+        expect(details.locator("summary")).to_contain_text("Thought for 2s")
         details.locator("summary").click()
         expect(details.locator(".agent-activity-reasoning")).to_have_text("A casual greeting.")
         expect(details.locator(".agent-activity-tool")).to_have_count(0)

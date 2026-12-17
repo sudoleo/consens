@@ -784,7 +784,8 @@ it('marks a reviewed answer with its reviewers\' notes, without a score or diffe
   const buttons = [...d.querySelectorAll('.agent-evidence-link')];
   expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual(['2 notes', '1 source']);
   // The reviewers' own glyph, not the comparison's fork.
-  expect(buttons[0].querySelector('path').getAttribute('d')).toContain('M4 5h16v11');
+  expect(buttons[0].dataset.glyph).toBe('notes');
+  expect(buttons[0].querySelector('.agent-evidence-icon path').getAttribute('d')).toBeTruthy();
   buttons[0].click();
   const [context, options] = w.App.answerReader.openContext.mock.calls.at(-1);
   expect(options.section).toBe('differences');

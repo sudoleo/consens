@@ -4,9 +4,8 @@
 // The provider sends text in uneven bundles: ten words at once, then
 // nothing for a third of a second. Painted as it lands, the answer jumped on
 // by the bundle. stream(body, text, paint) keeps its own pace instead: it
-// paints a growing prefix of `text`, whole words only, a fifth of a second
-// behind the text that has arrived; a big bundle is caught up faster, never
-// in one jump. A painted word stands in the layout at once, so it never
+// paints a growing prefix of `text`, whole words only, a little behind
+// the text that has arrived. A painted word stands in the layout at once, so it never
 // wraps half-way, but its letters come into view one after another at the
 // pace of the text: each fades in, in the green of the Send button's light
 // (--stream-light), and cools to ink within about six words. The glyphs
@@ -32,21 +31,15 @@
   const App = window.App = window.App || {};
 
   // The shown text trails the arrived text by most of the usual gap between
-  // two bundles, so the words of one bundle last until the next arrives:
-  // 0.15 s for a token stream, up to 0.8 s when a proxy buffers the stream
-  // into a bundle a second. The pace follows the backlog within EASE_MS.
-  const LAG_MIN_S = 0.15;
-  const LAG_MAX_S = 0.8;
+  // two bundles. Keep little in reserve and let the last words catch up
+  // promptly so the actions under the answer are ready with the text.
+  const pace = { lagMin: .08, lagMax: .32, ease: 85, idle: 200, firstIdle: 30, lead: 55, firstLead: 16, light: .55 };
   const GAP_CAP_MS = 1200;
-  const EASE_MS = 160;
   const MIN_CPS = 40;
   const MAX_CPS = 3000;
-  // A word the stream cut in two waits for its rest this long, then stands.
-  const IDLE_MS = 250;
-  // The first word, with nothing in view yet, waits only this long: it opens
+  // The first word, with nothing in view yet, waits only firstIdle: it opens
   // its line, so its rest cannot wrap it. Not a mark ("**", "`", "|"), which
   // its rest could still turn into something else.
-  const FIRST_IDLE_MS = 60;
   const FIRST_WORD = /^[\p{L}\p{N}]/u;
   // Further behind than this (a reload picks up a running answer): no pace.
   const JUMP_CHARS = 1200;
@@ -57,12 +50,6 @@
   // They lie closer together at its start, where the eye sees each change.
   const STEPS = 20;
   const STEP_CURVE = 1.7;
-  // Letters come into view at the pace of the text, never more than LEAD_MS
-  // after their word was painted; the first word's within FIRST_LEAD_MS, in
-  // the shortest light: the pace it does not have yet would hold its last
-  // letter back.
-  const LEAD_MS = 100;
-  const FIRST_LEAD_MS = 40;
   // The light reaches back about six words however fast the answer streams,
   // within these bounds of time. A letter fades in over the first
   // LIGHT_APPEAR of it.
@@ -100,6 +87,18 @@
   const relit = new Set();
   const colorIndex = new Map();
   const highlights = new Map();
+  const painted = new Set();
+  // The reader can be pages above the live words. Observe their text
+  // blocks without forcing a layout in the animation frame. A new block
+  // starts visible until the browser has actually measured it.
+  const outside = new WeakSet();
+  const observed = new Set();
+  const visibility = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) outside.delete(target);
+      else if (observed.has(target)) outside.add(target);
+    }
+  }, { rootMargin: "100px 0px" }) : null;
   let sheet = null;
   let frame = 0;
 
@@ -192,9 +191,7 @@
     return highlight;
   }
 
-  // The answer's text as the renderer left it. What is new since the last
-  // look comes into view letter by letter from now on, at the pace of the
-  // text and within LEAD_MS; `age` false shows it at once.
+  // Only letters beyond the shared prefix take part in the fade.
   function measure(state, now, age) {
     // Markdown only morphs its open tail. Keep the offsets of committed
     // blocks, including any letters in them that are still fading. A new
@@ -232,8 +229,12 @@
       const first = !kept;
       const start = Math.max(now, state.nextLetterAt);
       const letter = Math.min(1000 / Math.max(MIN_CPS, state.speed),
-        Math.max(0, now + (first ? FIRST_LEAD_MS : LEAD_MS) - start) / length);
-      state.spans.push({ from: kept, to: text.length, start, letter, ms: first ? LIGHT_MIN_MS : lightMs(state.speed) });
+        Math.max(0, now + (first ? pace.firstLead : pace.lead) - start) / length);
+      const ms = (first ? LIGHT_MIN_MS : lightMs(state.speed)) * pace.light;
+      // The first complete word should be legible on its first frame.
+      // Its ink still cools alongside the rest of the line.
+      const headStart = first ? pace.firstLead + ms * .12 : 0;
+      state.spans.push({ from: kept, to: text.length, start: start - headStart, letter, ms });
       state.nextLetterAt = start + length * letter;
     }
     state.text = text;
@@ -241,7 +242,7 @@
   }
 
   // The letters from `from` to `to` in `step`, across text nodes.
-  function paintStep(state, from, to, step, colorOf, light) {
+  function paintStep(state, from, to, step, colorOf, blocks) {
     // The last node that starts at or before `from`.
     let low = 0;
     let high = state.starts.length - 1;
@@ -254,19 +255,30 @@
       const node = state.nodes[index];
       const parent = node.parentElement;
       if (!parent || !node.isConnected) continue;
+      // Markdown separates its blocks with bare newlines. Highlighting
+      // those would keep the entire answer active for an invisible glyph.
+      if (parent === state.body && !node.data.trim()) continue;
+      if (visibility && !state.light) {
+        blocks.add(parent);
+        if (outside.has(parent)) continue;
+      }
       const start = Math.max(0, from - state.starts[index]);
       const end = Math.min(node.length, to - state.starts[index]);
       if (end <= start) continue;
       const range = new Range();
       range.setStart(node, start);
       range.setEnd(node, end);
-      highlightFor(colorOf(parent), step, light).add(range);
+      const highlight = highlightFor(colorOf(parent), step, state.light || "stream");
+      highlight.add(range);
+      painted.add(highlight);
     }
   }
 
   function draw(now) {
     if (!canDraw) return;
-    for (const highlight of highlights.values()) highlight.clear();
+    for (const highlight of painted) highlight.clear();
+    painted.clear();
+    const blocks = new Set();
     const colors = new Map();
     const colorOf = element => {
       if (!colors.has(element)) colors.set(element, getComputedStyle(element).color);
@@ -274,6 +286,12 @@
     };
     for (const state of [...tracked, ...relit]) {
       state.spans = state.spans.filter(span => now - span.start - (span.to - span.from - 1) * span.letter < span.ms);
+      // The light often has the same shade on both sides of a provider
+      // chunk. Only a gap or a new shade needs another DOM range.
+      let from = 0, to = 0, step = -1;
+      const flush = () => {
+        if (step >= 0) paintStep(state, from, to, step, colorOf, blocks);
+      };
       for (const span of state.spans) {
         // Each letter has its own moment; before it, it is not in view (0).
         const stepAt = index => {
@@ -281,16 +299,28 @@
           if (age < 0) return 0;
           return age >= span.ms ? -1 : 1 + Math.min(STEPS - 1, Math.floor((age / span.ms) ** (1 / STEP_CURVE) * STEPS));
         };
-        let runFrom = span.from;
-        let runStep = stepAt(span.from);
-        for (let index = span.from + 1; index <= span.to; index += 1) {
-          const step = index < span.to ? stepAt(index) : NaN;
-          if (step === runStep) continue;
-          if (runStep >= 0) paintStep(state, runFrom, index, runStep, colorOf, state.light || "stream");
-          runFrom = index;
-          runStep = step;
+        for (let index = span.from; index < span.to; index += 1) {
+          const next = stepAt(index);
+          if (next !== step || index !== to) {
+            flush();
+            step = next;
+            from = index;
+          }
+          to = index + 1;
         }
       }
+      flush();
+    }
+    for (const block of observed) {
+      if (blocks.has(block)) continue;
+      visibility.unobserve(block);
+      observed.delete(block);
+      outside.delete(block);
+    }
+    for (const block of blocks) {
+      if (observed.has(block)) continue;
+      observed.add(block);
+      visibility.observe(block);
     }
   }
 
@@ -329,13 +359,14 @@
     state.last = now;
     const backlog = state.target.length - state.shown;
     if (backlog > 0) {
-      const lag = Math.min(LAG_MAX_S, Math.max(LAG_MIN_S, (0.8 * state.gap) / 1000));
+      const lag = state.finish ? pace.lagMin
+        : Math.min(pace.lagMax, Math.max(pace.lagMin, (0.8 * state.gap) / 1000));
       const wanted = Math.min(MAX_CPS, Math.max(MIN_CPS, backlog / lag));
-      state.speed += (wanted - state.speed) * (1 - Math.exp(-elapsed / EASE_MS));
+      state.speed += (wanted - state.speed) * (1 - Math.exp(-elapsed / pace.ease));
       state.shown = Math.min(state.target.length, state.shown + (state.speed * elapsed) / 1000);
     }
     if (now < state.paintAfter) return;
-    const idleMs = state.cut || !FIRST_WORD.test(state.target) ? IDLE_MS : FIRST_IDLE_MS;
+    const idleMs = state.cut || !FIRST_WORD.test(state.target) ? pace.idle : pace.firstIdle;
     // A fixed answer paced to its end ends there, even on what looks like a
     // line mark ("42."): no word follows it that the mark could wait for.
     const cut = state.finish && state.shown >= state.target.length ? state.target.length
@@ -344,7 +375,10 @@
       const started = performance.now();
       show(state, cut, now, true);
       const cost = performance.now() - started;
-      state.paintAfter = cost > SLOW_PAINT_MS ? now + cost * 2 : 0;
+      // When the reader scrolls back up there is no need to reparse
+      // Markdown on every frame. Still keep the scroll extent current.
+      const delay = outside.has(state.body.lastElementChild) && !state.finish ? 80 : 0;
+      state.paintAfter = now + Math.max(delay, cost > SLOW_PAINT_MS ? cost * 2 : 0);
     }
     // Caught up with an answer that is fixed: its full render takes over,
     // once its last letters are in view. What waits for it (pending) then
@@ -412,6 +446,9 @@
     // rendering the arrived text in full): its words stand too. Started from
     // nothing, the answer went blank and ran in again.
     const shown = own ? state.target.slice(0, state.cut) : written(body);
+    // A heading or an emphasized first word often straddles two deltas.
+    // As soon as the word is complete it can use the current frame.
+    const lead = !shown && text.length <= JUMP_CHARS ? wordEnd(text, 0, false) : 0;
     if (!own || state.settled || !text.startsWith(shown)) {
       // A new answer, or one that went on or took words back: the words it
       // shares with what stands stay, the rest comes in.
@@ -425,7 +462,7 @@
         writes: body._markdownWrites, settled: false, finish: null,
       };
       body.classList.add(REVEALING);
-      show(state, keep, now, false);
+      if (!lead) show(state, keep, now, false);
     }
     if (text !== state.target) {
       const gap = Math.min(GAP_CAP_MS, now - state.grewAt);
@@ -434,6 +471,12 @@
       state.grewAt = now;
     }
     state.paint = paint;
+    if (lead) {
+      show(state, lead, now, true);
+      tracked.add(state);
+      draw(now);
+      schedule();
+    }
     if (state.target.length - state.cut > JUMP_CHARS) show(state, state.target.length, now, false);
     if (state.cut < state.target.length) {
       tracked.add(state);
@@ -441,35 +484,44 @@
     }
   }
 
-  // The answer is fixed as `text`; `render()` renders it in full. Words the
-  // pace has not shown yet keep coming in at its pace and the full render
-  // follows the last of them; without a backlog it renders at once. What it
-  // shows beyond the paced text still comes into view letter by letter. A
-  // text that does not go on from the paced one (another chat) renders at
-  // once and ends the look.
+  // A short ending fits in the same span of illuminated text as the words
+  // already on screen. Commit it with its actions, keeping the tint but
+  // never hiding the last words under it. A new line, a larger backlog
+  // or an answer that hasn't begun still needs pacing.
   function settle(body, text, render) {
     const state = body._streamReveal;
     const goesOn = Boolean(state) && !state.settled && !foreign(state)
-      && text.startsWith(state.target.slice(0, state.cut));
-    if (goesOn && state.cut < text.length && text.length - state.cut <= JUMP_CHARS) {
+      && !outside.has(body.lastElementChild) && text.startsWith(state.target.slice(0, state.cut));
+    const ending = goesOn && state.cut > 0 && text.length - state.cut <= LIGHT_TRAIL_CHARS
+      && !text.slice(state.cut).trimEnd().includes("\n");
+    if (goesOn && !ending && state.cut < text.length && text.length - state.cut <= JUMP_CHARS) {
       state.target = text;
       state.finish = render;
       tracked.add(state);
       schedule();
       return;
     }
+    if (ending) stood(state);
     render();
     if (!state) return;
     if (!goesOn) {
       drop(state);
       return;
     }
-    stood(state);
+    if (!ending) stood(state);
     state.finish = null;
     state.target = text;
     state.cut = text.length;
-    measure(state, performance.now(), true);
+    const now = performance.now();
+    measure(state, now, true);
     tracked.add(state);
+    if (ending && state.spans.length) {
+      for (const span of state.spans) {
+        const readable = now - (span.to - span.from - 1) * span.letter - span.ms * LIGHT_APPEAR;
+        span.start = Math.min(span.start, readable);
+      }
+      draw(now);
+    }
     schedule();
   }
 
@@ -607,7 +659,5 @@
     return result;
   }
 
-  // The answer's first letters come in while the live lines above them fade
-  // out (agent-activity.js handoff).
   App.streamReveal = { active, stream, settle, pending, rewrite };
 })();

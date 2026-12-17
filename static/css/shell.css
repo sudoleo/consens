@@ -851,8 +851,8 @@ body.is-guest .sidebar-search-box {
    Compare's start (the empty answer grid) is a start screen like the hero
    and keeps it: without the switch Compare had no way to Watches on a
    desktop. */
-body:not(.is-hero, .direct-comparison-preview):not(:has(#watchDashboard:not([hidden]))) .view-switch,
-body.direct-comparison-active:not(.direct-comparison-preview):not(:has(#watchDashboard:not([hidden]))) .view-switch {
+body:not(.is-hero, .direct-comparison-preview):not(.is-watch-view) .view-switch,
+body.direct-comparison-active:not(.direct-comparison-preview):not(.is-watch-view) .view-switch {
   display: none;
 }
 
@@ -1167,12 +1167,12 @@ body.temporary-chat .chat-input-container.is-image-dragover > .composer-dashed-e
 
 /* A refused comparison stays until the next send, even when switching
    to Agent. Give its actions the space the empty greeting normally owns. */
-body.is-hero:has(#runBlocked:not([hidden])) :is(.hero-greeting, .composer-starters) {
+body.is-hero #runBlocked:not([hidden]) ~ .input-section > :is(.hero-greeting, .composer-starters) {
   display: none;
 }
 
 @media (max-width: 640px) {
-  body.is-hero:has(#runBlocked:not([hidden])) .container {
+  body.is-hero .container:has(> #runBlocked:not([hidden])) {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -1187,7 +1187,7 @@ body.is-hero:has(#runBlocked:not([hidden])) :is(.hero-greeting, .composer-starte
 }
 @media (min-width: 641px) {
   body.direct-comparison-preview .run-blocked { margin-top: var(--space-5); }
-  body.is-hero:has(#runBlocked:not([hidden])) .container {
+  body.is-hero .container:has(> #runBlocked:not([hidden])) {
     --hero-shift: 0px;
     padding-top: max(80px, 50svh - 220px);
   }
@@ -3506,7 +3506,7 @@ body.is-hero .chat-input-container .consensus-model .select-wrapper .model-picke
 /* Die Gast-Demo hat statt der beiden Folgeaktionen nur einen ehrlichen Weg:
    anmelden. Sobald ihr Abschluss-Hinweis sichtbar ist, ersetzt er deshalb
    den gesamten (ohnehin deaktivierten) Composer. */
-body:has(#postDemoLoginPrompt:not([hidden])) .chat-input-container {
+.input-section:has(> #postDemoLoginPrompt:not([hidden])) > .chat-input-container {
   display: none;
 }
 
@@ -3916,9 +3916,9 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     mask-image: linear-gradient(0deg, #000 8px, transparent);
   }
   body:not(.is-hero) .app-bottom-edge { display: none; }
-  body:has(.watch-page:not([hidden])) .app-bottom-edge { display: block; z-index: 1401; }
+  body.is-watch-view .app-bottom-edge { display: block; z-index: 1401; }
   /* Safari samples the bottom strip. End it where the sticky field starts. */
-  body:has(.watch-page.is-empty:not([hidden])) .app-bottom-edge {
+  body.is-watch-view:has(> .watch-page.is-empty) .app-bottom-edge {
     height: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -4064,7 +4064,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     outline: var(--focus-ring); outline-offset: -3px;
   }
 
-  body:has(.watch-page:not([hidden])) .app-mobile-header .app-nav-float { display: flex; }
+  body.is-watch-view .app-mobile-header .app-nav-float { display: flex; }
 
   /* The right group: New chat, then the answer's actions, bare like the
      menu mark on the left: one row of plain glyphs. */
@@ -4297,7 +4297,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     .sidebar .sidebar-model-entry:hover { background: var(--drawer-tint); border-color: transparent; color: var(--ink); }
   }
   /* Where you are: New chat on the empty start screen, Watches while open. */
-  body.is-hero:not(:has(#watchDashboard:not([hidden]))) .sidebar .sidebar-new-run,
+  body.is-hero:not(.is-watch-view) .sidebar .sidebar-new-run,
   #mobileSidebarViews #viewSwitchWatches.is-active { background: var(--drawer-tint-strong); }
 
   /* The view switch becomes one more row: Watches. Back to chat is New chat
@@ -4528,7 +4528,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 }
 @media (max-width: 1099px) {
   /* Inside a project only its row carries the drawer's selection tint. */
-  body.is-hero.project-armed:not(:has(#watchDashboard:not([hidden]))) .sidebar-new-run { background: transparent; }
+  body.is-hero.project-armed:not(.is-watch-view) .sidebar-new-run { background: transparent; }
   .chat-projects-heading { padding-right: 2px; }
   .chat-projects-add { width: 40px; height: 36px; margin-block: -10px; border-radius: var(--radius-xs); }
   .chat-projects-add svg { width: 16px; height: 16px; }

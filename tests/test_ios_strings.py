@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "ios" / "Consens"
 CATALOGS = ("Localizable.xcstrings", "InfoPlist.xcstrings")
 # Literals SwiftUI and String(localized:) look up in Localizable.xcstrings.
-LOCALIZED = re.compile(r'(?:String\(localized:|\bText\(|\bButton\(|\bLabel\()\s*"((?:[^"\\\n]|\\.)*)"')
+LOCALIZED = re.compile(r'(?:String\(\s*localized:|\bText\(|\bButton\(|\bLabel\()\s*"((?:[^"\\\n]|\\.)*)"')
 
 
 def catalog(name):

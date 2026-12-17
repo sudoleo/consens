@@ -265,7 +265,11 @@ def test_a_reviewed_answer_shows_its_marks_notes_and_reviewers(browser, phase4_s
         expect(reader).to_be_hidden()
         if width >= 1200:
             # The run's review in the activity, and each reviewer's timeline in the panel.
-            page.locator("#agentAnswer .agent-activity > summary").click()
+            # The summary also hosts individual reviewers. Each opens its own panel.
+            activity = page.locator("#agentAnswer .agent-activity")
+            activity.locator(".agent-activity-title").click()
+            expect(activity).to_have_attribute("open", "")
+            expect(page.locator("#agentSidebar")).to_be_hidden()
             expect(page.locator("#agentAnswer .agent-activity-insight")).to_contain_text("Review")
             page.wait_for_timeout(500)
             _snapshot(page, f"audit-activity-{width}")
@@ -275,6 +279,13 @@ def test_a_reviewed_answer_shows_its_marks_notes_and_reviewers(browser, phase4_s
             expect(session.locator(".agent-review-rounds")).to_be_visible()
             page.wait_for_timeout(500)
             _snapshot(page, f"audit-panel-{width}")
+            page.locator("#agentAnswer .agent-sidebar-toggle").click()
+            expect(page.locator("#agentSidebar")).to_be_hidden()
+            activity.locator(".agent-activity-title").click()
+            expect(activity).not_to_have_attribute("open", "")
+            activity.locator(".agent-inline-model").first.click()
+            expect(page.locator("#agentSidebar")).to_be_visible()
+            expect(activity).not_to_have_attribute("open", "")
         assert errors == []
     finally:
         context.close()
@@ -282,6 +293,57 @@ def test_a_reviewed_answer_shows_its_marks_notes_and_reviewers(browser, phase4_s
 
 ADVICE = [("openai", "OpenAI", LUNA, "The Colosseum opened in 80 AD; a standard ticket costs 24 euros."),
           ("xiaomi", "Xiaomi", MIMO, "It opened in 80 AD. Tickets cost 18 euros, the Forum included.")]
+
+
+def test_desktop_sources_stay_put_while_actions_appear_by_mouse_or_keyboard(browser, phase4_server):
+    events = finished_events()
+    # Keep the shared activity fixture unchanged for the other turns.
+    activity = {**events[1][1], "sources": [
+        *events[1][1]["sources"],
+        {"url": "https://example.net/a", "title": "Article A"},
+        {"url": "https://www.example.net/b", "title": "Article B"},
+    ]}
+    events[1] = ("activity", activity)
+    turn = events[-1][1]["turn"]
+    turn.update(agent_activity=[activity, *turn["agent_activity"][1:]],
+                created_at="2026-10-12T12:00:00Z", completed_at="2026-10-12T12:00:00Z")
+    context, page, errors = open_audit_page(
+        browser, phase4_server, 1280, False, events, stand_first=True, lang="de",
+        before_send=lambda p: p.route("**/api/topics/favicon?*", lambda r: r.fulfill(status=404)))
+    try:
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        page.mouse.move(2, 2)
+        answer = page.locator("#agentAnswer")
+        expect(answer.locator(".agent-activity-title")).to_have_text("Aktivität")
+        sources = answer.get_by_role("button", name="3 Quellen")
+        expect(sources.locator(".answer-source-sites .src-ref-glyph")).to_have_count(2)
+        expect(sources.locator(".answer-source-sites")).to_be_visible()
+        expect(sources.locator(".consensus-tab-label")).to_have_text("Quellen")
+        copy = answer.locator(".agent-copy-pill")
+        expect(copy).to_have_css("opacity", "0")
+        origin = sources.bounding_box()
+        page.locator("#agentAnswerBody").hover()
+        expect(copy).to_have_css("opacity", "1")
+        expect(copy.locator(".agent-copy-word")).to_be_hidden()
+        assert sources.bounding_box() == origin
+        page.mouse.move(2, 2)
+        expect(copy).to_have_css("opacity", "0")
+        sources.focus()
+        page.keyboard.press("Tab")
+        expect(copy).to_be_focused()
+        expect(copy).to_have_css("opacity", "1")
+        page.keyboard.press("Shift+Tab")
+        expect(sources).to_be_focused()
+        page.keyboard.press("Enter")
+        reader = page.locator("#modelAnswerReader")
+        expect(reader).to_be_visible()
+        expect(reader.locator('a[href="https://example.net/a"]').first).to_be_visible()
+        expect(reader.locator('a[href="https://www.example.net/b"]').first).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(sources).to_be_focused()
+        assert errors == []
+    finally:
+        context.close()
 
 
 def test_a_reviewed_answer_with_a_comparison_offers_the_models_answers(browser, phase4_server):
@@ -312,8 +374,9 @@ def test_a_reviewed_answer_with_a_comparison_offers_the_models_answers(browser, 
         page.wait_for_timeout(500)
         _snapshot(page, "audit-advice-answers-1280")
         page.keyboard.press("Escape")
-        page.locator("#agentAnswer .agent-activity > summary").click()
+        page.locator("#agentAnswer .agent-activity-title").click()
         card = page.locator("#agentAnswer .agent-activity-insight").first
+        expect(card).to_be_visible()
         expect(card).to_contain_text("Comparison 1 · 2 model answers")
         expect(card).not_to_contain_text("Explore")
         assert errors == []
@@ -1032,7 +1095,8 @@ def test_a_correction_that_was_not_possible_ends_quietly_with_the_marks(browser,
         expect(card.locator(".cx-card-note")).to_have_text("Not checked by the agent: the correction did not finish.")
         page.keyboard.press("Escape")
         # The activity does not claim the findings were checked.
-        page.locator("#agentAnswer .agent-activity > summary").click()
+        page.locator("#agentAnswer .agent-activity-title").click()
+        expect(page.locator("#agentAnswer .agent-activity")).to_have_attribute("open", "")
         expect(page.locator("#agentAnswer .agent-activity")).to_contain_text("Couldn’t check the reviewers’ notes")
         assert errors == []
     finally:
@@ -1331,18 +1395,13 @@ def test_the_answer_leaves_by_copy_and_its_message_comes_back_by_the_pencil(brow
         copy.click()
         expect(copy).to_have_class(re.compile("is-copied"))
         expect(copy).to_have_attribute("aria-label", "Copied")
-        # The word changed in place: no cell moved, none changed its width.
+        # A check takes the place of the pages without moving a cell.
         after = sorted(page.evaluate(ROW_CELLS), key=lambda cell: cell["left"])
         assert all(abs(a[key] - b[key]) < 0.5 for a, b in zip(cells, after) for key in ("left", "right", "top")), (cells, after)
-        if phone:
-            # The glyph alone says it: a check in place of the pages.
-            shown = copy.evaluate("""el => ['.agent-copy-glyph', '.agent-copied-glyph', '.agent-copy-word']
-                .map(part => getComputedStyle(el.querySelector(part)).display)""")
-            assert shown == ["none", "inline", "none"], shown
-        else:
-            shown = copy.evaluate("""el => [...el.querySelectorAll('.agent-copy-word > span')]
-                .filter(word => getComputedStyle(word).visibility === 'visible').map(word => word.textContent)""")
-            assert shown == ["Copied"], shown
+        shown = copy.evaluate("""el => ['.agent-copy-glyph', '.agent-copied-glyph', '.agent-copy-word']
+            .map(part => getComputedStyle(el.querySelector(part)).display)""")
+        assert shown == ["none", "inline", "none"], shown
+        expect(page.locator("#answerStatus")).to_have_text("Copied")
         expect(page.locator(".toast")).to_have_count(0)
         copied = page.evaluate("() => window.__copied")
         assert len(copied) == 1 and copied[0]["text/plain"] == CORRECTED, copied

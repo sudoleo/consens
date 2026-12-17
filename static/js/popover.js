@@ -596,6 +596,9 @@
     const height = record.el.getBoundingClientRect().height;
     const before = record.height;
     record.height = height;
+    // Let the entrance absorb late text and site icons. Animating the
+    // old height here feeds it right back into WebKit's resize delivery.
+    if (performance.now() < record.risingUntil) return;
     if (!before || Math.abs(height - before) < 2 || reducedMotion() || record.el.hasAttribute("data-sheet-dragging")) return;
     // A disclosure already supplies every intermediate height. Starting a
     // second animation at each resize would feed its first frame back into

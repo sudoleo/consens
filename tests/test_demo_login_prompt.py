@@ -17,7 +17,7 @@ class DemoLoginPromptContractTests(unittest.TestCase):
         self.assertIn("showPostDemoLoginPrompt();", demo_module)
         self.assertIn("if (!prompt || window.auth?.currentUser) return;", demo_module)
         self.assertIn(
-            "body:has(#postDemoLoginPrompt:not([hidden])) .chat-input-container",
+            ".input-section:has(> #postDemoLoginPrompt:not([hidden])) > .chat-input-container",
             shell,
         )
 

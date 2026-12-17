@@ -770,7 +770,7 @@
   // before the click changes the button.
   document.addEventListener("click", event => {
     const button = event.target?.closest?.("#sendButton");
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || window.App.nativeChat?.submitting()) return;
     window.App.haptic?.(button.classList.contains("is-cancel-action") ? "light" : "medium");
   }, true);
 

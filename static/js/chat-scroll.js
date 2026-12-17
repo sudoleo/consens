@@ -8,9 +8,11 @@
   "use strict";
   const App = window.App = window.App || {};
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const desktop = window.matchMedia("(min-width: 641px) and (hover: hover) and (pointer: fine)");
   const NEAR_END = 80;
   let context = null, frame = 0, observer = null, button = null, reserve = null;
   let started = null, from = 0;
+  let travel = 420;
   // "head": the current question to the top; "end": the end of the thread;
   // "latest": the end of the content as it was when "Latest message" was pressed.
   let jump = null, destination = null;
@@ -99,9 +101,11 @@
   }
   // hold: the floor just grew for a reader who scrolls down next
   // (preserveAbove); the window is not there yet.
-  function updateReserve(hold = false) {
+  let releaseFrame = 0;
+  function updateReserve(hold = false, measuring = false) {
     const column = container();
     if (!column) return;
+    const previousPeak = peak;
     if (!reserve) {
       reserve = document.createElement("div");
       reserve.className = "chat-scroll-reserve";
@@ -156,6 +160,16 @@
       next = `max(${screen}, ${Math.max(0, height, peak)}px)`;
     }
     if (next !== floor) {
+      // When a streamed table replaces its provisional text, releasing
+      // the old peak can resize both observed boxes during delivery.
+      // Only a release can wait. A growing floor prevents scroll clamping.
+      if (measuring && peak < previousPeak) {
+        if (!releaseFrame) releaseFrame = window.requestAnimationFrame(() => {
+          releaseFrame = 0;
+          changed();
+        });
+        return target;
+      }
       floor = next;
       column.style.minHeight = next;
     }
@@ -189,6 +203,7 @@
         if (!button.hidden && distance <= NEAR_END) {
           App.motion?.hold?.(button);
           button.hidden = true;
+          App.nativeChat?.sync();
         }
       } else if (button.hidden && !showTimer) {
         // Scroll and resize events cancel the wait. Only the deadline
@@ -198,6 +213,7 @@
           if (distanceToEnd() > SHOW_FAR) {
             App.motion?.resume?.(button);
             button.hidden = false;
+            App.nativeChat?.sync();
           }
         }, SHOW_AFTER_MS);
       }
@@ -334,7 +350,7 @@
       finish(); return;
     }
     if (started === null) { started = now; from = y; }
-    const progress = Math.min(1, (now - started) / 420);
+    const progress = Math.min(1, Math.max(0, now - started) / travel);
     const eased = 1 - Math.pow(1 - progress, 3);
     write(Math.round(from + (target - from) * eased));
     if (progress < 1) frame = window.requestAnimationFrame(step);
@@ -343,8 +359,8 @@
   // The offset the floor keeps in reach with or without the keyboard's
   // room: the newest question at the top.
   function floorTop() { return floor ? headTop() : null; }
-  function changed() {
-    updateReserve();
+  function changed(entries) {
+    updateReserve(false, Array.isArray(entries));
     if (!valid()) { pause(); return; }
     follow();
     syncButton();
@@ -405,10 +421,20 @@
     jump = kind;
     destination = null;
     syncButton();
-    // Let the question, history append and collapsed composer settle first.
-    frame = window.requestAnimationFrame(() => {
+    if (desktop.matches || document.documentElement.classList.contains("native-chat")) {
+      // Neither editor needs the mobile browser's keyboard layout pass.
+      // Start on the tap and arrive with the composer's own glide.
+      travel = App.motion?.ms("layer") ?? 320;
+      started = window.performance.now();
+      from = window.scrollY;
       frame = window.requestAnimationFrame(step);
-    });
+    } else {
+      travel = 420;
+      // Give the collapsing field and question a frame to settle first.
+      frame = window.requestAnimationFrame(() => {
+        frame = window.requestAnimationFrame(step);
+      });
+    }
   }
   function sent() { start("head"); }
   // The phone menu goes with the tap that chose a chat, not once it loaded.
@@ -490,5 +516,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, returnTo, floorTop };
+  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, returnTo, floorTop,
+    writing: () => { if (attached || jump === "latest") pause(); } };
 })();

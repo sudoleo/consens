@@ -1115,7 +1115,7 @@ function createStartDemoChip() {
 
   if (questionInput) {
     questionInput.addEventListener("input", event => {
-      if (questionInput.value.length && event.isTrusted) {
+      if (questionInput.value.length && (event.isTrusted || window.App.nativeChat?.isEdit(event))) {
         retireDemoChip(btn, storage);
         container.classList.add("has-question-input");
         return;

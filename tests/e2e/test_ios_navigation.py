@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from test_agent_audit_frontend import feedback_events, finished_events
+from test_agent_audit_frontend import feedback_events, finished_events, reviewer_sessions
 from test_direct_comparison_preview import settle
 from test_first_frame import _context, _routes
 from test_mobile_navigation import with_agent_access
@@ -21,11 +21,17 @@ MANIFEST = json.loads((BRIDGE / "manifest.json").read_text())
 NAVIGATION = json.loads((BRIDGE / "navigation.json").read_text())
 
 
-def host(refusal=False):
+def host(refusal=False, native_chat=False):
     return (f"window.consensNative = {json.dumps(MANIFEST)};"
+            f"window.nativeChatHost = {json.dumps(native_chat)};"
             f"window.refusal = {json.dumps(refusal)};" + """
         window.bar = [];
+        window.snapshots = [];
         window.webkit = {messageHandlers: {consens: {postMessage: async message => {
+          if (message.type === "chat-controls" && window.nativeChatHost) {
+            snapshots.push(message.payload);
+            return {ok:true, completed:true};
+          }
           if (message.type === "navigation") {
             window.bar.push(message.payload);
             if (window.refusal) return {ok:false, error:"unsupported"};
@@ -37,14 +43,14 @@ def host(refusal=False):
 
 
 @contextmanager
-def phone(browser, server, *, width=390, height=844, guest=False, refusal=False, lang="en"):
+def phone(browser, server, *, width=390, height=844, guest=False, refusal=False, lang="en", native_chat=False):
     errors = []
 
     def setup(page):
         page.set_viewport_size({"width": width, "height": height})
         page.context.add_cookies([{"name": "consens_lang", "value": lang, "url": server}])
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.add_init_script(host(refusal))
+        page.add_init_script(host(refusal, native_chat))
         with_agent_access(page)
         page.route("**/agent/watches", lambda r: _json(r, {
             "watches": [], "intervals": ["daily", "weekly"], "active_count": 0, "active_limit": 2}))
@@ -57,6 +63,8 @@ def phone(browser, server, *, width=390, height=844, guest=False, refusal=False,
                                         has_touch=True, before_goto=setup)
     try:
         page.wait_for_function("() => bar.length && !document.documentElement.classList.contains('agent-shell-expected')")
+        if native_chat:
+            page.wait_for_function("() => snapshots.at(-1)?.surface === 'start' && document.documentElement.classList.contains('native-chat')")
         yield page
         assert not errors
     finally:
@@ -77,6 +85,17 @@ def state(page, tab, visible=True):
 def keyboard(page, height):
     page.evaluate("""height => dispatchEvent(new CustomEvent("consens-native:keyboard",
         {detail:{height, duration:0, easing:"ease-out"}}))""", height)
+
+
+def command(page, action, **payload):
+    return page.evaluate("""command => {
+        const {channel, revision} = snapshots.at(-1);
+        return App.nativeChat.receive({channel, revision, ...command});
+    }""", {"action": action, **payload})
+
+
+def surface(page, value):
+    page.wait_for_function("view => snapshots.at(-1).surface === view", arg=value, timeout=5000)
 
 
 def expect_docked_editor(page, keyboard_height):
@@ -309,8 +328,9 @@ def test_wrapping_a_question_never_hides_the_line_above_the_caret(browser, phase
         field.tap()
         keyboard(page, 330)
         state(page, "chat", False)
-        # This sentence fits one line at 16px but wraps at the phone's 17px.
-        question = "Was kann ich in zwei Tagen in Wien sehen?"
+        # A draft that wraps even in the narrower system font. A single
+        # line already at minimum height needs no measurement in the twin.
+        question = "Was kann ich in zwei Tagen in Wien sehen und erleben?"
         twin = page.locator(".input-field-twin")
         for draft in (question, question + " Und in Prag?", question, "Wien?"):
             field.fill(draft)
@@ -318,6 +338,8 @@ def test_wrapping_a_question_never_hides_the_line_above_the_caret(browser, phase
             settle(page)
             expect(twin).to_have_css("font-size", field.evaluate("e => getComputedStyle(e).fontSize"))
             assert field.evaluate("e => e.scrollHeight <= e.clientHeight && e.scrollTop === 0")
+            if draft == question:
+                assert field.evaluate("e => e.offsetHeight > parseFloat(getComputedStyle(e).minHeight)")
             expect(field).to_have_value(draft)
         expect_docked_editor(page, 330)
 
@@ -536,6 +558,199 @@ def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
         expect(page.locator("#mobileSidebarViews")).to_be_visible()
         expect(page.locator("#editSystemPromptBtn")).to_be_visible()
         expect(page.locator("#nativeHistoryHeader")).to_be_hidden()
+
+
+def test_native_editor_respects_sheets_tab_switches_and_width_changes(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        field = page.locator("#questionInput")
+        expect(field).to_be_hidden()
+        expect(page.locator("#attachTrigger")).to_be_hidden()
+        page.wait_for_function("() => snapshots.at(-1).model && snapshots.at(-1).editable")
+        assert page.evaluate("localStorage.getItem('demoChipDismissed')") is None
+        assert command(page, "edit", text="Hello 🌍", start=5, end=5)
+        page.wait_for_function("() => snapshots.at(-1).submit === 'send'")
+        assert page.evaluate("localStorage.getItem('demoChipDismissed')") == "1"
+        assert command(page, "height", height=83.2)
+        expect(page.locator(".chat-input-container")).to_have_css("padding-bottom", "84px")
+        assert command(page, "options")
+        surface(page, "covered")
+        assert not command(page, "send", text="lost")
+        expect(field).to_have_value("Hello 🌍")
+        page.keyboard.press("Escape")
+        surface(page, "start")
+        assert command(page, "model")
+        surface(page, "covered")
+        expect(page.locator("[data-sheet=in]").first).to_be_visible()
+        page.keyboard.press("Escape")
+        surface(page, "start")
+        tap(page, "history")
+        surface(page, "covered")
+        tap(page, "chat")
+        surface(page, "start")
+        page.set_viewport_size({"width": 844, "height": 390})
+        surface(page, "web")
+        expect(field).to_be_visible()
+        expect(field).to_have_value("Hello 🌍")
+        field.fill("Landscape")
+        field.blur()
+        page.set_viewport_size({"width": 390, "height": 844})
+        surface(page, "start")
+        expect(field).to_be_hidden()
+        assert page.evaluate("snapshots.at(-1).text") == "Landscape"
+
+
+def test_native_login_keeps_the_dialog_in_front(browser, phase4_server):
+    with phone(browser, phase4_server, guest=True, native_chat=True) as page:
+        page.wait_for_function("() => snapshots.at(-1).guest")
+        assert command(page, "login")
+        surface(page, "covered")
+        expect(page.locator("dialog[open]")).to_be_visible()
+        assert not command(page, "new")
+
+
+def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        events = finished_events()
+        final = events[-1][1]
+        page.route("**/chats", lambda r: _json(r, {"chat": {"id": final["chat_id"], "execution_mode": "agent"}}))
+        page.route("**/agent/chats/*/turns/*/agents", lambda r: _json(r, {
+            "agents": reviewer_sessions(), "status": "succeeded"}))
+        submitted = []
+
+        def answer(route):
+            submitted.append(route.request.post_data_json)
+            route.fulfill(content_type="text/event-stream",
+                          body="".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events))
+
+        page.route("**/agent", answer)
+        page.wait_for_function("() => snapshots.at(-1).model && snapshots.at(-1).editable")
+        question = final["turn"]["question"]
+        assert command(page, "edit", text=question[:-1])
+        page.wait_for_function("() => snapshots.at(-1).submit === 'send'")
+        sent = page.evaluate("snapshots.at(-1).revision")
+        assert command(page, "send", text=question)
+        surface(page, "thread")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("The arena floor")
+        assert len(submitted) == 1 and question in submitted[0].values()
+        assert not command(page, "edit", text="late edit", revision=sent)
+        expect(page.locator("#questionInput")).to_have_value("")
+        expect(page.locator("#mobileNewRunButton")).to_be_hidden()
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        summary = page.locator("#agentAnswerActivity .agent-activity > summary")
+        stack = summary.locator(".agent-model-stack")
+        expect(stack).to_be_visible()
+        assert stack.bounding_box()["height"] >= 44
+        stack.tap()
+        surface(page, "covered")
+        page.locator("#agentSidebar .agent-sidebar-close").tap()
+        surface(page, "thread")
+        more = page.locator("#agentAnswer .agent-more-pill")
+        expect(more).to_be_visible()
+        expect(page.locator("#agentAnswer .agent-evidence-link:visible")).to_have_count(1)
+        expect(page.locator("#agentAnswer .consensus-share-pill:not(.agent-more-pill):visible")).to_have_count(0)
+        assert min(more.bounding_box()[dim] for dim in ("width", "height")) >= 44
+        sources = page.locator("#agentAnswer").get_by_role("button", name="1 source", exact=True)
+        expect(sources.locator(".consensus-tab-label")).to_be_visible()
+        expect(sources.locator(".consensus-tab-count")).to_be_hidden()
+        expect(sources.locator(".answer-source-sites > span")).to_have_count(1)
+        assert sources.bounding_box()["height"] >= 44
+        assert more.bounding_box()["x"] + more.bounding_box()["width"] <= sources.bounding_box()["x"]
+        more.tap()
+        surface(page, "covered")
+        menu = page.get_by_role("menu", name="More actions")
+        expect(menu).to_be_visible()
+        expect(menu.get_by_role("menuitem")).to_have_text([
+            "Copy answer", "Share publicly", "Notes 4", "Start Watch",
+        ])
+        menu.get_by_role("menuitem", name="4 notes").tap()
+        expect(page.locator("#claimPopover .cx-sheet-title")).to_have_text("Notes")
+        page.keyboard.press("Escape")
+        surface(page, "thread")
+        expect(more).to_be_focused()
+        sources.locator(".answer-source-sites").tap()
+        surface(page, "covered")
+        expect(page.locator("#sourceSheet a.source-sheet-link")).to_have_count(1)
+        page.keyboard.press("Escape")
+        surface(page, "thread")
+        expect(sources).to_be_focused()
+        assert command(page, "edit", text="Can you explain?")
+        focus = page.evaluate("snapshots.at(-1).focus")
+        page.locator("#agentAnswerBody .cx-claim.is-major").first.tap()
+        surface(page, "covered")
+        page.locator("#claimPopover").get_by_role("button", name="Ask about this").tap()
+        surface(page, "thread")
+        page.wait_for_function("before => snapshots.at(-1).focus > before", arg=focus)
+        expect(page.locator("#composerQuoteText")).to_contain_text("18 euros")
+        expect(page.locator("#questionInput")).to_have_value("Can you explain?")
+        assert command(page, "history")
+        surface(page, "covered")
+        tap(page, "chat")
+        surface(page, "thread")
+        expect(page.locator("#questionInput")).to_have_value("Can you explain?")
+
+
+def test_native_actions_copy_the_selected_history_turn_without_an_evidence_row(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, lang="de") as page:
+        final = finished_events()[-1][1]
+        page.evaluate("""({chat_id, turn}) => {
+            window.copies = [];
+            Object.defineProperty(navigator, "clipboard", {value: {write: items => copies.push(...items)}});
+            App.runRegistry.showSavedView({type:'bookmark'}, {
+              chatId:chat_id, turnId:turn.id, executionMode:'agent', question:turn.question,
+              consensus:turn.consensus, currentTurn:turn
+            });
+            window.exitHeroMode();
+            App.setThreadQuestion(turn.question);
+            App.followup.renderStoredTurns([{
+              id:'e'.repeat(32), turn_id:'e'.repeat(32), chat_id, execution_mode:'agent',
+              status:'completed', question:'Was war die erste Frage?', consensus:'Die erste Antwort.'
+            }]);
+        }""", final)
+        surface(page, "thread")
+        more = page.locator("#threadHistory .agent-watch-pill-row .agent-more-pill")
+        expect(more).to_have_accessible_name("Weitere Aktionen")
+        more.tap()
+        surface(page, "covered")
+        menu = page.get_by_role("menu", name="Weitere Aktionen")
+        expect(menu.get_by_role("menuitem", name="Quellen")).to_have_count(0)
+        menu.get_by_role("menuitem", name="Antwort kopieren").tap()
+        surface(page, "thread")
+        expect(page.locator("#threadHistory .agent-copy-pill.is-copied")).to_have_count(1)
+        assert page.evaluate("async () => (await copies[0].getType('text/plain')).text()") == "Die erste Antwort."
+        expect(page.locator("#agentAnswer .agent-copy-pill.is-copied")).to_have_count(0)
+        expect(page.locator("#agentAnswer .agent-more-pill")).to_be_visible()
+
+
+def test_native_source_stack_keeps_distinct_pages_and_works_without_favicons(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, lang="de", width=320) as page:
+        page.route("**/api/topics/favicon?*", lambda r: r.fulfill(status=404))
+        final = finished_events()[-1][1]
+        links = ["https://example.org/a", "https://www.example.org/b", "https://example.net/",
+                 "https://example.com/", "https://another.example.org/"]
+        final["turn"].update(consensus="Fünf Belege.", agent_review=None, agent_activity=[],
+                             sources=[{"url": url, "title": f"Link {i}"} for i, url in enumerate(links)])
+        page.evaluate("""({chat_id, turn}) => {
+            App.runRegistry.showSavedView({type:'bookmark'}, {
+              chatId:chat_id, turnId:turn.id, executionMode:'agent', question:turn.question,
+              consensus:turn.consensus, currentTurn:turn
+            });
+            window.exitHeroMode();
+            App.setThreadQuestion(turn.question);
+        }""", final)
+        surface(page, "thread")
+        sources = page.locator("#agentAnswer").get_by_role("button", name="5 Quellen")
+        expect(sources.locator(".consensus-tab-label")).to_have_text("Quellen")
+        expect(sources.locator(".answer-source-sites .src-ref-glyph")).to_have_count(3)
+        more = page.locator("#agentAnswer .agent-more-pill")
+        assert sources.bounding_box()["y"] == more.bounding_box()["y"]
+        sources.tap()
+        surface(page, "covered")
+        sheet = page.locator("#sourceSheet")
+        expect(sheet.locator("a.source-sheet-link")).to_have_count(len(links))
+        assert sheet.locator("a.source-sheet-link").evaluate_all("els => els.map(el => el.href)") == links
+        page.keyboard.press("Escape")
+        surface(page, "thread")
+        expect(sources).to_be_focused()
 
 
 def test_last_tap_wins_even_during_a_view_transition(browser, phase4_server):

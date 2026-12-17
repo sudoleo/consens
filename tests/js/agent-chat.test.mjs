@@ -3900,8 +3900,8 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
-  // The first words get their own frame: when a frame painted only into an
-  // answer that streamed already, they waited for the 100-ms projection.
+  // The first visible delta starts the reveal in the same task. The next
+  // ones share a frame with no second projection on the 100-ms beat.
   it('projects the first words immediately and only replays a batch if a frame was delayed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -3921,13 +3921,12 @@ describe("single-model agent chat", () => {
       const body = d.getElementById('agentAnswerBody');
       const projections = vi.spyOn(w.App.agentChat, 'project');
       handlers.delta.append('First words.');
-      expect(body.textContent).toBe('');
-      expect(frames).toHaveLength(1);
-      frames.shift()(16);
       expect(body.textContent).toBe('First words.');
+      expect(frames).toHaveLength(0);
       expect(projections).toHaveBeenCalledTimes(1);
       handlers.delta.append(' More.');
-      frames.shift()(32);
+      expect(frames).toHaveLength(1);
+      frames.shift()(16);
       expect(body.textContent).toBe('First words. More.');
       expect(projections).toHaveBeenCalledTimes(1);
       // Already painted. Even after the 100 ms fallback no second projection.

@@ -1130,7 +1130,7 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
        the strip that stood in for the letter clouds there is not needed. */
     background: var(--composer-halo);
   }
-  body.is-hero:not(.direct-comparison-active):not(:has(.watch-page:not([hidden]))) .app-bottom-edge { display: none; }
+  body.is-hero:not(.direct-comparison-active):not(.is-watch-view) .app-bottom-edge { display: none; }
   body.is-hero:not(.direct-comparison-active) .input-section > .chat-input-container { margin: 0; }
   body.is-hero:not(.direct-comparison-active) .input-section > :is(.composer-starters, .agent-composer-notice) { order: -2; }
   body.is-hero:not(.direct-comparison-active) .input-section > .app-footer { order: -1; }

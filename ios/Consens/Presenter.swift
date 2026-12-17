@@ -56,7 +56,9 @@ enum Presenter {
     /// An alert with OK, and `cancel` if given; with `field`, a text field
     /// holding it. Returns the field's text (empty without one), or nil if
     /// the person cancelled.
-    static func ask(_ message: String, cancel: String?, field: String? = nil) async -> String? {
+    static func ask(_ message: String, cancel: String?, field: String? = nil, confirm: String = String(localized: "OK"))
+        async -> String?
+    {
         guard let host = frontmost() else { return nil }
         return await withCheckedContinuation { continuation in
             let once = Once(continuation)
@@ -68,7 +70,7 @@ enum Presenter {
                 alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in once.resume(nil) })
             }
             alert.addAction(
-                UIAlertAction(title: String(localized: "OK"), style: .default) { [weak alert] _ in
+                UIAlertAction(title: confirm, style: .default) { [weak alert] _ in
                     once.resume(alert?.textFields?.first?.text ?? "")
                 })
             host.present(alert, animated: true)

@@ -232,13 +232,28 @@
   const HEAD_VERBS = Object.freeze({ working: 'Working for', reviewing: 'Reviewing',
     paused: 'Paused', asking: 'Waiting for you', succeeded: 'Thought for', failed: 'Failed after',
     cancelled: 'Stopped after', ready: 'Answer in', readyUntimed: 'Answer ready' });
+  const nativeChat = () => document.documentElement.classList.contains('native-chat');
+  const wide = window.matchMedia?.('(min-width: 641px)');
   // "Working for 12s" while it works, "Reviewing · 2m 19s" while the
   // reviewers check the written answer, "Paused · 1m 4s" (the clock stands
   // still) while it waits for the user, "Thought for 3m 7s" once it is done.
   // `ready`: the head of an answer whose check goes on or went on after it
   // stood (notes passed to the agent, agent-review.js headNote): "Answer in
   // 14s", the time until it stood, and what the check says after it.
-  function titleParts(ms, now, status, ready = false) {
+  function titleParts(ms, now, status, ready, liveVerb) {
+    // The compact disclosure is also the way back to the activity. A
+    // subsecond response has no useful clock, but still has a status.
+    if (wide?.matches && !now && !ready && !statuses[status] && ms < 1000) {
+      return { verb: 'Activity', gap: '', time: '' };
+    }
+    if (nativeChat()) {
+      if (ready && !now && ms < 1000) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
+      if (!ready) {
+        const verb = now ? liveVerb || PHASE_WORDS[now] : statuses[status] || 'Activity';
+        const time = Number.isFinite(ms) && ms >= 1000 ? durationText(ms) : '';
+        return { verb, gap: time ? ' · ' : '', time };
+      }
+    }
     // Its time not known (yet): what it is, never the verb without its number.
     if (!Number.isFinite(ms) && ready && !now) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
     if (!Number.isFinite(ms)) return { verb: now ? PHASE_WORDS[now] : statuses[status] || 'Activity', gap: '', time: '' };
@@ -261,7 +276,7 @@
   // headNote), set together with the time, so the head changes once and
   // glides once.
   function setTitle(view, ms, now, status, note = null) {
-    const { verb, gap, time } = titleParts(ms, now, status, Boolean(note));
+    const { verb, gap, time } = titleParts(ms, now, status, Boolean(note), view.liveVerb);
     const label = `${verb}${gap}${time}`;
     const parts = note?.parts || [];
     const by = Number.isInteger(note?.by) ? note.by : -1;
@@ -434,8 +449,9 @@
   // The app's easing, read once: App.motion.ease reads the page's style,
   // and each read lays the page out anew in the middle of a render.
   let easeOut = '';
-  function motion(element, frames, finish = () => {}, duration = 220) {
+  function motion(element, frames, finish = () => {}, duration) {
     if (offscreenUpdate || quietMotion?.matches || !element.animate || !element.isConnected) { finish(); return null; }
+    duration ??= nativeChat() ? (App.motion?.ms('state') ?? 150) : 220;
     easeOut ||= window.App?.motion?.ease?.("out") || '';
     const animation = element.animate(frames, { duration, easing: easeOut || 'cubic-bezier(.2, .7, .2, 1)', fill: 'both' });
     activeMotion.add(animation);
@@ -579,7 +595,9 @@
   function handoff(view) {
     if (view.previewExit) return;
     const preview = view.preview;
-    if (preview.hidden || !preview.childElementCount || offscreenUpdate || quietMotion?.matches || view.details.open
+    // The phone's first letters arrive within the preview's fade. Never
+    // cover the first line with a second layer of moving text.
+    if (nativeChat() || preview.hidden || !preview.childElementCount || offscreenUpdate || quietMotion?.matches || view.details.open
       || !preview.animate || !preview.isConnected) {
       clearPreview(view);
       return;
@@ -1992,14 +2010,19 @@
     const waited = running ? waitedMs(events, holds) : 0;
     // An answer whose check goes on after it stood says so in the head.
     const checkNote = running ? null : App.agentReview?.headNote?.(review, reviewEnded) || null;
-    // With notes passed to the agent (`refines`) the answer is not final at
-    // its last word: the live line stays over it from its first word on
-    // ("Writing answer…", then "Refining the answer…") and closes once
-    // nothing in it changes any more (`standing` below). Only where this
-    // view follows the check (`reviewLive`); the head then keeps its time
-    // alone, and says it in words wherever the line is not.
+    // Checks can change a finished answer. Only a view following that
+    // check (reviewLive) should still describe it as ongoing.
+    // A preamble before a running tool is not the answer yet. The app's
+    // own checks must not bring a second row back over the answer.
+    const answering = running && (!activeTool || answerChecks.has(activeTool.name))
+      && Boolean(String(answerText || '').trim());
     const refining = !running && refines && reviewLive && Boolean(checkNote?.live);
-    const note = refining ? { ...checkNote, parts: [] } : checkNote;
+    // The iPhone has one line for work above a streaming answer. Keeping
+    // the phase in the disclosure leaves the first paragraph in place
+    // through the handover and the last correction.
+    const inlinePhase = nativeChat() && !held && !reconnecting && !waiting;
+    view.liveVerb = inlinePhase && answering && refines ? (review?.versions?.length ? 'Refining' : 'Writing') : '';
+    const note = refining && !inlinePhase ? { ...checkNote, parts: [] } : checkNote;
     updateClock(view, running && Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs - waited) : elapsedMs, now,
       settled ? 'succeeded' : status, note);
     renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
@@ -2079,20 +2102,12 @@
       const at = lines.findIndex(item => item.id === 'calm-status' || item.id === `vm:${activeTool.id}`);
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
     }
-    // Like ChatGPT/Claude, the progress lines give way the moment the answer
-    // starts: at that point nothing stands below them yet. Kept until the
-    // run ended, their collapse pulled the finished answer up under the eye.
-    // A preamble before a running tool is not the answer yet; the app's own
-    // checks of the written answer are no such tool: the lines came back for
-    // "Checking the answer" and left again, two collapses for one.
-    const answering = running && (!activeTool || answerChecks.has(activeTool.name))
-      && Boolean(String(answerText || '').trim());
     // The one line that stays over an answer that may still be refined (see
     // `refining`): kept from the answer's first word, never brought back
     // over a written answer, which it would push down. It closes with a
     // glide (hidePreview) once the check is through. Not while the run
     // waits for the user: its card says that.
-    const standing = refines && !held && (answering || refining);
+    const standing = !inlinePhase && refines && !held && (answering || refining);
     // The answer stands once the review holds a version of it.
     const standingStep = !standing ? '' : running && (reconnecting || waiting) ? heading
       : review?.versions?.length ? 'Refining the answer…' : 'Writing answer…';

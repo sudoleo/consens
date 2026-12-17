@@ -27,10 +27,12 @@ public enum Bridge {
 
 public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
+    case chatControls = "chat-controls"
     case haptics
     /// Not a request: the app tells the page about its keyboard before it
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
     case keyboard
+    case launchDictation = "launch-dictation"
     /// The shell declares microphone use. WebKit handles capture and permission.
     case microphone
     case navigation
@@ -84,12 +86,25 @@ public enum BridgeCommand: Equatable, Sendable {
     /// A moment the person should feel, as a tap of the Taptic Engine.
     case haptic(HapticKind)
     case navigation(AppNavigation)
+    case chatControls(ChatControls)
+    case launchDictation(LaunchDictationRequest)
     /// Text and a link for iOS's share sheet.
     case share(SharedContent)
     /// The page stands as it will stay: the cover over it can go.
     case ready
     /// One of the app's pickers at once, the files read for the page.
     case pickFiles(FilePick)
+}
+
+/// The preference belongs to one account on this phone. Only `begin` can
+/// consume the launch, and only the system can authorize the microphone.
+public struct LaunchDictationRequest: Decodable, Equatable, Sendable {
+    public enum Action: String, Decodable, Sendable {
+        case status, enable, disable, begin
+    }
+
+    public let action: Action
+    public let account: String
 }
 
 /// The picker a pick opens.
@@ -262,6 +277,17 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return .success(.navigation(navigation))
+        case Capability.chatControls.rawValue:
+            guard let controls = try? decoder.decode(Body<ChatControls>.self, from: json).payload, controls.valid else {
+                return .failure(.invalid)
+            }
+            return .success(.chatControls(controls))
+        case Capability.launchDictation.rawValue:
+            guard let request = try? decoder.decode(Body<LaunchDictationRequest>.self, from: json).payload,
+                (1...128).contains(request.account.count),
+                !request.account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return .failure(.invalid) }
+            return .success(.launchDictation(request))
         case Capability.share.rawValue:
             guard let payload = try? decoder.decode(Body<SharePayload>.self, from: json).payload else {
                 return .failure(.invalid)

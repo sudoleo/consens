@@ -68,6 +68,23 @@ describe("native bridge", () => {
     }
   });
 
+  it("only replaces the composer after an explicit acknowledgement of the shared request", async () => {
+    const { request } = fixture("chat-controls");
+    const { window, postMessage } = inApp(replies.completed);
+    await expect(window.App.native.setChatControls(request.payload)).resolves.toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(request);
+    await expect(inApp().window.App.native.setChatControls(request.payload)).resolves.toBe(false);
+    await expect(inApp(replies.refused).window.App.native.setChatControls(request.payload)).rejects.toMatchObject({ code: "too-large" });
+  });
+
+  it("requires a positive native reply for the account's launch request", async () => {
+    const { request } = fixture("launch-dictation");
+    const { window, postMessage } = inApp(replies.completed);
+    await expect(window.App.native.launchDictation("begin", "example")).resolves.toBe(true);
+    expect(postMessage).toHaveBeenCalledWith(request);
+    await expect(inApp().window.App.native.launchDictation("begin", "example")).resolves.toBe(false);
+  });
+
   it("posts a file as the app expects it", async () => {
     const { call, request } = fixture("save-file");
     const { window, postMessage } = inApp(replies.completed);

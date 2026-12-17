@@ -56,6 +56,10 @@
       setAppearance: scheme => post("appearance", { scheme }, "").then(() => undefined),
       setNavigation: ({ tab, visible, language }) =>
         post("navigation", { tab, visible, language }, "").then(() => undefined),
+      // Only a host that actually mounted the editor may replace the page's.
+      setChatControls: state => post("chat-controls", state, "").then(reply => reply.completed === true),
+      launchDictation: (action, account) => post("launch-dictation", { action, account }, "")
+        .then(reply => reply.completed === true),
       // Google's ID token, for signInWithCredential. Google refuses its
       // sign-in inside the app's web view, so the app shows it in Safari's
       // sheet. Rejects with code "cancelled" when the person closed it.
@@ -64,6 +68,7 @@
       // True if the person shared it, false if they closed the sheet.
       share: content => post("share", content, "").then(reply => reply.completed === true),
       ready: () => post("ready", {}, "").then(() => undefined),
+      pickedFile,
       // Files from the app's own picker: source "camera", "photos" or
       // "files", at most `count`. WebKit tells the app neither an input's
       // accept nor its capture, so only a request can name one of them.
@@ -180,12 +185,18 @@
   // The first local deferred bundle wires typing before Firebase, Markdown
   // or the rest of the app. The second frame lets WebKit present the first.
   // Pages without a chat field (Watches) keep the document-ready fallback.
-  let scheduled = false;
+  let scheduled = false, presented;
+  if (App.native?.can("launch-dictation")) App.nativePresented = new Promise(resolve => { presented = resolve; });
   function sayReady() {
     if (scheduled || !App.native?.can("ready")) return;
     scheduled = true;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      App.native.ready().catch(() => {});
+    requestAnimationFrame(() => requestAnimationFrame(async () => {
+      // Avoid dropping an already focused UIKit field for a single frame
+      // between the page painting and its first controls acknowledgement.
+      if (App.nativeChat?.ready) {
+        await Promise.race([App.nativeChat.ready, new Promise(resolve => setTimeout(resolve, 150))]);
+      }
+      App.native.ready().then(() => presented?.(true), () => presented?.(false));
     }));
   }
   App.composerReady = sayReady;

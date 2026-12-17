@@ -1011,8 +1011,7 @@
       highlights: running ? App.agentDelegation?.liveHighlights?.(context.metadata.chatId, context.metadata.agentTurnId) : [],
       reconnecting: context.metadata.reconnecting === true && context.metadata.offline === true,
       reviewEnded: !running && !context.metadata.reviewTail,
-      // The answer may still be refined after its last word, and this view
-      // follows that: the live line stays over it until then.
+      // The review can change the answer after its last word.
       refines: context.metadata.findingsToAgent === true,
       reviewLive: running || context.metadata.reviewTail === true,
       runId: context.runId,
@@ -1546,7 +1545,7 @@
     else if (!draft.includes(question)) input.value = `${draft.replace(/\s+$/, '')}\n\n${question}`;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     App.composer?.expand?.();
-    input.focus({ preventScroll: true });
+    if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
     const end = input.value.length;
     input.setSelectionRange(end, end);
     input.scrollTop = input.scrollHeight;
@@ -2006,7 +2005,7 @@
           if (index >= 0) queue.splice(index, 1);
           persistQueue(context);
           renderQueue();
-          document.getElementById("questionInput")?.focus({ preventScroll: true });
+          if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
         });
         row.append(remove);
       }
@@ -2021,7 +2020,7 @@
         now.setAttribute("aria-keyshortcuts", onApple ? "Meta+Enter" : "Control+Enter");
         now.addEventListener("click", () => {
           hurry(context, item);
-          document.getElementById("questionInput")?.focus({ preventScroll: true });
+          if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
         });
         row.append(now);
       }
@@ -2974,10 +2973,9 @@
           || !registry.isAuthCurrent(context) || context.consensus.text) return;
       const answer = document.getElementById("agentAnswerBody");
       if (!answer) return;
-      // The answer's first words are projected in this frame, not on the
-      // 100-ms beat: with them the live lines hand over to
-      // the answer (project(), agent-activity.js handoff). Further words keep
-      // the beat for the rest of the projection.
+      // A reset or a different visible run may have cleared the answer
+      // between the delta and this frame. Its first words need the whole
+      // projection so that the live lines can hand over to the answer.
       if (!answer.dataset.markdown?.trim()) {
         if (timer) { clearTimeout(timer); flush(); }
         return;
@@ -3102,7 +3100,15 @@
         if (!registry.isExecuting(context.runId) || !registry.isAuthCurrent(context)) return;
         const text = typeof event.text === "string" ? event.text : "";
         if (!text) return;
+        const opening = !context.consensus.streamText && !context.consensus.text;
         context.consensus.streamText += text;
+        // The reveal already owns the animation frame. Don't make its
+        // first word wait another one, or project a pending status twice.
+        if (opening && registry.isVisible(context.runId)) {
+          if (timer) clearTimeout(timer);
+          flush();
+          return;
+        }
         schedulePaint();
         scheduleFlush(false);
       } },

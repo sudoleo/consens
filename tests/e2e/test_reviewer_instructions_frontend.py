@@ -73,7 +73,8 @@ def test_the_field_keeps_itself_and_moves_nothing(browser, phase4_server, width,
         # The message went with the words the account held.
         assert sent and sent[0]["reviewer_instructions"] == WORDS, sent
         if width >= 1200:
-            page.locator("#agentAnswer .agent-activity > summary").click()
+            page.locator("#agentAnswer .agent-activity-title").click()
+            expect(page.locator("#agentAnswer .agent-activity-instructed")).to_be_visible()
             expect(page.locator("#agentAnswer .agent-activity-instructed")).to_have_text(
                 "The reviewers had your instructions.")
             page.wait_for_timeout(400)

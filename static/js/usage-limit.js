@@ -320,7 +320,7 @@
       hide();
       track("dismiss");
       var input = el("questionInput");
-      if (input && !input.disabled) input.focus();
+      if (input && !input.disabled && !window.App.nativeChat?.focus()) input.focus();
     });
   }
 

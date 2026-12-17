@@ -4,7 +4,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 // A browser with the CSS Custom Highlight API, a clock the test moves and
 // animation frames it runs, so the pace is deterministic.
-function boot({ highlights = true, reduced = false, streaming } = {}) {
+function boot({ highlights = true, reduced = false, streaming, visibility } = {}) {
   const frames = [];
   let clock = 1000;
   const loaded = loadScripts([
@@ -17,6 +17,7 @@ function boot({ highlights = true, reduced = false, streaming } = {}) {
   ], {
     body: '<div id="answer"></div>',
     before(window) {
+      if (visibility) window.IntersectionObserver = visibility;
       if (highlights) {
         window.Highlight = class extends window.Set {};
         window.CSS = { highlights: new Map() };
@@ -49,6 +50,103 @@ const ANSWER = "Yes. For most adults, a brisk 30-minute walk on most days lowers
   + "but real amount, about 4 to 5 mmHg systolic. The strongest evidence comes from a 2023 meta-analysis.";
 
 describe("stream-reveal: the pace of a streamed answer", () => {
+  it("writes the first complete word once, already legible before the next refresh", () => {
+    const { document, el, reveal, paint, painted, unseen, lit, run } = boot();
+    document.documentElement.classList.add("native-chat");
+    reveal.stream(el, "**Montag** beginnt", paint);
+    expect(painted).toEqual(["**Montag**"]);
+    expect(el.querySelector("strong")?.textContent).toBe("Montag");
+    expect(unseen()).toBe(0);
+    expect(lit()).toBeGreaterThan(0);
+    run(900);
+    expect(el.textContent.trim()).toBe("Montag beginnt");
+    expect(lit()).toBe(0);
+  });
+
+  it("uses the frame that completes a split heading without showing the Markdown or waiting a second frame", () => {
+    const { el, reveal, paint, run, unseen } = boot();
+    reveal.stream(el, "**Wochenplan", paint);
+    run(48);
+    expect(el.textContent).toBe("");
+    reveal.stream(el, "**Wochenplan**\n\n- Montag", paint);
+    expect(el.querySelector("strong")?.textContent).toBe("Wochenplan");
+    expect(unseen()).toBe(0);
+    expect(el.querySelector("li")).toBeNull();
+    run(500);
+    expect(el.querySelector("li")?.textContent).toBe("Montag");
+  });
+
+  it("brings a phone's first partial word into view, then lets the final actions catch up promptly", () => {
+    const { document, el, reveal, paint, run, unseen, lit } = boot();
+    document.documentElement.classList.add("native-chat");
+    reveal.stream(el, "Kolo", paint);
+    run(16);
+    expect(el.textContent).toBe("");
+    run(48);
+    expect(el.textContent.trim()).toBe("Kolo");
+    expect(unseen()).toBe(0);
+    expect(lit()).toBeGreaterThan(0);
+    const text = "Kolosseum in Rom.\n\n- **Eintritt** mit Zeitfenster";
+    reveal.stream(el, text, paint);
+    run(48);
+    expect(el.textContent).not.toContain("Zeitfenster");
+    const done = vi.fn(() => paint(text));
+    reveal.settle(el, text, done);
+    expect(reveal.pending(el)).toBe(true);
+    run(320);
+    expect(done).toHaveBeenCalledOnce();
+    expect(reveal.pending(el)).toBe(false);
+    expect(el.querySelector("li strong")?.textContent).toBe("Eintritt");
+    run(500);
+    expect(lit()).toBe(0);
+  });
+
+  it("never leaves an offscreen final render waiting on the last letter's fade", () => {
+    let report;
+    class Visibility {
+      constructor(callback) { report = callback; }
+      observe() {}
+      unobserve() {}
+    }
+    const { el, reveal, paint, run } = boot({ visibility: Visibility });
+    reveal.stream(el, ANSWER, paint);
+    run(32);
+    report([{ target: el.lastElementChild, isIntersecting: false }]);
+    const done = vi.fn(() => paint(ANSWER));
+    reveal.settle(el, ANSWER, done);
+    expect(reveal.pending(el)).toBe(false);
+    expect(el.textContent.trim()).toBe(ANSWER);
+    run(500);
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("spares offscreen text the highlight ranges, resumes on return and releases the observers", () => {
+    const blocks = new Set();
+    let report;
+    class Visibility {
+      constructor(callback) { report = callback; }
+      observe(node) { blocks.add(node); }
+      unobserve(node) { blocks.delete(node); }
+    }
+    const { el, reveal, paint, run, lit } = boot({ visibility: Visibility });
+    reveal.stream(el, ANSWER, paint);
+    run(80);
+    expect(lit()).toBeGreaterThan(0);
+    const p = el.querySelector("p");
+    expect(blocks.has(p)).toBe(true);
+    report([{ target: p, isIntersecting: false }]);
+    run(48);
+    expect(lit()).toBe(0);
+    report([{ target: p, isIntersecting: true }]);
+    run(32);
+    expect(lit()).toBeGreaterThan(0);
+    reveal.settle(el, ANSWER, () => paint(ANSWER));
+    run(4000);
+    expect(el.textContent.trim()).toBe(ANSWER);
+    expect(blocks.size).toBe(0);
+    expect(lit()).toBe(0);
+  });
+
   it("indexes only the growing end after a long answer catches up", () => {
     const { window, el, reveal, paint, run, lit } = boot();
     const prefix = "A paragraph with **important** points.\n\n".repeat(50);
@@ -142,7 +240,7 @@ describe("stream-reveal: the pace of a streamed answer", () => {
   it("lets a lone first word stand soon, but not a mark its rest could change", () => {
     const word = boot();
     word.reveal.stream(word.el, "Walking", word.paint);
-    word.run(32);
+    word.run(16);
     expect(word.painted.at(-1)).toBe("");
     word.run(48);
     expect(word.painted.at(-1)).toBe("Walking");
@@ -215,6 +313,28 @@ describe("stream-reveal: the pace of a streamed answer", () => {
 });
 
 describe("stream-reveal: the fixed answer", () => {
+  it.each([false, true])("commits short endings immediately and keeps every letter visible (native %s)", native => {
+    const { document, window, reveal, el, paint, run, unseen, lit } = boot();
+    if (native) document.documentElement.classList.add("native-chat");
+    const text = "Am Abend den Rest aus dem Kalender streichen.\n\n";
+    reveal.stream(el, "Am Abend den Rest aus dem", paint);
+    run(650);
+    reveal.stream(el, "Am Abend den Rest aus dem Kalender ", paint);
+    run(16);
+    const render = vi.fn(() => window.morphMarkdown(el, text));
+    reveal.settle(el, text, render);
+    expect(render).toHaveBeenCalledOnce();
+    expect(el.textContent.trim()).toBe(text.trim());
+    expect(reveal.pending(el)).toBe(false);
+    expect(unseen()).toBe(0);
+    expect(lit()).toBeGreaterThan(0);
+    run(16);
+    expect(unseen()).toBe(0);
+    run(1000);
+    expect(lit()).toBe(0);
+    expect(render).toHaveBeenCalledOnce();
+  });
+
   it("renders a fixed answer whose last line looks like a list mark", () => {
     // "42." or a closing "1." line is a whole answer once it is fixed, not
     // the start of a list that waits for its first word.
@@ -393,11 +513,12 @@ describe("stream-reveal: the fixed answer", () => {
 });
 
 describe("stream-reveal: the light", () => {
-  it("brings a painted word's letters into view one after another, and leaves no highlight once they stand", () => {
+  it("starts legibly, then brings the next letters into view one after another and releases the highlights", () => {
     const { window, reveal, el, paint, run, unseen, lit } = boot();
     reveal.stream(el, ANSWER, paint);
-    run(16);
     expect(el.classList.contains("is-stream-revealing")).toBe(true);
+    expect(unseen()).toBe(0);
+    run(16);
     expect(unseen()).toBeGreaterThan(0);
     const rules = window.document.adoptedStyleSheets[0].rules;
     expect(rules[0]).toMatch(/stream-light-0-0\) \{ color: transparent; \}/);

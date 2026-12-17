@@ -1,0 +1,34 @@
+{
+  "request": {
+    "v": 1,
+    "type": "chat-controls",
+    "payload": {
+      "channel": "c1",
+      "revision": 3,
+      "focus": 1,
+      "surface": "thread",
+      "language": "de",
+      "text": "Mehr dazu? 🪐",
+      "placeholder": "Stell eine Nachfrage",
+      "title": "Saturn",
+      "model": "Modell A",
+      "caret": 10,
+      "latestInset": 8,
+      "newChat": true,
+      "editable": true,
+      "attach": true,
+      "dictate": false,
+      "temporary": null,
+      "guest": false,
+      "submit": "send"
+    }
+  },
+  "edit": {
+    "action": "edit",
+    "channel": "c1",
+    "revision": 3,
+    "text": "Mehr dazu? 🪐",
+    "start": 10,
+    "end": 10
+  }
+}

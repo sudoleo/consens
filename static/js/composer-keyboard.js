@@ -57,7 +57,7 @@
 // For every layout: body.keyboard-open while a keyboard covers the page,
 // and --keyboard-inset on <body>, how far the keyboard reaches up from the
 // layout viewport's bottom (0px without one).
-// Exporte: window.App.composerKeyboard.sync, .anchor, .room
+// Exporte: window.App.composerKeyboard.sync, .anchor, .room, .resizeTarget
 // =====================================================================
 
 (function () {
@@ -357,6 +357,20 @@
     return root.clientHeight - appCover + safe - (section.getBoundingClientRect().bottom - field.getBoundingClientRect().top);
   }
 
+  // A line typed at the end of a conversation moves the glass, not the
+  // keyboard. Give it only the room it needs, and leave the reader alone
+  // once they have scrolled away. Measure before the column changes size.
+  function resizeTarget(delta) {
+    if (!delta || rideFrame || appCover <= KEYBOARD_MIN_PX || !root.classList.contains("native-chat")) return null;
+    const end = threadEnd();
+    if (end === null) return null;
+    const edge = fieldTopOnKeyboard();
+    if (edge === null || end > edge + delta + 1) return null;
+    if (delta > 0) return end > edge ? window.scrollY + Math.min(delta, end - edge) : null;
+    if (end < edge + delta - 1) return null;
+    return Math.max(0, window.scrollY + delta, window.App.chatScroll?.floorTop?.() ?? 0);
+  }
+
   function carry(delta, end, ms, easing) {
     if (rideFrame) cancelAnimationFrame(rideFrame);
     rideFrame = 0;
@@ -559,5 +573,5 @@
     if (appCover < room) setRoom(appCover);
   }
 
-  window.App.composerKeyboard = { sync: sync, anchor: anchor, room: () => room };
+  window.App.composerKeyboard = { sync, anchor, room: () => room, resizeTarget };
 })();

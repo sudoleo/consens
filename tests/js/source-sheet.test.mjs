@@ -27,6 +27,27 @@ function boot(text = 'The race starts in Monaco [S1][S2][S3]. Watch the traffic 
 }
 
 describe('source sheet', () => {
+  it('reserves one place per site for the first three distinct domains, independently of the link list', () => {
+    const env = boot();
+    const sites = env.window.App.sourceRefs.stack([
+      sources[0], {url: 'https://uci.org/other'}, {url: 'ftp://invalid.test/a'},
+      sources[1], sources[2], {url: 'https://fourth.example.com/last'},
+    ]);
+    expect(sites.getAttribute('aria-hidden')).toBe('true');
+    const icons = [...sites.querySelectorAll('img')];
+    expect(icons.map(img => img.getAttribute('src'))).toEqual(
+      ['uci.org', 'example.org', 'news.example.com'].map(host => '/api/topics/favicon?d=' + host));
+    expect(icons.every(img => img.alt === '' && img.getAttribute('referrerpolicy') === 'no-referrer')).toBe(true);
+    icons[1].dispatchEvent(new env.window.Event('error'));
+    expect(sites.children).toHaveLength(3);
+    expect(sites.children[1].querySelector('.src-ref-glyph')).not.toBeNull();
+    env.press(env.group, 'touch');
+    const img = env.sheet().querySelector('.source-sheet-icon');
+    img.dispatchEvent(new env.window.Event('error'));
+    expect(env.sheet().querySelector('.src-ref-glyph.source-sheet-icon')).not.toBeNull();
+    env.dom.window.close();
+  });
+
   it('opens every source of a pill at the first tap, and no tab', () => {
     const env = boot();
     const click = env.press(env.group, 'touch');

@@ -132,7 +132,7 @@
     source = "example";
     // Autosize, the demo chip, collapse and Send follow the field's input.
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.focus({ preventScroll: true });
+    if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
     input.setSelectionRange(input.value.length, input.value.length);
     track("app_starter_used", { starter: button.dataset.starter || "", guest: Boolean(App.isGuestComposer?.()) });
   }
@@ -167,7 +167,7 @@
     input?.addEventListener("input", event => {
       // Emptied by hand: what comes next is typed. Emptied by a send or a new
       // chat (no keystroke): trackAsk still has to read the source.
-      if (event.isTrusted && !input.value.trim()) source = "typed";
+      if ((event.isTrusted || App.nativeChat?.isEdit(event)) && !input.value.trim()) source = "typed";
     });
     document.getElementById("composerStarters")?.addEventListener("click", event => {
       const button = event.target.closest?.(".composer-starter");
@@ -204,7 +204,7 @@
       source = "link";
       // Autosize, the demo chip, collapse and Send follow the field's input.
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.focus({ preventScroll: true });
+      if (!App.nativeChat?.focus()) input.focus({ preventScroll: true });
       input.setSelectionRange(input.value.length, input.value.length);
       App.questionLink.showStart(input);
     }

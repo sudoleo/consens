@@ -82,11 +82,9 @@ def test_verification_link_returns_to_the_app_with_the_typed_question():
     # Tippen und Absenden sind zwei Rechte: warten heisst nicht schweigen.
     assert "window.userCanTypeQuestions" in app_init
     assert "consensio.questionDraft.v1" in bootstrap
-    # Nur echte Tastenanschlaege sind ein Entwurf: der Auth-Callback leert den
-    # Composer per clearResponseBoxes und feuert dabei ein programmatisches
-    # input-Event - das wuerde den Entwurf sonst loeschen, bevor er gebraucht
-    # wird.
-    assert "if (!event.isTrusted) return;" in bootstrap
+    # Nur echte Eingaben aus Browser oder UIKit sind ein Entwurf. Das
+    # input-Event beim Leeren durch den Auth-Callback darf ihn nicht löschen.
+    assert "if (!event.isTrusted && !window.App.nativeChat?.isEdit(event)) return;" in bootstrap
     # Und weil derselbe Callback das Feld leert, muss der Entwurf danach
     # wieder hinein - nicht nur einmal beim Start.
     assert "window.App.restoreQuestionDraft" in app_init

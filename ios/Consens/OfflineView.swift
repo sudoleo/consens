@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The mark stays at the launch screen's centre, even on a phone with
-/// different top and bottom insets. The controls respect both insets.
+/// The mark keeps its launch-screen position until the keyboard needs
+/// the lower part of the window, including on a slow first connection.
 struct Cover: View {
     let phase: Shell.Phase
     let retrying: Bool
@@ -16,7 +16,8 @@ struct Cover: View {
     var body: some View {
         GeometryReader { screen in
             let insets = screen.safeAreaInsets
-            let centre = (screen.size.height + insets.bottom - insets.top) / 2
+            let middle = (screen.size.height + insets.bottom - insets.top) / 2
+            let centre = insets.bottom > 100 && !phase.failed ? max(0, screen.size.height - 100) / 2 : middle
             if phase.failed {
                 VStack(spacing: 24) {
                     // In landscape or with large text the message can move

@@ -1,0 +1,238 @@
+import ConsensKit
+import Foundation
+import Observation
+import UIKit
+import WebKit
+
+/// Typing and selection never wait on the web process. The page can replace
+/// a draft on Send, recovery, sign-out or a starter, but an acknowledgement
+/// of the previous letter must leave UIKit's caret and marked text alone.
+@Observable
+final class ChatSession {
+    enum Action: String {
+        case edit, height, paste, send, stop, demo, options, dictate, model, history, new, top, latest, temporary,
+            login, signup
+    }
+
+    private(set) var controls: ChatControls?
+    private(set) var editing = false
+    @ObservationIgnored private(set) var draft = ""
+    @ObservationIgnored private(set) var caret: Int?
+    @ObservationIgnored weak var field: UITextView?
+    @ObservationIgnored weak var haptics: Haptics?
+    @ObservationIgnored private var delivery: Task<Void, Never>?
+    @ObservationIgnored private var outgoing: Task<Void, Never>?
+    @ObservationIgnored private var hasDocument = false
+    @ObservationIgnored private(set) var interacted = false
+    @ObservationIgnored private var pendingFocus = false
+    @ObservationIgnored private var height = 0
+    @ObservationIgnored private let page: WebPage
+    @ObservationIgnored private let origin: String
+
+    init(page: WebPage, origin: URL) {
+        self.page = page
+        self.origin = origin.absoluteString
+    }
+
+    func committed() {
+        // Keep only what was typed over the initial launch screen. Subsequent
+        // documents must negotiate independently, including process restarts.
+        defer { hasDocument = true }
+        guard hasDocument || controls != nil else { return }
+        delivery?.cancel()
+        delivery = nil
+        pendingFocus = false
+        controls = nil
+        draft = ""
+        caret = nil
+        endEditing()
+    }
+
+    func accept(_ next: ChatControls) {
+        let old = controls
+        if old == nil {
+            Task { [page, origin] in await AnswerSymbols.install(in: page, origin: origin) }
+        }
+        let changedOwner = old?.channel != next.channel
+        let opening = old == nil && !draft.isEmpty
+        if changedOwner {
+            pendingFocus = false
+            if old != nil { endEditing() }
+        }
+        controls = next
+        if changedOwner || old?.revision != next.revision {
+            delivery?.cancel()
+            delivery = nil
+            if opening {
+                // Both drafts stay editable. A restored question should never
+                // silently replace the first words typed before the page arrived.
+                if !next.text.isEmpty && draft != next.text {
+                    caret = field?.selectedRange.location
+                    draft += "\n\n" + next.text
+                }
+                deliver(.edit)
+            } else {
+                draft = next.text
+                caret = next.caret
+            }
+        }
+        if !next.visible || !next.editable { field?.resignFirstResponder() }
+        if next.focus > 0 && (changedOwner || next.focus != old?.focus) {
+            pendingFocus = true
+        }
+        if next.visible && (changedOwner || old?.visible != true) && height > 0 {
+            deliver(.height)
+        }
+    }
+
+    func focusIfRequested() {
+        guard pendingFocus, controls?.visible == true, controls?.editable == true, let field, field.window != nil else {
+            return
+        }
+        pendingFocus = false
+        field.becomeFirstResponder()
+    }
+
+    func endEditing() {
+        pendingFocus = false
+        field?.resignFirstResponder()
+    }
+
+    func finishEditing() async {
+        endEditing()
+        if delivery != nil { flush() }
+        await outgoing?.value
+    }
+
+    func editingChanged(_ active: Bool) {
+        if active { interacted = true }
+        editing = active
+        if !active && delivery != nil { flush() }
+    }
+
+    func edited(_ text: String) {
+        interacted = true
+        let wasEmpty = draft.isEmpty
+        draft = text
+        caret = nil
+        guard controls?.visible == true else { return }
+        // First letter and clearing change the available action. Coalesce
+        // the middle of a burst, including marked text from an IME.
+        if wasEmpty || text.isEmpty {
+            flush()
+        } else if delivery == nil {
+            delivery = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(90))
+                guard !Task.isCancelled else { return }
+                self?.flush()
+            }
+        }
+    }
+
+    private func flush() {
+        delivery?.cancel()
+        delivery = nil
+        deliver(.edit)
+    }
+
+    func measured(_ points: CGFloat) {
+        let value = Int(ceil(points))
+        guard value != height, value >= 44 else { return }
+        height = value
+        deliver(.height)
+    }
+
+    func perform(_ action: Action) {
+        interacted = true
+        guard let controls, controls.visible else { return }
+        if action == .send || action == .stop {
+            guard controls.submit.rawValue == action.rawValue else { return }
+            haptics?.play(action == .send ? .medium : .light)
+        }
+        if delivery != nil {
+            if [.send, .stop, .dictate].contains(action) {
+                delivery?.cancel()
+                delivery = nil
+            } else {
+                flush()
+            }
+        }
+        deliver(action)
+        if action != .top && action != .latest { endEditing() }
+    }
+
+    func paste(_ text: String) {
+        deliver(.paste, pastedText: text)
+    }
+
+    func paste(_ images: [UIImage]) {
+        deliver(.paste, images: images)
+    }
+
+    private func deliver(_ action: Action, pastedText: String? = nil, images: [UIImage] = []) {
+        guard let controls else { return }
+        var message: [String: Any] = [
+            "channel": controls.channel, "revision": controls.revision, "action": action.rawValue,
+        ]
+        if action == .height {
+            message["height"] = height
+        } else if [.edit, .send, .stop, .dictate].contains(action) || pastedText != nil {
+            let selection = field?.selectedRange ?? NSRange(location: draft.utf16.count, length: 0)
+            message["text"] = draft
+            message["start"] = selection.location
+            message["end"] = NSMaxRange(selection)
+            message["pastedText"] = pastedText
+        }
+        // WebKit can be busy parsing a large answer. Preserve the order
+        // of a final edit, the tap and the next keystroke across that wait.
+        // Start the handoff on touch-up, before UIKit begins resigning the
+        // keyboard. An ordinary tap has no attachment work to wait for.
+        outgoing = Task.immediate { [weak self, outgoing, page, origin] in
+            await outgoing?.value
+            if !images.isEmpty {
+                var files: [[String: Any]] = []
+                for (index, image) in images.enumerated() {
+                    // Bound the bytes crossing WebKit. The page still enforces
+                    // its own slots, compression and attachment permissions.
+                    let size = CGSize(width: 1568, height: 1568)
+                    let photo = await image.byPreparingThumbnail(ofSize: size) ?? image
+                    let data = await Task.detached { photo.pngData()?.base64EncodedString() }.value
+                    if let data { files.append(["name": "Image-\(index + 1).png", "mime": "image/png", "data": data]) }
+                }
+                message["files"] = files
+            }
+            guard self?.controls?.channel == controls.channel else { return }
+            let result = try? await page.callJavaScript(
+                "if (location.origin === new URL(origin).origin) return window.App?.nativeChat?.receive(message)",
+                arguments: ["origin": origin, "message": message])
+            // A full attachment tray or a short normalized string leaves the
+            // paste in the field, with UIKit's own undo and selection.
+            if let pastedText, result as? Bool != true, let self,
+                self.controls?.channel == controls.channel, self.controls?.revision == controls.revision,
+                self.controls?.visible == true, self.field?.isEditable == true
+            {
+                self.field?.insertText(pastedText)
+            }
+        }
+    }
+
+    /// A web deploy and a store update can arrive in either order. The
+    /// previous page has no channel. Only its own empty question field may
+    /// receive an early draft, and it must never be submitted automatically.
+    func handOffIfNeeded() {
+        guard controls == nil, !draft.isEmpty else { return }
+        let text = draft
+        Task { [page, origin] in
+            _ = try? await page.callJavaScript(
+                """
+                if (location.origin !== new URL(origin).origin || location.pathname !== "/app" || !window.App?.native) return;
+                const input = document.getElementById("questionInput");
+                if (!input || input.disabled || window.App.nativeChat?.available()) return;
+                input.value = !input.value || input.value === text ? text : text + "\\n\\n" + input.value;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+                input.focus({preventScroll: true});
+                """,
+                arguments: ["origin": origin, "text": text])
+        }
+    }
+}

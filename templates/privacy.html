@@ -142,7 +142,8 @@
           dispute resolution, context preparation and explicit Memory edits can involve additional configured
           models beyond the comparison models. Scheduled Watches and API runs use server-configured models.
           Deselecting a comparison model therefore does not exclude every possible processing endpoint.</p>
-        <p id="dictation">Optional dictation sends only your recording through OpenRouter to OpenAI to convert speech to text when you stop or reach 90 seconds. Providers may retain audio and text temporarily. Consens does not save the recording. The editable transcript becomes part of a chat only if you send it. We record your permission and its date on your account and count daily audio seconds to limit costs. Withdraw permission for future recordings in Settings › Account.</p>
+        <p id="dictation">When you start dictation manually, only your recording is sent through OpenRouter to OpenAI for transcription when you stop or reach 90 seconds. Providers may retain audio and text temporarily. Consens does not save the recording. The editable transcript becomes part of a chat only if you send it. We record your permission and its date on your account and count daily audio seconds to limit costs. Withdraw permission for future recordings in Settings › Account.</p>
+        <p>With “Dictate on launch” enabled, the iPhone app starts recording when it opens on an empty chat. For these recordings, even after 90 seconds, you must tap to transcribe. Cancelling or leaving the app discards an unfinished recording. This setting applies only to your account on this iPhone.</p>
         <p id="routing">Our inference requests ask OpenRouter to send each request to the endpoint with the
           highest measured throughput among endpoints that do not collect prompts, using OpenRouter's
           <a href="https://openrouter.ai/docs/guides/routing/provider-selection">data-collection setting</a>
