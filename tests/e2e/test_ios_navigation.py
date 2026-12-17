@@ -627,6 +627,26 @@ def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
         expect(page.locator("#nativeHistoryHeader")).to_be_hidden()
 
 
+def test_native_tabs_return_to_chat_without_a_sheet_or_scrim(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        assert command(page, "edit", text="Berlin", start=6, end=6)
+        tap(page, "profile")
+        surface(page, "covered")
+        profile = page.locator("#systemPromptModal")
+        expect(profile).to_have_css("opacity", "1")
+        expect(profile).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+        tap(page, "chat")
+        surface(page, "start")
+        expect(profile).to_be_hidden()
+        expect(profile.locator(".settings-modal-content")).to_have_css("translate", "none")
+        tap(page, "history")
+        surface(page, "covered")
+        assert page.evaluate("getComputedStyle(document.body, '::after').backgroundColor") == "rgba(0, 0, 0, 0)"
+        tap(page, "chat")
+        surface(page, "start")
+        expect(page.locator("#questionInput")).to_have_value("Berlin")
+
+
 def test_native_editor_respects_sheets_tab_switches_and_width_changes(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         field = page.locator("#questionInput")

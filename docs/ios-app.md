@@ -213,6 +213,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
   iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
+  Profil blendet an Ort und Stelle über. Profil und Verlauf dunkeln
+  den Chat beim Wechsel nicht ab. Das ausgeblendete Eingabefeld behält
+  seinen Abstand zur Leiste, bis der nächste Chat seine Position vorgibt.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
   Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf

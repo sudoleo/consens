@@ -1257,7 +1257,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `native-navigation.css` berücksichtigt bis 640 px die übergebene Höhe
   (`--native-tab-height`) und den unteren Schutzbereich. Erst nach
   Bestätigung (`html.native-tabs-ready`) ersetzen die Tabs das Menü auf
-  dem Start. Dazu zählt `App.composer.isStartScreen()` auch die leere
+  dem Start. Profil blendet dann an Ort und Stelle über. Profil und Verlauf
+  lassen die Helligkeit des Chats unverändert. `ChatComposer` behält auf
+  anderen Tabs die letzte Position des Eingabefelds bei. Zum Start zählt
+  `App.composer.isStartScreen()` auch die leere
   Vergleichsvorschau. `mobile-header.js` stellt `#newRunButton` in den Kopf des
   Verlaufs (`#nativeHistoryHeader`). `composer-collapse.js` platziert
   `#composerModelPicker` in App und mobilem Browser unter der Begrüßung.

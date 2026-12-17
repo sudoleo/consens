@@ -115,6 +115,8 @@ html.native-app {
   html.native-tabs-ready body {
     --sidebar-bg: var(--ground);
   }
+  /* History fills a tab. Keep the swipe target without dimming Chat. */
+  html.native-tabs-ready body::after { background: transparent; }
   html.native-tabs-ready #appSidebar {
     width: 100%;
     padding-bottom: var(--native-foot);
@@ -207,6 +209,24 @@ html.native-app {
   }
   html.native-tabs body:not(.keyboard-open) #systemPromptModal[data-presentation="page"] .settings-side {
     padding-bottom: calc(32px + var(--native-foot));
+  }
+  /* Profile and Chat share the tab bar. Fade the whole page in place so
+     its edge and scrim never travel behind the native editor. */
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] {
+    background-color: transparent;
+    opacity: 0;
+    transition:
+      opacity var(--dur-state) var(--ease-standard),
+      display var(--dur-state) allow-discrete,
+      overlay var(--dur-state) allow-discrete;
+    &[open] { opacity: 1; }
+    & > .settings-modal-content {
+      translate: none;
+      transition: none;
+    }
+  }
+  @starting-style {
+    html.native-tabs-ready #systemPromptModal[data-presentation="page"][open] { opacity: 0; }
   }
   /* Like History, the overview has a single headline above Search. The
      deeper pages keep their own centered titles and Back button. */

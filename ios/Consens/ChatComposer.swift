@@ -305,13 +305,18 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         func update(_ controls: ChatControls?, launching: Bool) {
+            let wasHidden = isHidden
             isHidden = !launching && controls?.visible != true
             let locale = controls.map { Locale(identifier: $0.language.rawValue) } ?? .current
             let onStart = launching || controls?.surface == .start
             let offset = CGFloat(onStart ? BridgeManifest.current.tabBarHeight : 0) + 8
-            if rest.constant != -offset {
+            // Covered and web surfaces say nothing about the tab bar under
+            // the next chat. Keep the last resting place while away.
+            if !isHidden && rest.constant != -offset {
                 rest.constant = -offset
-                if window != nil && !UIAccessibility.isReduceMotionEnabled {
+                if wasHidden {
+                    UIView.performWithoutAnimation { self.layoutIfNeeded() }
+                } else if window != nil && !UIAccessibility.isReduceMotionEnabled {
                     UIView.animate(
                         withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]
                     ) {
