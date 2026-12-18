@@ -181,6 +181,11 @@ def test_the_agent_runs_as_its_own_user_without_the_providers_socket():
     assert "user=agent" in run and f"home={agent_vm.HOME}" in run
     assert agent_vm.agent_argv(["ls"], 30, "/home/agent/x") == ["sudo", "-n", "/bin/bash", agent_vm.AGENT_RUN, "30",
                                                                 "/home/agent/x", "ls"]
+    # Each of its processes says what started it: what a command left goes
+    # with its message, a terminal's and a background process's stay.
+    assert 'CONSENS_RUN="$kind" PATH=' in run and "kind=command" in run
+    assert run.index("kind=terminal") < run.index("kind=process") < run.index('--inside "$term" "$kind" "$@"')
+    assert agent_vm.agent_argv(["ls"], 30, lasting=True)[4:6] == ["--process", "30"]
     setup = agent_workspace.tool_files()["setup.sh"].decode()
     assert f"--uid {agent_vm.AGENT_UID}" in setup.replace('"$uid"', str(agent_vm.AGENT_UID))
     assert 'gpasswd -d "$user" sudo' in setup and 'chmod 750 "$legacy"' in setup and 'chmod 700 "$home"' in setup
@@ -1888,6 +1893,9 @@ def test_a_messages_start_reads_every_key_file_the_records_first(monkeypatch, tm
     assert opened.keys == (("NEWER_KEY", "sk-newer_key-12345678"), ("AAA_KEY", "sk-aaa_key-12345678"),
                            ("OLDEST_KEY", "sk-oldest_key-12345678"))
     assert opened.notes["text"] == "# notes\n"
+    # What the workspace is now, its memory as available rather than free.
+    assert opened.environment.startswith("system: ") and "GB available" in opened.environment
+    assert "versions: " in opened.environment and (tmp_path / ".cache" / "consens" / "versions").is_file()
     monkeypatch.setattr(agent_secrets, "READ_KEYS", 2)
     opened = agent_workspace.open_chat(Bash(), "consens-w-a", "chat1", keys=["OLDEST_KEY"])
     assert [name for name, _ in opened.keys] == ["OLDEST_KEY", "AAA_KEY"]
@@ -2299,10 +2307,45 @@ def test_the_kits_check_asks_dpkg_and_the_packages_metadata():
     from app.services import prompt_defaults
     check = agent_workspace.KIT_CHECK
     assert check.startswith("for name in ffmpeg; do ") and "dpkg-query -W -f='${Status}'" in check
-    assert "metadata.version(name)" in check and check.endswith(" " + " ".join(agent_workspace.KIT_PYTHON))
+    assert "metadata.version(name)" in check and check.endswith(
+        " " + " ".join(agent_workspace.KIT_PYTHON) + " && { " + agent_workspace.KIT_WARM + "; }")
     for name in (*agent_workspace.KIT_APT, *agent_workspace.KIT_PYTHON):
         assert name in prompt_defaults.AGENT_VM_PROMPT
     assert "pip install playwright" not in prompt_defaults.AGENT_VM_PROMPT
+
+
+def test_the_kit_builds_matplotlibs_font_cache_once_and_never_fails_for_it(tmp_path):
+    """The first chart of a workspace waited for matplotlib's font cache
+    inside the agent's command: the kit builds it after its installation and
+    where a look finds it missing. A check that fails still fails (exit
+    code), and a warm-up that fails never does. In a real bash."""
+    found = shutil.which("bash")
+    if not found:
+        pytest.skip("no bash")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    # A python3 that answers the check (nothing missing) and builds the cache on its import.
+    fake = bin_dir / "python3"
+    fake.write_text('#!/bin/bash\necho "$*" >> "%s"\ncase "$*" in *matplotlib.pyplot*) mkdir -p '
+                    '"$HOME/.cache/matplotlib" && touch "$HOME/.cache/matplotlib/fontlist-v1.json";; esac\n'
+                    % calls.as_posix())
+    fake.chmod(0o755)
+    home = tmp_path / "home"
+    home.mkdir()
+    env = {"HOME": home.as_posix(), "PATH": f"{bin_dir.as_posix()}:/usr/bin:/bin"}
+    for _ in range(2):
+        done = subprocess.run([found, "-c", agent_workspace.KIT_CHECK], capture_output=True, env=env)
+        assert done.returncode == 0
+    assert (home / ".cache" / "matplotlib" / "fontlist-v1.json").exists()
+    assert calls.read_text().count("import matplotlib.pyplot") == 1
+    fake.write_text("#!/bin/bash\nexit 1\n")
+    done = subprocess.run([found, "-c", agent_workspace.KIT_CHECK], capture_output=True, env=env)
+    assert done.returncode == 1
+    fake.write_text('#!/bin/bash\ncase "$*" in *matplotlib.pyplot*) exit 1;; esac\n')
+    shutil.rmtree(home / ".cache")
+    done = subprocess.run([found, "-c", agent_workspace.KIT_CHECK], capture_output=True, env=env)
+    assert done.returncode == 0
 
 
 def test_a_failed_step_of_the_kit_leaves_the_other_its_try(fake_vm):

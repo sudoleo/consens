@@ -608,8 +608,9 @@ class VMSession:
         self.leased = False
         self._leased_at = 0.0
         self.claim = None
-        # The workspace's notes (agent_workspace.open_chat), with the first result.
+        # The workspace's notes and what it is now (agent_workspace.open_chat), with the first result.
         self.notes = None
+        self.environment = ""
         self.backend = None
         # idle, leased (the browser may run), ready (the workbench too),
         # unavailable or busy (both for the rest of the message).
@@ -875,6 +876,7 @@ class VMSession:
             for key_name, value in opened.keys:
                 agent_secrets.remember(self.loop.uid, value, key_name)
             self.notes = opened.notes
+            self.environment = opened.environment
             self.dir = agent_vm.chat_dir(self.loop.chat_id, opened.folder or None)
             if opened.folder != claim.folder:
                 agent_workspace.record_folder(self.loop.store, self.loop.uid, self.loop.chat_id, opened.folder)
@@ -1097,8 +1099,8 @@ class VMSession:
         return f"{self.dir}/{INPUT_FOLDER}"
 
     def announce(self, result):
-        """``result`` with the chat's folder, the inputs and the workspace's
-        notes, once per message, with the first result after the workbench
+        """``result`` with the chat's folder, the inputs, what the workspace
+        is now and its notes, once per message, with the first result after the workbench
         is ready (a browser call alone needs none of it)."""
         from app.services import agent_workspace
         with self._lock:
@@ -1110,6 +1112,8 @@ class VMSession:
             extra.update(input_dir=self.input_dir, inputs=list(self.inputs))
         if self.skipped:
             extra["inputs_unavailable"] = len(self.skipped)
+        if self.environment:
+            extra["workspace_environment"] = self.environment
         if self.notes is not None:
             extra["workspace_notes"] = self.notes
         if self.claim is not None and self.claim.secrets:
@@ -1199,7 +1203,12 @@ class VMSession:
             callbacks = list(self._on_close)
         # A lease that ran out while the message waited (a card, up to 30
         # minutes) may be another chat's message's now.
-        if leased and agent_workspace.holds_lease(self.loop.store, self.loop.uid, self.loop.turn_id) is not False:
+        held = agent_workspace.holds_lease(self.loop.store, self.loop.uid, self.loop.turn_id) if leased else False
+        # Only while the lease is surely still this message's: another
+        # chat's message would lose its running commands.
+        if self._bench_ran and held is True:
+            self._end_leftovers()
+        if leased and held is not False:
             agent_workspace.release(self.loop.store, self.loop.uid, self.loop.turn_id)
         # After the release: it touches this chat's paths alone, and another
         # chat's message need not wait for it.
@@ -1221,6 +1230,25 @@ class VMSession:
         # writes into the same folder as the kit's.
         if self.started:
             agent_workspace.kit_later(self.loop.uid, factory=self._factory)
+
+    def _end_leftovers(self):
+        """What the message's commands left running ends with it
+        (agent_vm.LEFTOVERS_SCRIPT). A failure leaves them to the VM's next
+        long sleep."""
+        if self.backend is None:
+            return
+        out = []
+        try:
+            self.backend.run(self.name, agent_vm.LEFTOVERS_ARGV, cwd=agent_vm.SERVER_HOME,
+                             timeout=agent_vm.LEFTOVERS_SECONDS,
+                             on_output=lambda stream, chunk: out.append(chunk) if stream == "stdout" else None,
+                             cancellation=ProviderCancellation())
+        except Exception as exc:
+            logging.info("Agent VM leftovers not ended category=%s", safe_exception(exc))
+            return
+        ended = b"".join(out).decode("ascii", "replace").strip()
+        if ended.isdigit() and int(ended):
+            logging.info("Agent VM leftovers ended count=%s", ended)
 
     def _note_net(self):
         """The VM's network counters for the server's safety rules once the

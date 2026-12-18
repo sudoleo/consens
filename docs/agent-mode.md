@@ -2508,6 +2508,23 @@ mit den Mitteln des Rechners nicht:
   schreiben lässt: Daten-Regel im Prompt, die Prüfer sehen jeden Schreibvorgang
   live.
 
+- **Umgebung, Reste und Font-Cache** (2026-12-18, nach einem Bericht von
+  DeepSeek V4.1 Flash über seinen Arbeitsplatz): Es brauchte vier Befehle,
+  um zu erfahren, was der Rechner ist, sein erster Import von pandas,
+  matplotlib, docx, pptx und playwright dauerte rund 38 s, und es las „330 MB
+  frei von 15 GB“ als Mangel, mit Chrome-Renderern vom Vortag. Seitdem:
+  Das erste VM-Ergebnis jeder Nachricht nennt den Rechner
+  (`workspace_environment`, `ENV_SCRIPT` im `CHAT_SCRIPT`, ohne eigenen
+  Aufruf; Speicher als „available“, weil der Page-Cache für den Kernel frei
+  ist). Was die Befehle einer Nachricht laufen ließen, endet mit ihr
+  (`CONSENS_RUN=command`, `_end_leftovers`); der Prompt sagt es. Die
+  Grundausstattung baut matplotlibs Font-Cache vor (`KIT_WARM`). Offen: Ob
+  die Renderer vom Agenten stammten oder Tabs des geteilten Browsers waren
+  (der läuft als `sprite` bewusst weiter, `browser` kann keinen Tab
+  schließen), war von außen nicht zu sehen; ebenso, wie viel der 38 s kalte
+  Lesezugriffe nach dem Aufwachen der Sprite sind, die kein Vorwärmen über
+  den Schlaf rettet.
+
 #### Werkbank: eigener Nutzer ohne sudo (Funde 1–3)
 
 Die Sprite führt Exec, Dienste und Datei-API als `sprite` (uid 1001) mit sudo
@@ -2516,7 +2533,8 @@ ohne Passwort aus; ein Nutzer-Parameter fehlt. Deshalb:
 - **`agent-run`** (`workspace_vm/workbench/agent-run`, `agent_vm.agent_argv`):
   Jeder Befehl des Agenten (`vm_exec`, Hintergrundprozesse, Entpacken eines
   Imports, Liste der Änderungen für einen PR) läuft als
-  `sudo -n /bin/bash agent-run <Sekunden> <Ordner> <argv…>`. Der Wrapper (root)
+  `sudo -n /bin/bash agent-run [--terminal|--process] <Sekunden> <Ordner> <argv…>`
+  (die Marke `CONSENS_RUN` sagt, was am Nachrichtenende endet). Der Wrapper (root)
   tritt der cgroup `consens-agent` bei, ruft sich in einem eigenen
   Mount-Namespace auf (`unshare --mount --propagation private`; im Namespace
   des Anbieters verweigert er, sonst fehlte der Socket auch dem Anbieter),

@@ -165,7 +165,7 @@ def launch_script(command, cwd, seconds):
     """``launch.sh``: the command as the agent's user in ``cwd``, with the
     login environment and under its time limit (agent_vm.wrapped_command),
     as one line of quoted words."""
-    argv = agent_vm.wrapped_command(command, seconds, True, cwd=cwd)
+    argv = agent_vm.wrapped_command(command, seconds, True, cwd=cwd, lasting=True)
     return "exec " + " ".join(shlex.quote(arg) for arg in argv) + "\n"
 
 

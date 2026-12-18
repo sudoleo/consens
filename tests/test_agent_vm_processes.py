@@ -59,7 +59,8 @@ def test_a_background_process_starts_under_its_supervisor(store, fake_vm, fixed_
     assert files[f"{directory}/run.sh"].decode() == RUNNER
     launch = files[f"{directory}/launch.sh"].decode()
     assert launch == launch_script("npm run dev", chat_path(loop.chat_id) + "/app", 1800)
-    assert shlex.split(launch)[1:7] == ["sudo", "-n", "/bin/bash", agent_vm.AGENT_RUN, "1800",
+    # --process: the message's end leaves it running (agent_vm.LEFTOVERS_SCRIPT).
+    assert shlex.split(launch)[1:8] == ["sudo", "-n", "/bin/bash", agent_vm.AGENT_RUN, "--process", "1800",
                                         chat_path(loop.chat_id) + "/app"]
     assert files[f"{directory}/command"] == b"npm run dev"
     # Its chat: the process goes with it (delete_for_chat).

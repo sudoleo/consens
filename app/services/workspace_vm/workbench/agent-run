@@ -2,9 +2,13 @@
 # consens.io workbench: one command of the agent (agent_vm.agent_argv,
 # docs/agent-mode.md "Arbeitsplatz"). Started as root by the provider's user
 # (sudo -n), never by the agent, whose user cannot open this folder:
-#   agent-run [--terminal] <seconds> <folder> <program> [args...]
+#   agent-run [--terminal|--process] <seconds> <folder> <program> [args...]
 # --terminal: the user's own terminal (routers/agent_workspace.py) with
-# the same rights and a terminal type for its programs.
+# the same rights and a terminal type for its programs. --process: a
+# background process of vm_start_process. CONSENS_RUN in the environment
+# (command, terminal or process) is what a message's end looks for
+# (agent_vm.LEFTOVERS_SCRIPT): what a command left running goes with its
+# message, a terminal's or a background process's never.
 # 1. enters a mount namespace of its own without the provider's management
 #    socket (/.sprite/api.sock: checkpoints, services, the VM's lifetime),
 #    its checkpoints and its logs; the runtimes in /.sprite/bin stay;
@@ -32,11 +36,13 @@ user=agent
 home=/home/agent
 tmp=/var/lib/consens/agent-tmp
 term=dumb
+kind=command
 
 if [ "${1:-}" = "--inside" ]; then
   shift
   term=$1
-  shift
+  kind=$2
+  shift 2
   # Only in a namespace of its own: here the mounts would hide the socket
   # from the provider's own programs as well.
   if [ "$(readlink /proc/self/ns/mnt)" = "$(readlink /proc/1/ns/mnt)" ]; then
@@ -61,7 +67,7 @@ if [ "${1:-}" = "--inside" ]; then
   exec /usr/bin/python3 -I "$here/nouserns.py" \
     setpriv --reuid="$user" --regid="$user" --init-groups --no-new-privs --inh-caps=-all -- \
     /usr/bin/env -i HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/bash LANG=C.UTF-8 TERM="$term" \
-    PATH="$home/.local/bin:/.sprite/bin:/usr/local/bin:/usr/bin:/bin" \
+    CONSENS_RUN="$kind" PATH="$home/.local/bin:/.sprite/bin:/usr/local/bin:/usr/bin:/bin" \
     /bin/bash -c 'cd -- "$1" 2>/dev/null || { echo "No such folder: $1" >&2; exit 1; }
 seconds=$2; shift 2; exec timeout --kill-after=5 "$seconds" "$@"' agent-run "$folder" "$seconds" "$@"
 fi
@@ -69,9 +75,13 @@ fi
 if [ "${1:-}" = "--terminal" ]; then
   shift
   term=xterm-256color
+  kind=terminal
+elif [ "${1:-}" = "--process" ]; then
+  shift
+  kind=process
 fi
 if [ "$#" -lt 3 ] || [ "$(id -u)" != 0 ] || ! id -u "$user" >/dev/null 2>&1; then
-  echo "agent-run: usage: sudo agent-run [--terminal] <seconds> <folder> <program> [args...]" >&2
+  echo "agent-run: usage: sudo agent-run [--terminal|--process] <seconds> <folder> <program> [args...]" >&2
   exit 125
 fi
-exec unshare --mount --propagation private -- /bin/bash "$0" --inside "$term" "$@"
+exec unshare --mount --propagation private -- /bin/bash "$0" --inside "$term" "$kind" "$@"

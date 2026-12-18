@@ -9194,7 +9194,9 @@ bekommt jeder Arbeitsplatz im Hintergrund eine kleine Grundausstattung
 (`KIT_APT`, `KIT_PYTHON`: ffmpeg und neun Python-Pakete; `kit_later` nach der
 Bereitstellung und nach jeder Nachricht mit Werkbank, `install_kit`,
 `KIT_CHECK`; Notaus `AGENT_WORKSPACE_KIT=off`; `docs/agent-mode.md`,
-„Grundausstattung“), kein Start wartet darauf. Wartende Schritte melden `starting_until`
+„Grundausstattung“), kein Start wartet darauf; seit 2026-12-18 baut sie auch
+matplotlibs Font-Cache einmal vor (`KIT_WARM`, nach der Installation und wo
+der Blick ihn vermisst). Wartende Schritte melden `starting_until`
 (`agent_workspace.Start`/`start_until`, Schätzung `START_SECONDS`, seit 2026-11-06 aus Browser- und Werkbank-Starts, `START_KINDS`; seit 2026-11-10 mit der Installation des Browsers nach dem Setup eines neuen Rechners, die nur zählt, wer auf den Browser wartet: `Start.phase(…, then=…)`, `Start.next`, `BROWSER_PHASES`), die
 Live-Ansicht `until` (auch `waking` während des Weckens, `_waking`); `start-progress.js` (`App.startProgress`) zeigt daraus
 Balken und Restzeit (seit 2026-11-06 auf der Uhr des Servers, die der Date-Header der Agent-Antwort nennt, `serverDate`), seit 2026-11-04 darüber den echten Schritt der Phase (`steps`, Live-Ansicht `STEPS`, Chat `START_STEPS`). Das Bild der Live-Ansicht kommt seit 2026-11-02 von TigerVNCs X-Server
@@ -9283,11 +9285,24 @@ Sperre hält den Restore nicht auf, `in_use(besides=…)`; nur solange von ihr
 noch nichts in der VM lief; der Schritt meldet `repairing`). Unerwartete Ausnahmen eines Werkzeugs werden zum Fehler des
 Aufrufs (`VMTools._guarded`). Das Nachrichtenende (`VMSession.close`) gibt die
 Sperre frei auf einem eigenen Thread (`_finish`, höchstens 2 s gewartet); die
-Netzregeln ändert keine Nachricht mehr (bis 2026-11-04 setzte sie sie zurück). Jeder
+Netzregeln ändert keine Nachricht mehr (bis 2026-11-04 setzte sie sie zurück).
+Davor, nur solange die Sperre sicher noch dieser Nachricht gehört
+(`holds_lease` is True), endet, was ihre Befehle laufen ließen
+(`VMSession._end_leftovers`, `agent_vm.LEFTOVERS_SCRIPT` als root: TERM, nach
+2 s KILL an jeden Prozess des Agenten-Nutzers mit `CONSENS_RUN=command`, etwa
+ein Server mit `&` oder ein nie geschlossenes Headless-Chrome). `agent-run`
+setzt die Marke: `command` für jeden Befehl, `terminal` für das Terminal des
+Nutzers, `process` für `vm_start_process` (`agent_argv(…, lasting=True)`,
+`--process`); die beiden letzten bleiben. Jeder
 Befehl und jede Datei des Agenten läuft als dieser Nutzer über
 `agent_vm.agent_argv` (`sudo -n /bin/bash agent-run …`: eigener
 Mount-Namespace ohne `/.sprite/api.sock` und Checkpoints, `setpriv
---no-new-privs`); die Datei-API (läuft als `sprite`) nutzt nur der Server in
+--no-new-privs`); das erste Ergebnis der Werkbank jeder Nachricht nennt
+außer Ordner, Schlüsseln und Notizen, was der Rechner gerade ist
+(`workspace_environment`: System, Kerne, Speicher als „available“, freie
+Platte, Versionen von python3 und node, lauschende Ports; `ENV_SCRIPT` im
+selben `CHAT_SCRIPT`, die Versionen 6 h im Cache des Agenten unter
+`~/.cache/consens/versions`, höchstens 8 s); die Datei-API (läuft als `sprite`) nutzt nur der Server in
 seinem eigenen Home (`agent=False`). Chats, die noch eine eigene VM von vorher
 haben (`agent_vm.vm_name`), behalten sie bis zu ihrer Löschung. Den Chrome
 des Arbeitsplatzes bedient der Agent mit dem Werkzeug `browser`

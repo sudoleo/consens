@@ -537,7 +537,7 @@ SHELL_PRELUDE = ('for __profile in /etc/profile "$HOME/.profile"; do [ -r "$__pr
                  'done >/dev/null 2>&1; __command=$1; set --; eval "$__command"')
 
 
-def agent_argv(argv, timeout, cwd=HOME):
+def agent_argv(argv, timeout, cwd=HOME, *, lasting=False):
     """``argv`` as the agent on the workbench: the provider's user starts
     AGENT_RUN as root (sudo), which hides the management socket and the
     checkpoints in a mount namespace of its own, becomes the agent's user
@@ -545,8 +545,11 @@ def agent_argv(argv, timeout, cwd=HOME):
     ``argv`` under coreutils ``timeout`` (workspace_vm/workbench/agent-run).
     So a command never outlives its limit, also when the backend's
     connection is gone, and nothing of it, nor anything it starts, has more
-    rights than that user."""
-    return ["sudo", "-n", "/bin/bash", AGENT_RUN, str(int(timeout)), cwd, *argv]
+    rights than that user. ``lasting``: a background process of
+    vm_start_process, which the message's end leaves running
+    (LEFTOVERS_SCRIPT)."""
+    return ["sudo", "-n", "/bin/bash", AGENT_RUN, *(["--process"] if lasting else []), str(int(timeout)), cwd,
+            *argv]
 
 
 def terminal_argv(timeout):
@@ -556,14 +559,34 @@ def terminal_argv(timeout):
     return ["sudo", "-n", "/bin/bash", AGENT_RUN, "--terminal", str(int(timeout)), HOME, "bash", "-l"]
 
 
-def wrapped_command(command, timeout, agent=True, *, cwd=HOME):
+def wrapped_command(command, timeout, agent=True, *, cwd=HOME, lasting=False):
     """The argv the VM runs for a shell command: bash with the login
     environment (SHELL_PRELUDE), the agent's through agent_argv, the
     server's own as the provider's user under ``timeout``."""
     shell = ["bash", "-c", SHELL_PRELUDE, "bash", command]
     if agent:
-        return agent_argv(shell, timeout, cwd)
+        return agent_argv(shell, timeout, cwd, lasting=lasting)
     return ["timeout", f"--kill-after={KILL_GRACE_SECONDS}", str(int(timeout)), *shell]
+
+
+# What the agent's commands left running when its message ends, as root:
+# every process of the agent's user that agent-run marked CONSENS_RUN=command
+# (a server started with &, a headless Chrome whose script never closed it),
+# TERM first and KILL after LEFTOVERS_GRACE seconds. The VM sleeps between
+# messages, so such a process did no work there anyway, but it held its
+# memory until the VM's next long sleep. The user's terminal and
+# vm_start_process carry other marks and stay. Prints how many it ended.
+LEFTOVERS_GRACE = 2
+LEFTOVERS_SCRIPT = (
+    'uid=$(id -u ' + AGENT_USER + ') || { echo 0; exit 0; }; '
+    'found() { for f in $(grep -lzx CONSENS_RUN=command /proc/[0-9]*/environ 2>/dev/null); do p=${f%/environ}; '
+    '[ "$(stat -c %u "$p" 2>/dev/null)" = "$uid" ] && echo "${p#/proc/}"; done; }; '
+    'pids=$(found); n=$(echo $pids | wc -w); [ "$n" -gt 0 ] || { echo 0; exit 0; }; '
+    'kill -TERM $pids 2>/dev/null; '
+    'for _ in $(seq ' + str(LEFTOVERS_GRACE * 5) + '); do [ -n "$(found)" ] || break; sleep 0.2; done; '
+    'left=$(found); [ -z "$left" ] || kill -KILL $left 2>/dev/null; echo "$n"')
+LEFTOVERS_ARGV = ["sudo", "-n", "/bin/bash", "-c", LEFTOVERS_SCRIPT]
+LEFTOVERS_SECONDS = 20
 
 
 # The agent's file operations, as its user (agent_argv) with the path as an

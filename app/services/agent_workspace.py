@@ -1029,12 +1029,19 @@ KIT_PYTHON = ("pillow", "numpy", "pandas", "matplotlib", "pypdf", "python-docx",
 # checkpoint taken during the installation, then restored) counts as missing.
 _KIT_PYTHON_CHECK = ("import sys\nfrom importlib import metadata\nfor name in sys.argv[1:]:\n    try:\n"
                      "        metadata.version(name)\n    except Exception:\n        print('python', name)\n")
+# matplotlib's first import builds its font cache (~/.cache/matplotlib):
+# seconds that fell on the agent's first chart, inside its command's time.
+# Built once after the installation and at a look that finds it missing,
+# never failing the kit.
+KIT_WARM = ('ls "$HOME"/.cache/matplotlib/fontlist-*.json >/dev/null 2>&1 || MPLBACKEND=Agg timeout 40 '
+            'python3 -c "import matplotlib.pyplot" >/dev/null 2>&1 || true')
 KIT_CHECK = ("for name in " + " ".join(KIT_APT) + "; do [ \"$(dpkg-query -W -f='${Status}' \"$name\" 2>/dev/null)\" "
              "= 'install ok installed' ] || echo \"apt $name\"; done; python3 -c "
-             + shlex.quote(_KIT_PYTHON_CHECK) + " " + " ".join(KIT_PYTHON))
+             + shlex.quote(_KIT_PYTHON_CHECK) + " " + " ".join(KIT_PYTHON) + " && { " + KIT_WARM + "; }")
 # No cache: the wheels would lie in the agent's home a second time.
-KIT_PIP = "python3 -m pip install --user --quiet --no-input --no-cache-dir --disable-pip-version-check {packages}"
-KIT_CHECK_SECONDS = 60
+KIT_PIP = ("python3 -m pip install --user --quiet --no-input --no-cache-dir --disable-pip-version-check {packages}"
+           " && {{ " + KIT_WARM + "; }}")
+KIT_CHECK_SECONDS = 90
 KIT_SECONDS = 300
 # An account's kit is looked at once per process (kit_later); one that
 # failed, again with a later message, this often at most. _kits: "done" or
@@ -1207,12 +1214,41 @@ KEYS_PART = (
     '[[ $name =~ ^[A-Z][A-Z0-9_]{1,63}$ ]] && [ -f "$name" ] && [ -r "$name" ] || continue; '
     '[ "$count" -lt "$most" ] || break; count=$((count + 1)); '
     'printf "key %s\\0" "$name"; head -c 16384 -- "$name"; printf "\\0"; done; fi; ')
+# What the workspace is right now, for the agent's first result of a
+# message (``workspace_environment``): an agent found out the system, its
+# memory and its versions in four commands before its first useful one.
+# Memory as "available", not "free": the page cache counts as free to the
+# kernel, and an agent read 330 MB "free" of 15 GB as a shortage. The
+# versions come from the login environment its commands get (SHELL_PRELUDE),
+# so they cost a profile and two shims: kept for ENV_HOURS in the agent's
+# own cache folder, the rest is read each time. At most ENV_SECONDS in all.
+ENV_CACHE = HOME + "/.cache/consens/versions"
+ENV_HOURS = 6
+ENV_SECONDS = 8
+ENV_CHARS = 1024
+ENV_SCRIPT = (
+    '. /etc/os-release 2>/dev/null; '
+    'mem=$(awk \'/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{if (t) printf "%.1f GB memory (%.1f GB available)", '
+    't/1048576, a/1048576}\' /proc/meminfo); '
+    'disk=$(df -Pk "$HOME" 2>/dev/null | awk \'NR==2{printf "%.0f GB of %.0f GB free on disk", $4/1048576, '
+    '$2/1048576}\'); '
+    'echo "system: ${PRETTY_NAME:-Linux}, $(nproc) cores, $mem, $disk"; '
+    'cache=' + ENV_CACHE + '; '
+    'if [ -z "$(find "$cache" -mmin -' + str(ENV_HOURS * 60) + ' 2>/dev/null)" ]; then '
+    'mkdir -p -- "$(dirname -- "$cache")" && ( for p in /etc/profile "$HOME/.profile"; do [ -r "$p" ] && . "$p"; '
+    'done >/dev/null 2>&1; py=$(timeout 3 python3 -V 2>&1 | head -n 1); no=$(timeout 3 node -v 2>/dev/null); '
+    'echo "versions: ${py:-python3 missing}, node ${no:-missing}" ) > "$cache.part" 2>/dev/null '
+    '&& mv -f -- "$cache.part" "$cache"; fi; head -c 200 -- "$cache" 2>/dev/null; '
+    'if command -v ss >/dev/null 2>&1; then '
+    'ports=$(ss -ltnH 2>/dev/null | awk \'{n=split($4,a,":"); print a[n]}\' | sort -nu | tr "\\n" " "); '
+    'echo "listening on ports: ${ports:-none}"; fi')
 # A message's chat on the workbench in one command (the move, the marker,
 # the notes and the keys, not one round trip each), as the agent's user: the
 # chat's folder follows its title ($1 the folder now, $2 the one its title wants;
 # "taken" keeps it where it is), its marker comes on stdin, then the keys
-# (KEYS_PART, at most $5, the record's names from $6), and last the notes'
-# beginning ($3, at most $4 bytes, to the end).
+# (KEYS_PART, at most $5, the record's names from $6), the environment
+# (ENV_SCRIPT, "env" text NUL) and last the notes' beginning ($3, at most $4
+# bytes, to the end).
 CHAT_SCRIPT = (
     'old=$1; new=$2; notes=$3; limit=$4; most=$5; shift 5; dir=$old; state=same; '
     'if [ "$new" != "$old" ]; then '
@@ -1222,6 +1258,8 @@ CHAT_SCRIPT = (
     'else state=failed; fi; fi; '
     'mkdir -p -- "$dir" 2>/dev/null && cat > "$dir/' + CHAT_MARKER + '" 2>/dev/null || exit 46; '
     'printf "folder %s\\n" "$state"; ' + KEYS_PART +
+    'printf "env "; timeout ' + str(ENV_SECONDS) + ' bash -c ' + shlex.quote(ENV_SCRIPT) +
+    ' 2>/dev/null | head -c ' + str(ENV_CHARS) + ' | tr -d "\\0"; printf "\\0"; '
     'if [ -f "$notes" ] && [ -r "$notes" ]; then printf "notes +\\n"; exec head -c "$limit" -- "$notes"; fi; '
     'printf "notes -\\n"')
 CHAT_SECONDS = 60
@@ -1236,23 +1274,29 @@ class ChatOpened:
     notes: dict
     keys: tuple
     seconds: float
+    environment: str = ""
 
 
 def parse_chat(raw):
-    """``(state, keys, notes)`` of CHAT_SCRIPT's output: the folder's
-    state, ``(name, value)`` pairs and the notes' bytes (None: no notes).
-    A value loses its surrounding whitespace, as agent_secrets.save takes
-    it: a key file edited since (an editor's line break at its end) would
-    be masked only together with that line break."""
+    """``(state, keys, environment, notes)`` of CHAT_SCRIPT's output: the
+    folder's state, ``(name, value)`` pairs, ENV_SCRIPT's text ("" when it
+    said nothing) and the notes' bytes (None: no notes). A value loses its
+    surrounding whitespace, as agent_secrets.save takes it: a key file
+    edited since (an editor's line break at its end) would be masked only
+    together with that line break."""
     head, _, rest = raw.partition(b"\n")
     if not head.startswith(b"folder "):
         raise agent_vm.VMUnavailable("chat: unreadable")
     state = head[7:].decode("ascii", "replace")
     keys, rest = _parse_keys(rest)
+    environment = ""
+    if rest.startswith(b"env "):
+        said, _, rest = rest[4:].partition(b"\0")
+        environment = said.decode("utf-8", "replace").strip()
     if rest.startswith(b"notes +\n"):
-        return state, keys, rest[8:]
+        return state, keys, environment, rest[8:]
     if rest.startswith(b"notes -"):
-        return state, keys, None
+        return state, keys, environment, None
     raise agent_vm.VMUnavailable("chat: unreadable")
 
 
@@ -1295,8 +1339,9 @@ def open_chat(vm, name, chat_id, *, title="", started="", folder="", keys=(), ca
     title (``folder``: the name the chat recorded, empty for an older
     chat's folder named by its id, which moves too) with its marker
     rewritten, the account's keys read again for masking (every key file in
-    ~/.secrets, ``keys``: the record's names, first; CHAT_SCRIPT) and the
-    notes' beginning (notes_for_agent), in one command. Returns ChatOpened:
+    ~/.secrets, ``keys``: the record's names, first; CHAT_SCRIPT), what the
+    workspace is now (ENV_SCRIPT) and the notes' beginning
+    (notes_for_agent), in one command. Returns ChatOpened:
     the folder's name now, the old one when the new name is taken or the
     move failed."""
     from app.services import agent_secrets
@@ -1307,7 +1352,7 @@ def open_chat(vm, name, chat_id, *, title="", started="", folder="", keys=(), ca
     out = bytearray()
     limit = NOTES_CHARS * 4
     most = agent_secrets.READ_KEYS
-    cap = limit + most * (agent_secrets.VALUE_CHARS + 80) + 256
+    cap = limit + most * (agent_secrets.VALUE_CHARS + 80) + ENV_CHARS + 256
 
     def keep(stream, chunk):
         if stream == "stdout" and len(out) <= cap:
@@ -1319,12 +1364,12 @@ def open_chat(vm, name, chat_id, *, title="", started="", folder="", keys=(), ca
                      input=chat_marker(chat_id, title, started, temporary=temporary))
     if outcome.exit_code != 0:
         raise agent_vm.VMUnavailable(f"chat: exit {outcome.exit_code}")
-    state, found, notes = parse_chat(bytes(out))
+    state, found, environment, notes = parse_chat(bytes(out))
     # The script's own check of a name is the shell's, in the VM's locale.
     found = [(key, value) for key, value in found if agent_secrets.NAME.fullmatch(key)][:most]
     return ChatOpened(folder=wanted if state in {"moved", "missing", "same"} else folder,
                       notes=notes_for_agent(notes, temporary=temporary),
-                      keys=tuple(found), seconds=outcome.seconds)
+                      keys=tuple(found), seconds=outcome.seconds, environment=environment)
 
 
 def read_keys(vm, name, keys=(), *, cancellation=None, timeout=KEYS_SECONDS):

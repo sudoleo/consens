@@ -54,12 +54,15 @@ class FakeVM:
     ``server_files`` the paths it read or wrote that way (every other file
     operation is the agent's, agent_vm.agent_argv). ``browser`` answers the
     browser's helper: request -> answer (agent_browser.py); the server's
-    own start of the browser (action warm) is in ``warmed``, not ``requests``."""
+    own start of the browser (action warm) is in ``warmed``, not ``requests``;
+    a message's end of its commands' leftovers is in ``leftovers``."""
 
     def __init__(self, clock=None):
         self.vms, self.calls, self.commands, self.fail = {}, [], {}, set()
         self.server, self.server_files = [], []
         self.requests, self.warmed, self.rested = [], [], []
+        # The VMs whose message's end ended what its commands left running.
+        self.leftovers = []
         # The agent's step of each request, apart: requests compare as they were.
         self.steps = []
         self.browser = lambda request: {"status": "ok", "text": 'Page: "Example"\nURL: https://example.com/\n'
@@ -150,6 +153,12 @@ class _FakeBackend(VMBackend):
             most, *keys = argv[argv.index(agent_workspace.KEYS_SCRIPT) + 2:]
             on_output("stdout", self._keys(name, keys, int(most)))
             return ExecOutcome(exit_code=0, timed_out=False, seconds=0.0)
+        if argv == agent_vm.LEFTOVERS_ARGV:
+            # What the message's commands left running (VMTools._end_leftovers), apart
+            # from ``calls`` like the chat's command.
+            self.vm.leftovers.append(name)
+            on_output("stdout", b"0\n")
+            return ExecOutcome(exit_code=0, timed_out=False, seconds=.1)
         self._call("run", name, argv[-1])
         from app.services import workspace_guard
         if argv == workspace_guard.NET_ARGV:
@@ -591,6 +600,66 @@ def test_a_long_message_keeps_its_lease_and_loses_it_only_to_expiry(store, fake_
         _FakeBackend.exec = original
         agent_workspace.renew = real_renew
     assert renewals == [loop.turn_id] and [r["exit_code"] for r in results(loop)] == [0, 0]
+
+
+def test_what_a_messages_commands_left_running_ends_with_it(store, fake_vm):
+    """A server started with & or a headless Chrome its script never closed
+    held its memory across messages (agent_vm.LEFTOVERS_SCRIPT): the
+    message's end ends them while its lease is still its own, never once
+    another chat's message holds the workspace, and never for a message that
+    did not use the workbench."""
+    loop = vm_loop(store, Agent([[("vm_exec", {"command": "python3 -m http.server &"})]]))
+    list(loop.run())
+    assert fake_vm.leftovers == [NAME]
+    assert agent_workspace.record(store.db, UID)["lease"] is None
+    # The lease went to another chat's message meanwhile: its commands stay.
+    fake_vm.leftovers.clear()
+    script = Agent([[("vm_exec", {"command": "ls"})]])
+    taken = vm_loop(store, script, request_id="taken")
+    original = agent_workspace.holds_lease
+    agent_workspace.holds_lease = lambda *args: False
+    try:
+        list(taken.run())
+    finally:
+        agent_workspace.holds_lease = original
+    assert fake_vm.leftovers == []
+    # A message that never reached the workbench ends nothing.
+    quiet = vm_loop(store, Agent(), request_id="quiet")
+    list(quiet.run())
+    assert fake_vm.leftovers == []
+
+
+def test_the_leftovers_script_ends_only_what_a_command_left(tmp_path):
+    """LEFTOVERS_SCRIPT in a real bash, as the current user in place of the
+    agent's: a process marked CONSENS_RUN=command ends (one that ignores
+    TERM by KILL), a terminal's, a background process's and an unmarked one
+    stay. Linux only (/proc)."""
+    import os
+    import shutil
+    import signal
+    import subprocess
+    import sys
+    found = shutil.which("bash")
+    if not found or not sys.platform.startswith("linux"):
+        pytest.skip("no bash or no /proc")
+    script = agent_vm.LEFTOVERS_SCRIPT.replace("id -u " + agent_vm.AGENT_USER, "id -u")
+    base = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    started = {kind: subprocess.Popen(["sleep", "300"], env={**base, "CONSENS_RUN": kind}) if kind else
+               subprocess.Popen(["sleep", "300"], env=base) for kind in ("command", "terminal", "process", "")}
+    stubborn = subprocess.Popen([found, "-c", "trap '' TERM; while :; do sleep 1; done"],
+                                env={**base, "CONSENS_RUN": "command"})
+    try:
+        time.sleep(.3)
+        done = subprocess.run([found, "-c", script], capture_output=True, timeout=30)
+        assert done.returncode == 0
+        assert int(done.stdout.decode().split()[-1]) >= 2
+        assert started["command"].wait(5) == -signal.SIGTERM and stubborn.wait(5) == -signal.SIGKILL
+        assert all(started[kind].poll() is None for kind in ("terminal", "process", ""))
+    finally:
+        for process in (*started.values(), stubborn):
+            if process.poll() is None:
+                process.kill()
+                process.wait()
 
 
 def test_a_message_without_vm_calls_never_wakes_the_vm(store, fake_vm):
