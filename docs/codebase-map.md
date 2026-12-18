@@ -7500,8 +7500,11 @@ Lifespan-Ende wartet per `agent_background.drain` (Grace + 8 s). Die Grace muss
 unter der Render-Frist bleiben; wer die Frist erhöht, erhöht beide. Prod (seit
 2026-10-08): `maxShutdownDelaySeconds` 300 am Render-Dienst, Env
 `AGENT_SHUTDOWN_GRACE_SECONDS=280`; zusammen mit Renders 60 s Überlappung hat
-ein laufender Turn beim Deploy gut sechs Minuten. **Vor jedem Deploy**
-(Render-API, manuell, nur auf Max' Ansage) nennt
+ein laufender Turn beim Deploy gut sechs Minuten. Deployt wird über die
+Render-API, manuell und nur auf Max' Ansage; ohne den Schlüssel auf dem
+Rechner (eine Sitzung in der Cloud) über `.github/workflows/deploy-render.yml`
+(nur `workflow_dispatch`, deployt den Commit des Laufs und wartet auf `live`,
+seit 2026-12-18). **Vor jedem Deploy** nennt
 `scripts/running_agent_turns.py` (nur lesend, seit 2026-10-29, A-R10) die
 laufenden und pausierten Agent-Turns aus ihren Root-Belegen (`run_status`,
 `lease_until`, `hold`), ohne Inhalte; Exit 1, solange einer läuft oder

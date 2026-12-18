@@ -1,0 +1,50 @@
+name: Deploy to Render
+
+# Only by hand, and only on Max's request (AGENTS.md "Deploys nur auf
+# Ansage"): a session without the Render key on its machine deploys the
+# commit it was started on this way. scripts/running_agent_turns.py needs
+# production Firestore and stays a step on Max's machine; a running turn
+# has the drain of codebase-map.md "Neustart/Deploy", a paused one ends.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      API: https://api.render.com/v1/services/${{ secrets.RENDER_SERVICE_ID }}
+      AUTH: "Authorization: Bearer ${{ secrets.RENDER_API_KEY }}"
+      COMMIT: ${{ github.sha }}
+    steps:
+      - name: Live before
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 30 -H "$AUTH" -H "Accept: application/json" \
+            "$API/deploys?limit=1" \
+            | jq -r '.[0].deploy | "live before: \(.commit.id // "-") \(.status) \(.finishedAt // "")"'
+      - name: Deploy
+        run: |
+          answer=$(curl --fail-with-body --silent --show-error --max-time 30 -X POST -H "$AUTH" \
+            -H "Accept: application/json" -H "Content-Type: application/json" \
+            -d "{\"clearCache\": \"do_not_clear\", \"commitId\": \"$COMMIT\"}" "$API/deploys")
+          id=$(echo "$answer" | jq -r '.id')
+          echo "deploy $id of $COMMIT"
+          [ -n "$id" ] && [ "$id" != null ] || { echo "$answer"; exit 1; }
+          for _ in $(seq 120); do
+            sleep 10
+            status=$(curl --fail-with-body --silent --show-error --max-time 30 -H "$AUTH" \
+              -H "Accept: application/json" "$API/deploys/$id" | jq -r '.status')
+            echo "$(date -u +%H:%M:%S) $status"
+            case "$status" in
+              live) exit 0 ;;
+              *failed|canceled|deactivated) exit 1 ;;
+            esac
+          done
+          echo "not live after 20 minutes"
+          exit 1
