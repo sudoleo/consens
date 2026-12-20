@@ -894,14 +894,14 @@ span.agent-correction { border-radius: 3px; }
   --cx-mark: var(--well);
   background-color: var(--cx-spot-paint);
 }
-/* Follow the review filter without disabling the tap target. */
-body:not(.consensus-markers-hidden) .agent-correction[data-kind="wrong"] {
+/* A corrected URL says nothing about the reliability of the source. */
+body:not(.consensus-markers-hidden) .agent-correction:not(.src-ref)[data-kind="wrong"] {
   --cx-mark: var(--dispute-bg);
   --cx-mark-strong: var(--cx-mark-major);
   text-decoration-line: var(--cx-underline, none);
   text-decoration-color: var(--dispute);
 }
-body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="concerns"]) .agent-correction:is([data-kind="doubtful"], [data-kind="incomplete"]) {
+body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="concerns"]) .agent-correction:not(.src-ref):is([data-kind="doubtful"], [data-kind="incomplete"]) {
   --cx-mark: var(--partial-bg);
   --cx-mark-strong: var(--cx-mark-split);
   text-decoration-line: var(--cx-underline, none);

@@ -1411,10 +1411,11 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Leser die schimmernde Stelle oder „Jetzt aktualisieren“ für alle Stellen
   antippt. Die Markierung folgt den betroffenen Wörtern im Entwurf. Ein
   Tipp übernimmt alle zusammengehörigen Änderungen eines Befunds.
-  Ändert sich nur die Adresse einer eindeutig erkannten Quelle, aktualisiert
-  der erste Tipp den Quellenchip und der nächste öffnet die Quelle.
+  Ändert sich nur die Adresse einer eindeutig erkannten Quelle, schimmert
+  der Quellenchip in seinem üblichen Grau. Der erste Tipp aktualisiert die
+  Adresse, der nächste öffnet die Quelle.
   Bei unsicherer Zuordnung bleibt „Jetzt aktualisieren“ verfügbar.
-  Je nach Markierungseinstellung erscheint „Falsch“ blassrot und
+  Bei Textkorrekturen erscheint je nach Markierungseinstellung „Falsch“ blassrot und
   „Zweifelhaft“ oder „Unvollständig“ gelb. Mit der Übernahme verschwindet
   die Tönung der jeweiligen Stelle. „Rückgängig“ gilt für den letzten
   Schritt dieser Ansicht.
