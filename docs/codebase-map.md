@@ -6774,7 +6774,9 @@ zurück und zeigt seit 2026-10-28 den ganzen Schritttext als Notiz `note` in der
 Zeitleiste (`NOTE_CHARS` = 8000, Zeilen bleiben; auch nie gestreamter kurzer
 Text). Sobald `AgentCompletion.stream` im Status `tool_call` ein Werkzeug mit
 Ergebnisbedarf benennt, gibt `_move_preamble` auch den kurzen Text frei.
-So erscheint die Zwischenantwort bereits beim Schreiben der Argumente.
+So erhält die Aktivität die Notiz bereits beim Schreiben der Argumente.
+Für die Vorschau entscheidet der Browser anhand der tatsächlich gestarteten
+Werkzeuge, ob eine ausführlichere Recherche vorliegt (siehe „Ruhige Live-Zeile“).
 `published_note` verhindert eine doppelte Meldung am Schrittende.
 Ergänzungen aktualisieren dieselbe ID `<step>/note`. Folgen nur
 `SIDE_TOOLS` (`update_memory`, `prepare_watch`, `prepare_settings_change`,
@@ -7095,7 +7097,10 @@ abgebrochenen Stream liest). Belege tragen den Endpunkt (`endpoint`). Außerdem
 der Stream-Client verwirft keinen Schritt mehr wegen eines einzelnen
 ungewöhnlichen Teilstücks (`AgentCompletion._tool_delta`,
 `_completed_tool_calls`, `TOOL_INDEX_BOUND`); Details `docs/agent-mode.md`,
-„Abbrüche mitten im Schritt“.
+„Abbrüche mitten im Schritt“. Nur für `web_search` entfernt
+`_completed_tool_calls` eine doppelt gesendete schließende Klammer,
+wenn ein vollständiges JSON-Objekt übrig bleibt und die Argumente
+innerhalb des Größenlimits liegen. Die Registry prüft es wie jeden Aufruf.
 `chat_store.turn_detail` liefert für Agent-Turns `assistant_response` und den
 Kompatibilitätsalias `consensus` unverändert aus. Kein Trimmen, NFKC-Normalisieren
 oder erneutes Kürzen beim Lesen: Schon abschließende Leerzeilen gehören zum
@@ -7819,18 +7824,23 @@ Funds in Ampelfarbe); am Ende steht leise `.agent-activity-run-details` mit
 `label(settings)` (Modell, Reasoning nur wenn nicht Standard). Der Container
 `.agent-answer-activity` ist `flow-root`, damit beim Auf- und Zuklappen nichts
 darunter springt (`tests/e2e/test_agent_activity_motion_frontend.py`).
-Für längere Aufgaben bittet `AGENT_AUDIT_ANSWER_SECTION` um kurze
-Zwischenantworten in der Sprache des Nutzers, beim ersten größeren Schritt
-und bei Erkenntnissen, die das Vorgehen ändern. Der Agent schreibt sie
-neben den Werkzeugaufruf. Sie bleiben in `agent_activity`, getrennt von
+Für umfangreiche Recherchen lässt `AGENT_AUDIT_ANSWER_SECTION` Raum für
+eine kurze Ankündigung und für Erkenntnisse, die die Einschätzung oder
+das Vorgehen ändern. Der Agent kann sie in der Sprache des Nutzers
+neben den Werkzeugaufruf schreiben. Sie bleiben in `agent_activity`, getrennt von
 Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 
-**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` frühestens
-nach sechs Sekunden die jüngste öffentliche `/note` als eigenen Absatz über
-der Statuszeile. `liveUpdate` wählt den Text aus. Die erste Zeile
+**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` die
+jüngste öffentliche `/note` als eigenen Absatz über der Statuszeile,
+sobald `workScope` eine größere Recherche erkennt. Dafür zählen ab der
+letzten Nutzernachricht oder Pause drei verschiedene Suchanfragen, zwei
+zum Lesen geöffnete Websites, ein Modellvergleich oder ein mehrteiliger
+Plan. Eine einfache Websuche bleibt bei der Statuszeile. Die Anzahl der
+Treffer spielt keine Rolle. Andere Arbeiten behalten sechs Sekunden Ruhe
+zu Beginn. `liveUpdate` wählt den Text aus. Die erste Zeile
 darf bis zu 220 Zeichen haben, sonst kommt der erste vollständige Satz
 dieser Länge infrage. Die aufklappbare Aktivität enthält den ganzen Text.
-Ohne Notiz kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
+Nur wenn eine passende Notiz fehlt, kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
 gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen. Wenn
 dafür die Daten fehlen, benennt `waitingForStep` das noch ausstehende
 Ergebnis eines laufenden Werkzeugs. Eine direkte Antwort ohne Arbeitsschritt

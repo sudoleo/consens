@@ -47,6 +47,86 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("waits for the search arguments, then immediately shows the plan for a broad search", () => {
+    const { activity, host, events, preview, render, wait } = setup();
+    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
+    const plan = "I’ll compare the three railways’ definitions before ranking them.";
+    activity.receive(events, { version: 1, kind: "status", id: "completion:0/tool_call", tool: "web_search", status: "working" });
+    activity.receive(events, note("completion:0", plan));
+    render();
+    expect(update()).toBeUndefined();
+    activity.receive(events, tool({ name: "web_search", status: "running", queries: ["DB", "SBB", "ÖBB"] }));
+    render({ elapsedMs: 480 });
+    expect(update()).toBe(plan);
+    wait(65000);
+    expect(update()).toBe(plan);
+    activity.receive(events, { ...note("steer", "Check just one figure."), from_user: true });
+    activity.receive(events, note("completion:1", "I’ll check the figure."));
+    activity.receive(events, tool({ id: "another", name: "web_search", status: "running", queries: ["DB"] }));
+    render();
+    expect(update()).toBeUndefined();
+    activity.dispose(host);
+  });
+
+  it("keeps a lookup quiet even with a preamble, duplicate queries, a source and a slow first token", () => {
+    const { activity, host, events, preview, render, wait } = setup();
+    activity.receive(events, note("completion:0", "I’ll look up the weather."));
+    render({ elapsedMs: 7100 });
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    activity.receive(events, tool({ name: "web_search", status: "running",
+      queries: ["Hannover Weather", "Hannover   weather ", "Wetter Hannover"] }));
+    render();
+    wait(13000);
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    activity.receive(events, tool({ name: "web_search", status: "succeeded", count: 2 }));
+    activity.receive(events, tool({ id: "page", name: "read_source", status: "running", host: "weather.test" }));
+    render();
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    activity.receive(events, tool({ id: "page", name: "read_source", status: "succeeded", read: "completed" }));
+    render({ answerText: "Sunny." });
+    wait(60000);
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    activity.dispose(host);
+  });
+
+  it("promotes a real note when a lookup expands to independent sites, never the number of hits", () => {
+    const { activity, host, events, preview, render } = setup();
+    const text = "The definitions differ. I’ll compare how each report counts cancellations.";
+    activity.receive(events, tool({ name: "web_search", status: "succeeded", queries: ["railways"],
+      sources: ["first.test", "second.test", "third.test"].map(host => ({ url: "https://" + host })) }));
+    activity.receive(events, tool({ id: "read1", name: "read_source", status: "succeeded", read: "completed", host: "first.test" }));
+    activity.receive(events, note("completion:2", text));
+    for (const [id, host, read] of [["same", "www.first.test", "completed"], ["blocked", "second.test", "refused"]]) {
+      activity.receive(events, tool({ id, name: "read_source", host, read, status: "succeeded" }));
+    }
+    render();
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    activity.receive(events, tool({ id: "read2", name: "read_source", status: "running", host: "second.test" }));
+    render();
+    expect(preview().querySelector(".agent-progress-update")?.textContent).toBe(text);
+    activity.dispose(host);
+  });
+
+  it("does not invent a plan for a silent model or hold its first finding behind the fallback", () => {
+    const { activity, host, events, preview, render, wait } = setup();
+    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
+    activity.receive(events, tool({ name: "web_search", status: "running", queries: ["DB", "SBB", "ÖBB"] }));
+    render();
+    expect(update()).toBeUndefined();
+    wait(12000);
+    expect(update()).toBe("I’m waiting for the search results.");
+    activity.receive(events, tool({ name: "web_search", status: "succeeded",
+      sources: [{ url: "https://one.test" }, { url: "https://two.test" }] }));
+    render();
+    expect(update()).toBe("The search returned 2 different links.");
+    activity.receive(events, note("completion:2", "The reports use different thresholds."));
+    render();
+    expect(update()).toBe("The reports use different thresholds.");
+    wait(70000);
+    expect(update()).toBe("The reports use different thresholds.");
+    activity.dispose(host);
+  });
+
   it("fills a silent step from completed work, then wakes without another frame", () => {
     const { activity, events, preview, host, render, wait } = setup();
     const update = () => preview().querySelector(".agent-progress-update")?.textContent;
@@ -86,12 +166,11 @@ describe("the calm live view", () => {
     }
     activity.receive(events, tool({ id: "busy", name: "vm_read_file", path: "other.csv",
       status: "succeeded", outcome: "busy" }));
-    activity.receive(events, note("s", "I’ll look up the totals."));
     activity.receive(events, tool({ name: "web_search", status: "running" }));
     render();
-    wait(6000);
-    expect(update()).toContain("look up");
-    wait(24001);
+    wait(12000);
+    expect(update()).toBe("I’ve read the first file.");
+    wait(18001);
     expect(update()).toBe("The search is still running after 30s.");
     activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
     render();
@@ -120,6 +199,7 @@ describe("the calm live view", () => {
   it("says what the agent does in words: no command, no output, no fold of earlier steps", () => {
     const { activity, events, render, preview, status, host, wait } = setup();
     activity.receive(events, note("completion:1", "I'll install the charting library first. Then I build the chart."));
+    activity.receive(events, tool({ name: "vm_exec", status: "running" }));
     render();
     wait(6000);
     const update = preview().querySelector(".agent-progress-update");
@@ -156,7 +236,8 @@ describe("the calm live view", () => {
     const { activity, events, render, preview, host, wait } = setup();
     const current = () => preview().querySelector(".agent-progress-update");
     activity.receive(events, note("completion:0", "Ich prüfe die zwei Angebote."));
-    render({elapsedMs: 6000});
+    activity.receive(events, tool({ name: "web_search", status: "running", queries: ["A", "B", "fees"] }));
+    render();
     const node = current();
     expect(node.textContent).toBe("Ich prüfe die zwei Angebote.");
     wait(6000);
@@ -428,6 +509,7 @@ describe("the calm live view", () => {
     window.App.runNotify = { offer: (runId, elapsedMs) => (elapsedMs >= 20000 ? state : null),
       ask: (source, runId) => asked.push([source, runId]) };
     activity.receive(events, note("completion:1", "I compare the three offers."));
+    activity.receive(events, tool({ name: "web_search", status: "running", queries: ["A", "B", "C"] }));
     render({ runId: "r1", elapsedMs: 25000 });
     expect(preview().querySelector(".agent-notify-offer")).toBeNull();
     state = "ask";

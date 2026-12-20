@@ -1061,6 +1061,18 @@ class AgentCompletion:
                 # Not run (keep_over_limit): an empty object, valid for every provider.
                 self.over_limit_ids.add(ident)
                 call = {**call, "function": {**call["function"], "arguments": "{}"}}
+            elif call["function"]["name"] == "web_search":
+                # Haiku can stream a second closing brace after a complete
+                # search. Keep the original JSON for strict registry checks
+                # (including duplicate keys), and never repair a size cut.
+                raw = call["function"]["arguments"]
+                if len(raw) <= self.tool_argument_limit and raw.rstrip().endswith("}}"):
+                    candidate = raw.rstrip()[:-1]
+                    try:
+                        if isinstance(json.loads(candidate), dict):
+                            call = {**call, "function": {**call["function"], "arguments": candidate}}
+                    except (json.JSONDecodeError, RecursionError):
+                        pass
             calls.append({**call, "id": ident})
         return calls
 

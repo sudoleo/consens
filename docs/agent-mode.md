@@ -5075,16 +5075,18 @@ solange ein Aufruf noch keinen Namen hat), sonst am Schrittende. Der ganze Text
 des Schritts steht dann in der Zeitleiste als Notiz (`note`, bis `NOTE_CHARS` =
 8000 Zeichen, Zeilen bleiben, `white-space: pre-line`), auch eine kurze
 Einleitung, die nie gestreamt wurde. Sobald das Modell ein Werkzeug benennt,
-dessen Ergebnis es für die Antwort braucht, erscheint diese Einleitung schon
-während des Schreibens der Argumente. Der Prompt bittet bei längeren Aufgaben
-um eine kurze Zwischenantwort in der Sprache des Nutzers, wenn die eigentliche
-Arbeit beginnt oder ein Befund den nächsten Schritt ändert. Auch
-`FINDINGS_OPEN` bittet den Agenten um eine kurze Erklärung, wenn ein
-Einwand seine weitere Arbeit ändert. Das nutzt den laufenden Modellaufruf.
-Die Standardansicht zeigt die Zwischenantwort frühestens nach sechs
-Sekunden. Bleibt das Modell still, kann sie nach zwölf Sekunden aus dem
-tatsächlichen Werkzeugverlauf berichten. Bei 30 und 60 Sekunden desselben
-Schritts aktualisiert sie dessen Stand auch ohne neue Ereignisse.
+dessen Ergebnis es für die Antwort braucht, erhält die Aktivität diese
+Einleitung bereits beim Schreiben der Argumente. Bei umfangreicher Recherche
+kann der Agent im laufenden Modellaufruf sein Vorgehen erklären. Weitere
+Notizen sind für Erkenntnisse gedacht, die seine Einschätzung oder sein
+Vorgehen ändern. Auch bei einem Einwand der Prüfer (`FINDINGS_OPEN`) bleibt
+eine Erklärung freiwillig. Die Standardansicht zeigt den Plan, sobald die
+Suche mehrere Themen oder Websites umfasst (`agent-activity.js` `workScope`).
+Kurze Suchen bleiben bei der normalen Statuszeile. Andere Arbeitsschritte
+behalten die sechs Sekunden Anlaufzeit. Bleibt das Modell still, kann
+die Ansicht ab zwölf Sekunden aus dem Werkzeugverlauf berichten und
+bei 30 und 60 Sekunden eines einzelnen Schritts dessen Stand aktualisieren.
+Eine sichtbare Erklärung hat Vorrang vor solchen Zeitmeldungen.
 Folgen nur `SIDE_TOOLS` (`update_memory`,
 `prepare_watch`, `prepare_settings_change`, `update_plan`,
 `prepare_pull_request`), bleibt der Text die Antwort, wenn diese Werkzeuge
@@ -7145,7 +7147,11 @@ nahm nur 0–3 an. Seitdem:
   Grenze ablehnt und das Modell den Grund liest (vorher scheiterte etwa ein
   zu großes `vm_write_file` als Anbieterfehler). Argumente als Objekt werden
   JSON-Text, IDs mit anderen Zeichen als `[A-Za-z0-9_-]`, zu lange oder
-  fehlende bekommen eine gültige (`_completed_tool_calls`). Aufrufe mit
+  fehlende bekommen eine gültige (`_completed_tool_calls`). Bei `web_search`
+  kann Haiku die letzte schließende Klammer zweimal senden. Der Client
+  entfernt diese Wiederholung nur bei einem vollständigen Objekt innerhalb
+  der Längengrenze. Doppelte Schlüssel bleiben für die Registry sichtbar.
+  Aufrufe mit
   `finish_reason` „stop“ gelten als Aufrufe; ein Schritt, der nur schreiben
   darf und trotzdem aufruft, behält seinen Text als Antwort.
 - *Ein Schritt des Chatmodells, der unterwegs abbricht, läuft einmal neu*

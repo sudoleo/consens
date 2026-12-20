@@ -501,6 +501,24 @@ def test_a_call_after_the_providers_own_searches_keeps_its_stream_index():
     assert value.skipped_tool_parts == 0
 
 
+def test_only_a_complete_web_search_may_drop_one_repeated_closing_brace():
+    def collected(raw, name="web_search", limit=2048):
+        value = tool_fragments([{"index": 0, "function": {"name": name, "arguments": raw[:-1]}}],
+                               [{"index": 0, "function": {"arguments": raw[-1]}}], argument_limit=limit)
+        return value._completed_tool_calls()[0]["function"]["arguments"]
+
+    args = '{"queries":["DB","SBB","ÖBB"]}'
+    assert collected(args + "}") == args
+    assert collected(args) == args
+    assert collected(args + "}", "vm_exec") == args + "}"
+    assert collected(args + "}", limit=len(args)) == args + "}"
+    for raw in ('{"key":{"nested":true}}', args + "}}", args + "{}", args + "garbage}", '{"queries":]}}'):
+        assert collected(raw) == raw
+    # ToolRegistry must still see both keys and refuse the call.
+    duplicate = '{"queries":["a"],"queries":["b"]}'
+    assert collected(duplicate + "}") == duplicate
+
+
 def test_tool_fragments_that_name_no_call_of_ours_are_skipped_not_fatal():
     calls = [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": "double", "arguments": "{}"}} for i in range(6)]
     value = tool_fragments(calls[:3], calls[3:],

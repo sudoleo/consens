@@ -587,7 +587,7 @@ def _loads(text):
 _FINAL_REVIEW_HINT = (
     " Only marked sentences can be corrected. If a mistake affects other statements or the conclusion, "
     "give each independently false sentence its own exact quote and mark, so correcting one leaves no contradiction. "
-    "For a substantial issue include a \"check_question\" field in your most important quoted mark. "
+    "For a substantial issue you may include a \"check_question\" field in your most important quoted mark. "
     "In the user's language ask one short, neutral question about the specific point being checked (max 110 "
     "characters, end with ?). Name the subject using a key term from the quote. Omit numbers, verdicts, "
     "instructions, links and private details. "

@@ -279,8 +279,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   mit 44 pt Breite und den aktuellen Prüfstatus. Ein Tipp auf die
   Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** übernimmt nur Text.
   Ältere Clients behalten die Web-Menüs.
-- Der Chat zeigt eine Zwischenantwort frühestens nach sechs Sekunden über
-  dem laufenden Schritt. Bei längeren Arbeiten kann er aus den tatsächlichen
+- Der Chat zeigt die Ankündigung einer umfangreichen Recherche sofort über
+  dem laufenden Schritt, sobald die Suchaufträge vorliegen. Kurze Suchen
+  bleiben bei der Statuszeile. Bei längeren Arbeiten kann er aus den tatsächlichen
   Schritten berichten. Der Aktivitätskopf nennt die abgeschlossenen Prüfungen
   und anschließend die bearbeiteten Anmerkungen. Bei kurzen Antworten ohne
   Einwand entfällt der Zähler. Bei längerer Prüfung kann unter der Antwort

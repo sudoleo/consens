@@ -870,10 +870,34 @@
     view.paced?.delete('live-update');
   }
 
+  // One lookup can use two phrasings and open the result. Wait for
+  // evidence of broader work, not a keyword in the question or the note.
+  function workScope(tools, written) {
+    if (written?.name === 'compare_models') return 'substantial';
+    const queries = new Set(), sites = new Set();
+    let lookup = written?.name === 'web_search' || written?.name === 'read_source';
+    let other = false;
+    for (const item of tools) {
+      if (item.name === 'web_search' || item.name === 'read_source') lookup = true;
+      else other = true;
+      if (!['running', 'succeeded'].includes(item.status) || item.outcome === 'failed') continue;
+      if (item.name === 'compare_models' || (hasPlan(item) && item.items.length > 1)) return 'substantial';
+      if (item.name === 'web_search') {
+        for (const query of searchQueries(item)) queries.add(query.trim().toLowerCase().replace(/\s+/g, ' '));
+      }
+      if (item.name === 'read_source' && typeof item.host === 'string' && item.host
+        && (item.status === 'running' || item.read === 'completed')) {
+        sites.add(item.host.toLowerCase().replace(/^www\./, ''));
+      }
+      if (queries.size >= 3 || sites.size >= 2) return 'substantial';
+    }
+    return lookup && !other ? 'lookup' : 'other';
+  }
+
   // A short turn gets only its normal status. Wake on the few boundaries,
   // even when a provider or tool sends no more frames. Never wait to show
   // the answer, and never write these transient lines to the transcript.
-  function workUpdate(view, events, tools, step, plan, aside) {
+  function workUpdate(view, events, tools, step, plan, aside, written) {
     const elapsed = view.elapsedMs;
     const boundary = events.findLast(item => item.from_user || item.kind === 'hold');
     if (view.boundary !== boundary?.id) {
@@ -890,24 +914,39 @@
       view.workSince = elapsed;
     }
     const age = elapsed - view.workSince;
-    const latest = liveUpdate(events);
-    const note = latest === view.supersededNote ? '' : latest;
-    if (!note && !step && !tools.length) return '';
-    const first = (view.afterSteering || 0) + (note ? 6000 : 12000);
+    const recent = boundary ? events.slice(events.indexOf(boundary) + 1) : events;
+    const current = boundary ? recent.filter(item => item.kind === 'tool') : tools;
+    if (!current.length && !written) return '';
+    const scope = workScope(current, written);
+    const note = scope === 'lookup' ? '' : liveUpdate(recent);
+    const since = view.afterSteering || 0;
+    if (note) {
+      // Short, unrelated tools keep their quiet start.
+      if (scope === 'other' && elapsed < since + 6000) {
+        view.wakeAfter = since + 6000 - elapsed;
+        return '';
+      }
+      // Neither a timer nor a queued fallback should displace the agent's plan.
+      if (view.fallback) clearUpdate(view);
+      view.fallback = view.stepUpdate = false;
+      return pace(view, 'live-update', note, 6000);
+    }
+    if (scope === 'lookup' && (!step || age < 30000)) {
+      if (step) view.wakeAfter = 30000 - age;
+      return '';
+    }
+    const first = since + 12000;
     if (elapsed < first) view.wakeAfter = first - elapsed;
     else if (step && age < 60000) view.wakeAfter = (age < 30000 ? 30000 : 60000) - age;
     if (elapsed < first) return '';
+    view.stepUpdate = false;
+    view.fallback = true;
     if (age >= 30000 && step && !starting(step)) {
-      view.supersededNote = latest;
       view.stepUpdate = true;
       return pace(view, 'live-update', longStep(step, age), 6000);
     }
-    view.stepUpdate = false;
-    if (note) return pace(view, 'live-update', note, 6000);
     if (aside || starting(step)) return '';
-    const recent = boundary ? events.slice(events.indexOf(boundary) + 1) : events;
     if (!step && recent.some(item => item.kind === 'reasoning' || item.id?.endsWith('/thinking'))) return '';
-    const current = boundary ? recent.filter(item => item.kind === 'tool') : tools;
     const summary = workSummary(current, current.includes(plan) ? plan : null);
     if (summary) return pace(view, 'live-update', summary, 8000);
     view.stepUpdate = true;
@@ -2205,7 +2244,7 @@
         // The agent's words stay readable while tools and their status
         // change underneath. The timeline keeps every update in full.
         const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
-        const update = canUpdate ? workUpdate(view, events, tools, activeTool, plan, aside) : '';
+        const update = canUpdate ? workUpdate(view, events, tools, activeTool, plan, aside, written) : '';
         if (update) lines.push({ id: 'live-update', kind: 'progress', text: update });
         let thought = '';
         if (!update && !step && !aside && !reconnecting) {
