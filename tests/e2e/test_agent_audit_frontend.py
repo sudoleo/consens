@@ -822,6 +822,7 @@ def test_a_reviewers_first_notes_stand_in_the_grey_while_the_other_still_reviews
 @pytest.mark.parametrize("width,native,automatic", [(1280, False, False), (369, True, False), (320, True, True)])
 def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browser, phase4_server, width, native, automatic):
     first, second = "Die Anmeldungen stiegen um **20 %**.", "Die Kosten lagen bei **3,20 €**."
+    minor = "incomplete" if native else "doubtful"
     changes = [(second, second.replace("3,20", "3,60")), (first, first.replace("20", "25"))]
     draft = first + "\n\n" + second
     final = changes[1][1] + "\n\n" + changes[0][1]
@@ -834,7 +835,7 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
             digest = hashlib.sha256(final.encode()).hexdigest()
             saved["versions"].append({"id": 2, "text": final, "hash": digest, "status": "succeeded", "corrects": 1})
             saved.update(answer_hash=digest, answer_version=2)
-            findings = [{"id": f"s{i}", "state": "corrected", "on": "answer", "kind": "wrong", "before": before,
+            findings = [{"id": f"s{i}", "state": "corrected", "on": "answer", "kind": minor if i == 1 else "wrong", "before": before,
                          "after": after, "delivered": "final"} for i, (before, after) in enumerate(changes, 1)]
         saved["audit"]["feedback"] = {"status": stage, "findings": findings}
         return saved
@@ -853,19 +854,49 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         if automatic:
             expect(body).to_have_attribute("data-markdown", final)
             expect(bar).to_have_count(0)
+            expect(body.locator(".agent-correction")).to_have_count(0)
             assert not errors
             return
         expect(bar.locator("[role=status]")).to_have_text("2 Korrekturen")
         expect(body).to_have_attribute("data-markdown", draft)
         top = body.bounding_box()["y"]
         mark = body.locator(".agent-correction").filter(has_text="20 %").first
+        other = body.locator(".agent-correction").filter(has_text="3,20 €").first
+        expect(mark).to_have_attribute("data-kind", "wrong")
+        expect(other).to_have_attribute("data-kind", minor)
+        expect(mark).to_have_accessible_name(re.compile("Falsch"))
+        expect(other).to_have_accessible_name(re.compile("Unvollständig" if native else "Zweifelhaft"))
         assert mark.evaluate("el => getComputedStyle(el).animationName") == "agent-correction-sweep"
+        red, yellow = [el.evaluate("el => getComputedStyle(el).backgroundColor") for el in (mark, other)]
+        clear = "rgba(0, 0, 0, 0)"
+        assert red != yellow and clear not in (red, yellow)
+        highlights = """mode => { const select = document.getElementById('consensusHighlightsSelect');
+            select.value = mode; select.dispatchEvent(new Event('change')); }"""
+        page.evaluate(highlights, "critical")
+        expect(mark).to_have_css("background-color", red)
+        expect(other).to_have_css("background-color", clear)
+        page.evaluate(highlights, "none")
+        expect(mark).to_have_css("background-color", clear)
+        page.evaluate(highlights, "concerns")
+        page.emulate_media(reduced_motion="reduce")
+        expect(mark).to_have_css("animation-name", "none")
+        expect(mark).to_have_css("background-color", red)
+        expect(other).to_have_css("background-color", yellow)
+        page.emulate_media(reduced_motion="no-preference")
         if native:
             mark.tap()
         else:
+            bar.get_by_role("button", name="Jetzt aktualisieren").hover()
+            expect(mark).not_to_have_css("background-color", red)
+            expect(other).not_to_have_css("background-color", yellow)
+            assert mark.evaluate("el => getComputedStyle(el).backgroundColor") != other.evaluate(
+                "el => getComputedStyle(el).backgroundColor")
+            page.mouse.move(0, 0)
             body.get_by_role("button", name=re.compile("Diese Stelle aktualisieren.*20 %")).press("Enter")
         expect(body).to_contain_text("25 %")
         expect(body).to_contain_text("3,20 €")
+        expect(body.locator(".agent-correction[data-kind=wrong]")).to_have_count(0)
+        expect(other).to_have_css("background-color", yellow)
         expect(bar.locator("[role=status]")).to_have_text("1 Korrektur")
         assert abs(body.bounding_box()["y"] - top) <= 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
@@ -879,6 +910,8 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(body).to_contain_text("25 %")
         undo.click()
         expect(body).to_have_attribute("data-markdown", draft)
+        expect(mark).to_have_css("background-color", red)
+        expect(other).to_have_css("background-color", yellow)
         assert abs(body.bounding_box()["y"] - top) <= 1
         assert not errors
     finally:

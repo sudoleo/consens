@@ -9,11 +9,11 @@
   // together reproduce the server's version byte for byte.
   function passages(from, to, findings) {
     const edits = [];
-    for (const { before, after } of findings) {
+    for (const { before, after, kind } of findings) {
       if (!before || typeof before !== 'string' || typeof after !== 'string') return [];
       const start = from.indexOf(before);
       if (start < 0 || from.indexOf(before, start + 1) !== -1) return [];
-      edits.push({ start, before, after });
+      edits.push({ start, before, after, kind });
     }
     edits.sort((a, b) => a.start - b.start);
     let end = 0, text = '';
@@ -99,13 +99,14 @@
     function mark(still, describe) {
       edits.forEach((edit, index) => {
         if (applied.has(index)) return;
-        const { anchor, target } = describe(edit);
+        const { anchor, target, reason } = describe(edit);
         const spans = window.markCorrection?.(body, anchor, target) || [];
         for (const [part, span] of spans.entries()) {
+          if (reason) span.dataset.kind = edit.kind;
           span.classList.toggle('is-still', still);
           if (!part) {
             span.setAttribute('role', 'button');
-            span.setAttribute('aria-label', App.t('Update this passage') + ' · ' + anchor);
+            span.setAttribute('aria-label', [App.t('Update this passage'), reason, anchor].filter(Boolean).join(' · '));
             span.tabIndex = 0;
             span.addEventListener('keydown', event => {
               if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) change(event, index);

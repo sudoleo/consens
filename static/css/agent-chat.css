@@ -879,14 +879,34 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
 .agent-corrections-undo svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .agent-corrections > button:active { background: var(--line); }
 .agent-correction {
-  color: color-mix(in srgb, var(--ink) 80%, var(--ground));
+  --cx-mark: transparent;
+  --cx-mark-strong: var(--hover);
+  --cx-spot-paint: var(--cx-mark);
+  color: var(--ink);
+  background-color: var(--cx-spot-paint);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
   cursor: pointer; touch-action: manipulation; border-radius: 3px;
   -webkit-user-select: text; user-select: text;
+  text-underline-offset: .22em; text-decoration-thickness: 1px;
+}
+/* Follow the review filter without disabling the tap target. */
+body:not(.consensus-markers-hidden) .agent-correction[data-kind="wrong"] {
+  --cx-mark: var(--dispute-bg);
+  --cx-mark-strong: var(--cx-mark-major);
+  text-decoration-line: var(--cx-underline, none);
+  text-decoration-color: var(--dispute);
+}
+body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="concerns"]) .agent-correction:is([data-kind="doubtful"], [data-kind="incomplete"]) {
+  --cx-mark: var(--partial-bg);
+  --cx-mark-strong: var(--cx-mark-split);
+  text-decoration-line: var(--cx-underline, none);
+  text-decoration-style: dashed;
+  text-decoration-color: var(--partial);
 }
 @media (hover: hover) and (pointer: fine) {
   .agent-corrections > button:hover { background: var(--hover); }
   .agent-correction:hover, .agent-answer-activity:has(.agent-corrections-apply:hover) ~ .consensus-answer-body .agent-correction {
-    background: var(--hover); color: var(--ink);
+    --cx-spot-paint: var(--cx-mark-strong);
   }
 }
 @media (max-width: 640px), (pointer: coarse) {
@@ -911,8 +931,8 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
   from { mask-position: 100% 0; }
   70%, to { mask-position: 0 0; }
 }
-.agent-correction.is-still { background: var(--hover); }
-@media (prefers-reduced-motion: reduce) { .agent-correction { background: var(--hover); } }
+.agent-correction.is-still { --cx-mark: var(--hover); }
+@media (prefers-reduced-motion: reduce) { .agent-correction { --cx-mark: var(--hover); } }
 @media (forced-colors: active) { .agent-correction { outline: 1px solid ButtonText; } }
 @keyframes agent-checking-sweep {
   0%, 10% { background-position: 100% 0; }

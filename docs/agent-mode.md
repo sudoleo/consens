@@ -1409,7 +1409,11 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Durchgang des Agenten durch ist, auch die, deren Anmerkung er nicht nimmt.
   Bei sichtbaren Korrekturen bleibt die Lesefassung stehen, bis der
   Leser die schimmernde Stelle oder „Jetzt aktualisieren“ für alle Stellen
-  antippt. „Rückgängig“ gilt für den letzten Schritt dieser Ansicht.
+  antippt. Nur die Wörter mit einer bereitstehenden Korrektur sind je
+  nach Markierungseinstellung dezent hinterlegt, bei „Falsch“ rot, bei
+  „Zweifelhaft“ oder „Unvollständig“ gelb. Mit der Übernahme verschwindet
+  die Tönung der jeweiligen Stelle. „Rückgängig“ gilt für den letzten
+  Schritt dieser Ansicht.
   Unter Einstellungen → Agent → Korrekturen automatisch übernehmen
   (`auto_apply_corrections`, Standard aus) kann das Konto die Anzeige auf
   sofortigen Austausch umstellen. Auf Wunsch bietet der Agent dafür die

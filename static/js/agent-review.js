@@ -1645,11 +1645,12 @@
     current.timer = setTimeout(show, delay);
   }
 
-  function describeEdit({ before, after }) {
+  function describeEdit({ before, after, kind }) {
     const anchor = plainWords(before);
+    const reason = Object.prototype.hasOwnProperty.call(AUDIT_KINDS, kind) ? App.t(AUDIT_KINDS[kind]) : '';
     const runs = wordDiff(anchor, plainWords(after));
     const changes = runs?.filter(run => run.gone?.trim()) || [];
-    if (changes.length !== 1) return { anchor };
+    if (changes.length !== 1) return { anchor, reason };
     const changed = changes[0];
     let target = changed.gone.trim();
     // A bare digit is hard to spot and to touch. Include its unit and
@@ -1661,7 +1662,7 @@
       const withUnit = (changed.gone + right).trim();
       target = withUnit.length >= 4 ? withUnit : (left + withUnit).trim();
     }
-    return { anchor, target };
+    return { anchor, target, reason };
   }
 
   function renderAudit(body, review, evidence, host, raw, turnSources) {

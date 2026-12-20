@@ -8954,6 +8954,11 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   für alle Änderungen. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
   Leertaste übernimmt eine einzelne Stelle. `wordDiff` und
   `consensus-insights.js` (`window.markCorrection`) grenzen sie ein.
+  Jede noch offene Stelle trägt die Einstufung des zugehörigen Befunds
+  (`kind`) auch nach der Sortierung nach Textposition. `agent-chat.css`
+  hinterlegt `wrong` blassrot, `doubtful` und `incomplete` hellgelb.
+  Die Farbe folgt dem Filter für Prüfmarken. Ohne Farbe bleiben die
+  Stelle bedienbar und die Einstufung für Screenreader verfügbar.
   Nur eindeutige, überlappungsfreie Ersetzungen, die zusammen exakt Version 2
   ergeben, sind einzeln verfügbar. Sonst bleibt der Sammelknopf.
   Rückgängig nimmt jeweils den letzten Schritt zurück. Die endgültigen
