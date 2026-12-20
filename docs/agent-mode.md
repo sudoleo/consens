@@ -1112,7 +1112,7 @@ USA gelten“.
   geteilten Seite), `tests/js/reviewer-instructions.test.mjs` (Feld),
   `tests/js/agent-chat.test.mjs` (Mitsenden).
 
-### Befunde an den Agenten (seit 2026-11-13, Kontoeinstellung, Standard aus)
+### Befunde an den Agenten (Kontoeinstellung, Standard an)
 
 Max (2026-11-13) als Opt-in eingeführt, seit 2026-11-15 der Standard (Max:
 „Der Haken in den Settings soll es ausschalten“): Settings > Agent „Pass
@@ -1396,23 +1396,27 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   verbessert“): Mit der Einstellung zeigt die Antwort keine Marken, bis der
   Korrekturdurchgang durch ist (`feedback.status: done`; endet der Lauf
   vorher, zeigen sie sich wie bisher), nie eine Farbe, die gleich wieder
-  verschwindet. Bis Prüfer und Agent durch sind, bleibt die Live-Zeile über
-  der Antwort stehen („Writing answer…“, dann „Refining the answer…“) und
-  schließt sich erst, wenn sich an der Antwort nichts mehr ändert (Max
-  2026-11-15: die Zeile, die sonst „Thinking…“ zeigt, soll es sagen; ein
-  stilles Wort im Kopf ging unter, und die Antwort änderte sich dann
-  überraschend). Wo die Zeile nicht steht, sagt der Kopf „Answer in 14s ·
-  refining…“. Sobald der erste Prüfer mit Anmerkungen fertig ist
+  verschwindet. Mit dem ersten Wort der Antwort wechseln Schreibphase
+  und Prüfstand in den Aktivitätskopf. Er behält seine Höhe beim Wechsel
+  von der laufenden Prüfung zur Korrektur. Sobald der erste Prüfer mit
+  Anmerkungen fertig ist
   (Max 2026-11-15: schafft Transparenz, ohne zu stören; der erste Prüfer ist
   im Median 6 s vor dem letzten da, bis zum Ende des Durchgangs waren es 19 s
   ohne ein Zeichen), treten die Sätze mit Anmerkung in
   ein Ruhegrau zurück, und ein Band aus Tinte läuft durch ihre Buchstaben,
   ohne Fläche und ohne Farbe (Grün heißt im Produkt Zustimmung), noch ohne
   Marke, weil sich der Satz noch ändern kann. Sie bleiben darin, bis der
-  Durchgang des Agenten durch ist, auch die, deren Anmerkung er nicht nimmt. Am Ende
-  gleiten sie zurück in die Tinte, bevor Marken kommen; ein korrigierter Satz
-  bleibt bis dahin grau und wird an Ort und Stelle neu geschrieben, seine
-  Buchstaben in einem farblosen Licht (`--rewrite-light`), ohne Marke. Das
+  Durchgang des Agenten durch ist, auch die, deren Anmerkung er nicht nimmt.
+  Bei sichtbaren Korrekturen bleibt die Lesefassung stehen, bis der
+  Leser die schimmernde Stelle oder „Jetzt aktualisieren“ für alle Stellen
+  antippt. „Rückgängig“ gilt für den letzten Schritt dieser Ansicht.
+  Unter Einstellungen → Agent → Korrekturen automatisch übernehmen
+  (`auto_apply_corrections`, Standard aus) kann das Konto die Anzeige auf
+  sofortigen Austausch umstellen. Auf Wunsch bietet der Agent dafür die
+  Einstellungskarte an. Ist die Prüfung vor dem ersten sichtbaren Entwurf
+  fertig, erscheint direkt der Endstand. Verlauf, Freigaben und Folgefragen
+  verwenden immer die korrigierte Fassung. Der Austausch erfolgt synchron
+  mit einer kurzen neutralen Tönung (`--rewrite-light`). Das
   normale Streaming einer Antwort bleibt grün. Bestrittene und offene
   Befunde zeigen ihre Marke wie bisher, bestrittene mit der Begründung. Die
   Spur steht auf Klick in den Details der Prüfung. `stream_animation` und

@@ -278,6 +278,7 @@ function bindAppUiControls() {
   bindSettingSwitch("rawDisplaySwitch", "raw_display", false);
   bindSettingSwitch("detailedProgressSwitch", "detailed_progress", false);
   bindSettingSwitch("findingsToAgentSwitch", "findings_to_agent", true);
+  bindSettingSwitch("autoApplyCorrectionsSwitch", "auto_apply_corrections", false);
 }
 
 if (document.readyState === "loading") {

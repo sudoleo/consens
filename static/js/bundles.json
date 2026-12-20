@@ -298,6 +298,7 @@
           "note": "App.agentWorkLog: the work log section of the activity sidebar (admins, audit mode); called by agent-delegation.js at render time."
         },
         "static/js/agent-delegation.js",
+        "static/js/agent-corrections.js",
         "static/js/agent-review.js",
         {
           "file": "static/js/passage-check.js",

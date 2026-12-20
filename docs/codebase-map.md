@@ -3436,8 +3436,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   oder „Dismiss“ merkt sich die Karte pro `chat:turn` (Live- und
   Verlaufsansicht nutzen denselben Schlüssel) in localStorage
   `consensio.agentSettingsCards.v1` (≤ 100). Die Aktivitätszeile liest
-  `outcome` (`SettingsTools.activity`). `claim_counts` heißt im Werkzeug
-  `on`/`off` (ein Modell schickte `"false"` als Text). Begründung: [agent-settings-evaluation-2026-10-17.md](agent-settings-evaluation-2026-10-17.md).
+  `outcome` (`SettingsTools.activity`). Für `claim_counts` und
+  `auto_apply_corrections` nimmt das Werkzeug `on`/`off` und schreibt
+  einen booleschen Wert in die Karte. Begründung: [agent-settings-evaluation-2026-10-17.md](agent-settings-evaluation-2026-10-17.md).
   `MOCK_LLM`: „Settings: claim_counts=on, reasoning=low“ bereitet das vor.
 - **`math-render.js`** — gemeinsame KaTeX-Brücke für App und öffentliche
   Share-/Watch-Seiten. Bewahrt `\[...\]`/`\(...\)` durch den Markdown-Pass und
@@ -3971,17 +3972,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `stream_animation` (Settings → Display → Streaming animation, seit 2026-11-13;
   davor hing das Licht mit an `letter_animations`) wahr; sonst malt `agent-chat.js` wie vorher jeden Frame, was angekommen ist.
   Ausschalten mitten im Stream: der direkte Maler schreibt, das Modul gibt die
-  Antwort über `_markdownWrites` ab. Seit 2026-11-13 auch `rewrite(body,
-  change)`: Sätze, die `change()` in einer fixierten Antwort neu schreibt (die
-  Korrektur des Agenten, siehe „Befunde an den Agenten“ in §4), kommen Buchstabe
-  für Buchstabe ins Bild, aber in einem Licht ohne Farbton (`--rewrite-light`,
-  34 % Tinte auf dem Grund, in `:root` und `.dark-mode` deklariert; eigene
-  Highlight-Namen `rewrite-light-…`, je Licht ein Regelsatz), das je Buchstabe
-  `REWRITE_LIGHT_MS` (1100 ms) steht statt `lightMs` (Satzvergleich
-  vorher/nachher, längste gemeinsame Folge, nur
-  die neuen Sätze, ab dem ersten Frame verborgen), was darunter steht, gleitet
-  `SETTLE_MS` an seinen Platz (WAAPI-Transform); ohne `active()` steht die
-  Änderung einfach. Tests: `tests/js/stream-reveal.test.mjs`.
+  Antwort über `_markdownWrites` ab. `rewrite(body, change)` ersetzt
+  geänderte Sätze in einem synchronen Render. Sie sind ab dem ersten Frame
+  lesbar und erhalten mit `active()` für 200 ms eine leichte Tönung
+  (`--rewrite-light`, `REWRITE_LIGHT_MS`, Satzvergleich per längster
+  gemeinsamer Folge). Folgeabsätze erhalten keinen Transform.
+  `App.chatScroll.preserveReadingPlace` hält den ersten sichtbaren Block an
+  seiner Leseposition, wenn darüber Zeilen hinzukommen oder wegfallen.
+  Bei großen Stream-Paketen über `LIGHT_TRAIL_CHARS` steht der sichtbare
+  Text ebenfalls schon im ersten Frame.
+  Tests: `tests/js/stream-reveal.test.mjs`.
 - **`sources.js`** — Quellen/Evidence-Mapping; nutzt DOM-Datasets
   `dataset.consensusAnswer` / `dataset.consensusSources`; `window.currentEvidenceSources`.
   Zwei Darstellungen: **im Chat-Fliesstext** (Container ist bzw. liegt in
@@ -8825,17 +8825,16 @@ Prüfer am selben Satz oder ein `wrong` mit Quelle. Beim Korrigieren muss die
 Marke zu einem gerade geprüften `finding` gehören. Fehlt die Frage,
 kann die Leiste eine kurze wörtliche Textstelle zeigen. `agent-chat.js`
 gibt die `liveId` nur bei bestehender Verbindung mit. Bei Abschluss,
-abweichendem Text und im Verlauf erscheint kein Prüfpunkt. Die Live-Zeile
-über der Antwort bleibt an ihrem Platz. Sichtbar heißt es überall „notes“ /
+abweichendem Text und im Verlauf erscheint kein Prüfpunkt. Der Prüfstand im
+Aktivitätskopf über der Antwort bleibt an seinem Platz. Sichtbar heißt es überall „notes“ /
 „Anmerkungen“, nie „findings“ / „Befunde“. Das Grau kommt und geht in
 `--dur-state` über die registrierte Farbe `--checking-rest` (`@property`,
-Einstieg `agent-checking-in`). Am Ende (`agent-review.js` `leaveChecking`)
-gleiten die geprüften Sätze erst in die Tinte zurück (`.is-leaving`), und der
-Render mit Marken oder Korrektur wartet so lange (`_checkingLeave`; ein
-neuerer Render ersetzt den wartenden, einer, der wieder prüft, bricht ihn ab,
-`keepChecking`): Eine Marke kommt nie als Schnitt aus dem Grau. Ein Satz,
-dessen Befund `corrected` ist, bleibt bis dahin grau, und seine neuen
-Buchstaben laufen im farblosen Licht von `rewrite()` ein. Was daraus
+Einstieg `agent-checking-in`). Bei automatischer Übernahme lässt
+`agent-review.js` die geprüften Sätze vor den endgültigen Marken in die
+Tinte zurückgleiten (`leaveChecking`, `_checkingLeave`, `keepChecking`).
+Korrigierte Sätze tauscht `rewrite()` direkt aus. Bei manueller Übernahme
+endet die laufende Prüfung mit dem Hinweis auf die antippbaren Stellen.
+Was daraus
 wurde, steht nicht unter der Leiste (dort steht für den Durchgang nie eine
 eigene Zeile, weder während er läuft noch danach), sondern im Kopf über der
 Antwort (siehe unten) und als erste Zeile in Notes (`passSummary`):
@@ -8899,24 +8898,15 @@ gespeicherter, noch laufender bleibt „refining…“; nie fällt er nach
 hat die Anfrage selbst die Anmerkungen an den Agenten verlangt
 (`agent-chat.js` `refinesAnswer`: `findings_to_agent` und Prüfer „always“,
 als `metadata.findingsToAgent`; `renderActivity` `refines`, `reviewLive`),
-sagt es stattdessen die Live-Zeile, und der Kopf zeigt nur seine Zeit: Die
-Zeile weicht dann nicht beim ersten Wort der Antwort, sondern bleibt über ihr
-stehen (`standing`, eine Zeile, auch mit `detailed_progress`): „Writing
-answer…“, sobald die Prüfung eine Version der Antwort hält „Refining the
-answer…“. `agentReview.liveProgress` nennt während der Prüfung die Anzahl
-abgegebener Schlussprüfungen (entfällt bei kurzen Antworten ohne markierten
-Satz), beim Korrigieren die Anzahl der gerade geprüften
-Anmerkungen. Der iPhone-Chat zeigt das im Aktivitätskopf (`inlinePhase`),
-auch wenn die Antwort schon fertig ist und die Prüfung noch läuft. Die
-aufgeklappte Aktivität nennt denselben Zwischenstand.
-Damit bleibt der erste Absatz an seinem Platz. Im Browser erscheint der
-Fortschritt mit Marke und Glanz wie jeder laufende Schritt (`.is-refining` für
-die Zeile in der geöffneten Aktivität). Die Zeile gleitet zu (`hidePreview`), wenn
-Prüfer und Agent durch sind; die Antwort rückt dabei einmal um diese Zeile
-nach oben. Sie wird gehalten, nie zurückgeholt: Eine Zeile, die über der
-geschriebenen Antwort wieder erschiene, schöbe sie nach unten; ohne das
-Zeichen der Anfrage (Prüfer nur für den Arbeitsplatz, wiederaufgenommener
-Lauf ohne Auftrag) bleibt es bei den Worten im Kopf. Der Kopf steht in
+zeigt der Kopf die Phase ab dem ersten Wort der Antwort
+(`inlinePhase`, „Writing“, dann „Refining“). `agentReview.liveProgress`
+nennt die Anzahl abgegebener Schlussprüfungen (entfällt bei kurzen
+Antworten ohne markierten Satz) und beim Korrigieren die Anzahl der gerade
+geprüften Anmerkungen. Die aufgeklappte Aktivität nennt den Schritt
+ebenfalls. Beim Übergang zur Korrektur nimmt die Aktion den Platz des Titels
+ein. In App und Browser bleibt die Höhe gleich, weil keine zweite Zeile über
+dem Text zuklappt. Eine separate Meldung während des Schreibens ist nur fürs
+Warten oder die Wiederverbindung vorgesehen. Der Kopf steht in
 einer Zeile (`.has-check-note`: kein
 Umbruch, schmal mit „…“, die Zeit dann Text wie die Wörter, damit „…“ nie die
 Zahl verdeckt). Zeit und Worte ändern sich in einem Schritt und gleiten einmal
@@ -8950,14 +8940,32 @@ einen laufenden Turn immer wieder); ein Durchgang über andere Anmerkungen
 läuft mit eigener Frist. Die Frist läuft für jeden Stand mit grauem Satz und
 auch für einen Durchgang ohne angemerkten Satz auf dem Schirm (Notes wartet
 sonst für immer).
-Kommt Version 2 (`versions[].corrects`), schreibt `renderAudit` die Antwort
-selbst um (`correctionOf`, `body._corrected`; `agent-chat.js`
-`renderAnswerBody` rendert über `App.agentReview.shownText` weiter die
-korrigierte), live im Licht nur der geänderten Sätze
-(`App.streamReveal.rewrite`, nur wo der Body diese Antwort eben noch
-zurückgehalten zeigte, `_feedbackSeen`; nach Reload ohne Animation). Hält der
-Leser eine Auswahl in der Antwort, wartet die Korrektur bis zum nächsten
-`selectionchange` ohne Auswahl darin (`holdForSelection`). Korrigierte
+
+Kommt Version 2 (`versions[].corrects`), prüft `renderAudit` die Versionen,
+den Hash und den genauen Text. Hat `rememberDraft` den Entwurf noch keinen
+Frame lang gezeigt (`_feedbackSeen`), steht direkt die geprüfte Antwort.
+Bei einer Textauswahl wartet der Wechsel bis zum nächsten `selectionchange`
+ohne Auswahl darin (`holdForSelection`). Für bereits sichtbare Entwürfe gilt
+in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
+
+- Standardmäßig hält `agent-corrections.js` (`App.agentCorrections.create`,
+  vor `agent-review.js`) die lokale Lesefassung am Antwortkörper
+  (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
+  für alle Änderungen. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
+  Leertaste übernimmt eine einzelne Stelle. `wordDiff` und
+  `consensus-insights.js` (`window.markCorrection`) grenzen sie ein.
+  Nur eindeutige, überlappungsfreie Ersetzungen, die zusammen exakt Version 2
+  ergeben, sind einzeln verfügbar. Sonst bleibt der Sammelknopf.
+  Rückgängig nimmt jeweils den letzten Schritt zurück. Die endgültigen
+  Prüfmarken erscheinen erst auf der exakt passenden Fassung.
+- Bei eingeschalteter Automatik tauscht `renderAudit` den Text selbst aus
+  (`body._corrected`). `agent-chat.js` liest in beiden Fällen die aktuelle
+  Lesefassung über `App.agentReview.shownText`, auch bei einem wiederholten
+  Übergabe- oder Schlussframe. Bei einem anderen Turn verfällt sie.
+  Weder der Tipp noch Rückgängig schreiben zum Server. Der gespeicherte
+  Verlauf, Freigaben und der Kontext für Folgefragen nutzen Version 2.
+
+Korrigierte
 Befunde haben keine Marke (`renderStoredAuditMarks` und die Zähler
 überspringen Einträge mit ihrem `finding`), bestrittene behalten sie, Karte
 und Notes nennen danach den Grund („The agent disagrees“). In Notes zählen
@@ -11787,6 +11795,11 @@ der Agent kann sie weder lesen noch ändern, `agent_settings.ELSEWHERE`),
 (`AgentRequest.findings_to_agent`, wie `reviewers`);
 der Agent kennt sie aus `read_settings`, ändern kann er sie nicht; siehe
 „Befunde an den Agenten“ in §4),
+`auto_apply_corrections` (Settings → Agent, „Apply corrections automatically“,
+`#autoApplyCorrectionsSwitch`, Standard aus, bei ausgeschalteten Prüfern
+oder `findings_to_agent=false` ausgeblendet. Der Agent kann sie auf Wunsch
+per `prepare_settings_change` zur Bestätigung vorlegen. Sie wirkt lokal auf
+die Anzeige künftiger Korrekturen und geht nicht in den Agentenlauf ein),
 `reviewer_instructions` (Settings → Agent unter den Prüfern, „Instructions
 for the reviewers“; Text bis `MAX_REVIEWER_INSTRUCTIONS_CHARS` = 1000 Zeichen,
 getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld

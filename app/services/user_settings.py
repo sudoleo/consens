@@ -121,6 +121,9 @@ class UserSettings(_Strict):
     # message like ``reviewers`` (AgentRequest.findings_to_agent), the agent
     # never changes it (agent_settings.ELSEWHERE).
     findings_to_agent: Optional[bool] = None
+    # This only governs when a visible draft changes. The saved answer
+    # and the answer used by the next turn always include the corrections.
+    auto_apply_corrections: Optional[bool] = None
     # What the user tells the reviewers for every message, in their own
     # words (agent_audit.REVIEW_PROMPT_INSTRUCTIONS). None is no instruction.
     # Only the reviewers read it: the agent neither sees nor changes it

@@ -235,6 +235,16 @@ def test_high_quality_is_pro_and_the_other_lineups_are_open(store, pro, status):
     assert proposal(store, open_loop)["settings"] == {"consensus_preset": "balanced"}
 
 
+@pytest.mark.parametrize("old,requested", [(False, "on"), (True, "off")])
+def test_agent_can_offer_to_switch_automatic_corrections_in_either_direction(store, old, requested):
+    loop = settings_loop(store, account={"auto_apply_corrections": old})
+    result = prepare(loop, auto_apply_corrections=requested)
+    assert result["status"] == "prepared"
+    saved = proposal(store, loop)["settings"]
+    assert saved == {"auto_apply_corrections": not old}
+    assert user_settings.validate_changes(saved) == (saved, [])
+
+
 def test_display_settings_are_prepared_in_the_account_form(store):
     loop = settings_loop(store)
     result = prepare(loop, answer_highlights="none", claim_counts="on", agreement_score="summary")
@@ -330,7 +340,8 @@ def test_read_settings_says_what_is_set_the_defaults_and_the_choices_of_the_acco
     assert read["defaults"] == {
         "chat_model": "Claude Sonnet 5.5",
         "reasoning": "medium", "comparison_lineup": "fast",
-        "answer_highlights": "concerns", "claim_counts": "off", "agreement_score": "full"}
+        "answer_highlights": "concerns", "claim_counts": "off", "agreement_score": "full",
+        "auto_apply_corrections": "off"}
     assert read["claim_counts"]["choices"] == {"on": "On", "off": "Off"}
     assert "system prompt" in read["elsewhere"] and "(+) menu" in read["elsewhere"]
     pro = settings_loop(store, pro=True, effort="default", account={"consensus_preset": "thorough"}).settings_tools.read(

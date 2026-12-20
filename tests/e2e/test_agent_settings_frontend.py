@@ -19,7 +19,7 @@ NOTE = "DeepSeek V4.1 Flash offers Low (High, Max on Pro); Low is the closest."
 # them out.
 PROPOSAL = {"settings": {"agent_model": {"model_id": CATALOG["default_model_id"], "reasoning_effort": "low"},
                          "agent_preferences": {"depth": "quick", "judges": "off"}, "consensus_preset": "balanced",
-                         "claim_counts": True},
+                         "claim_counts": True, "auto_apply_corrections": True},
             "notes": {"agent_model": NOTE}}
 
 
@@ -77,15 +77,17 @@ def test_agent_settings_card_applies_the_change_and_the_next_message_carries_it(
                       "document.body.classList.toggle('dark-mode', dark); }", dark)
 
         _choose_mode(page, "agent")
-        page.locator("#questionInput").fill("Denk ab jetzt etwas weniger und antworte kurz, mit Zählern.")
+        page.locator("#questionInput").fill("Denk weniger, zeig Zähler und übernimm Korrekturen automatisch.")
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
 
         card = page.locator("#agentAnswer .agent-settings-card")
         expect(card).to_be_visible()
         expect(card).to_have_attribute("data-state", "proposal")
-        expect(card.locator("dt")).to_have_text(["Reasoning", "Reviewers", "Inline claim counts"])
-        expect(card.locator("dd")).to_have_text(["Auto → Low", "Daily → Open Models", "Off → On"])
+        expect(card.locator("dt")).to_have_text([
+            "Reasoning", "Reviewers", "Inline claim counts", "Apply corrections automatically"])
+        expect(page.locator("#autoApplyCorrectionsSwitch")).not_to_be_checked()
+        expect(card.locator("dd")).to_have_text(["Auto → Low", "Daily → Open Models", "Off → On", "Off → On"])
         expect(card.locator(".agent-settings-note")).to_have_text(NOTE)
         # The card sits under the answer it is introduced by and fits the screen.
         answer_box = page.locator("#agentAnswerBody").bounding_box()
@@ -101,6 +103,7 @@ def test_agent_settings_card_applies_the_change_and_the_next_message_carries_it(
         assert page.evaluate("() => App.agentChat.pick()") == {"model_id": CATALOG["default_model_id"],
                                                                "reasoning_effort": "low"}
         expect(page.locator("#claimCountsSwitch")).to_be_checked()
+        expect(page.locator("#autoApplyCorrectionsSwitch")).to_be_checked()
         page.wait_for_function("() => document.body.classList.contains('claim-counts-visible')")
         # Saved to the account, in the form the real route takes.
         page.evaluate("async () => { await App.userSettings.flush(); }")
@@ -108,6 +111,7 @@ def test_agent_settings_card_applies_the_change_and_the_next_message_carries_it(
         assert account["settings"]["agent_model"] == {"model_id": CATALOG["default_model_id"], "reasoning_effort": "low"}
         assert "agent_preferences" not in account["settings"]
         assert account["settings"]["claim_counts"] is True
+        assert account["settings"]["auto_apply_corrections"] is True
         assert account["settings"]["consensus_preset"] == "balanced"
         # The model picker took the lineup at once, as from the account.
         assert page.evaluate("() => App.activeConsensusPresetId()") == "balanced"
@@ -121,6 +125,7 @@ def test_agent_settings_card_applies_the_change_and_the_next_message_carries_it(
                                "document.querySelector('#agentAnswerBody')?.textContent.includes('A brief answer')")
         assert len(requests) == 2
         assert requests[1]["reasoning_effort"] == "low"
+        assert "auto_apply_corrections" not in requests[1]
         assert all("agent_preferences" not in request for request in requests)
         assert requests[1]["comparison_models"] == open_models != requests[0]["comparison_models"]
         # A turn without a proposal has no card.

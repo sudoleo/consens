@@ -281,6 +281,17 @@
     attachLast = gap > .5 ? now : 0;
     if (gap > .5) attachFrame = window.requestAnimationFrame(followStep);
   }
+  // A rewrite can change the number of lines above the reader. Pin the
+  // first block they can still see, even when the answer spans many screens.
+  function preserveReadingPlace(body) {
+    if (window.scrollY <= 0 || !body?.isConnected || body.getBoundingClientRect().top >= 0) return null;
+    let above = null;
+    for (const block of body.children) {
+      if (block.getBoundingClientRect().bottom > 0) return preserveAbove(above, block);
+      above = block;
+    }
+    return preserveAbove(body, body.nextElementSibling);
+  }
   function preserveAbove(element, anchor = null) {
     if (!element?.isConnected || !valid() || occupied() || window.scrollY <= 0) return null;
     const bounds = element.getBoundingClientRect();
@@ -516,6 +527,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, returnTo, floorTop,
+  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, returnTo, floorTop,
     writing: () => { if (attached || jump === "latest" || jump === "open") pause(); } };
 })();

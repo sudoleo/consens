@@ -244,13 +244,8 @@ describe("run details on a German page", () => {
   });
 });
 
-// Settings › Agent › Pass notes to the agent: the review and the agent's pass
-// over its notes go on after the answer stood, and a sentence may still
-// change. Where the page follows that, the live line stays over the answer
-// and says so ("Refining the answer…") until nothing changes any more; the
-// head keeps the time until the answer stood, says "refining…" in words
-// where there is no such line, and then what came of it. Without the
-// setting the head is as it always was.
+// The clock stops at handover. Review progress uses the same line so its
+// disappearance cannot move the first paragraph.
 describe("activity head of an answer whose check goes on after it stood", () => {
   // The page's model families (config.get_model_families): the head names
   // the reviewers by their titles.
@@ -372,45 +367,30 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     app.dom.window.close();
   });
 
-  // The live line of a run whose answer may still be refined (the request
-  // said so: `refines`), on a page that follows the check (`reviewLive`).
-  it("keeps the live line over the answer from its first word until nothing changes in it any more", () => {
-    vi.useFakeTimers();
+  it("keeps the review in the header and the open timeline without a second row", () => {
     const { app, host, activity } = boot();
-    const line = () => host.querySelector(".agent-progress .agent-current-status");
-    // Its words stand their time before the next take the line (pace).
-    const said = () => { vi.advanceTimersByTime(1500);
-      return line() && !host.querySelector(".agent-progress").hidden ? line().textContent : null; };
-    const base = { status: "running", events: [{ id: "r1", kind: "status", status: "responding" }], refines: true, reviewLive: true };
-    activity.render(host, { ...base, running: true, elapsedMs: 3000 });
-    expect(said()).not.toBeNull();
-    // The answer begins: the line stays, where it used to give way.
-    activity.render(host, { ...base, running: true, elapsedMs: 9000, answerText: "First. Second." });
-    expect(said()).toBe("Writing answer…");
-    // It stands and the reviewers review it; the run hands over.
-    const live = review({ status: "running", feedback: { status: "live", findings: findings("open") } });
-    activity.render(host, { ...base, running: true, elapsedMs: 14000, answerText: "First. Second.", review: live });
-    expect(said()).toBe("Refining the answer…");
+    const base = { status: "running", events: [{ id: "r1", kind: "status", status: "responding" }],
+      refines: true, reviewLive: true, running: true };
+    activity.render(host, { ...base, elapsedMs: 3000 });
+    expect(host.querySelector(".agent-progress").hidden).toBe(false);
     const after = { ...base, running: false, status: "succeeded", elapsedMs: 14300, answerText: "First. Second.", reviewEnded: false };
-    activity.render(host, { ...after, review: live });
-    expect([said(), head(host)]).toEqual(["Refining the answer…", "Answer in 14s"]);
-    expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(true);
     activity.render(host, { ...after, review: review({ feedback: { status: "checking",
       findings: findings("checking", { delivered: "final" }) } }) });
-    expect([said(), head(host)]).toEqual(["Checking 3 notes…", "Answer in 14s"]);
-    // Through: the line closes, the head says what came of it.
+    expect(host.querySelector(".agent-progress").hidden).toBe(true);
+    expect(host.querySelector(".agent-activity-current").textContent).toBe("Checking 3 notes…");
+    expect(head(host)).toBe("Answer in 14s · Checking 3 notes…");
+    expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(true);
     activity.render(host, { ...after, reviewLive: false, reviewEnded: true, review: review({ feedback: { status: "done",
       findings: findings("disputed", { delivered: "final", reason: "So." }) } }) });
-    expect(said()).toBeNull();
+    expect(host.querySelector(".agent-progress").hidden).toBe(true);
     expect(head(host)).toBe("Answer in 14s · checked by Claude and DeepSeek · 2 sentences kept");
     expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(false);
-    vi.useRealTimers();
     app.dom.window.close();
   });
 
-  it("uses the iPhone disclosure for writing and refining without moving the first paragraph", () => {
+  it.each([false, true])("uses the disclosure for writing and refining without moving the first paragraph (native %s)", native => {
     const { app, host, activity } = boot();
-    app.document.documentElement.classList.add("native-chat");
+    app.document.documentElement.classList.toggle("native-chat", native);
     const render = changes => {
       activity.render(host, { status: "running", running: true, events: [
         { id: "thought", kind: "reasoning", format: "summary", step_id: "one", text: "Checking the sources." },
@@ -430,7 +410,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     delete live.audit.feedback;
     const tail = { elapsedMs: 14300, review: live, running: false, status: "succeeded", refines: false };
     expect(render({ ...tail, reviewEnded: false })).toBe("Answer in 14s · 1 of 2 reviews in");
-    expect(render({ ...tail, reviewEnded: true, reviewLive: false })).toBe("Activity · 14s");
+    expect(render({ ...tail, reviewEnded: true, reviewLive: false })).toBe(native ? "Activity · 14s" : "Thought for 14s");
     activity.dispose(host);
     app.dom.window.close();
   });

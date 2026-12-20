@@ -67,6 +67,15 @@ describe("Agent settings card", () => {
     expect(card().querySelector(".agent-settings-apply").hidden).toBe(false);
   });
 
+  it("changes automatic corrections only after confirming the agent's proposal", () => {
+    const { render, card, rows, settings } = boot();
+    render({ settings: { auto_apply_corrections: true }, notes: {} });
+    expect(rows()).toEqual(["Apply corrections automatically: Off → On"]);
+    expect(settings.get("auto_apply_corrections")).not.toBe(true);
+    card().querySelector(".agent-settings-apply").click();
+    expect(settings.get("auto_apply_corrections")).toBe(true);
+  });
+
   it("applies with one click through the owner modules and then says it is in place", () => {
     const { window, render, card, rows, events, settings } = boot();
     render({ settings: { agent_model: { model_id: "opus", reasoning_effort: "max" },

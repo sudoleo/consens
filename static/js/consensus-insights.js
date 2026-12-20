@@ -3242,6 +3242,19 @@
             return (claim.anchor_occurrence || 0) + ":" + claim.anchor;
           }
 
+          // Narrow a unique sentence to its changed words. A repeated
+          // quotation or an interactive link keeps the header action only.
+          function markCorrection(body, anchor, target) {
+            if (!anchor) return [];
+            const hit = locateAnchor(body, anchor);
+            if (!hit || locateAnchor(body, anchor, 1)) return [];
+            const { flat, slices, start, end } = hit;
+            const ranges = target && findRangesInText(flat.slice(start, end), normalizeForSearch(target));
+            const range = ranges?.length === 1 ? ranges[0] : { start: 0, end: end - start };
+            const prose = slices.filter(slice => !slice.node.parentElement.closest('a, button, [role="button"], .agent-correction'));
+            return wrapFlatRange(prose, start + range.start, start + range.end, 'agent-correction');
+          }
+
           function renderAuditChecking(body, audit, options = {}) {
             if (!body || !audit) return 0;
             const markedByBlock = new Map();
@@ -4195,6 +4208,7 @@
           window.renderStoredConsensusClaims = renderStoredConsensusClaims;
           window.renderStoredAuditMarks = renderStoredAuditMarks;
           window.renderAuditChecking = renderAuditChecking;
+          window.markCorrection = markCorrection;
           window.auditFindingVerdict = auditFindingVerdict;
           window.auditTarget = auditTarget;
           window.renderStoredDifferenceCards = renderStoredDifferenceCards;

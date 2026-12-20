@@ -948,7 +948,7 @@ function isPlainMarkdown(el, md) {
   const plain = el?._plainMarkdown;
   return Boolean(plain) && plain.md === md && plain.writes === el._markdownWrites
     && el.firstChild === plain.first && el.lastChild === plain.last
-    && el.childNodes.length === plain.count && !el.querySelector(".cx-claim, .claim-badge, .src-ref");
+    && el.childNodes.length === plain.count && !el.querySelector(".cx-claim, .claim-badge, .src-ref, .agent-correction");
 }
 
 // --- Morphing a shown answer into its next render -----------------------
@@ -962,7 +962,7 @@ function isPlainMarkdown(el, md) {
 const CARRIED_PROPERTIES = ["sourceData", "sourceGroup", "tableCells"];
 // Claim marks carry their own listeners and state: they never become another
 // element, the new render's node takes their place.
-const MARK_NODES = ".cx-claim, .cx-spot, .claim-badge";
+const MARK_NODES = ".cx-claim, .cx-spot, .claim-badge, .agent-correction";
 // A picture's place keeps the picture agent-workspace.js put into it, a
 // diagram's the drawing of diagram-render.js and a code block the tones of
 // code-highlight.js: the same place in the next render is the same node,

@@ -51,6 +51,8 @@
       concerns: 'Disagreements & issues', critical: 'Critical contradictions', none: 'No highlights' },
     () => App.userSettings.get('consensus_highlights') || 'concerns'],
     claim_counts: ['Inline claim counts', { true: 'On', false: 'Off' }, () => App.userSettings.get('claim_counts') === true],
+    auto_apply_corrections: ['Apply corrections automatically', { true: 'On', false: 'Off' },
+      () => App.userSettings.get('auto_apply_corrections') === true],
     agreement_display: ['Agreement score', { full: 'Score and summary', summary: 'Summary only', off: 'Hidden' },
       () => App.userSettings.get('agreement_display') || 'full'],
   };

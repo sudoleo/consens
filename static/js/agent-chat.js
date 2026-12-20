@@ -541,7 +541,8 @@
       renderAnswer(basis.consensus || "", failure?.error ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
         { model: basis.currentTurn?.agent_settings?.model_id })
         : (basis.currentTurn?.status === 'failed' ? 'This response did not finish successfully.'
-          : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })));
+          : wrapUpNotice(basis.currentTurn, { resume: !basis.continuationUnavailable })),
+        { owner: `${basis.chatId}:${basis.turnId}`, review: basis.currentTurn?.agent_review });
       markLiveTurn(basis.currentTurn);
       App.agentActivity?.renderTurn(activityHost(`${basis.chatId}:${basis.turnId}`), basis.currentTurn, {
         vmRestore: basis.currentTurn?.agent_vm?.checkpoint && basis.currentTurn?.status !== 'pending'
@@ -647,12 +648,12 @@
       window.trackUmamiEvent('app_shape', { kind });
     }
   }
-  function renderAnswerBody(body, text, mode) {
+  function renderAnswerBody(body, text, mode, owner, review) {
     if (!body) return;
     const written = mode === 'full' && body.dataset.renderMode === 'stream';
-    // An answer the agent corrected after its review stays corrected
-    // (agent-review.js rewrote it in place); the run still names the first text.
-    if (mode === 'full') text = App.agentReview?.shownText?.(body, text) ?? text;
+    // Both the original hand-over and the final saved version can arrive
+    // again. Neither may overwrite a passage the reader is still reading.
+    text = App.agentReview?.shownText?.(body, text, owner, review) ?? text;
     // The run ends with the same text the review already rendered in full
     // with its claim marks: switching to 'full' must keep that DOM. Rendering
     // it again dropped every mark and rebuilt it, a visible flicker.
@@ -704,9 +705,9 @@
     if (!text.trim()) body._agentReveal?.cancel();
     else if (entering && !(reveal && mode === 'stream')) body._agentReveal = App.agentActivity?.reveal(body, { lift: false });
   }
-  function renderAnswer(text, error, { streaming = false } = {}) {
+  function renderAnswer(text, error, { streaming = false, owner, review } = {}) {
     renderAnswerBody(document.getElementById("agentAnswerBody"), text,
-      streaming && window.renderMarkdownStream ? 'stream' : 'full');
+      streaming && window.renderMarkdownStream ? 'stream' : 'full', owner, review);
     renderError(typeof error === 'string' ? { text: error } : error);
   }
   // From its last word until the review's row stands, the fixed answer is
@@ -972,7 +973,8 @@
       state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
       { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id })
       : (running ? "" : wrapUpNotice(state.completedTurn)),
-      { streaming: running && !state.text && !settled });
+      { streaming: running && !state.text && !settled, owner: context.runId,
+        review: state.completedTurn?.agent_review || context.metadata.agentReview });
     // A finished turn is what the next message continues (setCompletedBasis).
     markLiveTurn(running ? null : state.completedTurn || context.metadata.stoppedTurn || null);
     // A message that never left (offline, refused before it started) is

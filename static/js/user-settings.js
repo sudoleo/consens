@@ -376,6 +376,7 @@
     // corrects its answer or says why it stands. agent-chat.js sends it with
     // each message where it is on, like reviewers.
     findings_to_agent: booleanSetting("consensio.findingsToAgent.v1"),
+    auto_apply_corrections: booleanSetting("consensio.autoApplyCorrections.v1"),
     // The user's own words to the reviewers, none unless written (Settings >
     // Agent, reviewer-instructions.js). agent-chat.js sends them with each
     // message whose work is reviewed.

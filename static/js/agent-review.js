@@ -926,10 +926,27 @@
     const from = review.versions.find(v => v.id < version.id && v.text === raw);
     return from ? { from, to: version } : null;
   }
-  // What an answer body shows of `text` once the review rewrote it with the
-  // agent's correction (renderAudit): agent-chat.js renders the answer
-  // through this, so the next frame does not put the first version back.
-  function shownText(body, text) {
+  function resetCorrections(body) {
+    body._corrections?.dispose();
+    body._corrections = body._corrected = body._feedbackSeen = body._heldCorrection = null;
+    keepChecking(body);
+  }
+  function shownText(body, text, owner, review) {
+    if (owner && owner !== body._correctionOwner) {
+      resetCorrections(body);
+      body._correctionOwner = owner;
+    }
+    const view = body?._corrections;
+    if (view) {
+      if (text === view.from.text || text === view.to.text || text === view.text) return view.text;
+      resetCorrections(body);
+    }
+    // A final snapshot can carry both versions before the review frame.
+    // Let renderAudit own the swap, including a selection or a pending tap.
+    if (body?._feedbackSeen?.painted || body?._heldCorrection) {
+      const update = correctionOf(review, body.dataset.markdown);
+      if (update?.to.text === text) return body.dataset.markdown;
+    }
     const corrected = body?._corrected;
     if (!corrected) return text;
     if (corrected.from === text) return corrected.to;
@@ -937,6 +954,21 @@
     // correction no longer belongs to it.
     if (corrected.to !== text) body._corrected = null;
     return text;
+  }
+
+  function rememberDraft(body, lineage, raw, held) {
+    const seen = body._feedbackSeen;
+    if (!held) { body._feedbackSeen = null; return; }
+    if (seen?.lineage === lineage && seen.raw === raw) return;
+    const draft = { lineage, raw };
+    body._feedbackSeen = draft;
+    // A buffered review and its answer can land in one frame. In that
+    // case the first visible version should already contain the fixes.
+    requestAnimationFrame(() => {
+      if (body._feedbackSeen === draft && body.isConnected && !document.hidden && body.dataset.markdown === raw) {
+        draft.painted = true;
+      }
+    });
   }
   // Every mark once, in the order of the answer, then those whose passage
   // the answer does not hold. A mark over several sentences sits on each
@@ -1613,20 +1645,52 @@
     current.timer = setTimeout(show, delay);
   }
 
+  function describeEdit({ before, after }) {
+    const anchor = plainWords(before);
+    const runs = wordDiff(anchor, plainWords(after));
+    const changes = runs?.filter(run => run.gone?.trim()) || [];
+    if (changes.length !== 1) return { anchor };
+    const changed = changes[0];
+    let target = changed.gone.trim();
+    // A bare digit is hard to spot and to touch. Include its unit and
+    // neighbouring words without changing the line's metrics.
+    if (target.length < 6) {
+      const at = runs.indexOf(changed);
+      const left = runs[at - 1]?.same?.match(/(?:\S+\s+)?\S+\s*$/u)?.[0] || '';
+      const right = runs[at + 1]?.same?.match(/^\s*(?:[%€$£]|[\p{L}]+)/u)?.[0] || '';
+      const withUnit = (changed.gone + right).trim();
+      target = withUnit.length >= 4 ? withUnit : (left + withUnit).trim();
+    }
+    return { anchor, target };
+  }
+
   function renderAudit(body, review, evidence, host, raw, turnSources) {
-    // The agent corrected the answer on screen (findings_to_agent): the
-    // corrected version takes its place, unless the reader holds a selection
-    // in it; until then the answer stands as reviewed, its review not shown.
-    const correction = correctionOf(review, raw);
+    const lineage = review.versions?.[0]?.hash || '';
+    let view = body._corrections;
+    if (view && (view.to.hash !== review.answer_hash || view.from.hash !== lineage)) {
+      resetCorrections(body);
+      view = null;
+    }
+    const correction = view ? null : correctionOf(review, raw);
     const deferred = Boolean(correction) && selectedIn(body);
-    const onScreen = correction && !deferred ? correction.to.text : raw;
+    const seen = body._feedbackSeen;
+    const displayed = Boolean(correction && seen?.painted && seen.lineage === lineage && seen.raw === raw);
+    if (displayed && !deferred && App.userSettings?.get?.('auto_apply_corrections') !== true) {
+      view = App.agentCorrections?.create(body, correction, correctedFindings(review.audit), selectedIn,
+        current => render(body, current.review, current.evidence));
+      body._corrections = view;
+    }
+    if (view) {
+      view.review = review;
+      view.evidence = evidence;
+    }
+    const onScreen = view ? view.text : correction && !deferred ? correction.to.text : raw;
     const version = deferred ? correction.from : review.versions?.find(v => v.id === review.answer_version);
     const exact = Boolean(version) && onScreen === version.text && (deferred || version.hash === review.answer_hash);
     // While the agent may still correct the answer, the review shows nothing
     // at the sentences and the row goes on reviewing; a sweep past its
     // deadline counts as ended (sweepUntil).
     const pass = passOf(review.audit);
-    const lineage = review.versions?.[0]?.hash || '';
     const sweep = sweepKey(lineage, pass);
     const hold = deferred || withheld(review, body._sweepEnded === sweep || evidence.ended);
     // The agent checks findings now: the line under the row says how many
@@ -1640,19 +1704,19 @@
     const noted = !deferred && hold && exact && notedSentences(review.audit);
     // Before anything changes on screen: the answer still shows what it
     // showed, and the render that follows reads it the same way.
-    if (!noted && leaveChecking(body, review, Boolean(correction) && !deferred && App.streamReveal?.active?.(),
+    if (!noted && !view && (!correction || displayed) && leaveChecking(body, review,
+      displayed && !deferred && App.streamReveal?.active?.(),
       () => render(body, review, evidence))) return;
     keepChecking(body);
+    const relight = raw !== onScreen && (view || displayed);
     if (deferred) holdForSelection(body, review, evidence);
-    else if (correction) {
+    else if (raw !== onScreen) {
       raw = onScreen;
       body.dataset.markdown = raw;
-      body._corrected = { from: correction.from.text, to: raw };
+      if (!view) body._corrected = { from: correction.from.text, to: raw };
     }
-    // The rewritten sentences come into view in the light only where this
-    // answer stood under the running review a moment ago, never on a reload.
-    const relight = Boolean(correction) && !deferred && body._feedbackSeen?.lineage === lineage && body._feedbackSeen.held;
-    body._feedbackSeen = review.audit.feedback ? { lineage, held: hold } : null;
+    rememberDraft(body, lineage, raw, exact && hold);
+    view?.show();
     const done = AUDIT_DONE.has(review.status) && !hold;
     // Stopped or not reviewed, with notes from the run (auditReadable): the
     // row offers them, also under an answer that was never fixed.
@@ -1690,7 +1754,7 @@
       window.linkifyAgentSources?.(body, turnSources); return;
     }
     host.dataset.signature = signature; host._hasReview = true;
-    host.hidden = !(exact || notesOnly || adviceOnly);
+    host.hidden = !(view || exact || notesOnly || adviceOnly);
     host.classList.add('is-audit');
     // The check line of agent-chat.js gives its place to the row.
     if (pending) { body._checkStatus?.remove(); body._checkStatus = null; }
@@ -1741,6 +1805,7 @@
     const place = () => overText(body, raw, () => {
       if (exact && !hold && (done || early || notesOnly)) window.renderStoredAuditMarks?.(body, review.audit, {
         openNotes: (trigger = document.activeElement) => open('differences', { trigger }) });
+      if (view && !exact) view.mark(still, describeEdit);
       if (noted) {
         const beat = App.motion?.ms?.('beat') ?? 1800;
         body.style.setProperty('--checking-phase', `-${Math.round(performance.now() % beat)}ms`);
@@ -1755,7 +1820,7 @@
     // A correction belongs to an earlier draft. Use the reader's actual
     // before/after and attribution, never another mark on the final answer.
     // Build the diff only when Notes opens and only for this exact version.
-    const corrections = App.native && done && exact && corrected ? {
+    const corrections = App.native && done && (exact || view) && corrected ? {
       label: correctionTitle(fixed.length),
       only: corrected === count,
       passages: () => fixed.map(finding => correctedPassage(finding, review.audit, corrected <= 2)),
@@ -1827,7 +1892,7 @@
   function renderReview(body, review, evidence) {
     // A correction held for a selection is this render's to decide (renderAudit).
     body._heldCorrection = null;
-    if (!isAudit(review)) { sweepUntil(body, '', null); keepChecking(body); }
+    if (!isAudit(review)) { sweepUntil(body, '', null); resetCorrections(body); }
     const version = review?.versions?.find(v => v.id === review.answer_version);
     const raw = body.dataset.markdown ?? version?.text;
     const turnSources = sourcesOf(body, review, evidence, raw);

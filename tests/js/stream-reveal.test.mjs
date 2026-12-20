@@ -147,6 +147,17 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(lit()).toBe(0);
   });
 
+  it("never allocates an invisible paragraph when a late chunk arrives as a whole", () => {
+    const { el, reveal, paint, run, unseen } = boot();
+    reveal.stream(el, "First paragraph.", paint);
+    run(400);
+    const text = "First paragraph.\n\n" + "A long, complete second paragraph. ".repeat(45);
+    reveal.stream(el, text, paint);
+    run(16);
+    expect(el.lastElementChild.textContent).toContain("A long, complete second paragraph.");
+    expect(unseen()).toBe(0);
+  });
+
   it("indexes only the growing end after a long answer catches up", () => {
     const { window, el, reveal, paint, run, lit } = boot();
     const prefix = "A paragraph with **important** points.\n\n".repeat(50);
@@ -532,9 +543,7 @@ describe("stream-reveal: the light", () => {
   });
 });
 
-// The agent corrected sentences of its fixed answer after the review
-// (findings_to_agent, agent-review.js): only they come into view again, in
-// a light without hue; what moved below them glides instead of jumping.
+// Revisions must remain readable throughout, even on the first frame.
 describe("stream-reveal: a fixed answer rewritten in place", () => {
   const BEFORE = "Tickets cost 18 euros. The arena opened in 80 AD.\n\nIt held about 50,000 spectators.";
   const AFTER = "Tickets cost 24 euros since 2025. The arena opened in 80 AD.\n\nIt held about 50,000 spectators.";
@@ -553,20 +562,20 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     window.injectMarkdown(el, BEFORE, []);
     reveal.rewrite(el, () => window.morphMarkdown(el, AFTER));
     expect(el.textContent).toContain("Tickets cost 24 euros since 2025.");
-    // Before any frame ran: the new sentence is not in view yet, nothing else is touched.
+    // Even the first frame must contain the entire replacement.
     const sentence = "Tickets cost 24 euros since 2025.";
     const pieces = [...steps(window).values()];
-    expect(steps(window).get(0)?.length).toBeGreaterThan(sentence.length - 3);
+    expect(unseen()).toBe(0);
     expect(pieces.join("").length).toBe(sentence.length);
     expect(pieces.every(piece => sentence.includes(piece))).toBe(true);
-    run(200);
+    run(96);
     expect(lit()).toBeGreaterThan(0);
     run(3000);
     expect(unseen()).toBe(0);
     expect(lit()).toBe(0);
   });
 
-  it("brings them in a light of their own, without the stream's green, and lets it stand longer", () => {
+  it("uses a brief, legible tint independent of the stream", () => {
     const { window, reveal, el, run, lit } = boot();
     window.injectMarkdown(el, BEFORE, []);
     reveal.rewrite(el, () => window.morphMarkdown(el, AFTER));
@@ -575,16 +584,13 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     const lights = rules.filter(rule => !rule.includes("color: transparent"));
     expect(lights.length).toBeGreaterThan(0);
     expect(lights.every(rule => rule.includes("var(--rewrite-light") && !rule.includes("--stream-light"))).toBe(true);
-    // 33 letters at the slowest pace (40 a second): the last one comes in
-    // at 800 ms; in the stream's longest light (750 ms) it would stand by
-    // 1550 ms, in its own (1100 ms) only by 1900 ms.
-    run(1750);
+    run(96);
     expect(lit()).toBeGreaterThan(0);
-    run(3000);
+    run(300);
     expect(lit()).toBe(0);
   });
 
-  it("lets what stands below a longer sentence glide down to its place", () => {
+  it("never translates later paragraphs over a replacement or leaves a gap", () => {
     const { window, document, reveal, el } = boot();
     window.injectMarkdown(el, BEFORE, []);
     const below = document.createElement("section");
@@ -593,10 +599,7 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     below.getBoundingClientRect = () => ({ top });
     below.animate = vi.fn();
     reveal.rewrite(el, () => { window.morphMarkdown(el, AFTER); top = 124; });
-    expect(below.animate).toHaveBeenCalledTimes(1);
-    const [frames, timing] = below.animate.mock.calls[0];
-    expect(frames).toEqual([{ transform: "translateY(-24px)" }, { transform: "none" }]);
-    expect(timing.duration).toBeLessThan(300);
+    expect(below.animate).not.toHaveBeenCalled();
   });
 
   // A table body cell the agent corrected (a place of its own,
@@ -633,11 +636,8 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     const pieces = [...steps(window).values()];
     expect(pieces.join("").length).toBe(FIXED.length);
     expect(pieces.every(piece => FIXED.includes(piece))).toBe(true);
-    expect(steps(window).get(0)?.length).toBeGreaterThan(FIXED.length - 3);
-    // The table stands; its rows take their new place at once (a row's
-    // collapsed border would not glide with it); what follows the table glides.
-    expect([wrap, ...rows].filter(element => element.animate.mock.calls.length)).toEqual([]);
-    expect(after.animate.mock.calls.map(([frames]) => frames[0].transform)).toEqual(["translateY(24px)"]);
+    expect(unseen()).toBe(0);
+    expect([wrap, ...rows, after].filter(element => element.animate.mock.calls.length)).toEqual([]);
     run(3000);
     expect(unseen()).toBe(0);
     expect(lit()).toBe(0);

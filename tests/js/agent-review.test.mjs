@@ -4,7 +4,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
 function setup({ body = '<section><div id="answer"></div></section>' } = {}) {
-  return loadScripts(["static/js/agent-review.js"], { body, before(w) {
+  return loadScripts(["static/js/agent-corrections.js", "static/js/agent-review.js"], { body, before(w) {
     w.injectMarkdown = vi.fn((el, text) => { el.textContent = text; });
     w.renderStoredConsensusClaims = vi.fn(); w.renderStoredDifferenceCards = vi.fn(); w.renderStoredAuditMarks = vi.fn();
     w.App = { answerReader: { openContext: vi.fn(), refreshContext: vi.fn() } };
@@ -1643,8 +1643,10 @@ function feedbackReview(stage) {
   }
   return review;
 }
-function feedbackSetup() {
+function feedbackSetup({ automatic = true, painted = true } = {}) {
   const app = setup();
+  app.window.App.userSettings = { get: key => key === 'auto_apply_corrections' ? automatic : undefined };
+  app.window.requestAnimationFrame = cb => { if (painted) cb(); };
   app.window.App.streamReveal = { rewrite: vi.fn((body, change) => change()) };
   app.window.renderAuditChecking = vi.fn(() => 1);
   // What the agent made of a finding, as consensus-insights.js says it on a mark.
@@ -1813,6 +1815,54 @@ it('ends a pass it sees no end of also when no sentence on screen carries a note
   w.App.agentReview.render(body, quiet(), { key: 't1', ended: false });
   expect([status.textContent.includes('refining'), notesCell(d).disabled]).toEqual([false, false]);
   vi.useRealTimers();
+});
+
+it('holds a painted draft across final snapshots, applies on demand and scopes undo to the turn', () => {
+  const { window: w, document: d, body } = feedbackSetup({ automatic: false });
+  const review = w.App.agentReview, done = feedbackReview('done');
+  review.shownText(body, ORIGINAL, 'turn');
+  review.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  expect(review.shownText(body, CORRECTED, 'turn', done)).toBe(ORIGINAL);
+  review.render(body, done, { key: 't1', ended: true });
+  const button = d.querySelector('.agent-corrections-apply');
+  expect(body.textContent).toBe(ORIGINAL);
+  expect(w.App.streamReveal.rewrite).not.toHaveBeenCalled();
+  expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
+  expect(review.shownText(body, CORRECTED, 'turn', done)).toBe(ORIGINAL);
+  button.click();
+  expect(body.textContent).toBe(CORRECTED);
+  expect(review.shownText(body, ORIGINAL, 'turn', done)).toBe(CORRECTED);
+  expect(w.App.streamReveal.rewrite).toHaveBeenCalledTimes(1);
+  review.render(body, done, { key: 't1', ended: true });
+  expect(d.querySelectorAll('.agent-corrections')).toHaveLength(1);
+  d.querySelector('.agent-corrections-undo').click();
+  expect(body.textContent).toBe(ORIGINAL);
+  expect(review.shownText(body, CORRECTED, 'other', done)).toBe(CORRECTED);
+  expect(d.querySelector('.agent-corrections')).toBeNull();
+  button.click();
+  expect(w.App.streamReveal.rewrite).toHaveBeenCalledTimes(2);
+});
+
+it('never composes a partial draft if the edits cannot reconstruct the reviewed Markdown', () => {
+  const { window: w, document: d, body } = feedbackSetup({ automatic: false });
+  const done = feedbackReview('done');
+  done.audit.feedback.findings[0].before = 'Not the passage in this draft.';
+  w.markCorrection = vi.fn();
+  w.App.agentReview.render(body, feedbackReview('live'), { key: 't1', ended: false });
+  w.App.agentReview.render(body, done, { key: 't1', ended: true });
+  expect(w.markCorrection).not.toHaveBeenCalled();
+  expect(body.textContent).toBe(ORIGINAL);
+  d.querySelector('.agent-corrections-apply').click();
+  expect(body.textContent).toBe(CORRECTED);
+});
+
+it('shows only the finished answer when review and draft land in one frame', () => {
+  const { window: w, document: d, body } = feedbackSetup({ automatic: false, painted: false });
+  w.App.agentReview.render(body, feedbackReview('live'), { key: 't1', ended: false });
+  w.App.agentReview.render(body, feedbackReview('done'), { key: 't1', ended: true });
+  expect(body.textContent).toBe(CORRECTED);
+  expect(d.querySelector('.agent-corrections')).toBeNull();
+  expect(w.App.streamReveal.rewrite).not.toHaveBeenCalled();
 });
 
 it('rewrites a corrected sentence in place in the light, with no mark on it and its trace under Notes', () => {

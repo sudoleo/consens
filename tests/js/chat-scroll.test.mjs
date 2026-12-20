@@ -103,6 +103,25 @@ describe("conversation scroll", () => {
     expect(app.window.scrollY).toBe(2000);
   });
 
+  it("pins the first paragraph still in view when a correction above it adds lines", () => {
+    const app = boot();
+    app.scroll(1200);
+    const answer = app.document.createElement('div');
+    app.document.querySelector('.container').prepend(answer);
+    answer.innerHTML = '<p>Corrected</p><p>Reading</p>';
+    let edge = 1140;
+    answer.getBoundingClientRect = () => ({ top: 800 - app.window.scrollY });
+    answer.firstChild.getBoundingClientRect = () => ({ bottom: edge - app.window.scrollY });
+    answer.lastChild.getBoundingClientRect = () => ({ top: edge + 12 - app.window.scrollY, bottom: 200 });
+    const restore = app.window.App.chatScroll.preserveReadingPlace(answer);
+    edge += 84;
+    restore();
+    expect(answer.lastChild.getBoundingClientRect().top).toBe(-48);
+    app.scroll(900);
+    expect(app.window.App.chatScroll.preserveReadingPlace(answer)).toBeNull();
+    app.dom.window.close();
+  });
+
   it('keeps the reading position when offscreen activity shrinks, including native anchoring', () => {
     const app = boot();
     app.scroll(1200);

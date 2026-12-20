@@ -19,12 +19,8 @@
 // The first word of an answer comes into view at once, within about a tenth
 // of a second of its arrival: its pace has no history yet,
 // so it has its own lead and the short end of the light.
-// A fixed answer whose sentences change in place (the agent corrected them
-// after its review) shows them the same way: rewrite(body, change) brings
-// the sentences change() wrote anew into view, and what moved below them
-// glides to its new place instead of jumping. Their light has no hue
-// (--rewrite-light) and stands longer (REWRITE_LIGHT_MS): green says
-// agreement, and these are the sentences a reviewer doubted.
+// The reader is already looking at a fixed answer. Replacements must
+// be readable in full on their very first frame, even in a long paragraph.
 // Exports: App.streamReveal { active, stream, settle, pending, rewrite }.
 // =====================================================================
 (() => {
@@ -74,8 +70,9 @@
   const LIGHT_FALLBACK = { stream: "var(--agree)", rewrite: "var(--ink-3)" };
   // A letter `t` (0 to 1) into its light, in the text color it ends in.
   function lightRule(t, color, light) {
-    const lit = `color-mix(in oklab, var(--${light}-light, ${LIGHT_FALLBACK[light]}) ${pct(1 - ease(t))}, ${color})`;
-    return `color: ${fade(lit, ease(clamp01(t / LIGHT_APPEAR)))};`;
+    const strength = (light === "rewrite" ? .3 : 1) * (1 - ease(t));
+    const lit = `color-mix(in oklab, var(--${light}-light, ${LIGHT_FALLBACK[light]}) ${pct(strength)}, ${color})`;
+    return `color: ${light === "rewrite" ? lit : fade(lit, ease(clamp01(t / LIGHT_APPEAR)))};`;
   }
   const lightMs = speed => Math.min(LIGHT_MAX_MS, Math.max(LIGHT_MIN_MS, (LIGHT_TRAIL_CHARS / Math.max(1, speed)) * 1000));
 
@@ -175,7 +172,7 @@
     if (index === undefined) {
       index = colorIndex.size;
       colorIndex.set(`${name} ${color}`, index);
-      sheetFor().insertRule(`::highlight(${name}-${index}-0) { color: transparent; }`);
+      if (light === "stream") sheetFor().insertRule(`::highlight(${name}-${index}-0) { color: transparent; }`);
       for (let at = 1; at <= STEPS; at += 1) {
         const t = ((at - 0.5) / STEPS) ** STEP_CURVE;
         sheetFor().insertRule(`::highlight(${name}-${index}-${at}) { ${lightRule(t, color, light)} }`);
@@ -231,9 +228,10 @@
       const letter = Math.min(1000 / Math.max(MIN_CPS, state.speed),
         Math.max(0, now + (first ? pace.firstLead : pace.lead) - start) / length);
       const ms = (first ? LIGHT_MIN_MS : lightMs(state.speed)) * pace.light;
-      // The first complete word should be legible on its first frame.
-      // Its ink still cools alongside the rest of the line.
-      const headStart = first ? pace.firstLead + ms * .12 : 0;
+      // A late chunk can already occupy several lines. It must be
+      // readable as soon as the layout makes room for it.
+      const headStart = length > LIGHT_TRAIL_CHARS ? start - now + length * letter + ms * LIGHT_APPEAR
+        : first ? pace.firstLead + ms * .12 : 0;
       state.spans.push({ from: kept, to: text.length, start: start - headStart, letter, ms });
       state.nextLetterAt = start + length * letter;
     }
@@ -534,14 +532,7 @@
   }
 
   // --- A fixed answer rewritten in place ------------------------------------
-  // A rewritten passage comes into view within REWRITE_MS, at a stream's pace;
-  // what moves below it glides for SETTLE_MS. Each letter stays in its light
-  // for REWRITE_LIGHT_MS: without a hue, the light needs that long to be
-  // seen at all.
-  const REWRITE_MS = 900;
-  const REWRITE_LIGHT_MS = 1100;
-  const SETTLE_MS = 220;
-  const SETTLE_EASE = "cubic-bezier(0.2, 0, 0, 1)";
+  const REWRITE_LIGHT_MS = 200;
   const BLOCKS = ["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "blockquote", "pre", "dt", "dd",
     "figcaption", "summary"].join(",");
   // A sentence ends at its mark (and a closing quote or bracket) before a
@@ -619,43 +610,28 @@
     return fresh;
   }
 
-  // `change()` rewrites some sentences of the fixed answer in `body`. Those
-  // it wrote anew come into view letter by letter in their light, one after
-  // another; the rest stands as it was. Blocks below them, in the answer and
-  // after it, glide from where they stood. Nothing scrolls, and the first
-  // frame already hides the new letters. Without the look (active() false)
-  // the change simply stands.
+  // One synchronous morph. Offsetting later blocks while the new line
+  // already occupies its space would overlap text or expose a blank strip.
   function rewrite(body, change) {
-    if (!active() || !body?.isConnected) return change();
-    const before = sentences(prose(body).text);
-    const moving = [...body.children];
-    for (let next = body.nextElementSibling; next; next = next.nextElementSibling) moving.push(next);
-    const tops = new Map(moving.map(element => [element, element.getBoundingClientRect().top]));
+    const restore = App.chatScroll?.preserveReadingPlace?.(body);
+    const before = active() && body?.isConnected ? sentences(prose(body).text) : null;
+    for (const state of relit) if (state.body === body) relit.delete(state);
+    if (body?._streamReveal) drop(body._streamReveal);
     const result = change();
+    restore?.();
+    if (!before) return result;
     const after = prose(body);
     const fresh = rewritten(before, sentences(after.text));
     if (fresh.length) {
-      const length = fresh.reduce((sum, sentence) => sum + sentence.to - sentence.from, 0);
-      const speed = Math.min(MAX_CPS, Math.max(MIN_CPS, length / (REWRITE_MS / 1000)));
-      const letter = 1000 / speed;
       const now = performance.now();
-      let start = now;
       const state = { body, nodes: after.nodes, starts: after.starts, spans: [], light: "rewrite" };
       for (const sentence of fresh) {
-        state.spans.push({ from: sentence.from, to: sentence.to, start, letter, ms: REWRITE_LIGHT_MS });
-        start += (sentence.to - sentence.from) * letter;
+        state.spans.push({ from: sentence.from, to: sentence.to, start: now, letter: 0, ms: REWRITE_LIGHT_MS });
       }
       relit.add(state);
-      draw(now);
       schedule();
     }
-    for (const [element, top] of tops) {
-      if (!element.isConnected || typeof element.animate !== "function") continue;
-      const shift = top - element.getBoundingClientRect().top;
-      if (Math.abs(shift) < 1) continue;
-      element.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }],
-        { duration: SETTLE_MS, easing: SETTLE_EASE });
-    }
+    draw(performance.now());
     return result;
   }
 

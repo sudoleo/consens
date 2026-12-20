@@ -693,9 +693,10 @@
     }
     // Without reviewers there are no findings to pass on and nobody to
     // read the user's instructions; what is written there stays for on again.
-    for (const id of ["findingsToAgentSetting", "reviewerInstructionsSetting"]) {
+    for (const id of ["findingsToAgentSetting", "reviewerInstructionsSetting", "autoApplyCorrectionsSetting"]) {
       const row = document.getElementById(id);
-      if (row) row.hidden = setting === "off";
+      if (row) row.hidden = setting === "off" ||
+        (id === "autoApplyCorrectionsSetting" && window.App.userSettings.get("findings_to_agent") === false);
     }
   }
   document.getElementById("reviewersSetting")?.addEventListener("change", function () {
@@ -706,6 +707,7 @@
     renderComposerMode();
     window.syncCustomModelPickers?.();
   });
+  window.App.userSettings.onChange("findings_to_agent", renderReviewerSetting);
   window.App.userSettings.onChange("reviewers", () => {
     renderReviewerSetting();
     renderComposerMode();

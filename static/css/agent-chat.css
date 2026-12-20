@@ -851,6 +851,69 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
   .cx-claim.is-agent-checking { color: inherit; text-decoration: underline dotted GrayText; }
 }
 @keyframes agent-checking-in { from { --checking-rest: var(--ink); } }
+/* The activity disclosure keeps its line and chevron while its title
+   gives way to the action. Its clock and checking animation stay hidden. */
+.agent-activity > summary:has(> .agent-corrections) {
+  flex-wrap: nowrap;
+  padding-block: 0;
+}
+.agent-activity > summary > .agent-corrections ~ .agent-activity-title { display: none; }
+.agent-corrections {
+  display: inline-flex; align-items: center; gap: 12px; min-height: 36px;
+  font-size: .875rem; line-height: 1.4; letter-spacing: -.015em;
+  color: var(--ink-3); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.agent-corrections > button {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; border: 0; border-radius: 999px; padding: 0; min-height: 32px;
+  font: inherit; letter-spacing: inherit; color: var(--ink-2); background: transparent;
+  cursor: pointer; touch-action: manipulation;
+}
+.agent-corrections > .agent-corrections-apply {
+  padding: 0 14px; color: var(--ink); font-size: .84375rem; font-weight: 550;
+  background: color-mix(in srgb, var(--ink) 8%, var(--ground));
+}
+.agent-corrections > button[hidden] { display: none; }
+.agent-corrections > button:focus-visible, .agent-correction:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.agent-corrections-undo { min-width: 32px; }
+.agent-corrections-undo svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.agent-corrections > button:active { background: var(--line); }
+.agent-correction {
+  color: color-mix(in srgb, var(--ink) 80%, var(--ground));
+  cursor: pointer; touch-action: manipulation; border-radius: 3px;
+  -webkit-user-select: text; user-select: text;
+}
+@media (hover: hover) and (pointer: fine) {
+  .agent-corrections > button:hover { background: var(--hover); }
+  .agent-correction:hover, .agent-answer-activity:has(.agent-corrections-apply:hover) ~ .consensus-answer-body .agent-correction {
+    background: var(--hover); color: var(--ink);
+  }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .agent-corrections > button::after { content: ""; position: absolute; inset: -6px -4px; }
+}
+@container agent-head (max-width: 355px) {
+  .agent-corrections { gap: 8px; font-size: .8125rem; }
+  .agent-corrections > .agent-corrections-apply { padding-inline: 10px; font-size: .8125rem; }
+  .agent-activity > summary:has(> .agent-corrections) { column-gap: 4px; }
+  .agent-corrections-undo { min-width: 28px; }
+}
+/* A mask keeps ink present in every frame, including inside emphasis.
+   Never add padding, weight or inline boxes that could rewrap the line. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .agent-correction:not(.is-still) {
+    mask-image: linear-gradient(105deg, black 40%, rgb(0 0 0 / 67%) 50%, black 60%);
+    mask-size: 250% 100%; mask-repeat: no-repeat;
+    animation: agent-correction-sweep calc(var(--dur-beat) * 2) var(--ease-linear) infinite;
+  }
+}
+@keyframes agent-correction-sweep {
+  from { mask-position: 100% 0; }
+  70%, to { mask-position: 0 0; }
+}
+.agent-correction.is-still { background: var(--hover); }
+@media (prefers-reduced-motion: reduce) { .agent-correction { background: var(--hover); } }
+@media (forced-colors: active) { .agent-correction { outline: 1px solid ButtonText; } }
 @keyframes agent-checking-sweep {
   0%, 10% { background-position: 100% 0; }
   70%, 100% { background-position: 0% 0; }

@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from test_agent_audit_frontend import (PLAIN_ACTIVITY, PLAIN_ANSWER, early_review, feedback_events, feedback_review,
-                                      finished_events, reviewer_sessions, unreviewed)
+from test_agent_audit_frontend import (PLAIN_ACTIVITY, PLAIN_ANSWER, STAND_FIRST, early_review, feedback_events,
+                                      feedback_review, finished_events, reviewer_sessions, stand_first_at, unreviewed)
 from test_agent_chat_frontend import _snapshot
 from test_direct_comparison_preview import settle
 from test_first_frame import _context, _routes
@@ -819,6 +819,44 @@ def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):
         tap(page, "chat")
         surface(page, "thread")
         expect(page.locator("#questionInput")).to_have_value("Can you explain?")
+
+
+def test_native_review_keeps_the_paragraph_in_place_on_update_and_undo(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, lang="de", width=320) as page:
+        events = feedback_events("checking", "done", final=True)
+        final = events[-1][1]
+        question = final["turn"]["question"]
+        page.route("**/chats", lambda r: _json(r, {"chat": {"id": final["chat_id"], "execution_mode": "agent"}}))
+        page.route("**/agent/chats/*/turns/*/agents", lambda r: _json(r, {
+            "agents": reviewer_sessions(), "status": "succeeded"}))
+        page.evaluate(STAND_FIRST, {"events": events, "at": stand_first_at(events), "keepOpen": False})
+        page.wait_for_function("() => snapshots.at(-1).model && snapshots.at(-1).editable")
+        assert command(page, "edit", text=question)
+        page.wait_for_function("() => snapshots.at(-1).submit === 'send'")
+        assert command(page, "send", text=question)
+        surface(page, "thread")
+        body = page.locator("#agentAnswerBody")
+        bar = page.locator("#agentAnswer .agent-corrections")
+        update = bar.get_by_role("button", name="Jetzt aktualisieren")
+        expect(update).to_be_visible()
+        expect(body).to_contain_text("18 euros")
+        body.evaluate("""el => {
+            window.__positions = [];
+            const sample = () => {
+                const paragraph = el.querySelector('p');
+                __positions.push(paragraph?.getBoundingClientRect().top ?? -1);
+                if (__positions.length < 120) requestAnimationFrame(sample);
+            };
+            sample();
+        }""")
+        update.tap()
+        expect(body).to_contain_text("24 euros")
+        bar.get_by_role("button", name="Korrektur rückgängig machen").tap()
+        expect(body).to_contain_text("18 euros")
+        page.wait_for_function("() => __positions.length >= 20")
+        tops = page.evaluate("window.__positions")
+        assert min(tops) > 0 and max(tops) - min(tops) <= 1, tops
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
 
 def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(browser, phase4_server):

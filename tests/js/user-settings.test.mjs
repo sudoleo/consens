@@ -150,6 +150,7 @@ describe("the local copy", () => {
   it.each([
     ["run_mode", "fast"],
     ["claim_counts", "true"],
+    ["auto_apply_corrections", "on"],
     ["letter_animations", "off"],
     ["stream_animation", "off"],
     ["raw_display", "on"],

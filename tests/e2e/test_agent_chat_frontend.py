@@ -476,12 +476,11 @@ def test_buffering_proxy_shows_polled_progress_before_the_answer(browser, phase4
         # Nothing arrives over the stream, yet the progress shows up.
         progress = page.locator("#agentAnswerActivity .agent-progress")
         expect(progress).to_contain_text(reasoning["text"], timeout=15000)
-        # The answer starts: like over the stream, the lines give way to the one
-        # that stays while the answer may still be refined (findings_to_agent,
-        # on by default).
+        # The writing phase uses the header once the answer starts.
         available[0] = 3
         expect(page.locator("#agentAnswerBody")).to_contain_text("Partial answer")
-        expect(progress.locator(".agent-current-status")).to_have_text("Writing answer…")
+        expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("Writing")
+        expect(progress).to_be_hidden()
         expect(progress).not_to_contain_text(reasoning["text"])
         assert page.evaluate("() => App.runRegistry.visible().status") == "running"
         request = held[0].request.post_data_json

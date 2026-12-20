@@ -35,6 +35,19 @@ function boot(html, mode = null) {
   return env;
 }
 
+it("keeps a correction local to unique prose and leaves links interactive", () => {
+  const { window: w } = boot('<p>Costs: <strong>20 €</strong>.</p><p>Again.</p><p>Again.</p>'
+    + '<p><a href="https://example.org">Official page</a></p>');
+  const body = w.App.consensusBodyEl();
+  const original = body.textContent;
+  expect(w.markCorrection(body, "Again.")).toHaveLength(0);
+  expect(w.markCorrection(body, "Official page")).toHaveLength(0);
+  const marked = w.markCorrection(body, "Costs: 20 €.", "20 €");
+  expect(marked.map(span => span.textContent)).toEqual(["20 €"]);
+  expect(body.textContent).toBe(original);
+  expect(body.querySelector("strong .agent-correction")).toBe(marked[0]);
+});
+
 const ANSWER = "<p>The Eiffel Tower is 330 metres tall. It was built in 1889 for the World's Fair. "
   + "Tickets to the top cost 14 euros.</p>";
 const AUDIT = {

@@ -95,6 +95,7 @@ STAND_FIRST = """({events, at, keepOpen}) => {
       const send = ([name, data]) => controller.enqueue(encoder.encode(`event: ${name}\\ndata: ${JSON.stringify(data)}\\n\\n`));
       events.slice(0, at).forEach(send);
       await stands();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       events.slice(at).forEach(send);
       if (!keepOpen) controller.close();
     } });
@@ -756,16 +757,20 @@ def test_the_agent_checks_its_findings_under_a_sweep_without_a_mark(browser, pha
         state = page.evaluate("""() => {
             const row = document.getElementById('findingsToAgentSetting');
             const box = document.getElementById('findingsToAgentSwitch');
-            const before = [row.hidden, box.checked];
+            const auto = document.getElementById('autoApplyCorrectionsSwitch');
+            const autoRow = document.getElementById('autoApplyCorrectionsSetting');
+            const before = [row.hidden, box.checked, autoRow.hidden, auto.checked];
+            auto.click();
             box.click();
+            const saved = [autoRow.hidden, App.userSettings.get('auto_apply_corrections')];
             const on = App.userSettings.get('findings_to_agent');
             App.userSettings.set('reviewers', 'off');
             const off = row.hidden;
             App.userSettings.set('reviewers', 'always');
-            return [...before, on, off, row.hidden];
+            return [...before, ...saved, on, off, row.hidden];
         }""")
         # On unless switched off: the click takes it off.
-        assert state == [False, True, False, True, False], state
+        assert state == [False, True, False, False, True, True, False, True, False], state
         assert errors == []
     finally:
         context.close()
@@ -814,13 +819,79 @@ def test_a_reviewers_first_notes_stand_in_the_grey_while_the_other_still_reviews
         context.close()
 
 
+@pytest.mark.parametrize("width,native,automatic", [(1280, False, False), (369, True, False), (320, True, True)])
+def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browser, phase4_server, width, native, automatic):
+    first, second = "Die Anmeldungen stiegen um **20 %**.", "Die Kosten lagen bei **3,20 €**."
+    changes = [(second, second.replace("3,20", "3,60")), (first, first.replace("20", "25"))]
+    draft = first + "\n\n" + second
+    final = changes[1][1] + "\n\n" + changes[0][1]
+
+    def checked(stage):
+        saved = review("running", "running", draft) if stage == "live" else review(
+            answer=draft, marks={name: [] for _, name, _ in REVIEWERS})
+        findings = []
+        if stage == "done":
+            digest = hashlib.sha256(final.encode()).hexdigest()
+            saved["versions"].append({"id": 2, "text": final, "hash": digest, "status": "succeeded", "corrects": 1})
+            saved.update(answer_hash=digest, answer_version=2)
+            findings = [{"id": f"s{i}", "state": "corrected", "on": "answer", "kind": "wrong", "before": before,
+                         "after": after, "delivered": "final"} for i, (before, after) in enumerate(changes, 1)]
+        saved["audit"]["feedback"] = {"status": stage, "findings": findings}
+        return saved
+
+    def setup(page):
+        if automatic:
+            page.evaluate("document.getElementById('autoApplyCorrectionsSwitch').click()")
+
+    events = run_events(QUESTION, draft, checked, ["done"], end=(final, "done"))
+    context, page, errors = open_audit_page(browser, phase4_server, width, native, events, native=native,
+                                            lang="de", stand_first=True, before_send=setup)
+    try:
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        body = page.locator("#agentAnswerBody")
+        bar = page.locator("#agentAnswer .agent-corrections")
+        if automatic:
+            expect(body).to_have_attribute("data-markdown", final)
+            expect(bar).to_have_count(0)
+            assert not errors
+            return
+        expect(bar.locator("[role=status]")).to_have_text("2 Korrekturen")
+        expect(body).to_have_attribute("data-markdown", draft)
+        top = body.bounding_box()["y"]
+        mark = body.locator(".agent-correction").filter(has_text="20 %").first
+        assert mark.evaluate("el => getComputedStyle(el).animationName") == "agent-correction-sweep"
+        if native:
+            mark.tap()
+        else:
+            body.get_by_role("button", name=re.compile("Diese Stelle aktualisieren.*20 %")).press("Enter")
+        expect(body).to_contain_text("25 %")
+        expect(body).to_contain_text("3,20 €")
+        expect(bar.locator("[role=status]")).to_have_text("1 Korrektur")
+        assert abs(body.bounding_box()["y"] - top) <= 1
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        bar.get_by_role("button", name="Jetzt aktualisieren").click()
+        expect(body).to_have_attribute("data-markdown", final)
+        expect(body.locator(".agent-correction")).to_have_count(0)
+        assert abs(body.bounding_box()["y"] - top) <= 1
+        undo = bar.locator(".agent-corrections-undo")
+        undo.click()
+        expect(body).to_contain_text("3,20 €")
+        expect(body).to_contain_text("25 %")
+        undo.click()
+        expect(body).to_have_attribute("data-markdown", draft)
+        assert abs(body.bounding_box()["y"] - top) <= 1
+        assert not errors
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True)])
 def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser, phase4_server, width, dark):
     """The corrected sentence is rewritten in place without a mark; the one
     the agent keeps has its mark and the agent's reason; the trace of both is
     under Notes."""
     events = feedback_events("checking", "done", final=True)
-    # What each rewrite left hidden in its first frame: the light really ran.
+    # Record the highlights before the brief tint fades.
     watch = """() => { const reveal = App.streamReveal, rewrite = reveal.rewrite; window.__rewrites = [];
         reveal.rewrite = (body, change) => { const result = rewrite(body, change);
             window.__rewrites.push([...CSS.highlights.values()].reduce((sum, ranges) => sum + ranges.size, 0));
@@ -829,6 +900,11 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
                                             before_send=lambda page: page.evaluate(watch), stand_first=True)
     try:
         body = page.locator("#agentAnswerBody")
+        update = page.locator("#agentAnswer .agent-corrections-apply")
+        expect(update).to_be_visible()
+        expect(body).to_contain_text("18 euros")
+        expect(page.locator("#agentAnswer .agent-corrections [role=status]")).to_have_text("1 correction")
+        update.click()
         expect(body).to_contain_text("A standard ticket costs 24 euros since 2025")
         expect(body).not_to_contain_text("18 euros")
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
@@ -937,23 +1013,20 @@ ANSWER_TOPS = """() => { App.userSettings.set('findings_to_agent', true); window
 
 
 @pytest.mark.parametrize("width", [1280, 390])
-def test_the_live_line_stays_over_the_answer_while_it_is_refined(browser, phase4_server, width):
-    """With notes passed to the agent the answer may still change after its
-    last word. The line stays above it and counts the notes being checked."""
+def test_the_header_names_the_review_step_without_an_extra_line(browser, phase4_server, width):
+    """Progress and the action share the existing disclosure line."""
     context, page, errors = open_audit_page(browser, phase4_server, width, False,
                                             feedback_events("checking", handover=False), hang_live=True,
                                             before_send=lambda page: page.evaluate(ANSWER_TOPS))
     try:
-        line = page.locator("#agentAnswer .agent-progress .agent-current-status")
-        expect(line).to_have_text("Checking 2 notes…")
+        line = page.locator("#agentAnswer .agent-activity-title")
+        expect(line).to_contain_text("Checking 2 notes…")
         expect(line).to_be_visible()
+        expect(page.locator("#agentAnswer .agent-progress")).to_be_hidden()
         body = page.locator("#agentAnswerBody")
         expect(body.locator(".cx-claim.is-agent-checking")).not_to_have_count(0)
         box = line.bounding_box()
-        assert box["y"] + box["height"] <= body.bounding_box()["y"] + 1, (box, body.bounding_box())
-        look = line.evaluate("""el => [getComputedStyle(el, '::before').animationName,
-            getComputedStyle(el, '::after').animationName]""")
-        assert look == ["activity-dot-breathe", "label-shine"], look
+        assert box["y"] + box["height"] <= body.bounding_box()["y"] + 1
         page.wait_for_timeout(400)
         _snapshot(page, f"refining-line-{width}")
         assert errors == []
@@ -1004,8 +1077,7 @@ def test_a_slow_substantive_review_explains_the_question_below_the_answer(browse
 
 
 def test_the_live_line_closes_once_the_answer_is_refined(browser, phase4_server):
-    """Once the agent's pass is through the line closes: the answer moves up
-    by that one line, and nothing ever pushed it down."""
+    """A buffered review completes directly, without offering a redundant tap."""
     context, page, errors = open_audit_page(browser, phase4_server, 1280, False,
                                             feedback_events("checking", "done", final=True),
                                             before_send=lambda page: page.evaluate(ANSWER_TOPS))
@@ -1018,7 +1090,8 @@ def test_the_live_line_closes_once_the_answer_is_refined(browser, phase4_server)
             re.compile(r"^Answer in \d+s · checked by ChatGPT and MiMo · 1 sentence improved$"))
         page.wait_for_timeout(400)
         tops = page.evaluate("() => window.__tops")
-        assert tops and all(later <= earlier + 1 for earlier, later in zip(tops, tops[1:])), tops
+        expect(page.locator("#agentAnswer .agent-corrections")).to_have_count(0)
+        assert tops and max(tops) - min(tops) <= 1, tops
         assert errors == []
     finally:
         context.close()
@@ -1026,8 +1099,7 @@ def test_the_live_line_closes_once_the_answer_is_refined(browser, phase4_server)
 
 # Every state the head shows from the click on, sampled in each frame and on
 # each change: its words, whether its time stands in view, and whether its
-# verb does (a phone's head that names the reviewers shows neither: the
-# names stand in their place, agent-chat.css).
+# verb does. In a narrow header the review status or names replace both.
 HEAD_SAMPLER = """() => { window.__heads = [];
     const sample = () => { const title = document.querySelector('#agentAnswer .agent-activity-title');
         if (!title) return;
@@ -1036,10 +1108,11 @@ HEAD_SAMPLER = """() => { window.__heads = [];
         const shown = Boolean(time.textContent) && at.width > 0 && at.right <= box.right + 1
             && getComputedStyle(time).visibility !== 'hidden';
         const verb = title.querySelector('.agent-activity-verb').getBoundingClientRect().width > 0;
+        const status = Boolean(title.querySelector('.agent-activity-after .is-first')?.getBoundingClientRect().width);
         const names = Boolean(title.querySelector('.agent-activity-by')?.getBoundingClientRect().width);
         const last = window.__heads.at(-1), text = title.textContent;
         if (!last || last.text !== text || last.shown !== shown || last.verb !== verb || Math.abs(last.width - box.width) > .5)
-            window.__heads.push({ text, shown, verb, names, width: Math.round(box.width), scroll: title.scrollWidth,
+            window.__heads.push({ text, shown, verb, names, status, width: Math.round(box.width), scroll: title.scrollWidth,
                 client: title.clientWidth }); };
     new MutationObserver(sample).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     const frame = () => { sample(); requestAnimationFrame(frame); }; frame(); }"""
@@ -1049,9 +1122,8 @@ HEAD_SAMPLER = """() => { window.__heads = [];
 def test_the_head_turns_to_the_check_without_a_half_state(browser, phase4_server, width):
     """From the run's clock to "Answer in 14s · refining…" and on: the head
     never shows its words without the time, never hides the time behind
-    "…", and settles at the width of its words. On a phone the names of the
-    reviewers take the place of verb and time together at the end, never
-    one without the other."""
+    "…", and settles at the width of its words. A phone can show the
+    current review step or the reviewers in place of both verb and time."""
     context, page, errors = open_audit_page(browser, phase4_server, width, False,
                                             feedback_events("live", "checking", "done", final=True),
                                             before_send=lambda page: page.evaluate(HEAD_SAMPLER))
@@ -1065,10 +1137,10 @@ def test_the_head_turns_to_the_check_without_a_half_state(browser, phase4_server
         assert checking, heads
         assert all(re.match(r"^Answer in \d+s( · |$)", entry["text"]) for entry in checking), heads
         half = [entry for entry in checking if not (entry["shown"] and entry["verb"] or (
-            width <= 640 and entry["names"] and not entry["verb"] and not entry["shown"]))]
+            width <= 640 and (entry["names"] or entry["status"]) and not entry["verb"] and not entry["shown"]))]
         assert not half, half
         # Only the end names the reviewers.
-        assert all(entry["shown"] for entry in checking if "checked by" not in entry["text"]), heads
+        assert all(not entry["names"] for entry in checking if "checked by" not in entry["text"]), heads
         # Settled: the box is as wide as its words.
         if width >= 1200:
             assert heads[-1]["scroll"] <= heads[-1]["client"] + 1, heads[-1]
@@ -1201,6 +1273,8 @@ def test_the_agent_corrects_a_table_cell_and_the_table_stands(browser, phase4_se
                                             question=TABLE_QUESTION, stand_first=True)
     try:
         body = page.locator("#agentAnswerBody")
+        expect(body).to_contain_text(TABLE_CELL)
+        body.locator("td .agent-correction").first.click()
         expect(body).to_contain_text(TABLE_FIXED_CELL)
         expect(body).not_to_contain_text("Graph-Editor")
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")

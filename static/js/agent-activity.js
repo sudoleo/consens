@@ -246,7 +246,7 @@
     if (wide?.matches && !now && !ready && !statuses[status] && ms < 1000) {
       return { verb: 'Activity', gap: '', time: '' };
     }
-    if (nativeChat()) {
+    if (nativeChat() || liveVerb) {
       if (ready && !now && ms < 1000) return { verb: HEAD_VERBS.readyUntimed, gap: '', time: '' };
       if (!ready) {
         const verb = now ? liveVerb || PHASE_WORDS[now] : statuses[status] || 'Activity';
@@ -373,8 +373,7 @@
   // translated already, so the page leaves it as it is, with its shorter
   // forms ("checked by 2 AIs", "checked") in attributes: the head's width
   // picks the form that fits whole (agent-chat.css, container agent-head),
-  // never a cut name. Nothing without such a check, and where the live line
-  // says it (renderActivity `refining`).
+  // never a cut name. No note without a check.
   function writeNote(view, parts, by = -1, forms = null, key = parts.join('\n')) {
     view.checkNoteKey = key;
     view.details.classList.toggle('has-check-note', parts.length > 0);
@@ -2171,18 +2170,16 @@
     const answering = running && (!activeTool || answerChecks.has(activeTool.name))
       && Boolean(String(answerText || '').trim());
     const refining = !running && refines && reviewLive && Boolean(checkNote?.live);
-    // The iPhone has one line for work above a streaming answer. Keeping
-    // the phase in the disclosure leaves the first paragraph in place
-    // through the handover and the last correction.
-    const inlinePhase = nativeChat() && !held && !reconnecting && !waiting;
+    // A separate line would collapse above an already readable answer
+    // just as the first correction becomes tappable.
+    const inlinePhase = !held && !reconnecting && !waiting;
     // After handover the reviewers can still be working even if this
     // account does not send their findings back for a correction.
     const followingReview = !running && reviewLive && !reviewEnded;
-    const progressLabel = (answering || followingReview) && !held && !reconnecting && !waiting
+    const progressLabel = (answering || followingReview) && inlinePhase
       ? App.agentReview?.liveProgress?.(review) : '';
     view.liveVerb = inlinePhase && answering && refines ? (review?.versions?.length ? 'Refining' : 'Writing') : '';
-    const note = inlinePhase && progressLabel ? { parts: [progressLabel] }
-      : refining && !inlinePhase ? { ...checkNote, parts: [] } : checkNote;
+    const note = progressLabel ? { parts: [progressLabel] } : checkNote;
     updateClock(view, running && Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs - waited) : elapsedMs, now,
       settled ? 'succeeded' : status, note);
     renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
@@ -2264,14 +2261,11 @@
       const at = lines.findIndex(item => item.id === 'calm-status' || item.id === `vm:${activeTool.id}`);
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
     }
-    // The one line that stays over an answer that may still be refined (see
-    // `refining`): kept from the answer's first word, never brought back
-    // over a written answer, which it would push down. It closes with a
-    // glide (hidePreview) once the check is through. Not while the run
-    // waits for the user: its card says that.
-    const standing = !inlinePhase && refines && !held && (answering || refining);
-    // The answer stands once the review holds a version of it.
-    const standingStep = !standing ? '' : running && (reconnecting || waiting) ? heading
+    // Only a connection or waiting notice needs a separate line here.
+    // The open timeline still names the current step.
+    const reviewPhase = refines && !held && (answering || refining);
+    const standing = reviewPhase && !inlinePhase;
+    const standingStep = !reviewPhase ? '' : standing ? heading
       : progressLabel || (review?.versions?.length ? 'Refining the answer…' : 'Writing answer…');
     if (standing) {
       lines = [{ id: 'calm-status', kind: 'step', current: true, fade: true,

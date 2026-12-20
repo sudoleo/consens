@@ -69,11 +69,13 @@ DISPLAY = {
     # "on"/"off" for the model (a live probe sent "false" as text for a
     # boolean); the account keeps a boolean (ACCOUNT_VALUES).
     "claim_counts": ("claim_counts", "Inline claim counts", {"on": "On", "off": "Off"}, "off"),
+    "auto_apply_corrections": ("auto_apply_corrections", "Apply corrections automatically",
+                               {"on": "On", "off": "Off"}, "off"),
     "agreement_score": ("agreement_display", "Agreement score", {"full": "Score and summary", "summary": "Summary only",
                                                                  "off": "Hidden"}, "full"),
 }
 # Tool value -> account value where they differ.
-ACCOUNT_VALUES = {"claim_counts": {"on": True, "off": False}}
+ACCOUNT_VALUES = {name: {"on": True, "off": False} for name in ("claim_counts", "auto_apply_corrections")}
 LINEUP_LABEL = "Reviewers"
 # Said with every Pro limit on a level: no other model or setting lifts it
 # (a live probe offered "pick another model in Settings" as a way around).
@@ -108,17 +110,17 @@ INSTRUCTIONS = {
 # What each setting takes (tool value -> what it means). One table for the
 # tool description, the check of every value and the agent's choices.
 VALUES = {
-    "reasoning": ("default (Auto), none (Off), minimal, low, medium, high, xhigh (Extra high), max; or higher / "
-                  "lower for one level more or less than now",
+    "reasoning": ("default (Auto), none (Off), minimal, low, medium, high, xhigh (Extra high), max, "
+                  "higher/lower by one level",
                   ("default", "none", "minimal", "low", "medium", "high", "xhigh", "max", "higher", "lower")),
-    "comparison_lineup": ("the reviewers, who also answer compare_models: fast (Daily: fast reviewers from "
-                          "different labs), balanced (Open Models: only open-weight models), thorough (High "
-                          "Quality: the strongest models, slower and pricier)", ("fast", "balanced", "thorough")),
-    "answer_highlights": ("all, contradictions, concerns, critical, none (no highlights)",
+    "comparison_lineup": ("reviewers and compare_models: fast (Daily, different labs), balanced (Open Models, "
+                          "open-weight only), thorough (High Quality, strongest, slower and pricier)",
+                          ("fast", "balanced", "thorough")),
+    "answer_highlights": ("all, contradictions, concerns, critical, none",
                           ("all", "contradictions", "concerns", "critical", "none")),
-    "claim_counts": ("on, off: model support counts next to claims", ("on", "off")),
-    "agreement_score": ("full (score and summary), summary, off: the agreement verdict below answers",
-                        ("full", "summary", "off")),
+    "claim_counts": ("on/off for model support counts by claims", ("on", "off")),
+    "auto_apply_corrections": ("on updates visible answers after review, off waits for a tap", ("on", "off")),
+    "agreement_score": ("full (score and summary), summary, off", ("full", "summary", "off")),
 }
 # The labels the app shows, as values (a live probe sent "Open Models").
 VALUE_ALIASES = {
@@ -126,8 +128,8 @@ VALUE_ALIASES = {
     "comparison_lineup": {"daily": "fast", "open models": "balanced", "open": "balanced", "high quality": "thorough"},
 }
 SETTING_NAMES = ("chat_model", *VALUES)
-SETTINGS_HELP = ("Settings and values: chat_model: the model's name as the user says it, e.g. \"Claude Opus\" or "
-                 "\"GPT-5.6 Sol\"; " + "; ".join(f"{name}: {meaning}" for name, (meaning, _) in VALUES.items()) + ".")
+SETTINGS_HELP = ("chat_model: model name as requested, e.g. Claude Opus or GPT-5.6 Sol; "
+                 + "; ".join(f"{name}: {meaning}" for name, (meaning, _) in VALUES.items()) + ".")
 
 
 class SettingChange(Strict):
@@ -388,9 +390,8 @@ class SettingsTools:
                 ReadSettings, self.read),
             ReadOnlyTool(
                 TOOL_NAME,
-                "Prepare a change of the user's consens.io settings that they clearly asked for in this message: chat "
-                "model, reasoning level, comparison lineup, display. List only what they named. Nothing changes until "
-                "the user applies the card below the answer.",
+                "Prepare only consens.io settings changes explicitly requested in this message. The user must "
+                "confirm the card below the answer before anything changes.",
                 PrepareSettings, self.prepare, activity=self.activity),
         ]
 
@@ -578,7 +579,10 @@ class SettingsTools:
                          "notes to the agent: On (the default) or Off. On, a finding the reviewers hold for "
                          "solid (a statement called wrong with a source, or a place two reviewers mark) reaches "
                          "the agent while it works, and once its answer stands every finding on it does: the agent "
-                         "corrects the sentence in place or says why it stands. A corrected sentence carries no "
+                         "corrects the sentence or says why it stands. Settings > Agent > Apply corrections "
+                         "automatically (off by default) controls when a visible draft updates. By default the "
+                         "user taps a highlighted passage or Update now. Saved answers include corrections. "
+                         "A corrected sentence carries no "
                          "mark (the review's details keep what was noted and the original); a disputed or "
                          "unsettled finding keeps its mark, with the agent's reason where it gave one. "
                          "Settings > Agent > Instructions for the reviewers: the user's own words on what the "
