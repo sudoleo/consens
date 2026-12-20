@@ -8965,11 +8965,12 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   den eindeutig gefundenen Originaltext. Bei einer mehrdeutigen Stelle
   bleibt der Sammelknopf. Bei reinen URL-Wechseln markiert `view.mark`
   nach `linkifyAgentSources` nur den eindeutigen einzelnen Quellenchip.
+  Er schimmert in seiner üblichen Farbe, unabhängig von der Einstufung.
   Bis zur Übernahme ist er ein Aktualisierungsknopf ohne altes Linkziel
   und ohne Vorschau (`sources.js`).
   Jede noch offene Stelle trägt die Einstufung des zugehörigen Befunds
   (`kind`) auch nach der Sortierung nach Textposition. `agent-chat.css`
-  hinterlegt `wrong` blassrot, `doubtful` und `incomplete` hellgelb.
+  hinterlegt im Text `wrong` blassrot, `doubtful` und `incomplete` hellgelb.
   Die Farbe folgt dem Filter für Prüfmarken. Ohne Farbe bleiben die
   Stelle bedienbar und die Einstufung für Screenreader verfügbar.
   Nur eindeutige, überlappungsfreie Ersetzungen, die zusammen exakt Version 2

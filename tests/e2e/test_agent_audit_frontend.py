@@ -925,7 +925,7 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
     link = "Die Werte beziehen sich auf das Gesamtnetz ([Jahresbericht](https://rail.example/old))."
     figures = "Im März **20 %**, im April **20 %**, im Mai **30 %**."
     edits = [
-        ("doubtful", link, link.replace("/old", "/new")),
+        ("wrong" if native else "doubtful", link, link.replace("/old", "/new")),
         ("wrong", phrase, phrase.replace("in 15 Minuten am Ziel sein willst",
                                          "die ganze Reise mit 15 Minuten Verspätungstoleranz am Ziel betrachtest")),
         ("incomplete", metric, metric.replace('P5"', 'P5“ – die Fünf-Minuten-Grenze –')),
@@ -964,7 +964,10 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
         expect(source).to_have_accessible_name(re.compile("Diese Quelle aktualisieren.*Jahresbericht"))
         assert source.get_attribute("href") is None
         radius = source.evaluate("el => getComputedStyle(el).borderRadius")
-        expect(source).to_have_css("background-color", marks.first.evaluate("el => getComputedStyle(el).backgroundColor"))
+        expect(source).to_have_css("animation-name", "agent-correction-sweep")
+        tint = source.evaluate("el => getComputedStyle(el).backgroundColor")
+        for kind in ("wrong", "incomplete"):
+            expect(body.locator(f"span.agent-correction[data-kind={kind}]").first).not_to_have_css("background-color", tint)
         if native:
             source.tap()
         else:
@@ -972,6 +975,7 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
         expect(body).to_have_attribute("data-markdown", draft.replace("/old", "/new"))
         expect(body.locator("a.src-ref")).to_have_attribute("href", "https://rail.example/new")
         expect(body.locator("a.src-ref")).to_have_css("border-radius", radius)
+        expect(body.locator("a.src-ref")).to_have_css("background-color", tint)
         expect(source).to_have_count(0)
         expect(bar.locator("[role=status]")).to_have_text("3 Korrekturen")
         marks.filter(has_text="30 %").click()
