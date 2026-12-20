@@ -1060,6 +1060,7 @@
       App.agentReview?.render(answerBody, live ? null : state.completedTurn?.agent_review || liveReview,
         { sources: state.completedTurn?.sources, events: live ? [] : state.completedTurn?.agent_activity || context.metadata.agentActivity,
           key: state.completedTurn?.id || context.runId, question: context.question, reveal: Boolean(context.metadata.revealMarks),
+          liveId: context.metadata.offline || context.metadata.reconnecting ? null : context.runId,
           ended: !running && !context.metadata.reviewTail });
     }
     // A pasted text the Agent checked (turns saved before 2026-10-31): the

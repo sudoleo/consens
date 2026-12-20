@@ -1383,6 +1383,15 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   `unsettled`), ohne Texte. `scripts/audit_report.py` zeigt das unter
   „Correction pass“, je Agent-Modell aus `feedback.skipped` auch für Turns von
   vor der Spur.
+- **Prüffrage im Chat.** Erst wenn die vollständige Antwort seit sechs
+  Sekunden steht, kann in der Statuszeile darunter eine konkrete Frage
+  erscheinen. Dafür braucht es mindestens 240 Zeichen Antwort, eine seit
+  1,5 Sekunden stabile Anmerkung und zwei Prüfer am selben Satz oder eine
+  Fehlermeldung mit Quelle. Die Frage kommt mit der Schlussprüfung. Sie
+  ist optional, ein kurzes Zitat kann sie ersetzen. Während der Korrektur
+  zählt nur ein Punkt, den der Agent tatsächlich prüft. Die Zeile nennt
+  höchstens einen Punkt und verschwindet mit dem Ergebnis. Sie wartet nie
+  mit der Antwort, um die Frage länger zu zeigen.
 - **Anzeige** (Max 2026-11-13: „muss laufen wie ChatGPT, was sich selbst
   verbessert“): Mit der Einstellung zeigt die Antwort keine Marken, bis der
   Korrekturdurchgang durch ist (`feedback.status: done`; endet der Lauf
@@ -5069,8 +5078,14 @@ Einleitung, die nie gestreamt wurde. Sobald das Modell ein Werkzeug benennt,
 dessen Ergebnis es für die Antwort braucht, erscheint diese Einleitung schon
 während des Schreibens der Argumente. Der Prompt bittet bei längeren Aufgaben
 um eine kurze Zwischenantwort in der Sprache des Nutzers, wenn die eigentliche
-Arbeit beginnt oder ein Befund den nächsten Schritt ändert. Das nutzt den
-laufenden Modellaufruf. Folgen nur `SIDE_TOOLS` (`update_memory`,
+Arbeit beginnt oder ein Befund den nächsten Schritt ändert. Auch
+`FINDINGS_OPEN` bittet den Agenten um eine kurze Erklärung, wenn ein
+Einwand seine weitere Arbeit ändert. Das nutzt den laufenden Modellaufruf.
+Die Standardansicht zeigt die Zwischenantwort frühestens nach sechs
+Sekunden. Bleibt das Modell still, kann sie nach zwölf Sekunden aus dem
+tatsächlichen Werkzeugverlauf berichten. Bei 30 und 60 Sekunden desselben
+Schritts aktualisiert sie dessen Stand auch ohne neue Ereignisse.
+Folgen nur `SIDE_TOOLS` (`update_memory`,
 `prepare_watch`, `prepare_settings_change`, `update_plan`,
 `prepare_pull_request`), bleibt der Text die Antwort, wenn diese Werkzeuge
 geklappt haben (`_side_results_accepted`: kein Fehler, Watch-Status

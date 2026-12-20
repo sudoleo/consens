@@ -773,6 +773,10 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
    end of the row, no dot, no line of its own. */
 .agent-review > .agent-review-status { order: 3; flex: 0 1 auto; min-width: 0; padding: 0 var(--space-1); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-review > .agent-review-status::before { content: none; }
+.agent-review > .agent-review-status.is-review-focus {
+  flex: 1 0 100%; color: var(--ink-2); white-space: normal; overflow-wrap: anywhere;
+  font-size: 0.9375rem; line-height: 1.45; padding: 0;
+}
 /* The reviewers at work (agent-review.js reviewerMarks): their marks before
    "Reviewing the answer…", small and monochrome like the model stack. Each
    breathes until its final round is in, then rests at full ink; one that

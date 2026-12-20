@@ -737,6 +737,7 @@
     sum + Math.max(1, Array.isArray(finding.notes) ? finding.notes.length : 0), 0);
   const checkingWords = count => (count === 1 ? 'The agent is refining the answer with 1 note…'
     : `The agent is refining the answer with ${count} notes…`);
+  const REVIEW_FOCUS_MIN = 240; // agent_audit.round_message
   // Only final reviews count. An interim finding can still be withdrawn
   // and a reviewer can complete a check without raising any objection.
   function liveProgress(review) {
@@ -746,7 +747,7 @@
       const count = checkingNotes(passOf(audit));
       if (count) return count === 1 ? App.t('Checking 1 note…') : App.t('Checking {count} notes…', { count });
     }
-    if (review.status !== 'running') return '';
+    if (review.status !== 'running' || (!audit.claims?.length && review.versions[0].text?.trim().length < REVIEW_FOCUS_MIN)) return '';
     const reviewers = audit.reviewers || [];
     const done = reviewers.filter(r => r.status === 'completed').length;
     return done && done < reviewers.length ? App.t('{done} of {total} reviews in', { done, total: reviewers.length }) : '';
@@ -1561,6 +1562,57 @@
     body._selectionWatch = watch;
     document.addEventListener('selectionchange', watch);
   }
+  // Only final marks placed on the exact answer. A single doubt or a
+  // mark on the work log is never a reason to interrupt the reader.
+  function reviewFocus(audit, raw, checking) {
+    const complete = new Set((audit.reviewers || []).filter(r => r.status === 'completed').map(r => r.provider_label));
+    const checkingIds = new Set(checking.map(f => f.id));
+    let quote = '';
+    for (const claim of audit.claims || []) {
+      const marks = (claim.dissent || []).filter(m => !m.live && m.model && complete.has(m.model)
+        && (!checkingIds.size || checkingIds.has(m.finding)));
+      if (new Set(marks.map(m => m.model)).size < 2 && !marks.some(m => m.kind === 'wrong' && m.source)) continue;
+      for (const mark of marks) {
+        const target = mark.target?.trim();
+        if (!target || !raw.includes(target)) continue;
+        if (mark.check_question) return App.t('Under review · {question}', { question: mark.check_question });
+        if (!quote && target.length >= 12 && target.length <= 95 && !/[<>@/`{}[\]\n]/.test(target)) quote = target;
+      }
+    }
+    return quote ? App.t('The review concerns the passage “{quote}”.', { quote }) : '';
+  }
+
+  // The clock starts when the answer has actually settled on screen.
+  // Change only the existing footer. Never move a paragraph the user
+  // might already be reading, or replay a status in a saved chat.
+  function followReview(body, host, status, id, focus, raw) {
+    const now = performance.now();
+    const state = host._focus;
+    clearTimeout(state?.timer);
+    if (!id) { host._focus = null; return; }
+    const current = state?.id === id && state.raw === raw ? state : { id, raw, started: now };
+    host._focus = current;
+    if (!focus || (current.shown && current.shown !== focus)) { current.focus = null; return; }
+    if (current.focus !== focus) {
+      current.focus = focus;
+      current.since = now;
+    }
+    const show = () => {
+      if (!status.isConnected || host._focus !== current || host.hidden || document.hidden
+        || body.dataset.markdown !== raw) return;
+      current.shown = focus;
+      status.classList.remove('visually-hidden');
+      status.classList.add('is-review-focus');
+      if (status.textContent !== focus) status.textContent = focus;
+    };
+    const delay = Math.max(current.started + 6000, current.since + 1500) - now;
+    if (delay <= 0) {
+      show();
+      return current.shown === focus;
+    }
+    current.timer = setTimeout(show, delay);
+  }
+
   function renderAudit(body, review, evidence, host, raw, turnSources) {
     // The agent corrected the answer on screen (findings_to_agent): the
     // corrected version takes its place, unless the reader holds a selection
@@ -1624,7 +1676,11 @@
     // Also a pass over findings with no noted sentence on screen: the row
     // (Notes waiting, "The agent is refining…") waits for its end as well.
     sweepUntil(body, noted || checking.length ? sweep : '', () => render(body, review, { ...evidence, ended: true }));
-    const signature = JSON.stringify(['audit', review, raw, exact, turnSources, body._agentRenderSerial || 0,
+    // The reviewers can finish a frame before the correction starts.
+    // Keep one clock across both while the same answer is pending.
+    const follow = pending && !empty && !deferred && evidence.ended === false && raw.trim().length >= REVIEW_FOCUS_MIN
+      ? evidence.liveId : null;
+    const signature = JSON.stringify(['audit', review, raw, exact, turnSources, body._agentRenderSerial || 0, follow,
       ...(review.audit.feedback ? [hold, still] : [])]);
     if (host.dataset.signature === signature) {
       // An equal review object (the run's end): the activity's buttons find
@@ -1645,9 +1701,12 @@
     status.setAttribute('role', 'status'); status.dataset.state = pending ? 'running' : state;
     const shown = checking.length ? '' : exact || notesOnly ? rowStatus(review, { pending, empty, status: state }) : '';
     const said = shown || (checking.length ? checkingWords(checkingNotes(pass)) : exact && done ? rowAnnouncement(review) : '');
-    if (status.textContent !== App.t(said)) status.textContent = said;
-    status.classList.toggle('visually-hidden', !shown);
-    status.hidden = !said;
+    if (!followReview(body, host, status, follow, follow && reviewFocus(review.audit, raw, checking), raw)) {
+      if (status.textContent !== App.t(said)) status.textContent = said;
+      status.classList.toggle('visually-hidden', !shown);
+      status.hidden = !said;
+      status.classList.remove('is-review-focus');
+    }
     // While they work, the reviewers' marks stand before the word, each
     // breathing until its final round is in (agent-chat.css); the answer
     // above stays still. Kept across renders, so a mark never restarts.
@@ -1671,11 +1730,6 @@
     const context = auditContext(review, evidence, turnSources);
     host._auditContext = context;
     const open = (section, options = {}) => App.answerReader?.openContext(context, { section, ...options });
-    // Nothing stands under the row for the agent's pass (findings_to_agent):
-    // while it checks, the live line over the answer says that it is being
-    // refined, and what came of it the head says (agent-activity.js); Notes
-    // opens with the same words. A second paragraph under the answer was
-    // one too many.
     // The marks of exactly this answer: of every reviewer once the review is
     // done, before that of those whose final round is in. A review that then
     // stops keeps them (notesOnly): a mark that showed never goes away.
@@ -1785,6 +1839,7 @@
       renderAudit(body, review, evidence, host, raw, turnSources);
       return;
     }
+    if (host?._focus) { clearTimeout(host._focus.timer); host._focus = null; }
     // Otherwise only the sources, also for an audit turn stopped while
     // compare_models had no answer yet.
     if (!review?.comparisons?.length || isAudit(review)) {

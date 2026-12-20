@@ -279,9 +279,12 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   mit 44 pt Breite und den aktuellen Prüfstatus. Ein Tipp auf die
   Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** übernimmt nur Text.
   Ältere Clients behalten die Web-Menüs.
-- Der Chat zeigt die letzte Zwischenantwort über dem laufenden Schritt.
-  Die Zahl der abgeschlossenen Prüfungen und anschließend die Zahl der
-  bearbeiteten Anmerkungen stehen im Aktivitätskopf. Bei ausgeschalteten
+- Der Chat zeigt eine Zwischenantwort frühestens nach sechs Sekunden über
+  dem laufenden Schritt. Bei längeren Arbeiten kann er aus den tatsächlichen
+  Schritten berichten. Der Aktivitätskopf nennt die abgeschlossenen Prüfungen
+  und anschließend die bearbeiteten Anmerkungen. Bei kurzen Antworten ohne
+  Einwand entfällt der Zähler. Bei längerer Prüfung kann unter der Antwort
+  eine konkrete Prüffrage stehen, ohne den Text zu verschieben. Bei ausgeschalteten
   Prüfern erklärt die aufgeklappte Aktivität, warum die Prüfung entfiel.
 - „…“ öffnet die verfügbaren Aktionen. Bei ausgeschalteten Prüfern
   und ohne Quellen oder Vergleiche stehen die Aktionen direkt unter der

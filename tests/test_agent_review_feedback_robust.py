@@ -81,10 +81,11 @@ def test_the_next_messages_reviewers_read_only_that_findings_were_passed_on():
     seen = json.dumps(review_entry(entry, json.dumps([{"role": "user", "content": question}])))
     assert "SECRET-NOTE" not in seen and "further open findings" not in seen
     assert "It is Friday." in seen and "Why?" in seen and fb.REDACTED_CONTEXT in seen
-    live = fb.FINDINGS_OPEN + "\n" + json.dumps([{"kind": "wrong", "notes": [{"note": "SECRET-NOTE"}]}])
     entry = {"seq": 9, "actor": "agent", "kind": "context", "name": "conversation", "data": "app", "format": "text"}
-    seen = json.dumps(review_entry(entry, live))
-    assert "SECRET-NOTE" not in seen and fb.REDACTED_LIVE in seen
+    for header in (fb.FINDINGS_OPEN, fb._FINDINGS_HEADER + "]"):
+        live = header + "\n" + json.dumps([{"kind": "wrong", "notes": [{"note": "SECRET-NOTE"}]}])
+        seen = json.dumps(review_entry(entry, live))
+        assert "SECRET-NOTE" not in seen and fb.REDACTED_LIVE in seen
     app = {"seq": 10, "actor": "app", "kind": "app", "name": "findings_delivered", "format": "json"}
     seen = review_entry(app, json.dumps({"phase": "work", "findings": [
         {"id": "e4", "kind": "wrong", "reviewers": 2, "notes": [{"note": "SECRET-NOTE", "source": RATES}]}]}))

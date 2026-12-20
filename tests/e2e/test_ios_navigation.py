@@ -858,7 +858,7 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
           const events = [
             {kind:'progress', id:'completion:0/note', text:'Ich vergleiche die Zahlen mit dem Vorjahr.'},
             {kind:'tool', id:'tool', name:'web_search', status:'running'}];
-          App.agentActivity.render(host, {events, running:true, status:'running'});
+          App.agentActivity.render(host, {events, running:true, status:'running', elapsedMs:7200});
         }""")
         update = host.locator(".agent-progress-update")
         expect(update).to_have_text("Ich vergleiche die Zahlen mit dem Vorjahr.")

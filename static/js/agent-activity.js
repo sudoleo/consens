@@ -474,6 +474,7 @@
     if (!host) return;
     if (host._agentActivity?.reported) reportStep(host._agentActivity, null);
     clearTimeout(host._agentActivity?.clockTimer);
+    clearTimeout(host._agentActivity?.workTimer);
     if (host._agentActivity) { host._agentActivity.clockTimer = null; dropLine(host._agentActivity); dropPaced(host._agentActivity); }
     for (const animation of [...activeMotion]) {
       if (host.contains(animation.effect?.target)) cancelMotion(animation);
@@ -827,6 +828,91 @@
     const first = sentences(text)[0];
     return first?.length <= UPDATE_CHARS ? first : '';
   }
+  // Only public tool metadata may fill a silence. A search result is
+  // not a page read, nor is a completed command a successful task.
+  function workSummary(tools, plan) {
+    const done = tools.filter(tool => tool.status === 'succeeded' && tool.outcome !== 'failed');
+    const pages = done.filter(tool => tool.name === 'read_source' && tool.read === 'completed');
+    const files = new Set(done.filter(tool => tool.name === 'vm_read_file' && !vmOutcomes[tool.outcome])
+      .map(tool => tool.path));
+    const completed = plan?.items.filter(item => item.status === 'completed').length;
+    if (completed && completed < plan.items.length) {
+      return App.t('I’ve finished {done} of the {total} planned steps.', { done: completed, total: plan.items.length });
+    }
+    if (pages.length > 1) return App.t('I’ve read {count} pages so far.', { count: pages.length });
+    if (files.size > 1) return App.t('I’ve read {count} files so far.', { count: files.size });
+    if (pages.length) return App.t('I’ve read the first page.');
+    if (files.size) return App.t('I’ve read the first file.');
+    const searches = done.filter(tool => tool.name === 'web_search' && Array.isArray(tool.sources));
+    const urls = new Set(searches.flatMap(tool => tool.sources.map(source => source?.url).filter(Boolean)));
+    if (urls.size > 1) return App.t('The search returned {count} different links.', { count: urls.size });
+    return '';
+  }
+  function waitingForStep(step) {
+    if (step?.name === 'web_search') return App.t('I’m waiting for the search results.');
+    if (step?.name === 'compare_models') return App.t('I’m waiting for the other models’ answers.');
+    if (step?.name === 'vm_read_file') return App.t('I’m waiting for the file contents.');
+    if (step?.name === 'read_source') return App.t('I’m waiting for the page to load.');
+    if (step && vmTools.has(step.name)) return App.t('The workspace hasn’t returned the result yet.');
+    return '';
+  }
+  function longStep(step, age) {
+    const time = durationText(age >= 60000 ? 60000 : 30000);
+    if (step.name === 'vm_exec' && step.output) {
+      return App.t('The command has returned some output and is still running after {time}.', { time });
+    }
+    if (step.name === 'compare_models') return App.t('I’m still waiting for replies from the other models after {time}.', { time });
+    if (step.name === 'web_search') return App.t('The search is still running after {time}.', { time });
+    return App.t('This step has been running for at least {time}.', { time });
+  }
+  function clearUpdate(view) {
+    clearTimeout(view.paced?.get('live-update')?.timer);
+    view.paced?.delete('live-update');
+  }
+
+  // A short turn gets only its normal status. Wake on the few boundaries,
+  // even when a provider or tool sends no more frames. Never wait to show
+  // the answer, and never write these transient lines to the transcript.
+  function workUpdate(view, events, tools, step, plan, aside) {
+    const elapsed = view.elapsedMs;
+    const boundary = events.findLast(item => item.from_user || item.kind === 'hold');
+    if (view.boundary !== boundary?.id) {
+      view.boundary = boundary?.id;
+      view.afterSteering = elapsed;
+      clearUpdate(view);
+      view.workKey = null;
+    }
+    const key = step?.id || step?.name || '';
+    if (view.workKey !== key) {
+      // The step has ended. A pending "still running" is now untrue.
+      if (view.stepUpdate) clearUpdate(view);
+      view.workKey = key;
+      view.workSince = elapsed;
+    }
+    const age = elapsed - view.workSince;
+    const latest = liveUpdate(events);
+    const note = latest === view.supersededNote ? '' : latest;
+    if (!note && !step && !tools.length) return '';
+    const first = (view.afterSteering || 0) + (note ? 6000 : 12000);
+    if (elapsed < first) view.wakeAfter = first - elapsed;
+    else if (step && age < 60000) view.wakeAfter = (age < 30000 ? 30000 : 60000) - age;
+    if (elapsed < first) return '';
+    if (age >= 30000 && step && !starting(step)) {
+      view.supersededNote = latest;
+      view.stepUpdate = true;
+      return pace(view, 'live-update', longStep(step, age), 6000);
+    }
+    view.stepUpdate = false;
+    if (note) return pace(view, 'live-update', note, 6000);
+    if (aside || starting(step)) return '';
+    const recent = boundary ? events.slice(events.indexOf(boundary) + 1) : events;
+    if (!step && recent.some(item => item.kind === 'reasoning' || item.id?.endsWith('/thinking'))) return '';
+    const current = boundary ? recent.filter(item => item.kind === 'tool') : tools;
+    const summary = workSummary(current, current.includes(plan) ? plan : null);
+    if (summary) return pace(view, 'live-update', summary, 8000);
+    view.stepUpdate = true;
+    return waitingForStep(step);
+  }
   function calmThought(item) {
     const lines = String(item.text || '').split('\n');
     if (item.kind === 'reasoning') {
@@ -888,7 +974,7 @@
       line.at = performance.now();
       const node = view.previewNodes.get(id);
       if (!(view.running || view.standing) || !node?.isConnected) return;
-      if (id === 'calm-status') { crossfade(node, line.text, view); return; }
+      if (id === 'calm-status' || id === 'live-update') { crossfade(node, line.text, view); return; }
       settle(view, () => { node.textContent = line.text; });
       motion(node, [{ opacity: .65 }, { opacity: 1 }], () => {}, 160);
     }, Math.max(0, line.at + line.hold - now) + 20);
@@ -1862,6 +1948,15 @@
         }
       }
       renderActivity(host, spec);
+      const view = host?._agentActivity;
+      if (view?.wakeAfter) {
+        const at = performance.now();
+        view.workTimer = setTimeout(() => {
+          if (!host.isConnected || host._agentActivity !== view || !view.running) return;
+          const elapsedMs = Number.isFinite(spec.elapsedMs) ? spec.elapsedMs + performance.now() - at : undefined;
+          render(host, { ...spec, elapsedMs });
+        }, view.wakeAfter);
+      }
     } finally {
       offscreenUpdate = false;
       restore?.();
@@ -1947,6 +2042,8 @@
       });
     }
     const view = host._agentActivity;
+    clearTimeout(view.workTimer);
+    view.wakeAfter = null;
     userMessages(view, events);
     const progress = events.filter(item => item.kind === 'progress' && item.text);
     // Reasoning stays beside the agent's notes: only a step's reasoning
@@ -2095,6 +2192,11 @@
     // In either view, steering messages stand above the steps (userMessages).
     // Only the detailed view keeps every step in the live preview.
     let lines = paragraphs.filter(item => item.kind !== 'user');
+    const canUpdate = calm && running && !saving && !held && !waiting && !reconnecting && !reviewing && !answering;
+    if (!canUpdate) {
+      view.workKey = null;
+      clearUpdate(view);
+    }
     if (calm) {
       const since = paragraphs.findLastIndex(item => ['vm', 'step'].includes(item.kind) && item.id !== 'current-status');
       lines = paragraphs.filter((item, index) => item.kind === 'review'
@@ -2103,7 +2205,7 @@
         // The agent's words stay readable while tools and their status
         // change underneath. The timeline keeps every update in full.
         const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
-        const update = waiting || reconnecting || reviewing ? '' : liveUpdate(events);
+        const update = canUpdate ? workUpdate(view, events, tools, activeTool, plan, aside) : '';
         if (update) lines.push({ id: 'live-update', kind: 'progress', text: update });
         let thought = '';
         if (!update && !step && !aside && !reconnecting) {

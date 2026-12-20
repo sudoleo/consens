@@ -767,6 +767,123 @@ function earlyReview() {
   delete review.audit.issues;
   return review;
 }
+function substantialReview() {
+  const review = earlyReview();
+  const sentence = "The two factories produced the same number of parts per hour.";
+  review.versions[0].text = sentence + " The totals are given over separate reporting periods.".repeat(4);
+  const claim = review.audit.claims[0];
+  claim.anchor = sentence;
+  Object.assign(claim.dissent[0], { target: sentence, check_question: "How many parts per hour did each factory make?" });
+  return review;
+}
+
+it("keeps a short answer without objections on a single quiet status", () => {
+  vi.useFakeTimers();
+  const { window: w, document: d, dom } = setup();
+  const body = d.getElementById("answer"), review = waitingReview();
+  body.dataset.markdown = review.versions[0].text = "42";
+  const evidence = { ended: false, liveId: "turn" };
+  w.App.agentReview.render(body, review, evidence);
+  const status = d.querySelector(".agent-review-status");
+  expect(status.textContent).toBe("Reviewing the answer…");
+  Object.assign(review.audit.reviewers[0], { status: "completed", marks: 0 });
+  w.App.agentReview.render(body, review, evidence);
+  vi.advanceTimersByTime(9000);
+  expect(status.textContent).toBe("Reviewing the answer…");
+  expect(d.querySelector(".is-review-focus")).toBeNull();
+  vi.useRealTimers();
+  dom.window.close();
+});
+
+it("waits for a sustained check of the exact answer, then shows one question, never the verdict", () => {
+  vi.useFakeTimers();
+  const { window: w, document: d, dom } = setup();
+  const body = d.getElementById("answer"), review = substantialReview();
+  const evidence = { ended: false, liveId: "turn" };
+  body.dataset.markdown = review.versions[0].text;
+  w.App.agentReview.render(body, review, evidence);
+  const status = d.querySelector(".agent-review-status");
+  vi.advanceTimersByTime(5999);
+  expect(status.textContent).toBe("1 of 3 reviews in");
+  vi.advanceTimersByTime(2);
+  expect(status.textContent).toBe("Under review · How many parts per hour did each factory make?");
+  expect(status.textContent).not.toContain("It is not exact");
+  w.App.agentReview.render(body, { ...review, status: "succeeded" }, { ended: true });
+  expect(status.classList.contains("is-review-focus")).toBe(false);
+  expect(status.textContent).not.toContain("parts per hour");
+  vi.useRealTimers();
+  dom.window.close();
+});
+
+it("keeps the review clock across the frame between the last reviewer and the correction", () => {
+  vi.useFakeTimers();
+  const { window: w, document: d, dom } = setup();
+  vi.spyOn(w.performance, "now").mockImplementation(() => Date.now());
+  const body = d.getElementById("answer"), review = substantialReview();
+  body.dataset.markdown = review.versions[0].text;
+  const render = () => w.App.agentReview.render(body, review, { ended: false, liveId: "turn" });
+  const claims = review.audit.claims;
+  review.audit.claims = [];
+  review.audit.feedback = { status: "live", findings: [] };
+  render();
+  vi.advanceTimersByTime(7000);
+  review.status = "succeeded";
+  claims[0].dissent[0].finding = "s1";
+  review.audit.claims = claims;
+  render();
+  review.audit.feedback = { status: "checking", findings: [{ id: "s1", on: "answer", state: "checking" }] };
+  render();
+  vi.advanceTimersByTime(1499);
+  expect(d.querySelector(".is-review-focus")).toBeNull();
+  vi.advanceTimersByTime(2);
+  expect(d.querySelector(".is-review-focus")?.textContent).toContain("parts per hour");
+  vi.useRealTimers();
+  dom.window.close();
+});
+
+it.each(["short", "quick", "alone", "history", "stale", "unplaced", "no marks", "changed"])(
+  "keeps the review quiet for %s", reason => {
+    vi.useFakeTimers();
+    const { window: w, document: d, dom } = setup();
+    const body = d.getElementById("answer"), review = substantialReview();
+    const mark = review.audit.claims[0].dissent[0];
+    if (reason === "short") review.versions[0].text = mark.target;
+    if (reason === "alone") mark.kind = "doubtful";
+    if (reason === "unplaced") mark.target = "Missing from the answer.";
+    if (reason === "no marks") review.audit.claims = [];
+    body.dataset.markdown = review.versions[0].text;
+    w.App.agentReview.render(body, review, { ended: false, liveId: reason === "history" ? null : "turn" });
+    if (reason === "quick") w.App.agentReview.render(body, { ...review, status: "succeeded" }, { ended: true });
+    if (reason === "changed") body.dataset.markdown = "A different answer.";
+    if (reason === "stale") w.App.agentReview.render(body, review, { ended: false });
+    vi.advanceTimersByTime(20000);
+    expect(d.querySelector(".is-review-focus")).toBeNull();
+    vi.useRealTimers();
+    dom.window.close();
+  });
+
+it("can name a confirmed passage without a generated question and requires independent voices", () => {
+  vi.useFakeTimers();
+  const { window: w, document: d, dom } = setup();
+  const body = d.getElementById("answer"), review = substantialReview();
+  const evidence = { ended: false, liveId: "turn" };
+  body.dataset.markdown = review.versions[0].text;
+  vi.spyOn(w.performance, "now").mockImplementation(() => Date.now());
+  const marks = review.audit.claims[0].dissent;
+  Object.assign(marks[0], { kind: "doubtful", check_question: undefined });
+  marks.push({ ...marks[0] });
+  w.App.agentReview.render(body, review, evidence);
+  vi.advanceTimersByTime(10000);
+  expect(d.querySelector(".is-review-focus")).toBeNull();
+  marks[1].model = "Anthropic";
+  review.audit.reviewers[1].status = "completed";
+  w.App.agentReview.render(body, review, evidence);
+  vi.advanceTimersByTime(1600);
+  expect(d.querySelector(".is-review-focus")?.textContent).toContain(marks[0].target);
+  vi.useRealTimers();
+  dom.window.close();
+});
+
 it('marks a reviewed answer with its reviewers\' notes, without a score or differences', () => {
   const {window: w, document: d, dom} = setup();
   const body = d.getElementById('answer'); body.dataset.markdown = 'Exact answer.';

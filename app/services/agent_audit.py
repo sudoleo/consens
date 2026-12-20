@@ -584,6 +584,16 @@ def _loads(text):
         return {}
 
 
+_FINAL_REVIEW_HINT = (
+    " Only marked sentences can be corrected. If a mistake affects other statements or the conclusion, "
+    "give each independently false sentence its own exact quote and mark, so correcting one leaves no contradiction. "
+    "For a substantial issue include a \"check_question\" field in your most important quoted mark. "
+    "In the user's language ask one short, neutral question about the specific point being checked (max 110 "
+    "characters, end with ?). Name the subject using a key term from the quote. Omit numbers, verdicts, "
+    "instructions, links and private details. "
+    "Omit it for minor issues. Never add a mark just to ask a question.")
+
+
 def round_message(number, entries, *, limit=ENTRY_CHARS, answer=None, earlier=None, opening=None, brief=None,
                   compared_limit=None, room=None):
     """The user message of one round: the new log entries (as JSON, data) and,
@@ -625,6 +635,12 @@ def round_message(number, entries, *, limit=ENTRY_CHARS, answer=None, earlier=No
 
     message = render()
     if room is None or len(message) <= room:
+        # Never shorten the log or restart a review to fit a progress hint.
+        # The first line is the heading, including after a session restart.
+        if (answer and len(answer.strip()) >= 240
+                and (room is None or len(message) + len(_FINAL_REVIEW_HINT) <= room)):
+            heading, _, data = message.partition("\n")
+            return f"{heading.removesuffix(':')}.{_FINAL_REVIEW_HINT}\n{data}"
         return message
     if _share_passages(rows, len(message) - room):
         return render()
@@ -1165,10 +1181,23 @@ def parse_review(text, *, known=(), final=True):
     return _marks(marks, known, final)
 
 
+def _check_question(value):
+    """A public question must stand alone, without markup or a link.
+    Reject the whole field if it would need cutting or unwrapping."""
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    if not 12 <= len(value) <= 110 or value.count("?") != 1 or not value.endswith("?"):
+        return ""
+    if re.search(r"[\x00-\x1f<>@/\\`{}\[\]$#|*_\u202a-\u202e\u2066-\u2069]|\w\.\w{2,}\b", value):
+        return ""
+    return value
+
+
 def _marks(marks, known, final):
     """parse_review on the reply's list of marks."""
     known = set(known)
-    result = []
+    result, seen = [], set()
     for item in marks:
         if not isinstance(item, dict):
             continue
@@ -1182,8 +1211,13 @@ def _marks(marks, known, final):
             kind = "doubtful"
         mark = {**({"quote": quote} if quote else {}), **({"entry": entry} if entry else {}),
                 "kind": kind, "note": note, **({"source": source} if source else {})}
-        if mark not in result:
-            result.append(mark)
+        key = (quote, entry, kind, note, source)
+        if key in seen:
+            continue
+        seen.add(key)
+        if quote and (question := _check_question(item.get("check_question"))):
+            mark["check_question"] = question
+        result.append(mark)
         if len(result) >= MAX_MARKS:
             break
     return result
@@ -1556,7 +1590,8 @@ def place_marks(answer, reviews, entries=None):
     Returns (claims, unplaced, process):
     - claims: one per marked sentence in the page's claim shape, the marks of
       all reviewers on it as ``dissent`` (model, kind, note, source, entry,
-      target: the quoted words, mark: the mark's number, the same on every
+      target: the quoted words, optional check_question for the live view,
+      mark: the mark's number, the same on every
       sentence it spans), the claim's ``kind`` the most severe of them;
     - unplaced: with their quote, the marks whose quote the answer does not
       hold, holds more than once, holds only outside its sentences
@@ -1602,6 +1637,13 @@ def place_marks(answer, reviews, entries=None):
                 target = _clip(_LINK.sub(r"\1", answer[max(place[0], start):min(place[1], end)]).strip(),
                                MAX_COVERAGE_TARGET_CHARS)
                 entry = {**item, **({"target": target} if target else {})}
+                if target and not live and (question := _check_question(mark.get("check_question"))):
+                    # Only questions tied to the marked sentence, without
+                    # introducing numbers from a reviewer's alternative.
+                    words = set(re.findall(r"\w{4,}", question.casefold()))
+                    if (words.intersection(re.findall(r"\w{4,}", anchor.casefold()))
+                            and set(re.findall(r"\d+", question)) <= set(re.findall(r"\d+", anchor))):
+                        entry["check_question"] = question
                 if entry not in claim["dissent"]:
                     claim["dissent"].append(entry)
                 if _SEVERITY[mark["kind"]] > _SEVERITY[claim["kind"]]:
@@ -1616,6 +1658,7 @@ def trim_marks(audit):
     for claim in audit.get("claims") or []:
         for item in claim.get("dissent") or []:
             item.pop("target", None)
+            item.pop("check_question", None)
             item["note"] = _text(item.get("note"), TRIMMED_NOTE_CHARS)
     for item in [*(audit.get("unplaced") or []), *(audit.get("process") or [])]:
         item["note"] = _text(item.get("note"), TRIMMED_NOTE_CHARS)

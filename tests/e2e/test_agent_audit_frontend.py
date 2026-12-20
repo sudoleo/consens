@@ -76,7 +76,7 @@ ACTIVITY = [
 # (agent-chat.js `arriving`). Served at once, the reviewers' result and the
 # agent's correction landed before the answer stood; in a run they take
 # seconds, the last words' pace less than one.
-STAND_FIRST = """({events, at}) => {
+STAND_FIRST = """({events, at, keepOpen}) => {
   const real = window.fetch.bind(window);
   window.fetch = (input, init = {}) => {
     const url = typeof input === 'string' ? input : input.url;
@@ -96,7 +96,7 @@ STAND_FIRST = """({events, at}) => {
       events.slice(0, at).forEach(send);
       await stands();
       events.slice(at).forEach(send);
-      controller.close();
+      if (!keepOpen) controller.close();
     } });
     return Promise.resolve(new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
   };
@@ -148,7 +148,7 @@ def open_audit_page(browser, server, width, dark, events, *, hang_live=False, be
     page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); "
                   "document.body.classList.toggle('dark-mode', dark); }", dark)
     if stand_first:
-        page.evaluate(STAND_FIRST, {"events": events, "at": stand_first_at(events)})
+        page.evaluate(STAND_FIRST, {"events": events, "at": stand_first_at(events), "keepOpen": hang_live})
     if before_send:
         before_send(page)
     page.locator("#questionInput").fill(question)
@@ -957,6 +957,48 @@ def test_the_live_line_stays_over_the_answer_while_it_is_refined(browser, phase4
         page.wait_for_timeout(400)
         _snapshot(page, f"refining-line-{width}")
         assert errors == []
+    finally:
+        context.close()
+
+
+def test_a_slow_substantive_review_explains_the_question_below_the_answer(browser, phase4_server):
+    question = "Wie viele Teile pro Stunde ergeben sich für Nord und Süd?"
+    answer = ("Süd war produktiver und hat mit 960 Teilen die höhere Stückzahl pro Stunde erreicht. "
+              "Nord kam im gleichen Zeitraum nur auf 720 Teile. Der direkte Vergleich der Gesamtmengen zeigt somit "
+              "einen deutlichen Vorsprung von Süd. Die Differenz der Stückzahlen beträgt 240 Teile.")
+    target = answer.split(".")[0]
+    mark = {"quote": target, "note": "Die Zeiträume unterscheiden sich.", "kind": "doubtful",
+            "check_question": question}
+
+    def checked(stage):
+        saved = review("running" if stage == "live" else "succeeded", "running", answer)
+        if stage != "live":
+            saved = review("succeeded", "completed", answer, {name: [mark] for _, name, _ in REVIEWERS})
+            for item in saved["audit"]["claims"][0]["dissent"]:
+                item["finding"] = "s1"
+        saved["audit"]["feedback"] = {"status": stage, "findings": [] if stage == "live" else [
+            {"id": "s1", "on": "answer", "kind": "doubtful", "voices": 2, "hard": True,
+             "state": "checking", "delivered": "final"}]}
+        return saved
+
+    prompt = "Welche Fabrik schafft mehr Teile je Stunde?"
+    events = run_events(prompt, answer, checked, ["checking"], handover=False)
+    context, page, errors = open_audit_page(browser, phase4_server, 369, True, events, hang_live=True,
+        lang="de", question=prompt, stand_first=True, before_send=lambda page: page.evaluate(ANSWER_TOPS))
+    try:
+        body = page.locator("#agentAnswerBody")
+        expect(body).to_contain_text(target)
+        expect(body.locator(".cx-claim.is-agent-checking")).not_to_have_count(0)
+        focus = page.locator("#agentAnswer .agent-review-status.is-review-focus")
+        expect(focus).to_have_count(0)
+        initial = body.bounding_box()["y"]
+        expect(focus).to_have_text(f"In Prüfung · {question}", timeout=9000)
+        expect(focus).to_be_visible()
+        assert abs(body.bounding_box()["y"] - initial) <= 1
+        assert focus.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        page.mouse.move(1, 1)
+        _snapshot(page, "agent-check-question")
+        assert not errors
     finally:
         context.close()
 

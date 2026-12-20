@@ -2045,6 +2045,37 @@ def test_a_round_message_carries_new_entries_and_in_the_end_the_answer():
     assert final.startswith("Final round.") and round_entries({"content": final}) == ([], "The answer.")
 
 
+def test_only_substantial_final_rounds_ask_for_a_public_question():
+    assert "check_question" not in round_message(1, [])
+    assert "check_question" not in round_message(2, [], answer="42")
+    answer = "A longer answer. " * 20
+    for history in ({}, {"earlier": []}, {"earlier": [], "opening": []}):
+        full = round_message(2, [], answer=answer, **history)
+        assert "check_question" in full
+        tight = agent_audit.fitted_round(2, [], len(full) - 1, answer=answer, **history)
+        assert "check_question" not in tight
+        assert round_entries({"content": tight}) == ([], answer)
+
+
+def test_a_check_question_needs_a_final_placed_mark_and_never_changes_the_vote():
+    answer = "Süd produziert die meisten Teile pro Stunde."
+    question = "Wie viele Teile schafft jede Fabrik pro Stunde?"
+    mark = {"quote": answer, "note": "The times differ.", "kind": "doubtful", "check_question": question}
+    marks = agent_audit.parse_review(json.dumps({"marks": [mark, {**mark, "check_question": "Wie viele Teile?"}]}))
+    assert len(marks) == 1
+    claims, _, _ = agent_audit.place_marks(answer, [("A", marks, False)])
+    assert claims[0]["dissent"][0]["check_question"] == question
+    _, missing, _ = agent_audit.place_marks("Something else.", [("A", marks, False)])
+    assert "check_question" not in missing[0]
+    for unsafe in ["Wer produziert 960 Teile?", "Wie lange dauert der Winter?", "Wie viele Teile? Wirklich?",
+                   "Siehe https://example.org/Teile?", "<b>Wie viele Teile?</b>", "Welche Teile " + "x" * 150 + "?"]:
+        parsed = agent_audit.parse_review(json.dumps({"marks": [{**mark, "check_question": unsafe}]}))
+        placed, _, _ = agent_audit.place_marks(answer, [("A", parsed, False)])
+        assert "check_question" not in placed[0]["dissent"][0]
+    work = agent_audit.parse_review(json.dumps({"marks": [{**mark, "entry": 1}]}), known=[1], final=False)
+    assert "check_question" not in work[0]
+
+
 def test_only_a_step_that_calls_a_tool_starts_a_live_round():
     def step(content, kind="step"):
         return ({"kind": kind}, content)

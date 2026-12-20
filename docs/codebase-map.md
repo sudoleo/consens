@@ -7825,13 +7825,22 @@ und bei Erkenntnissen, die das Vorgehen ändern. Der Agent schreibt sie
 neben den Werkzeugaufruf. Sie bleiben in `agent_activity`, getrennt von
 Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 
-**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `liveUpdate` die
-jüngste `/note` als eigenen Absatz über der Statuszeile. Die erste Zeile
+**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `workUpdate` frühestens
+nach sechs Sekunden die jüngste öffentliche `/note` als eigenen Absatz über
+der Statuszeile. `liveUpdate` wählt den Text aus. Die erste Zeile
 darf bis zu 220 Zeichen haben, sonst kommt der erste vollständige Satz
 dieser Länge infrage. Die aufklappbare Aktivität enthält den ganzen Text.
-Eine Nutzernachricht oder Pause löst das Update ab. Bei Verbindungsabbruch,
-Token-Wartezeit und Antwort übernimmt der jeweilige Status. Gedankenauszüge
-und Werkzeugausgaben liefern keine Zwischenantworten. In der Detailansicht
+Ohne Notiz kann `workSummary` ab zwölf Sekunden abgeschlossene Planschritte,
+gelesene Seiten oder Dateien oder verschiedene Suchtreffer nennen. Wenn
+dafür die Daten fehlen, benennt `waitingForStep` das noch ausstehende
+Ergebnis eines laufenden Werkzeugs. Eine direkte Antwort ohne Arbeitsschritt
+bekommt keinen Ersatztext. Bei 30 und 60 Sekunden im selben Werkzeug
+aktualisiert `longStep` den Stand. Die Zeit zählt ab dem beobachteten Start
+des Schritts. `workTimer` weckt die Ansicht auch ohne weiteres Stream-Ereignis.
+Neues Rendern und `dispose` löschen den Timer. Eine Nutzernachricht oder
+Pause beginnt die Wartezeit von vorn. Bei Verbindungsabbruch, Token-Wartezeit
+und Antwort übernimmt der jeweilige Status. Die Zwischenantwort übernimmt
+keine Gedanken, Befehle oder Ausgabetexte. In der Detailansicht
 steht die Notiz direkt beim Schritt. Der Status `calm-status` sagt, was der Agent
 gerade tut (`calmStep`: Arbeitsplatz-Befehle und Prozesse „Working in the
 workspace…“, Pakete bei ihrem Namen „Installing ffmpeg…“ (seit 2026-11-10;
@@ -8486,7 +8495,17 @@ Schlussrunden; eine laufende Live-Runde bricht seit 2026-10-29 ab,
 OpenRouter-Sitzung weiter). Danach fixiert `capture` die Version, und
 `_finish_review` ruft das App-Tool `audit_answer`:
 Jeder Prüfer gibt in der Schlussrunde (Rest des Protokolls und die Antwort)
-seine vollständige Liste. `place_marks` legt ihre Zitate je Satz als Claims
+seine vollständige Liste. Ab 240 Zeichen Antwort bittet `round_message`
+bei einem wesentlichen Einwand um eine neutrale `check_question` in der
+Sprache des Nutzers. Da der Agent nur markierte Sätze korrigieren kann,
+sollen Prüfer auch falsche Folgerungen separat markieren. Bei knappem
+Kontext hat das Arbeitsprotokoll Vorrang.
+Die Frage ist optional und zählt bei der Deduplizierung
+der Marken nicht mit. Nur eine kurze Frage (12–110 Zeichen) mit Bezug zum
+markierten Satz und ohne zusätzliche Zahlen gelangt über `place_marks`
+in `dissent[]`. `trim_marks` entfernt sie mit dem Zitat. Sie hat keinen
+Einfluss auf die Stimme oder den Korrekturdurchgang.
+`place_marks` legt die Zitate je Satz als Claims
 ab und Befunde mit Eintrag in `process` (`review.mode = "audit"`,
 `review.audit.reviewers/claims/unplaced/process/issues`, je Prüfer seit
 2026-10-29 `fresh`, `pauses`, `unfollowed_at_seq`, `backlog`
@@ -8787,9 +8806,17 @@ behält das Band, `raw-display.css`; `forced-colors`
 unterstreicht gepunktet), die
 Prüfer-Marken der Leiste gehen, und die Live-Region der Leiste sagt „The
 agent is refining the answer with 3 notes…“ (die Anmerkungen der geprüften
-Befunde, `checkingNotes`). Sichtbar steht unter der Leiste dabei nichts: Die
-Live-Zeile über der Antwort sagt „Refining the answer…“ (siehe unten), ein
-zweiter Absatz unter der Antwort war einer zu viel. Sichtbar heißt es überall „notes“ /
+Befunde, `checkingNotes`). In der laufenden Ansicht kann dieselbe Region
+einmal den konkreten Prüfpunkt nennen (`agent-review.js` `reviewFocus`,
+`followReview`, `.is-review-focus`). Der genaue Antworttext muss mindestens
+240 Zeichen lang sein und seit sechs Sekunden stehen, der Prüfpunkt seit
+1,5 Sekunden feststehen. Es zählen nur abgegebene Schlussprüfungen, zwei
+Prüfer am selben Satz oder ein `wrong` mit Quelle. Beim Korrigieren muss die
+Marke zu einem gerade geprüften `finding` gehören. Fehlt die Frage,
+kann die Leiste eine kurze wörtliche Textstelle zeigen. `agent-chat.js`
+gibt die `liveId` nur bei bestehender Verbindung mit. Bei Abschluss,
+abweichendem Text und im Verlauf erscheint kein Prüfpunkt. Die Live-Zeile
+über der Antwort bleibt an ihrem Platz. Sichtbar heißt es überall „notes“ /
 „Anmerkungen“, nie „findings“ / „Befunde“. Das Grau kommt und geht in
 `--dur-state` über die registrierte Farbe `--checking-rest` (`@property`,
 Einstieg `agent-checking-in`). Am Ende (`agent-review.js` `leaveChecking`)
@@ -8867,7 +8894,8 @@ Zeile weicht dann nicht beim ersten Wort der Antwort, sondern bleibt über ihr
 stehen (`standing`, eine Zeile, auch mit `detailed_progress`): „Writing
 answer…“, sobald die Prüfung eine Version der Antwort hält „Refining the
 answer…“. `agentReview.liveProgress` nennt während der Prüfung die Anzahl
-abgegebener Schlussprüfungen, beim Korrigieren die Anzahl der gerade geprüften
+abgegebener Schlussprüfungen (entfällt bei kurzen Antworten ohne markierten
+Satz), beim Korrigieren die Anzahl der gerade geprüften
 Anmerkungen. Der iPhone-Chat zeigt das im Aktivitätskopf (`inlinePhase`),
 auch wenn die Antwort schon fertig ist und die Prüfung noch läuft. Die
 aufgeklappte Aktivität nennt denselben Zwischenstand.

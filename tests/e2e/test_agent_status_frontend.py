@@ -276,7 +276,8 @@ def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, pha
         }""")
         status = preview.locator(".agent-current-status")
         update = preview.locator(".agent-progress-update")
-        expect(update).to_have_text("I build the game first. Then I open it in the browser.")
+        expect(update).to_have_count(0)
+        expect(update).to_have_text("I build the game first. Then I open it in the browser.", timeout=9000)
         page.evaluate("""command => {
           __emitAgent({version:1, step_id:'completion:1', kind:'tool', id:'c1', name:'vm_exec', status:'running',
             command, started_at:new Date().toISOString(),

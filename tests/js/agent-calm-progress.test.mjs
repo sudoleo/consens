@@ -33,10 +33,95 @@ const tool = fields => ({ version: 1, kind: "tool", id: "completion:1:call_1/too
 const note = (id, text) => ({ version: 1, kind: "progress", id: `${id}/note`, step_id: id, text });
 
 describe("the calm live view", () => {
+  it("never flashes a note on a quick turn and cancels all future updates on handoff", () => {
+    const { activity, host, events, preview, render, wait } = setup();
+    activity.receive(events, note("completion:0", "I’ll check the time."));
+    render();
+    wait(5999);
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    render({ answerText: "Noon." });
+    wait(95000);
+    expect(preview().hidden).toBe(true);
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    expect(host.querySelector(".agent-activity-content").textContent).toContain("I’ll check the time.");
+    activity.dispose(host);
+  });
+
+  it("fills a silent step from completed work, then wakes without another frame", () => {
+    const { activity, events, preview, host, render, wait } = setup();
+    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
+    for (const [id, read] of [["a", "completed"], ["b", "refused"], ["c", "already_read"], ["d", "completed"]]) {
+      activity.receive(events, tool({ id, name: "read_source", status: "succeeded", read }));
+    }
+    activity.receive(events, tool({ name: "vm_exec", status: "running", command: "secret", output: "do not show" }));
+    render();
+    wait(11999);
+    expect(update()).toBeUndefined();
+    wait(1);
+    expect(update()).toBe("I’ve read 2 pages so far.");
+    wait(18001);
+    expect(update()).toBe("The command has returned some output and is still running after 30s.");
+    wait(30000);
+    expect(update()).toContain("1m");
+    expect(preview().textContent).not.toMatch(/secret|do not show/);
+    render({ reconnecting: true });
+    wait(90000);
+    expect(update()).toBeUndefined();
+    activity.dispose(host);
+  });
+
+  it("adds nothing when even a slow direct reply has no work to report", () => {
+    const { activity, preview, host, render, wait } = setup();
+    render();
+    wait(92000);
+    expect(preview().querySelector(".agent-progress-update")).toBeNull();
+    activity.dispose(host);
+  });
+
+  it("ends the long-step message immediately and counts each file once", () => {
+    const { activity, events, preview, host, render, wait } = setup();
+    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
+    for (const id of ["first", "again"]) {
+      activity.receive(events, tool({ id, name: "vm_read_file", path: "same.csv", status: "succeeded" }));
+    }
+    activity.receive(events, tool({ id: "busy", name: "vm_read_file", path: "other.csv",
+      status: "succeeded", outcome: "busy" }));
+    activity.receive(events, note("s", "I’ll look up the totals."));
+    activity.receive(events, tool({ name: "web_search", status: "running" }));
+    render();
+    wait(6000);
+    expect(update()).toContain("look up");
+    wait(24001);
+    expect(update()).toBe("The search is still running after 30s.");
+    activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
+    render();
+    expect(update()).toBe("I’ve read the first file.");
+    wait(60000);
+    expect(update()).not.toContain("still running");
+    activity.dispose(host);
+  });
+
+  it("does not mistake the run's age for a new step's duration or reuse a previous user's work", () => {
+    const { activity, events, preview, host, render, wait } = setup();
+    const update = () => preview().querySelector(".agent-progress-update")?.textContent;
+    activity.receive(events, tool({ id: "read", name: "vm_read_file", status: "succeeded" }));
+    activity.receive(events, tool({ name: "web_search", status: "running" }));
+    render({ elapsedMs: 98000 });
+    expect(update()).toBe("I’ve read the first file.");
+    activity.receive(events, { ...note("steer", "Stop searching."), from_user: true });
+    activity.receive(events, tool({ name: "web_search", status: "succeeded" }));
+    render({ elapsedMs: 99000 });
+    expect(update()).toBeUndefined();
+    activity.dispose(host);
+    wait(70000);
+    expect(update()).toBeUndefined();
+  });
+
   it("says what the agent does in words: no command, no output, no fold of earlier steps", () => {
     const { activity, events, render, preview, status, host, wait } = setup();
     activity.receive(events, note("completion:1", "I'll install the charting library first. Then I build the chart."));
     render();
+    wait(6000);
     const update = preview().querySelector(".agent-progress-update");
     expect(update.textContent).toBe("I'll install the charting library first. Then I build the chart.");
     activity.receive(events, tool({ name: "vm_exec", status: "running", command: "pip install pandas matplotlib",
@@ -68,12 +153,13 @@ describe("the calm live view", () => {
   });
 
   it("replaces only the public sentence, never promotes reasoning or user instructions and clears stale updates", () => {
-    const { activity, events, render, preview, host } = setup();
+    const { activity, events, render, preview, host, wait } = setup();
     const current = () => preview().querySelector(".agent-progress-update");
     activity.receive(events, note("completion:0", "Ich prüfe die zwei Angebote."));
-    render();
+    render({elapsedMs: 6000});
     const node = current();
     expect(node.textContent).toBe("Ich prüfe die zwei Angebote.");
+    wait(6000);
     activity.receive(events, note("completion:1", "**-10 %** beim Grundpreis. " + "Detail ".repeat(50)));
     activity.receive(events, { version: 1, kind: "progress", id: "completion:1/thinking", text: "Internal summary" });
     render();
@@ -304,7 +390,7 @@ describe("the calm live view", () => {
     const { activity, events, render, preview, thought, host } = setup();
     activity.receive(events, note("completion:1", "I'll ask other models."));
     activity.receive(events, tool({ name: "compare_models", status: "running" }));
-    render({ highlights: [{ id: "a", order: 1, label: "Gemini", text: "Checking the 2026 figures." }] });
+    render({ elapsedMs: 6000, highlights: [{ id: "a", order: 1, label: "Gemini", text: "Checking the 2026 figures." }] });
     const lines = [...preview().querySelectorAll("p")].map(p => p.textContent);
     expect(lines).toEqual(["I'll ask other models."]);
     // The status line stays the step's while the models answer, no thought on it.
