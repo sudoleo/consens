@@ -3310,7 +3310,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     }
 }
 
-function renderBookmarksLoadMore() {
+function renderBookmarksLoadMore(retry = false) {
   document.getElementById("bookmarksLoadMore")?.remove();
   if (!bookmarksNextCursor) return;
   const container = document.getElementById("bookmarksContainer");
@@ -3319,7 +3319,8 @@ function renderBookmarksLoadMore() {
   button.type = "button";
   button.id = "bookmarksLoadMore";
   button.className = "bookmarks-load-more";
-  button.textContent = "Load more";
+  if (retry) button.dataset.retry = "";
+  button.textContent = retry ? "Try again" : "Load more";
   button.addEventListener("click", () => loadBookmarks({ append: true }));
   container.appendChild(button);
 }
@@ -3385,11 +3386,16 @@ async function loadBookmarks({ append = false, loadAll = false } = {}) {
   const requestId = ++bookmarksLoadRequestId;
   bookmarksLoading = true;
   const container = document.getElementById("bookmarksContainer");
+  const moreButton = append && document.getElementById("bookmarksLoadMore");
+  if (moreButton) {
+    moreButton.disabled = true;
+    moreButton.textContent = "Loading chats…";
+  }
   let loadedPages = 0;
   // The list as the pages that came draw it: "Load more" goes on from the
   // last of them.
-  const settle = () => {
-    renderBookmarksLoadMore();
+  const settle = (retry = false) => {
+    renderBookmarksLoadMore(retry);
     syncActiveBookmark();
     window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
     // The example questions predicted from the newest chats (composer-starters.js).
@@ -3461,12 +3467,15 @@ async function loadBookmarks({ append = false, loadAll = false } = {}) {
     // for the rest again. The search (loadAll) says it looked through only
     // some of the chats.
     if (loadedPages) {
-      settle();
+      settle(true);
       if (loadAll) window.App?.showPopup?.("More chats couldn’t be loaded.");
       return true;
     }
     if (!append || !window.bookmarksData?.length) renderBookmarksLoadError(container);
-    else window.App?.showPopup?.("More chats couldn’t be loaded.");
+    else {
+      renderBookmarksLoadMore(true);
+      window.App?.showPopup?.("More chats couldn’t be loaded.");
+    }
     return false;
   } finally {
     if (requestId === bookmarksLoadRequestId) bookmarksLoading = false;

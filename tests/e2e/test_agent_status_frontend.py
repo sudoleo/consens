@@ -237,9 +237,8 @@ def test_progress_paragraphs_collapse_at_final_and_reopen_with_keyboard(browser,
 
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True), (320, False)])
 def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, phase4_server, width, dark):
-    """Every account starts calm (no console commands by default): one line
-    in everyday words, while it thinks its newest thought, the command and its
-    output only in the history under the head."""
+    """Keep the agent's update readable as the step changes. The command
+    and its output belong to the history under the head."""
     context, page = _real_firebase_page(browser, phase4_server)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -276,21 +275,17 @@ def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, pha
             text:'I build the game first. Then I open it in the browser.'});
         }""")
         status = preview.locator(".agent-current-status")
-        # One line (a thin thought under the status did not fit): while it
-        # thinks, the line is its newest thought; the
-        # note may follow the summary's heading by a moment, which then stands
-        # its four seconds first.
-        expect(status).to_have_text("I build the game first.", timeout=8000)
+        update = preview.locator(".agent-progress-update")
+        expect(update).to_have_text("I build the game first. Then I open it in the browser.")
         page.evaluate("""command => {
           __emitAgent({version:1, step_id:'completion:1', kind:'tool', id:'c1', name:'vm_exec', status:'running',
             command, started_at:new Date().toISOString(),
             output:'added 212 packages in 9s' + String.fromCharCode(10) + 'vite v7.1.2 building for production...'});
         }""", command)
-        # The note stands its seconds, then the running step takes the line.
         expect(status).to_have_text("Working in the workspace…", timeout=8000)
-        # Nothing under it, nothing of the console in the live lines.
+        expect(update).to_be_visible()
         expect(preview.locator(".agent-progress-thought")).to_have_count(0)
-        expect(preview.locator(":scope > *")).to_have_count(1)
+        expect(preview.locator(":scope > *")).to_have_count(2)
         expect(preview.locator(".agent-vm, code, pre, .agent-vm-fold")).to_have_count(0)
         expect(preview).not_to_contain_text("npm")
         expect(preview).not_to_contain_text("vite")
@@ -314,6 +309,7 @@ def test_the_calm_line_says_what_the_agent_does_without_its_console(browser, pha
             path:'/home/sprite/game/src/snake.js'});
         }""")
         expect(status).to_have_text("Writing “snake.js”…")
+        expect(update).to_have_text("I build the game first. Then I open it in the browser.")
         expect(preview).not_to_contain_text("/home/sprite")
         assert not errors
     finally:

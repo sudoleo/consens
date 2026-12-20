@@ -466,6 +466,7 @@
   "Some earlier messages could not be displayed. Follow-ups still use the saved chat context.": "Einige frühere Nachrichten konnten nicht angezeigt werden. Nachfragen nutzen trotzdem den gespeicherten Chat-Kontext.",
   "The full saved conversation could not be loaded. Only the visible answer is available as follow-up context.": "Der gespeicherte Chat konnte nicht vollständig geladen werden. Als Kontext für Nachfragen steht nur die sichtbare Antwort zur Verfügung.",
   "Load more": "Mehr laden",
+  "Loading chats…": "Chats werden geladen…",
   "Your chats couldn’t be loaded.": "Deine Chats konnten nicht geladen werden.",
   "More chats couldn’t be loaded.": "Weitere Chats konnten nicht geladen werden.",
   "Opening chat": "Chat wird geöffnet",

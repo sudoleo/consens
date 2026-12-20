@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-// The calm view every account starts with (a casual user sees far too much,
-// and no console commands by default): under the head one line says in
-// everyday words what the agent does now, or while it thinks what it is
-// after, each held a while. The Display switch
-// "Detailed progress" (account setting detailed_progress) brings back the
-// lines in full; the history under the head keeps everything either way.
+// The calm view keeps the latest user-facing update above the status.
+// Commands and their output belong to Detailed progress and the timeline.
 function setup() {
   const app = loadScripts(["static/js/user-settings.js", "static/js/agent-activity.js"], { body: '<div id="host"></div>' });
   const { window } = app;
@@ -41,22 +37,20 @@ describe("the calm live view", () => {
     const { activity, events, render, preview, status, host, wait } = setup();
     activity.receive(events, note("completion:1", "I'll install the charting library first. Then I build the chart."));
     render();
-    // Before the step, the agent's own note is the line.
-    expect(status()).toBe("I'll install the charting library first.");
+    const update = preview().querySelector(".agent-progress-update");
+    expect(update.textContent).toBe("I'll install the charting library first. Then I build the chart.");
     activity.receive(events, tool({ name: "vm_exec", status: "running", command: "pip install pandas matplotlib",
       started_at: new Date().toISOString(), output: "Collecting pandas\nDownloading pandas-2.3.whl (12 MB)\n" }));
     render();
-    // The note stands its seconds, then the running step takes the line.
-    expect(status()).toBe("I'll install the charting library first.");
     wait(4100);
+    expect(preview().querySelector(".agent-progress-update")).toBe(update);
     expect(status()).toBe("Working in the workspace…");
     // Nothing of the console: no block, no code, no output, no command.
     expect(preview().querySelector(".agent-vm, code, pre, .agent-vm-fold")).toBeNull();
     expect(preview().textContent).not.toContain("pip");
     expect(preview().textContent).not.toContain("Collecting");
-    // One line of what it does, nothing under it (no thin subtitle).
     expect([...preview().children].map(child => child.className)).toEqual([
-      "agent-progress-step agent-current-status"]);
+      "agent-progress-update", "agent-progress-step agent-current-status"]);
     expect(preview().querySelector(".agent-current-status").getAttribute("role")).toBe("status");
     // The history under the head keeps the command, a click away.
     expect(host.querySelector(".agent-activity-content .agent-vm-target").textContent).toBe("pip install pandas matplotlib");
@@ -70,6 +64,32 @@ describe("the calm live view", () => {
     render();
     expect(preview().querySelector(".agent-vm-fold")).toBeNull();
     expect(preview().textContent).not.toContain("step");
+    activity.dispose(host);
+  });
+
+  it("replaces only the public sentence, never promotes reasoning or user instructions and clears stale updates", () => {
+    const { activity, events, render, preview, host } = setup();
+    const current = () => preview().querySelector(".agent-progress-update");
+    activity.receive(events, note("completion:0", "Ich prüfe die zwei Angebote."));
+    render();
+    const node = current();
+    expect(node.textContent).toBe("Ich prüfe die zwei Angebote.");
+    activity.receive(events, note("completion:1", "**-10 %** beim Grundpreis. " + "Detail ".repeat(50)));
+    activity.receive(events, { version: 1, kind: "progress", id: "completion:1/thinking", text: "Internal summary" });
+    render();
+    expect(current()).toBe(node);
+    expect(current().textContent).toBe("-10 % beim Grundpreis.");
+    expect(preview().textContent).not.toContain("Internal summary");
+    expect(host.querySelector(".agent-activity-content").textContent).toContain("Detail");
+    render({ reconnecting: true });
+    expect(current()).toBeNull();
+    activity.receive(events, { ...note("steer", "Nur die Zinsen."), from_user: true });
+    render();
+    expect(current()).toBeNull();
+    expect(host.querySelector(".agent-user-messages").textContent).toContain("Nur die Zinsen.");
+    activity.receive(events, note("completion:2", "$ cat file"));
+    render();
+    expect(preview().textContent).not.toContain("cat file");
     activity.dispose(host);
   });
 
@@ -280,13 +300,13 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("quotes the comparison models while they answer, and says why it waits for tokens", () => {
+  it("gives a public update priority over rotating highlights and yields to a token wait", () => {
     const { activity, events, render, preview, thought, host } = setup();
     activity.receive(events, note("completion:1", "I'll ask other models."));
     activity.receive(events, tool({ name: "compare_models", status: "running" }));
     render({ highlights: [{ id: "a", order: 1, label: "Gemini", text: "Checking the 2026 figures." }] });
     const lines = [...preview().querySelectorAll("p")].map(p => p.textContent);
-    expect(lines).toEqual(["Gemini: Checking the 2026 figures."]);
+    expect(lines).toEqual(["I'll ask other models."]);
     // The status line stays the step's while the models answer, no thought on it.
     expect(preview().querySelector(".agent-current-status")?.textContent ?? "").not.toContain("I'll ask other models.");
     activity.receive(events, tool({ name: "compare_models", status: "succeeded" }));
@@ -329,8 +349,8 @@ describe("the calm live view", () => {
     expect(preview().querySelector(".agent-notify-offer")).toBeNull();
     render({ runId: "r1", elapsedMs: 25000 });
     expect([...preview().children].map(child => child.className)).toEqual([
-      "agent-notify-offer", "agent-progress-step agent-current-status"]);
-    expect(status()).toBe("I compare the three offers.");
+      "agent-progress-update", "agent-notify-offer", "agent-progress-step agent-current-status"]);
+    expect(preview().firstChild.textContent).toBe("I compare the three offers.");
     const button = preview().querySelector(".agent-notify-offer button");
     expect(button.textContent).toBe("Notify me when it’s done");
     button.click();

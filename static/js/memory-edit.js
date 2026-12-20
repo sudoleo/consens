@@ -179,12 +179,27 @@
     }
   }
 
-  // Where a finger selected, the system's own menu (Copy, Look Up …) sits
-  // over the selection and its handles hang below the last line. Ours goes
-  // under the handle there, never under the system menu; with a mouse it
-  // stays right below the selection.
-  const TOUCH_HANDLE_PX = 28;
-  const SYSTEM_MENU_PX = 56;
+  // WebKit can put Copy on either side of the handles. Its frame isn't
+  // exposed to the page. Leave room for both on either side of the range.
+  const TOUCH_CLEARANCE = 84;
+
+  function touchMenuTop(rect, height, reader) {
+    const viewport = window.visualViewport;
+    let top = (viewport?.offsetTop || 0) + 10;
+    let bottom = top + (viewport?.height || window.innerHeight) - 20;
+    if (!reader) {
+      const header = document.querySelector(".app-mobile-header")?.getBoundingClientRect();
+      const composer = document.querySelector(".input-section")?.getBoundingClientRect();
+      if (header?.height) top = Math.max(top, header.bottom + 8);
+      if (composer?.height && composer.top > top) bottom = Math.min(bottom, composer.top - 8);
+    }
+    const below = rect.bottom + TOUCH_CLEARANCE;
+    const above = rect.top - TOUCH_CLEARANCE - height;
+    if (below + height <= bottom) return below;
+    if (above >= top) return above;
+    // A selection spanning the screen leaves only the farther edge.
+    return bottom - rect.bottom >= rect.top - top ? Math.max(top, bottom - height) : top;
+  }
 
   function showSelection(text, kind, rect, sourceNode = null, { touch = lastPointer === "touch" || lastPointer === "pen" } = {}) {
     if (!text || text.length > 2000 || !rect) return hideMenu();
@@ -218,10 +233,9 @@
       const menuHeight = menu.offsetHeight;
       const center = rect.left + (rect.width / 2);
       const left = Math.max(10, Math.min(window.innerWidth - menuWidth - 10, center - (menuWidth / 2)));
-      const below = rect.bottom + (touch ? TOUCH_HANDLE_PX : 10);
-      const top = below + menuHeight <= window.innerHeight - 10
-        ? below
-        : Math.max(10, rect.top - menuHeight - (touch ? SYSTEM_MENU_PX : 10));
+      const below = rect.bottom + 10;
+      const top = touch ? touchMenuTop(rect, menuHeight, readerDialog)
+        : below + menuHeight <= window.innerHeight - 10 ? below : Math.max(10, rect.top - menuHeight - 10);
       menu.style.left = `${left}px`;
       menu.style.top = `${top}px`;
       menu.style.visibility = "visible";

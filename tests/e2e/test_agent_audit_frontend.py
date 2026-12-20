@@ -447,7 +447,7 @@ def test_a_reviewers_marks_stand_while_the_other_still_reviews(browser, phase4_s
         expect(body.locator(".cx-claim.is-audit").filter(has_text="The arena floor was rebuilt in 2023.")).not_to_have_count(0)
         expect(body.locator(".cx-claim.is-audit").filter(has_text="It held about 50,000 spectators")).to_have_count(0)
         row = page.locator("#agentAnswer .agent-review")
-        expect(row.locator(".agent-review-status")).to_have_text("Reviewing the answer…")
+        expect(row.locator(".agent-review-status")).to_have_text("1 of 2 reviews in")
         marks = row.locator(".agent-review-reviewers .agent-review-reviewer")
         expect(marks.nth(0)).to_have_attribute("data-state", "done")
         expect(marks.nth(1)).to_have_attribute("data-state", "working")
@@ -800,7 +800,7 @@ def test_a_reviewers_first_notes_stand_in_the_grey_while_the_other_still_reviews
         expect(swept.filter(has_text="It held about 50,000 spectators")).to_have_count(0)
         expect(body.locator(".cx-claim.is-audit")).to_have_count(0)
         row = page.locator("#agentAnswer .agent-review")
-        expect(row.locator(".agent-review-status")).to_have_text("Reviewing the answer…")
+        expect(row.locator(".agent-review-status")).to_have_text("1 of 2 reviews in")
         expect(row.locator(".agent-review-findings")).to_have_count(0)
         marks = row.locator(".agent-review-reviewers .agent-review-reviewer")
         expect(marks.nth(0)).to_have_attribute("data-state", "done")
@@ -939,14 +939,13 @@ ANSWER_TOPS = """() => { App.userSettings.set('findings_to_agent', true); window
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_live_line_stays_over_the_answer_while_it_is_refined(browser, phase4_server, width):
     """With notes passed to the agent the answer may still change after its
-    last word: the live line stays over it, with its mark and sheen, and says
-    "Refining the answer…" instead of leaving at the answer's first word."""
+    last word. The line stays above it and counts the notes being checked."""
     context, page, errors = open_audit_page(browser, phase4_server, width, False,
                                             feedback_events("checking", handover=False), hang_live=True,
                                             before_send=lambda page: page.evaluate(ANSWER_TOPS))
     try:
         line = page.locator("#agentAnswer .agent-progress .agent-current-status")
-        expect(line).to_have_text("Refining the answer…")
+        expect(line).to_have_text("Checking 2 notes…")
         expect(line).to_be_visible()
         body = page.locator("#agentAnswerBody")
         expect(body.locator(".cx-claim.is-agent-checking")).not_to_have_count(0)

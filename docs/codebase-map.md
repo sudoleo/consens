@@ -1729,7 +1729,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   höchstens 360 px): oben immer das Suchfeld (44 px, `--well`; Fokus sucht
   im selben Bildschirm, „Cancel“ `#chatSearchCancel` beendet die Suche,
   `app-init.js`), Chats 48 px, Überschriften
-  der Gruppen klebend mit Verlauf, kein Schließkreuz (`#sidebarToggleInner`
+  der Gruppen scrollen mit der Liste, kein Schließkreuz (`#sidebarToggleInner`
   bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
   Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
   ihr Zeilenmenü als Blatt (`App.haptic("light")`). Bei gespeicherten Chats
@@ -1742,8 +1742,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Berührung spät an, lässt iOS sonst ein Bild der gedrückten Zeile samt
   Schatten bis zum nächsten Tippen stehen. Ohne Hover gehört die ganze Breite dem Titel, erst bei
   Tastaturfokus erhält die Menütaste Platz. Die
-  Liste lädt beim Scrollen nach (`IntersectionObserver` auf
-  `#bookmarksLoadMore`, am Handy als Skelettzeilen gezeichnet). Am Fuß
+  Liste beobachtet `#bookmarksLoadMore` nur bei geöffnetem Verlauf bis
+  640 px. So lädt sie auch nach, wenn das Listenende bereits beim Öffnen
+  sichtbar ist. Die Taste zeigt den laufenden Abruf. Bei einem Fehler
+  bleibt der letzte Cursor erhalten und `data-retry` wartet auf einen Tipp.
+  Am Fuß
   verschiebt `mobile-header.js` auf dem Handy `#mobileSidebarViews` und
   `#newRunButton` in die `.sidebar-footer-row`. Einstellungen und Watches
   stehen links als Symbole, „Neuer Chat“ rechts als gefüllter Knopf.
@@ -4835,7 +4838,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Evidenzzeile): ein Blatt über `App.popover` mit einer Zeile aus Glyphe und
   Wort je Zelle, die das Stylesheet am Handy ausblendet (`display: none`,
   im mobilen Browser „Answers“, bei wenig Platz auch Watch). Auf dem iPhone
-  mit nativem Editor stehen im Chat nur „…“ und die direkten Quellen.
+  mit nativem Editor stehen im Chat „…“ und die direkten Quellen. Bei
+  ausgeschalteten Prüfern ohne weitere Belege bleiben die Aktionen direkt
+  sichtbar.
   `opener` gibt der aufgerufenen Aktion die sichtbare Taste für die
   Fokusrückgabe. Das Menü löst die Aktion der Originalzelle aus. Details
   unter „Die Leiste unter einer Agent-Antwort“.
@@ -6767,9 +6772,11 @@ in `_step` vor der Abrechnung, vorher erst in `_finish_merged`). Folgt doch ein
 Toolcall, nimmt `_retract` den Text per Status `retract` mit `clear_response`
 zurück und zeigt seit 2026-10-28 den ganzen Schritttext als Notiz `note` in der
 Zeitleiste (`NOTE_CHARS` = 8000, Zeilen bleiben; auch nie gestreamter kurzer
-Text). Schon gezeigter Text wandert, sobald der Client den Aufruf meldet
-(Status `tool_call` aus `AgentCompletion.stream`, `_move_preamble`; mit `tool`
-ist er zugleich der Schritt der Live-Zeile, „Ruhige Live-Zeile“); folgen nur
+Text). Sobald `AgentCompletion.stream` im Status `tool_call` ein Werkzeug mit
+Ergebnisbedarf benennt, gibt `_move_preamble` auch den kurzen Text frei.
+So erscheint die Zwischenantwort bereits beim Schreiben der Argumente.
+`published_note` verhindert eine doppelte Meldung am Schrittende.
+Ergänzungen aktualisieren dieselbe ID `<step>/note`. Folgen nur
 `SIDE_TOOLS` (`update_memory`, `prepare_watch`, `prepare_settings_change`,
 `update_plan` mit fertigem Plan, `prepare_pull_request`), bleibt der Text die
 Antwort (`_answered_with_tools`), aber nur, wenn ihre Ergebnisse angenommen sind
@@ -7745,7 +7752,9 @@ bestehenden Proxy `/api/topics/favicon` oder dem Globus als Ersatz. Die
 zugängliche Beschriftung und die Liste zählen weiterhin alle verlinkten
 Seiten. Im nativen Chat öffnet „Quellen“ direkt das Quellenblatt. Die
 anderen Aktionen stehen im Menü „…“ derselben Antwort, auch im Verlauf
-und bei Antworten ohne Prüfung. Beide Ziele sind mindestens 44 pt hoch.
+und bei Antworten ohne Prüfung. Ausnahme bei `data-state="off"` ohne
+Quellen oder Vergleiche sind die direkt sichtbaren Aktionen. Alle Ziele
+sind mindestens 44 pt hoch.
 `AnswerSymbols` liefert lokal gerenderte SF Symbols, bei fehlender
 Unterstützung bleiben die SVG-Symbole verwendbar.
 
@@ -7791,9 +7800,9 @@ und wird beim Verbergen/Turnwechsel aufgeräumt. Darunter wechseln sich die kurz
 Fortschrittsabsätze des Steuerungsmodells und bestätigte Toolschritte in ihrer
 Ereignisreihenfolge ab. Laufende Schritte aktualisieren sich im selben DOM-Knoten
 zu abgeschlossenen Schritten; ohne aktives Tool steht der aktuelle Thinking-/
-Writing-/Review-Status am Ende. Fortschrittsabsätze sind im hellen Modus dunkelgrau
-und im dunklen hellgrau, damit sie sich von der Antwort abheben. Arbeitsschritte
-tragen dieselbe Sekundärtinte; in Forced Colors gilt für beide `CanvasText`.
+Writing-/Review-Status am Ende. Kurze Zwischenantworten haben die Schriftgröße
+und Farbe der Antwort. Weitere Fortschrittsabsätze und Arbeitsschritte
+tragen die Sekundärfarbe. In Forced Colors gilt für beide `CanvasText`.
 Aufgeklappt ist der Verlauf seit 2026-10-23 eine Zeitleiste ohne Rahmen und
 ohne Linie über die Spalte (`.agent-activity-timeline`): je Eintrag ein Punkt
 auf einer dünnen Schiene, die jeder Eintrag selbst zeichnet (vom Abstand
@@ -7810,21 +7819,20 @@ Funds in Ampelfarbe); am Ende steht leise `.agent-activity-run-details` mit
 `label(settings)` (Modell, Reasoning nur wenn nicht Standard). Der Container
 `.agent-answer-activity` ist `flow-root`, damit beim Auf- und Zuklappen nichts
 darunter springt (`tests/e2e/test_agent_activity_motion_frontend.py`).
-Was der Agent neben einem Toolcall schreibt, ist seine Notiz zur Arbeit
-(`_retract` → `note`, siehe „Die Antwort schreibt der Agent selbst“) und wird in
-`agent_activity` gespeichert, nicht in der Antwort oder den neutralen
-Vergleichsaufträgen. Bis 2026-10-31 hatten `compare_models`, `check_text` und
-`read_source` dafür ein Feld `status_update` (`ProgressArgs`, bis 400 Zeichen,
-als `activity` `kind: progress` vor dem Toolstart). Provider-Reasoning des Chat-Steuerungsmodells
-wird nicht mehr als Live-Status oder Chatverlauf projiziert; vollständige private
-Fortsetzungsdaten bleiben im laufenden Provider-Protokoll.
+Für längere Aufgaben bittet `AGENT_AUDIT_ANSWER_SECTION` um kurze
+Zwischenantworten in der Sprache des Nutzers, beim ersten größeren Schritt
+und bei Erkenntnissen, die das Vorgehen ändern. Der Agent schreibt sie
+neben den Werkzeugaufruf. Sie bleiben in `agent_activity`, getrennt von
+Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 
-**Ruhige Live-Zeile (seit 2026-11-01, Standard für alle).** Max: „Für einen
-casual Nutzer zeigen sie viel zu viel … er soll keine Konsolenbefehle sehen
-(per default).“ Ohne die Kontoeinstellung `detailed_progress` (Display →
-Detailed progress) baut `renderActivity` statt der vollen Live-Absätze nur
-eine Zeile `calm-status` (bis 2026-11-04 darunter `calm-thought` als dünner,
-eingerückter Untertitel; Max: „passt da nicht hin“): in Alltagsworten, was der Agent
+**Ruhige Live-Zeile.** Ohne `detailed_progress` zeigt `liveUpdate` die
+jüngste `/note` als eigenen Absatz über der Statuszeile. Die erste Zeile
+darf bis zu 220 Zeichen haben, sonst kommt der erste vollständige Satz
+dieser Länge infrage. Die aufklappbare Aktivität enthält den ganzen Text.
+Eine Nutzernachricht oder Pause löst das Update ab. Bei Verbindungsabbruch,
+Token-Wartezeit und Antwort übernimmt der jeweilige Status. Gedankenauszüge
+und Werkzeugausgaben liefern keine Zwischenantworten. In der Detailansicht
+steht die Notiz direkt beim Schritt. Der Status `calm-status` sagt, was der Agent
 gerade tut (`calmStep`: Arbeitsplatz-Befehle und Prozesse „Working in the
 workspace…“, Pakete bei ihrem Namen „Installing ffmpeg…“ (seit 2026-11-10;
 vorher „Setting up the workspace…“, was sich wie ein langsamer Start las),
@@ -7835,8 +7843,8 @@ Schritt läuft, statt dessen der neueste Gedanke seit dem letzten Schritt
 (`calmThought`: die neueste Überschrift einer Reasoning-Zusammenfassung, sonst
 der neueste vollständige Satz ≤ 120 Zeichen mit mindestens sechs Wörtern und
 Großbuchstaben vorn (`THOUGHT_WORDS`, gegen Fetzen wie „Also maybe share
-nothing.“), bei einer Notiz ihr erster; ein längerer lässt den alten stehen,
-gekürzt wird nichts). Sie behält Zeichen und Schimmer und blendet weich über
+nothing.“), bei einer Fortschrittsmeldung ihr erster. Ein längerer
+lässt den alten stehen). Sie behält Zeichen und Schimmer und blendet weich über
 (`fade`). **Die ersten Sekunden:** Ab dem Klick heißt die Zeile „Analyzing your
 message…“, bis das Modell sein erstes eigenes Zeichen gibt (`opening`: kein
 Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
@@ -7868,8 +7876,8 @@ p50 je Modell, dazu rund 0,4 s Vorlauf) sonst nur das Wort stand und der
 Schimmer zwischen zwei Durchgängen. Die Uhr im Kopf (`updateClock`) wartet per
 Timeout auf die nächste volle Sekunde statt eine Sekunde ab dem letzten
 Render: Jede Meldung startet sie neu, und „0 Sek.“ stand sonst bis zu 1,4 s.
-Während Vergleichsmodelle antworten, steht darunter deren Zitat
-(`comparisonLine`), beim Warten auf Tokens der Grund. `pace` hält jeden Text
+Während Vergleichsmodelle antworten, steht ohne Zwischenantwort darunter
+deren Zitat (`comparisonLine`), beim Warten auf Tokens der Grund. `pace` hält jeden Text
 seine eigene Zeit (Status 1,2 s, Gedanke 4 s, auch wenn ein Schritt folgt); was dazwischen kommt und geht, erscheint nie, der
 neueste Stand übernimmt per eigenem Timer. Kein „Ran 4 commands“-Stapel, kein
 `<code>`/`<pre>`, keine Ausgabe. Es bleiben Plan-Checkliste und Seitenkarte
@@ -7918,8 +7926,9 @@ Hinweis statt einer leeren Trennlinie. Zusätzliche Modellaufrufe entstehen nich
 `agentActivity.reveal` blendet neue Absätze und den ersten Antworttext mit 4 px
 Versatz über 220 ms ein; weitere Streaming-Chunks starten keine neue Animation.
 Statuswechsel blenden über 160 ms über. Die Live-Vorschau wächst bzw. verschwindet
-mit animierter Höhe und Abständen; der Verlauf öffnet/schließt mit gemessenen
-Höhen über die Web Animations API. Inhalte bleiben beim Schließen kurz sichtbar,
+mit animierter Höhe und Abständen. In `html.native-chat` nehmen eintreffende
+Schritte sofort den ganzen Platz ein, damit keine Zeile angeschnitten wird.
+Der Verlauf öffnet und schließt mit gemessenen Höhen über die Web Animations API. Inhalte bleiben beim Schließen kurz sichtbar,
 sind aber sofort `inert` (Live-Vorschau zusätzlich `aria-hidden`); erst danach
 werden sie verborgen/entfernt. Schnelle Richtungswechsel brechen alte Animationen
 ab, `agentActivity.dispose` räumt sie beim Turnwechsel ab. Reduced Motion und
@@ -8651,8 +8660,9 @@ Browser: Composer-Marken `.reviewers-off` (nur das Logo blasst ab, die
 `AUDIT_ENDED`), in den Einstellungen die Folgen in ganzen Sätzen
 (`#reviewersNote`). Bei einem präzisen Zeiger mit Hover erscheint der Hinweis
 für `off` zusammen mit den Antwortaktionen bei Hover oder Tastaturfokus in
-der Antwort (`components-watch.css`). Auf Touch bleibt er sichtbar. Laufende
-und fehlgeschlagene Prüfungen bleiben auf allen Geräten sichtbar.
+der Antwort (`components-watch.css`). Im iPhone-Chat steht die Begründung
+für `off` nur in der aufklappbaren Aktivität (`renderAuditActivity`).
+Laufende und fehlgeschlagene Prüfungen bleiben auf allen Geräten sichtbar.
 Ein- und ausschalten geht auch im Menü der Prüfer
 (Schalter neben „Reviewers“, `model-picker.js` `createReviewersSwitch` →
 `agent-mode.js` `App.switchReviewers`): aus = `off`, an = der Wert vor dem
@@ -8856,8 +8866,14 @@ sagt es stattdessen die Live-Zeile, und der Kopf zeigt nur seine Zeit: Die
 Zeile weicht dann nicht beim ersten Wort der Antwort, sondern bleibt über ihr
 stehen (`standing`, eine Zeile, auch mit `detailed_progress`): „Writing
 answer…“, sobald die Prüfung eine Version der Antwort hält „Refining the
-answer…“, mit Marke und Glanz wie jeder laufende Schritt (`.is-refining` für
-die Zeile in der geöffneten Aktivität), und gleitet zu (`hidePreview`), wenn
+answer…“. `agentReview.liveProgress` nennt während der Prüfung die Anzahl
+abgegebener Schlussprüfungen, beim Korrigieren die Anzahl der gerade geprüften
+Anmerkungen. Der iPhone-Chat zeigt das im Aktivitätskopf (`inlinePhase`),
+auch wenn die Antwort schon fertig ist und die Prüfung noch läuft. Die
+aufgeklappte Aktivität nennt denselben Zwischenstand.
+Damit bleibt der erste Absatz an seinem Platz. Im Browser erscheint der
+Fortschritt mit Marke und Glanz wie jeder laufende Schritt (`.is-refining` für
+die Zeile in der geöffneten Aktivität). Die Zeile gleitet zu (`hidePreview`), wenn
 Prüfer und Agent durch sind; die Antwort rückt dabei einmal um diese Zeile
 nach oben. Sie wird gehalten, nie zurückgeholt: Eine Zeile, die über der
 geschriebenen Antwort wieder erschiene, schöbe sie nach unten; ohne das
@@ -10926,9 +10942,11 @@ damit Composer und Memory wieder fokussierbar sind. Das Menü kommt mit der
 Maus auf `mouseup`, mit Shift auf `keyup`, und seit 2026-10-20 (Apple-Audit
 F7) nach einer Berührung über `selectionchange`: ein Finger wählt ohne
 `mouseup`. Solange die Griffe wandern, wartet es (unsichtbar), steht die
-Auswahl 350 ms still, erscheint es unter dem Griff (28 px unter der Auswahl,
-nie dort, wo das Kopieren-Menü des Systems sitzt; ohne Platz darunter 56 px
-darüber); verschwindet die Auswahl, geht das Menü mit (außer der Finger ist
+Auswahl 350 ms still, reserviert `touchMenuTop` unter oder über ihr
+84 px für Griffe und Systemmenü. WebKit meldet dessen Lage nicht. Der
+sichtbare Viewport, Kopf und Eingabefeld begrenzen den Platz. Bei einer
+bildschirmfüllenden Auswahl bleibt der weiter entfernte Rand. Verschwindet
+die Auswahl, geht das Menü mit (außer der Finger ist
 auf dem Menü). Auf Touch haben die Aktionen 44-px-Flächen.
 `tests/e2e/test_touch_selection.py` wählt ohne Maus-Ereignis.
 Die originalen `.response-box`-IDs bleiben versteckte Render-/Konfigurationsziele;

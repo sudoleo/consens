@@ -4713,28 +4713,21 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .sidebar .sidebar-model-entry > svg { width: 22px; height: 22px; flex-basis: 22px; }
 
-  /* The list: what scrolls is the list alone; it runs out softly at the
-     foot, and each heading stays on top while its group passes under it. */
+  /* The headings share one parent. Sticky siblings would pile up under
+     Search. Only the Projects button needs a positioning context. */
   .sidebar > .sidebar-content {
     flex: 1 1 auto; min-height: 0; margin: 8px 0 0; padding: 0 0 24px;
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
     mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   }
   .sidebar .chat-list-heading {
-    position: sticky; top: 0; z-index: 1;
     margin: 12px 0 0; padding: 8px 12px 6px;
-    background: var(--sidebar-bg);
     font-size: var(--font-size-ui);
-  }
-  /* Below a heading on top the rows fade in instead of being cut. */
-  .sidebar .chat-list-heading::after {
-    content: ""; position: absolute; inset: 100% 0 auto; height: 8px;
-    background: linear-gradient(var(--sidebar-bg), transparent); pointer-events: none;
   }
   #bookmarksContainer > .chat-list-heading:not(.chat-list-heading ~ .chat-list-heading) { margin-top: 0; }
   /* The heading itself creates a project. Its named button remains
      available to VoiceOver and keyboard users. */
-  .sidebar .chat-projects-heading { min-height: 44px; box-sizing: border-box; }
+  .sidebar .chat-projects-heading { position: relative; min-height: 44px; box-sizing: border-box; }
   .chat-projects-add { position: absolute; inset: 0; width: 100%; height: auto; margin: 0; }
   .chat-projects-add svg { display: none; }
   .chat-projects-add:focus-visible { outline-offset: -2px; }
@@ -4754,18 +4747,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .chat-project-glyph { width: 20px; height: 20px; }
   .chat-project-empty { min-height: 44px; padding-left: 48px; font-size: var(--font-size-sm); }
 
-  /* More chats come as the list nears its end (chat-list.js): two rows of
-     the loading material in the place of a button. */
+  /* Keep a touch target even if automatic pagination is unavailable. */
   .sidebar #bookmarksLoadMore {
-    display: grid; gap: 0; width: 100%; height: 96px; margin: 0; padding: 0;
-    border: 0; background: none; color: transparent; font-size: 0; pointer-events: none;
+    width: 100%; min-height: 44px; margin: 0; padding: 8px 12px;
+    border: 0; color: var(--ink-2); font-size: var(--font-size-ui);
   }
-  .sidebar #bookmarksLoadMore::before,
-  .sidebar #bookmarksLoadMore::after {
-    content: ""; align-self: center; height: 12px; margin: 0 44px 0 12px; border-radius: var(--radius-2xs);
-    background: color-mix(in srgb, var(--ink) 8%, transparent);
-  }
-  .sidebar #bookmarksLoadMore::after { margin-right: 120px; }
 
   /* mobile-header.js puts Watches and New chat beside Settings.
      The sign-in action for guests takes the line above them. */

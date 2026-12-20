@@ -2220,13 +2220,9 @@ class DelegationLoop(AgentLoop):
                             if event["type"] == "activity":
                                 if event["kind"] == "usage":
                                     continue
-                                # Chat progress is explicitly written for the user in
-                                # tool arguments. Provider reasoning remains continuation
-                                # data, never a substitute for a status update...
+                                # Keep provider summaries distinct from the agent's
+                                # own words beside a call (the /note event).
                                 if self.comparison and event["kind"] == "reasoning":
-                                    # ...except in a step that may write the answer:
-                                    # minutes of silent thinking look like a stalled
-                                    # run. One updated line: the newest verbatim excerpt.
                                     compact = thinking.update(event) if thinking else None
                                     if not compact:
                                         continue
@@ -2237,7 +2233,7 @@ class DelegationLoop(AgentLoop):
                             if event and event["type"] == "activity" and event.get("id") == f"{step}/tool_call":
                                 yield event
                                 if stream_answer and self.merged:
-                                    yield from self._move_preamble(value)
+                                    yield from self._move_preamble(value, event.get("tool"))
                                 continue
                             if event and event["type"] == "delta" and stream_answer:
                                 event = self._candidate_delta(value)
@@ -3655,18 +3651,25 @@ class DelegationLoop(AgentLoop):
             text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
             if len(text) > NOTE_CHARS:
                 text = text[:NOTE_CHARS - 1].rstrip() + "\u2026"
-            if text:
-                # The same id on every call: a later, longer text replaces it.
+            if text and text != getattr(value, "published_note", ""):
+                # The step can append words after the call began. Only a
+                # change merits another event with the same id.
+                value.published_note = text
                 yield self.activity({"step_id": value.step_id, "id": "note", "kind": "progress", "text": text})
 
-    def _move_preamble(self, value):
-        """A tool call began after text that already shows as the answer: the
-        text moves into the timeline now, not once the call's arguments have
-        streamed. Not for calls that leave a written answer standing
-        (SIDE_TOOLS, _answered_with_tools), nor while a call has no name yet."""
+    def _move_preamble(self, value, tool=None):
+        """A file's contents can take a long time to stream as arguments.
+        Release even a held sentence once the provider names a tool that
+        needs results. A name fragment could still become a SIDE_TOOL."""
         from app.services.agent_answer_mode import SIDE_TOOLS
+        if not value.text.strip():
+            return
+        if tool and tool not in SIDE_TOOLS:
+            yield from self._retract(value, note=True)
+            return
         names = [part["function"]["name"] for part in value._tool_parts.values()]
-        if getattr(value, "published", "") and names and all(names) and not set(names) <= SIDE_TOOLS:
+        if getattr(value, "published", "") and any(
+                not any(side.startswith(name) for side in SIDE_TOOLS) for name in names):
             yield from self._retract(value, note=True)
 
     def _answered_with_tools(self, value):

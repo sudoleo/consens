@@ -540,8 +540,14 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
       flex: none;
       min-width: 44px;
       min-height: 44px;
+      /* Centre the 24pt mark on the text edge's first 24pt, keeping
+         the extra touch area in the gutter. */
+      margin-inline-start: -10px;
       padding: 0;
       justify-content: center;
+    }
+    & .agent-activity:not(.has-check-note) > summary .agent-model-stack:has(> .agent-inline-model + .agent-inline-model) {
+      margin-inline-start: 0;
     }
     & .agent-activity:not(.has-check-note) > summary .agent-model-stack .agent-inline-model:first-child { margin-left: 0; }
     & .agent-activity:not(.has-check-note) > summary .agent-inline-controls { margin-left: auto; }
@@ -550,9 +556,14 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & :is(.agent-answer > .consensus-answer-body, .thread-history-answer-body) > p:not(:last-child) {
       margin-bottom: .76em;
     }
-    /* The menu reads display:none, not hidden. Unavailable actions
-       never become menu entries. Keep progress and errors in the chat. */
-    & :is(.agent-review, .agent-watch-pill-row):has(> .agent-more-pill) {
+    /* A deliberate opt-out lives in Activity. Progress and failures
+       still belong beside the answer. */
+    & .agent-review > .agent-review-status[data-state="off"] { display: none; }
+    /* The menu lists actions hidden by CSS. With reviewers off and
+       no evidence, keep the direct action buttons instead of a lone … */
+    & :is(.agent-watch-pill-row,
+          .agent-review:not(:has(> .agent-review-status[data-state="off"])),
+          .agent-review:has(> .agent-evidence-grid > .agent-evidence-link:not([hidden]))):has(> .agent-more-pill) {
       margin-top: 6px;
       & > .agent-evidence-grid > .agent-evidence-link:not([data-section="sources"]),
       & > .consensus-share-pill:not(.agent-more-pill) { display: none; }

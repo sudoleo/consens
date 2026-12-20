@@ -397,7 +397,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(host.querySelector(".agent-activity").classList.contains("is-refining")).toBe(true);
     activity.render(host, { ...after, review: review({ feedback: { status: "checking",
       findings: findings("checking", { delivered: "final" }) } }) });
-    expect([said(), head(host)]).toEqual(["Refining the answer…", "Answer in 14s"]);
+    expect([said(), head(host)]).toEqual(["Checking 3 notes…", "Answer in 14s"]);
     // Through: the line closes, the head says what came of it.
     activity.render(host, { ...after, reviewLive: false, reviewEnded: true, review: review({ feedback: { status: "done",
       findings: findings("disputed", { delivered: "final", reason: "So." }) } }) });
@@ -424,6 +424,13 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     expect(render({ elapsedMs: 14000, review: live })).toBe("Refining · 14s");
     expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false }))
       .toBe("Answer in 14s · refining…");
+    live.audit.reviewers[0].status = "completed";
+    expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false }))
+      .toBe("Answer in 14s · 1 of 2 reviews in");
+    delete live.audit.feedback;
+    const tail = { elapsedMs: 14300, review: live, running: false, status: "succeeded", refines: false };
+    expect(render({ ...tail, reviewEnded: false })).toBe("Answer in 14s · 1 of 2 reviews in");
+    expect(render({ ...tail, reviewEnded: true, reviewLive: false })).toBe("Activity · 14s");
     activity.dispose(host);
     app.dom.window.close();
   });

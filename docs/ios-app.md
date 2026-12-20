@@ -279,7 +279,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   mit 44 pt Breite und den aktuellen Prüfstatus. Ein Tipp auf die
   Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** übernimmt nur Text.
   Ältere Clients behalten die Web-Menüs.
-- „…“ öffnet die jeweils verfügbaren Aktionen. „Quellen“ zeigt bis zu
+- Der Chat zeigt die letzte Zwischenantwort über dem laufenden Schritt.
+  Die Zahl der abgeschlossenen Prüfungen und anschließend die Zahl der
+  bearbeiteten Anmerkungen stehen im Aktivitätskopf. Bei ausgeschalteten
+  Prüfern erklärt die aufgeklappte Aktivität, warum die Prüfung entfiel.
+- „…“ öffnet die verfügbaren Aktionen. Bei ausgeschalteten Prüfern
+  und ohne Quellen oder Vergleiche stehen die Aktionen direkt unter der
+  Antwort. „Quellen“ zeigt bis zu
   drei verschiedene Websites und öffnet die Liste aller Quellseiten.
   Ein fehlendes Bild lässt die Größe der Taste unverändert.
 

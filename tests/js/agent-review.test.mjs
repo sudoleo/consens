@@ -921,7 +921,7 @@ it('shows a finished reviewer\'s marks and notes while the others still review',
   expect(w.renderStoredAuditMarks.mock.calls[0][1]).toBe(early.audit);
   const row = d.querySelector('.agent-review');
   const status = row.querySelector('.agent-review-status');
-  expect([status.textContent, status.dataset.state]).toEqual(['Reviewing the answer…', 'running']);
+  expect([status.textContent, status.dataset.state]).toEqual(['1 of 3 reviews in', 'running']);
   expect([...row.querySelectorAll('.agent-review-reviewer')].map(mark => mark.dataset.state)).toEqual(['done', 'working', 'working']);
   const notes = row.querySelector('.agent-evidence-link');
   expect([notes.disabled, notes.classList.contains('is-pending'), notes.textContent]).toEqual([false, false, 'Notes2']);
@@ -977,7 +977,7 @@ it('shows the review in the duration disclosure and opens its notes', () => {
   // A reviewer is through with notes: they can be read in that place while
   // the others still review.
   w.App.agentReview.renderActivity(details, earlyReview(), 'Exact answer.');
-  expect(details.textContent).toContain('Reviewing the answer…');
+  expect(details.textContent).toContain('1 of 3 reviews in');
   expect(details.querySelector('.is-reserved')).toBeNull();
   expect(details.querySelector('.agent-activity-insight-actions button').disabled).toBe(false);
   w.App.agentReview.renderActivity(details, auditReview(), 'Exact answer.');
@@ -1442,6 +1442,10 @@ it.each(['off', 'required'])('says an answer nobody reviewed by the account\'s s
     const row = d.querySelector('.agent-review > .agent-review-status');
     expect(row.textContent).toBe(words);
     expect(row.dataset.state).toBe('off');
+    const details = d.createElement('div');
+    w.App.agentReview.renderActivity(details, review, 'Exact answer.');
+    expect(details.hidden).toBe(false);
+    expect(details.textContent).toContain(setting === 'off' ? 'reviewers were off' : 'only work in the workspace');
     expect(w.renderStoredAuditMarks).not.toHaveBeenCalled();
     // No Notes to read or to wait for, the sources stay.
     expect([...d.querySelectorAll('.agent-evidence-link')].map(b => b.getAttribute('aria-label'))).toEqual(['1 source']);

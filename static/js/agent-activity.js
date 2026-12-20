@@ -537,7 +537,9 @@
   function settle(view, change) {
     const preview = view.preview;
     // Lines on their way out keep their exit: settling them would cancel it.
-    const quiet = view.previewExit || offscreenUpdate || quietMotion?.matches || view.details.open
+    // On the phone a second step can arrive during the height animation,
+    // leaving half a command behind the clip. Fade the lines in place.
+    const quiet = nativeChat() || view.previewExit || offscreenUpdate || quietMotion?.matches || view.details.open
       || preview.hidden || !preview.isConnected || !preview.childElementCount;
     if (quiet) { change(); return false; }
     const was = shown(preview);
@@ -810,6 +812,21 @@
   const HEADING = /^\s*(?:\*\*([^*]+)\*\*|__([^_]+)__|#{1,6}\s+(.+?))\s*$/;
   const plain = line => line.replace(/^[#*>\s-]+/, '').replace(/^\d{1,3}[.)]\s+/, '')
     .replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
+  const UPDATE_CHARS = 220;
+  // Only /note is addressed to the reader. A steering message or pause
+  // can change the task, so an earlier update no longer speaks for it.
+  function liveUpdate(events) {
+    const last = events.findLast(item => item.kind === 'hold' || (item.kind === 'progress'
+      && (item.from_user || item.id?.endsWith('/note'))));
+    if (!last || last.kind === 'hold' || last.from_user || !last.text) return '';
+    const line = last.text.split('\n', 1)[0].trim();
+    if (/^(?:```|~~~|\$ |<|[|{])/.test(line)) return '';
+    // A minus sign or a leading number can be part of a finding.
+    const text = line.replace(/^(?:#{1,6}|[-*>])\s+/, '').replace(/(\*\*|__|`)(.+?)\1/g, '$2').trim();
+    if (text.length <= UPDATE_CHARS) return text;
+    const first = sentences(text)[0];
+    return first?.length <= UPDATE_CHARS ? first : '';
+  }
   function calmThought(item) {
     const lines = String(item.text || '').split('\n');
     if (item.kind === 'reasoning') {
@@ -1965,8 +1982,9 @@
     const writing = latest ? latest.status === "responding" && !afterLatest.some(item => item.kind === "tool") : responding;
     // The reviewers review the fixed answer (see phase); before it, the AIs
     // the agent asked answer (compare_models).
-    const reviewStage = phase({ review }) === "reviewing" ? "Reviewing the answer…"
-      : review?.comparisons?.some(c => c.status === "running") ? "Comparing perspectives…" : null;
+    const reviewing = phase({ review }) === 'reviewing';
+    const comparingModels = !reviewing && review?.comparisons?.some(c => c.status === 'running');
+    const reviewStage = reviewing ? "Reviewing the answer…" : comparingModels ? "Comparing perspectives…" : null;
     const waiting = running && latest?.status === 'waiting';
     // The run keeps going on the server while the browser is offline or
     // asleep; say that instead of a step that may be long over.
@@ -2021,8 +2039,14 @@
     // the phase in the disclosure leaves the first paragraph in place
     // through the handover and the last correction.
     const inlinePhase = nativeChat() && !held && !reconnecting && !waiting;
+    // After handover the reviewers can still be working even if this
+    // account does not send their findings back for a correction.
+    const followingReview = !running && reviewLive && !reviewEnded;
+    const progressLabel = (answering || followingReview) && !held && !reconnecting && !waiting
+      ? App.agentReview?.liveProgress?.(review) : '';
     view.liveVerb = inlinePhase && answering && refines ? (review?.versions?.length ? 'Refining' : 'Writing') : '';
-    const note = refining && !inlinePhase ? { ...checkNote, parts: [] } : checkNote;
+    const note = inlinePhase && progressLabel ? { parts: [progressLabel] }
+      : refining && !inlinePhase ? { ...checkNote, parts: [] } : checkNote;
     updateClock(view, running && Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs - waited) : elapsedMs, now,
       settled ? 'succeeded' : status, note);
     renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
@@ -2059,7 +2083,7 @@
     if (running && !saving && !held && (!activeTool || waiting || reconnecting)) paragraphs.push({id:'current-status', text:heading, kind:'step', current:true});
     // While the comparison models answer, the main model is silent: one quiet
     // line quotes their reasoning in turn (comparisonLine).
-    const comparing = reviewStage === 'Comparing perspectives…' || ['compare_models', 'check_text'].includes(activeTool?.name);
+    const comparing = comparingModels || ['compare_models', 'check_text'].includes(activeTool?.name);
     const line = running && !waiting && !reconnecting && comparing ? comparisonLine(view, highlights) : dropLine(view);
     if (line) {
       // quiet: true keeps the changes out of the screen reader log; the
@@ -2068,33 +2092,30 @@
       scheduleLine(view);
     }
     if (waiting) paragraphs.push({ id: 'waiting', kind:'progress', text: latest.text || 'Active model calls are using the available allowance. This response will continue automatically.' });
-    // The calm view's lines (detailed()): what waits on the user, and what
-    // the user decided since the last step; then the line of what it does
-    // now, and under it the comparison models' quote while they answer or
-    // the reason while it waits for tokens. What the user wrote stands above
-    // the lines in either view (userMessages).
+    // In either view, steering messages stand above the steps (userMessages).
+    // Only the detailed view keeps every step in the live preview.
     let lines = paragraphs.filter(item => item.kind !== 'user');
     if (calm) {
       const since = paragraphs.findLastIndex(item => ['vm', 'step'].includes(item.kind) && item.id !== 'current-status');
       lines = paragraphs.filter((item, index) => item.kind === 'review'
         || (item.kind === 'hold' && ((item.item.state || 'waiting') === 'waiting' || index > since)));
       if (running && !saving && !held) {
-        // One line, no thin, indented thought under the status: what a
-        // running step does, else the newest thought since the last step,
-        // else the status. It keeps
-        // the mark and its sheen and cross-fades from one to the next.
+        // The agent's words stay readable while tools and their status
+        // change underneath. The timeline keeps every update in full.
         const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
+        const update = waiting || reconnecting || reviewing ? '' : liveUpdate(events);
+        if (update) lines.push({ id: 'live-update', kind: 'progress', text: update });
         let thought = '';
-        if (!step && !aside) {
+        if (!update && !step && !aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
-            if (item.kind === 'tool') break;
+            if (item.kind === 'tool' || item.from_user || item.kind === 'hold' || item.id?.endsWith('/note')) break;
             if ((isProgress.has(item) && !item.from_user) || isReasoning.has(item)) thought = thoughtOf(item);
           }
         }
         lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
           text: pace(view, 'calm-status', thought || heading, thought ? THOUGHT_DWELL_MS : STATUS_DWELL_MS) });
-        if (aside) lines.push(aside);
+        if (aside && !update) lines.push(aside);
       }
     }
     // The workspace's start, counted down right under the step that waits for it.
@@ -2110,7 +2131,7 @@
     const standing = !inlinePhase && refines && !held && (answering || refining);
     // The answer stands once the review holds a version of it.
     const standingStep = !standing ? '' : running && (reconnecting || waiting) ? heading
-      : review?.versions?.length ? 'Refining the answer…' : 'Writing answer…';
+      : progressLabel || (review?.versions?.length ? 'Refining the answer…' : 'Writing answer…');
     if (standing) {
       lines = [{ id: 'calm-status', kind: 'step', current: true, fade: true,
         text: pace(view, 'calm-status', standingStep, STATUS_DWELL_MS) }];
@@ -2173,7 +2194,7 @@
           }
           view.preview.appendChild(p);
           previewChanged = true;
-          if (!view.details.open) reveal(p);
+          if (!view.details.open) reveal(p, { lift: !nativeChat() });
         }
         if (item.kind === 'review' || item.kind === 'vm' || item.kind === 'hold' || item.kind === 'start' || item.kind === 'offer') {
           if (item.kind === 'offer') updateOffer(p, item.state, runId);
@@ -2188,8 +2209,11 @@
           continue;
         }
         if (item.quiet && p.getAttribute('aria-hidden') !== 'true') p.setAttribute('aria-hidden', 'true');
-        // The agent's note beside a call: a few lines here, whole in the timeline.
-        p.classList.toggle('agent-progress-note', item.kind === 'progress' && String(item.id).endsWith('/note'));
+        const update = item.id === 'live-update';
+        const note = item.kind === 'progress' && String(item.id).endsWith('/note');
+        if ((update || note) && !p.hasAttribute('data-i18n-skip')) p.setAttribute('data-i18n-skip', '');
+        p.classList.toggle('agent-progress-update', update || (note && item.text.length <= UPDATE_CHARS));
+        p.classList.toggle('agent-progress-note', note);
         p.classList.toggle('agent-progress-step', item.kind === 'step');
         p.classList.toggle('agent-current-status', Boolean(item.current));
         if (item.current) { if (p.getAttribute('role') !== 'status') p.setAttribute('role', 'status'); }
@@ -2228,7 +2252,7 @@
       if (!appearing) settle(view, update);
       else {
         update();
-        if (previewChanged && !view.details.open) {
+        if (previewChanged && !view.details.open && !nativeChat()) {
           cancelMotion(view.previewMotion);
           const height = view.preview.getBoundingClientRect().height;
           if (height) view.previewMotion = motion(view.preview, [

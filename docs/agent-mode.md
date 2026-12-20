@@ -318,7 +318,8 @@ Agent ab und sagt, warum. Passend dazu nennt der Haltgrund `harm` der Prüfer
 Schaden an consens.io, „whoever asked for it“, und die Kurzfassung für die
 Prüfer (`BRIEF_HEAD`) den Grundsatz. Der Halt bleibt eine Entscheidung des
 Nutzers; die harten Grenzen (Tageskonto, VM-Zeit, abgeschottete Werkbank, keine
-Domain-Freigaben ohne Pro) tragen, wo ein Modell sich überreden lässt. Danach nur Fakten der App
+Domain-Freigaben ohne Pro) tragen, wo ein Modell sich überreden lässt. Danach
+folgen Hinweise für kurze Zwischenantworten und die Funktionsweise der App
 (`AGENT_AUDIT_ANSWER_SECTION` „HOW CONSENS.IO WORKS“: Modus, Antwort und Notiz,
 Markdown mit Links statt `[S1]`, Prüfer unsichtbar, Wissensstand). Die Blöcke
 zu Quellen, Watches, Einstellungen, Dateien, Dokumenten, VM, GitHub und Memory
@@ -5064,10 +5065,12 @@ meldet (Status `tool_call`, `_move_preamble`; nicht bei reinen `SIDE_TOOLS` oder
 solange ein Aufruf noch keinen Namen hat), sonst am Schrittende. Der ganze Text
 des Schritts steht dann in der Zeitleiste als Notiz (`note`, bis `NOTE_CHARS` =
 8000 Zeichen, Zeilen bleiben, `white-space: pre-line`), auch eine kurze
-Einleitung, die nie gestreamt wurde; vorher eine Zeile von höchstens 400
-Zeichen und kurze Einleitungen gar nicht (Max: in die Spur, nicht
-abgeschnitten). Der Prompt verbietet Text neben Werkzeugaufrufen nicht, er sagt
-nur, dass er als Notiz erscheint. Folgen nur `SIDE_TOOLS` (`update_memory`,
+Einleitung, die nie gestreamt wurde. Sobald das Modell ein Werkzeug benennt,
+dessen Ergebnis es für die Antwort braucht, erscheint diese Einleitung schon
+während des Schreibens der Argumente. Der Prompt bittet bei längeren Aufgaben
+um eine kurze Zwischenantwort in der Sprache des Nutzers, wenn die eigentliche
+Arbeit beginnt oder ein Befund den nächsten Schritt ändert. Das nutzt den
+laufenden Modellaufruf. Folgen nur `SIDE_TOOLS` (`update_memory`,
 `prepare_watch`, `prepare_settings_change`, `update_plan`,
 `prepare_pull_request`), bleibt der Text die Antwort, wenn diese Werkzeuge
 geklappt haben (`_side_results_accepted`: kein Fehler, Watch-Status

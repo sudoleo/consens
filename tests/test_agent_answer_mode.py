@@ -116,9 +116,10 @@ class Merged(Script):
                     self._tool_parts = dict(enumerate(calls))
                     # As AgentCompletion.stream says it when a call begins;
                     # what the user sees once the loop has taken it in.
-                    yield self.event("status", "tool_call", status="working")
+                    yield self.event("status", "tool_call", status="working", tool=calls[0]["function"]["name"])
                     loop = getattr(script, "loop", None)
                     script.shown_at_call = loop.completion.text if loop is not None else None
+                    script.notes_at_call = notes(loop.completion.activity) if loop is not None else []
                     self.tool_calls, self.finish_reason = calls, "tool_calls"
                 else:
                     self.finish_reason = step.get("finish", "stop")
@@ -300,8 +301,24 @@ def test_a_short_preamble_never_shows_as_the_answer_but_stands_as_a_note(store):
     loop = merged_loop(store, script)
     events = list(loop.run())
     assert deltas(events) == ANSWER and not retractions(events)
-    # Also a text too short to have streamed.
-    assert notes(events) == ["I'll compare the options."]
+    assert script.notes_at_call == notes(events) == ["I'll compare the options."]
+    assert store.get_turn(UID, loop.chat_id, loop.turn_id)["consensus"] == ANSWER
+
+
+def test_held_text_waits_for_a_complete_tool_name_and_updates_only_when_it_changes(store):
+    loop = merged_loop(store, Merged([{"text": ANSWER}]))
+    value = SimpleNamespace(step_id="completion:0", text="I’ll check the totals.", published="",
+                            _tool_parts={0: {"function": {"name": "update_"}}})
+    assert not list(loop._move_preamble(value))
+    value._tool_parts[0]["function"]["name"] = "update_memory"
+    assert not list(loop._move_preamble(value, "update_memory"))
+    value._tool_parts[0]["function"]["name"] = "vm_write_file"
+    first, = loop._move_preamble(value, "vm_write_file")
+    assert first["text"] == value.text
+    assert not list(loop._retract(value, note=True))
+    value.text += " One column is missing."
+    last, = loop._retract(value, note=True)
+    assert last["id"] == first["id"] and notes(loop.completion.activity) == [value.text]
 
 
 def test_a_long_text_before_a_tool_call_moves_whole_into_the_timeline_once_the_call_begins(store):
@@ -324,7 +341,8 @@ def test_a_long_text_before_a_tool_call_moves_whole_into_the_timeline_once_the_c
 
 
 @pytest.mark.parametrize("names,moves", [(["update_memory"], False), (["prepare_watch", "update_plan"], False),
-                                         (["update_memory", "vm_exec"], True), (["vm_exec"], True), ([""], False)])
+                                         (["update_memory", "vm_exec"], True), (["vm_exec"], True),
+                                         (["update_"], False), ([""], False)])
 def test_only_a_call_that_needs_results_moves_the_shown_text_when_it_begins(store, names, moves):
     """A side tool leaves a written answer standing (_answered_with_tools),
     and a call without a name yet may still turn out to be one."""

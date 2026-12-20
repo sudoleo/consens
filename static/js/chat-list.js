@@ -268,26 +268,30 @@
           || (record.target.parentElement === container && isRow(record.target) && record.type === "attributes"))) sync();
     });
     observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+    // The list can already end inside the scrollport while the drawer
+    // is offscreen. Opening it need not change the intersection at all.
+    const sidebar = container.closest(".sidebar");
+    if (sidebar) new MutationObserver(watchMore).observe(sidebar, { attributes: true, attributeFilter: ["class"] });
+    phone?.addEventListener?.("change", watchMore);
     sync();
   }
 
   // ---- On a phone: more chats as the list ends, a long press for the menu --
   const phone = window.matchMedia?.("(max-width: 640px)");
 
-  // The list loads its next page as its end comes near, instead of a
-  // "Load more" press; shell.css draws that button as two loading rows
-  // there. A load already running ignores the press (firebase.js).
+  // A failed page waits for a deliberate retry, even after reopening.
   let moreObserver = null;
   let moreButton = null;
   function watchMore() {
-    const button = document.getElementById("bookmarksLoadMore");
-    if (button === moreButton || typeof IntersectionObserver !== "function") return;
+    if (typeof IntersectionObserver !== "function" || !window.document) return;
+    const button = phone?.matches
+      ? document.querySelector(".sidebar.active #bookmarksLoadMore:not([data-retry])") : null;
+    if (button === moreButton) return;
     moreObserver?.disconnect();
     moreButton = button;
     if (!button) return;
     moreObserver = new IntersectionObserver(entries => {
-      if (!phone?.matches || !entries.some(entry => entry.isIntersecting)) return;
-      if (!document.querySelector(".sidebar.active")) return;
+      if (button !== moreButton || !button.isConnected || !entries.some(entry => entry.isIntersecting)) return;
       button.click();
     }, { root: button.closest(".sidebar-content"), rootMargin: "0px 0px 240px 0px" });
     moreObserver.observe(button);

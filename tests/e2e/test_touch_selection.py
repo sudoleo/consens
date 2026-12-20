@@ -1,6 +1,5 @@
-"""A finger's selection gets the same menu: on a phone a
-selection in the answer shows "Ask about this" without any mouseup, under the
-selection handle and clear of the system's own menu above it."""
+"""A finger selects without a mouseup. WebKit can place its own menu
+on either side, outside the page's DOM."""
 import pytest
 from playwright.sync_api import expect
 
@@ -41,17 +40,20 @@ def test_a_touch_selection_brings_the_menu_and_asks_about_it(browser, phase4_ser
         page.wait_for_timeout(100)
         box = menu.bounding_box()
         rect = page.evaluate("() => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return {top: r.top, bottom: r.bottom}; }")
-        # Under the selection handle, not over the selection (the system menu's place).
-        assert box["y"] >= rect["bottom"] + 20, (box, rect)
+        assert box["y"] >= rect["bottom"] + 80, (box, rect)
         menu.get_by_role("button", name="Ask about this").tap()
         expect(page.locator("#composerQuote")).to_be_visible()
         expect(page.locator("#composerQuote")).to_contain_text("race starts in Monaco")
         expect(menu).to_be_hidden()
 
-        # A selection that goes takes the menu with it.
+        # Near the editor the toolbar needs the same clearance above.
+        page.locator("#agentAnswerBody").evaluate(
+            "el => el.style.transform = 'translateY(' + (innerHeight - 210 - el.getBoundingClientRect().top) + 'px)'")
         page.locator("#agentAnswerBody p").first.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
-        page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "climbs", "Turbie"])
+        rect = page.evaluate(SELECT_WORDS, ["#agentAnswerBody", "climbs", "Turbie"])
         expect(menu).to_be_visible()
+        box = menu.bounding_box()
+        assert box["y"] + box["height"] <= rect["top"] - 80, (box, rect)
         page.evaluate("() => getSelection().removeAllRanges()")
         expect(menu).to_be_hidden()
     finally:

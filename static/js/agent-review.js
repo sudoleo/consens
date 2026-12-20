@@ -737,6 +737,20 @@
     sum + Math.max(1, Array.isArray(finding.notes) ? finding.notes.length : 0), 0);
   const checkingWords = count => (count === 1 ? 'The agent is refining the answer with 1 note…'
     : `The agent is refining the answer with ${count} notes…`);
+  // Only final reviews count. An interim finding can still be withdrawn
+  // and a reviewer can complete a check without raising any objection.
+  function liveProgress(review) {
+    if (!isAudit(review) || !review.versions?.length) return '';
+    const audit = review.audit;
+    if (audit.feedback?.status === 'checking') {
+      const count = checkingNotes(passOf(audit));
+      if (count) return count === 1 ? App.t('Checking 1 note…') : App.t('Checking {count} notes…', { count });
+    }
+    if (review.status !== 'running') return '';
+    const reviewers = audit.reviewers || [];
+    const done = reviewers.filter(r => r.status === 'completed').length;
+    return done && done < reviewers.length ? App.t('{done} of {total} reviews in', { done, total: reviewers.length }) : '';
+  }
   // What came of a finished pass: its head (passResult, or that the user
   // stopped the correction) and the notes still open, each a phrase of its
   // own for the translation. A pass that never took a note (`skipped`
@@ -1362,7 +1376,8 @@
   function renderAuditActivity(host, review, options = {}) {
     const audit = review.audit, reviewers = audit.reviewers || [];
     const comparisons = review.comparisons || [];
-    host.hidden = !reviewers.length && !comparisons.length;
+    const off = review.status === 'off' || (!AUDIT_ENDED.has(review.status) && unreviewedBySetting(review));
+    host.hidden = !reviewers.length && !comparisons.length && !off;
     host._activityReview = review;
     const total = auditCount(audit), passages = auditPassages(audit);
     // Until the agent's pass over the findings is through, as under the
@@ -1375,13 +1390,17 @@
     const shown = JSON.stringify(comparisons, (key, value) => UNSHOWN_TEXT.has(key) && typeof value === 'string'
       ? value !== '' : key === 'sources' ? undefined : value);
     const signature = JSON.stringify(['audit', review.status, review.answer_hash, reviewers, total, passages, shown,
-      audit.instructed === true, ...(audit.feedback ? [hold, fixed, checking, summary] : [])]);
+      audit.instructed === true, off && audit.setting, ...(audit.feedback ? [hold, fixed, checking, summary] : [])]);
     if (host._activitySignature === signature) return;
     host._activitySignature = signature;
     host.replaceChildren();
     if (comparisons.length) {
       host.append(node('h3', 'visually-hidden', 'Comparison details'));
       adviceCards(host, review);
+    }
+    if (off) {
+      host.append(node('p', 'agent-activity-check', unreviewed(review, true)));
+      return;
     }
     if (!reviewers.length) return;
     host.append(node('h3', 'visually-hidden', 'Review details'));
@@ -1391,7 +1410,7 @@
     // One line says who reviews and how far it is, not twice over like a
     // form; the outcome stands under it.
     const names = reviewers.map(r => reviewerName(r)).filter(Boolean);
-    card.append(node('h4', '', checking ? checkingWords(checking) : !ended ? 'Reviewing the answer…'
+    card.append(node('h4', '', checking ? checkingWords(checking) : !ended ? liveProgress(review) || 'Reviewing the answer…'
       : names.length ? (done ? `Reviewed by ${names.join(', ')}` : `Reviewers: ${names.join(', ')}`)
       : count === 1 ? '1 reviewer' : `${count} reviewers`));
     // A failed review says so once, in the line below.
@@ -1472,7 +1491,7 @@
   // failed one says what it means. Stopped before the answer was written,
   // the notice above says it.
   function rowStatus(review, { pending, empty, status = review.status }) {
-    if (pending) return 'Reviewing the answer…';
+    if (pending) return liveProgress(review) || 'Reviewing the answer…';
     const reviewers = review.audit.reviewers || [];
     const done = reviewers.filter(r => r.status === 'completed').length;
     if (status === 'partial') return window.App.t('{done} of {total} reviewed', { done, total: reviewers.length });
@@ -2000,5 +2019,5 @@
     return (review && activityContexts.get(review) || []).find(c => c.key === key) || contextsByKey.get(key) || null;
   }
   App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText,
-    correctionUnchecked, headNote, unreviewedBySetting };
+    correctionUnchecked, headNote, liveProgress, unreviewedBySetting };
 })();

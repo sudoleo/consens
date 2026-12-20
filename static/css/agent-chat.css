@@ -1330,9 +1330,13 @@ html.native-app .agent-answer-activity:not(:has(.agent-vm)) .agent-inline-models
    the answer comes in under them, where they stood. */
 /* pre-line: the agent's note beside a tool call keeps its lines. */
 .agent-progress p { margin: 0 0 var(--trace-gap); overflow-wrap: anywhere; white-space: pre-line; }
-/* In the live lines a note stays three lines tall (the timeline has it
-   whole): a long one pushed the page down and back. */
-.agent-progress .agent-progress-note {
+/* A short update belongs to the conversation. Bound longer transcripts
+   in the detailed preview, with the full text in the timeline. */
+.agent-progress .agent-progress-update {
+  color: var(--ink); font-size: var(--font-size-base); line-height: 1.45;
+  margin-bottom: var(--space-3);
+}
+.agent-progress .agent-progress-note:not(.agent-progress-update) {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
 /* The workspace's start counted down (start-progress.js) under the step

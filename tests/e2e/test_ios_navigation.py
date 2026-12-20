@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from test_agent_audit_frontend import feedback_events, finished_events, reviewer_sessions
+from test_agent_audit_frontend import (PLAIN_ACTIVITY, PLAIN_ANSWER, early_review, feedback_events, feedback_review,
+                                      finished_events, reviewer_sessions, unreviewed)
+from test_agent_chat_frontend import _snapshot
 from test_direct_comparison_preview import settle
 from test_first_frame import _context, _routes
 from test_mobile_navigation import with_agent_access
@@ -219,6 +221,49 @@ def test_first_tap_while_sign_in_loads(browser, phase4_server, last_action):
         assert not errors
     finally:
         context.close()
+
+
+def test_history_rearms_pagination_on_open_and_keeps_retry_reachable(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, width=369, height=800) as page:
+        pages = []
+        now = page.evaluate("Date.now()")
+
+        def bookmarks(route):
+            more = "cursor=" in route.request.url
+            pages.append(more)
+            if more and pages.count(True) == 1:
+                _json(route, {}, 503)
+                return
+            rows = [{"id": f"chat{i}", "title": f"Chat {i}", "query": "Q", "mode": "Agent",
+                     "timestamp": now - (i + 2) * 86400000} for i in (range(8, 24) if more else range(8))]
+            _json(route, {"bookmarks": rows, "next_cursor": None if more else "next",
+                          **({} if more else {"projects": [{"id": "p_aaaaaaaaaaaa", "name": "Projekt"}]})})
+
+        page.route("**/bookmarks?*", bookmarks)
+        assert page.evaluate("() => window.loadBookmarks()")
+        expect(page.locator("#bookmarksLoadMore")).to_have_text("Load more")
+        assert pages == [False]
+        tap(page, "history")
+        state(page, "history")
+        retry = page.get_by_role("button", name="Try again", exact=True)
+        expect(retry).to_be_visible()
+        assert retry.bounding_box()["height"] >= 44
+        assert pages == [False, True]
+        retry.tap()
+        expect(page.locator("#bookmarksLoadMore")).to_have_count(0)
+        assert pages == [False, True, True]
+        expect(page.locator(".chat-project-name")).to_have_text("Projekt")
+        heading = page.locator(".chat-projects-heading")
+        assert heading.evaluate("el => getComputedStyle(el, '::after').content") == "none"
+        assert heading.bounding_box()["height"] == page.locator(".chat-projects-add").bounding_box()["height"]
+        # Both headings have passed the top. With sticky siblings the
+        # earlier one remains painted over the next section.
+        assert page.locator(".sidebar-content").evaluate("""el => {
+          const week = el.querySelector('[data-group="week"]'), month = el.querySelector('[data-group="month"]');
+          const top = el.getBoundingClientRect().top;
+          el.scrollTop += month.getBoundingClientRect().top - top + 8;
+          return week.getBoundingClientRect().bottom < top && month.getBoundingClientRect().top < top;
+        }""")
 
 
 def test_tabs_keep_the_draft_and_leave_a_settings_page_to_its_own_back_button(browser, phase4_server):
@@ -774,6 +819,66 @@ def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):
         tap(page, "chat")
         surface(page, "thread")
         expect(page.locator("#questionInput")).to_have_value("Can you explain?")
+
+
+def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, width=320, lang="de") as page:
+        final = finished_events()[-1][1]
+        final["turn"].update(consensus=PLAIN_ANSWER, agent_review=unreviewed("off"), agent_activity=PLAIN_ACTIVITY)
+        page.route("**/agent/chats/*/turns/*/agents", lambda r: _json(r, {
+            "agents": reviewer_sessions()[:1], "status": "succeeded"}))
+        page.evaluate("""({chat_id, turn}) => {
+            App.runRegistry.showSavedView({type:'bookmark'}, {
+              chatId:chat_id, turnId:turn.id, executionMode:'agent', question:turn.question,
+              consensus:turn.consensus, currentTurn:turn
+            });
+            window.exitHeroMode();
+            App.setThreadQuestion(turn.question);
+        }""", final)
+        surface(page, "thread")
+        host = page.locator("#agentAnswerActivity")
+        row = page.locator("#agentAnswer .agent-review")
+        expect(row.locator('.agent-review-status[data-state="off"]')).to_have_count(1)
+        expect(row.locator(".agent-review-status")).to_be_hidden()
+        expect(row.locator(".agent-copy-pill")).to_be_visible()
+        expect(row.locator(".agent-share-pill")).to_be_visible()
+        expect(row.locator(".agent-more-pill")).to_be_hidden()
+        stack = host.locator("summary .agent-model-stack")
+        expect(stack.locator(".agent-inline-model")).to_be_visible()
+        assert min(stack.bounding_box()[dim] for dim in ("width", "height")) >= 44
+        assert abs(stack.locator(".agent-inline-model").bounding_box()["x"] -
+                   page.locator("#agentAnswerBody").bounding_box()["x"]) < 1
+        _snapshot(page, "native-actions-off")
+        host.locator("summary").first.tap()
+        expect(host.locator(".agent-activity-check")).to_contain_text("Nicht geprüft")
+        host.locator("summary").first.tap()
+        expect(host.locator(".agent-activity")).not_to_have_attribute("open", "")
+        page.evaluate("""() => {
+          const host = document.querySelector('#agentAnswerActivity');
+          const events = [
+            {kind:'progress', id:'completion:0/note', text:'Ich vergleiche die Zahlen mit dem Vorjahr.'},
+            {kind:'tool', id:'tool', name:'web_search', status:'running'}];
+          App.agentActivity.render(host, {events, running:true, status:'running'});
+        }""")
+        update = host.locator(".agent-progress-update")
+        expect(update).to_have_text("Ich vergleiche die Zahlen mit dem Vorjahr.")
+        step = host.locator(".agent-current-status")
+        expect(step).to_be_visible()
+        assert update.bounding_box()["y"] + update.bounding_box()["height"] <= step.bounding_box()["y"]
+        assert host.locator(".agent-progress").evaluate("""el =>
+          getComputedStyle(el).overflow === 'visible' && !el.getAnimations().some(animation =>
+            animation.effect.getKeyframes().some(frame => 'height' in frame))""")
+        _snapshot(page, "native-progress")
+        for review, words in [(early_review(), "1 von 2 Prüfungen fertig"), (feedback_review("checking"), "Prüft 2 Anmerkungen…")]:
+            host.evaluate("""(host, review) => App.agentActivity.render(host, {
+              events:[], running:true, elapsedMs:14300, review, refines:true, answerText:review.versions[0].text
+            })""", review)
+            expect(update).to_have_count(0)
+            title = host.locator(".agent-activity-title")
+            expect(title).to_contain_text(words)
+            title.evaluate("el => Promise.allSettled(el.getAnimations().map(animation => animation.finished))")
+            assert title.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+            _snapshot(page, f"native-review-{review['status']}")
 
 
 def test_native_actions_copy_the_selected_history_turn_without_an_evidence_row(browser, phase4_server):
