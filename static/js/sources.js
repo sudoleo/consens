@@ -1170,6 +1170,7 @@ const sourceTeaser = (function () {
   }
 
   function show(target) {
+    if (target.classList.contains('agent-correction')) { hide(); return; }
     const number = parseInt(target.dataset.sourceNumber || "", 10);
     // A pill that carries its own source needs no number (the sources of a
     // step in the Agent's activity, agent-activity.js).
@@ -1493,7 +1494,7 @@ const sourceSheet = (function () {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const touch = lastPointer === "touch" || lastPointer === "pen";
     const ref = event.target.closest?.(".src-ref") || (touch ? pillNear(event) : null);
-    if (!ref) return;
+    if (!ref || ref.classList.contains('agent-correction')) return;
     const group = (ref.sourceGroup || []).filter(entry => entry && entry.src);
     if (!touch && group.length < 2) return;
     if (open(ref, { asModal: touch && phone() && !sheetPhone() })) event.preventDefault();

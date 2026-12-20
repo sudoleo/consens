@@ -1843,6 +1843,51 @@ it('holds a painted draft across final snapshots, applies on demand and scopes u
   expect(w.App.streamReveal.rewrite).toHaveBeenCalledTimes(2);
 });
 
+it('uses the specific reviewer quote from the draft even after that claim leaves the audit', () => {
+  const { window: w, body } = feedbackSetup({ automatic: false });
+  w.markCorrection = vi.fn(() => []);
+  w.App.agentReview.render(body, feedbackReview('live'), { key: 't1', ended: false });
+  w.App.agentReview.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  w.App.agentReview.render(body, feedbackReview('done'), { key: 't1', ended: true });
+  const [, anchor, ranges] = w.markCorrection.mock.lastCall;
+  expect(ranges.map(({ start, end }) => anchor.slice(start, end))).toEqual(['18 euros']);
+});
+
+it('does not present a stylistic rewrite beside a precise quote as another mistake', () => {
+  const { window: w, body } = feedbackSetup({ automatic: false });
+  const done = feedbackReview('done');
+  done.audit.feedback.findings[0].after = 'Admission costs 24 euros.';
+  done.versions[1].text = ORIGINAL.replace('Tickets cost 18 euros.', 'Admission costs 24 euros.');
+  w.markCorrection = vi.fn(() => []);
+  w.App.agentReview.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  w.App.agentReview.render(body, done, { key: 't1', ended: true });
+  const [, anchor, ranges] = w.markCorrection.mock.lastCall;
+  expect(ranges.map(({ start, end }) => anchor.slice(start, end))).toEqual(['18 euros']);
+});
+
+it.each([
+  ['Der Zug ist pünktlich.', 'Der Zug ist nicht pünktlich.', []],
+  ['Berlin hat Einwohner.', 'Berlin hat 3,8 Millionen Einwohner.', []],
+  ['München ist groß.', 'München ist groß. Es gibt dort viele Parks.', []],
+  ['Die Orte sind Köln und Berlin.', 'Die Orte sind Bonn und Essen.', ['Köln', 'Berlin']],
+  ['Der Weg ist 5 km lang.', 'Der Weg ist 6 km lang.', ['5 km']],
+  ['Start 08:15, Ende 11:20.', 'Start 08:30, Ende 11:25.', ['08:15', '11:20']],
+])('keeps only verifiable corrections in %s', (before, after, expected) => {
+  const { window: w, body } = feedbackSetup({ automatic: false });
+  const draft = feedbackReview('live'), done = feedbackReview('done');
+  draft.versions[0].text = done.versions[0].text = body.dataset.markdown = body.textContent = before;
+  draft.audit.claims = [];
+  done.versions[1].text = after;
+  Object.assign(done.audit.feedback.findings[0], { before, after });
+  w.markCorrection = vi.fn(() => []);
+  w.App.agentReview.render(body, draft, { key: 't1', ended: false });
+  w.App.agentReview.render(body, done, { key: 't1', ended: true });
+  const [, anchor, ranges] = w.markCorrection.mock.lastCall;
+  expect(ranges.map(({ start, end }) => anchor.slice(start, end))).toEqual(expected);
+  w.document.querySelector('.agent-corrections-apply').click();
+  expect(body.dataset.markdown).toBe(after);
+});
+
 it('never composes a partial draft if the edits cannot reconstruct the reviewed Markdown', () => {
   const { window: w, document: d, body } = feedbackSetup({ automatic: false });
   const done = feedbackReview('done');

@@ -956,11 +956,17 @@
     return text;
   }
 
-  function rememberDraft(body, lineage, raw, held) {
+  function rememberDraft(body, lineage, raw, held, claims) {
     const seen = body._feedbackSeen;
     if (!held) { body._feedbackSeen = null; return; }
-    if (seen?.lineage === lineage && seen.raw === raw) return;
-    const draft = { lineage, raw };
+    // Corrected claims leave the final audit. Keep their precise quotes
+    // only for as long as this draft can still be on screen.
+    const same = seen?.lineage === lineage && seen.raw === raw;
+    const draft = same ? seen : { lineage, raw, marks: [] };
+    if (claims?.length) draft.marks = claims.flatMap(claim => (claim.dissent || [])
+      .filter(item => item.finding && item.target)
+      .map(item => ({ id: item.finding, quote: plainWords(window.auditTarget?.(claim, item) ?? item.target) })));
+    if (same) return;
     body._feedbackSeen = draft;
     // A buffered review and its answer can land in one frame. In that
     // case the first visible version should already contain the fixes.
@@ -1159,7 +1165,7 @@
   const isSpace = text => !/\S/.test(text);
   // The changes from one text to another as runs: {same} or {gone, came}.
   // Null where a diff would not read better than the two texts.
-  function wordDiff(before, after) {
+  function wordDiff(before, after, draft = false) {
     const units = text => [...text.matchAll(DIFF_TOKEN)].map(([, blank, word]) => ({ blank, word }));
     const a = units(before), b = units(after);
     // Only the common start is cut off. Matching from the end too ties a
@@ -1177,11 +1183,13 @@
           : Math.max(lcs[(i + 1) * (m + 1) + j], lcs[i * (m + 1) + j + 1]);
       }
     }
-    // An unchanged word with the blank the new text gives it.
-    const ops = b.slice(0, start).map(unit => ['=', unit.blank + unit.word]);
+    // The notes show the new spacing. Inline ranges need exact offsets in
+    // the old text, including whitespace next to moved punctuation.
+    const kept = draft ? a : b;
+    const ops = kept.slice(0, start).map(unit => ['=', unit.blank + unit.word]);
     let i = 0, j = 0;
     while (i < n || j < m) {
-      if (i < n && j < m && same(i, j)) { const unit = b[start + j]; ops.push(['=', unit.blank + unit.word]); i++; j++; }
+      if (i < n && j < m && same(i, j)) { const unit = kept[start + (draft ? i : j)]; ops.push(['=', unit.blank + unit.word]); i++; j++; }
       else if (j < m && (i === n || lcs[i * (m + 1) + j + 1] >= lcs[(i + 1) * (m + 1) + j])) {
         const unit = b[start + j++]; ops.push(['+', unit.blank + unit.word]);
       } else { const unit = a[start + i++]; ops.push(['-', unit.blank + unit.word]); }
@@ -1197,7 +1205,7 @@
       change[op === '-' ? 'gone' : 'came'] += text;
     }
     const changed = ops.filter(([op]) => op !== '=').length;
-    if (!changed || changed > DIFF_MAX_CHANGED * (a.length + b.length)) return null;
+    if (!changed || (!draft && changed > DIFF_MAX_CHANGED * (a.length + b.length))) return null;
     return runs;
   }
   // Up to `head` words from the start of an unchanged run and `tail` from its
@@ -1645,24 +1653,20 @@
     current.timer = setTimeout(show, delay);
   }
 
-  function describeEdit({ before, after, kind }) {
+  function describeEdit({ id, before, after, kind }, marks) {
     const anchor = plainWords(before);
     const reason = Object.prototype.hasOwnProperty.call(AUDIT_KINDS, kind) ? App.t(AUDIT_KINDS[kind]) : '';
-    const runs = wordDiff(anchor, plainWords(after));
-    const changes = runs?.filter(run => run.gone?.trim()) || [];
-    if (changes.length !== 1) return { anchor, reason };
-    const changed = changes[0];
-    let target = changed.gone.trim();
-    // A bare digit is hard to spot and to touch. Include its unit and
-    // neighbouring words without changing the line's metrics.
-    if (target.length < 6) {
-      const at = runs.indexOf(changed);
-      const left = runs[at - 1]?.same?.match(/(?:\S+\s+)?\S+\s*$/u)?.[0] || '';
-      const right = runs[at + 1]?.same?.match(/^\s*(?:[%€$£]|[\p{L}]+)/u)?.[0] || '';
-      const withUnit = (changed.gone + right).trim();
-      target = withUnit.length >= 4 ? withUnit : (left + withUnit).trim();
+    const next = plainWords(after);
+    if (anchor === next && window.marked?.parse && window.DOMPurify) {
+      const links = linksOf(before), updated = linksOf(after);
+      if (links.length === updated.length) {
+        const changed = links.filter((link, i) => link.url !== updated[i].url && link.title === updated[i].title);
+        if (changed.length === 1) return { anchor, reason, source: changed[0] };
+      }
     }
-    return { anchor, target, reason };
+    const quotes = marks.filter(mark => mark.id === id).map(mark => mark.quote);
+    const ranges = App.agentCorrections.ranges(anchor, wordDiff(anchor, next, true), quotes);
+    return { anchor, reason, ranges };
   }
 
   function renderAudit(body, review, evidence, host, raw, turnSources) {
@@ -1678,7 +1682,7 @@
     const displayed = Boolean(correction && seen?.painted && seen.lineage === lineage && seen.raw === raw);
     if (displayed && !deferred && App.userSettings?.get?.('auto_apply_corrections') !== true) {
       view = App.agentCorrections?.create(body, correction, correctedFindings(review.audit), selectedIn,
-        current => render(body, current.review, current.evidence));
+        current => render(body, current.review, current.evidence), seen.marks);
       body._corrections = view;
     }
     if (view) {
@@ -1716,7 +1720,7 @@
       body.dataset.markdown = raw;
       if (!view) body._corrected = { from: correction.from.text, to: raw };
     }
-    rememberDraft(body, lineage, raw, exact && hold);
+    rememberDraft(body, lineage, raw, exact && hold, review.audit?.claims);
     view?.show();
     const done = AUDIT_DONE.has(review.status) && !hold;
     // Stopped or not reviewed, with notes from the run (auditReadable): the
@@ -1806,13 +1810,14 @@
     const place = () => overText(body, raw, () => {
       if (exact && !hold && (done || early || notesOnly)) window.renderStoredAuditMarks?.(body, review.audit, {
         openNotes: (trigger = document.activeElement) => open('differences', { trigger }) });
-      if (view && !exact) view.mark(still, describeEdit);
+      const markSources = view && !exact ? view.mark(still, describeEdit) : null;
       if (noted) {
         const beat = App.motion?.ms?.('beat') ?? 1800;
         body.style.setProperty('--checking-phase', `-${Math.round(performance.now() % beat)}ms`);
         window.renderAuditChecking?.(body, review.audit, { still, standing });
       }
       window.linkifyAgentSources?.(body, turnSources);
+      markSources?.();
     });
     if (relight && App.streamReveal?.rewrite) App.streamReveal.rewrite(body, place);
     else place();

@@ -9,11 +9,11 @@
   // together reproduce the server's version byte for byte.
   function passages(from, to, findings) {
     const edits = [];
-    for (const { before, after, kind } of findings) {
+    for (const { id, before, after, kind } of findings) {
       if (!before || typeof before !== 'string' || typeof after !== 'string') return [];
       const start = from.indexOf(before);
       if (start < 0 || from.indexOf(before, start + 1) !== -1) return [];
-      edits.push({ start, before, after, kind });
+      edits.push({ id, start, before, after, kind });
     }
     edits.sort((a, b) => a.start - b.start);
     let end = 0, text = '';
@@ -25,7 +25,77 @@
     return text + from.slice(end) === to ? edits : [];
   }
 
-  function create(body, correction, findings, selected, repaint) {
+  const UNIT = /(?:[%€$£]|(?:km|cm|mm|m|kg|mg|g|ml|kWh|min|h|ms|Minuten?|minutes?|Prozent|percent|Euro|euros?)\b)/iu;
+  const QUANTITY = new RegExp(String.raw`\b\d+(?:[.,]\d+)?\s*${UNIT.source}$`, 'iu');
+  const FOLLOWING_UNIT = new RegExp(String.raw`^\s*${UNIT.source}`, 'iu');
+
+  // An insertion has no old words to hit. A short reviewer quote, a
+  // quoted term or a quantity at its boundary can identify it. Never
+  // assume the nearest word is the mistake.
+  function insertion(text, left, end, hints) {
+    const hint = hints.find(h => h.start <= end && h.end >= left);
+    if (hint) return hint;
+    if (!text.slice(end).trim()) return null;
+    const before = text.slice(0, left);
+    const term = before.match(QUANTITY)?.[0] || before.match(/[„“"«][\p{L}\p{N}-]+$/u)?.[0];
+    if (!term) return null;
+    return { start: left - term.length, end: left + (/^["”»]/u.test(text.slice(left)) ? 1 : 0) };
+  }
+
+  function ranges(text, runs, quotes) {
+    if (!runs) return [];
+    const hints = [], distinct = new Set(quotes);
+    for (const quote of distinct) {
+      const start = text.indexOf(quote);
+      if (start < 0 || start !== text.lastIndexOf(quote) || quote.length > 64
+          || !/[\p{L}\p{N}]/u.test(quote) || !/[\p{L}\p{N}]/u.test(text.replace(quote, ''))) continue;
+      if (/\d$/u.test(text.slice(0, start)) && /^\d/u.test(quote)
+          || /\d$/u.test(quote) && /^\d/u.test(text.slice(start + quote.length))) continue;
+      hints.push({ start, end: start + quote.length });
+    }
+    hints.sort((a, b) => (a.end - a.start) - (b.end - b.start));
+    const spans = [];
+    let offset = 0;
+    for (const run of runs) {
+      if (run.same) { offset += run.same.length; continue; }
+      const left = offset;
+      offset += run.gone.length;
+      let start = left + run.gone.length - run.gone.trimStart().length;
+      let end = offset;
+      if (!/[\p{L}\p{N}]/u.test(run.gone)) {
+        if (!/[\p{L}\p{N}]/u.test(run.came)) continue;
+        const point = insertion(text, left, end, hints);
+        if (point) spans.push({ ...point, inserted: true });
+        continue;
+      }
+      const unit = text.slice(end).match(FOLLOWING_UNIT)?.[0];
+      if (unit && /\d$/u.test(run.gone)) end += unit.length;
+      const hint = hints.find(h => (h.start <= start && h.end >= end && h.end - h.start <= end - start + 16)
+        || (h.start >= start && h.end <= end && h.end - h.start >= 4));
+      if (hint) { start = hint.start; end = hint.end; }
+      spans.push({ start, end });
+    }
+    // When all reviewers pinpoint the same part of a larger rewrite,
+    // don't present unrelated changes of wording as their objections.
+    const overlaps = (s, h) => s.start < h.end && s.end > h.start;
+    const focused = hints.length && hints.length === distinct.size
+      && hints.every(h => spans.some(s => overlaps(s, h)));
+    const spots = focused ? spans.filter(s => hints.some(h => overlaps(s, h))) : spans;
+    // Join an insertion within a reworded phrase. Independent replacements
+    // such as two figures in one sentence remain separate.
+    const merged = [];
+    for (const span of spots.sort((a, b) => a.start - b.start)) {
+      const last = merged.at(-1);
+      const gap = last && text.slice(last.end, span.start);
+      if (last && (!gap.trim() || (last.inserted && gap.length <= 18 && /^(?:\s+\p{L}+){1,2}\s+$/u.test(gap)))) {
+        last.end = Math.max(last.end, span.end);
+        last.inserted = span.inserted;
+      } else merged.push({ ...span });
+    }
+    return merged;
+  }
+
+  function create(body, correction, findings, selected, repaint, marks = []) {
     const { from, to } = correction;
     const edits = passages(from.text, to.text, findings);
     const total = edits.length || Math.max(1, findings.length);
@@ -97,16 +167,15 @@
     }
 
     function mark(still, describe) {
-      edits.forEach((edit, index) => {
-        if (applied.has(index)) return;
-        const { anchor, target, reason } = describe(edit);
-        const spans = window.markCorrection?.(body, anchor, target) || [];
+      const sources = [];
+      function bind(spans, index, label, reason) {
         for (const [part, span] of spans.entries()) {
-          if (reason) span.dataset.kind = edit.kind;
+          if (reason) span.dataset.kind = edits[index].kind;
           span.classList.toggle('is-still', still);
           if (!part) {
             span.setAttribute('role', 'button');
-            span.setAttribute('aria-label', [App.t('Update this passage'), reason, anchor].filter(Boolean).join(' · '));
+            const action = span.matches('.src-ref') ? App.t('Update this source') : App.t('Update this passage');
+            span.setAttribute('aria-label', [action, reason, label].filter(Boolean).join(' · '));
             span.tabIndex = 0;
             span.addEventListener('keydown', event => {
               if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) change(event, index);
@@ -114,10 +183,35 @@
           }
           span.addEventListener('click', event => change(event, index));
         }
+      }
+      edits.forEach((edit, index) => {
+        if (applied.has(index)) return;
+        const { anchor, ranges, reason, source } = describe(edit, marks);
+        if (source) {
+          const links = [...body.querySelectorAll('a[href]')].filter(a => a.href === source.url);
+          if (links.length === 1 && links[0].textContent === source.title) sources.push({ source, index, reason });
+          return;
+        }
+        const spans = window.markCorrection?.(body, anchor, ranges) || [];
+        bind(spans, index, ranges.map(r => anchor.slice(r.start, r.end)).join(' … '), reason);
       });
+      // linkifyAgentSources replaces the Markdown links. Only a unique,
+      // ungrouped citation can stand for a change of destination alone.
+      return () => {
+        for (const { source, index, reason } of sources) {
+          const matches = [...body.querySelectorAll('a.src-ref')].filter(a => a.href === source.url);
+          if (matches.length !== 1 || matches[0].sourceGroup?.length !== 1) continue;
+          // A pending citation updates the URL on the first tap. It must
+          // neither open the old address nor be relabelled as a live link
+          // by a subsequent refresh of the turn's sources.
+          matches[0].removeAttribute('href');
+          matches[0].classList.add('agent-correction');
+          bind(matches, index, source.title, reason);
+        }
+      };
     }
     const view = { from, to, text: from.text, show, mark, dispose: () => bar.remove() };
     return view;
   }
-  App.agentCorrections = { create };
+  App.agentCorrections = { create, ranges };
 })();

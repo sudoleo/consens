@@ -885,9 +885,14 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
   color: var(--ink);
   background-color: var(--cx-spot-paint);
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
-  cursor: pointer; touch-action: manipulation; border-radius: 3px;
+  cursor: pointer; touch-action: manipulation;
   -webkit-user-select: text; user-select: text;
   text-underline-offset: .22em; text-decoration-thickness: 1px;
+}
+span.agent-correction { border-radius: 3px; }
+.src-ref.agent-correction {
+  --cx-mark: var(--well);
+  background-color: var(--cx-spot-paint);
 }
 /* Follow the review filter without disabling the tap target. */
 body:not(.consensus-markers-hidden) .agent-correction[data-kind="wrong"] {

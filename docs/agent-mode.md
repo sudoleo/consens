@@ -1409,8 +1409,12 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Durchgang des Agenten durch ist, auch die, deren Anmerkung er nicht nimmt.
   Bei sichtbaren Korrekturen bleibt die Lesefassung stehen, bis der
   Leser die schimmernde Stelle oder „Jetzt aktualisieren“ für alle Stellen
-  antippt. Nur die Wörter mit einer bereitstehenden Korrektur sind je
-  nach Markierungseinstellung dezent hinterlegt, bei „Falsch“ rot, bei
+  antippt. Die Markierung folgt den betroffenen Wörtern im Entwurf. Ein
+  Tipp übernimmt alle zusammengehörigen Änderungen eines Befunds.
+  Ändert sich nur die Adresse einer eindeutig erkannten Quelle, aktualisiert
+  der erste Tipp den Quellenchip und der nächste öffnet die Quelle.
+  Bei unsicherer Zuordnung bleibt „Jetzt aktualisieren“ verfügbar.
+  Je nach Markierungseinstellung erscheint „Falsch“ blassrot und
   „Zweifelhaft“ oder „Unvollständig“ gelb. Mit der Übernahme verschwindet
   die Tönung der jeweiligen Stelle. „Rückgängig“ gilt für den letzten
   Schritt dieser Ansicht.

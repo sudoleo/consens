@@ -48,6 +48,32 @@ it("keeps a correction local to unique prose and leaves links interactive", () =
   expect(body.querySelector("strong .agent-correction")).toBe(marked[0]);
 });
 
+it("wraps disjoint offsets from the end without losing repeated or formatted words", () => {
+  const { window: w } = boot('<p>20 % in May, 20 % in June and <strong>30</strong> % in July.</p>');
+  const body = w.App.consensusBodyEl();
+  const text = body.textContent;
+  const ranges = ["20 % in June", "30 %"].map(words => {
+    const start = text.indexOf(words);
+    return { start, end: start + 4 };
+  });
+  const marked = w.markCorrection(body, text, ranges);
+  expect(marked.map(span => span.textContent)).toEqual(["20 %", "30", " %"]);
+  expect(body.querySelector("p").firstChild.nodeValue).toBe("20 % in May, ");
+  expect(body.textContent).toBe(text);
+});
+
+it("leaves an ambiguous target, a partial anchor and a link out of the paint", () => {
+  const { window: w } = boot('<p>The two trips cost 20 and 20 euros on Friday.</p>'
+    + '<p>Read the <a href="https://example.org">old report</a>.</p><p>Use <code>foo</code> instead.</p>');
+  const body = w.App.consensusBodyEl();
+  expect(w.markCorrection(body, "The two trips cost 20 and 20 euros on Friday.", "20")).toEqual([]);
+  expect(w.markCorrection(body, "The two trips cost 20 and 20 euros on Friday.", "30")).toEqual([]);
+  expect(w.markCorrection(body, "The two trips cost 20 and 20 euros on Monday.", "trips")).toEqual([]);
+  expect(w.markCorrection(body, "Read the old report.", "the old report")).toEqual([]);
+  expect(w.markCorrection(body, "Use foo instead.", "Use foo")).toEqual([]);
+  expect(body.querySelector(".agent-correction")).toBeNull();
+});
+
 const ANSWER = "<p>The Eiffel Tower is 330 metres tall. It was built in 1889 for the World's Fair. "
   + "Tickets to the top cost 14 euros.</p>";
 const AUDIT = {

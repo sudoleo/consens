@@ -8952,8 +8952,18 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   vor `agent-review.js`) die lokale Lesefassung am Antwortkörper
   (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
   für alle Änderungen. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
-  Leertaste übernimmt eine einzelne Stelle. `wordDiff` und
-  `consensus-insights.js` (`window.markCorrection`) grenzen sie ein.
+  Leertaste übernimmt einen Befund, auch wenn er mehrere Stellen umfasst.
+  `rememberDraft` hält die Zitate (`dissent[].target`) zur jeweiligen
+  Befund-ID fest, solange die Prüfung läuft. Nach der Korrektur fehlen
+  diese Aussagen in den finalen Prüfmarken. `wordDiff` liefert die
+  Wortänderungen mit den Leerzeichen des Entwurfs. `agentCorrections.ranges`
+  grenzt sie mit den Zitaten ein. `consensus-insights.js`
+  (`window.markCorrection`) setzt die Bereiche von hinten nach vorn in
+  den eindeutig gefundenen Originaltext. Bei einer mehrdeutigen Stelle
+  bleibt der Sammelknopf. Bei reinen URL-Wechseln markiert `view.mark`
+  nach `linkifyAgentSources` nur den eindeutigen einzelnen Quellenchip.
+  Bis zur Übernahme ist er ein Aktualisierungsknopf ohne altes Linkziel
+  und ohne Vorschau (`sources.js`).
   Jede noch offene Stelle trägt die Einstufung des zugehörigen Befunds
   (`kind`) auch nach der Sortierung nach Textposition. `agent-chat.css`
   hinterlegt `wrong` blassrot, `doubtful` und `incomplete` hellgelb.

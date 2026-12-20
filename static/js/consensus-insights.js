@@ -3242,17 +3242,36 @@
             return (claim.anchor_occurrence || 0) + ":" + claim.anchor;
           }
 
-          // Narrow a unique sentence to its changed words. A repeated
-          // quotation or an interactive link keeps the header action only.
-          function markCorrection(body, anchor, target) {
-            if (!anchor) return [];
+          // A shortened search hit is useful for opening a note, but cannot
+          // locate a correction. Never widen a missing spot to its sentence.
+          function markCorrection(body, anchor, targets) {
+            if (!anchor || !targets?.length) return [];
             const hit = locateAnchor(body, anchor);
             if (!hit || locateAnchor(body, anchor, 1)) return [];
             const { flat, slices, start, end } = hit;
-            const ranges = target && findRangesInText(flat.slice(start, end), normalizeForSearch(target));
-            const range = ranges?.length === 1 ? ranges[0] : { start: 0, end: end - start };
-            const prose = slices.filter(slice => !slice.node.parentElement.closest('a, button, [role="button"], .agent-correction'));
-            return wrapFlatRange(prose, start + range.start, start + range.end, 'agent-correction');
+            const text = flat.slice(start, end);
+            if (normalizeForSearch(text) !== normalizeForSearch(anchor)) return [];
+            const ranges = [];
+            for (const target of typeof targets === 'string' ? [targets] : targets) {
+              if (text === anchor && typeof target !== 'string') ranges.push(target);
+              else {
+                const words = typeof target === 'string' ? target : anchor.slice(target.start, target.end);
+                const matches = findRangesInText(text, normalizeForSearch(words));
+                if (matches.length === 1) ranges.push(matches[0]);
+              }
+            }
+            const spans = [];
+            // splitText changes offsets to its right.
+            for (const range of ranges.reverse()) {
+              const from = start + range.start, to = start + range.end;
+              const parts = slices.filter(slice => slice.start < to && slice.end > from);
+              // Text in inline code contributes offsets but has no slice.
+              // Never mark only the surrounding prose of such a change.
+              if (parts.reduce((n, slice) => n + Math.min(slice.end, to) - Math.max(slice.start, from), 0) !== to - from) continue;
+              if (parts.some(slice => slice.node.parentElement.closest('a, button, [role="button"], .agent-correction'))) continue;
+              spans.unshift(...wrapFlatRange(parts, from, to, 'agent-correction'));
+            }
+            return spans;
           }
 
           function renderAuditChecking(body, audit, options = {}) {
