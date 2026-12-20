@@ -108,8 +108,10 @@ describe("landing movie", () => {
       return active();
     };
     expect(tick(21)).toEqual([]);
-    expect(tick(24)).toEqual([expect.stringContaining("refinement")]);
-    expect(tick(29)).toEqual([expect.stringContaining("last sentence")]);
+    expect(tick(24)).toEqual([expect.stringContaining("Update now")]);
+    expect(tick(25.5)).toEqual([]);
+    expect(tick(26)).toEqual([expect.stringContaining("11% for the US market")]);
+    expect(tick(29)).toEqual([expect.stringContaining("stays at 20%")]);
     expect(tick(31)).toEqual([]);
     expect(tick(38)).toEqual([expect.stringContaining("notes")]);
     expect(tick(42)).toEqual([]);
