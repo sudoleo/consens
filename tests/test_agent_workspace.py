@@ -1881,11 +1881,14 @@ def test_a_messages_start_reads_every_key_file_the_records_first(monkeypatch, tm
     (keys / ".DRAFT_KEY.part").write_bytes(b"sk-half-written-1234")
     (keys / "lower_key").write_bytes(b"sk-not-a-key-name-1234")
     (tmp_path / "NOTES.md").write_bytes(b"# notes\n")
+    # The VM reads Linux procfs even when the test host is a Mac.
+    (tmp_path / "meminfo").write_text("MemTotal: 8388608 kB\nMemFree: 524288 kB\nMemAvailable: 3145728 kB\n")
 
     class Bash:
         def run(self, name, argv, *, cwd, timeout, on_output, cancellation, input=None):
             assert argv[:4] == ["sudo", "-n", "/bin/bash", agent_vm.AGENT_RUN] and argv[6:8] == ["bash", "-c"]
-            done = subprocess.run([found, *[arg.replace(agent_vm.HOME, home) for arg in argv[7:]]], input=input,
+            args = [arg.replace(agent_vm.HOME, home).replace("/proc/meminfo", '"$HOME/meminfo"') for arg in argv[7:]]
+            done = subprocess.run([found, *args], input=input,
                                   capture_output=True, env={**os.environ, "HOME": home})
             on_output("stdout", done.stdout)
             return agent_vm.ExecOutcome(exit_code=done.returncode, timed_out=False, seconds=0.0)
@@ -1893,8 +1896,7 @@ def test_a_messages_start_reads_every_key_file_the_records_first(monkeypatch, tm
     assert opened.keys == (("NEWER_KEY", "sk-newer_key-12345678"), ("AAA_KEY", "sk-aaa_key-12345678"),
                            ("OLDEST_KEY", "sk-oldest_key-12345678"))
     assert opened.notes["text"] == "# notes\n"
-    # What the workspace is now, its memory as available rather than free.
-    assert opened.environment.startswith("system: ") and "GB available" in opened.environment
+    assert opened.environment.startswith("system: ") and "8.0 GB memory (3.0 GB available)" in opened.environment
     assert "versions: " in opened.environment and (tmp_path / ".cache" / "consens" / "versions").is_file()
     monkeypatch.setattr(agent_secrets, "READ_KEYS", 2)
     opened = agent_workspace.open_chat(Bash(), "consens-w-a", "chat1", keys=["OLDEST_KEY"])
