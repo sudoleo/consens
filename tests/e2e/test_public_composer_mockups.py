@@ -208,7 +208,8 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
             controls = page.locator('.lc-tools')
             controls_top = controls.evaluate('el => el.getBoundingClientRect().top + scrollY')
             for moment, word in [
-                (28, 'Satz' if lang == 'de' else 'sentence'),
+                (24, 'Jetzt aktualisieren' if lang == 'de' else 'Update now'),
+                (28, '11 % für den US-Markt' if lang == 'de' else '11% for the US market'),
                 (38, 'Anmerkungen' if lang == 'de' else 'notes'),
             ]:
                 video.evaluate('(el, time) => { el.currentTime = time; }', moment)

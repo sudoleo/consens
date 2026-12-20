@@ -757,8 +757,11 @@ App. Bei normaler Fensterhöhe beginnt das erste Beispiel bereits im
 sichtbaren Bereich. „Demo ansehen“ springt zum Film.
 
 In `#harness` zeigt der stumme Hauptfilm anhand einer Frage zu KI-Aktien,
-wie Prüfhinweise, automatische Überarbeitung und der Vergleich beider
-Fassungen zusammenhängen. Die fünf Kapitel beginnen bei `#harness`, `#notes`,
+wie Prüfhinweise, manuelle Korrektur und Quellenvergleich zusammenhängen.
+Bei ausgeschalteter automatischer Übernahme bleibt die Antwort bis zum Klick
+auf „Jetzt aktualisieren“ stehen. Nur der Abschlag für den US-Markt wechselt
+von 20 % auf 11 %. Die Nvidia-Schätzung bleibt als offene Frage markiert.
+Die fünf Kapitel beginnen bei `#harness`, `#notes`,
 `#refinement`, `#sources` und `#follow-up`. In `templates/landing.html` steht
 die Startzeit in Sekunden in `data-at` der Kapitelknöpfe. Unter dem Film
 erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
