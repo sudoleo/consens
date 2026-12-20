@@ -23,6 +23,24 @@ def _phone(browser, server, viewport, insets):
     return context, page
 
 
+def _read_under_the_bar(page):
+    """A line of the answer passes under the bar while it shows. Returns the
+    strip between the menu mark and the actions, as high as the buttons: the
+    fade starts below them."""
+    page.evaluate("window.scrollTo(0, 700)")
+    page.wait_for_timeout(200)
+    page.evaluate("window.scrollBy(0, -90)")
+    page.wait_for_function("() => document.querySelector('.app-mobile-header').classList.contains('is-scrolled')"
+                           " && getComputedStyle(document.querySelector('.app-mobile-header'), '::before').opacity === '1'"
+                           " && Math.abs(document.querySelector('.app-mobile-header').getBoundingClientRect().top) < 1")
+    menu = page.locator("#toggleSidebarButton").bounding_box()
+    actions = page.locator("#mobileConversationActions").bounding_box()
+    clip = {"x": menu["x"] + menu["width"] + 8, "y": menu["y"], "width": actions["x"] - menu["x"] - menu["width"] - 16,
+            "height": menu["height"]}
+    assert clip["width"] > 100
+    return clip
+
+
 def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase4_server):
     context, page = _phone(browser, phase4_server, {"width": 390, "height": 844},
                            {"top": 47, "bottom": 34, "left": 0, "right": 0})
@@ -33,22 +51,9 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
         # The composer's ground still reaches the edge under the home indicator.
         section = page.locator(".input-section").bounding_box()
         assert abs(section["y"] + section["height"] - 844) <= 1
-        menu = page.locator("#toggleSidebarButton").bounding_box()
-        assert menu["y"] >= 47
+        assert page.locator("#toggleSidebarButton").bounding_box()["y"] >= 47
 
-        # Reading: a line of the answer passes under the bar while it shows.
-        page.evaluate("window.scrollTo(0, 700)")
-        page.wait_for_timeout(200)
-        page.evaluate("window.scrollBy(0, -90)")
-        page.wait_for_function("() => document.querySelector('.app-mobile-header').classList.contains('is-scrolled')"
-                               " && getComputedStyle(document.querySelector('.app-mobile-header'), '::before').opacity === '1'"
-                               " && Math.abs(document.querySelector('.app-mobile-header').getBoundingClientRect().top) < 1")
-        actions = page.locator("#mobileConversationActions").bounding_box()
-        # Between the menu mark and the actions, as high as the buttons: the
-        # ground, nothing of the text beneath it (the fade starts below them).
-        clip = {"x": menu["x"] + menu["width"] + 8, "y": menu["y"], "width": actions["x"] - menu["x"] - menu["width"] - 16,
-                "height": menu["height"]}
-        assert clip["width"] > 100
+        clip = _read_under_the_bar(page)
         # The chat's title stands in the bar (mobile-header.js): its words
         # aside, the bar is one ground.
         page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.visibility = 'hidden'")
@@ -59,7 +64,18 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
 
         # The same line passes faintly behind the native header. The top
         # edge by the status bar stays opaque.
-        page.evaluate("document.documentElement.classList.add('native-app')")
+        # The app takes the system font (native-navigation.css). Chromium has
+        # no iPhone face, and Linux's is far wider and darker, so Inter, which
+        # SF's metrics follow, stands in, as CDP stands in for the insets.
+        page.evaluate("""() => {
+            const root = document.documentElement;
+            root.style.setProperty('--font-sans', getComputedStyle(root).getPropertyValue('--font-sans'));
+            root.classList.add('native-app');
+        }""")
+        # Switched in the middle of reading, the class may still reflow the
+        # answer: scroll anchoring then moves the page and the bar hides as
+        # on a scroll down.
+        clip = _read_under_the_bar(page)
         reader_screenshot(page, "native-header")
         page.evaluate("document.querySelector('#mobileChatTitle .app-mobile-title-text').style.visibility = 'hidden'")
         image = Image.open(io.BytesIO(page.screenshot(clip=clip))).convert("L")
@@ -68,6 +84,7 @@ def test_portrait_keeps_the_home_indicator_free_and_the_bar_solid(browser, phase
         page.evaluate("""() => {
             document.querySelector('#mobileChatTitle .app-mobile-title-text').style.removeProperty('visibility');
             document.documentElement.classList.remove('native-app');
+            document.documentElement.style.removeProperty('--font-sans');
         }""")
 
         # A notice stands above the composer, clear of the home indicator.

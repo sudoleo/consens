@@ -312,6 +312,9 @@ def test_desktop_sources_stay_put_while_actions_appear_by_mouse_or_keyboard(brow
         before_send=lambda p: p.route("**/api/topics/favicon?*", lambda r: r.fulfill(status=404)))
     try:
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        # The live line folds away after the run (agent-activity.js
+        # hidePreview) and the answer glides up with it: measure once it is gone.
+        expect(page.locator("#agentAnswer .agent-progress .agent-current-status")).to_have_count(0)
         page.mouse.move(2, 2)
         answer = page.locator("#agentAnswer")
         expect(answer.locator(".agent-activity-title")).to_have_text("Aktivität")
