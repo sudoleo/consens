@@ -575,19 +575,51 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     expect(lit()).toBe(0);
   });
 
-  it("uses a brief, legible tint independent of the stream", () => {
+  it("holds the background still for reading, then fades it without dimming the text", () => {
     const { window, reveal, el, run, lit } = boot();
     window.injectMarkdown(el, BEFORE, []);
     reveal.rewrite(el, () => window.morphMarkdown(el, AFTER));
     expect([...window.CSS.highlights.keys()].every(name => name.startsWith("rewrite-light-"))).toBe(true);
     const rules = [...window.document.adoptedStyleSheets[0].rules].map(rule => rule.cssText ?? String(rule));
-    const lights = rules.filter(rule => !rule.includes("color: transparent"));
-    expect(lights.length).toBeGreaterThan(0);
-    expect(lights.every(rule => rule.includes("var(--rewrite-light") && !rule.includes("--stream-light"))).toBe(true);
-    run(96);
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.every(rule => rule.includes("background-color:") && rule.includes("var(--rewrite-light")
+      && !/[{;]\s*color:/.test(rule))).toBe(true);
+    const first = steps(window);
+    expect(first.has(1)).toBe(true);
+    run(544);
+    expect(steps(window)).toEqual(first);
+    run(480);
+    expect([...steps(window).keys()][0]).toBeGreaterThan(1);
     expect(lit()).toBeGreaterThan(0);
-    run(300);
+    run(512);
     expect(lit()).toBe(0);
+  });
+
+  it("limits the background to new words across emphasis, leaving untouched sentences alone", () => {
+    const { window, reveal, el, run } = boot();
+    window.injectMarkdown(el, "Preis: 20 €. Bleibt. Dauer: 2 Tage.", []);
+    const replacements = vi.fn((before, after) => [{ start: after.indexOf("3"), end: after.indexOf(".") }]);
+    reveal.rewrite(el, () => window.morphMarkdown(el, "Preis: **30** €. Bleibt. Dauer: 3 Tage."), replacements);
+    expect(replacements.mock.calls).toEqual([["Preis: 20 €.", "Preis: 30 €."], ["Dauer: 2 Tage.", "Dauer: 3 Tage."]]);
+    expect(steps(window).get(1)).toBe("30 €3 Tage");
+    run(240);
+    reveal.rewrite(el, () => window.morphMarkdown(el, "Preis: **30** €. Bleibt. Dauer: 4 Tage."),
+      () => [{ start: 7, end: 8 }]);
+    expect(steps(window).get(1)).toBe("30 €4");
+    run(1320);
+    expect([...steps(window).values()]).toEqual(["4"]);
+    run(240);
+    expect(steps(window).size).toBe(0);
+  });
+
+  it("keeps a second correction located after a longer insertion and clears it on undo", () => {
+    const { window, reveal, el } = boot();
+    window.injectMarkdown(el, "A. B.", []);
+    reveal.rewrite(el, () => window.morphMarkdown(el, "A. C."));
+    reveal.rewrite(el, () => window.morphMarkdown(el, "More text. A. C."));
+    expect(steps(window).get(1)).toBe("C.More text.");
+    reveal.rewrite(el, () => { el.innerHTML = '<p>More text. A. <span class="agent-correction">B.</span></p>'; });
+    expect(steps(window).get(1)).toBe("More text.");
   });
 
   it("never translates later paragraphs over a replacement or leaves a gap", () => {

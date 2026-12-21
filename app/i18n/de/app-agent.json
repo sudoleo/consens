@@ -1427,6 +1427,7 @@
   "Apply corrections automatically": "Korrekturen automatisch übernehmen",
   "<0>Apply corrections automatically</0> <1>When off, the text stays in place until you tap a marked passage or Update now. Saved answers include corrections.</1>": "<0>Korrekturen automatisch übernehmen</0> <1>Ist die Option aus, bleibt der Text stehen, bis du auf eine markierte Stelle oder „Jetzt aktualisieren“ tippst. Gespeicherte Antworten enthalten die Korrekturen.</1>",
   "Update now": "Jetzt aktualisieren",
+  "Update ({count})": "Aktualisieren ({count})",
   "Update this passage": "Diese Stelle aktualisieren",
   "Update this source": "Diese Quelle aktualisieren",
   "Undo correction": "Korrektur rückgängig machen",

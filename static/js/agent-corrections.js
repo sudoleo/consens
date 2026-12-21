@@ -42,7 +42,7 @@
     return { start: left - term.length, end: left + (/^["”»]/u.test(text.slice(left)) ? 1 : 0) };
   }
 
-  function ranges(text, runs, quotes) {
+  function ranges(text, runs, quotes, replaced = false) {
     if (!runs) return [];
     const hints = [], distinct = new Set(quotes);
     for (const quote of distinct) {
@@ -63,6 +63,9 @@
       let start = left + run.gone.length - run.gone.trimStart().length;
       let end = offset;
       if (!/[\p{L}\p{N}]/u.test(run.gone)) {
+        // A deletion leaves no new word to light up. An adjacent number
+        // can anchor a tap on the draft but hasn't itself been replaced.
+        if (replaced) continue;
         if (!/[\p{L}\p{N}]/u.test(run.came)) continue;
         const point = insertion(text, left, end, hints);
         if (point) spans.push({ ...point, inserted: true });
@@ -108,7 +111,11 @@
     const update = document.createElement('button');
     update.type = 'button';
     update.className = 'agent-corrections-apply';
-    update.textContent = App.t('Update now');
+    const full = document.createElement('span');
+    full.textContent = App.t('Update now');
+    const compact = document.createElement('span');
+    compact.className = 'agent-corrections-compact';
+    update.append(full, compact);
     const undo = document.createElement('button');
     undo.type = 'button';
     undo.className = 'agent-corrections-undo';
@@ -118,6 +125,13 @@
     undoLabel.textContent = App.t('Undo');
     undo.append(undoLabel);
     bar.append(label, update, undo);
+    const activity = document.createElement('span');
+    activity.className = 'agent-corrections-activity';
+    activity.title = App.t('Activity');
+    activity.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2"/></svg>';
+    const caption = document.createElement('span');
+    caption.textContent = activity.title;
+    activity.append(caption);
 
     function currentText() {
       if (applied.size === total) return to.text;
@@ -154,16 +168,23 @@
     function show() {
       const left = total - applied.size;
       const text = !left ? App.t('Updated') : left === 1 ? App.t('1 correction') : App.t('{count} corrections', { count: left });
-      if (label.textContent !== text) label.textContent = text;
+      if (label.textContent !== text) {
+        label.textContent = text;
+        compact.textContent = left ? App.t('Update ({count})', { count: left }) : '';
+      }
       update.hidden = !left;
       undo.hidden = !history.length;
       undoLabel.hidden = Boolean(left);
-      // Borrow the activity title's line. Adding a line above an answer
-      // already on screen would move every paragraph when the review ends.
+      // Share the line, but keep the actions outside the disclosure so
+      // tapping the count or the space between buttons cannot open it.
       const summary = body.parentElement.querySelector(':scope > .agent-answer-activity .agent-activity > summary');
       if (summary) {
-        if (bar.parentElement !== summary) summary.prepend(bar);
-      } else if (bar.parentElement !== body.parentElement) body.before(bar);
+        if (bar.nextElementSibling !== summary.parentElement) summary.parentElement.before(bar);
+        if (activity.parentElement !== summary) summary.prepend(activity);
+      } else {
+        activity.remove();
+        if (bar.parentElement !== body.parentElement) body.before(bar);
+      }
     }
 
     function mark(still, describe) {
@@ -210,7 +231,7 @@
         }
       };
     }
-    const view = { from, to, text: from.text, show, mark, dispose: () => bar.remove() };
+    const view = { from, to, text: from.text, show, mark, dispose() { bar.remove(); activity.remove(); } };
     return view;
   }
   App.agentCorrections = { create, ranges };

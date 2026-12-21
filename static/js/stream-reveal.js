@@ -64,15 +64,14 @@
   const clamp01 = x => Math.max(0, Math.min(1, x));
   const pct = x => `${(clamp01(x) * 100).toFixed(1)}%`;
   const fade = (color, share) => `color-mix(in srgb, ${color} ${pct(share)}, transparent)`;
-  // The two lights, --stream-light and --rewrite-light (variables.css): a
-  // streamed answer's and a rewritten sentence's, each with its own
-  // highlight rules, named after it. Their values without the stylesheet:
-  const LIGHT_FALLBACK = { stream: "var(--agree)", rewrite: "var(--ink-3)" };
-  // A letter `t` (0 to 1) into its light, in the text color it ends in.
+  // Only the background fades on replacement. Even the first frame keeps
+  // the full contrast of the new text, including links and emphasis.
   function lightRule(t, color, light) {
-    const strength = (light === "rewrite" ? .3 : 1) * (1 - ease(t));
-    const lit = `color-mix(in oklab, var(--${light}-light, ${LIGHT_FALLBACK[light]}) ${pct(strength)}, ${color})`;
-    return `color: ${light === "rewrite" ? lit : fade(lit, ease(clamp01(t / LIGHT_APPEAR)))};`;
+    if (light === "rewrite") {
+      return `background-color: ${fade("var(--rewrite-light, var(--line))", 1 - t * t * (3 - 2 * t))};`;
+    }
+    const lit = `color-mix(in oklab, var(--stream-light, var(--agree)) ${pct(1 - ease(t))}, ${color})`;
+    return `color: ${fade(lit, ease(clamp01(t / LIGHT_APPEAR)))};`;
   }
   const lightMs = speed => Math.min(LIGHT_MAX_MS, Math.max(LIGHT_MIN_MS, (LIGHT_TRAIL_CHARS / Math.max(1, speed)) * 1000));
 
@@ -80,7 +79,7 @@
     && typeof window.CSSStyleSheet === "function" && "adoptedStyleSheets" in document;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const tracked = new Set();
-  // Sentences rewritten in a fixed answer, coming into view (rewrite).
+  // Words replaced in a fixed answer (rewrite).
   const relit = new Set();
   const colorIndex = new Map();
   const highlights = new Map();
@@ -174,7 +173,7 @@
       colorIndex.set(`${name} ${color}`, index);
       if (light === "stream") sheetFor().insertRule(`::highlight(${name}-${index}-0) { color: transparent; }`);
       for (let at = 1; at <= STEPS; at += 1) {
-        const t = ((at - 0.5) / STEPS) ** STEP_CURVE;
+        const t = light === "rewrite" ? (at - 1) / STEPS : ((at - 0.5) / STEPS) ** STEP_CURVE;
         sheetFor().insertRule(`::highlight(${name}-${index}-${at}) { ${lightRule(t, color, light)} }`);
       }
     }
@@ -253,6 +252,8 @@
       const node = state.nodes[index];
       const parent = node.parentElement;
       if (!parent || !node.isConnected) continue;
+      // Undo restores the pending correction with its own colour.
+      if (state.light && parent.closest(".agent-correction")) continue;
       // Markdown separates its blocks with bare newlines. Highlighting
       // those would keep the entire answer active for an invisible glyph.
       if (parent === state.body && !node.data.trim()) continue;
@@ -266,7 +267,7 @@
       const range = new Range();
       range.setStart(node, start);
       range.setEnd(node, end);
-      const highlight = highlightFor(colorOf(parent), step, state.light || "stream");
+      const highlight = highlightFor(state.light ? "" : colorOf(parent), step, state.light || "stream");
       highlight.add(range);
       painted.add(highlight);
     }
@@ -291,6 +292,11 @@
         if (step >= 0) paintStep(state, from, to, step, colorOf, blocks);
       };
       for (const span of state.spans) {
+        if (state.light === "rewrite") {
+          const progress = Math.max(0, now - span.start - REWRITE_HOLD_MS) / REWRITE_FADE_MS;
+          paintStep(state, span.from, span.to, 1 + Math.min(STEPS - 1, Math.floor(progress * STEPS)), colorOf, blocks);
+          continue;
+        }
         // Each letter has its own moment; before it, it is not in view (0).
         const stepAt = index => {
           const age = now - span.start - (index - span.from) * span.letter;
@@ -532,7 +538,8 @@
   }
 
   // --- A fixed answer rewritten in place ------------------------------------
-  const REWRITE_LIGHT_MS = 200;
+  const REWRITE_HOLD_MS = 600;
+  const REWRITE_FADE_MS = 900;
   const BLOCKS = ["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "blockquote", "pre", "dt", "dd",
     "figcaption", "summary"].join(",");
   // A sentence ends at its mark (and a closing quote or bracket) before a
@@ -576,7 +583,8 @@
   // at their start and end stays, the middle is matched sentence by sentence
   // (longest common subsequence), so two corrections far apart do not light
   // up everything between them.
-  function rewritten(before, after) {
+  function rewritten(previous, current, words) {
+    const before = sentences(previous), after = sentences(current);
     let head = 0;
     while (head < before.length && head < after.length && before[head].key === after[head].key) head += 1;
     let tail = 0;
@@ -584,7 +592,8 @@
       && before[before.length - 1 - tail].key === after[after.length - 1 - tail].key) tail += 1;
     const old = before.slice(head, before.length - tail);
     const now = after.slice(head, after.length - tail);
-    if (!old.length || !now.length || old.length * now.length > 250000) return now;
+    if (!old.length || !now.length) return now;
+    if (old.length * now.length > 250000) return [];
     const width = now.length + 1;
     const common = new Uint16Array((old.length + 1) * width);
     for (let i = old.length - 1; i >= 0; i -= 1) {
@@ -596,37 +605,70 @@
     const fresh = [];
     let i = 0;
     let j = 0;
+    // Diff each changed group separately to keep the word matrix small
+    // even when two corrections are far apart in a long answer.
+    let left = 0, right = 0;
+    function collect() {
+      if (right === j) return;
+      const from = now[right].from, to = now[j - 1].to;
+      const ranges = left < i && words?.(previous.slice(old[left].from, old[i - 1].to), current.slice(from, to));
+      if (ranges) {
+        for (const range of ranges) fresh.push({ from: from + range.start, to: from + range.end });
+      } else fresh.push(...now.slice(right, j));
+    }
     while (j < now.length) {
       if (i < old.length && old[i].key === now[j].key) {
+        collect();
         i += 1;
         j += 1;
+        left = i;
+        right = j;
       } else if (i < old.length && common[(i + 1) * width + j] >= common[i * width + j + 1]) {
         i += 1;
       } else {
-        fresh.push(now[j]);
         j += 1;
       }
     }
+    i = old.length;
+    collect();
     return fresh;
+  }
+
+  // A second tap can replace the DOM before the first background fades.
+  // Keep the original clock only for ranges provably outside the edit.
+  function carry(previous, before, after) {
+    if (!previous || previous.text !== before) return [];
+    const head = sharedLength(before, after);
+    const shift = after.length - before.length;
+    let tail = before.length;
+    while (tail > head && tail + shift > head && before[tail - 1] === after[tail + shift - 1]) tail--;
+    const kept = [];
+    for (const span of previous.spans) {
+      if (span.to <= head) kept.push(span);
+      else if (span.from >= tail) kept.push({ ...span, from: span.from + shift, to: span.to + shift });
+    }
+    return kept;
   }
 
   // One synchronous morph. Offsetting later blocks while the new line
   // already occupies its space would overlap text or expose a blank strip.
-  function rewrite(body, change) {
+  function rewrite(body, change, words) {
     const restore = App.chatScroll?.preserveReadingPlace?.(body);
-    const before = active() && body?.isConnected ? sentences(prose(body).text) : null;
-    for (const state of relit) if (state.body === body) relit.delete(state);
+    const before = active() && body?.isConnected ? prose(body).text : null;
+    const previous = [...relit].find(state => state.body === body);
+    relit.delete(previous);
     if (body?._streamReveal) drop(body._streamReveal);
     const result = change();
     restore?.();
-    if (!before) return result;
+    if (before === null) return result;
     const after = prose(body);
-    const fresh = rewritten(before, sentences(after.text));
-    if (fresh.length) {
+    const fresh = rewritten(before, after.text, words);
+    const spans = carry(previous, before, after.text);
+    if (fresh.length || spans.length) {
       const now = performance.now();
-      const state = { body, nodes: after.nodes, starts: after.starts, spans: [], light: "rewrite" };
-      for (const sentence of fresh) {
-        state.spans.push({ from: sentence.from, to: sentence.to, start: now, letter: 0, ms: REWRITE_LIGHT_MS });
+      const state = { body, ...after, spans, light: "rewrite" };
+      for (const { from, to } of fresh) {
+        state.spans.push({ from, to, start: now, letter: 0, ms: REWRITE_HOLD_MS + REWRITE_FADE_MS });
       }
       relit.add(state);
       schedule();

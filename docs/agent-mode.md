@@ -1415,17 +1415,19 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   der Quellenchip in seinem üblichen Grau. Der erste Tipp aktualisiert die
   Adresse, der nächste öffnet die Quelle.
   Bei unsicherer Zuordnung bleibt „Jetzt aktualisieren“ verfügbar.
-  Bei Textkorrekturen erscheint je nach Markierungseinstellung „Falsch“ blassrot und
-  „Zweifelhaft“ oder „Unvollständig“ gelb. Mit der Übernahme verschwindet
-  die Tönung der jeweiligen Stelle. „Rückgängig“ gilt für den letzten
-  Schritt dieser Ansicht.
+  Bei Textkorrekturen erscheint je nach Markierungseinstellung „Falsch“
+  blassrot und „Zweifelhaft“ oder „Unvollständig“ gelb. Im dunklen Design
+  trägt auch die Schrift die jeweilige Farbe. Auf schmalen Bildschirmen steht
+  die Anzahl im Button „Aktualisieren (2)“. Das Listensymbol rechts öffnet
+  die Aktivität. „Rückgängig“ gilt für den letzten Schritt dieser Ansicht.
   Unter Einstellungen → Agent → Korrekturen automatisch übernehmen
   (`auto_apply_corrections`, Standard aus) kann das Konto die Anzeige auf
   sofortigen Austausch umstellen. Auf Wunsch bietet der Agent dafür die
   Einstellungskarte an. Ist die Prüfung vor dem ersten sichtbaren Entwurf
   fertig, erscheint direkt der Endstand. Verlauf, Freigaben und Folgefragen
-  verwenden immer die korrigierte Fassung. Der Austausch erfolgt synchron
-  mit einer kurzen neutralen Tönung (`--rewrite-light`). Das
+  verwenden immer die korrigierte Fassung. Der Austausch erfolgt synchron.
+  Die neuen Wörter sind sofort lesbar. Ihr grauer Hintergrund bleibt
+  0,6 Sekunden stehen und blendet über 0,9 Sekunden aus. Das
   normale Streaming einer Antwort bleibt grün. Bestrittene und offene
   Befunde zeigen ihre Marke wie bisher, bestrittene mit der Begründung. Die
   Spur steht auf Klick in den Details der Prüfung. `stream_animation` und
