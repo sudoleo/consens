@@ -1884,6 +1884,13 @@ it.each([
   ['München ist groß.', 'München ist groß. Es gibt dort viele Parks.', []],
   ['Die Orte sind Köln und Berlin.', 'Die Orte sind Bonn und Essen.', ['Köln', 'Berlin']],
   ['Der Weg ist 5 km lang.', 'Der Weg ist 6 km lang.', ['5 km']],
+  ['Der Ausfall kostet weitere 1–2 Punkte.',
+    'Der Ausfall kostet schätzungsweise weitere 1–2 Punkte; es gibt keine genaue Angabe.', ['1–2 Punkte']],
+  ['Die Differenz liegt bei 1,5 – 2,5 Prozentpunkten.', 'Die Differenz liegt bei 1,5 – 2,5 Prozentpunkten (geschätzt).',
+    ['1,5 – 2,5 Prozentpunkten']],
+  ['The gap is 2-4 points.', 'The gap is 2-4 points (estimated).', ['2-4 points']],
+  ['Der Wert liegt bei 1–2 Punkten.', 'Der Wert liegt bei 1–2 Punkten. Eine neue Aussage.', []],
+  ['Zuerst 1–2 Punkte, dann weitere Messungen.', 'Zuerst 1–2 Punkte, dann weitere vorläufige Messungen.', []],
   ['Start 08:15, Ende 11:20.', 'Start 08:30, Ende 11:25.', ['08:15', '11:20']],
 ])('keeps only verifiable corrections in %s', (before, after, expected) => {
   const { window: w, body } = feedbackSetup({ automatic: false });

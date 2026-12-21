@@ -8968,7 +8968,10 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   Befund-ID fest, solange die Prüfung läuft. Nach der Korrektur fehlen
   diese Aussagen in den finalen Prüfmarken. `wordDiff` liefert die
   Wortänderungen mit den Leerzeichen des Entwurfs. `agentCorrections.ranges`
-  grenzt sie mit den Zitaten ein. `consensus-insights.js`
+  grenzt sie mit den Zitaten ein. Bei einer reinen Ergänzung hinter einer
+  Mengenangabe erfasst `insertion` die unmittelbar angrenzende Zahl samt
+  Einheit, bei einer Spanne beide Grenzen (z. B. „1–2 Punkte“). Fehlt ein
+  sicherer Bezug, bleibt die Sammelaktion verfügbar. `consensus-insights.js`
   (`window.markCorrection`) setzt die Bereiche von hinten nach vorn in
   den eindeutig gefundenen Originaltext. Bei einer mehrdeutigen Stelle
   bleibt der Sammelknopf. Bei reinen URL-Wechseln markiert `view.mark`
