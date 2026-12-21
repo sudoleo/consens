@@ -136,6 +136,49 @@ def test_reopening_a_moving_sheet_reverses_the_current_frame(phone):
     expect(phone.locator(".sheet-scrim")).to_have_count(1)
 
 
+def test_desktop_watch_dialog_stays_centered_through_both_fades(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        page.route("**/agent/watches", lambda route: route.fulfill(json={
+            "watches": [], "intervals": ["daily", "weekly"], "active_count": 0, "active_limit": 5,
+        }))
+        expect(page.locator("#sidebarWatchAdd")).to_be_visible()
+        page.evaluate("document.fonts.ready")
+        # Seek the scrim while the dialog is still painted, including after
+        # close() removes [open]. A settled screenshot misses the jump.
+        frames = page.evaluate("""async () => {
+          document.getElementById('sidebarWatchAdd').click();
+          const dialog = document.querySelector('dialog.watch-sheet');
+          const box = dialog.querySelector('.watch-sheet-content');
+          function sample() {
+            const fade = dialog.getAnimations().find(a => a.transitionProperty === 'opacity');
+            fade.pause();
+            fade.currentTime = fade.effect.getTiming().duration / 2;
+            const rect = box.getBoundingClientRect();
+            const parent = dialog.getBoundingClientRect();
+            const result = {
+              dx: rect.left + rect.width / 2 - (parent.left + parent.width / 2),
+              dy: rect.top + rect.height / 2 - (parent.top + parent.height / 2),
+              width: rect.width, height: rect.height, opacity: Number(getComputedStyle(dialog).opacity)
+            };
+            fade.finish();
+            return result;
+          }
+          const opening = sample();
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const {width, height} = box.getBoundingClientRect();
+          dialog.querySelector('.watch-sheet-close').click();
+          return {opening, closing: sample(), width, height};
+        }""")
+        for frame in (frames["opening"], frames["closing"]):
+            assert 0 < frame["opacity"] < 1
+            assert abs(frame["dx"]) < 1 and abs(frame["dy"]) < 1, frames
+            assert frame["width"] == frames["width"] and frame["height"] == frames["height"], frames
+        expect(page.locator("dialog.watch-sheet")).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_desktop_popover_fades_back_to_the_button(phone):
     phone.set_viewport_size({"width": 1280, "height": 800})
     phone.locator("#attachTrigger").click()

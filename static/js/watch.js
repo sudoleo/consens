@@ -442,15 +442,22 @@
     // chat it fades with the page instead of popping.
     const switchMoves = !body.classList.contains("is-hero");
     const swap = () => {
+      const focused = document.activeElement;
       if (open && !isOpen) {
         chatScrollY = window.scrollY || 0;
         page.hidden = false;
         body.classList.add("is-watch-view");
         window.scrollTo(0, 0);
+        if (focused?.id === "viewSwitchWatches") {
+          document.getElementById("watchBackToChat")?.focus({ preventScroll: true });
+        }
       } else if (!open && isOpen) {
         page.hidden = true;
         body.classList.remove("is-watch-view");
         if (restoreScroll) window.scrollTo(0, chatScrollY);
+        if (focused?.id === "watchBackToChat") {
+          document.getElementById("viewSwitchWatches")?.focus({ preventScroll: true });
+        }
       }
     };
     body.classList.remove(...VIEW_CLASSES);
@@ -775,6 +782,7 @@
     if (!consensusButton || !watchesButton) return;
 
     consensusButton.addEventListener("click", () => closeWatchDashboard());
+    document.getElementById("watchBackToChat")?.addEventListener("click", () => closeWatchDashboard());
     watchesButton.addEventListener("click", () => {
       acknowledgeViewSwitchHint();
       if (watchViewIsOpen() && onWatchPagePath()) return;
