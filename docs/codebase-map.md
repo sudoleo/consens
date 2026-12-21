@@ -5892,9 +5892,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wenn mindestens drei Zeilen über acht hinaus verschwänden; dann clampt CSS
   auf 8 Zeilen, und „Show more ⌄" steht unten links in der Blase
   (`.thread-ask-bubble` = Fläche um Text und Link, Anhänge darunter).
-  Bei mehreren Stellen zeigt die eingeklappte Blase die erste Zeile jedes
-  Auszugs, damit die eigenen Rückfragen Platz haben. Der Schalter zeigt die
-  Zahl der Stellen. Die Höhenmessung berücksichtigt die vollständigen Zitate.
+  Bei mehreren Stellen zeigt die eingeklappte Blase jeweils die erste Zeile
+  von bis zu drei Auszügen. Bei größeren Sammlungen haben kommentierte
+  Stellen Vorrang. Der Schalter zeigt die Zahl aller Stellen. Die
+  Höhenmessung berücksichtigt die vollständigen Zitate.
   `dataset.question` bleibt der volle normalisierte Text (Identität der Nachricht).
   `query-send.js` und `agent-chat.js` halten Entwurf und Zitat getrennt
   in `metadata.{draftQuestion,quotedContext}`. `snapshot()` enthält für die

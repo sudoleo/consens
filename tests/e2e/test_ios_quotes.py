@@ -254,3 +254,15 @@ def test_folding_a_collection_gives_the_authors_questions_priority(browser, phas
         more.tap()
         expect(quotes.first).to_have_css("-webkit-line-clamp", "1")
         expect(more).to_be_visible()
+        page.evaluate("""() => {
+            App.quote.set(Array.from({length: 12}, (_, i) => ({
+                text: "Source " + (i + 1), comment: i === 0 ? "First?" : i === 11 ? "Last?" : ""
+            })));
+            App.setThreadQuestion(App.quote.compose(""));
+            App.quote.clear();
+        }""")
+        expect(more).to_have_text("Show all 12 passages")
+        expect(page.locator("#threadAskText .thread-ask-quote:visible")).to_have_text(["Source 1", "Source 12"])
+        expect(page.locator("#threadAskText .thread-ask-paragraph:visible")).to_have_text(["First?", "Last?"])
+        more.tap()
+        expect(page.locator("#threadAskText .thread-ask-quote:visible")).to_have_count(12)

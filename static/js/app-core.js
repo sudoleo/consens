@@ -157,9 +157,15 @@
     }
     if (!parts.quote) return;
     if (parts.items) {
+      // WebKit counts nested one-line excerpts independently of the
+      // bubble's line clamp. A long collection must still fold, and
+      // replies near the end should precede unannotated context.
+      const annotated = parts.items.filter(item => item.comment);
+      const preview = (parts.items.length > 3 && annotated.length ? annotated : parts.items).slice(0, 3);
       for (const item of parts.items) {
         const source = document.createElement("span");
         source.className = "thread-ask-quote";
+        if (!preview.includes(item)) source.classList.add("outside-preview");
         source.textContent = item.text;
         element.append(source);
         if (!item.comment) continue;

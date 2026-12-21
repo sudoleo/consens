@@ -2482,6 +2482,7 @@ body.chat-opening:not(.is-hero) .container > :not(.thread-opening, .input-sectio
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   overflow: hidden;
+  &.outside-preview, &.outside-preview + .thread-ask-paragraph { display: none; }
 }
 
 .thread-history-answer {
