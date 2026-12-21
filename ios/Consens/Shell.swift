@@ -57,14 +57,13 @@ final class Shell {
     init(
         config: AppConfig, google: GoogleSignIn,
         memory: AppearanceMemory = AppearanceMemory(store: Defaults()),
-        widgetCredentials: any OpsCredentialStore = KeychainCredentialStore(),
-        widgetSnapshots: (any OpsSnapshotCache)? = FileSnapshotCache.shared()
+        widgetCredentials: any OpsCredentialStore
     ) throws {
         self.config = config
         self.google = google
         self.memory = memory
         entry = config.home
-        widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials, cache: widgetSnapshots)
+        widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
         let relay = ShellRelay()
         let policy = HostPolicy(config: config)
@@ -111,12 +110,17 @@ final class Shell {
             let override: String? = nil
         #endif
         let clientID = Bundle.main.object(forInfoDictionaryKey: "ConsensGoogleClientID") as? String ?? ""
+        let keychainGroup = Bundle.main.object(forInfoDictionaryKey: OpsKeychainGroup.infoKey)
         do {
             return try Shell(
                 config: AppConfig.resolve(infoValue: info, override: override),
-                google: GoogleSignIn(clientID: clientID))
+                google: GoogleSignIn(clientID: clientID),
+                widgetCredentials: KeychainCredentialStore(
+                    accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)))
         } catch {
-            fatalError("Config/Info.plist: ConsensBaseURL or ConsensGoogleClientID is not usable: \(error)")
+            fatalError(
+                "Config/Info.plist: ConsensBaseURL, ConsensGoogleClientID or ConsensKeychainGroup is not usable: \(error)"
+            )
         }
     }
 

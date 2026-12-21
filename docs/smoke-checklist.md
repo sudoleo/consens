@@ -1842,9 +1842,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Sperrbildschirm: rechteckig, rund und als Zeile hinzufügen; aus
       Armlänge lesbar, nichts endet auf „…“. Getönter und klarer
       Home-Bildschirm zeigen Zahl, Balken und Status einfarbig.
-- [ ] Nur am Gerät (erst mit Entwicklerkonto): das Widget verbinden, das
-      Telefon neu starten und entsperren; die Zahlen kommen, ohne die App
-      zu öffnen.
+- [ ] Im Admin trennen: das Widget zeigt „Noch nicht verbunden.“ ohne die
+      alten Zahlen; neu verbinden: es zeigt erst die Zahlen des neuen
+      Tokens.
+- [ ] Nur am Gerät (auch mit persönlichem Team, ios-app.md
+      „Veröffentlichen“): das Widget verbinden, das Telefon neu starten und
+      entsperren; die Zahlen kommen, ohne die App zu öffnen.
 
 ## App im eigenen Browser (seit 2026-11-23)
 - [ ] Mit `AGENT_APP_HOST`: Agent mit Arbeitsplatz, „Bau mir eine kleine

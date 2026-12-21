@@ -7,6 +7,10 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<!-- The Keychain group of the token the app stores, as the entitlements
+	     name it (CONSENS_KEYCHAIN_GROUP in Base.xcconfig). -->
+	<key>ConsensKeychainGroup</key>
+	<string>$(CONSENS_KEYCHAIN_GROUP)</string>
 	<!-- Plain HTTP only to this machine: a debug app connected to a local
 	     server hands the widget that server's origin with its token. -->
 	<key>NSAppTransportSecurity</key>

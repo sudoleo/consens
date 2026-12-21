@@ -28,7 +28,7 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 
 ```
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
-ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client), Entitlements
+ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client, Schlüsselbund-Gruppe), Entitlements
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
 ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“)
 ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js, Schlüsselbund des Widgets)
@@ -43,6 +43,24 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   = complete`, Warnungen als Fehler, Standard-Isolation `MainActor`. Xcode
   27.2 lässt manche Concurrency-Warnungen trotz `-warnings-as-errors` durch;
   `scripts/check_ios.py` fängt sie (unten).
+- **Eine Kennung** (`CONSENS_BUNDLE_ID` in `ios/Config/Base.xcconfig`,
+  `io.consens.app`): Daraus folgen die Bundle-IDs von App (gleich), Widget
+  (`.widget`) und Tests (`.tests`, `.uitests`) und die Schlüsselbund-Gruppe
+  `CONSENS_KEYCHAIN_GROUP` = `$(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared`.
+  Ein anderer Wert auf der Kommandozeile baut eine zweite App, die nichts mit
+  der ersten teilt („Veröffentlichen“).
+- **Entitlements** (`ios/Config/Consens.entitlements`,
+  `ios/Config/ConsensWidget.entitlements`): beide nur `keychain-access-groups`
+  mit dieser einen Gruppe. Dort legt die App den Schlüssel des Widgets ab,
+  dort liest ihn das Widget. Beide Info.plist nennen dieselbe Gruppe als
+  `ConsensKeychainGroup`; App und Widget lesen sie beim Start
+  (`OpsKeychainGroup`). Fehlt sie oder ist sie leer, bricht der Start ab wie
+  ohne Herkunft, statt still im eigenen Schlüsselbund zu suchen.
+- **Keine App-Gruppe:** Ein kostenloses persönliches Team kann keine
+  registrieren (gemessen, „Veröffentlichen“). Mehr als den Schlüssel müssen
+  App und Widget nicht teilen: Die letzten Zahlen (`ops-snapshot.json`) und
+  eine Pause (`ops-pause.json`) schreibt und liest nur das Widget, im
+  Cache-Ordner seines eigenen Containers.
 - **ConsensKit**: `AppConfig` (Herkunft prüfen: nur HTTPS, HTTP nur für
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
@@ -587,18 +605,23 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
 
 - **Verbinden:** Die Admin-Seite in der App legt einen Schlüssel `cns_ops_…`
   an und gibt ihn mit `widget-access` (`connect`) der App. Die App speichert
-  ihn mit ihrer Herkunft im Schlüsselbund der App-Gruppe
-  `group.io.consens.app` (lesbar ab dem ersten Entsperren, nur auf diesem
-  Gerät) und lädt das Widget neu. Zurück gibt sie nur die Kennung
+  ihn mit ihrer Herkunft im Schlüsselbund, in der Gruppe, die sie mit dem
+  Widget teilt (lesbar ab dem ersten Entsperren, nur auf diesem Gerät), und lädt
+  das Widget neu. Zurück gibt sie nur die Kennung
   (`tokenId`, SHA-256 wie auf dem Server); `status` nennt sie nur für die
-  eigene Herkunft. `disconnect` löscht Schlüssel und letzte Zahlen. Die
-  Brücke antwortet nur der eigenen Seite im obersten Frame, keine andere
-  Seite kommt an den Schlüssel.
+  eigene Herkunft. `disconnect` löscht den Schlüssel; die letzten Zahlen und
+  eine Pause löscht das Widget selbst, sobald es keinen Schlüssel mehr
+  findet, und zeigt „Noch nicht verbunden.“. Die Brücke antwortet nur der
+  eigenen Seite im obersten Frame, keine andere Seite kommt an den
+  Schlüssel.
 - **Laden** (`OpsLoader`): Das Widget schickt den Schlüssel nur an die
   gespeicherte Herkunft, ohne Cookies und ohne Weiterleitungen. 200 sind die
-  Zahlen; die letzte gute Antwort liegt als `ops-snapshot.json` im Ordner
-  der App-Gruppe, mit Herkunft, Schlüsselkennung und Abrufzeit (eine Datei
-  statt der UserDefaults der Gruppe: kein API mit Grundpflicht). 401/403
+  Zahlen; die letzte gute Antwort liegt als `ops-snapshot.json` im
+  Cache-Ordner des Widgets, mit Herkunft, Schlüsselkennung und Abrufzeit
+  (eine Datei statt UserDefaults: kein API mit Grundpflicht). Der Ordner
+  kommt nicht ins Backup; leert iOS ihn, fehlen die Zahlen bis zum nächsten
+  Abruf. Zahlen einer anderen Herkunft oder eines anderen Schlüssels zeigt
+  das Widget nie und löscht sie, auch nach einem neuen Verbinden. 401/403
   heißt „Zugang beendet“, die Datei wird gelöscht. Ein anderes `schema`
   heißt „consens aktualisieren“. 429, 5xx oder kein Netz zeigen die letzten
   Zahlen mit Hinweis. Unbekannte Felder und Arten offener Punkte übergeht es;
@@ -687,7 +710,9 @@ mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
   auf dem Mac: Lesen, Prüfen, Vortag und Vorwoche, Anfrage, Antworten,
   Takt, Pause mit fester Uhr, Formate, Link),
   `BridgeTests.swift` (`widget-access.json`), `WidgetStoreTests.swift`
-  (echter Schlüsselbund und Gruppenordner im Simulator),
+  (echter Schlüsselbund im Simulator: die geteilte Gruppe schreiben und
+  lesen, eine fremde Gruppe wird abgewiesen, das eingebettete Widget nennt
+  dieselbe Gruppe; der eigene Cache-Ordner),
   `BridgeIntegrationTests.swift` (`widget-access` über das echte
   `native-bridge.js`), `WidgetLinkTests.swift` (Link gleich nach dem Start,
   gegen einen Server auf dem Mac).
@@ -755,24 +780,41 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
 
 ## Veröffentlichen
 
-Noch nicht eingerichtet: Es braucht die Team-ID des Apple-Developer-Kontos
-(Einzelperson). Eine Einreichung im App Store oder bei TestFlight gibt es nur
-auf ausdrückliche Ansage, wie einen Deploy.
+TestFlight und App Store brauchen das bezahlte Apple-Developer-Konto
+(Einzelperson). Eine Einreichung gibt es nur auf ausdrückliche Ansage, wie
+einen Deploy.
 
-Aufs eigene iPhone, sobald das Konto da ist:
+Aufs eigene iPhone, App und Widget zusammen:
 
-1. Die Team-ID eintragen: `DEVELOPMENT_TEAM` in `ios/Config/Base.xcconfig`
-   (gilt für App und Widget).
-2. Die App-Gruppe `group.io.consens.app` registrieren und den App-IDs
-   `io.consens.app` und `io.consens.app.widget` zuweisen. Mit automatischer
-   Signierung legt Xcode App-IDs und Gruppe beim ersten Build fürs Gerät
-   selbst an; sonst im Developer-Portal unter „Identifiers“.
+- **Bezahltes Team:** die Team-ID als `DEVELOPMENT_TEAM` in
+  `ios/Config/Base.xcconfig` eintragen (gilt für alle Ziele). Registrieren
+  muss man nichts: Mit automatischer Signierung legt Xcode die App-IDs beim
+  ersten Build fürs Gerät an, und eine Schlüsselbund-Gruppe unter der
+  eigenen Team-ID braucht keine Registrierung.
+- **Kostenloses persönliches Team** (ohne Änderung im Repo): im Hauptordner
+  bauen und installieren. `<UDID>` nennt `xcrun devicectl list devices`, die
+  Team-ID steht als Organisationseinheit (OU) im Zertifikat „Apple
+  Development“ in der Schlüsselbundverwaltung.
 
-Mehr nicht: Entitlements (`ios/Config/Consens.entitlements`,
-`ios/Config/ConsensWidget.entitlements`) und `CODE_SIGN_ENTITLEMENTS` stehen
-schon. Ein kostenloses Apple-Konto reicht nicht, persönliche Teams bekommen
-keine App-Gruppen. Im Simulator signiert Xcode ohne Team; der Schlüsselbund
-prüft die Gruppe dort trotzdem (`WidgetStoreTests.swift`).
+  ```sh
+  xcodebuild build -project ios/Consens.xcodeproj -scheme Consens -configuration Release -destination 'id=<UDID>' -derivedDataPath ios/build/device -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM=<Team-ID> CONSENS_BUNDLE_ID=io.consens.app.personal
+  xcrun devicectl device install app --device <UDID> ios/build/device/Build/Products/Release-iphoneos/Consens.app
+  ```
+
+  `CONSENS_BUNDLE_ID` gibt App, Widget und Schlüsselbund-Gruppe eigene
+  Kennungen (`io.consens.app.personal`, `….widget`, `<Team-ID>.….shared`);
+  ein `PRODUCT_BUNDLE_IDENTIFIER` auf der Kommandozeile gälte dagegen für
+  jedes Ziel, auch das Widget. Ein persönliches Profil gilt 7 Tage, danach
+  startet die App erst nach erneutem Bauen und Installieren wieder.
+  Gemessen am 21.12.2026: Die Profile eines persönlichen Teams erlauben
+  keine App-Gruppe (`com.apple.security.application-groups` leer), aber
+  jede Schlüsselbund-Gruppe unter der Team-ID (`<Team-ID>.*`).
+
+Im Simulator signiert Xcode ohne Team und gibt App und Widget die
+Entitlements als simulierte mit; vor der Gruppe steht dann die Team-ID des in
+Xcode angemeldeten Kontos oder `FAKETEAMID`, in Entitlements und Info.plist
+gleich. Der Schlüsselbund prüft die Gruppe dort trotzdem
+(`WidgetStoreTests.swift`).
 
 Datenschutz-Manifeste: `ios/Consens/PrivacyInfo.xcprivacy` nennt UserDefaults
 mit Grund `CA92.1` (das letzte Theme, die Wahl zum Diktieren beim Start),

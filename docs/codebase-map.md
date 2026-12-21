@@ -480,9 +480,10 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   im Simulator auf einer lokalen Testseite. `dev.ps1 check ios` und der CI-Job `ios` führen den Test aus.
   Das Widget „Übersicht“ (`ios/ConsensWidget`, WidgetKit; klein, mittel,
   groß und drei Plätze auf dem Sperrbildschirm) liest
-  `GET /api/admin/ops-snapshot` mit einem eigenen Token aus dem
-  Schlüsselbund der App-Gruppe `group.io.consens.app`, nie mit der Sitzung
-  der Seite. Tippen öffnet `consens://admin`; die App lädt `/admin`, auch
+  `GET /api/admin/ops-snapshot` mit einem eigenen Token, das die App in
+  einer Schlüsselbund-Gruppe ablegt, die nur sie und das Widget teilen
+  (`keychain-access-groups`, keine App-Gruppe), nie mit der Sitzung der
+  Seite; seine letzten Zahlen hält das Widget im eigenen Container. Tippen öffnet `consens://admin`; die App lädt `/admin`, auch
   beim Kaltstart (`WidgetLinkTests`). Die Logik liegt in `ConsensKit`
   (`OpsSnapshot`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
   `WidgetAccess`, `AppLink`); Details in [ios-app.md](ios-app.md) „Das

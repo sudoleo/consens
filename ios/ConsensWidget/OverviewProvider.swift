@@ -44,8 +44,21 @@ struct OverviewProvider: TimelineProvider {
     }
 
     private static func loader() -> OpsLoader {
-        OpsLoader(credentials: KeychainCredentialStore(), cache: FileSnapshotCache.shared(), fetch: OpsTransport.live)
+        OpsLoader(credentials: credentials, cache: try? FileSnapshotCache.ownContainer(), fetch: OpsTransport.live)
     }
+
+    /// The group the app stored the token in, read once. A build that names
+    /// none is broken, like an app without its origin: no quiet fallback to
+    /// the widget's private Keychain, where no token ever arrives.
+    private static let credentials: KeychainCredentialStore = {
+        do {
+            return KeychainCredentialStore(
+                accessGroup: try OpsKeychainGroup.resolve(
+                    infoValue: Bundle.main.object(forInfoDictionaryKey: OpsKeychainGroup.infoKey)))
+        } catch {
+            fatalError("Config/ConsensWidget-Info.plist: ConsensKeychainGroup is not usable: \(error)")
+        }
+    }()
 }
 
 /// The refresh button of the medium and large widget. Running it is all it

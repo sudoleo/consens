@@ -99,7 +99,8 @@ public struct OpsLoad: Equatable, Sendable {
 /// One refresh of the widget: the credential, the request, the answer, and
 /// the last good snapshot when the answer is none. While the server's pause
 /// holds there is no request at all, for the refresh button as for the
-/// system's schedule.
+/// system's schedule. The cache is the widget's alone, so it also drops what
+/// no stored token may show any more.
 public struct OpsLoader: Sendable {
     let credentials: any OpsCredentialStore
     let cache: (any OpsSnapshotCache)?
@@ -116,10 +117,19 @@ public struct OpsLoader: Sendable {
     public func load(now: Date) async -> OpsLoad {
         let credential: OpsCredential
         do {
-            guard let stored = try credentials.load() else { return OpsLoad(state: .notConnected) }
+            guard let stored = try credentials.load() else {
+                // Disconnected: the figures and the pause went with the token.
+                try? cache?.delete()
+                try? cache?.savePause(nil)
+                return OpsLoad(state: .notConnected)
+            }
             credential = stored
         } catch {
             return OpsLoad(state: lastGood(for: nil))
+        }
+        if let cached = cache?.load(), !cached.belongs(to: credential) {
+            // Another token's or server's figures: never shown, so not kept.
+            try? cache?.delete()
         }
         if let pause = cache?.loadPause(), pause.holds(for: credential, at: now) {
             // What the answer that asked for the pause showed, read again.

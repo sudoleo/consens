@@ -6,6 +6,19 @@ SUPPORTED_PLATFORMS = iphoneos iphonesimulator
 IPHONEOS_DEPLOYMENT_TARGET = 26.0
 TARGETED_DEVICE_FAMILY = 1
 
+// The app's identity in one setting: the app, its widget and the tests
+// derive their bundle IDs from it, and so does the Keychain group app and
+// widget share. Another identity, such as a personal team's build, is this
+// one override (docs/ios-app.md, "Veröffentlichen") and shares nothing with
+// this one.
+CONSENS_BUNDLE_ID = io.consens.app
+// Where the app hands the widget its token (docs/ios-app.md, "Das Widget").
+// A Keychain group under the team's prefix needs no registration, unlike an
+// App Group, which a personal team cannot register at all. Without a team,
+// as in the simulator, Xcode puts the team of its account or FAKETEAMID in
+// the prefix, in the entitlements and the Info.plist alike.
+CONSENS_KEYCHAIN_GROUP = $(AppIdentifierPrefix)$(CONSENS_BUNDLE_ID).shared
+
 MARKETING_VERSION = 1.0
 CURRENT_PROJECT_VERSION = 1
 

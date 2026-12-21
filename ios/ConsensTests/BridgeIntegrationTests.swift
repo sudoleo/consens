@@ -250,7 +250,7 @@ import WebKit
         let shell = try Shell(
             config: AppConfig(origin: origin),
             google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
-            memory: AppearanceMemory(store: Preferences()), widgetCredentials: credentials, widgetSnapshots: nil)
+            memory: AppearanceMemory(store: Preferences()), widgetCredentials: credentials)
         let script = try String(
             contentsOf: Self.checkout.appending(path: "static/js/native-bridge.js"), encoding: .utf8)
         let html = "<!doctype html><html><body>\(body)<script>\(script)</script></body></html>"

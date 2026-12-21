@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- The one group the app and its widget share (docs/ios-app.md, "Das
-	     Widget"): the Keychain access group of the widget's token and the
-	     container of its last snapshot. -->
-	<key>com.apple.security.application-groups</key>
+	<!-- The one thing the app and its widget share: the Keychain group of
+	     the widget's token (Base.xcconfig, docs/ios-app.md "Das Widget").
+	     No App Group: a personal team cannot register one. -->
+	<key>keychain-access-groups</key>
 	<array>
-		<string>group.io.consens.app</string>
+		<string>$(CONSENS_KEYCHAIN_GROUP)</string>
 	</array>
 </dict>
 </plist>
