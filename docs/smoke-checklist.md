@@ -75,9 +75,9 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Agent-Stop/Reasoning und Runwechsel anhand des Laufberichts nachstellen.
 - [ ] Ruhe beim Laden (2026-10-03): eingeloggt neu laden — die Chat-Skelette
       blenden in die Einträge über, nichts springt. `/app?demo=1`: die Frage
-      wird im zentrierten Feld getippt, beim Absenden gleitet das Feld nach
-      unten (kein Sprung aus dem Bild, keine seitliche Verschiebung der Spalte
-      beim Agent-Start). Die Widerspruchsmarken laufen bis zur letzten durch.
+      erscheint als Ganzes im zentrierten Feld. Beim Absenden gleitet das Feld
+      nach unten, die Frage bleibt im Thread sichtbar und die Spalte bleibt
+      beim Start der Prüfung an ihrem Platz.
 - [ ] Bookmark-Titel: Nach der ersten Antwort eines neuen Chats wechselt der
       Sidebar-Name kurz darauf weich von der Frage auf einen 2–6-Wörter-Titel
       und bleibt bei Follow-ups und nach Reload stehen.
@@ -1984,31 +1984,24 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 
 ## Demo & Sonstiges
 - [ ] „Demo"-Query startet den Demo-Flow (demo.js Integration intakt).
-- [ ] Moduswahl Agent (auch als Gast über `/app?demo=1`, seit 2026-11-01 die
-      Frage „Kaufen oder mieten?“): die Demo spielt einen Agent-Turn —
-      „Working for …s“, Plan (hakt sich ab), Planungsnotiz, „Searched the web ·
-      3 sources“, Arbeitsplatz mit `python buy_vs_rent.py` und Ausgabe,
-      „Comparing perspectives…“, gestreamte Antwort mit dem Diagramm im Text
-      (Klick öffnet es groß), „Reviewing the answer…“ mit Schimmer, danach
-      „Thought for …s“, drei Marken (rot an „3.5% property transfer tax“) und
-      die Zeile „buy-vs-rent.xlsx · Excel · 2 sheets“: Klick öffnet die
-      Vorschau neben dem Chat, Download liefert eine rechnende XLSX. Evidenzzeile
-      „Notes 3 · Answers 2“. Auf Deutsch dieselben Zahlen mit
-      „kaufen-oder-mieten.xlsx“. „New chat“ beendet die Ansicht und nimmt
-      Diagramm und Tabelle mit.
-- [ ] Demo zeigt 52/100 „Partial agreement" (amber), drei Differences-Karten
-      (kritisch: Schlusszeile, klein: Ursache benennen, Gewichtung: Entschuldigung
-      oder Plan) und sechs Claim-Badges — davon 5/6 und 4/6 mit Dissens. Alle
-      Anker sitzen INLINE im Konsenstext, keiner landet in der Fallback-Liste
-      „Key claims". Quellenliste ist bei diesem Szenario bewusst leer.
-- [ ] Demo erzeugt weder einen Best-answer-Vote noch einen Eintrag in der
-      Differences-Telemetrie oder einen Bookmark-Persistenzaufruf.
-- [ ] Die Demo tippt erst die Frage, fügt danach den Nachrichtenentwurf in
-      einem Zug ein, leert beim simulierten Absenden das Eingabefeld und
-      startet erst dann die Modell-Ladeanimation.
-      Nach Abschluss sieht ein ausgeloggter Nutzer eine
-      Login-/Registrierungs-Aufforderung; deren Button öffnet das Login-Modal.
-      Nach erfolgreichem Login verschwindet die Aufforderung.
+- [ ] Als Gast `/app?demo=1` auf Deutsch und Englisch öffnen. Auf die Frage
+      nach der Leipziger Wohnung folgen Plan, Websuche, Rechnung und Vergleich
+      in der Aktivität. Der Entwurf nennt rund 9.200 € Kaufvorteil. Der
+      Prüfer benennt die zusätzlichen 6.200 € Steuer und verlinkt das Gesetz.
+- [ ] Bei manueller Übernahme bleibt die Antwort lesbar. Die markierte Stelle
+      und die Aktion über dem Text ändern Steuersatz und Fazit gemeinsam.
+      Zwölf Jahre ergeben 745 € Mietvorteil, 13 Jahre am Regler 1.951 €
+      Kaufvorteil. Rückgängig bringt den Entwurf und den Hinweis zurück.
+      Bei automatischer Übernahme erscheint die korrigierte Fassung direkt.
+- [ ] Die zwei verbleibenden Markierungen öffnen die Hinweise zu Wertzuwachs
+      und Zinsen. Alle drei Anmerkungen und beide Modellantworten lassen sich
+      nachlesen. Die korrigierte Tabelle öffnet die zweiseitige Vorschau,
+      der Download enthält Excel-Formeln. Ein neuer Chat entfernt die Demo.
+- [ ] Im Modus Compare läuft die ausführliche Frage mit den Eckdaten und
+      zeitversetzten Daily-Antworten im Reader. Die eigene Auswahl bleibt
+      erhalten. Beide Varianten speichern keinen Chat, vergeben keine Stimme
+      und lösen keine Modellanfrage aus. Für Gäste öffnet die Aktion am
+      unteren Rand die Anmeldung.
 - [ ] Dark/Light-Toggle in Settings (Desktop und Mobile).
 - [ ] Mobile-Layout (< 768px): Overlay-Sidebar, Info-Popups.
 - [ ] System-Prompt-Modal + Help-Modal (app-ui.js) öffnen/speichern.
