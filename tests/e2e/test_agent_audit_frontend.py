@@ -950,14 +950,16 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
     metric = 'Die Bahn meldet einen Wert „P5" von 78,2 % für den Fernverkehr.'
     link = "Die Werte beziehen sich auf das Gesamtnetz ([Jahresbericht](https://rail.example/old))."
     figures = "Im März **20 %**, im April **20 %**, im Mai **30 %**."
+    estimate = "Ausfälle kosten weitere 1–2 Punkte."
     edits = [
+        ("doubtful", estimate, "Ausfälle kosten schätzungsweise weitere 1–2 Punkte; der genaue Wert ist unbekannt."),
         ("wrong" if native else "doubtful", link, link.replace("/old", "/new")),
         ("wrong", phrase, phrase.replace("in 15 Minuten am Ziel sein willst",
                                          "die ganze Reise mit 15 Minuten Verspätungstoleranz am Ziel betrachtest")),
         ("incomplete", metric, metric.replace('P5"', 'P5“ – die Fünf-Minuten-Grenze –')),
         ("wrong", figures, figures.replace("April **20", "April **25").replace("30", "35")),
     ]
-    draft = "\n\n".join([metric, link, phrase, figures])
+    draft = "\n\n".join([metric, link, phrase, figures, estimate])
     final = draft
     for _, before, after in edits:
         final = final.replace(before, after)
@@ -983,8 +985,17 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
         body = page.locator("#agentAnswerBody")
         bar = page.locator("#agentAnswer .agent-corrections")
         marks = body.locator(".agent-correction")
+        expect(bar.locator("[role=status]")).to_have_text("5 Korrekturen")
+        expect(marks).to_have_text(['„P5"', "Jahresbericht", "in 15 Minuten am Ziel sein willst", "20 %", "30 %", "1–2 Punkte"])
+        target = marks.filter(has_text="1–2 Punkte")
+        if native:
+            target.tap()
+        else:
+            target.press("Enter")
+        expect(body).to_have_attribute("data-markdown", draft.replace(estimate, edits[0][2]))
         expect(bar.locator("[role=status]")).to_have_text("4 Korrekturen")
-        expect(marks).to_have_text(['„P5"', "Jahresbericht", "in 15 Minuten am Ziel sein willst", "20 %", "30 %"])
+        bar.locator(".agent-corrections-undo").click()
+        expect(body).to_have_attribute("data-markdown", draft)
         expect(body.locator("strong").first.locator(".agent-correction")).to_have_count(0)
         source = body.locator(".src-ref.agent-correction")
         expect(source).to_have_accessible_name(re.compile("Diese Quelle aktualisieren.*Jahresbericht"))
@@ -1003,10 +1014,10 @@ def test_review_targets_only_the_changed_phrase_or_source(browser, phase4_server
         expect(body.locator("a.src-ref")).to_have_css("border-radius", radius)
         expect(body.locator("a.src-ref")).to_have_css("background-color", tint)
         expect(source).to_have_count(0)
-        expect(bar.locator("[role=status]")).to_have_text("3 Korrekturen")
+        expect(bar.locator("[role=status]")).to_have_text("4 Korrekturen")
         marks.filter(has_text="30 %").click()
         expect(body).to_contain_text("Im März 20 %, im April 25 %, im Mai 35 %.")
-        expect(bar.locator("[role=status]")).to_have_text("2 Korrekturen")
+        expect(bar.locator("[role=status]")).to_have_text("3 Korrekturen")
         bar.locator(".agent-corrections-apply").click()
         expect(body).to_have_attribute("data-markdown", final)
         expect(marks).to_have_count(0)

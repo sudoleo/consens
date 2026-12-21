@@ -25,8 +25,11 @@
     return text + from.slice(end) === to ? edits : [];
   }
 
-  const UNIT = /(?:[%€$£]|(?:km|cm|mm|m|kg|mg|g|ml|kWh|min|h|ms|Minuten?|minutes?|Prozent|percent|Euro|euros?)\b)/iu;
-  const QUANTITY = new RegExp(String.raw`\b\d+(?:[.,]\d+)?\s*${UNIT.source}$`, 'iu');
+  const UNIT = /(?:[%€$£]|(?:km|cm|mm|m|kg|mg|g|ml|kWh|min|h|ms|Minuten?|minutes?|Prozent|percent|Euro|euros?|(?:Prozent)?Punkt(?:en?)?|(?:percentage\s+)?points?)\b)/iu;
+  const NUMBER = /\d+(?:[.,]\d+)?/;
+  // A qualification after a range applies to both limits, not just the
+  // number touching the unit. Require an explicit unit at the insertion.
+  const QUANTITY = new RegExp(String.raw`\b${NUMBER.source}(?:\s*[-–—]\s*${NUMBER.source})?\s*${UNIT.source}$`, 'iu');
   const FOLLOWING_UNIT = new RegExp(String.raw`^\s*${UNIT.source}`, 'iu');
 
   // An insertion has no old words to hit. A short reviewer quote, a
