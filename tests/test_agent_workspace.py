@@ -1993,6 +1993,28 @@ def test_the_accounts_deletion_deletes_its_vm_and_the_browser_vm_of_before_by_th
     assert agent_workspace.record(store.db, UID) == {}
 
 
+def test_a_start_that_waited_through_the_accounts_deletion_makes_no_vm(store, fake_vm):
+    """It passed its own check before the deletion began, then waited for
+    the setup lock: a VM made now would belong to no account."""
+    from app.services import persistence_guard
+    persistence_guard.deletion_ref(store.db, UID).set({"status": "pending"})
+    with pytest.raises(persistence_guard.AccountDeletionInProgress):
+        agent_workspace.open_workspace(fake_vm.backend(), UID, db=store.db)
+    assert fake_vm.vms == {}
+
+
+def test_the_accounts_deletion_waits_for_a_setup_and_else_comes_again(store, fake_vm, monkeypatch):
+    monkeypatch.setattr(agent_workspace, "DELETE_LOCK_SECONDS", .05)
+    name = agent_vm.workspace_name(UID)
+    fake_vm.vms[name] = {"files": {}, "checkpoints": []}
+    with agent_workspace.setup_lock(name):
+        with pytest.raises(agent_vm.VMUnavailable):
+            agent_workspace.delete_for_account(store.db, UID, factory=fake_vm.backend)
+        assert name in fake_vm.vms
+    agent_workspace.delete_for_account(store.db, UID, factory=fake_vm.backend)
+    assert fake_vm.vms == {}
+
+
 def test_a_chats_folder_goes_as_the_agent_and_from_where_it_lay_before(store, fake_vm):
     name = agent_vm.workspace_name(UID)
     fake_vm.vms[name] = {"files": {"/home/agent/chats/c1/a.txt": b"a", "/home/sprite/chats/c1/old.txt": b"o"},

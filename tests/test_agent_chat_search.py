@@ -14,6 +14,7 @@ from app.services import agent_chat_search
 from app.services.agent_chat_search import ChatSearch, SearchChatsArgs
 from test_agent_comparison import Script
 from app.services.agent_delegation import DelegationLoop
+from test_agent_read_source_direct import pages  # noqa: F401  (fixture)
 from test_agent_runs import UID, store  # noqa: F401  (fixture)
 from test_agent_watch import watch_loop
 
@@ -137,3 +138,22 @@ def test_what_it_brings_is_outside_content(store):
     value = SimpleNamespace(tool_calls=[{"id": "c1", "function": {"name": "search_chats", "arguments": "{}"}}])
     results = {"c1": {"role": "tool", "tool_call_id": "c1", "content": json.dumps({"chats": []})}}
     assert DelegationLoop._brought_outside_content(None, value, results) is True
+
+
+@pytest.mark.parametrize("scheduled, opened", [(True, False), (False, True)], ids=["watch-run", "message"])
+def test_a_scheduled_run_opens_no_new_address_after_it_read_earlier_chats(store, pages, scheduled, opened):
+    """Nobody watches a Watch's run: after the user's chats read_source
+    keeps to addresses the run already has; the user's own message is free."""
+    from test_agent_answer_mode import Merged
+    from test_agent_watch import RUN
+    known, new = "https://news.example.org/today", "https://other.example.net/page"
+    earlier(store, "Reise", "Wohin im Mai?", answer="Nach Porto.")
+    script = Merged([{"tools": [("read_source", {"url": "https://first.example.org/"})]},
+                     {"tools": [("search_chats", {"query": ""})]},
+                     {"tools": [("read_source", {"url": new})]},
+                     {"tools": [("read_source", {"url": known})]},
+                     {"text": "Nichts Neues heute."}])
+    loop = watch_loop(store, script, question=f"Sieh auf {known} nach.", watch_run=RUN if scheduled else None)
+    list(loop.run())
+    asked = [call["url"] for call in pages.calls]
+    assert "https://first.example.org/" in asked and known in asked and (new in asked) is opened

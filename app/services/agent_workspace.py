@@ -629,6 +629,11 @@ def open_workspace(vm, uid, cancellation=None, *, start=None, db=None, timeout=N
             cancellation.raise_if_cancelled()
     try:
         reachable(name, cancellation, timeout, on_unresponsive=stuck, on_gone=gone)
+        if db is not None:
+            # Whoever waited here may have asked before the account's deletion
+            # began: a VM made after it would belong to no account.
+            from app.services import persistence_guard
+            persistence_guard.ensure_account_write_allowed(uid=uid, db=db)
         try:
             # A VM made just now has no version yet: prepare sets its rules.
             created = vm.ensure(name)
@@ -1496,17 +1501,30 @@ def reset_browser(vm, uid, cancellation):
             cancellation=cancellation, agent=False)
 
 
+# An account's deletion waits this long for a setup of its workspace.
+DELETE_LOCK_SECONDS = 10
+
+
 def delete_for_account(db, uid, *, factory=None):
     """With the account (account_deletion.py): the workspace's VM (and an
     older browser VM) by the names that follow from the account, so a
     record already gone never leaves the VM behind, then its record. Only a
     server without a provider skips an account
     without a record (it never made one there). The safety rules' guard
-    and trail go with it (workspace_guard.py)."""
+    and trail go with it (workspace_guard.py). Under the setup lock: a setup
+    under way would make the VM again right after. One that takes longer
+    leaves the area to the deletion's next try."""
     from app.services import workspace_guard
     workspace = ref(db, uid)
     if agent_vm.configured() or factory is not None or workspace.get().exists:
-        agent_vm.delete_workspace(uid, factory=factory)
+        lock = setup_lock(agent_vm.workspace_name(uid))
+        if not lock.acquire(timeout=DELETE_LOCK_SECONDS):
+            raise agent_vm.VMUnavailable("delete: the workspace is being set up")
+        try:
+            agent_vm.delete_workspace(uid, factory=factory)
+            _gone(uid)
+        finally:
+            lock.release()
     workspace.delete()
     workspace_guard.delete_for_account(db, uid)
 

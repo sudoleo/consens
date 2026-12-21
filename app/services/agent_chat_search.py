@@ -88,9 +88,11 @@ class ChatSearch:
         if cancellation is not None:
             cancellation.raise_if_cancelled()
         try:
-            if args.chat_id.strip():
-                return self._open(args.chat_id.strip(), args.from_message)
-            return self._find(args.query)
+            result = (self._open(args.chat_id.strip(), args.from_message) if args.chat_id.strip()
+                      else self._find(args.query))
+            # agent_read_source.CHATS_READ
+            self.loop.earlier_chats_read = True
+            return result
         except ValueError:
             raise
         except Exception as exc:

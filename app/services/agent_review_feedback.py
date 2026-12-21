@@ -1213,7 +1213,8 @@ def shape_rule(before, after, sources=(), cell=False):
     fragment nor far longer, at most one sentence more (a correction, not a
     paragraph in its place), ending as a sentence where ``before`` did (links
     cited after its end count as ended), its round brackets as ``before``
-    left them, with its pictures and Markdown closed, striking through nothing ``before`` did not, and with its links (_urls, by the page however written,
+    left them, with its pictures and Markdown closed, striking through nothing
+    ``before`` did not, and with its links (_urls, by the page however written,
     _page): each to a page it had or to one of ``sources`` (the reviewers' sources for
     this finding: a better page for the corrected figure, which new_links
     still has to find), and at most as many of its own addresses gone as

@@ -161,6 +161,10 @@ LABEL_SEARCH = "a web search result of this message"
 # the workspace reaches the whole web without reviewers too (curl). Chats
 # with Google data stay closed (_refuse).
 LABEL_CHOSEN = "a page you chose"
+# A scheduled run nobody watches keeps the user's earlier chats apart from
+# addresses made up on the way: what it read there stays in this chat.
+CHATS_READ = ("This scheduled run has read the user's earlier chats: read_source now opens only addresses from its "
+              "search results, from this chat or from the user. web_search finds more.")
 
 
 def text_urls(text):
@@ -543,7 +547,10 @@ class SourceReader:
                 self._refuse(args)
                 budget = self._time_budget()
                 key = url_key(args.url)
-                entry = (self.cited().get(key) if key else None) or self.chosen(args.url)
+                entry = self.cited().get(key) if key else None
+                if entry is None and self.loop.watch_run and getattr(self.loop, "earlier_chats_read", False):
+                    raise ValueError(CHATS_READ)
+                entry = entry or self.chosen(args.url)
                 if entry is None:
                     raise ValueError("read_source opens only a public http(s) address, without a sign-in in it.")
                 earlier = [r for r in self.reads if r["status"] in {"completed", "failed"}

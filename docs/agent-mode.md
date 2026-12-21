@@ -4451,7 +4451,10 @@ für Restore steigt erst, wenn sie weg sind. Ein Chat ohne VM
 fragt den Anbieter nie. Die Kontolöschung löscht Werkbank und Browser-VM über
 die Namen aus der UID (`agent_workspace.delete_for_account`), erst danach den
 Datensatz; vorher endete sie bei fehlendem Datensatz, und den räumte ein
-späterer Bereich nach einem gescheiterten Anbieter-Aufruf schon ab.
+späterer Bereich nach einem gescheiterten Anbieter-Aufruf schon ab. Sie nimmt
+dafür die Einrichtungssperre (`setup_lock`, höchstens `DELETE_LOCK_SECONDS`,
+sonst übernimmt die Wiederholung des Lösch-Jobs), und `open_workspace` fragt
+unter derselben Sperre die Löschmarke, bevor es eine Werkbank anlegt.
 
 Voraussetzung live: `SPRITES_TOKEN` im Backend (lokal in `.env`, auf Render
 als Umgebungsvariable). Ohne Token sagt das erste VM-Werkzeug „not
@@ -5511,7 +5514,10 @@ aktuelle Chat fehlt (er steht schon im Kontext), ebenso gelöschte Chats und
 **Chats mit Google-Daten**: Deren Inhalt ist nur für ihren Chat freigegeben
 und geroutet (`google_data` am Chat), er wandert nicht in einen anderen. Das
 Ergebnis ist Fremdinhalt wie jedes Werkzeugergebnis (nicht in
-`OWN_CONTENT_TOOLS`): Eine Einstellungsänderung braucht danach ein Belegzitat. Kosten: Firestore-Lesungen (bis zu 200 Chat-Dokumente und
+`OWN_CONTENT_TOOLS`): Eine Einstellungsänderung braucht danach ein Belegzitat.
+In einem geplanten Watch-Lauf öffnet `read_source` danach nur noch Adressen,
+die der Lauf schon hat (Suchtreffer, dieser Chat, der Nutzer;
+`agent_read_source.CHATS_READ`). Kosten: Firestore-Lesungen (bis zu 200 Chat-Dokumente und
 höchstens 10 erste Fragen je Suche, ein Chat mit seinen Nachrichten je
 Öffnen), kein Modellaufruf. Aktivität: „Searched your chats“ mit dem
 Suchtext, „Read an earlier chat“ mit dem Titel (`agent-activity.js`).
