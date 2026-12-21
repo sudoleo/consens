@@ -10,6 +10,21 @@ final class SelectionMenu {
         self.shell = shell
     }
 
+    /// UIKit can leave just the handles on screen until the next tap.
+    /// Claim the document before the web toolbar's selection timer fires,
+    /// even if the answer scripts are still loading.
+    func activate() {
+        guard let shell, shell.page.url?.path == "/app" else { return }
+        Task { [page = shell.page, origin = shell.config.origin.absoluteString] in
+            _ = try? await page.callJavaScript(
+                """
+                if (location.origin === new URL(origin).origin && location.pathname === "/app")
+                    document.documentElement.classList.add("native-selection-menu")
+                """,
+                arguments: ["origin": origin], contentWorld: .defaultClient)
+        }
+    }
+
     func group() -> UIMenu {
         let actions = UIDeferredMenuElement.uncached { [weak self] complete in
             Task { @MainActor in

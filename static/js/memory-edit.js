@@ -261,8 +261,8 @@
   }
 
   // UIKit asks for actions while building the system Copy menu. Only the
-  // titles cross the bridge. An older shell never claims the range and the
-  // regular web toolbar keeps working. Keep endpoints, not a live Range
+  // titles cross the bridge. Older shells may claim only the current range
+  // or none at all. Keep endpoints, not a live Range
   // that would follow subsequent edits or a drag of the handles.
   function sameRange(current) {
     if (!current || !nativeMenu) return false;
@@ -326,6 +326,9 @@
         input.getBoundingClientRect()
       );
     }
+    // The edit menu belongs to the document, even while iOS shows only
+    // selection handles. The web textarea above has its own selection.
+    if (document.documentElement.classList.contains("native-selection-menu")) return hideMenu();
     const current = selectedRange();
     if (!current || sameRange(current)) return hideMenu();
     const { range, kind, text } = current;

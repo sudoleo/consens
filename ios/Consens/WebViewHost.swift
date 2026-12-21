@@ -68,7 +68,8 @@ extension UIView {
 
 /// What makes the web view behave like the rest of the app.
 enum WebViewTuning {
-    static func apply(to webView: WKWebView, selection: SelectionMenu? = nil) {
+    @discardableResult
+    static func apply(to webView: WKWebView, selection: SelectionMenu? = nil) -> Bool {
         let scroll = webView.scrollView
         // Pulling the chat down takes the keyboard along, as in Messages.
         scroll.keyboardDismissMode = .interactive
@@ -86,7 +87,7 @@ enum WebViewTuning {
         // Should anything still show past the page, it is the app's ground.
         webView.underPageBackgroundColor = UIColor(resource: .ground)
         webView.window?.backgroundColor = UIColor(resource: .ground)
-        WebContent.install(in: webView, selection: selection)
+        return WebContent.install(in: webView, selection: selection)
     }
 }
 
@@ -129,17 +130,21 @@ enum WebContent {
             let made = objc_allocateClassPair(base, subclassName, 0)
         else { return nil }
         let none: @convention(block) (AnyObject) -> UIView? = { _ in nil }
-        class_addMethod(made, selector, imp_implementationWithBlock(none), method_getTypeEncoding(original))
-        preserveEditMenu(of: base, in: made)
+        guard class_addMethod(made, selector, imp_implementationWithBlock(none), method_getTypeEncoding(original)),
+            preserveEditMenu(of: base, in: made)
+        else {
+            objc_disposeClassPair(made)
+            return nil
+        }
         objc_registerClassPair(made)
         return made
     }
 
     /// Ask WebKit to populate its own commands first. Neither the system
     /// copy operation nor menus on other views are replaced.
-    private static func preserveEditMenu(of base: AnyClass, in made: AnyClass) {
+    private static func preserveEditMenu(of base: AnyClass, in made: AnyClass) -> Bool {
         let selector = #selector(UIResponder.buildMenu(with:))
-        guard let method = class_getInstanceMethod(base, selector) else { return }
+        guard let method = class_getInstanceMethod(base, selector) else { return false }
         typealias BuildMenu = @convention(c) (AnyObject, Selector, AnyObject) -> Void
         let inherited = unsafeBitCast(method_getImplementation(method), to: BuildMenu.self)
         let build: @convention(block) (UIView, any UIMenuBuilder) -> Void = { view, builder in
@@ -149,6 +154,6 @@ enum WebContent {
             else { return }
             builder.insertSibling(selection.group(), afterMenu: .standardEdit)
         }
-        class_addMethod(made, selector, imp_implementationWithBlock(build), method_getTypeEncoding(method))
+        return class_addMethod(made, selector, imp_implementationWithBlock(build), method_getTypeEncoding(method))
     }
 }
