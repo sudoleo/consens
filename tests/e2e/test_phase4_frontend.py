@@ -497,6 +497,9 @@ def test_logged_out_watch_deep_link_survives_and_late_login_renders(browser, pha
         expect(page.locator(".aw-hero .wc")).to_be_visible()
         expect(page.locator("#watchDashCreate")).to_have_count(0)
         assert page.url.endswith("/app/watches")
+        page.locator("#watchBackToChat").click()
+        expect(page).to_have_url(phase4_server + "/app")
+        expect(page.locator("#questionInput")).to_be_visible()
     finally:
         context.close()
 

@@ -838,7 +838,7 @@ body.is-guest .sidebar-search-box {
    -------------------------------------------------------------------------- */
 .app-mobile-header { display: contents; }
 .app-mobile-header-edge, .app-bottom-edge, .mobile-conversation-actions, .mobile-sidebar-views,
-.sidebar-watches, .sidebar-watch-fold { display: none; }
+.sidebar-watches, .sidebar-watch-fold, .watch-back-to-chat { display: none; }
 
 /* The view switch draws its own surface and sliding thumb
    (components-watch.css); nothing here may paint the active button. */
@@ -4391,7 +4391,23 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   /* Reserve the row before mobile-header.js places the shared switch. */
-  body:has(.sidebar:not(.collapsed)) .app-mobile-header > #viewSwitch { display: none; }
+  body:has(.sidebar:not(.collapsed)) .app-mobile-header > #viewSwitch,
+  body.is-watch-view .app-mobile-header > #viewSwitch { display: none; }
+
+  /* Keep the same way back on the page even when the sidebar is collapsed. */
+  body.is-watch-view .watch-back-to-chat {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 36px; margin-left: 14px; padding: 0 10px;
+    background: transparent; border: 0; border-radius: var(--radius-xs);
+    color: var(--ink-2); cursor: pointer;
+    font: inherit; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium);
+  }
+  .watch-back-to-chat svg { width: 18px; height: 18px; }
+  .watch-back-to-chat:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) {
+    body.is-watch-view .watch-back-to-chat:hover { color: var(--ink); background: var(--hover); }
+  }
+
   #viewSwitchWatches > svg { display: none; }
   .sidebar-watches { display: block; margin-bottom: 20px; }
   .sidebar-watches .sidebar-watch-heading {
@@ -4411,17 +4427,14 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     transition: none;
   }
   .sidebar .view-switch-thumb,
-  .sidebar #viewSwitch[data-active="chat"] #viewSwitchConsensus { display: none; }
-  .sidebar #viewSwitch .view-switch-btn {
-    min-width: 0; height: 28px; margin-block: -4px; padding: 0;
-    border-radius: var(--radius-xs);
+  .sidebar #viewSwitchConsensus { display: none; }
+  .sidebar #viewSwitchWatches {
+    min-width: 0; height: 28px; margin: -4px -6px; padding: 0 6px;
+    border-radius: var(--radius-xs); outline-offset: -2px;
     font: inherit; color: var(--ink-3);
   }
-  .sidebar #viewSwitch .view-switch-btn.is-active { color: var(--ink); }
-  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 4px; right: -5px; }
-  /* Return to the draft without starting a new chat. */
-  .sidebar #viewSwitchConsensus { order: 1; margin-inline: auto 8px; }
-  .sidebar #viewSwitchConsensus svg { display: none; }
+  .sidebar #viewSwitchWatches.is-active { color: var(--ink); }
+  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 4px; right: 1px; }
   .sidebar .sidebar-watch-fold:not([hidden]) {
     display: grid; place-items: center; width: 24px; height: 24px; margin-block: -2px;
     background: transparent; padding: 0; border: 0; cursor: pointer;
@@ -4441,7 +4454,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar-watch-row:focus-visible,
   .sidebar-watch-fold:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar #viewSwitch .view-switch-btn:hover { color: var(--ink); }
+    .sidebar #viewSwitchWatches:hover { color: var(--ink); }
     .sidebar .sidebar-watch-fold:hover,
     .sidebar-watch-row:hover { background: var(--hover); color: var(--ink); }
   }

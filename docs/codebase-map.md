@@ -2024,9 +2024,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   in `#desktopSidebarViews` über den Projekten. „Watches“ öffnet die Übersicht,
   `#sidebarWatchFold` klappt die Liste ein und aus, `#sidebarWatchAdd` startet
   die Einrichtung. Beim Klick auf eine Zeile öffnet `watch.js` die Watch
-  über `focusWatch`. In der Übersicht führt „Chat“ zum bisherigen Chat oder
-  Entwurf zurück. Beim Einklappen der Sidebar wechselt der Schalter ohne
-  Augen-Symbol in den Kopf. Die Liste in
+  über `focusWatch`. In der Übersicht führt „Zurück zum Chat“
+  (`#watchBackToChat` in `.app-nav-float`) über `closeWatchDashboard` zum
+  bisherigen Chat oder Entwurf zurück. Die Aktion sitzt oben links auf
+  der Seite und bleibt auch bei eingeklappter Sidebar erreichbar.
+  Die Liste in
   `.sidebar-content` scrollt unabhängig von Kopf und Konto und blendet am
   unteren Rand über 24 px aus. Chattitel, „Neuer Chat“ und Projekte verwenden
   `--font-size-sm` (14 px), Gruppen und Kontoname `--font-size-ui` (13 px).
@@ -2116,11 +2118,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Aufwärtsscrollen, Seitenanfang und Tastatur-Navigation blenden sie wieder ein.
   Der Zustand ist rein transient als `body.is-reading-chrome-hidden` und
   verändert weder Sidebar-Persistenz noch Watch-/Consensus-Daten. Agent-Chats
-  blenden nichts aus; seit 2026-10-27 deckt dafür ab 1100 px bei eingeklappter
-  Sidebar der Rand `.app-mobile-header-edge` (fixiert, 76 px, `--ground`, ab
-  46 px ausgeblendet, z-index 100 unter den Seitenpanels mit 120) den oberen
-  Streifen ab, sobald etwas darunter liegt (`.app-mobile-header.is-scrolled`,
-  `mobile-header.js`): Die Antwort lief sonst durch Logo und Sidebar-Knopf.
+  blenden nichts aus. Ab 1100 px schützt `.app-mobile-header-edge` beim
+  Scrollen die Navigation auf der Watch-Seite und bei eingeklappter Sidebar
+  auch im Chat. Der Rand beginnt neben der Sidebar, ist 76 px hoch und
+  blendet `--ground` ab 46 px aus (`.app-mobile-header.is-scrolled`,
+  `mobile-header.js`).
 - **Titel in der Kopfleiste (Handy)** — `#mobileChatTitle` (`mobile-header.js`):
   bis 640 px steht im Chat sein Titel in der Bildschirmmitte (die aktive
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
@@ -4926,8 +4928,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`App.agentWatch.activeFor(chatId)`), heißt die Pille „Watching“ und
   öffnet sie auf der Seite (`openWatchDashboard({focus: id})`); sonst startet
   sie eine in diesem Chat. Der View-Switch `#viewSwitch` (Chat | Watches)
-  erscheint bei eingeklappter Desktop-Sidebar als Segment mit gleitendem
-  Thumb (`.view-switch-thumb`,
+  erscheint auf dem Startbildschirm bei eingeklappter Desktop-Sidebar
+  als Segment mit gleitendem Thumb (`.view-switch-thumb`,
   `data-active="chat|watches"` aus `setViewSwitchState`); `agent-chat.js`
   setzt nur das Label im ersten Segment, Icon und Thumb bleiben. Ein kurzer,
   auf zwei Zyklen begrenzter Puls weist dort dezent auf Watches hin,
@@ -5051,8 +5053,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   task, trigger, source, onStarted})`: das Blatt (`<dialog class="modal
   watch-sheet">`, `App.modalDialog`) mit demselben Feld (`mode: 'sheet'`),
   für die Pille unter einer Antwort (startet in diesem Chat) und Starts
-  außerhalb der Watch-Seite. Am Desktop ein zentrierter Dialog, am Handy
-  ein Blatt. Ist die Frage schon eingetragen, bekommt die Überschrift den
+  außerhalb der Watch-Seite. Ab 641 px blendet der zentrierte Dialog
+  nur über die Deckkraft ein und aus. `components-watch.css` hält die
+  Zentrierung auch nach dem Entfernen von `[open]` bis zum letzten Bild.
+  Am Handy öffnet sich ein Blatt. Ist die Frage schon eingetragen, bekommt die Überschrift den
   Fokus, damit die Tastatur zu bleibt. Return im Textfeld führt zum
   Zeitplan. Nur „Watch starten“ (`.wc-start`) legt sie an. Dabei bleibt
   der Dialog offen. Bei vollem Konto ist der Start gesperrt.

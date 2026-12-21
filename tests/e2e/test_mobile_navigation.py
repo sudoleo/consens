@@ -307,9 +307,15 @@ def test_watches_take_the_place_of_an_open_chat(browser, phase4_server, width):
         expect(page.locator('#watchDashboard')).to_be_visible()
         expect(page.locator('.container')).to_be_hidden()
         page.wait_for_function("() => document.getElementById('watchDashboard').getBoundingClientRect().top <= 0")
-        page.go_back()
+        if width < 1100:
+            expect(page.locator('#watchBackToChat')).to_be_hidden()
+            page.go_back()
+        else:
+            page.locator('#watchBackToChat').click()
         expect(page.locator('#watchDashboard')).to_be_hidden()
         expect(page.locator('.container')).to_be_visible()
+        if width >= 1100:
+            page.wait_for_function('() => Math.abs(scrollY - 600) < 1')
     finally:
         context.close()
 
@@ -514,22 +520,33 @@ def test_sidebar_watches_above_projects_fold_open_and_clear_at_logout(browser, p
         context.close()
 
 
-def test_desktop_watch_switch_returns_to_the_draft(browser, phase4_server):
+@pytest.mark.parametrize('collapsed', [False, True])
+def test_desktop_watch_switch_returns_to_the_draft(browser, phase4_server, collapsed):
     context, page = _real_firebase_page(browser, phase4_server)
     try:
         draft = page.locator('#questionInput')
         draft.fill('Which of these routes is shorter?')
-        watch = page.locator('.sidebar #viewSwitchWatches')
-        chat = page.locator('.sidebar #viewSwitchConsensus')
-        expect(chat).to_be_hidden()
+        watch = page.locator('#viewSwitchWatches')
+        back = page.locator('#watchBackToChat')
+        expect(back).to_be_hidden()
         expect(page.locator('#desktopSidebarViews #viewSwitchWatches svg')).to_be_hidden()
         expect(page.locator('#sidebarWatchFold')).to_be_hidden()
-        watch.click()
+        if collapsed:
+            page.locator('#sidebarToggleInner').click()
+            expect(page.locator('.app-mobile-header > #viewSwitch')).to_be_visible()
+        watch.press('Enter')
         expect(page.locator('#watchDashboard')).to_be_visible()
         expect(watch).to_have_attribute('aria-pressed', 'true')
-        chat.click()
+        expect(page.locator('#viewSwitchConsensus')).to_be_hidden()
+        expect(back).to_have_accessible_name('Back to chat')
+        expect(back).to_be_focused()
+        edge = page.locator('#toggleSidebarButton' if collapsed else '#appSidebar').bounding_box()
+        assert back.bounding_box()['x'] >= edge['x'] + edge['width']
+        back.click()
         expect(page.locator('#watchDashboard')).to_be_hidden()
-        expect(chat).to_be_hidden()
+        expect(back).to_be_hidden()
+        expect(watch).to_be_focused()
+        expect(page).to_have_url(phase4_server + '/app')
         expect(draft).to_be_visible()
         expect(draft).to_have_value('Which of these routes is shorter?')
     finally:
