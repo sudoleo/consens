@@ -56,7 +56,7 @@ SAMPLER = r"""
       // (since 2026-10-31); a phone keeps it in the chip's menu.
       level: (el => shown(el) ? text(el) : '')(document.querySelector('#agentModelControls .model-picker-display-level')),
       marks: document.querySelectorAll('#composerModelIcons .composer-model-icon').length,
-      greeting: shown(greeting) ? [...greeting.querySelectorAll(':scope > span')].map(text).join(' ') : '-',
+      greeting: shown(greeting) ? [...greeting.querySelectorAll(':scope > span, :scope > strong')].filter(shown).map(text).join(' ') : '-',
       reviewers: shown(greeting?.querySelector('#composerModelPicker')),
       tab: text(document.getElementById('viewSwitchConsensus')),
       switchInHeader: Boolean(header && shown(header.querySelector('.view-switch'))),
@@ -139,9 +139,9 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         assert first["level"] == ("" if mobile else "Auto") and first["marks"] == 2, first
         assert first["reviewers"] is mobile, first
         assert first["tab"] == "Chat" and first["newChat"] == "New chat", first
-        # On a phone the switch lives in the menu, never cut off in the bar;
-        # on a desktop the bar is only a wrapper (display: contents) around it.
-        assert first["switchInHeader"] is not mobile
+        # No flash of the floating switch before the sidebar takes it.
+        assert not first["switchInHeader"]
+        expect(page.locator("#mobileSidebarViews #viewSwitch")).to_have_count(1)
         if mobile:
             page.locator("#questionInput").tap()
             expect(page.locator("#agentModelControls .model-picker-display-text")).to_be_visible()
@@ -314,7 +314,7 @@ def test_a_session_firebase_keeps_paints_the_account_before_firebase_answers(bro
         _settled(page)
         frames = _frames(page)
         assert all(not frame["guestButtons"] and frame["demo"] == "-" for frame in frames), frames
-        assert all(frame["agent"].startswith("chip:") and frame["greeting"] == "Get a second opinion. And a third." for frame in frames), frames
+        assert all(frame["agent"].startswith("chip:") and frame["greeting"] == "What should we look into?" for frame in frames), frames
     finally:
         context.close()
 
@@ -362,7 +362,7 @@ def test_a_failed_status_check_keeps_agent_says_so_and_asks_again(browser, phase
         assert len(calls) == 2
         expect(page.locator("#agentComposerNotice")).to_be_hidden()
         frames = _frames(page)
-        assert all(frame["consensus"] == "hidden" and frame["demo"] == "-" and frame["greeting"] == "Get a second opinion. And a third."
+        assert all(frame["consensus"] == "hidden" and frame["demo"] == "-" and frame["greeting"] == "What should we look into?"
                    for frame in frames), frames
         assert page.evaluate("App.agentChat.isSelected()")
     finally:
@@ -447,7 +447,7 @@ def test_a_guest_sees_agent_and_the_demo_offer_from_the_first_frame_and_it_fades
         assert first["consensus"] == "hidden", first
         assert first["level"] == "" and first["marks"] == 2, first
         assert first["reviewers"] is mobile, first
-        assert first["greeting"] == "Get a second opinion. And a third.", first
+        assert first["greeting"] == ("Get a second opinion. And a third." if mobile else "What should we look into?"), first
         assert first["tab"] == "Chat" and first["switchInHeader"] is not mobile
         # Nothing a guest cannot have is asked for (the model list needs an account).
         assert agent_calls == [], agent_calls

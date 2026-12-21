@@ -35,10 +35,26 @@ describe('mobile action placement', () => {
     resize(false);
     expect(actions.previousElementSibling.id).toBe('before');
     expect(actions.nextElementSibling.id).toBe('after');
-    expect(views.parentElement.tagName).toBe('HEADER');
+    expect(views.parentElement.id).toBe('mobileSidebarViews');
     expect(document.querySelector('.sidebar-head #newRunButton')).not.toBeNull();
     expect(document.querySelectorAll('#action')).toHaveLength(1);
     expect(actions.hidden).toBe(false);
+  });
+  it('keeps the working switch reachable with the desktop sidebar closed', async () => {
+    const {document}=boot(false);
+    const sidebar=document.querySelector('.sidebar');
+    const views=document.getElementById('viewSwitch');
+    const listener=vi.fn();
+    views.querySelector('button').addEventListener('click',listener);
+    sidebar.classList.add('collapsed');
+    await Promise.resolve();
+    expect(views.parentElement.tagName).toBe('HEADER');
+    sidebar.classList.remove('collapsed');
+    await Promise.resolve();
+    expect(views.parentElement.id).toBe('mobileSidebarViews');
+    expect(document.querySelectorAll('#viewSwitch')).toHaveLength(1);
+    views.querySelector('button').click();
+    expect(listener).toHaveBeenCalledOnce();
   });
   it('hides actions for incomplete, cleared and Watch views and restores them for the answer', async () => {
     const {document}=boot();

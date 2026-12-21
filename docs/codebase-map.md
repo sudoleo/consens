@@ -1874,14 +1874,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Max' Referenz, T3 Code):** neutrale Grautöne ohne Stich, dunkel fast
   schwarz (`--ground #050505`, `--raise #151515`, `--well #161616`, Tinte
   `#f5f5f5`), hell dasselbe Bild invertiert (`#ffffff`, `#f3f3f3`, `#fff`,
-  Tinte `#0a0a0a`). Die Sidebar steht eine leise Stufe neben der Seite:
-  sechster Grundwert `--side` (hell `#f8f8f8`, dunkel `#101010`,
-  `--sidebar-bg: var(--side)`); in `.sidebar` ist `--ground` auf diesen Ton
-  umgebunden, damit alles, was dort bündig die Grundfläche malt (Suchfeld,
-  Ausblendungen), bündig bleibt. **Zwei Texttöne:** die Tinte und ein Grau
-  (`--ink-3`, hell `#5e5e5e`, dunkel `#a1a1a1`); `--ink-2` ist nur noch ein
-  Name dafür (`var(--ink-3)`), und Mischungen aus Tinte und Grau als
-  Textfarbe gibt es nicht mehr (sie ergaben Dutzende Zwischengraus).
+  Tinte `#0a0a0a`). Am Desktop teilen sich Sidebar und Chat
+  `--ground`. Nur im schwebenden Menü unter 1100 px nutzt die Sidebar
+  `--side` (hell `#f8f8f8`, dunkel `#101010`) auch als lokalen Grund für
+  Suchfeld und Ausblendungen. Die Texttöne sind Tinte und Grau (`--ink-3`,
+  hell `#5e5e5e`, dunkel `#a1a1a1`), `--ink-2` ist ein Alias für das Grau.
+  Auf dem Desktop stehen ruhende Listeneinträge und Beispielfragen in
+  einem Zwischenton, ausgewählte bzw. hervorgehobene Einträge in Tinte.
   **Gemessen (Vertrag `tests/test_material_tokens.py`, OKLab ×100 mit 1 %
   Streulicht der sRGB-Referenz, `step()`; ohne Streulicht wirkt eine Stufe
   nahe Schwarz auf dem Papier doppelt so groß wie am Bildschirm):** Grund →
@@ -2010,16 +2009,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   kein Alarm. Der einzige Farbträger ist die DeepSeek-Notiz in der
   Ampel-Gelbstufe `--partial-bg` (vorher ein eigenes Amber `#f59e0b`).
 - **Sidebar am Desktop** — Ab 1100 px hält `.sidebar-head` in
-  `templates/index.html` den hellen Button `#newRunButton`, die Lupe
+  `templates/index.html` die flache Aktion `#newRunButton`, die Lupe
   `#bookmarkSearchTrigger` und `#sidebarToggleInner` in einer Zeile.
-  `shell.css` richtet die Symbole und Chattitel bei 22 px sowie die Texte
-  neben den Symbolen bei 50 px aus. Die Liste in `.sidebar-content` scrollt
-  unabhängig von Kopf und Konto. Die Gruppen beginnen 16 px unter
-  `.sidebar-pinned`. Im Agent-Modus entfällt dort die Modellauswahl.
-  Projekte, Chattitel, „Neuer Chat“ und Kontoname verwenden
-  `--font-size-sm` (14 px). Gruppenüberschriften verwenden `--font-size-xs`
-  (12 px) mit Gewicht 600. Die Zeilenhöhe bleibt beim Umbenennen und beim
-  Übergang vom laufenden zum gespeicherten Chat gleich.
+  Bei offener Sidebar setzt `mobile-header.js` den vorhandenen `#viewSwitch`
+  in `#mobileSidebarViews`. Unter „Neuer Chat“ steht „Watches“. In Watches
+  führt die zusätzliche Zeile „Chat“ zurück zum bisherigen Chat oder Entwurf.
+  Beim Einklappen wechselt derselbe Schalter in den Kopf. Die Liste in
+  `.sidebar-content` scrollt unabhängig von Kopf und Konto und blendet am
+  unteren Rand über 24 px aus. Chattitel, „Neuer Chat“ und Projekte verwenden
+  `--font-size-sm` (14 px), Gruppen und Kontoname `--font-size-ui` (13 px).
   Ein aktiver Chat behält seine volle Titelbreite. Die Maske am rechten
   Rand folgt auf dem Desktop der Sichtbarkeit des Menübuttons in
   `layout.css` bei Mauszeiger über der Zeile, offenem Menü oder
@@ -2188,8 +2186,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Das mobile Seitenmenü liegt beim Öffnen über der Watch-Seite.
   `#viewSwitch` wandert mobil nach `#mobileSidebarViews`. Dort zeigt er
   nur `#viewSwitchWatches`, am Handy als Auge unten neben Einstellungen,
-  auf dem Tablet als Navigationszeile. Auf dem Desktop kehrt der Schalter
-  in den Kopf zurück. Aus Watches führt „Neuer Chat“ über den bestehenden
+  auf dem Tablet als Navigationszeile. Auf dem Desktop mit eingeklappter
+  Sidebar kehrt der Schalter in den Kopf zurück. Aus Watches führt „Neuer Chat“ über den bestehenden
   `#newRunButton`-Handler zum leeren Composer, ohne Hintergrund-Runs abzubrechen.
   **Menü auf dem Tablet** (641–1099 px, `shell.css`). New chat (Stift-Glyph)
   und Watches sind 44-px-Zeilen mit 20-px-Glyph, transparent im Ruhezustand;
@@ -4437,13 +4435,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Hinweise, Anhänge, neue Beispielfragen und Zeilen wachsen nach unten,
   `#verifyBanner` steht im DOM nach dem Composer und folgt dessen Verschiebung,
   ein Composer-Hinweis nimmt im Hero den Platz der Beispielfragen ein (B5).
-  **Eine Kante (seit 2026-11-27, Max' Wahl aus drei Entwürfen):** ab 641 px
-  Breite und 501 px Höhe hat der Startblock eine linke Kante `--hero-edge`
-  (Rand des Feldes + sein Padding + das der Textarea, 25 px plus Anteil von
-  `--hero-grow`): Begrüßung (zweizeilig, ein Satz je Zeile, linksbündig),
-  erster Buchstabe der Frage, (+) und das erste von drei gleich breiten
-  Beispielen nebeneinander. Der letzte Pfeil steht unter der Mitte von Senden. `--hero-lift` ist
-  dort `131px` plus Anteil. Der Hinweis `.app-footer` steht dort am Seitenfuß,
+  **Startblock** ab 641 px Breite und 501 px Höhe. Über dem unveränderten
+  Eingabefeld steht mittig „What should we look into?“ (`.hero-invite`).
+  Temporäre Chats und Projekte behalten ihre eigene Begrüßung. Die drei
+  Beispielfragen stehen darunter in Zeilen von mindestens 45 px. Die
+  linken Symbole beginnen auf Höhe der Textkante `--hero-edge` und die
+  Pfeile enden auf der Achse von Senden. `--hero-lift` beträgt hier 120 px
+  plus einen Anteil von `--hero-grow`. Der Hinweis `.app-footer` steht dort am Seitenfuß,
   wo er auch im Chat steht (`position: absolute` in der verschobenen
   `.input-section`, gerechnet aus `--hero-top` und `--hero-shift`; wächst der
   Block bis dorthin, schiebt er ihn weiter). `--hero-top` = Body-Padding +
@@ -4451,8 +4449,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   entsprechend tiefer. Die Größe der Begrüßung kommt als
   `--hero-greeting-size` vom `body`, weil die Regeln, die sie zeigen
   (`components-input.css`, `agent-chat.css`), sie fürs Handy mitbemessen.
-  Handy und niedrige Fenster bleiben mittig mit einer Zeile Beispielfragen. Der
-  leere Start ist nicht verschiebbar: `body.is-hero { min-height: 100svh }`,
+  Am Handy bleiben die Vorschläge über dem Feld, in niedrigen Fenstern
+  nebeneinander. Der leere Start ist nicht verschiebbar: `body.is-hero { min-height: 100svh }`,
   `overscroll-behavior-y: none`, bei Höhe ≤ 500 px Beispielfragen einzeilig
   (F10). `index.html` wärmt Googles CDN und die beiden Firebase-Module per
   `preconnect`/`modulepreload` vor (B9). Enter: `App.enterSends(event)` / `App.isComposingKey(event)` (app-core.js)
@@ -4468,7 +4466,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   leere Antwort ohne Messung, Sidebar-Zeile und Kopfkante im nächsten Frame.
 - **Galaxie aus Buchstaben im Hero** — `static/js/letter-clouds.js`
   (App-Gruppe vor `app-init.js`, `App.letterClouds` `{state(), splash(x, y)}`)
-  und `static/css/letter-clouds.css`. Das Modul hängt `.letter-clouds` als
+  und `static/css/letter-clouds.css`. Ab 1100 px beträgt die Deckkraft
+  der Ebene 22 %. Das Modul hängt `.letter-clouds` als
   erstes Kind in `<body>` (fixed, `z-index: 0`, `pointer-events: none`,
   die Farbe für Safaris untere Leiste gibt `.app-bottom-edge` darüber, siehe
   „Mobile Kopfleiste“; jede spätere positionierte Ebene liegt darüber) und läuft nur, solange
@@ -4913,7 +4912,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`App.agentWatch.activeFor(chatId)`), heißt die Pille „Watching“ und
   öffnet sie auf der Seite (`openWatchDashboard({focus: id})`); sonst startet
   sie eine in diesem Chat. Der View-Switch `#viewSwitch` (Chat | Watches)
-  ist ein Segment mit gleitendem Thumb (`.view-switch-thumb`,
+  erscheint bei eingeklappter Desktop-Sidebar als Segment mit gleitendem
+  Thumb (`.view-switch-thumb`,
   `data-active="chat|watches"` aus `setViewSwitchState`); `agent-chat.js`
   setzt nur das Label im ersten Segment, Icon und Thumb bleiben. Ein kurzer,
   auf zwei Zyklen begrenzter Puls weist dort dezent auf Watches hin,
@@ -5772,10 +5772,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   getauscht (erst bei `pointerleave`/`focusout`), sonst blenden sie weich ein.
   `clear()` (`clearAuthenticatedUiState`, ein anderes Konto oder Gast im
   `consensio:auth-state`-Event) nimmt Knöpfe und Speicher weg. Die
-  Vorhersage wird nicht angekündigt: man erkennt die eigenen Themen. Eine
-  vom selben Call geschriebene Zeile über dem Feld (2026-11-01, schräg-lustig)
-  nahm Max am selben Tag wieder heraus („ultra cringe“): der Satz bleibt
-  fest, seitdem „Get a second opinion. And a third.“
+  Liste zeigt ab 641 × 501 px die Frage bis 76 Zeichen, sonst
+  den Kurztitel. Beim Wechsel der Fenstergröße wechselt nur die Beschriftung.
+  Die vollständige Frage wird beim Klick immer unverändert übernommen.
 - **`composer-keyboard.js`** (seit 2026-10-04, nach `composer-collapse.js`) —
   hält den fixierten Thread-Composer auf dem Handy (≤1099 px) an der
   Tastaturkante. Safari auf iOS ignoriert `interactive-widget=resizes-content`
@@ -9705,11 +9704,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `filterBookmarks`); die leere Liste eines neuen Kontos bleibt leer.
 - **Chatliste: Gruppen, Pin, Suche (seit 2026-10-22).** `static/js/chat-list.js`
   (`App.chatList.sync/groupOf`) beobachtet `#bookmarksContainer` per
-  `MutationObserver` und ordnet nach jeder Änderung: angeheftete Chats zuerst
-  unter „Pinned“ (Listen-Meta `pinned`, neuester `pinned_at` oben), der Rest
-  neueste zuerst unter `h3.chat-list-heading` (Today, Yesterday, Previous 7
-  days, Previous 30 days, dann Monat, dann Jahr; Kalendertage, Mitternacht
-  plant einen neuen Durchlauf). Die Module, die Zeilen anlegen (`firebase.js`,
+  `MutationObserver` und ordnet nach jeder Änderung zuerst die Projekte,
+  dann die angehefteten Chats unter „Pinned“ (Listen-Meta `pinned`, neuester
+  `pinned_at` oben). Die übrigen Chats stehen ab 1100 px unter „Recent chats“
+  bzw. „Letzte Chats“, neueste zuerst. In schmaleren Fenstern gelten die
+  Datumsgruppen (Today, Yesterday, Previous 7 days, Previous 30 days,
+  dann Monat, dann Jahr). Ein Wechsel über 1100 px und der Tageswechsel
+  aktualisieren die Gruppen. Die Module, die Zeilen anlegen (`firebase.js`,
   `run-view.js`), wissen nichts von Überschriften; ein Durchlauf ohne Abweichung
   schreibt nichts. Der Observer reagiert auf Änderungen der direkten Kinder
   und der Zeilenattribute. `sync()` verwirft die eigenen Mutationen vor der
@@ -10807,17 +10808,17 @@ stehen seit 2026-10-22 in ihren eigenen Farben (auch im Landing-Mockup
 `.lp-composer-model`): bei 14 px erkennt man eine Marke an der Farbe, und auf
 dem Handy gibt es keinen Hover. Unter den Antworten und im Modell-Picker ruhen
 sie weiter einfarbig mit Farbe bei Hover. Unter einem leeren
-neuen Chat (Hero) stehen drei Beispielfragen in einer Zeile
-(`#composerStarters`, am Handy drei Zeilen). Ein Klick füllt nur das Feld
-(`composer-invite.js`). `composer.css` verwendet die Illustrationen aus
-`static/icons/ios-suggestions.svg` für Themen und die Uhr für persönliche
-Vorschläge. Bei erzwungenen Systemfarben bleiben die Themensymbole aus
-`templates/partials/starter_icon.html` sichtbar. Die monochrome Maske für
-den Verlauf gilt am Desktop nur in diesem Modus.
+neuen Chat (Hero) stehen drei Beispielfragen (`#composerStarters`). Ein
+Klick füllt nur das Feld (`composer-invite.js`). Ab 641 px Breite und
+501 px Höhe nutzt die Liste monochrome Symbole aus
+`templates/partials/starter_icon.html`. Für persönliche Vorschläge wählt
+`composer-starters.js` lokal ein Themensymbol oder eine Sprechblase.
+Am Handy bleiben die Illustrationen aus `static/icons/ios-suggestions.svg`
+und die Uhr für persönliche Vorschläge. Bei erzwungenen Systemfarben
+erscheinen die monochromen Symbole.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
-Lernen (`/app`-Kontext `starters`). Kurze Titel halten die Zeile am Desktop
-zusammen. Ein Konto
+Lernen (`/app`-Kontext `starters`). Ein Konto
 mit ≥ 3 Chats sieht stattdessen drei aus seinen neuesten Chats vorhergesagte
 (`composer-starters.js`, `POST /api/my/starter-questions`). Sobald
 Text im Feld steht, werden sie per `#questionInput:not(:placeholder-shown)`
@@ -11668,7 +11669,8 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   und zeigt die Begrüßung auch auf dem Handy. **Seit 2026-10-21 (Max,
   Apple-Audit H3)** sieht ein Gast mit Standardwahl ab dem ersten Bild Agents
   Composer eines neuen Chats wie ein Konto: Chip mit `data-agent-default-label`
-  und `+N`, „Get a second opinion. And a third.“ (ein Satz für jeden Modus, seit 2026-11-01 statt „What do you want to be sure about?“), Reasoning „Auto“; im (+)-Menü Agent
+  und `+N`, „What should we look into?“ (am Handy „Get a second opinion.
+  And a third.“), Reasoning „Auto“. Im (+)-Menü ist Agent
   gewählt, Consensus und Compare daneben. Geladen wird nichts, was ein Konto
   braucht (keine `/agent/models`), und es steht kein Hinweis unter dem Feld.
   Jede Wahl darin ist eine Tür zum Login mit Satz (`App.askToLogIn`): Chip,

@@ -57,13 +57,11 @@ body:not(.dark-mode) {
 /* --------------------------------------------------------------------------
    2. Sidebar
 
-   Brand and collapse control share one compact header. "New comparison"
-   follows as a full-width navigation row; .app-nav-float supplies the toggle
-   only while the sidebar is closed.
+   New chat, search and collapse share one row. The floating toggle
+   takes over in the corner when the sidebar is closed.
    -------------------------------------------------------------------------- */
-/* The sidebar is one quiet step off the page (variables.css --side). Inside
-   it that step is the ground, so whatever paints the ground to sit flush
-   (the search field, a fade, a sticky head) keeps sitting flush. */
+/* The overlay drawer has its own ground. A persistent sidebar inherits
+   the page's ground, including behind the search field and the footer. */
 .sidebar {
   --sidebar-text-muted: var(--ink);
   --ground: var(--sidebar-bg);
@@ -134,10 +132,7 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
   }
 }
 
-/* The head is one row: New chat, then the search glyph and the menu glyph,
-   the two glyphs outside New chat's tint. No brand: the address bar names
-   the product, and a mark that left with the open panel would look lost
-   beside the floating toggle. */
+/* New chat yields to the search field. Collapse stays reachable in both states. */
 .sidebar-head {
   position: relative;
   display: flex;
@@ -152,7 +147,7 @@ body:not(:has(.sidebar.collapsed)) .app-nav-float .sidebar-toggle {
 }
 
 /* The sidebar's least width (sidebar-resize.js) leaves the word its room; a
-   longer word or a larger type still ends inside the tint, not in the
+   longer word or a larger type still ends before the two toolbar
    glyphs. */
 .sidebar-head > .sidebar-new-run span {
   overflow: hidden;
@@ -596,7 +591,7 @@ body.is-guest .sidebar-search-box {
   }
 }
 
-/* The list in groups (chat-list.js): Pinned, Today, Yesterday, … A quiet
+/* The list in groups (chat-list.js): pinned, projects and history. A quiet
    word over each group; no rule, no capitals. */
 .chat-list-heading {
   margin: 14px 0 2px;
@@ -4244,7 +4239,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   /* The drawer's own button closes it. The floating menu mark is hidden. */
   #sidebarToggleInner .nav-menu-icon line { transform-origin: 12px 12px; }
   #sidebarToggleInner .nav-menu-icon line:first-child { transform: rotate(45deg) translateY(3.5px); }
-  #sidebarToggleInner .nav-menu-icon line:last-child {
+  #sidebarToggleInner .nav-menu-icon line:last-of-type {
     transform: rotate(-45deg) translateY(-3.5px);
     stroke-dashoffset: 0;
   }
@@ -4382,18 +4377,51 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 }
 
 /* ---- Desktop head on one grid ---------------------------------------------
-   The drawer's language (above) on the desktop too. Head, rows and list
-   stand on one grid, so no part has an edge of its own:
-   - a glyph column at 22px: the row glyphs (18px), the group words and the
-     chat titles start there;
-   - a word column at 50px: the row words;
-   - one right edge at 22px: the menu glyph, the "+" of Projects and every
-     tint of the list (which reaches into the scrollbar room it keeps,
-     --sidebar-gutter from sidebar-resize.js);
-   - steps of 4 and 8: the head 40 with New chat's row of 36 in it, 16, the
-     group words. */
+   The list reaches into the space reserved for the scrollbar. Its tints
+   end at the same edge as the head even with classic scrollbars. */
 @media (min-width: 1100px) {
-  .sidebar { gap: 0; }
+  .sidebar {
+    --ground: inherit;
+    --sidebar-bg: var(--ground);
+    --sidebar-label: color-mix(in srgb, var(--ink) 36%, var(--ink-3));
+    --sidebar-active: color-mix(in srgb, var(--ink) 9%, transparent);
+    gap: 0;
+    padding-bottom: 7px;
+  }
+
+  /* Reserve the row before mobile-header.js places the shared switch. */
+  body:has(.sidebar:not(.collapsed)) .app-mobile-header > #viewSwitch { display: none; }
+  .sidebar .mobile-sidebar-views { display: block; min-height: 36px; }
+  .sidebar #viewSwitch {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    background: transparent;
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: none;
+  }
+  .sidebar .view-switch-thumb,
+  .sidebar #viewSwitch[data-active="chat"] #viewSwitchConsensus { display: none; }
+  /* A return to a draft or an open conversation must not clear it. */
+  .sidebar #viewSwitchConsensus { order: 1; }
+  .sidebar #viewSwitch .view-switch-btn {
+    justify-content: flex-start;
+    gap: 10px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-xs);
+    font-weight: var(--font-weight-regular);
+    color: var(--sidebar-label);
+  }
+  .sidebar #viewSwitch .view-switch-btn.is-active { color: var(--ink); background: var(--sidebar-active); }
+  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 15px; right: 12px; }
+  @media (hover: hover) and (pointer: fine) {
+    .sidebar #viewSwitch .view-switch-btn:not(.is-active):hover { background: var(--hover); color: var(--ink); }
+  }
 
   /* Head: the menu glyph keeps the place the floating toggle hands over. */
   .sidebar-head { min-height: 40px; padding-right: 3px; }
@@ -4401,12 +4429,10 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
   .sidebar-search-box input,
   .sidebar-search-trigger,
-  .sidebar-toggle-square,
-  .sidebar-new-run { border-radius: var(--radius-pill); }
-  .sidebar-new-run {
-    background: var(--well);
-    box-shadow: inset 0 0 0 1px var(--line-soft);
-  }
+  .sidebar-toggle-square { border-radius: var(--radius-pill); }
+  .sidebar-new-run { border-radius: var(--radius-xs); font-weight: var(--font-weight-regular); }
+  .sidebar-toggle .nav-menu-icon line { display: none; }
+  .sidebar-toggle .nav-menu-icon .panel-icon { display: block; }
   .sidebar-new-run:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
   @media (hover: hover) and (pointer: fine) {
     .sidebar-new-run:active { background: var(--selected); }
@@ -4417,7 +4443,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     margin: 0; column-gap: 10px; min-height: 36px; padding: 0 10px;
   }
   .sidebar-new-run svg,
-  .sidebar-model-entry > svg { width: 18px; height: 18px; }
+  .sidebar-model-entry > svg,
+  .sidebar .view-switch-btn svg { width: 20px; height: 20px; }
+  .sidebar-new-run,
+  .sidebar .chat-project { grid-template-columns: 20px minmax(0, 1fr); }
+  .sidebar-model-entry { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .sidebar-new-run svg { color: var(--sidebar-label); }
+  .sidebar-search-trigger svg { width: 20px; height: 20px; }
   .sidebar-model-copy strong { font-weight: var(--font-weight-regular); }
   .sidebar-pinned { margin: 0; padding: 0; }
   .models-section { margin: 0; }
@@ -4425,7 +4457,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar-pinned .sidebar-separator { display: none; }
 
   .sidebar > .sidebar-content {
-    margin: 16px calc(-1 * var(--sidebar-gutter, 0px)) 0 0; padding: 0;
+    margin: 22px calc(-1 * var(--sidebar-gutter, 0px)) 0 0;
+    /* Leave room to scroll the last title clear of the fade. */
+    padding: 0 0 24px;
+    scroll-padding-bottom: 24px;
+    mask-image: linear-gradient(black calc(100% - 24px), transparent);
   }
 
   /* Match the title and its inline rename field, including pending runs. */
@@ -4433,23 +4469,44 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .sidebar .chat-project,
   .sidebar .chat-project-empty {
     font-size: var(--font-size-sm);
-    padding-block: 7px;
-    border-radius: var(--radius-sm);
+    padding-block: 8px;
+    border-radius: var(--radius-xs);
   }
-  .sidebar .chat-project-glyph { width: 17px; height: 17px; }
+  .sidebar .chat-project-glyph { width: 20px; height: 20px; }
+  .sidebar .chat-projects-add svg { width: 16px; height: 16px; }
+  .sidebar :is(.bookmark, .chat-project):not(.is-active, .is-current, :focus-within, .has-menu) {
+    color: var(--sidebar-label);
+  }
+  .sidebar :is(.bookmark.is-active, .chat-project.is-current) { background: var(--sidebar-active); }
+  body.is-watch-view .sidebar .bookmark.is-active { background: transparent; color: var(--sidebar-label); }
+  @media (hover: hover) and (pointer: fine) {
+    .sidebar :is(.bookmark, .chat-project):hover:not(.is-active, .is-current),
+    body.is-watch-view .sidebar .bookmark.is-active:hover { background: var(--hover); color: var(--ink); }
+  }
   .sidebar .bookmark { padding-left: 10px; }
   .chat-list-heading {
-    margin-block: 12px 1px;
+    margin-block: 20px 4px;
     padding: 4px 10px;
-    font-weight: var(--font-weight-semibold);
-  }
-
-  #accountIdentity.account-identity {
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-ui);
     font-weight: var(--font-weight-medium);
   }
-  .sidebar .email-icon { background: var(--selected); color: var(--ink); }
-  .sidebar .email-icon.is-pro { background: var(--ink); color: var(--well); }
+
+  .sidebar-settings { border-top: 0; padding-top: 4px; gap: 0; }
+  .sidebar-settings #editSystemPromptBtn { color: var(--ink-3); }
+  .sidebar-account { gap: 10px; padding-left: 9px; }
+  #accountIdentity.account-identity {
+    font-size: var(--font-size-ui);
+    font-weight: var(--font-weight-medium);
+  }
+  .sidebar .email-icon {
+    width: 30px; height: 30px; line-height: 30px;
+    background: var(--selected); color: var(--ink);
+    font-size: var(--font-size-xs);
+  }
+  .sidebar .email-icon.is-pro {
+    background: color-mix(in srgb, var(--agree) 22%, var(--ground));
+    color: color-mix(in srgb, var(--agree) 40%, var(--ink));
+  }
   .sidebar .email-icon.is-plus { background: var(--agree); color: var(--well); }
 }
 
@@ -4523,11 +4580,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 }
 .chat-project.has-menu { background: var(--raise); }
 
-.sidebar .bookmark.in-project { padding-left: 38px; }
+.sidebar .bookmark.in-project { padding-left: 40px; }
 /* A closed project's chats; a search shows them by itself (chat-list.js). */
 .sidebar .bookmark.is-folded { display: none !important; }
 .chat-project-empty {
-  display: block; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px 38px; border: 0; border-radius: var(--radius-xs);
+  display: block; width: 100%; margin: 0 0 1px; padding: 6px 8px 6px 40px; border: 0; border-radius: var(--radius-xs);
   background: transparent; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs);
   line-height: var(--line-height-ui); text-align: left; cursor: pointer;
 }

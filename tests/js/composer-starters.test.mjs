@@ -23,7 +23,7 @@ function chats(count) {
   return Array.from({ length: count }, (_, index) => ({ id: `chat_${index}`, title: `Chat ${index}` }));
 }
 
-function boot({ storage = {}, uid = "uid-1", bookmarks = chats(3), answer = { status: "success", questions: PREDICTED },
+function boot({ desktop = false, storage = {}, uid = "uid-1", bookmarks = chats(3), answer = { status: "success", questions: PREDICTED },
   files = ["static/js/composer-starters.js"] } = {}) {
   const calls = { fetches: [] };
   const ctx = loadScripts(files, {
@@ -33,7 +33,7 @@ function boot({ storage = {}, uid = "uid-1", bookmarks = chats(3), answer = { st
       // The test's timers, so vi.useFakeTimers() reaches the module's delay.
       window.setTimeout = (fn, ms) => setTimeout(fn, ms);
       window.clearTimeout = id => clearTimeout(id);
-      window.matchMedia = () => ({ matches: true });
+      window.matchMedia = query => ({ matches: desktop || query.includes("prefers-reduced-motion") });
       window.auth = { currentUser: uid ? { uid, getIdToken: async () => "fresh-token" } : null };
       window.bookmarksData = bookmarks;
       window.fetch = async (url, options) => {
@@ -86,6 +86,16 @@ describe("the first frame", () => {
 });
 
 describe("asking for a prediction", () => {
+  it("keeps a short caption for a long question without shortening the inserted text", async () => {
+    vi.useFakeTimers();
+    const long = { label: "What about the budget?", question: "How will our budget change next year if we replace the boiler and install solar panels?" };
+    const ctx = boot({ desktop: true, answer: { status: "success", questions: [long, PREDICTED[1]] } });
+    ctx.App.composerStarters.refresh();
+    await settle();
+    expect(ctx.labels()).toEqual([long.label, PREDICTED[1].question]);
+    expect(ctx.row.querySelector('[data-starter="predicted"]').dataset.question).toBe(long.question);
+  });
+
   it("asks once the account holds three chats, then keeps it per account", async () => {
     vi.useFakeTimers();
     const ctx = boot();
