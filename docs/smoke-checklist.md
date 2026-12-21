@@ -1433,8 +1433,9 @@ Server.
       kommt mit Link zur Seite und
       zur App, Prüfer-Satz unten. Ein Lauf ohne Befund mailt nichts und rückt
       den Chat nicht nach oben; Logzeile `Agent watch run ended outcome=quiet`.
-      `finish_watch` beendet die Watch (Mail „Reached: …“, Karte „Watch
-      reached its goal“). Ein Auftrag ohne Gegenstand (z. B. nur „Every
+      `finish_watch` beendet eine Watch mit Ziel (Mail „Reached: …“, Karte
+      „Watch reached its goal“); eine ohne Ziel läuft nach einem Befund
+      weiter (nächster Lauf gesetzt). Ein Auftrag ohne Gegenstand (z. B. nur „Every
       week, tell me what changed around“ und ein Gruß) pausiert die Watch
       beim ersten Blick: Mail „Your Watch needs you: …“ mit „The Watch is
       paused until you resume it.“, auf der Watches-Seite „Paused“ und kein

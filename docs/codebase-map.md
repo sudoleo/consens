@@ -3354,11 +3354,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `prepare_watch` `report_finding` (`summary`, `evidence_url`, `needs_user`:
   nur mit einer Adresse, die dieser Lauf gesehen hat, ein Suchtreffer dieser
   Nachricht oder eine Adresse in einem ihrer Werkzeugergebnisse, nie nur aus
-  dem Chat), `finish_watch` (`reason`) und `pause_watch` (`reason`, ohne
+  dem Chat), `finish_watch` (`reason`, nur bei einer Watch mit Ziel) und
+  `pause_watch` (`reason`, ohne
   Beleg: der Auftrag ist so nicht machbar, z. B. nennt er nichts zum
-  Beobachten), alle drei in `SIDE_TOOLS` und
+  Beobachten), alle drei in `SIDE_TOOLS` (als `WATCH_RUN_TOOLS`) und
   `OWN_CONTENT_TOOLS`, gespeichert als `turn.agent_watch_run`
-  (`finding`, `done`, `pause`), dazu `agent_watch.RUN_PROMPT`.
+  (`finding`, `done`, `pause`), dazu `agent_watch.run_prompt` (`RUN_PROMPT`,
+  mit Ziel plus `RUN_FINISH`). Eine Watch ohne Ziel (`agent_watch.run_goal`
+  leer, etwa ein Wochenbericht) hat nichts, das erreicht sein könnte: Ihr
+  Lauf bekommt kein `finish_watch`, kein `RUN_FINISH`, seine App-Kontext-Zeile
+  (`agent_watches.run_context`) sagt, dass sie in ihrem Takt weiterläuft, und
+  `WatchRunTools.finish` lehnt mit `NO_GOAL` ab (verweist auf `report_finding`
+  und `pause_watch`).
   `agent_watches.turn_ended` pausiert die Watch bei `pause` (Platz frei,
   kein nächster Lauf; ein erreichtes Ziel im selben Lauf geht vor) und
   meldet den Grund als `needs_you` mit `paused` in Mail und Telegram („The
@@ -6790,7 +6797,13 @@ Ergänzungen aktualisieren dieselbe ID `<step>/note`. Folgen nur
 `SIDE_TOOLS` (`update_memory`, `prepare_watch`, `prepare_settings_change`,
 `update_plan` mit fertigem Plan, `prepare_pull_request`), bleibt der Text die
 Antwort (`_answered_with_tools`), aber nur, wenn ihre Ergebnisse angenommen sind
-(`_side_results_accepted`), sonst `_retract` und ein weiterer Schritt. Nach
+(`_side_results_accepted`), sonst `_retract` und ein weiterer Schritt. Kurzer,
+nur seiner Länge wegen zurückgehaltener Text (`short_reply`) neben den
+Werkzeugen eines Watch-Laufs (`WATCH_RUN_TOOLS`: `report_finding`,
+`finish_watch`, `pause_watch`) ist keine Antwort, sondern kündigt sie an
+(„I'll file that finding for you.“): Er wird Notiz, der nächste Schritt
+schreibt die Antwort, auf die die Mail verlinkt, und kann die Watch beenden.
+Schon gezeigter Antworttext bleibt auch neben ihnen die Antwort. Nach
 einem Batch mit einem Ergebnis eines Werkzeugs außerhalb von
 `OWN_CONTENT_TOOLS` (seit 2026-10-27 jedes, Fehler eingeschlossen; nur vor
 dem Lauf abgelehnte Aufrufe nicht) und nach eigener Websuche gilt Fremdinhalt
@@ -12944,11 +12957,11 @@ app/services/
   memory_import.py           Erinnerungen aus eingefügtem Text oder der Notiz (seit 2026-12-10): prepare (Secrets vor dem Senden raus, PASTED_TEXT-Rahmen), Quelle imported_from (CODING_RULES für Claude Code/Codex), ein Terra-Aufruf, proposals (Duplikate/Secrets gezählt), FirestoreImportBudget (20/Konto/Tag, 2.000 global, ein Aufruf zugleich), commit als eine Änderung mit clear_note
   memory_mcp.py              Read-only MCP-Protokoll ohne I/O (seit 2026-12-10): 2026-07-28 und die 2025er-Revisionen, ein Tool get_memory, memory_view (ok/empty/paused)
   memory_review.py           Tägliche Gedächtnis-Pflege (seit 2026-11-06): memory_reviews/{uid} fällig per mark_due (Sortieren ohne Gruppe per mark_sort_due, ein Luna-Aufruf), Lifespan-Task memory-review, ein Terra-Aufruf (query_openrouter_json) über die Chats seit der letzten Pflege, eine Änderung mit source="review", last_review für Settings
-  agent_watch.py             prepare_watch: Watch-Vorschlag am Turn (agent_watch), Prompt-Block AUDIT_PROMPT, Hinweise im Toolergebnis (INSTRUCTIONS); startet nie eine Watch. Im geplanten Lauf WatchRunTools: report_finding (nur mit Beleg aus diesem Lauf), finish_watch und pause_watch (Auftrag so nicht machbar, ohne Beleg), RUN_PROMPT/RUN_NOTE (seit 2026-11-03)
+  agent_watch.py             prepare_watch: Watch-Vorschlag am Turn (agent_watch), Prompt-Block AUDIT_PROMPT, Hinweise im Toolergebnis (INSTRUCTIONS); startet nie eine Watch. Im geplanten Lauf WatchRunTools: report_finding (nur mit Beleg aus diesem Lauf), finish_watch (nur bei einer Watch mit Ziel) und pause_watch (Auftrag so nicht machbar, ohne Beleg), run_prompt (RUN_PROMPT, mit Ziel RUN_FINISH)/RUN_NOTE (seit 2026-11-03)
   agent_watches.py           Watches, die den Agenten laufen lassen (seit 2026-11-03): Limits/Intervalle je Stufe, Zeitplan (next_run, daily/weekly über watch_service), create aus dem gespeicherten Vorschlag, stop, due/claim (verspätet > 2 h = übersprungen, Tagesgrenzen für Server und Konto, ein Intervall, das die Stufe nicht mehr erlaubt, wird beim Lauf angepasst), start_run (routers/agent.start_agent_turn mit watch_run; Chatmodell, Reasoning und Prüfer wie zuletzt im Chat, run_models: agent_selection am Chat aus chat_store.create_turn, sonst der Turn des Vorschlags, was das Konto nicht mehr darf, läuft mit dem Standard; 409/429/503 = in 10 min noch mal als derselbe Lauf (`retry_of`, zählt nicht, verschiebt nichts), 404 = Chat weg, 403/422 = Watch endet mit `google_data`/`cannot_run`), run_tick (aus watch_scheduler_loop, je Konto ein Lauf, höchstens 3 parallel, liest bis zu 100 fällige, Gleichstand nach längster Wartezeit seit dem letzten Lauf; jedes Laufende weckt den Takt, wartende Läufe sonst nach BLOCKED_RECHECK = 5 min), turn_ended (last_run, Ende beim Ziel, ungelesen, Mail und Telegram über notification_outbox je nach email_enabled/telegram_enabled), pause/resume/seen/set_channels, Anlegen mit eigenem Auftrag auch in einem eigenen Chat (chat_title), unsubscribe_token/stop_emails (Link „Stop emails“), PICTURES (Bild der Watch: beim Anlegen ein Foto des Gegenstands über watch_scheduler.picture_words → consensus_engine.pick_watch_picture_words und picture_search (Brave), sonst die Seiten des Chats; nach Läufen die Seiten, die sie öffneten, über watch_images.find_image; gespeichert unter watch_images/{id}, eigener Thread, höchstens 3 Versuche), Löschen mit Chat/Konto samt Bild
   agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos nach Titel, Startdatum, letzter Frage finden (mit erster Frage) und einen per chat_id mit Fragen und Antworten lesen; nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; seit 2026-11-01 auch Fakten über consens.io), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
-  agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS) und SIDE_TOOLS
+  agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
   agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt
   agent_audit.py             Die Prüfer jedes Agent-Laufs (seit 2026-10-25 als Audit, seit 2026-10-31 der eine Modus für jedes Konto): AGENT_SEARCH_ROUNDS des Agenten; AnswerAudit lässt die gewählten Modelle dem Arbeitsprotokoll in Live-Runden folgen (ReviewerSession je Prüfer, round_message, work_goes_on) und die fixierte Antwort in einer Schlussrunde prüfen, je mit eigener Websuche (review_system_prompt, parse_review: quote/entry/kind/note/source, wrong ohne http(s)-Quelle = doubtful), place_marks findet die Zitate (toleranter Locator), legt sie je Satz als Claims zusammen und Befunde zur Arbeit in process; compare_models-Ergebnisse strukturiert (COMPARISON_ENTRY_CHARS, ROUND_TIERS, BRIEF_TOOLS); Fehler kosten nur Marken (Runde, Frist, Stop, Speicherbudget); seit 2026-10-27 Gate-Runden vor Außenwirkung (Gate, open_gate/ready_gate/gate_result/gate_hold, parse_gate); seit 2026-10-29 eigene Cancellation je Live-/Gate-Runde (cut_round, RoundCut), Schlussrunde mit Hedging und Frist (FinalRequest, final_hedge_seconds, FINAL_ROUND_SECONDS), Gate-Frist GATE_SECONDS und gate_trace

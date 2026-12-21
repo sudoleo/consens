@@ -760,7 +760,9 @@ class DelegationLoop(AgentLoop):
                 and not google_selection and not google_data and not temporary):
             from app.services import agent_watch
             if watch_run:
-                self.messages[0]["content"] += "\n\n" + agent_watch.RUN_PROMPT
+                # Whether the Watch has a goal changes only when the user
+                # edits it, so its runs' prompt and tools stay cacheable.
+                self.messages[0]["content"] += "\n\n" + agent_watch.run_prompt(watch_run)
                 tools = agent_watch.WatchRunTools(self).tools()
             else:
                 self.watch_tools = agent_watch.WatchTools(self)
@@ -3678,10 +3680,13 @@ class DelegationLoop(AgentLoop):
         rests on (agent_answer_mode.SIDE_TOOLS): the text is the answer.
         Claude may write the answer and then save a memory; retracting it
         would leave only "Saved." for the next step, and "Got it, I'll keep
-        that in mind." with update_memory is the whole reply."""
-        from app.services.agent_answer_mode import SIDE_TOOLS
+        that in mind." with update_memory is the whole reply. A held text
+        beside a Watch run's own tools (WATCH_RUN_TOOLS) is a preamble: the
+        next step writes the answer and may end the Watch."""
+        from app.services.agent_answer_mode import SIDE_TOOLS, WATCH_RUN_TOOLS
         names = {(call.get("function") or {}).get("name") for call in value.tool_calls}
-        shown = getattr(value, "published", "") or getattr(value, "short_reply", False)
+        held = getattr(value, "short_reply", False) and not names & WATCH_RUN_TOOLS
+        shown = getattr(value, "published", "") or held
         return bool(shown and value.text.strip() and names <= SIDE_TOOLS
                     and all(_plan_finished(call) for call in value.tool_calls)
                     and value.finish_reason not in {"length", "max_tokens"})

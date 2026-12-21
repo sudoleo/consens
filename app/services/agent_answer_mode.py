@@ -20,8 +20,15 @@ ANSWER_HOLD_CHARS = 300
 # (Max: in the trace, not cut to one line).
 NOTE_CHARS = 8000
 
+# A scheduled Watch run's own tools. A short text held for its length beside
+# them announces them ("I'll file that finding for you.") and is no answer:
+# the mail sends the user to the run's answer in the chat, and the Watch may
+# still have to end after the report. An answer already on screen stays.
+WATCH_RUN_TOOLS = frozenset({"report_finding", "finish_watch", "pause_watch"})
+
 # Tools that change nothing an answer rests on. A step that shows its answer
-# and calls only these keeps the text as the answer (DelegationLoop.
+# (or holds a short one for its length, not beside WATCH_RUN_TOOLS) and calls
+# only these keeps the text as the answer (DelegationLoop.
 # _answered_with_tools); any other tool call makes the text a preamble.
 SIDE_TOOLS = frozenset({"update_memory", "prepare_watch", "prepare_settings_change", "update_plan",
-                        "prepare_pull_request", "report_finding", "finish_watch", "pause_watch"})
+                        "prepare_pull_request"}) | WATCH_RUN_TOOLS

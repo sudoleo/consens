@@ -2,6 +2,7 @@
 starts from a card, and in a scheduled run it reports a finding with
 evidence or ends the Watch (a Watch runs the Agent)."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -350,15 +351,18 @@ def test_saved_turns_keep_the_proposal_and_a_runs_outcome():
 # --- A scheduled run ---------------------------------------------------------
 
 RUN = {"watch_id": "w" * 32, "scheduled_at": "2026-11-04T07:00:00+00:00", "request_id": "watch.w.1", "goal": ""}
+GOAL_RUN = {**RUN, "goal": "Registration is open"}
 PAGE = "https://www.ironman.com/im-hamburg"
 
 
 def test_a_scheduled_run_reports_and_ends_and_nobody_waits_for_a_card(store):
-    loop = watch_loop(store, WatchScript(), watch_run=RUN)
+    loop = watch_loop(store, WatchScript(), watch_run=GOAL_RUN)
     names = set(loop.registry.tools)
     assert {"report_finding", "finish_watch", "pause_watch"} <= names and "prepare_watch" not in names
     system = loop.messages[0]["content"]
     assert agent_watch.RUN_PROMPT in system and agent_watch.AUDIT_PROMPT not in system
+    assert "Once the Watch's goal is met, call finish_watch." in system
+    assert "Registration is open" in agent_watches.run_context(GOAL_RUN)
     # The user is away: a card (ask_user, a reviewer's halt) ends at once.
     assert loop.hold_timeout == 0
     assert "the user is not here" in agent_watch.RUN_PROMPT and "with a page you opened in this run" in agent_watch.RUN_PROMPT
@@ -386,14 +390,15 @@ def test_the_mail_brings_the_user_to_the_chat_where_the_answer_is_the_report():
     assert "link to this chat" in result and "not a note that it was sent" in result
     assert "briefly" not in result
     assert "your answer to this message is what the user reads" in agent_watch.RUN_PROMPT
-    tool = next(tool for tool in agent_watch.WatchRunTools(None).tools() if tool.name == "report_finding")
+    tool = next(tool for tool in agent_watch.WatchRunTools(SimpleNamespace(watch_run=RUN)).tools()
+                if tool.name == "report_finding")
     assert "link to this chat and your answer" in tool.description
     summary = tool.schema()["function"]["parameters"]["properties"]["summary"]
     assert summary["maxLength"] == 600 and "stands in your answer" in summary["description"]
 
 
 def test_a_search_result_counts_as_seen_with_its_title_and_finish_ends_the_watch(store):
-    loop = watch_loop(store, WatchScript(), watch_run=RUN)
+    loop = watch_loop(store, WatchScript(), watch_run=GOAL_RUN)
     loop.search_sources.append({"url": PAGE, "title": "IRONMAN Hamburg"})
     tools = agent_watch.WatchRunTools(loop)
     tools.report(agent_watch.ReportFinding(summary="Registration is open.", evidence_url=PAGE + "#dates", needs_user=True))
@@ -405,6 +410,54 @@ def test_a_search_result_counts_as_seen_with_its_title_and_finish_ends_the_watch
     store.db.turns(UID, loop.chat_id)[loop.turn_id]["status"] = "completed"
     with pytest.raises(ValueError, match="already finished"):
         tools.finish(agent_watch.FinishWatch(reason="Again."))
+
+
+# A weekly Watch without a goal, as a run of it went with Muse Ember 1.1: it
+# opened the decision, reported it, then called finish_watch because the
+# task was done, and the Watch ended after its first run.
+ECB_TASK = ("Prüfe auf ecb.europa.eu, ob der EZB-Rat eine neue geldpolitische Entscheidung veröffentlicht hat, "
+            "und fasse sie mit Datum, Einlagesatz und Hauptrefinanzierungssatz zusammen.")
+ECB_PAGE = "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261217~97b834c192.en.html"
+ECB_FINDING = {"summary": "Neue EZB-Entscheidung vom 17. Dezember 2026: Der EZB-Rat hat alle Leitzinsen um 25 "
+                          "Basispunkte angehoben – der Einlagesatz steigt auf 2,75 % und der "
+                          "Hauptrefinanzierungssatz auf 2,90 %, wirksam ab 23. Dezember 2026.",
+               "evidence_url": ECB_PAGE, "needs_user": False}
+ECB_FINISH = {"reason": "Die neue geldpolitische Entscheidung vom 17. Dezember 2026 wurde auf ecb.europa.eu "
+                        "geprüft und zusammengefasst."}
+ECB_ANSWER = ("Ja – der EZB-Rat hat eine neue geldpolitische Entscheidung veröffentlicht:\n\n"
+              "- **Datum:** 17. Dezember 2026\n- **Einlagesatz:** **2,75 %** (Anhebung um 0,25 Prozentpunkte)\n"
+              "- **Hauptrefinanzierungssatz:** **2,90 %** (Anhebung um 0,25 Prozentpunkte)\n"
+              "- **Wirksam ab:** 23. Dezember 2026\n\n"
+              f"[Begründung der EZB]({ECB_PAGE})")
+
+
+def test_a_watch_without_a_goal_is_not_offered_its_end_and_keeps_running(store):
+    from test_agent_answer_mode import Merged
+    script = Merged([{"sources": [{"url": ECB_PAGE, "title": "Monetary policy decisions"}],
+                      "tools": [("report_finding", ECB_FINDING)]},
+                     {"tools": [("finish_watch", ECB_FINISH)]},
+                     {"text": ECB_ANSWER}])
+    loop = watch_loop(store, script, question=ECB_TASK, watch_run=RUN)
+    list(loop.run())
+    assert "finish_watch" not in {tool["name"] for tool in script.tools}
+    assert "finish_watch" not in loop.messages[0]["content"]
+    assert "no goal" in agent_watches.run_context(RUN) and "goal is met" not in agent_watches.run_context(RUN)
+    saved = store.get_turn(UID, loop.chat_id, loop.turn_id)
+    assert saved["status"] == "completed" and saved["assistant_response"] == ECB_ANSWER
+    assert set(saved["agent_watch_run"]) == {"finding"}
+    # What agent_watches.turn_ended ends the Watch by: nothing.
+    assert agent_watches._outcome(saved) == ("finding", {**saved["agent_watch_run"]["finding"], "done": None,
+                                                         "pause": False})
+
+
+def test_finish_watch_on_a_watch_without_a_goal_says_what_the_run_can_do_instead(store):
+    loop = watch_loop(store, WatchScript(), question=ECB_TASK, watch_run=RUN)
+    with pytest.raises(ValueError) as error:
+        agent_watch.WatchRunTools(loop).finish(agent_watch.FinishWatch(**ECB_FINISH))
+    refusal = str(error.value)
+    assert "no goal" in refusal and "keeps running" in refusal
+    assert "report_finding" in refusal and "pause_watch" in refusal
+    assert "agent_watch_run" not in store.get_turn(UID, loop.chat_id, loop.turn_id)
 
 
 def test_the_run_tools_add_no_outside_content_and_ride_along_an_answer():
