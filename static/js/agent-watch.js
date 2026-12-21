@@ -112,18 +112,16 @@
 
   // The newest read of each chat wins: a forced one after a change does not
   // take the answer of a read that left before it.
-  const reads = new Map();
   function load(chatId, { force = false } = {}) {
     if (!chatId || !window.auth?.currentUser) return Promise.resolve(null);
     if (!force && chats.has(chatId)) return Promise.resolve(chats.get(chatId));
     if (!force && loading.has(chatId)) return loading.get(chatId);
-    const read = (reads.get(chatId) || 0) + 1;
-    reads.set(chatId, read);
+    const uid = window.auth.currentUser.uid;
     const pending = request(`/agent/watches?chat_id=${encodeURIComponent(chatId)}`)
       .then(data => {
-        if (reads.get(chatId) !== read) return chats.get(chatId) || data;
+        if (uid !== window.auth?.currentUser?.uid || loading.get(chatId) !== pending) return chats.get(chatId) || null;
         chats.set(chatId, data);
-        showQuota(data);
+        syncSidebar(data, chatId);
         shown.forEach(sync);
         // The Watch pill under the answer follows (watch.js syncWatchPill).
         window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { chatId, loaded: true } }));
@@ -135,10 +133,43 @@
     return pending;
   }
 
+  // Full reads come from the dashboard or the quota. A chat read can only
+  // retire that chat's rows. Keep other buttons in place, including focus.
+  function syncRows(watches, chatId) {
+    const list = document.getElementById('sidebarWatchList');
+    const fold = document.getElementById('sidebarWatchFold');
+    if (!list || !fold || !Array.isArray(watches)) return;
+    const previous = new Map(Array.from(list.children, row => [row.dataset.sidebarWatch, row]));
+    for (const watch of watches) {
+      if (!watch.id || !['active', 'paused'].includes(watch.status)) continue;
+      if (chatId && watch.chat_id !== chatId) continue;
+      const id = String(watch.id);
+      let row = previous.get(id);
+      previous.delete(id);
+      if (!row) {
+        row = node('button', 'sidebar-watch-row');
+        row.type = 'button';
+        row.dataset.sidebarWatch = id;
+        row.dataset.chatId = watch.chat_id;
+        row.append(node('span'), node('small'));
+        list.append(row);
+      }
+      const task = line(watch.task);
+      const schedule = watch.status === 'paused' ? App.t('Paused') : App.watchComposer.intervalLabel(watch.interval);
+      if (row.title !== task) row.title = row.firstElementChild.textContent = task;
+      if (row.lastElementChild.textContent !== schedule) row.lastElementChild.textContent = schedule;
+    }
+    for (const row of previous.values()) {
+      if (!chatId || row.dataset.chatId === chatId) row.remove();
+    }
+    fold.hidden = !list.childElementCount;
+  }
+
   // The plan line in the sidebar ("Watches 2 / 5", sidebar-quota.js reads
   // #watchUsageDisplay): the Agent's Watches since the Consensus ones are
   // archived (watch.js leaves it to this).
-  function showQuota(data) {
+  function syncSidebar(data, chatId = '') {
+    syncRows(data?.watches, chatId);
     const target = document.getElementById('watchUsageDisplay');
     if (!target || !data || !Number.isFinite(data.active_count) || !Number.isFinite(data.active_limit)) return;
     const strong = document.createElement('strong');
@@ -149,9 +180,23 @@
   let quotaRead = null;
   function refreshQuota() {
     if (!window.auth?.currentUser) return Promise.resolve(null);
-    quotaRead = quotaRead || request('/agent/watches').then(data => { showQuota(data); return data; })
-      .catch(() => null).finally(() => { quotaRead = null; });
-    return quotaRead;
+    if (quotaRead) return quotaRead;
+    const uid = window.auth.currentUser.uid;
+    const pending = request('/agent/watches').then(data => {
+      if (quotaRead !== pending || uid !== window.auth?.currentUser?.uid) return null;
+      syncSidebar(data);
+      return data;
+    }).catch(() => null).finally(() => { if (quotaRead === pending) quotaRead = null; });
+    quotaRead = pending;
+    return pending;
+  }
+
+  function resetSession() {
+    quotaRead = null;
+    loading.clear();
+    chats.clear();
+    seenFor.clear();
+    syncRows([]);
   }
 
   // The chat's running or paused Watch, from its last read (null before it).
@@ -439,5 +484,5 @@
     load(view.chatId).then(() => { if (shown.has(view)) sync(view); });
   }
 
-  App.agentWatch = { render, load, activeFor, opened, showQuota, refreshQuota };
+  App.agentWatch = { render, load, activeFor, opened, syncSidebar, refreshQuota, resetSession };
 })();

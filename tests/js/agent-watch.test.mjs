@@ -58,6 +58,31 @@ function boot({ watches = [], intervals = ["daily", "weekly"], active_count = 0,
   return { ...harness, server, render, card, text };
 }
 
+describe("Sidebar Watches", () => {
+  it("only replaces the current chat's rows and drops late replies after logout", async () => {
+    const { document, window, server } = boot();
+    document.body.insertAdjacentHTML("beforeend", '<button id="sidebarWatchFold" hidden></button><div id="sidebarWatchList"></div>');
+    const list = document.getElementById("sidebarWatchList");
+    const agent = window.App.agentWatch;
+    const watch = { id: "w1", chat_id: CHAT, task: TASK, status: "active", interval: "daily" };
+    const other = { ...watch, id: "w2", chat_id: "b".repeat(32), task: "Another task", status: "paused" };
+    agent.syncSidebar({ watches: [watch, other] });
+    expect(list.children).toHaveLength(2);
+    const paused = list.lastElementChild;
+    paused.focus();
+    await agent.load(CHAT);
+    expect(list.children).toHaveLength(1);
+    expect(document.activeElement).toBe(paused);
+    expect(paused.lastElementChild.textContent).toBe("Paused");
+    server.watches = [watch];
+    const pending = agent.load(CHAT, { force: true });
+    agent.resetSession();
+    await pending;
+    expect(list.children).toHaveLength(0);
+    expect(agent.activeFor(CHAT)).toBeNull();
+  });
+});
+
 describe("Agent Watch card", () => {
   it("shows the task, when it is done and when it runs", async () => {
     const { render, card, text } = boot();

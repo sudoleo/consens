@@ -4,6 +4,7 @@
 (function () {
   const header = document.getElementById('mobileConversationActions');
   const sidebarViews = document.getElementById('mobileSidebarViews');
+  const desktopViews = document.getElementById('desktopSidebarViews');
   const sidebar = sidebarViews?.closest('.sidebar');
   const actions = document.getElementById('consensusFooterActions');
   const views = document.getElementById('viewSwitch');
@@ -51,8 +52,8 @@
       toggle.setAttribute('aria-label', label);
       toggle.title = label;
     }
-    const inSidebar = mobile || (sidebar && !sidebar.classList.contains('collapsed'));
-    const movedViews = place(views, inSidebar ? sidebarViews : homes.get(views).parentElement);
+    const desktopTarget = sidebar && !sidebar.classList.contains('collapsed') ? desktopViews : null;
+    const movedViews = place(views, mobile ? sidebarViews : desktopTarget || homes.get(views).parentElement);
     if (movedViews && focusedView && mobile) document.getElementById('toggleSidebarButton')?.focus({preventScroll:true});
     else if ((movedActions && focusedAction && !actions.hidden) || (movedViews && focusedView)) focused.focus({preventScroll:true});
     scheduleEdge();
