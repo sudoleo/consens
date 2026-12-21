@@ -221,6 +221,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
+- **Watches** bietet vier Beispiele. Eigene Ergänzungen oder eine
+  Endbedingung lassen sich erst nach Bestätigung durch ein Beispiel
+  ersetzen. Die Wochentage stehen als Kurzform im Zeitplan. VoiceOver
+  liest den vollen Namen. In einer laufenden oder pausierten Watch öffnet
+  die ganze Zeile den Editor für Zeitplan oder Endbedingung. Bis zum
+  Speichern oder Abbrechen bleiben die Aktionen der Watch ausgeblendet.
+  Eingaben überstehen einen fehlgeschlagenen Speicherversuch.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
   Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf

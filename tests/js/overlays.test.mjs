@@ -61,8 +61,10 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
           for (const selector of splitSelectors(rule.selector)) {
             const menu = file === "static/css/overlays.css" && (selector.endsWith("[data-popover]:not([data-sheet])")
               || selector === ".confirm-dialog > .confirm-modal-content");
-            const navigation = file === "static/css/native-navigation.css" &&
-              selector === 'html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden])';
+            const navigation = file === "static/css/native-navigation.css" && [
+              'html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden])',
+              'html.native-tabs-ready dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close',
+            ].includes(selector);
             if ((!menu && !navigation) || value.trim() !== "var(--menu-filter, none)") {
               offenders.push(`${file}:${lineOf(css, rule.start)}: ${selector}`);
             }

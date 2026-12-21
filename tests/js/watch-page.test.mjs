@@ -727,6 +727,42 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(document.activeElement).toBe(document.querySelector(".wc-task"));
   });
 
+  it("protects the iPhone draft and clears its end condition only on confirmed replacement", async () => {
+    const { window, document, server } = boot();
+    document.documentElement.classList.add("native-tabs-ready");
+    await window.App.watchDashboard.render();
+    const form = field(document);
+    const task = form.querySelector(".wc-task");
+    const goal = form.querySelector(".wc-goal-input");
+    const starter = kind => document.querySelector(`.aw-starter[data-starter="${kind}"]`).click();
+    starter("calendar");
+    expect(goal.placeholder).toBe("Registration is open");
+    starter("price");
+    expect(window.App.confirm).not.toHaveBeenCalled();
+    expect(goal.placeholder).toBe("The price falls below €50");
+    type(window, task, "Tell me about tickets to Vienna");
+    form.querySelector(".wc-goal-add").click();
+    type(window, goal, "I find a direct train under €50.");
+    goal.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(document.activeElement).not.toBe(goal);
+    window.App.confirm.mockResolvedValueOnce(false);
+    starter("release");
+    await settle();
+    expect(window.App.confirm).toHaveBeenCalledTimes(1);
+    expect(task.value).toBe("Tell me about tickets to Vienna");
+    expect(goal.value).toBe("I find a direct train under €50.");
+    expect(form.querySelector(".wc-when").getAttribute("aria-label")).toBe("Daily at 08:00");
+    starter("release");
+    await settle();
+    expect(task.value).toBe("Tell me about every new release of ");
+    expect(goal.placeholder).toBe("The new version is available");
+    expect(goal.value).toBe("");
+    expect(form.querySelector(".wc-goal").hidden).toBe(true);
+    expect(form.querySelector(".wc-send").disabled).toBe(true);
+    expect(form.querySelector(".wc-when").getAttribute("aria-label")).toMatch(/^Weekly on .* at 08:00$/);
+    expect(posted(server)).toBeUndefined();
+  });
+
   it("starts nothing on a way to begin alone, only once the user wrote on from it", async () => {
     const { window, document, server } = boot();
     await window.App.watchDashboard.render();

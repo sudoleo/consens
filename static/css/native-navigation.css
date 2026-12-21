@@ -89,9 +89,9 @@ html.native-app {
   html.native-tabs-ready body:is(.is-hero, .direct-comparison-preview):not(.is-watch-view, .project-armed, .temporary-chat):has(#questionInput:placeholder-shown) #mobileNewRunButton,
   html.native-tabs-ready #toggleSidebarButton::after { display: none; }
 
-  /* The same way out of the keyboard on a new question, a follow-up and
-     a first Watch. None of these editors can give Return up to dismissal. */
-  html.native-tabs-ready body.keyboard-open:has(#questionInput:focus, .aw-hero-compose :is(input, textarea):focus) {
+  /* The primary fields use Return for submission. Keep a separate way
+     to close the keyboard without sending a question or starting a Watch. */
+  html.native-tabs-ready body.keyboard-open:has(#questionInput:focus, .watch-page .wc :is(input, textarea):focus) {
     &.is-reading-chrome-hidden .app-mobile-header {
       visibility: visible;
       opacity: 1;
@@ -161,7 +161,8 @@ html.native-app {
     min-height: 52px;
     padding: 8px 0 8px 12px;
   }
-  html.native-tabs-ready .native-history-header h2 {
+  html.native-tabs-ready .native-history-header h2,
+  html.native-tabs-ready .watch-page .wd-head h1 {
     margin: 0;
     font-size: 28px;
     line-height: 1.2;
@@ -223,10 +224,105 @@ html.native-app {
   html.native-tabs-ready .watch-page-inner {
     --watch-head: calc(18px + env(safe-area-inset-top, 0px));
     padding-top: var(--watch-head);
+    & .wd-head { padding-inline: 4px; }
+  }
+  html.native-tabs-ready .watch-page.is-empty {
+    & .wd-head {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0;
+      overflow: visible;
+      clip: auto;
+      white-space: normal;
+    }
+    & :is(.wd-status, .wd-capacity, .aw-hero-title) { display: none; }
+    & .aw-hero {
+      /* Always reserve one line for the tab title, even during keyboard
+         animation. Only the field follows the keyboard. */
+      min-height: calc(100dvh - var(--watch-head) - 34px);
+      justify-content: flex-start;
+    }
+    & .aw-hero-text {
+      margin-block: 10px 16px;
+      color: var(--ink-2);
+      font-size: 17px;
+      line-height: 1.4;
+    }
+    & .aw-starters {
+      margin: clamp(4px, 12svh - 72px, 60px) 0 auto;
+    }
+    & .aw-starter {
+      min-height: clamp(48px, 7.5svh, 66px);
+      line-height: 1.4;
+      font-size: 17px;
+    }
+    & .aw-starter + .aw-starter {
+      background-image: linear-gradient(var(--line-soft), var(--line-soft));
+      background-size: calc(100% - var(--illustration-size, 30px) - 20px) 1px;
+      background-position: right 4px top;
+      background-repeat: no-repeat;
+    }
+    & .aw-hero-note { margin: 16px 4px; }
+    & .aw-hero-login { min-height: 44px; padding-inline: 6px; }
+    & .wc-task { font-size: 17px; }
+    @media (max-height: 610px) {
+      & .aw-hero-text { font-size: 15px; margin-block: 4px; }
+      & .aw-starter { min-height: 44px; font-size: 16px; }
+      & .aw-hero-note { margin-block: 6px; }
+    }
+  }
+  html.native-tabs-ready body.keyboard-open.is-watch-view {
+    & #nativeKeyboardDone { top: calc(13px + env(safe-area-inset-top, 0px)); }
+    & .aw-hero-compose { margin-top: auto; }
+    & #watchDashLimit { visibility: hidden; }
+  }
+  html.native-tabs-ready .watch-page .wc:not(.is-collapsed) {
+    & .wc-bar {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) 40px;
+    }
+    & .wc-chips { display: contents; }
+    & .wc-send { grid-column: 3; justify-self: end; }
+    & .wc-goal-add { justify-self: start; color: var(--ink-2); }
+    @media (max-width: 359px) {
+      & .wc-chip { font-size: 13px; }
+      & .wc-goal-add .wc-icon { display: none; }
+    }
+    & .wc-goal:not([hidden]) {
+      display: grid;
+      grid-template-columns: 1fr 44px;
+      gap: 2px 6px;
+      grid-area: 1 / 1 / 2 / -1;
+      width: 100%;
+      border-radius: 16px;
+      padding: 9px 0 9px 12px;
+      white-space: normal;
+      cursor: text;
+      & .wc-icon { display: none; }
+      & .wc-goal-label { grid-area: 1 / 1; font-size: 13px; }
+      & .wc-goal-input {
+        grid-area: 2 / 1;
+        width: 100%;
+        min-width: 0;
+        resize: none;
+        font: var(--font-weight-regular) 16px / 1.3 var(--font-sans);
+        field-sizing: fixed;
+      }
+      & .wc-goal-clear {
+        grid-area: 1 / 2 / 3;
+        width: 44px;
+        height: 44px;
+        & svg { width: 16px; height: 16px; }
+      }
+    }
   }
   html.native-tabs-ready .watch-page:not(.is-empty) .watch-page-inner,
   html.native-tabs-ready .watch-page.is-empty .aw-foot { padding-bottom: calc(var(--native-foot) + 32px); }
-  html.native-tabs-ready .watch-page.is-empty .aw-hero { min-height: calc(100dvh - var(--watch-head)); }
+  html.native-tabs-ready .aw-section.is-group .aw-text:has(.aw-line[hidden]) {
+    & .aw-meta { grid-column: 1 / -1; }
+    & .aw-meta::after { content: none; }
+  }
   html.native-tabs-ready body:not(.keyboard-open) .aw-hero-compose {
     /* Flow after the last row, including when a schedule, goal or translation
        takes two lines. A sticky field would cover the account link. */
@@ -472,7 +568,8 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
 }
 
 @media (max-width: 640px) {
-  html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden]) {
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden]),
+  html.native-tabs-ready dialog.wd-detail[data-presentation="page"] > .modal-content > .wd-sheet-close {
     border-radius: 50%;
     border: 1px solid var(--menu-edge);
     background: var(--menu-fill, var(--menu-panel));
@@ -483,8 +580,85 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     padding: 0 2px 0 0;
     justify-content: center;
     margin-inline: 12px;
-    & .settings-back-label { display: none; }
+    & :is(.settings-back-label, .wd-back-label) { display: none; }
     &:active { opacity: .68; }
+  }
+  html.native-tabs-ready dialog.wd-detail[data-presentation="page"] {
+    & .wd-sheet-title { outline: none; }
+    & .wd-detail-actions .wd-button { border-radius: var(--radius-pill); }
+    & .wd-sheet-content { scroll-padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+    /* A real full-width button gives WebKit and VoiceOver the same target. */
+    & .wd-setting:has(> .wd-pill) { padding-right: 50px; }
+    & .wd-setting > .wd-pill {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 20px;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+    }
+    /* On the keyboard's smaller viewport, keep only the current editor.
+       Sticky chat and destructive controls would cover its field and Save. */
+    & .wd-sheet-content:has(.wd-setting.is-editing) {
+      padding-top: calc(16px + env(safe-area-inset-top, 0px));
+      scroll-padding-bottom: 12px;
+      & :is(.wd-sheet-close, .wd-sheet-head, .wd-sheet-main > :not(.wd-settings), .wd-setting:not(.is-editing)) {
+        display: none;
+      }
+      & .wd-sheet-title {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        flex-shrink: 0;
+        padding: 0;
+        color: var(--ink-2);
+        font: var(--font-weight-regular) 16px / 1.35 var(--font-sans);
+        letter-spacing: normal;
+      }
+      & .wd-settings { margin-top: 6px; }
+      & .wd-setting.is-editing { background-image: none; }
+      & :is(.wd-setting-label, .wc-picker-caption) {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: var(--font-weight-semibold);
+        color: var(--ink);
+      }
+      & .wd-edit { grid-template-columns: minmax(0, 1fr); }
+      & .wd-edit-input {
+        width: 100%;
+        border-radius: 16px;
+        font-size: 17px;
+        line-height: 1.35;
+        padding: 12px;
+        background: var(--raise);
+        resize: none;
+      }
+      & .wd-edit-hint { font-size: 15px; }
+      & .wd-edit-actions {
+        justify-content: space-between;
+        margin-top: 16px;
+        & button { min-height: 44px; font-size: 17px; }
+        & .wd-button { border-radius: var(--radius-pill); padding-inline: 23px; }
+      }
+      & .wc-segments { grid-template-columns: repeat(4, auto); margin-top: 15px; }
+      & :is(.wc-segment, .wc-day) { min-height: 44px; font-size: 14px; }
+      & .wc-days { gap: 0; }
+      & .wc-time-label { font-size: 17px; }
+      & .wc-time { min-height: 44px; font-size: 17px; }
+      & .wc-picker-note { font-size: 15px; }
+      @media (max-width: 389px) {
+        & .wc-segments { grid-template-columns: 1fr 1fr; }
+      }
+      @media (max-height: 700px) {
+        & .wd-sheet-title { -webkit-line-clamp: 1; }
+        & .wd-settings, & .wd-edit-actions { margin-top: 0; }
+        & .wd-edit-input { height: 70px; }
+      }
+    }
   }
   #systemPromptModal[data-presentation="page"] #dictationSetting.is-settings-page {
     & > h4 { display: none; }

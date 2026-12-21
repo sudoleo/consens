@@ -1284,6 +1284,13 @@ Server.
       Statusleiste springt nach oben, die Leisten behalten die Seitenfarbe;
       zurück im Chat steht der Thread an seiner alten Stelle. Im „New
       Watch“-Blatt bleibt mit offener Tastatur „Start Watch“ erreichbar.
+- [ ] iPhone-App, Watches: Preisbeispiel ergänzen und Endbedingung eingeben.
+      Beim Wechsel der Vorlage erhält Abbrechen beide Texte. Ersetzen
+      entfernt das Ziel. Dienstag und Donnerstag sind unterscheidbar.
+      Bei einer laufenden Watch die Zeilentexte für Endbedingung und
+      Zeitplan antippen. Das Eingabefeld und Speichern bleiben auch bei
+      offener Tastatur erreichbar. Bei Verbindungsfehler bleibt der Text
+      bis zum erneuten Speichern oder Abbrechen erhalten.
 - [ ] Kein Lauf der App sendet `/consensus` oder `/resolve` (beide gibt es
       seit 2026-10-25 nicht mehr, ein Aufruf endet mit 404). Die Demo
       (`?demo=1`) zeigt in Agent einen Agent-Turn, in Compare nur die

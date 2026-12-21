@@ -16,6 +16,7 @@ from test_mobile_navigation import with_agent_access
 from test_phase4_frontend import FIREBASE_AUTH_STUB, _json, _real_firebase_page, phase4_server  # noqa: F401
 from test_run_mode_selector import choose
 from test_touch_layers import lift, swipe
+from test_watch_review_fixes_frontend import _watch, _watch_routes
 
 
 BRIDGE = Path(__file__).resolve().parents[2] / "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge"
@@ -1127,7 +1128,8 @@ def test_last_tap_wins_even_during_a_view_transition(browser, phase4_server):
     with phone(browser, phase4_server) as page:
         tap(page, "watches", "chat", "watches")
         state(page, "watches")
-        expect(page.locator("#awHeroTitle")).to_be_visible()
+        expect(page.locator("#watchDashTitle")).to_be_visible()
+        expect(page.locator(".aw-hero-compose .wc-task")).to_be_visible()
         expect(page).to_have_url(phase4_server + "/app/watches")
         tap(page, "history", "chat")
         state(page, "chat")
@@ -1170,7 +1172,8 @@ def test_search_can_be_cancelled_and_watch_draft_survives_tab_change(browser, ph
         expect(task).to_have_value("Melde mir Preissenkungen für die Zugfahrt nach Wien")
 
 
-@pytest.mark.parametrize("width,height,top,bottom,guest", [(375, 667, 20, 0, False), (390, 844, 47, 34, True)])
+@pytest.mark.parametrize("width,height,top,bottom,guest", [
+    (320, 568, 20, 0, False), (375, 667, 20, 0, False), (390, 844, 47, 34, True)])
 def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_server, width, height, top, bottom, guest):
     with phone(browser, phase4_server, lang="de", width=width, height=height, guest=guest) as page:
         page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {
@@ -1189,6 +1192,106 @@ def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_s
             page.locator(".aw-hero-login").tap()
             state(page, "watches", False)
             expect(page.locator("dialog[open]")).to_be_visible()
+
+
+def test_watch_examples_keep_the_goal_until_replacement_is_confirmed(browser, phase4_server):
+    with phone(browser, phase4_server, lang="de", width=375, height=667) as page:
+        page.emulate_media(reduced_motion="reduce")
+        tap(page, "watches")
+        page.locator(".aw-starter[data-starter=price]").tap()
+        task = page.locator(".aw-hero-compose .wc-task")
+        text = "Melde mir Preissenkungen für die Zugfahrt nach Wien"
+        task.fill(text)
+        page.locator(".wc-goal-add").tap()
+        goal = page.locator(".wc-goal-input")
+        expect(goal).to_be_focused()
+        expect(goal).to_have_attribute("placeholder", "Der Preis sinkt unter 50 €")
+        condition = "Die Direktfahrt kostet weniger als 50 € und es sind Plätze für zwei Personen frei."
+        goal.fill(condition)
+        assert goal.bounding_box()["height"] > 40
+        goal.press("Enter")
+        expect(goal).not_to_be_focused()
+        expect(goal).to_have_value(condition)
+        release = page.locator(".aw-starter[data-starter=release]")
+        release.tap()
+        dialog = page.locator("#appConfirmDialog")
+        dialog.locator(".confirm-cancel").tap()
+        expect(task).to_have_value(text)
+        expect(goal).to_have_value(condition)
+        release.tap()
+        dialog.locator(".confirm-accept").tap()
+        expect(task).to_be_focused()
+        expect(goal).to_be_hidden()
+        expect(goal).to_have_value("")
+        expect(page.locator(".wc-send")).to_be_disabled()
+        when = page.locator(".wc-when")
+        when.tap()
+        days = page.locator(".wc-day")
+        expect(days).to_have_text(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])
+        page.locator(".wc-day[data-weekday=thursday]").tap()
+        expect(when).to_have_accessible_name("Jeden Donnerstag um 08:00")
+        expect(when).to_have_text("Do · 08:00")
+
+
+@pytest.mark.parametrize("width,height,keyboard_height", [(375, 667, 315), (390, 844, 330)])
+def test_watch_detail_keeps_the_editor_above_the_keyboard_and_retries(browser, phase4_server, width, height, keyboard_height):
+    with phone(browser, phase4_server, lang="de", width=width, height=height) as page:
+        page.emulate_media(reduced_motion="reduce")
+        watch = _watch("run", "Wann öffnet die Anmeldung für den Stadtlauf in Hamburg?")
+        data = {"watches": [watch, _watch("paused", "Podcast", status="paused")], "calls": []}
+        _watch_routes(page, data)
+        patches = []
+
+        def patch(route):
+            patches.append(route.request.post_data_json)
+            if len(patches) == 1:
+                return _json(route, {}, status=503)
+            watch.update(patches[-1])
+            return _json(route, {"watch": watch})
+
+        page.route("**/agent/watches/run", patch)
+        tap(page, "watches")
+        expect(page.locator(".is-paused .aw-line")).to_be_hidden()
+        expect(page.locator(".is-paused .aw-meta")).to_be_visible()
+        page.locator(".aw-row[data-watch-id=run] .aw-open").tap()
+        panel = page.locator("dialog.wd-detail")
+        back = panel.get_by_role("button", name="Zurück zu Watches")
+        expect(back).to_be_visible()
+        goal = panel.locator(".wd-setting[data-key=goal]")
+        # Hit the words, well away from the chevron.
+        goal.tap(position={"x": 60, "y": 23})
+        field = panel.locator("#wdGoalInput")
+        expect(field).to_be_focused()
+        keyboard(page, keyboard_height)
+        expect(panel.locator(".wd-detail-actions")).to_be_hidden()
+        expect(back).to_be_hidden()
+        value = "Sobald ich mich für den Stadtlauf anmelden kann."
+        field.fill(value)
+        save = panel.get_by_role("button", name="Speichern")
+        for item in (field, save):
+            expect(item).to_be_in_viewport(ratio=1)
+            box = item.bounding_box()
+            assert box["y"] + box["height"] <= height - keyboard_height
+        field.press("Enter")
+        expect(field).not_to_be_focused()
+        keyboard(page, 0)
+        assert patches == []
+        save.tap()
+        expect(panel.locator(".toast-text")).to_be_visible()
+        expect(field).to_have_value(value)
+        save.tap()
+        expect(goal.locator(".wd-setting-value")).to_have_text(value)
+        expect(goal.locator(".wd-pill")).to_be_focused()
+        assert patches == [{"goal": value}, {"goal": value}]
+        panel.locator(".wd-setting[data-key=schedule]").tap(position={"x": 55, "y": 24})
+        panel.locator(".wc-segment[data-interval=weekly]").tap()
+        panel.locator(".wc-day[data-weekday=thursday]").tap()
+        save.tap()
+        expect(panel.locator(".wd-setting[data-key=schedule] .wd-setting-value")).to_have_text("Jeden Donnerstag um 08:00")
+        expect(back).to_be_visible()
+        back.tap()
+        state(page, "watches")
+        expect(panel).to_be_hidden()
 
 
 def open_review(page, final=None):

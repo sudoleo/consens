@@ -4992,7 +4992,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Pause/Resume, End Watch (`App.confirm`). Auf der Handy-Seite stehen die
   Blicke ohne Karte unter einer ruhigen Überschrift, die Einstellungen sind
   Zeilen (Name 17 px, Wert 15 px, Chevron statt „Change“, die ganze Zeile
-  öffnet). Ist ihre Zeile
+  öffnet). In der iPhone-App gehören Zeilentext und Wert zum zugänglichen
+  Namen des Zeilenknopfs. Beim Bearbeiten zeigt die Seite nur die Aufgabe
+  und den gewählten Editor mit Abbrechen und Speichern, damit die festen
+  Aktionen über der Tastatur keine Eingaben verdecken. Ist ihre Zeile
   beim Schließen weg (beendet in die zugeklappte „Ended“-Lade, mit dem Chat
   gelöscht), geht der Fokus auf „Ended“, die erste Watch oder das Feld, nie
   auf die Seite. Eine Watch von vor den `looks` mit mehr als einem Lauf
@@ -5017,7 +5020,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'inline'|'sheet', chatId, task, source, onStarted, onSettle})`:
   das gemeinsame Feld zum Anlegen einer Watch. Auf der Watch-Seite wächst
-  die Textarea mit, Return startet, Shift+Return bricht um. Darunter die
+  die Textarea mit, Return startet, Shift+Return bricht um. In der
+  iPhone-App (`native-tabs-ready`) steht der Titel auch über der leeren
+  Liste. `.aw-starter` setzt mit `setTask` ein Beispiel samt passendem
+  Platzhalter für die Endbedingung. Bei eigenem Text oder einem Ziel
+  (`hasDraft()`) fragt `App.confirm` vor dem Ersetzen. Das mehrzeilige
+  Zielfeld schließt mit Return nur die Tastatur. Die Wochenwahl nutzt
+  unterscheidbare Kurzformen, der zugängliche Name enthält den vollständigen
+  Zeitplan. Darunter die
   Chips „How often“ (Popover `.wc-popover` mit `schedulePicker`: die
   Intervalle der Stufe aus `GET /agent/watches`, gesperrte mit Schloss und
   Satz, Wochentag, Uhrzeit als Liste im halbstündigen 24-Stunden-Takt) und
