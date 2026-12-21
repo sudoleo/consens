@@ -5117,9 +5117,14 @@ Zeichen zurückgehalten wurde (`short_reply`, z. B. „Alles klar, merke ich
 mir.“ bei einer Merk-Bitte); bis zur Gegenprüfung vom 2026-10-14 verschwand er,
 und der nächste Schritt schrieb nur noch „Saved.“. Reißt ein Toolcall am
 Ausgabelimit ab, nimmt die App gestreamten Text vor der leichteren Wiederholung
-zurück. Reißt eine kurze Antwort unter 300 Zeichen am Ausgabelimit ab, zeigt
-und speichert die App sie wie eine längere als ungeprüfte Teilantwort
-(`_keep_cut_answer`); vor der Gegenprüfung vom 2026-10-14 ging sie verloren. Ein
+zurück. In einem Watch-Lauf zählt zurückgehaltener kurzer Text neben
+`report_finding`, `finish_watch` oder `pause_watch` (`WATCH_RUN_TOOLS`) nicht
+als Antwort: „I'll file that finding for you.“ neben `report_finding` beendete
+den Lauf sonst, bevor das Modell die Antwort schrieb und die Watch mit
+erreichtem Ziel beendete. Der Text wird Notiz, der nächste Schritt schreibt
+die Antwort; schon gezeigter Antworttext bleibt. Reißt eine kurze Antwort
+unter 300 Zeichen am Ausgabelimit ab, zeigt und speichert die App sie wie eine
+längere als ungeprüfte Teilantwort (`_keep_cut_answer`); vor der Gegenprüfung vom 2026-10-14 ging sie verloren. Ein
 leerer letzter Schritt startet keine Prüfung, der Turn endet als „did not
 complete the answer“.
 
@@ -5377,6 +5382,14 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   Adresse in einem ihrer Werkzeugergebnisse), nie eine nur aus dem Chat oder
   dem eigenen Text. `finish_watch` beendet die Watch, wenn ihr Ziel erreicht
   ist. Beide stehen am Turn (`agent_watch_run`).
+- **Ohne Ziel läuft sie weiter:** Eine Watch ohne Ziel (etwa „fasse jede neue
+  EZB-Entscheidung zusammen“) hat nichts, das erreicht sein könnte. Ihr Lauf
+  bekommt kein `finish_watch` und keinen Satz dazu im Prompt
+  (`agent_watch.run_prompt`); sein App-Kontext sagt, dass sie in ihrem Takt
+  weiterläuft. `finish_watch` selbst lehnt bei ihr ab (`NO_GOAL`, mit
+  `report_finding` und `pause_watch` als Weg). Mit dem Werkzeug beendete
+  Muse Ember 1.1 eine solche Wochen-Watch nach dem ersten Lauf, weil ihr
+  Auftrag erledigt war.
 - **Pausieren ohne Beleg:** Ist der Auftrag so nicht machbar (er nennt
   nichts zum Beobachten, oder es fehlt etwas, das nur der Nutzer geben
   kann), pausiert `pause_watch` (`reason`) die Watch: Platz frei, kein

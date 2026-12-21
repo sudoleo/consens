@@ -7,7 +7,8 @@ agent does the task with every tool it has in the chat and decides itself
 how to look. It reaches the user in three ways only (agent_watch.py
 WatchRunTools): ``report_finding`` with a page it opened in this run as
 evidence, which mails the user once the turn has ended and its reviewers
-have looked; ``finish_watch``, which ends the Watch once its goal is met;
+have looked; ``finish_watch``, which ends the Watch once its goal is met
+(a Watch without a goal runs on, its runs have no finish_watch);
 and ``pause_watch``, which pauses it with the reason the user is mailed
 when the task cannot be done as it stands. A run without any is quiet: no
 mail, and the chat keeps its place in the sidebar (routers/agent.py _final).
@@ -868,9 +869,10 @@ def run_question(watch: dict) -> str:
 
 def run_context(watch: dict) -> str:
     """The run's app context (after the date): what this message is."""
-    from app.services.agent_watch import RUN_NOTE
-    goal = watch.get("goal") or ""
-    return RUN_NOTE.format(goal=f" It ends once this goal is met: {goal}." if goal else "")
+    from app.services.agent_watch import RUN_NOTE, run_goal
+    goal = run_goal(watch)
+    return RUN_NOTE.format(goal=f" It ends once this goal is met: {goal}." if goal
+                           else " It has no goal and keeps running at its interval.")
 
 
 def _review_settings(uid: str, db) -> tuple[str, bool, str | None]:

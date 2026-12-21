@@ -14,10 +14,10 @@ Two sides:
   task before anything is scheduled.
 * ``report_finding``, ``finish_watch`` and ``pause_watch`` (WatchRunTools),
   only in a scheduled run: the run's way to reach the user, with a page it
-  opened in this run as evidence; the end of the Watch once its goal is met;
-  and its pause when the task cannot be done as it stands, with no page to
-  show for that. agent_watches.turn_ended reads all three from the turn
-  (``agent_watch_run``).
+  opened in this run as evidence; the end of a Watch with a goal once it is
+  met (one without runs on); and its pause when the task cannot be done as
+  it stands, with no page to show for that. agent_watches.turn_ended reads
+  all three from the turn (``agent_watch_run``).
 
 prepare_watch is registered only on the user's own account-mode turns,
 without Google data (private mail must not become a recurring task), not in
@@ -51,10 +51,19 @@ INSTRUCTIONS = {
     "limit_reached": "The user has no free Watch; the card says how to free one. Tell the user briefly.",
 }
 
-# What a scheduled run is, in its system prompt (WatchRunTools).
+# What a scheduled run is, in its system prompt (run_prompt, WatchRunTools).
 RUN_PROMPT = """THIS WATCH RUN
 
-This message is a scheduled run of a Watch the user started in this chat, and the user is not here. Do its task with your tools as the user would, and decide yourself how to look. Starting the Watch was the user's permission for what its task says; nobody can answer a question now, so for anything beyond the task use report_finding with needs_user, and when the task cannot be done as it stands, pause_watch. Of what this run finds, the user hears only through report_finding: at most once, only when there is something new for them, with a page you opened in this run as evidence. Its summary is the email, which links to this chat; your answer to this message is what the user reads when they open it, so what the task asked for stands there itself. A run with nothing new ends with a short answer and no report. Once the Watch's goal is met, call finish_watch."""
+This message is a scheduled run of a Watch the user started in this chat, and the user is not here. Do its task with your tools as the user would, and decide yourself how to look. Starting the Watch was the user's permission for what its task says; nobody can answer a question now, so for anything beyond the task use report_finding with needs_user, and when the task cannot be done as it stands, pause_watch. Of what this run finds, the user hears only through report_finding: at most once, only when there is something new for them, with a page you opened in this run as evidence. Its summary is the email, which links to this chat; your answer to this message is what the user reads when they open it, so what the task asked for stands there itself. A run with nothing new ends with a short answer and no report."""
+
+# Only a Watch with a goal can end itself. One without, such as a weekly
+# summary, has nothing to be met: a run that took its own task done for
+# that would end it for good after one run.
+RUN_FINISH = " Once the Watch's goal is met, call finish_watch."
+
+# finish_watch's refusal on a Watch without a goal.
+NO_GOAL = ("This Watch has no goal, so it cannot be finished: it keeps running at its interval. Tell the user "
+           "something new with report_finding; when its task cannot be done as it stands, use pause_watch.")
 
 # report_finding's result.
 REPORTED = ("The user gets this summary by email once this run ends, with a link to this chat. Your answer is "
@@ -68,6 +77,16 @@ PAUSED = ("No further runs until the user resumes it. They get your reason by em
 RUN_NOTE = "This message is a scheduled Watch run; the user is away.{goal}"
 
 WEEKDAYS = Literal["", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def run_goal(watch_run) -> str:
+    """The goal of the Watch a scheduled run belongs to; empty for none."""
+    return str((watch_run or {}).get("goal") or "").strip()
+
+
+def run_prompt(watch_run) -> str:
+    """The run's system prompt block: finish_watch only for a Watch with a goal."""
+    return RUN_PROMPT + (RUN_FINISH if run_goal(watch_run) else "")
 
 
 class PrepareWatch(Strict):
@@ -223,20 +242,23 @@ def _content_text(content) -> str:
 
 
 class WatchRunTools:
-    """``report_finding``, ``finish_watch`` and ``pause_watch`` of one scheduled run."""
+    """``report_finding``, ``finish_watch`` (only for a Watch with a goal,
+    RUN_FINISH) and ``pause_watch`` of one scheduled run."""
 
     def __init__(self, loop):
         self.loop = loop
 
     def tools(self):
         from app.services.agent_tools import ReadOnlyTool
+        finish = ([ReadOnlyTool("finish_watch", "End this Watch: its goal is met. No further runs.",
+                                FinishWatch, self.finish)]
+                  if run_goal(self.loop.watch_run) else [])
         return [
             ReadOnlyTool("report_finding",
                          "Tell the user what this Watch run found for them, with the page you saw it on. "
                          "They get the summary by email once this run ends, with a link to this chat and your answer.",
                          ReportFinding, self.report),
-            ReadOnlyTool("finish_watch", "End this Watch: its goal is met. No further runs.",
-                         FinishWatch, self.finish),
+            *finish,
             # A task that cannot be done as it stands has no page to show for
             # it, which report_finding wants; the Watch would otherwise run
             # on and on, asking nobody.
@@ -287,6 +309,8 @@ class WatchRunTools:
     def finish(self, args, *, cancellation=None):
         if cancellation is not None:
             cancellation.raise_if_cancelled()
+        if not run_goal(self.loop.watch_run):
+            raise ValueError(NO_GOAL)
         try:
             _save_on_turn(self.loop, "agent_watch_run", {"done": {"reason": _line(args.reason)}}, merge=True)
         except ValueError:

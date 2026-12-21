@@ -38,9 +38,11 @@ def _audit_blocks():
 
 
 def _watch_run():
-    from app.services import agent_watch
-    return (agent_watch.RUN_PROMPT + "\n\nApp context of the run:\n"
-            + agent_watch.RUN_NOTE.format(goal=" It ends once this goal is met: <goal>."))
+    from app.services import agent_watch, agent_watches
+    with_goal = {"goal": "<goal>"}
+    return (agent_watch.run_prompt(with_goal) + "\n\nApp context of the run:\n"
+            + agent_watches.run_context(with_goal) + "\n\nA Watch without a goal: the last sentence above and "
+            "finish_watch are left out, and the app context reads:\n" + agent_watches.run_context({}))
 
 
 def _review_facts():
@@ -119,9 +121,9 @@ _ENTRIES = (
      "agent_memory.py:AUDIT_MEMORY_*, agent_files.py:AUDIT_UNTRUSTED", _audit_blocks),
     ("agent_watch_run", "Agent: Watch run",
      "Appended to \"Agent: instructions\" in a Watch's scheduled run (since 2026-11-03), in place of the Watch "
-     "block, with report_finding, finish_watch and pause_watch; the run's message is the Watch's task, its app context says "
-     "what the message is.",
-     "agent_watch.py:RUN_PROMPT, RUN_NOTE", _watch_run),
+     "block, with report_finding, finish_watch (only for a Watch with a goal) and pause_watch; the run's message is "
+     "the Watch's task, its app context says what the message is.",
+     "agent_watch.py:RUN_PROMPT, RUN_FINISH, RUN_NOTE", _watch_run),
     ("audit_reviewer", "Agent: reviewers",
      "System prompt of each model the user chose, as a reviewer: it follows the agent's work log in rounds (each "
      "user message holds the new entries as JSON, up to two search rounds each) and reviews the fixed answer in a "

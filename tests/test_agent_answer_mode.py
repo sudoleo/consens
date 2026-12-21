@@ -126,9 +126,10 @@ class Merged(Script):
         return Completion()
 
 
-def merged_loop(store, script, *, messages=None, memory=None, reviewers=False):
+def merged_loop(store, script, *, messages=None, memory=None, reviewers=False, watch_run=None):
     """A chat turn with ``script``'s steps; its reviewers never start
-    (agent_reviewers.InertAnswerAudit) unless ``reviewers``."""
+    (agent_reviewers.InertAnswerAudit) unless ``reviewers``. ``watch_run``:
+    a Watch's scheduled run."""
     chat, turn = pending(store)
     config = {**defaults(), "enabled": False, "max_searches": 0}
     loop = DelegationLoop(store=store, uid=UID, chat_id=chat, turn_id=turn["id"],
@@ -138,7 +139,7 @@ def merged_loop(store, script, *, messages=None, memory=None, reviewers=False):
         api_key="test", cancellation=ProviderCancellation(), policy=AgentPolicy.for_chat(config),
         delegation_config=config, completion_factory=script.factory,
         comparison_models=comparison_selection({"anthropic": "claude-haiku-4-5", "openai": "gpt-6-luna"}),
-        memory=memory)
+        memory=memory, watch_run=watch_run)
     if not reviewers:
         without_reviewers(loop)
     script.loop = loop
@@ -535,6 +536,83 @@ def test_a_short_reply_with_a_memory_save_is_the_whole_answer(store):
     assert orchestrator_steps(script) == ["completion:0"]
     assert loop.completion.text == short and deltas(events) == short and not retractions(events)
     assert [item["text"] for item in repo(store).get(UID)[0]] == ["Leads a team of ten."]
+
+
+@pytest.mark.parametrize("names,held_kept", [
+    (["update_memory"], True), (["prepare_watch"], True), (["prepare_settings_change"], True),
+    (["prepare_pull_request"], True), (["update_plan"], True), (["prepare_watch", "update_memory"], True),
+    (["report_finding"], False), (["finish_watch"], False), (["pause_watch"], False),
+    (["report_finding", "finish_watch"], False), (["update_memory", "report_finding"], False)],
+    ids=lambda value: "+".join(value) if isinstance(value, list) else str(value))
+def test_a_held_reply_beside_a_watch_runs_own_tools_is_a_preamble(store, names, held_kept):
+    """A short reply held only for its length stays the answer beside a
+    memory save, a prepared card or a closed plan; beside report_finding,
+    finish_watch or pause_watch it announces them. An answer already on
+    screen stays the answer beside any of them."""
+    loop = merged_loop(store, Merged([{}]))
+    done_plan = {"items": [{"text": "Check the page.", "status": "completed"}]}
+    calls = [tool_call(0, n, name, done_plan if name == "update_plan" else {}) for n, name in enumerate(names)]
+    held = SimpleNamespace(text="Got it, I will keep that in mind.", published="", short_reply=True,
+                           tool_calls=calls, finish_reason="tool_calls")
+    on_screen = SimpleNamespace(text=ANSWER, published=ANSWER, tool_calls=calls, finish_reason="tool_calls")
+    assert loop._answered_with_tools(held) is held_kept
+    assert loop._answered_with_tools(on_screen) is True
+
+
+# A Watch run as it went with Muse Ember 1.1: the page meets the goal, the
+# model writes a sentence and calls report_finding in the same step, and
+# finish_watch and the answer would come in its next steps.
+FULBRIGHT = "https://fulbright.de/stipendien/programm/studienstipendium-uni-und-haw"
+FULBRIGHT_RUN = {"watch_id": "w" * 32, "scheduled_at": "2026-12-21T11:27:00+00:00", "request_id": "watch.w.1",
+                 "goal": "The 2027/28 application deadline is published"}
+FULBRIGHT_REPORT = ("report_finding", {
+    "summary": "Fulbright Germany now states the 2027/28 Studienstipendium deadline has already passed; the "
+               "2028/29 call will be published in spring 2027.", "evidence_url": FULBRIGHT})
+FULBRIGHT_FINISH = ("finish_watch", {"reason": "Fulbright Germany has published that the 2027/28 Studienstipendium "
+                                               "application deadline has already passed."})
+FULBRIGHT_ANSWER = (
+    "The 2027/28 deadline has already passed.\n\nFulbright Germany's page for the **Studienstipendium (Uni und "
+    "HAW)** now states that the application deadline for the 2027/28 academic year has already passed, and that "
+    f"the call for 2028/29 will be published in spring 2027. ([fulbright.de]({FULBRIGHT}))\n\nSo for a 2027/28 "
+    "start, this programme is no longer open. The next opportunity is the 2028/29 call expected in spring 2027.")
+
+
+@pytest.mark.parametrize("preamble", [
+    "Found on fulbright.de: the 2027/28 deadline has already passed. I'll file that finding for you.",
+    "Confirmed on fulbright.de: the 2027/28 deadline has already passed, and the exact date was 1 September 2026. "
+    "I'll report this finding and close the Watch since its goal — the deadline being published — is now met."],
+    ids=["file", "report-and-close"])
+def test_a_watch_runs_sentence_beside_its_report_leaves_it_the_steps_to_end_the_watch_and_answer(store, preamble):
+    script = Merged([{"sources": [{"url": FULBRIGHT, "title": "Fulbright"}], "text": preamble,
+                      "tools": [FULBRIGHT_REPORT]},
+                     {"tools": [FULBRIGHT_FINISH]},
+                     {"text": FULBRIGHT_ANSWER}])
+    loop = merged_loop(store, script, watch_run=FULBRIGHT_RUN)
+    events = list(loop.run())
+    assert orchestrator_steps(script) == ["completion:0", "completion:1", "completion:2"]
+    assert tool_result(loop, "call_0_0")["status"] == "reported"
+    assert tool_result(loop, "call_1_0")["status"] == "finished"
+    saved = store.get_turn(UID, loop.chat_id, loop.turn_id)
+    assert saved["status"] == "completed" and saved["assistant_response"] == FULBRIGHT_ANSWER
+    assert saved["agent_watch_run"]["finding"]["evidence_url"] == FULBRIGHT
+    assert saved["agent_watch_run"]["done"] == {"reason": FULBRIGHT_FINISH[1]["reason"]}
+    assert shown(events) == FULBRIGHT_ANSWER
+    # The sentence stays in the timeline as the agent's words on its work.
+    notes = [e["text"] for e in events if e.get("kind") == "progress" and e.get("id", "").endswith("/note")]
+    assert notes == [preamble]
+
+
+def test_a_watch_runs_answer_on_screen_beside_its_report_stays_the_answer(store):
+    answer = FULBRIGHT_ANSWER + " " + "The page names no exact date for the deadline that passed. " * 3
+    script = Merged([{"sources": [{"url": FULBRIGHT, "title": "Fulbright"}], "text": answer,
+                      "tools": [FULBRIGHT_REPORT, FULBRIGHT_FINISH]},
+                     {"text": "Not reached."}])
+    loop = merged_loop(store, script, watch_run=FULBRIGHT_RUN)
+    events = list(loop.run())
+    assert orchestrator_steps(script) == ["completion:0"]
+    saved = store.get_turn(UID, loop.chat_id, loop.turn_id)
+    assert saved["assistant_response"] == answer and shown(events) == answer and not retractions(events)
+    assert set(saved["agent_watch_run"]) == {"finding", "done"}
 
 
 # An id on an added memory: update_memory refuses the change (normalize_change).
