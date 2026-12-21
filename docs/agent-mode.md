@@ -1216,7 +1216,17 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Anfrage geht deshalb einmal ohne Werkzeugliste noch einmal, und alle
   weiteren des Modells im Prozess gleich so
   (`agent_client._without_tool_choice_none`); das gilt auch für die
-  Abschluss- und Zusammenfassungsschritte des Agenten. Ein abgelehnter
+  Abschluss- und Zusammenfassungsschritte des Agenten. Ohne Werkzeugliste
+  passt das gecachte Gespräch aber nicht mehr, sie steht ganz vorn. Belege
+  der 14 Tage bis 2026-12-21: Terra las im Durchgang 94 % aus dem Cache,
+  Muse Ember 1.1 6 % und DeepSeek 1214 8 %; bei Claude verwirft laut Doku
+  jeder Wechsel von `tool_choice` die gecachten Nachrichten. Die erste
+  Anfrage des Durchgangs behält deshalb überall außer bei OpenAI das `auto`
+  der Schritte davor (`closing_tool_choice`, `keeps_tool_choice`). Ruft das
+  Modell dabei ein Werkzeug, läuft es nicht, und die Antwort gilt als
+  bezahlt und unbrauchbar (`tool_calls`): Die zweite Anfrage geht mit `none`.
+  Abschluss und Zusammenfassung haben keinen zweiten Versuch und bleiben bei
+  `none`. Ein abgelehnter
   Durchgang loggt den Grund ohne Text (`provider_diagnostic`). Läuft die Frist
   ab oder scheitert der Durchgang, endet seine Sitzung ohne Fehlertext. Ohne
   gelungene Übergabe (`handed_over`) läuft kein Durchgang (`skipped: busy`):

@@ -329,7 +329,7 @@ class ComparisonTools:
 
     def worker_request(self, worker, model, messages, *, cancellation, slots, budget=None, searching=False,
                        search_rounds=1, one_off=True, keep_truncated=False, review_round=None, registry=None,
-                       avoid_endpoint="", on_completion=None):
+                       keeps_tool_choice=False, avoid_endpoint="", on_completion=None):
         """One paid request of ``worker`` at its next step index
         (``agent:{id}:{n}``), within ``slots``. An answer that ended without a
         word (ModelEmptyAnswer) is chance, not a limit: a searching call gets
@@ -342,7 +342,10 @@ class ComparisonTools:
         next round), so its prompt is cached for it. ``review_round``: a
         reviewer's kind of round for its receipt (worker_completion).
         ``registry``: tools the request carries without calling them (the
-        agent's, where it continues the agent's conversation).
+        agent's, where it continues the agent's conversation), and with
+        ``keeps_tool_choice`` the agent's tool_choice too, where only that
+        reads its cache (agent_client.closing_tool_choice): a call is not run
+        and fails the request like any reply without text.
         ``avoid_endpoint``: an endpoint, or several, this request goes elsewhere
         than, where the model has another (DelegationLoop._step). ``on_completion``: called
         with each request's completion as it starts, whose ``endpoint`` says
@@ -356,6 +359,7 @@ class ComparisonTools:
                     step = f"agent:{worker.id}:{worker.calls}"
                     worker.calls += 1
                     completion = loop.worker_completion(worker, one_off=one_off, review_round=review_round)
+                    completion.keeps_tool_choice = keeps_tool_choice
                     if on_completion is not None:
                         on_completion(completion)
                     generator = loop._step(model, messages, step, registry or ToolRegistry(), cancellation,

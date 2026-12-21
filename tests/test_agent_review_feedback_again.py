@@ -207,7 +207,17 @@ def test_a_tool_call_instead_of_the_reply_gets_one_more_request(store):
     seen = []
     loop = feedback_loop(store, Audit(live={"anthropic": corrector(
         TOOL_CALL_REPLY, fix("Tickets to the top cost 36.10 euros."), seen=seen)}))
+    completions, make = [], loop.worker_completion
+
+    def recording(worker, **kwargs):
+        value = make(worker, **kwargs)
+        if getattr(worker, "kind", None) == "correction":
+            completions.append(value)
+        return value
+    loop.worker_completion = recording
     list(loop.run())
+    # The first reads the agent's cache with the agent's tool_choice, the second can only write.
+    assert [value.keeps_tool_choice for value in completions] == [True, False]
     turn = raw_turn(store, loop)
     assert len(seen) == 2 and "it called a tool" in seen[1]
     assert "Tickets to the top cost 36.10 euros." in turn["assistant_response"]

@@ -989,6 +989,47 @@ def test_a_refused_tool_choice_none_goes_again_without_the_tool_list(monkeypatch
     assert len(requests) == 3 and model.model in agent_client._TOOL_CHOICE_NONE_REFUSED
 
 
+@pytest.mark.parametrize("name, sent", [
+    ("openai/gpt-6.1-terra", "none"), ("anthropic/claude-haiku-5.5", "auto"),
+    ("deepseek/deepseek-v4.1-flash-1214", "auto"), ("meta/muse-ember-1.1", "auto")])
+def test_a_request_with_a_second_try_keeps_the_tool_choice_its_cache_was_written_with(monkeypatch, name, sent):
+    from app.services.llm.provider_runtime import AnalysisBudget, bind_analysis_budget
+    model = replace(resolve_agent_model("muse-ember"), model=name)
+    messages = [{"role": "system", "content": "System"}, {"role": "user", "content": "Hi"}]
+    requests, _, _ = transport(monkeypatch, [
+        [packet({"content": "Step"}), packet(finish="stop", usage=usage())],
+        [packet({"content": "Answer"}), packet(finish="stop", usage=usage())],
+        [packet({"content": "Answer"}), packet(finish="stop", usage=usage())]])
+    with bind_analysis_budget(AnalysisBudget(seconds=30, max_calls=3)):
+        for allow, keeps in ((True, False), (False, True), (False, False)):
+            value = AgentCompletion()
+            value.keeps_tool_choice = keeps
+            list(value.stream(model=model, messages=messages, api_key="test", tools=[TOOL_SPEC], allow_tool_calls=allow))
+    step, first, second = requests
+    assert (step["tool_choice"], first["tool_choice"], second["tool_choice"]) == ("auto", sent, "none")
+    # Nothing else sets the first try apart from the agent's step.
+    assert {**first, "tool_choice": None} == {**step, "tool_choice": None}
+
+
+def test_a_call_in_place_of_the_text_ends_a_request_with_a_second_try_as_a_paid_reply(monkeypatch):
+    from app.services.agent_audit import reply_shape
+    from app.services.llm.provider_runtime import AnalysisBudget, bind_analysis_budget
+    call = {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "lookup", "arguments": "{}"}}]}
+    messages = [{"role": "system", "content": "System"}, {"role": "user", "content": "Hi"}]
+    transport(monkeypatch, [[packet(call), packet(finish="tool_calls", usage=usage())]] * 2)
+    model = resolve_agent_model("muse-ember")
+    with bind_analysis_budget(AnalysisBudget(seconds=30, max_calls=2)):
+        value = AgentCompletion()
+        value.keeps_tool_choice = True
+        list(value.stream(model=model, messages=messages, api_key="test", tools=[TOOL_SPEC], allow_tool_calls=False))
+        assert value.finish_reason == "tool_calls" and not value.tool_calls and not value.text
+        assert value.usage["input_tokens"] == 100
+        assert reply_shape(None, value)["shape"] == "tool_calls"
+        with pytest.raises(agent_client.AgentStreamIncomplete):
+            list(AgentCompletion().stream(model=model, messages=messages, api_key="test", tools=[TOOL_SPEC],
+                                          allow_tool_calls=False))
+
+
 @pytest.mark.parametrize("allow, second", [(True, None), (False, 400)])
 def test_a_tool_choice_refusal_is_no_reason_where_none_was_not_sent_or_did_not_help(monkeypatch, allow, second):
     from app.services.llm.engines import _ProviderHTTPStatusError

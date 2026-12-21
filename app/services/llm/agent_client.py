@@ -589,6 +589,20 @@ def prompt_cache_control(model):
     return None
 
 
+def closing_tool_choice(model):
+    """The tool_choice of a request that carries the agent's tools for its
+    cached conversation, may call none, and is sent again if it calls one
+    (AgentCompletion.keeps_tool_choice).
+
+    "none" keeps the cache only at OpenAI (receipts to 2026-12-21: GPT-6.1
+    Terra's correction passes read 94 % of their prompt). Claude drops the
+    cached messages with any change of tool_choice, Muse Ember refuses the
+    value, and DeepSeek's prompt came out 3,000 to 8,000 tokens shorter, as
+    without the tool list at its very start: their passes read 6 to 8 %. So
+    everywhere else the request stays as the steps before it were."""
+    return "none" if str(getattr(model, "model", "") or "").startswith("openai/") else "auto"
+
+
 def with_cache_points(messages, cache, history_end=None):
     """``messages`` with ``cache`` on the system prompt and on the chat's last
     earlier message (``history_end``, AgentLoop.history_end) as breakpoints
@@ -798,6 +812,9 @@ class AgentCompletion:
         # one continues it) and the fragments that named no call of ours.
         self._tool_last = None
         self.skipped_tool_parts = 0
+        # Set for a request that may call no tool and has a second try: it
+        # keeps the tool_choice of the steps before it (closing_tool_choice).
+        self.keeps_tool_choice = False
         # The tool the "tool_call" status last named (_named_call).
         self._named = None
         self._raw_usage = {}
@@ -1275,7 +1292,8 @@ class AgentCompletion:
         if tools:
             payload["tools"] = tools
             if any(tool.get("type") == "function" for tool in tools):
-                payload["tool_choice"] = "auto" if allow_tool_calls or native_searches else "none"
+                payload["tool_choice"] = ("auto" if allow_tool_calls or native_searches else
+                                          closing_tool_choice(model) if self.keeps_tool_choice else "none")
                 # Off unless the loop asks (DelegationLoop._parallel_calls). It
                 # is part of Anthropic's tool_choice: a change rewrites the
                 # cached messages, so it changes only with open_workspace.
@@ -1453,12 +1471,18 @@ class AgentCompletion:
                 elif not allow_tool_calls and self.finish_reason == "tool_calls" and self.text.strip():
                     # A call it was not offered (see above): its text is the answer.
                     self.finish_reason = "stop"
+                # A call in place of the text, from a request that could have
+                # called: a complete, paid reply its caller may ask again for.
+                called = (self.keeps_tool_choice and self.skipped_tool_parts and not self.text.strip()
+                          and self.finish_reason in {"tool_calls", "stop", "function_call"})
+                if called:
+                    self.finish_reason = "tool_calls"
                 if self.skipped_tool_parts:
                     logging.warning("Agent tool call fragments skipped model=%s step=%s count=%s kept=%s",
                                     model.model, self.step_id, self.skipped_tool_parts, len(self.tool_calls or []))
                 if not self.tool_calls and not self.text.strip() and self._declined():
                     raise ModelDeclined()
-                if not self.tool_calls and self._output_limited():
+                if not self.tool_calls and not called and self._output_limited():
                     # The whole allowance went into reasoning, or into reasoning
                     # and a tool call cut in half. Not a provider fault: the
                     # same request would end the same way again. A stop
@@ -1467,8 +1491,8 @@ class AgentCompletion:
                     self.output_limited = True
                     raise (ModelOutputLimit() if self.finish_reason in {"length", "max_tokens"}
                            else ModelEmptyAnswer())
-                if not self.tool_calls and (self._tool_parts or self.finish_reason not in {"stop", "length"}
-                                            or not self.text.strip()):
+                if not self.tool_calls and not called and (
+                        self._tool_parts or self.finish_reason not in {"stop", "length"} or not self.text.strip()):
                     raise AgentStreamIncomplete(self._end_diagnostic())
             finally:
                 lines.close()

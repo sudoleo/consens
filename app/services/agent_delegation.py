@@ -1999,7 +1999,8 @@ class DelegationLoop(AgentLoop):
         ANSWER_HOLD_CHARS long and no tool call has started (``hold``: not at
         all); ``value.published`` is what the user has seen, and the
         loop settles it (_show_answer, _retract). ``allow_tools=False`` keeps
-        the turn's tools in the request (prompt cache) with tool_choice none.
+        the turn's tools in the request with tool_choice none (at OpenAI that
+        keeps the prompt cache, agent_client.closing_tool_choice).
 
         ``retry_rate_limit``: a free 429 (_free_rate_limit) returns the settled
         step with ``value.rate_limited`` instead of raising, so the caller can
@@ -3889,8 +3890,8 @@ class DelegationLoop(AgentLoop):
 
     def _merged_wrap_up(self, reason, steps, value):
         """A per-turn limit in a merged turn: one last step of the agent, its
-        tools listed but not callable (tool_choice none, prompt cache kept),
-        writes the answer from what it has."""
+        tools listed but not callable (tool_choice none: it has no second
+        try), writes the answer from what it has."""
         comparison = self.comparison
         logging.info("Agent turn limit reached; the agent writes the answer from what it has")
         if not comparison.text:

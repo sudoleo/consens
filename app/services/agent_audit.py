@@ -1312,7 +1312,7 @@ def reply_shape(error, reply=None):
     elif getattr(reply, "tool_calls", None):
         shape = "tool_calls"
     elif not str(getattr(reply, "text", "") or "").strip():
-        shape = "empty"
+        shape = "tool_calls" if getattr(reply, "skipped_tool_parts", 0) else "empty"
     else:
         shape = "incomplete"
     usage = getattr(reply, "usage", None) or {}
@@ -1335,8 +1335,9 @@ def correction_outcome(error, completion=None):
     filter (filtered), the shape of a reply that came (reply_shape:
     tool_calls, empty, cut, incomplete), else the failure's code
     (agent_failure). ``completion``: the request's. Its tools are listed and
-    not callable, so a call without text, or a filter that ends the stream,
-    breaks the stream off (AgentCompletion.stream): what it left says which."""
+    never run: on the second request a call without text, on any a filter that
+    ends the stream, breaks the stream off (AgentCompletion.stream): what it
+    left says which."""
     from app.services.agent_provider_limits import ModelDeclined, agent_failure
     from app.services.agent_quota import AgentTokenBudgetExceeded
     if isinstance(error, ProviderCancelled):
@@ -3232,7 +3233,8 @@ class AnswerAudit:
                 completions, logged = [], len(requests)
                 try:
                     value = self._correction_request(worker, model, sent, cancellation,
-                                                     deadline - time.monotonic(), completions.append)
+                                                     deadline - time.monotonic(), completions.append,
+                                                     again=bool(attempt))
                 except BaseException as exc:
                     if _stopped(exc, cancellation, loop):
                         raise
@@ -3341,7 +3343,7 @@ class AnswerAudit:
         code = "no_time" if isinstance(error, ProviderCancelled) else agent_failure(error).get("code") or "provider_error"
         self.tools.loop._state(worker, "stopped" if code == "no_time" else "failed", failure={"code": code})
 
-    def _correction_request(self, worker, model, message, cancellation, seconds, on_completion=None):
+    def _correction_request(self, worker, model, message, cancellation, seconds, on_completion=None, *, again=False):
         """One request of the pass on ``worker``: the agent's chat model on
         its own conversation, as a helper session of the run: the agent's
         tools listed and not callable and the message's files where its
@@ -3349,7 +3351,9 @@ class AnswerAudit:
         request reads the run's cached prefix. A helper: the chat's lock went
         with the hand-over, and a helper's steps still claim
         (AgentSessionStore._claim_delegated), within the daily allowance (no
-        overdraft: the answer and its review stand without it). Past
+        overdraft: the answer and its review stand without it). The first
+        request keeps the agent's tool_choice where the cache needs it, the
+        second (``again``) can call no tool. Past
         ``seconds`` it stops (ProviderCancelled). The session's state is the
         caller's (_corrections)."""
         loop = self.tools.loop
@@ -3365,7 +3369,7 @@ class AnswerAudit:
             # agent's cached conversation (AgentCompletion.stream).
             return self.tools.worker_request(worker, model, messages, cancellation=cut, one_off=False,
                                              slots=threading.BoundedSemaphore(1), registry=loop.registry,
-                                             on_completion=on_completion)
+                                             keeps_tool_choice=not again, on_completion=on_completion)
         finally:
             timer.cancel()
             unregister()

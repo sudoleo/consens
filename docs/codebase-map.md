@@ -6928,7 +6928,8 @@ zurückgenommen) nicht, außer eine kurze Antwort am Ausgabelimit
 bleibt auch, wenn der Schritt danach sucht (`_drop_presearch_text` schneidet
 nur Ungezeigtes). Turn-Grenzen: `_merged_wrap_up` (oben) schreibt die Antwort
 in einem letzten Schritt mit gelisteten, nicht aufrufbaren Tools
-(`allow_tools=False` → `tool_choice: none`, der Prompt-Cache bleibt), mit der
+(`allow_tools=False` → `tool_choice: none`; der Prompt-Cache bleibt nur bei
+OpenAI, siehe `closing_tool_choice` in `agent_client.py`), mit der
 gewählten Denkstufe und dem Antwortbudget; offene Toolcalls bekommen vorher ein
 Ergebnis (`_close_open_calls`). Bis 2026-10-14 beendete das Tool `answer` die
 Steuerung, und ein getrennter, toolfreier Antwortschritt desselben Modells
