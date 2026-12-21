@@ -2652,9 +2652,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `.thread-history-answer`) oder Modellantwort das app-native Kontextmenü **Ask about
   this | Remember | Correct memory** an (die erste Aktion gehört
   `composer-quote.js` und braucht kein Konto; ohne Konto bleiben die beiden
-  Memory-Aktionen samt Trenner weg). Übernimmt auf dem iPhone
-  `App.selectionMenu.open(key)` die Auswahl für die Kopieren-Leiste,
-  entfällt die separate Werkzeugleiste. Die App bekommt nur Aktionstitel.
+  Memory-Aktionen samt Trenner weg). Bei installiertem iPhone-Systemmenü
+  setzt `SelectionMenu` auf dem bereiten `/app`-Dokument die Klasse
+  `native-selection-menu`. Dann entfällt die separate Werkzeugleiste schon
+  beim Markieren und Verschieben der Griffe. Das Web-Fragefeld bleibt
+  ausgenommen. Ohne die Klasse gilt die Übernahme nur für die konkrete
+  Auswahl, die `App.selectionMenu.open(key)` für die Kopieren-Leiste
+  abfragt. Die App bekommt nur Aktionstitel.
   `choose(key, action)` löst die Aktion einmalig bei unveränderter Auswahl
   und Identität aus. Im Web bis 480 px stehen die Aktionen als
   Text ohne Symbole nebeneinander und können an Wortgrenzen umbrechen

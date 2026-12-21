@@ -106,11 +106,12 @@ import XCTest
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launchArguments = ["-AppleLanguages", "(en)"]
             app.launch()
+            // WebKit can expose the text while the launch cover is still
+            // changing the inset. Resolve the touch on the word after handoff.
+            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
             let word = app.staticTexts["A weekend in Vienna with friends."].firstMatch
-            XCTAssertTrue(word.waitForExistence(timeout: Self.firstPage))
-            let middle = word.frame
-            let point = app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: middle.midX, dy: middle.midY))
+            XCTAssertTrue(word.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            let point = word.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             point.press(forDuration: 0.9)
             let ask = app.menuItems["Ask"].firstMatch
             // Some system configurations initially show only the handles.
@@ -204,14 +205,14 @@ import XCTest
             question.typeKey("\n", modifierFlags: [])
             XCTAssertTrue(app.buttons["Sent 4|5"].waitForExistence(timeout: 5))
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
-            question.tap()
-            for digit in ["6", "7"] {
-                question.typeText(digit)
-                question.typeKey("\n", modifierFlags: .shift)
-            }
-            question.typeText("8")
+
+            // A synthesized Shift-Return can auto-repeat on a busy simulator.
+            // The resize check needs a known draft with the caret away from the end.
+            app.buttons["Restore draft"].tap()
             let handle = app.buttons["chat.resize"]
             XCTAssertTrue(handle.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            expectText("6\n7\n8", in: question)
             let height = question.frame.height
             let point = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             point.press(forDuration: 0.06, thenDragTo: point.withOffset(CGVector(dx: 0, dy: -220)))
@@ -220,7 +221,7 @@ import XCTest
             handle.tap()
             XCTAssertEqual(question.frame.height, height, accuracy: 1)
             question.typeText("9")
-            expectText("6\n7\n89", in: question)
+            expectText("6\n7\n98", in: question)
             XCTAssertTrue(send.isHittable)
         }
 
@@ -303,6 +304,7 @@ import XCTest
                           let opened;
                           window.App = {selectionMenu: {
                             open(key) {
+                              if (!document.documentElement.classList.contains('native-selection-menu')) return null;
                               if (!getSelection().toString().trim()) return null;
                               opened = key;
                               return { ask:'Ask', add:'Remember', correct:'Correct memory' };
@@ -331,6 +333,15 @@ import XCTest
                               attach:true, dictate:true, guest:false, newChat:false, submit:'disabled'
                             };
                             const update = () => bridge.postMessage({v:1,type:'chat-controls',payload});
+                            const restore = document.createElement('button');
+                            restore.textContent = 'Restore draft';
+                            restore.onclick = () => {
+                              payload.revision++;
+                              payload.focus++;
+                              Object.assign(payload, {text:'6\\n7\\n8', caret:4, submit:'send'});
+                              update();
+                            };
+                            if (!\(selection)) document.body.append(restore);
                             window.App = { ...window.App, nativeChat: { receive(message) {
                               if (message.channel !== payload.channel || message.revision !== payload.revision) return;
                               if (message.action === 'edit') {

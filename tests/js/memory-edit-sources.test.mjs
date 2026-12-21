@@ -40,6 +40,25 @@ it.each([
   expect(menu.querySelector('[data-selection-action="ask"]').hidden).toBe(false);
 });
 
+it("leaves answer selections to UIKit while keeping the web question field usable", () => {
+  const ctx = boot('<div id="agentAnswerBody"><p>Vienna</p></div>');
+  const { window, document } = ctx;
+  document.documentElement.classList.add("native-selection-menu");
+  select(ctx, document.querySelector("#agentAnswerBody p"));
+  const menu = document.getElementById("memorySelectionMenu");
+  expect(menu.hidden).toBe(true);
+  expect(window.App.selectionMenu.open("guest")).toEqual({ ask: "Ask about this" });
+
+  window.getSelection().removeAllRanges();
+  window.auth.currentUser = { uid: "first" };
+  const input = document.getElementById("questionInput");
+  input.value = "My question";
+  input.setSelectionRange(0, input.value.length);
+  input.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Shift", bubbles: true }));
+  expect(menu.hidden).toBe(false);
+  expect(menu.querySelector('[data-selection-action="ask"]').hidden).toBe(true);
+});
+
 it("only acts once on the current range and account, and sends titles to UIKit", () => {
   const ctx = boot('<div id="agentAnswerBody"><p>Same</p><p>Same</p></div>');
   const { window, document } = ctx;
