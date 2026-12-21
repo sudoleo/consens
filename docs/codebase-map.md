@@ -3975,11 +3975,16 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `stream_animation` (Settings → Display → Streaming animation, seit 2026-11-13;
   davor hing das Licht mit an `letter_animations`) wahr; sonst malt `agent-chat.js` wie vorher jeden Frame, was angekommen ist.
   Ausschalten mitten im Stream: der direkte Maler schreibt, das Modul gibt die
-  Antwort über `_markdownWrites` ab. `rewrite(body, change)` ersetzt
+  Antwort über `_markdownWrites` ab. `rewrite(body, change, words)` ersetzt
   geänderte Sätze in einem synchronen Render. Sie sind ab dem ersten Frame
-  lesbar und erhalten mit `active()` für 200 ms eine leichte Tönung
-  (`--rewrite-light`, `REWRITE_LIGHT_MS`, Satzvergleich per längster
-  gemeinsamer Folge). Folgeabsätze erhalten keinen Transform.
+  lesbar. Der Satzvergleich per längster gemeinsamer Folge grenzt die
+  geänderten Gruppen ein. Für jede Gruppe bestimmt `replacementWords` aus
+  `agent-review.js` die neuen Textbereiche mit `wordDiff`. Bei aktivierter
+  Animation hält ein CSS-Highlight den grauen Hintergrund dieser Wörter
+  (`--rewrite-light`) 600 ms und blendet ihn über 900 ms aus.
+  Bei schnellen Folgetipps behält `carry` die Restzeit für noch markierte
+  Wörter im unveränderten Anfang und Ende der Antwort.
+  Schriftfarbe, Layout und Folgeabsätze bleiben von der Animation unberührt.
   `App.chatScroll.preserveReadingPlace` hält den ersten sichtbaren Block an
   seiner Leseposition, wenn darüber Zeilen hinzukommen oder wegfallen.
   Bei großen Stream-Paketen über `LIGHT_TRAIL_CHARS` steht der sichtbare
@@ -8954,7 +8959,10 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
 - Standardmäßig hält `agent-corrections.js` (`App.agentCorrections.create`,
   vor `agent-review.js`) die lokale Lesefassung am Antwortkörper
   (`body._corrections`). Die Kopfzeile bietet Anzahl und „Jetzt aktualisieren“
-  für alle Änderungen. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
+  für alle Änderungen, auf schmalen Flächen „Aktualisieren (2)“ mit der
+  jeweiligen Anzahl. Die Leiste steht vor dem Aktivitäts-`details` auf
+  derselben Zeile. Dessen `summary` zeigt rechts das Listensymbol für
+  „Aktivität“ anstelle des Pfeils. Ein Tipp auf die schimmernden Wörter oder Enter bzw.
   Leertaste übernimmt einen Befund, auch wenn er mehrere Stellen umfasst.
   `rememberDraft` hält die Zitate (`dissent[].target`) zur jeweiligen
   Befund-ID fest, solange die Prüfung läuft. Nach der Korrektur fehlen
@@ -8971,8 +8979,9 @@ in Web und iPhone-App die Kontoeinstellung `auto_apply_corrections`.
   Jede noch offene Stelle trägt die Einstufung des zugehörigen Befunds
   (`kind`) auch nach der Sortierung nach Textposition. `agent-chat.css`
   hinterlegt im Text `wrong` blassrot, `doubtful` und `incomplete` hellgelb.
-  Die Farbe folgt dem Filter für Prüfmarken. Ohne Farbe bleiben die
-  Stelle bedienbar und die Einstufung für Screenreader verfügbar.
+  Im dunklen Design nutzt auch die Schrift die Farben der Prüfmarken
+  (`--cx-ink-major` und `--cx-ink-split`). Beide folgen dem Markierungsfilter.
+  Ohne Farbe bleibt die Stelle bedienbar und die Einstufung für Screenreader verfügbar.
   Nur eindeutige, überlappungsfreie Ersetzungen, die zusammen exakt Version 2
   ergeben, sind einzeln verfügbar. Sonst bleibt der Sammelknopf.
   Rückgängig nimmt jeweils den letzten Schritt zurück. Die endgültigen

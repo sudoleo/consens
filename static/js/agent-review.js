@@ -1669,6 +1669,12 @@
     return { anchor, reason, ranges };
   }
 
+  function replacementWords(before, after) {
+    // The first argument supplies the exact offsets, here in the new text.
+    const runs = wordDiff(after, before, true);
+    return runs && App.agentCorrections.ranges(after, runs, [], true);
+  }
+
   function renderAudit(body, review, evidence, host, raw, turnSources) {
     const lineage = review.versions?.[0]?.hash || '';
     let view = body._corrections;
@@ -1819,7 +1825,7 @@
       window.linkifyAgentSources?.(body, turnSources);
       markSources?.();
     });
-    if (relight && App.streamReveal?.rewrite) App.streamReveal.rewrite(body, place);
+    if (relight && App.streamReveal?.rewrite) App.streamReveal.rewrite(body, place, replacementWords);
     else place();
     body._markSignature = null;
     const { total: count, work, fixed, corrected } = noteCounts(review.audit);

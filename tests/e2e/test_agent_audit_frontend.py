@@ -819,7 +819,10 @@ def test_a_reviewers_first_notes_stand_in_the_grey_while_the_other_still_reviews
         context.close()
 
 
-@pytest.mark.parametrize("width,native,automatic", [(1280, False, False), (369, True, False), (320, True, True)])
+@pytest.mark.parametrize("width,native,automatic", [
+    (1280, False, False), (390, False, False), (320, False, False),
+    (369, True, False), (320, True, False), (320, True, True),
+])
 def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browser, phase4_server, width, native, automatic):
     first, second = "Die Anmeldungen stiegen um **20 %**.", "Die Kosten lagen bei **3,20 €**."
     minor = "incomplete" if native else "doubtful"
@@ -859,6 +862,14 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
             return
         expect(bar.locator("[role=status]")).to_have_text("2 Korrekturen")
         expect(body).to_have_attribute("data-markdown", draft)
+        activity = page.locator("#agentAnswer .agent-activity").first
+        toggle = activity.locator(".agent-corrections-activity")
+        expect(toggle).to_be_visible()
+        expect(activity.locator(".agent-activity-chevron")).not_to_be_visible()
+        assert not bar.evaluate("el => el.closest('summary') !== null")
+        assert toggle.bounding_box()["x"] >= bar.bounding_box()["x"] + bar.bounding_box()["width"]
+        assert abs(toggle.bounding_box()["y"] - bar.bounding_box()["y"]) <= 1
+        assert not activity.evaluate("el => el.open")
         top = body.bounding_box()["y"]
         mark = body.locator(".agent-correction").filter(has_text="20 %").first
         other = body.locator(".agent-correction").filter(has_text="3,20 €").first
@@ -868,6 +879,12 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(other).to_have_accessible_name(re.compile("Unvollständig" if native else "Zweifelhaft"))
         assert mark.evaluate("el => getComputedStyle(el).animationName") == "agent-correction-sweep"
         red, yellow = [el.evaluate("el => getComputedStyle(el).backgroundColor") for el in (mark, other)]
+        normal = body.evaluate("el => getComputedStyle(el).color")
+        inks = [el.evaluate("el => getComputedStyle(el).color") for el in (mark, other)]
+        if native:
+            assert len({normal, *inks}) == 3
+        else:
+            assert inks == [normal, normal]
         clear = "rgba(0, 0, 0, 0)"
         assert red != yellow and clear not in (red, yellow)
         highlights = """mode => { const select = document.getElementById('consensusHighlightsSelect');
@@ -875,15 +892,17 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         page.evaluate(highlights, "critical")
         expect(mark).to_have_css("background-color", red)
         expect(other).to_have_css("background-color", clear)
+        expect(other).to_have_css("color", normal)
         page.evaluate(highlights, "none")
         expect(mark).to_have_css("background-color", clear)
+        expect(mark).to_have_css("color", normal)
         page.evaluate(highlights, "concerns")
         page.emulate_media(reduced_motion="reduce")
         expect(mark).to_have_css("animation-name", "none")
         expect(mark).to_have_css("background-color", red)
         expect(other).to_have_css("background-color", yellow)
         page.emulate_media(reduced_motion="no-preference")
-        if native:
+        if width < 700:
             mark.tap()
         else:
             bar.get_by_role("button", name="Jetzt aktualisieren").hover()
@@ -895,12 +914,14 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
             body.get_by_role("button", name=re.compile("Diese Stelle aktualisieren.*20 %")).press("Enter")
         expect(body).to_contain_text("25 %")
         expect(body).to_contain_text("3,20 €")
+        assert not activity.evaluate("el => el.open")
+        assert abs(toggle.bounding_box()["y"] - bar.bounding_box()["y"]) <= 1
         expect(body.locator(".agent-correction[data-kind=wrong]")).to_have_count(0)
         expect(other).to_have_css("background-color", yellow)
         expect(bar.locator("[role=status]")).to_have_text("1 Korrektur")
         assert abs(body.bounding_box()["y"] - top) <= 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-        bar.get_by_role("button", name="Jetzt aktualisieren").click()
+        bar.get_by_role("button", name="Aktualisieren (1)" if width < 700 else "Jetzt aktualisieren").click()
         expect(body).to_have_attribute("data-markdown", final)
         expect(body.locator(".agent-correction")).to_have_count(0)
         assert abs(body.bounding_box()["y"] - top) <= 1
@@ -913,6 +934,11 @@ def test_review_changes_only_the_chosen_passage_without_moving_the_answer(browse
         expect(mark).to_have_css("background-color", red)
         expect(other).to_have_css("background-color", yellow)
         assert abs(body.bounding_box()["y"] - top) <= 1
+        toggle.click()
+        expect(activity).to_have_attribute("open", "")
+        expect(body).to_have_attribute("data-markdown", draft)
+        toggle.click()
+        expect(activity).not_to_have_attribute("open", "")
         assert not errors
     finally:
         context.close()
@@ -1000,10 +1026,11 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
     the agent keeps has its mark and the agent's reason; the trace of both is
     under Notes."""
     events = feedback_events("checking", "done", final=True)
-    # Record the highlights before the brief tint fades.
+    # Read the first frame synchronously, independent of how fast the browser paints.
     watch = """() => { const reveal = App.streamReveal, rewrite = reveal.rewrite; window.__rewrites = [];
-        reveal.rewrite = (body, change) => { const result = rewrite(body, change);
-            window.__rewrites.push([...CSS.highlights.values()].reduce((sum, ranges) => sum + ranges.size, 0));
+        reveal.rewrite = (...args) => { const result = rewrite(...args);
+            window.__rewrites.push([...CSS.highlights].filter(([key]) => key.startsWith('rewrite-light-'))
+                .flatMap(([, ranges]) => [...ranges].map(range => range.toString())).join(''));
             return result; }; }"""
     context, page, errors = open_audit_page(browser, phase4_server, width, dark, events,
                                             before_send=lambda page: page.evaluate(watch), stand_first=True)
@@ -1036,7 +1063,7 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
         page.wait_for_timeout(1500)
         # One rewrite, in the light (dark mode too); the reduced-motion case is unit-tested.
         rewrites = page.evaluate("() => window.__rewrites")
-        assert len(rewrites) == 1 and rewrites[0] > 0, rewrites
+        assert rewrites == ["24 euros since 2025"], rewrites
         # The light is gone once the sentence stands, and nothing was left unseen.
         page.wait_for_function("() => [...CSS.highlights.keys()].every(name => !CSS.highlights.get(name).size)",
                                timeout=3000)
@@ -1362,8 +1389,10 @@ TABLE_WATCH = """() => { const reveal = App.streamReveal, rewrite = reveal.rewri
         const box = table.getBoundingClientRect();
         return { cols: [...table.rows].map(row => row.cells.length), top: box.top - body.getBoundingClientRect().top,
                  height: box.height, cell: cell.getBoundingClientRect().height, text: cell.textContent }; };
-    reveal.rewrite = (body, change) => { const entry = { frames: [] }; window.__tables.push(entry);
-        const result = rewrite(body, () => { entry.before = shape(body); const out = change(); entry.after = shape(body); return out; });
+    reveal.rewrite = (body, change, words) => { const entry = { frames: [] }; window.__tables.push(entry);
+        const result = rewrite(body, () => {
+            entry.before = shape(body); const out = change(); entry.after = shape(body); return out;
+        }, words);
         entry.lit = [...CSS.highlights.values()].reduce((sum, ranges) => sum + ranges.size, 0);
         const start = performance.now();
         const sample = () => { const now = shape(body); if (now) entry.frames.push([now.top, now.height]);
@@ -1409,8 +1438,7 @@ def test_the_agent_corrects_a_table_cell_and_the_table_stands(browser, phase4_se
         expect(marked.filter(has_text=TABLE_FIXED_CELL)).to_have_count(0)
         expect(body.locator(".is-agent-checking")).to_have_count(0)
         assert body.evaluate("el => [...el.querySelector('table').rows].map(row => row.cells.length)") == [3, 3, 3, 3]
-        # The light goes out: the passage within REWRITE_MS, each letter's
-        # light for REWRITE_LIGHT_MS after it (stream-reveal.js).
+        # The temporary background must leave the table unmarked.
         page.wait_for_function("() => [...CSS.highlights.keys()].every(name => !CSS.highlights.get(name).size)",
                                timeout=3000)
         _snapshot(page, f"table-corrected-{width}-{'dark' if dark else 'light'}")

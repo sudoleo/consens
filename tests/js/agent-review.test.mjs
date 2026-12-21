@@ -1853,6 +1853,19 @@ it('uses the specific reviewer quote from the draft even after that claim leaves
   expect(ranges.map(({ start, end }) => anchor.slice(start, end))).toEqual(['18 euros']);
 });
 
+it('tracks the updated amounts in their new positions and skips unchanged text beside deletions', () => {
+  const { window: w, body } = feedbackSetup({ automatic: false });
+  w.App.agentReview.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  w.App.agentReview.render(body, feedbackReview('done'), { key: 't1', ended: true });
+  w.document.querySelector('.agent-corrections-apply').click();
+  const ranges = w.App.streamReveal.rewrite.mock.lastCall[2];
+  const changed = (a, b) => ranges(a, b).map(({ start, end }) => b.slice(start, end));
+  expect(changed('Im März 20 %, im April 20 %, im Mai 30 %.', 'Im März 20 %, im April 25 %, im Mai 35 %.'))
+    .toEqual(['25 %', '35 %']);
+  expect(changed('3,20 € für zwei Tage.', '3,60 € für zwei volle Tage.')).toEqual(['3,60 €', 'volle']);
+  expect(changed('Es dauert 20 Minuten oder länger.', 'Es dauert 20 Minuten.')).toEqual([]);
+});
+
 it('does not present a stylistic rewrite beside a precise quote as another mistake', () => {
   const { window: w, body } = feedbackSetup({ automatic: false });
   const done = feedbackReview('done');
