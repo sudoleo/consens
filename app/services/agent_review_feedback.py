@@ -635,6 +635,8 @@ _OPENING_SIGNS = " \t*_~`„“\"'»«›‹([¿¡"
 # short abbreviation or a number before a number ("Okt. 2025", "8. 12.").
 _INITIAL_END = re.compile(r"(?:^|[\s.(])[^\W\d_]\.$")
 _SHORT_END = re.compile(r"(?:^|[\s.(])(?:[^\W\d_]{1,4}|\d{1,2})\.$")
+# An amount goes on with its unit ("134 Mrd. Euro").
+_AMOUNT_END = re.compile(r"\d\s*(?:Tsd|Mio|Mill|Mrd|Bio|mn|bn)\.$")
 _WORD = re.compile(r"\w+")
 # Query parameters that only say where a click came from: OpenAI's search
 # hands every page out with "utm_source=openai", a model copies it or not.
@@ -953,7 +955,8 @@ def _goes_on(left, right):
     if right[0] in ")]–—-,;:.…!?/%&+=":
         return True
     word = right.lstrip(_OPENING_SIGNS)[:1]
-    return word.islower() or bool(_INITIAL_END.search(left)) or word.isdigit() and bool(_SHORT_END.search(left))
+    return (word.islower() or bool(_INITIAL_END.search(left)) or bool(_AMOUNT_END.search(left))
+            or word.isdigit() and bool(_SHORT_END.search(left)))
 
 
 def _open_brackets(text):

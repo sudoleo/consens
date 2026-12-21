@@ -5490,6 +5490,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ursprüngliche Start-/End-Offsets, damit Zitatmarkierungen gültige DOM-Ranges
   bilden. Suchtext und Zitat werden identisch pro Unicode-Codepoint normalisiert
   (auch griechisches Sigma und Zeichen außerhalb der BMP).
+  Zeigt die Seite weniger als der Quelltext, sucht `searchVariants` zuletzt auch
+  ohne das Zeichen am Titelende einer Schritte-Liste (`answer-shapes.js`
+  `dropTitleStop`) und ohne halbe `**` eines Satzes, dessen Fettung über die
+  Satzgrenze läuft; ein `<br>` zählt als Satzende wie beim Server.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   `window.App.followup`: baut den Verlauf ueber der neuesten Antwort eines
   Chats aus den gespeicherten Turns (`renderStoredTurns`, `buildHistoryTurn`,

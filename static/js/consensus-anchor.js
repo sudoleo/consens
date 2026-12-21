@@ -77,6 +77,15 @@
       return text.replace(SOURCE_TAG_RE, " ").replace(/\s+([.,;:!?])/g, "$1");
     }
     
+    // A list of steps drops the stop that closed an item's bold title
+    // (answer-shapes.js dropTitleStop): "**Ask.** Three", "**Ask**: three" and
+    // "**Ask** \u2013 three" all stand as "Ask three" on the page.
+    function withoutTitleStop(value) {
+      return value
+        .replace(/^(\s*(?:\d+[.)]\s+)?\*\*[^*]*[^*.])[.:](\s*\*\*)/, "$1$2")
+        .replace(/^(\s*(?:\d+[.)]\s+)?\*\*[^*]+\*\*)(?:[.:](?!\.)|\s*(?:[\u2013\u2014]\s*|-\s+))/, "$1 ");
+    }
+
     // Erst die vollen Varianten (ohne und mit Auszeichnung), dann die
     // gekuerzten. Eine auf acht Woerter gestutzte Variante darf nie vor
     // einem vollstaendigen Treffer gewinnen.
@@ -102,6 +111,12 @@
         const withoutMath = window.ConsensusMath?.stripMath?.(candidate);
         if (withoutMath) candidates.push(withoutMath);
       });
+      // Bold over two sentences leaves each of them one half of its signs;
+      // the page shows none. Behind every literal form: a "*" may be text.
+      const source = String(text || "");
+      const titled = withoutTitleStop(source);
+      if (titled !== source) candidates.push(stripMarkdown(titled));
+      if (/\*\*|__|~~/.test(stripped)) candidates.push(stripped.replace(/\*{2,3}|_{2,3}|~~/g, ""));
       candidates.forEach(function (candidate) {
         const norm = normalizeForSearch(candidate)
           .replace(/^(\.{3}|…)\s*/, "").replace(/\s*(\.{3}|…)$/, "");
@@ -280,13 +295,18 @@
     // Nur der eigene Text: der eines Blocks darin (ein <p> im <li>, die
     // Unterliste) ist dessen Sicht, sonst zaehlte jeder Satz darin doppelt.
     function collectTextSlices(block, container) {
-      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       const slices = [];
       const breaks = new Set();
       let flat = "";
       let markup = null;
       let node;
       while ((node = walker.nextNode())) {
+        if (node.nodeType === 1) {
+          // The server ends a sentence at a hard line break too.
+          if (node.tagName === "BR" && blockOf(node, container) === block) flat += "\n";
+          continue;
+        }
         const raw = node.nodeValue || "";
         if (!raw || blockOf(node, container) !== block) continue;
         const parent = node.parentElement;

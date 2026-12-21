@@ -52,7 +52,7 @@ def test_a_whole_sentence_stays_alone_in_its_place():
 @pytest.mark.parametrize("left, right, goes_on", [
     ("Gestern (11.12.)", "— seitdem öfter.", True), ("Laut D.A.", "Muster steigt er.", True),
     ("Stand Okt.", "2025 waren es zwei.", True), ("Er sagt es.", "und geht.", True),
-    ("Der Turm ist hoch.", "Er steht in Paris.", False), ("Der Turm ist hoch.", "**Neu** ist er nicht.", False),
+    ("Es kostet 134 Mrd.", "Euro im Jahr.", True), ("Der Turm ist hoch.", "Er steht in Paris.", False), ("Der Turm ist hoch.", "**Neu** ist er nicht.", False),
     ("Es waren 14.", "Danach kam keiner.", False), ("", "und so weiter.", False),
 ])
 def test_a_cut_inside_a_sentence_shows_at_its_signs(left, right, goes_on):

@@ -337,6 +337,52 @@ describe("consensusAnchor.locateAnchor", () => {
   });
 });
 
+describe("consensusAnchor.locateAnchor where the page shows less than the Markdown", () => {
+  function page(html) {
+    const { document, anchor } = boot();
+    const root = document.createElement("div");
+    root.innerHTML = html;
+    document.body.appendChild(root);
+    const words = (text, occurrence = 0) => {
+      const hit = anchor.locateAnchor(root, text, occurrence);
+      return hit && hit.flat.slice(hit.start, hit.end);
+    };
+    return { anchor, root, words };
+  }
+
+  // answer-shapes.js dropTitleStop takes the stop out of the list's DOM.
+  it.each([
+    ["a colon in the title", "**Antrag stellen:** Die Bank zahlt bis zu 70 %."],
+    ["a colon after it", "**Antrag stellen**: Die Bank zahlt bis zu 70 %."],
+    ["a dash after it", "**Antrag stellen** \u2013 Die Bank zahlt bis zu 70 %."],
+  ])("finds a step whose title lost %s", (_kind, source) => {
+    const { words } = page("<ol><li><strong>Antrag stellen</strong> Die Bank zahlt bis zu 70 %.</li></ol>");
+
+    expect(words(source)).toBe("Antrag stellen Die Bank zahlt bis zu 70 %.");
+  });
+
+  it("finds both sentences of one bold passage", () => {
+    const { words } = page("<p><strong>Ja, das lohnt sich. Es rechnet sich bald.</strong> Danach sparst du.</p>");
+
+    expect(words("**Ja, das lohnt sich.")).toBe("Ja, das lohnt sich.");
+    expect(words("Es rechnet sich bald.**")).toBe("Es rechnet sich bald.");
+  });
+
+  it("prefers a literal sign over the reading without it", () => {
+    const { words } = page("<p>Das Muster a b ist leer.</p><p>Das Muster a ~~ b ist leer.</p>");
+
+    expect(words("Das Muster a ~~ b ist leer.")).toBe("Das Muster a ~~ b ist leer.");
+  });
+
+  it("ends a sentence at a hard line break", () => {
+    const { anchor, root } = page("<p>Tarif S kostet 9 Euro<br>Tarif M kostet 19 Euro<br>Tarif L kostet 29 Euro</p>");
+    const hit = anchor.locateAnchor(root, "Tarif M kostet 19 Euro", 0);
+    const bounds = anchor.sentenceBounds(hit.flat, hit.start, hit.end, hit.breaks);
+
+    expect(hit.flat.slice(bounds.start, bounds.end)).toBe("Tarif M kostet 19 Euro");
+  });
+});
+
 describe("consensusAnchor.sentenceBounds", () => {
   it("does not treat currency abbreviations as sentence endings", () => {
     const { anchor } = boot();
