@@ -4466,8 +4466,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   leere Antwort ohne Messung, Sidebar-Zeile und Kopfkante im nächsten Frame.
 - **Galaxie aus Buchstaben im Hero** — `static/js/letter-clouds.js`
   (App-Gruppe vor `app-init.js`, `App.letterClouds` `{state(), splash(x, y)}`)
-  und `static/css/letter-clouds.css`. Ab 1100 px beträgt die Deckkraft
-  der Ebene 22 %. Das Modul hängt `.letter-clouds` als
+  und `static/css/letter-clouds.css`. Das Modul hängt `.letter-clouds` als
   erstes Kind in `<body>` (fixed, `z-index: 0`, `pointer-events: none`,
   die Farbe für Safaris untere Leiste gibt `.app-bottom-edge` darüber, siehe
   „Mobile Kopfleiste“; jede spätere positionierte Ebene liegt darüber) und läuft nur, solange
