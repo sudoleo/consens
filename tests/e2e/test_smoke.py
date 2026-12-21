@@ -1546,7 +1546,7 @@ def test_attachment_pauses_deepseek_and_restores_previous_selection(app_page):
             ).length,
           };
 
-          window.clearPendingAttachments();
+          window.App.attachments.exchange(null);
           window.pendingAttachments = [{
             name: "saved-image.png",
             mime: "image/png",
@@ -1560,7 +1560,7 @@ def test_attachment_pauses_deepseek_and_restores_previous_selection(app_page):
             disabled: checkbox.disabled,
             noticeExists: !!document.getElementById("attachmentProviderNotice"),
           };
-          window.clearPendingAttachments();
+          window.App.attachments.exchange(null);
           return {
             persistedBefore,
             persistedAfter: JSON.stringify(window.App.userSettings.get("compare_models")),
@@ -1655,7 +1655,7 @@ def test_attachment_block_survives_the_whole_run(app_page):
           window.updatePremiumModelsState(window.isUserPro === true);
           const nextRunAfterRefresh = snap();
 
-          window.clearPendingAttachments();
+          window.App.attachments.exchange(null);
 
           return {
             afterDetach,

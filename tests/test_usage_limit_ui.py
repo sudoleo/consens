@@ -112,8 +112,7 @@ def test_a_blocked_run_takes_nothing_with_it():
     )[0]
     # A quote-only draft has a deliberately empty text field. The composed
     # request would duplicate the quote in the field and the card.
-    assert "input.value = context.metadata.draftQuestion ?? context.question;" in restore
-    assert "window.App.quote?.set?.(context.metadata.quotedContext)" in restore
+    assert "text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext" in restore
     assert "if (failedBeforeFanout) restoreComposerAfterUnsentRun(context);" in query
 
 

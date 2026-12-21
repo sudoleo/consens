@@ -118,7 +118,7 @@ const CATALOG = { default_model_id: "deepseek/deepseek-v4.1-flash", models: [
 
 function agentApp() {
   let answer = 0;
-  const app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/token-budget.js",
+  const app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js",
     "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js", "static/js/thread-history.js",
     "static/js/agent-chat.js", "static/js/run-view.js"], {
     body: BODY,

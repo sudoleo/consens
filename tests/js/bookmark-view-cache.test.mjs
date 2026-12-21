@@ -85,7 +85,6 @@ describe("a chat back from the view cache", () => {
 
     expect(drawn).toHaveBeenCalledTimes(4);
     expect(drawn.mock.calls[3][1]).toBe(longer.turns);
-    expect(drawn.mock.calls[3][2].keepComposer).toBe(true);
     expect(cache.get("a")).toBe(longer);
   });
 
@@ -103,6 +102,26 @@ describe("a chat back from the view cache", () => {
   });
 });
 
+describe("a chat that is not in memory", () => {
+  // From the click on, the composer is this chat's and Send waits for it
+  // (run-registry.js, composer-drafts.js).
+  it("is announced to the registry before it loads, and taken back when it cannot be opened", async () => {
+    const { open, win, drawn } = harness({ a: [full, full], b: [] });
+    const said = [];
+    Object.assign(win.App.runRegistry, { beginOpening: id => said.push(`opening ${id}`), failOpening: () => said.push("failed") });
+    win.App.showPopup = vi.fn();
+    await open("a");
+    expect(said).toEqual(["opening a"]);
+    // Back at once from the view cache: nothing to wait for.
+    await open("a");
+    expect(said).toEqual(["opening a"]);
+    await open("b");
+    expect(said).toEqual(["opening a", "opening b", "failed"]);
+    expect(win.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be opened. Try again.");
+    expect(drawn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a renamed chat (bug hunt 2026-11-04)", () => {
   it("keeps its view and takes the new name, instead of loading again over a typed follow-up", async () => {
     const renamed = { ...full, bookmark: { ...full.bookmark, title: "Renamed", title_source: "user" } };
@@ -115,7 +134,7 @@ describe("a renamed chat (bug hunt 2026-11-04)", () => {
     expect(fetch).toHaveBeenCalledWith("/bookmarks/a/title", expect.objectContaining({ method: "PATCH" }));
     expect(cache.get("a").bookmark.title).toBe("Renamed");
     expect(details.get("a").title).toBe("Renamed");
-    // Its row clicked again: the chat on screen stays as it is (keepComposer).
+    // Its row clicked again: the chat on screen stays as it is.
     await open("a");
     expect(drawn).toHaveBeenCalledTimes(1);
   });

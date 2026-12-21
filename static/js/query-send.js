@@ -349,7 +349,12 @@
   }
 
   function restoreComposerAfterUnsentRun(context) {
-    if (!registry.isVisible(context.runId)) return;
+    const message = { text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext,
+      files: (context.attachments || []).map(item => ({ ...item })) };
+    if (!registry.onScreen(context.runId)) {
+      window.App.composerDrafts?.giveBack(context, message);
+      return;
+    }
     const input = document.getElementById("questionInput");
     const composerAttachments = window.getAttachmentsPayload?.()
       || (Array.isArray(window.pendingAttachments) ? window.pendingAttachments : []);
@@ -359,16 +364,7 @@
     // The user may have prepared a new draft while this request was in the
     // background and then reopened it only to cancel. Never replace that newer
     // composer ownership with the canceled run's frozen draft/attachments.
-    if (composerOccupied) return;
-    if (input) {
-      input.value = context.metadata.draftQuestion ?? context.question;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      if (context.metadata.quotedContext) window.App.quote?.set?.(context.metadata.quotedContext);
-    }
-    if (Array.isArray(window.pendingAttachments) && context.attachments?.length) {
-      window.pendingAttachments = context.attachments.map(item => ({ ...item }));
-      window.renderAttachmentChips?.();
-    }
+    if (!composerOccupied) window.App.composerDrafts?.giveBack(context, message);
   }
 
   function finishFailed(context, message, data = null) {
@@ -445,6 +441,7 @@
       if (!runIsCurrent(context)) return;
 
       context.phase = "answers";
+      context.metadata.unsent = false;
       registry.update(context.runId, () => {});
       await Promise.all(context.config.providers.map(provider => runProvider(context, provider, idToken, effectivePrompt)));
       if (!registry.isExecuting(context.runId)) return;
@@ -567,7 +564,8 @@
         usage,
         attachments,
         attachmentMeta,
-        metadata: { draftQuestion, quotedContext }
+        // unsent: until the models are asked (composer-drafts.js).
+        metadata: { unsent: true, draftQuestion, quotedContext }
       });
     } catch (error) {
       if (error?.code === "parallel_limit") {
@@ -636,8 +634,30 @@
     window.App.revealSentMessage?.();
   }
 
+  // A chosen chat that still loads (firebase.js openBookmark) has the field
+  // already, while the registry holds the chat before: Send waits until the
+  // screen is decided. Nothing goes out when the chat does not come, or when
+  // the words changed meanwhile: they stay in the field.
+  let awaitingChat = false;
+  async function chatOpened() {
+    if (!registry.opening()) return true;
+    if (awaitingChat) return false;
+    awaitingChat = true;
+    const words = () => document.getElementById("questionInput")?.value || "";
+    const sent = words();
+    try {
+      // An answer that runs in that chat takes words; an empty Send never
+      // becomes its Stop.
+      return await registry.whenOpened() && words() === sent
+        && (!isRunActive() || Boolean(window.App.agentChat?.steering?.()));
+    } finally {
+      awaitingChat = false;
+    }
+  }
+
   window.sendQuestion = async function () {
     if (window.App.dictation?.busy()) return;
+    if (!(await chatOpened())) return;
     // Where the composer stands, read before the send writes anything
     // (app-core.js glideComposer).
     window.App.anchorGlide?.();
@@ -735,12 +755,17 @@
   };
 
   window.isQueryRequestRunning = function (runId = null) {
-    const context = registry.get(runId || registry.visible()?.runId);
+    const context = registry.get(runId || onScreen()?.runId);
     return Boolean(context && registry.isExecuting(context.runId) && ["prepare", "answers"].includes(context.phase));
   };
 
+  // The run the page shows: none while another chat loads over it.
+  function onScreen() {
+    return registry.opening() ? null : registry.visible();
+  }
+
   function isRunActive() {
-    const context = registry.visible();
+    const context = onScreen();
     return Boolean(context && registry.isExecuting(context.runId));
   }
 
@@ -769,6 +794,9 @@
   function syncSendButtonRunning() {
     setSendButtonRunning(isRunActive());
   }
+  window.addEventListener("consensio:run-registry-change", event => {
+    if (["opening", "opening-failed"].includes(event.detail?.type)) syncSendButtonRunning();
+  });
 
   // The finger feels the press (the native shell's App.haptic; a browser
   // has none): firm for a message that goes out, light for a stop. Read

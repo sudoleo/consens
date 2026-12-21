@@ -4,8 +4,8 @@
 // Drop-Validierung, Chips, Viewer-Vorschau, Bookmark-Vorschau-Chips. In
 // eigene IIFE gekapselt.
 // Exporte: window.pendingAttachments, window.renderAttachmentChips,
-// window.clearPendingAttachments, window.getAttachmentsPayload,
-// window.showBookmarkAttachments, window.App.attachments.
+// window.getAttachmentsPayload, window.showBookmarkAttachments,
+// window.App.attachments.
 // Call-time-Abhaengigkeiten: window.auth, window.trackUmamiEvent,
 // DOM (#attachTrigger, #attachMenu, #attachFileInput, #attachmentBar, ...).
 // =====================================================================
@@ -71,7 +71,13 @@
     const questionInput = document.getElementById("questionInput");
     if (!trigger || !menu || !uploadOption || !fileInput || !bar) return;
 
-    let pendingFileReads = 0;
+    // Every import belongs to the tray of the draft it was added to. The tray
+    // on the composer keeps its files in window.pendingAttachments
+    // (``files`` is null); one put aside with its chat (exchange) keeps them
+    // itself, so a file still being read then arrives in its own chat. A tray
+    // given up (send, an account change) takes nothing any more, and its reads
+    // no longer count against the next draft's file limit.
+    let tray = { reads: 0, files: null };
     let dragDepth = 0;
     // Auswahlzustand je blockierter Familie vor dem Anhang.
     const selectionBeforeAttachment = new Map();
@@ -963,7 +969,7 @@
     if (sources.photos && !sources.native) fileInput.accept = DOCUMENT_ACCEPT;
 
     function freeSlots() {
-      return ATTACH_MAX_FILES - window.pendingAttachments.length - pendingFileReads;
+      return ATTACH_MAX_FILES - window.pendingAttachments.length - tray.reads;
     }
 
     // source: "camera", "photos" or "files".
@@ -1244,8 +1250,7 @@
     // der letzten.
     // Was von den Anhaengen an der Nachricht haengen bleibt: reine Metadaten.
     // Die Blase der gerade abgeschickten Frage braucht sie schon, BEVOR der
-    // Composer die Dateien abgibt — der Lauf kann noch scheitern, dann muessen
-    // sie unveraendert am Feld stehen.
+    // Composer die Dateien abgibt.
     function messageMeta() {
       return (window.pendingAttachments || [])
         .filter(function (att) { return !att.previewOnly && att.data; })
@@ -1330,32 +1335,16 @@
       window.dispatchEvent(new CustomEvent("consensio:attachments-change"));
     }
 
-    // Agent uploads report a per-file failure (or clear it with an empty
-    // message). The payload copy is matched back to its pending attachment.
-    function isSameFile(att, file) {
-      return att.name === file?.name && (att.size || 0) === (file?.size || 0) && (!file?.data || att.data === file.data);
-    }
-
-    function markError(file, message) {
-      const target = (window.pendingAttachments || []).find(function (att) { return isSameFile(att, file); });
-      if (!target || (target.error || "") === (message || "")) return false;
-      if (message) target.error = String(message).slice(0, 300);
-      else delete target.error;
-      renderAttachmentChips();
-      return true;
-    }
-
-    // An Agent message's files, once stored (agent-workspace.js upload), leave
-    // the composer; a file added while they uploaded is the next message's,
-    // and so is one still being read.
-    function releaseStored(files) {
-      const stored = Array.isArray(files) ? files : [];
-      const kept = (window.pendingAttachments || []).filter(function (att) {
-        return !stored.some(function (file) { return isSameFile(att, file); });
-      });
-      if (kept.length === window.pendingAttachments.length) return;
-      window.pendingAttachments = kept;
-      renderAttachmentChips();
+    // Another draft takes the composer (composer-drafts.js): its tray, null
+    // for an empty one. Returns the tray that lay there, null when it was empty.
+    function exchange(next) {
+      const left = tray;
+      left.files = window.pendingAttachments;
+      tray = next || { reads: 0, files: null };
+      window.pendingAttachments = tray.files || [];
+      tray.files = null;
+      if (left.files.length || window.pendingAttachments.length) renderAttachmentChips();
+      return left.files.length || left.reads ? left : null;
     }
 
     window.renderAttachmentChips = renderAttachmentChips;
@@ -1367,7 +1356,7 @@
       // being read. Send paths refuse to go out then, so a file can never
       // silently miss its question or land on the next one.
       isImporting: function () {
-        return pendingFileReads > 0 || (window.pendingAttachments || []).some(function (att) { return att.loading; });
+        return tray.reads > 0 || (window.pendingAttachments || []).some(function (att) { return att.loading; });
       },
       messageMeta: messageMeta,
       messageText: messageText,
@@ -1381,16 +1370,8 @@
       // save(blob, name): App.saveFile (native-bridge.js, head bundle).
       save: window.App.saveFile,
       renderMessageAttachments: renderMessageAttachments,
-      markError: markError,
-      releaseStored: releaseStored,
+      exchange: exchange,
       refreshCompatibility: syncAttachmentCompatibility
-    };
-
-    window.clearPendingAttachments = function () {
-      invalidateImports();
-      if (!window.pendingAttachments.length) return;
-      window.pendingAttachments = [];
-      renderAttachmentChips();
     };
 
     // Was der Browser als Typ meldet, ist je nach Betriebssystem verschieden:
@@ -1522,14 +1503,11 @@
       return mime.indexOf("image/") === 0 ? IMAGE_MAX_INPUT_BYTES : ATTACH_MAX_BYTES;
     }
 
-    // Every import belongs to one draft generation. Clearing the draft (send,
-    // opening another saved chat) or an account change starts a new
-    // generation: late reads of the old one are discarded and no longer count
-    // against the new draft's file limit.
-    let readGeneration = 0;
     function invalidateImports() {
-      readGeneration++;
-      pendingFileReads = 0;
+      tray = { reads: 0, files: null };
+    }
+    function filesOf(own) {
+      return own === tray ? window.pendingAttachments : own.files;
     }
     window.addEventListener("consensio:auth-state", invalidateImports);
 
@@ -1554,7 +1532,7 @@
     }
 
     function addFiles(files, options) {
-      const generation = readGeneration;
+      const own = options?.tray || tray;
       const owner = window.auth?.currentUser?.uid;
       const source = options && options.source ? options.source : "picker";
       const imagesOnly = !!(options && options.imagesOnly);
@@ -1589,20 +1567,21 @@
           });
           return;
         }
-        if (window.pendingAttachments.length + pendingFileReads >= ATTACH_MAX_FILES) {
+        if ((filesOf(own)?.length || 0) + own.reads >= ATTACH_MAX_FILES) {
           limitReached = true;
           return;
         }
 
-        pendingFileReads += 1;
+        own.reads += 1;
         const name = attachmentName(file, mime, source, index);
         shrinkImage(file, mime).then(function (shrunk) {
           const payload = shrunk ? shrunk.blob : file;
           return readAsBase64(payload).then(function (base64Data) {
-            if (generation !== readGeneration) return;
-            pendingFileReads = Math.max(0, pendingFileReads - 1);
+            const list = filesOf(own);
+            if (!list) return;
+            own.reads = Math.max(0, own.reads - 1);
             if (owner !== window.auth?.currentUser?.uid || !base64Data) return;
-            if (window.pendingAttachments.length >= ATTACH_MAX_FILES) return;
+            if (list.length >= ATTACH_MAX_FILES) return;
             const attachment = {
               name: shrunk ? renameToJpeg(name) : name,
               mime: shrunk ? shrunk.mime : mime,
@@ -1610,8 +1589,8 @@
               data: base64Data
             };
             if (options && options.origin) attachment.origin = options.origin;
-            window.pendingAttachments.push(attachment);
-            renderAttachmentChips();
+            list.push(attachment);
+            if (own === tray) renderAttachmentChips();
             trackAppEvent("app_attachment_added", {
               mime: shrunk ? shrunk.mime : mime,
               source: source,
@@ -1620,8 +1599,8 @@
           });
         }).catch(function () {
           // A failed read of an abandoned draft is not the new draft's error.
-          if (generation !== readGeneration) return;
-          pendingFileReads = Math.max(0, pendingFileReads - 1);
+          if (!filesOf(own)) return;
+          own.reads = Math.max(0, own.reads - 1);
           sayAttachmentProblem("The file could not be read. Please try again.");
         });
       });
@@ -1638,14 +1617,14 @@
     // bytes then pass the same checks as a picked file. Removing the chip
     // while it loads drops the result.
     function addRemote(item, load) {
-      const generation = readGeneration;
+      const own = tray;
       const owner = window.auth?.currentUser?.uid;
       const source = item.source || "remote";
       if (!canAttach()) {
         showAttachmentSignIn(source);
         return false;
       }
-      if (window.pendingAttachments.length + pendingFileReads >= ATTACH_MAX_FILES) {
+      if (window.pendingAttachments.length + own.reads >= ATTACH_MAX_FILES) {
         sayAttachmentProblem("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
         return false;
       }
@@ -1654,15 +1633,16 @@
       window.pendingAttachments.push(placeholder);
       renderAttachmentChips();
       function release() {
-        const index = window.pendingAttachments.indexOf(placeholder);
-        if (index === -1 || generation !== readGeneration) return false;
-        window.pendingAttachments.splice(index, 1);
-        renderAttachmentChips();
+        const list = filesOf(own);
+        const index = list ? list.indexOf(placeholder) : -1;
+        if (index === -1) return false;
+        list.splice(index, 1);
+        if (own === tray) renderAttachmentChips();
         return true;
       }
       Promise.resolve().then(load).then(function (file) {
         if (owner !== window.auth?.currentUser?.uid) return;
-        if (release()) addFiles([file], { source: source, origin: item.origin });
+        if (release()) addFiles([file], { source: source, origin: item.origin, tray: own });
       }).catch(function (failure) {
         if (release()) window.App?.showPopup?.(window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." }));
       });
@@ -1742,7 +1722,7 @@
     // draft) keeps the text in the field, where Send says what is wrong.
     function pasteLongText(text) {
       if (window.App?.runMode?.effective?.() !== "agent" || !canAttach()) return;
-      if (window.pendingAttachments.length + pendingFileReads >= ATTACH_MAX_FILES) return;
+      if (window.pendingAttachments.length + tray.reads >= ATTACH_MAX_FILES) return;
       const maxChars = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
       if (!text.trim() || messageLength(text) <= maxChars / 8) return;
       const value = questionInput.value;
@@ -1828,11 +1808,9 @@
 
   // Anhänge eines gespeicherten Bookmarks. Sie gehören zu der Frage, mit der
   // sie damals rausgegangen sind, und stehen deshalb an ihr im Thread — nicht
-  // im Eingabefeld, das der naechsten Frage gehoert. Reine Metadaten: die
-  // Dateien selbst sind nicht gespeichert. Derselbe Chat, neu gezeichnet
-  // (keepComposer), behaelt die Dateien der Folgefrage wie ihren Text.
-  window.showBookmarkAttachments = function (attachmentsMeta, options) {
-    if (!options?.keepComposer) window.clearPendingAttachments?.();
+  // im Eingabefeld, das der naechsten Frage gehoert (composer-drafts.js).
+  // Reine Metadaten: die Dateien selbst sind nicht gespeichert.
+  window.showBookmarkAttachments = function (attachmentsMeta) {
     window.App?.setThreadQuestionAttachments?.(attachmentsMeta);
   };
 })();

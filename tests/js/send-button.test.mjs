@@ -14,7 +14,7 @@ it("keeps the glyphs and focus through sending, steering and stopping", () => {
     before(window) {
       window.App = {
         agentChat: { steering: () => steering && { title: "Send message" } },
-        runRegistry: { visible: () => ({ runId: "r" }), get: () => ({ runId: "r" }), isExecuting: () => running },
+        runRegistry: { opening: () => "", visible: () => ({ runId: "r" }), get: () => ({ runId: "r" }), isExecuting: () => running },
       };
     },
   });

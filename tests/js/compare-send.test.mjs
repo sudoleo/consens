@@ -18,7 +18,7 @@ const BODY = `
 
 function boot() {
   const user = { uid: "owner", getIdToken: vi.fn(async () => "token") };
-  const harness = loadScripts(["static/js/run-registry.js", "static/js/query-send.js"], {
+  const harness = loadScripts(["static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/query-send.js"], {
     body: BODY,
     before(window) {
       window.auth = { currentUser: user };

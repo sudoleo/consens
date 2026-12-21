@@ -3255,32 +3255,18 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
         // Auswahl in die Antworttitel schreiben würde.
         bookmarkCitationModels = applyBookmarkModelPresentation(bookmark);
         
-        // Die Frage steht über der Antwort; das Eingabefeld unten bleibt frei
-        // für die nächste Frage. Das gilt auch für den Direktvergleich: er
+        // Die Frage steht über der Antwort; das Eingabefeld unten hält den
+        // Entwurf dieses Chats (composer-drafts.js). Das gilt auch für den Direktvergleich: er
         // führt keinen Thread, aber die Frage gehört trotzdem auf den Schirm.
         if (bookmark.query) {
             window.App?.setThreadQuestion?.(displayQuestion);
-            // The same chat drawn anew (openBookmark's check of a cached
-            // view found a change) keeps what was typed meanwhile, its
-            // quote and its files (showBookmarkAttachments).
-            if (!options.keepComposer) {
-                const questionInput = document.getElementById("questionInput");
-                if (questionInput) {
-                    questionInput.value = "";
-                    questionInput.dispatchEvent(new Event("input", { bubbles: true }));
-                    window.syncDemoChipState?.();
-                }
-                // Ein Zitat gehört zu der Antwort, aus der es stammt — auf dem
-                // Schirm steht jetzt eine andere.
-                window.App?.quote?.clear?.();
-            }
             window.App.state.set("lastQuestion", displayQuestion, "run");
         }
 
         // Anhänge des Bookmarks als Vorschau-Chips anzeigen (nur Metadaten,
         // die Dateien selbst sind nicht gespeichert und werden nicht mitgesendet)
         if (typeof window.showBookmarkAttachments === "function") {
-            window.showBookmarkAttachments(bookmark.attachments || [], { keepComposer: options.keepComposer });
+            window.showBookmarkAttachments(bookmark.attachments || []);
         }
     }
     if (directComparison) window.App?.answerReader?.showDirectBookmark?.(bookmark);
@@ -3551,7 +3537,7 @@ function activeBookmarkId() {
   if (visible) return visible.bookmark?.id || "";
   return registry?.getSelectedConversationIdentity?.()?.bookmarkId || "";
 }
-function syncActiveBookmark(bookmarkId = activeBookmarkId()) {
+function syncActiveBookmark(bookmarkId = window.App.runRegistry?.opening?.() || activeBookmarkId()) {
   const container = document.getElementById("bookmarksContainer");
   if (!container) return;
   // A run can report progress many times a second. Only the old and
@@ -3723,7 +3709,7 @@ window.openBookmark = async function (bookmarkId) {
       if (!stillShown || fresh.conversationLoadFailed) return;
       if (bookmarkViewSignature(fresh) !== bookmarkViewSignature(cached)) {
         loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
-          running: fresh.running, keepComposer: true });
+          running: fresh.running });
       }
       rememberBookmarkView(bookmarkId, fresh);
     } catch (error) {
@@ -3733,6 +3719,8 @@ window.openBookmark = async function (bookmarkId) {
   }
   const row = document.querySelector(`.bookmark:not(.run-entry)[data-id="${bookmarkId}"]`);
   row?.classList.add("is-loading");
+  // From here on the field is this chat's; what is sent waits for it.
+  window.App.runRegistry?.beginOpening?.(bookmarkId);
   const opening = showChatOpening(bookmarkId);
   try {
     const view = await loadBookmarkView(bookmarkId);
@@ -3743,6 +3731,7 @@ window.openBookmark = async function (bookmarkId) {
   } catch (error) {
     if (!viewIsCurrent()) return;
     hideChatOpening(opening, { restore: true });
+    window.App.runRegistry?.failOpening?.();
     syncActiveBookmark();
     console.error("Error opening bookmark:", error);
     window.App?.showPopup?.("This chat couldn’t be opened. Try again.");
@@ -3881,8 +3870,9 @@ async function deleteBookmark(bookmarkId) {
       const selectedBasis = window.App.runRegistry?.getSelectedConversationBasis?.();
       if (selectedBasis?.bookmarkId === bookmarkId) {
         window.App.runRegistry?.clearVisible?.();
-        window.clearResponseBoxes?.({ silent: true });
+        window.clearResponseBoxes?.({ silent: true, keepInput: true });
       }
+      window.App.composerDrafts?.drop(bookmarkId);
       document.querySelectorAll(`.bookmark[data-id="${bookmarkId}"]`).forEach(el => el.remove());
       // Only its own: the chat on screen may be another one, and its Share
       // is prepared once, when it opens.
@@ -4403,7 +4393,7 @@ function insertBookmarkRowSoftly(row) {
 }
 function leaveDeletedChat() {
   window.App.runRegistry?.clearVisible?.();
-  window.clearResponseBoxes?.({ silent: true });
+  window.clearResponseBoxes?.({ silent: true, keepInput: true });
   window.App?.setAppTitle?.();
   window.App?.setThreadQuestion?.("");
   const enterHero = () => { document.body.classList.add("is-hero"); window.syncHeroResponseAccess?.(); };

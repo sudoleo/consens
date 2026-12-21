@@ -376,7 +376,7 @@
     input.addEventListener("input", () => { reconcile(); sync(); });
     if (window.ResizeObserver) new ResizeObserver(sync).observe(section);
     window.addEventListener("consensio:run-registry-change", event => {
-      if (!["saved-view", "visible", "visible-cleared", "cleared"].includes(event.detail?.type)) return;
+      if (!["saved-view", "visible", "visible-cleared", "cleared", "opening", "opening-failed"].includes(event.detail?.type)) return;
       revision++;
       sync();
     });

@@ -32,7 +32,7 @@ function boot({ realHistory = false } = {}) {
   const user = { uid: "view-user", getIdToken: vi.fn(async () => "token") };
   const state = new Map();
   const harness = loadScripts(
-    ["static/js/run-registry.js", ...(realHistory ? ["static/js/thread-history.js"] : []), "static/js/agent-activity.js",
+    ["static/js/run-registry.js", "static/js/composer-drafts.js", ...(realHistory ? ["static/js/thread-history.js"] : []), "static/js/agent-activity.js",
       "static/js/run-view.js"],
     {
       body: BODY,

@@ -1,10 +1,10 @@
 /**
  * A file that is still being read belongs to the draft it was added to.
  *
- * Resetting the draft (opening a saved chat, sending) or an
- * account change must discard the late FileReader result instead of letting
- * it reappear as an attachment of the next question. The full module runs;
- * only FileReader is paused.
+ * Sending the draft or an account change must discard the late FileReader
+ * result instead of letting it reappear as an attachment of the next
+ * question; with another chat's draft in the composer (composer-drafts.js) it
+ * arrives in its own. The full module runs; only FileReader is paused.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -56,27 +56,40 @@ async function finish(ctx, reader) {
 const names = ctx => ctx.window.pendingAttachments.map(item => item.name);
 
 describe("attachment import generation", () => {
-  it("drops a late import after the saved-chat reset", async () => {
+  it("brings a late import to its own draft while another one is in the composer", async () => {
     const ctx = boot();
+    const { attachments } = ctx.window.App;
     await pick(ctx, "draft-a.txt");
-    expect(ctx.window.App.attachments.isImporting()).toBe(true);
+    expect(attachments.isImporting()).toBe(true);
 
-    ctx.window.showBookmarkAttachments([]);
-    expect(ctx.window.App.attachments.isImporting()).toBe(false);
+    const put = attachments.exchange(null);
+    expect(attachments.isImporting()).toBe(false);
     await finish(ctx, ctx.readers[0]);
-
     expect(names(ctx)).toEqual([]);
+
+    expect(attachments.exchange(put)).toBeNull();
+    expect(names(ctx)).toEqual(["draft-a.txt"]);
+    expect(attachments.isImporting()).toBe(false);
   });
 
-  it("keeps the draft's files when the same chat is drawn anew", async () => {
-    // firebase.js openBookmark: the background check of the chat on screen
-    // found a change and redraws it with keepComposer. The typed follow-up
-    // and its quote stay, and so do the files added for it.
+  it("still waits for a file that is being read when its draft comes back", async () => {
+    const ctx = boot();
+    const { attachments } = ctx.window.App;
+    await pick(ctx, "draft-a.txt");
+    attachments.exchange(attachments.exchange(null));
+    expect(attachments.isImporting()).toBe(true);
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual(["draft-a.txt"]);
+    expect(attachments.isImporting()).toBe(false);
+  });
+
+  it("keeps the draft's files when a saved chat is drawn", async () => {
+    // The files of its last question belong to that question in the thread.
     const ctx = boot();
     await pick(ctx, "shot.txt", "notes.txt");
     await finish(ctx, ctx.readers[0]);
 
-    ctx.window.showBookmarkAttachments([], { keepComposer: true });
+    ctx.window.showBookmarkAttachments([]);
     expect(ctx.window.App.attachments.isImporting()).toBe(true);
     await finish(ctx, ctx.readers[1]);
 
@@ -104,7 +117,7 @@ describe("attachment import generation", () => {
     // Two files is the per-question limit. The old draft's pending reads must
     // not count against the new draft once it was cleared.
     await pick(ctx, "a1.txt", "a2.txt");
-    ctx.window.clearPendingAttachments();
+    ctx.window.App.attachments.detachForMessage();
     await pick(ctx, "b1.txt", "b2.txt");
     expect(ctx.readers).toHaveLength(4);
 

@@ -1871,11 +1871,6 @@ body:not(.is-hero) .response-section { order: 4; }
 .thread-ask-pending { order: 4; }
 body.thread-message-pending:not(.is-hero) .response-section { order: 3; }
 
-/* Die Dateien sind noch nicht abgegeben (der Lauf kann scheitern), aber sie
-   haengen sichtbar schon an der Nachricht. Zwei Mal dieselben Chips waeren
-   eine Frage zu viel: gehoeren sie zur abgeschickten oder zur naechsten? */
-body.thread-message-pending #attachmentBar { display: none; }
-
 body:not(.is-hero) .input-section {
   order: 5;
   position: sticky;
@@ -2422,6 +2417,11 @@ body.chat-opening:not(.is-hero) .thread-opening {
 
 body.chat-opening:not(.is-hero) .container > :not(.thread-opening, .input-section, .chat-scroll-reserve) {
   display: none !important;
+}
+
+/* The waiting messages and the open question of the chat before go with it. */
+body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold) {
+  display: none;
 }
 
 /* Where the answer will start: below the question as in a live turn. */

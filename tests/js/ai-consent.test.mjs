@@ -121,7 +121,7 @@ describe("window.sendQuestion", () => {
       body: '<textarea id="questionInput">Is it safe?</textarea><button id="sendButton"></button>',
       before(window) {
         window.App = {
-          runRegistry: { visible: () => null, claimStartAction: () => true, getSelectedConversationBasis: () => null },
+          runRegistry: { opening: () => "", visible: () => null, claimStartAction: () => true, getSelectedConversationBasis: () => null },
           composerInvite: { sendAsGuest: () => false },
           agentChat: { isSelected: () => agent, send: async () => { calls.agentSends += 1; } },
           aiConsent: { ensure: async () => { calls.asked += 1; return agreed; } },

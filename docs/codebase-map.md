@@ -1088,8 +1088,8 @@ Geladen werden (Reihenfolge ist Vertrag, steht in `static/js/bundles.json`,
 siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
 iPhone-App, und `App.saveFile`; seit 2026-12-10), `app-bootstrap.js`, `app-state.js`,
-`auth-session-state.js`, `run-registry.js`, `watch-state.js` und
-`error-reporter.js` (Gruppe
+`auth-session-state.js`, `run-registry.js`, `composer-drafts.js`,
+`watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
@@ -1158,6 +1158,29 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Ansicht; Sichtwechsel ändern niemals die Ausführung. Pro Chat-/Bookmark-
   Basis verhindert ein Lock zwei gleichzeitige Follow-ups; bei unklarer
   serverseitiger Turn-Disposition bleibt der Fence bis zum Session-Reset.
+  Ein gewählter Chat, dessen Ansicht noch lädt, steht in `opening()`
+  (`beginOpening(id)`/`failOpening()` aus `firebase.js openBookmark`, Ereignisse
+  `opening`/`opening-failed`). `visible()` ist solange noch der Chat davor,
+  den die Seite nur verdeckt: **Was auf den Schirm oder ins Eingabefeld wirkt,
+  fragt deshalb `onScreen(runId)` oder `opening()`, nicht `isVisible`.**
+  `whenOpened()` löst sich mit `true`, sobald der gewählte Chat steht, und mit
+  `false`, wenn er nicht kommt oder ein anderer gewählt wurde.
+- **`composer-drafts.js`** (Head-Bundle, direkt nach `run-registry.js`) — das
+  Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
+  Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
+  Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
+  Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
+  Jeder Tausch schickt ein `input`-Ereignis, damit Höhe, Senden-Knopf und
+  Diktat mitgehen. Nichts anderes leert oder füllt das Feld beim
+  Chatwechsel. Höchstens 20 Entwürfe, Dateien zusammen bis 60 MB (base64),
+  die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
+  vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
+  anderer wirklich steht. `App.composerDrafts` = `{giveBack, forget, drop, waiting}`:
+  `giveBack(context, {text, quote, files, after})` bringt eine nicht
+  gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
+  steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
+  zum gelöschten Chat, und `waiting()` hält das automatische Neuladen auf
+  (`app-update.js`). Tests: `tests/js/composer-drafts.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,
@@ -4183,14 +4206,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Dialog, sondern in der Vorschau neben dem Chat (`openInFileViewer` →
   `App.fileViewer.open`); hier bleiben Bilder samt Galerie und Word-Dateien
   eines Compare-Chats (nur Name und Bytes im Browser, kein Text vom Server).
-  Jeder Import gehört zu einer Entwurfs-Generation: `clearPendingAttachments`,
-  `detachForMessage` und `consensio:auth-state` beginnen eine neue, verwerfen
-  verspätete FileReader-/Verkleinerungsergebnisse und setzen den
-  Pending-Zähler zurück, sodass eine alte Datei weder im nächsten Entwurf
-  auftaucht noch dessen Dateilimit belegt. Ein gespeicherter Agent-Upload
-  nimmt nur seine eigenen Dateien aus dem Composer
-  (`App.attachments.releaseStored`); was währenddessen dazukam oder noch
-  gelesen wird, gehört der nächsten Nachricht.
+  Die Dateien eines Entwurfs liegen in einer Ablage `{reads, files}`, jeder
+  Import hält seine eigene: `App.attachments.exchange(ablage)` legt eine
+  andere ins Feld und gibt die bisherige zurück (`composer-drafts.js`), eine
+  spät gelesene Datei landet so in dem Entwurf, für den sie gewählt wurde.
+  `detachForMessage` und `consensio:auth-state` verwerfen die Ablage samt
+  verspäteten FileReader-/Verkleinerungsergebnissen (`files = null`), sodass
+  eine alte Datei weder im nächsten Entwurf auftaucht noch dessen Dateilimit
+  belegt. Die Dateien einer Nachricht verlassen das Feld beim Senden, im
+  Agenten vor dem Hochladen: was danach dazukommt, gehört der nächsten.
   `window.App.attachments.isImporting()` meldet laufende Imports;
   `window.sendQuestion` (Vergleich und Agent) sendet währenddessen nicht und
   zeigt einen Hinweis.
@@ -4206,9 +4230,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `messageMeta()` liefert dieselben Metadaten, ohne die Dateien abzugeben: die
   Blase der gerade abgeschickten Frage (`#threadPendingAsk`) zeigt die Chips
   schon, waehrend der Composer die Daten noch haelt — ein Lauf, der nicht
-  stattfindet, gibt Text UND Anhänge unveraendert zurueck. Solange sie schwebt,
-  blendet `body.thread-message-pending` den Composer-`#attachmentBar` aus,
-  damit dieselben Chips nicht zweimal dastehen.
+  stattfindet, gibt Text UND Anhänge unveraendert zurueck.
 - **`user-settings.js`** (Head-Bundle, erste Datei) — `App.userSettings`:
   **einziger Besitzer der Kontoeinstellungen** (Modus, Agent-Modell und
   -Einstellungen, Check sources, Modellauswahl, System-Prompt, drei
@@ -7759,9 +7781,12 @@ bedienbar. `agentChat.syncComposer()` erhält vorhandene ARIA-Beschreibungen und
 setzt nach der gemeinsamen Follow-up-Projektion den passenden Agent-Platzhalter:
 Einstieg, Entwurf während der Antwort oder Folgefrage im bestehenden Chat.
 
-Fehler/Stop vor dem ersten `/agent`-Request stellen den unveränderten Entwurf
-mit getrenntem Zitat wieder her. Dafür gelten Kontobindung, sichtbarer Run und
-ein unveränderter leerer Composer; neuere Texte/Zitate/Anhänge bleiben erhalten.
+Fehler/Stop vor dem ersten `/agent`-Request geben den unveränderten Entwurf mit
+getrenntem Zitat und seinen Dateien an seinen Chat zurück
+(`composerDrafts.giveBack`): ins Feld, wenn der Chat auf dem Schirm steht, sonst
+in dessen Entwurf. Dafür gilt die Kontobindung. Steht im Feld schon Neueres,
+kommen nur die Dateien dazu; die Worte stehen weiter in der Nachricht im
+Thread, wo der Stift sie zurückholt.
 Nach Dispatch erfolgt keine automatische Rückgabe als ungesendete Nachricht:
 die bestehende reine Recovery bleibt für unklaren Serverstatus zuständig.
 
@@ -9698,10 +9723,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Der Chat, der schon auf dem Schirm steht (seine Zeile erneut, „…“ → Share),
   wird seit 2026-10-31 gar nicht neu gezeichnet, nur geprüft: Folgefrage,
   Zitat und Anhänge im Composer bleiben. Zeichnet die Prüfung einen Chat
-  wegen einer echten Änderung neu (`loadSingleBookmarkUI(..., {keepComposer: true})`),
-  bleiben die inzwischen getippte Folgefrage und das Zitat seit 2026-11-03 auch,
-  und ihre Anhänge (`showBookmarkAttachments(meta, {keepComposer})` leert den
-  Composer dann nicht). Für Agent-Chats leert `renderSavedResponses` die
+  wegen einer echten Änderung neu (`loadSingleBookmarkUI`),
+  bleiben sie auch: Das Zeichnen eines Chats rührt das Eingabefeld nie an, es
+  gehört `composer-drafts.js`. Für Agent-Chats leert `renderSavedResponses` die
   alten Vergleichsfelder. Nur die Agent-Ansicht rendert die Antwort.
   Sonst zeigt `showChatOpening` sofort Frage (aus der Listen-Meta) und
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
@@ -9710,7 +9734,14 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   (`/bookmarks/{id}/conversation`, jetzt nur per Bookmark-ID) **parallel**; ein
   fehlendes, fehlerhaftes oder fremdes Transkript (`chat_id` ≠ Detail) fällt wie
   bisher auf die gespeicherten Fortsetzungsdaten zurück. Jedes Registry-
-  Sichtereignis räumt eine noch stehende Öffnung weg.
+  Sichtereignis räumt eine noch stehende Öffnung weg. **Senden während des
+  Ladens** wartet auf den gewählten Chat (`query-send.js chatOpened` über
+  `runRegistry.whenOpened()`; Enter, Knopf, Diktat, Beispielfragen und Compare
+  laufen alle durch `sendQuestion`): Kommt er nicht, wird ein dritter gewählt
+  oder ändern sich inzwischen die Worte, geht nichts raus, und der Text
+  wartet in seinem Chat. Solange sind weder Stop noch Zwischennachricht
+  des verdeckten Laufs erreichbar, und dessen Warteschlange und Freigabekarte
+  sind ausgeblendet.
 - **Chatliste: Zeilen, Menü, Löschen mit Undo (seit 2026-10-20, Apple-Audit
   E2/E5/H11/C7/A11/C12).** Eine gespeicherte Zeile ist `div.bookmark[data-id]`
   mit `p[role=button][tabindex=0]` (Titel = Tastatur-Bedienelement, Enter/Leertaste
@@ -16152,9 +16183,10 @@ Dateiliste unter der Antwort mehr:
 - Entfernen nur über das Overflow-Menü (⋯) mit expliziter Bestätigung; der Fokus
   startet auf „Cancel“. Alle Download-/Menü-Buttons haben sprechende `aria-label`s.
 - `upload()` zeigt Fortschritt ohne die Liste zu leeren. Scheitert eine Datei,
-  bleibt sie mit Serverbegründung am Composer-Chip
-  (`App.attachments.markError(file, message)`), `context.metadata.uploadFailed`
-  wird gesetzt und der Fehler lautet „Couldn't upload <Name>. <Grund>“.
+  steht die Serverbegründung an ihr (`context.attachments[].error`); mit der
+  Nachricht kommt sie als Chip mit diesem Grund ins Feld zurück
+  (`agent-chat.js restoreUnsentDraft`), und der Fehler lautet „Couldn't upload
+  <Name>. <Grund>“.
   Nachrichten-Chips (`setThreadQuestionAttachments`) tragen optional `warnings`
   und zeigen dann „Partly read“. Bilder sind seit 2026-10-05 nie „partly read“:
   für Vision-Modelle vollständig, Modelle ohne Bildverständnis bekommen eine eigene

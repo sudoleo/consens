@@ -435,7 +435,7 @@ describe('private Agent workspace', () => {
     const { window, document, dom } = boot({ files: [UPLOAD] });
     await window.App.agentWorkspace.refresh(CHAT);
     const marks = [];
-    window.App.attachments = { markError: vi.fn(), markUploading: (run, files) => marks.push([run, files.map(f => f.name)]) };
+    window.App.attachments = { markUploading: (run, files) => marks.push([run, files.map(f => f.name)]) };
     const releases = [];
     let stored = 0;
     window.fetch = vi.fn((path, options) => options?.method === 'POST'
@@ -455,37 +455,6 @@ describe('private Agent workspace', () => {
     expect(marks.at(-1)).toEqual(['run-1', []]);
     expect(context.metadata.fileIds).toEqual(['1'.repeat(32), '2'.repeat(32)]);
     expect(context.attachments).toEqual([]);
-    dom.window.close();
-  });
-
-  // The message's files stay in the composer until stored (a failed upload
-  // marks them there); a file added meanwhile is the next message's.
-  it('takes only the stored files out of the composer, not one added during the upload', async () => {
-    const { window, dom } = loadScripts(['static/js/attachments.js', 'static/js/agent-workspace.js'], {
-      body: `${ANSWER}<div class="chat-input-container"><button id="attachTrigger"></button><div id="attachMenu"></div>
-        <button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar"></div>
-        <textarea id="questionInput"></textarea></div>`,
-      before(target) {
-        target.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
-        target.App = { agentChat: { isSelected: () => true }, showPopup: vi.fn(), agentGoogle: { refreshActions: vi.fn() },
-          runRegistry: { isAuthCurrent: () => true, visible: () => null, isExecuting: () => false,
-            getSelectedConversationBasis: () => ({ chatId: CHAT, turnId: TURN_TWO, currentTurn: { id: TURN_TWO } }) } };
-      },
-    });
-    const sent = { name: 'report.pdf', mime: 'application/pdf', size: 10, data: 'data:application/pdf;base64,eA==' };
-    const next = { name: 'next.png', mime: 'image/png', size: 7, data: 'data:image/png;base64,iVBO' };
-    window.pendingAttachments = [{ ...sent }];
-    const release = [];
-    window.fetch = vi.fn((path, options) => options?.method === 'POST'
-      ? new Promise(resolve => release.push(() => resolve({ ok: true, json: async () => ({ file: { ...UPLOAD, name: 'report.pdf', warnings: [] } }) })))
-      : Promise.resolve(reply([UPLOAD])));
-    const context = { runId: 'run-1', metadata: { chatId: CHAT }, consensus: {}, attachments: window.getAttachmentsPayload() };
-    const pending = window.App.agentWorkspace.upload(context, {}, new AbortController().signal);
-    await vi.waitFor(() => expect(release).toHaveLength(1));
-    window.pendingAttachments = [...window.pendingAttachments, { ...next }];
-    release[0]();
-    await pending;
-    expect(window.pendingAttachments.map(file => file.name)).toEqual(['next.png']);
     dom.window.close();
   });
 
@@ -637,17 +606,15 @@ describe('private Agent workspace', () => {
     dom.window.close();
   });
 
-  it('keeps a failed upload in the composer with its reason', async () => {
+  it('keeps a failed upload with its reason', async () => {
     const { window, dom } = boot({ files: [] });
-    window.App.attachments = { markError: vi.fn() };
     window.fetch = vi.fn(async (path, options) => options?.method === 'POST'
       ? { ok: false, json: async () => ({ detail: 'Page limit: 80 pages.' }) } : reply([]));
     const file = { name: 'big.pdf', mime: 'application/pdf', size: 10, data: 'eA==' };
     const context = { metadata: { chatId: CHAT }, consensus: {}, attachments: [file] };
     await expect(window.App.agentWorkspace.upload(context, {}, new AbortController().signal)).rejects.toThrow("Couldn’t upload big.pdf. Page limit: 80 pages.");
-    expect(window.App.attachments.markError).toHaveBeenLastCalledWith(file, 'Page limit: 80 pages.');
-    expect(context.attachments).toEqual([file]);
-    expect(context.metadata.uploadFailed).toBe(true);
+    // The run keeps it for the composer it returns to (agent-chat.js restoreUnsentDraft).
+    expect(context.attachments).toEqual([{ ...file, error: 'Page limit: 80 pages.' }]);
     dom.window.close();
   });
 

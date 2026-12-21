@@ -54,6 +54,10 @@
           "file": "static/js/run-registry.js",
           "note": "Browser-session RunContext owner. Must load before firebase.js so bookmark persistence and logout can address runs explicitly."
         },
+        {
+          "file": "static/js/composer-drafts.js",
+          "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
+        },
         "static/js/watch-state.js",
         {
           "file": "static/js/error-reporter.js",

@@ -259,15 +259,16 @@ describe("composer attachment tray", () => {
     expect(document.activeElement).toBe(document.getElementById("attachTrigger"));
   });
 
-  it("shows an Agent upload failure on the pending chip and clears it again", () => {
+  it("shows an Agent upload failure on the pending chip", () => {
     const { window, document } = boot();
-    expect(window.App.attachments.markError({ ...FILE }, "Page limit: 80 pages.")).toBe(true);
+    window.pendingAttachments = [{ ...FILE, error: "Page limit: 80 pages." }];
+    window.renderAttachmentChips();
     const chip = document.querySelector("#attachmentBar .attachment-chip");
     expect(chip.classList.contains("has-error")).toBe(true);
     expect(chip.querySelector(".attachment-chip-size").textContent).toBe("Couldn’t upload · Page limit: 80 pages.");
     expect(window.getAttachmentsPayload()[0].data).toBe(FILE.data);
-    window.App.attachments.markError({ ...FILE }, "");
-    expect(document.querySelector("#attachmentBar .attachment-chip").classList.contains("has-error")).toBe(false);
+    // Sent again without the old reason.
+    expect(window.getAttachmentsPayload()[0]).not.toHaveProperty("error");
   });
 
   it("marks sent Agent files that were only partly readable", () => {

@@ -427,8 +427,8 @@
 
         // Datei-Anhaenge sind nach static/js/attachments.js ausgelagert
         // (window.pendingAttachments, window.renderAttachmentChips,
-        // window.clearPendingAttachments, window.getAttachmentsPayload,
-        // window.showBookmarkAttachments). Alle Aufrufer nutzen window.*.
+        // window.getAttachmentsPayload, window.showBookmarkAttachments).
+        // Alle Aufrufer nutzen window.*.
 
         // Diese Funktion prüft den Status sofort beim Laden
         async function checkUserStatusOnLoad(user) {
@@ -953,17 +953,14 @@
           if (document.getElementById("watchDashboard")?.hidden === false) {
             document.getElementById("viewSwitchConsensus")?.click();
           }
-          window.clearResponseBoxes?.({ silent: true });
+          window.clearResponseBoxes?.({ silent: true, keepInput: true });
           window.clearPreparedBookmarkShareResult?.();
           window.App.state.set("currentEvidenceSources", [], "evidence");
           window.App.state.set("consensusCitationMeta", null, "consensus");
 
+          // The new chat's own draft is in the field (composer-drafts.js).
           const input = document.getElementById("questionInput");
-          if (input) {
-            input.value = "";
-            input.disabled = false;
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-          }
+          if (input) input.disabled = false;
           const enterHero = () => {
             document.body.classList.add("is-hero");
             window.syncHeroResponseAccess?.();
@@ -1787,8 +1784,6 @@
             inputBox.dispatchEvent(new Event("input", { bubbles: true }));
             window.syncDemoChipState?.();
           }
-          // Das Zitat gehoert zu der Antwort, die hier gerade geloescht wird.
-          window.App.quote?.clear?.();
           window.App.setAppTitle();
           window.App.setThreadQuestion?.("");
           window.App.state.set("lastQuestion", "", "run");

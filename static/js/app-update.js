@@ -67,7 +67,7 @@
     const registry = App.runRegistry;
     if (!registry || registry.activeCount() > 0) return false;
     if ((window.pendingAttachments || []).length || App.attachments?.isImporting?.()) return false;
-    if (App.quote?.has?.()) return false;
+    if (App.quote?.has?.() || App.composerDrafts?.waiting()) return false;
     if (String(document.getElementById("questionInput")?.value || "").trim()) return false;
     const active = document.activeElement;
     if (active?.matches?.(TYPING) && String(active.value ?? active.textContent ?? "").trim()) return false;

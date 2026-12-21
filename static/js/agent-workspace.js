@@ -1202,10 +1202,7 @@
     const waiting = index => App.attachments?.markUploading?.(context.runId, files.slice(index));
     const stopped = () => App.attachments?.markUploading?.(context.runId, []);
     const result = [];
-    if (files.length) {
-      for (const file of files) App.attachments?.markError?.(file, '');
-      if (chat !== chatId) refresh(chatId);
-    }
+    if (files.length && chat !== chatId) refresh(chatId);
     for (const [index, file] of files.entries()) {
       if (!App.runRegistry.isAuthCurrent(context) || signal.aborted) { stopped(); throw new DOMException('Stopped', 'AbortError'); }
       context.consensus.error = null;
@@ -1220,10 +1217,10 @@
       } catch (failure) {
         stopped();
         if (failure.name === 'AbortError' || signal.aborted) throw failure;
-        context.metadata.uploadFailed = true;
-        // The file stays in the composer with the reason on its chip, so it can
-        // be removed or replaced and the message sent again.
-        App.attachments?.markError?.(file, fileError(failure, 'upload'));
+        // The file returns to the composer with the reason on its chip
+        // (agent-chat.js restoreUnsentDraft), so it can be removed or replaced
+        // and the message sent again.
+        file.error = String(fileError(failure, 'upload')).slice(0, 300);
         if (result.length) refresh(chatId, true);
         // Offline or unreachable is the message's problem, not the file's:
         // the run says so and puts the message back (agent-chat.js failRun).
@@ -1236,10 +1233,7 @@
     context.metadata.fileIds = result.map(file => file.id);
     context.attachmentMeta = result;
     context.attachments = []; // Bytes never belong in saved turns or bookmarks.
-    if (result.length) {
-      App.attachments?.releaseStored?.(files);
-      await refresh(chatId, true);
-    }
+    if (result.length) await refresh(chatId, true);
     return result;
   }
 

@@ -609,9 +609,8 @@ def test_selecting_answer_text_offers_asking_about_it():
     assert "> ${" not in quote
     assert "window.App.quote?.compose?.(draftQuestion) ?? draftQuestion" in query
     # Ein geplatzter Lauf gibt Entwurf UND Zitat unveraendert zurueck.
-    assert "metadata: { draftQuestion, quotedContext }" in query
-    assert "input.value = context.metadata.draftQuestion" in query
-    assert "window.App.quote?.set?.(context.metadata.quotedContext)" in query
+    assert "draftQuestion, quotedContext }" in query
+    assert "text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext" in query
 
 
 def test_logout_clears_the_loaded_run_and_aborts_active_streams():

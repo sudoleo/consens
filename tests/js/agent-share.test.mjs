@@ -27,7 +27,7 @@ const respond = (data, status = 200) => ({ ok: status < 400, status, headers: { 
 function agentApp({ refuse = null } = {}) {
   let answer = 0;
   const calls = [];
-  const app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/token-budget.js",
+  const app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js",
     "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js", "static/js/thread-history.js",
     "static/js/agent-chat.js", "static/js/run-view.js",
     "static/js/modal-dialog.js", "static/js/watch-state.js", "static/js/answer-copy.js", "static/js/share-dialog.js",

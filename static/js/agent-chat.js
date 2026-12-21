@@ -1494,15 +1494,6 @@
   function runningPlaceholder(hold) {
     return hold?.ask === 'secret' ? 'Paste the key above' : hold ? 'Or write to the agent…' : 'Message the agent…';
   }
-  // Attachments still in the composer are this run's own when an upload
-  // failed (agent-workspace keeps the chips and marks the run).
-  function ownAttachmentsRemain(context) {
-    const pending = window.getAttachmentsPayload?.() || [];
-    if (!pending.length) return true;
-    if (context.metadata.uploadFailed === true) return true;
-    const own = (context.attachmentMeta || []).map(item => `${item.name}:${item.size || 0}`).sort().join('|');
-    return own === pending.map(item => `${item.name}:${item.size || 0}`).sort().join('|');
-  }
   // A message the server refused before starting leaves no sidebar entry:
   // a new chat's run row disappears, a follow-up's row returns to its saved chat.
   function releaseRunRow(context) {
@@ -1514,18 +1505,22 @@
         : { id: context.basis.bookmarkId, title: context.basis.title || context.basis.question }, context.runId);
     } else row.remove();
   }
+  // A message that was not sent goes back to its chat (composer-drafts.js),
+  // with its quotation and its files. Beside a newer draft in the field its
+  // words stay in the thread, where the pencil still brings them back; its
+  // files have no other place than the field.
   function restoreUnsentDraft(context) {
-    if ((context.metadata.requestSent && !context.metadata.restoreDraft) || context.metadata.draftRestored || !registry.isAuthCurrent(context)
-        || !registry.isVisible(context.runId)) return;
-    const input = document.getElementById('questionInput');
-    // Never replace a newer draft, quotation, attachment, or another chat's composer.
-    if (!input || input.value || App.quote?.text?.() || !ownAttachmentsRemain(context)) return;
+    if ((context.metadata.requestSent && !context.metadata.restoreDraft) || context.metadata.draftRestored
+        || !registry.isAuthCurrent(context)) return;
     context.metadata.draftRestored = true;
-    if (context.basis) registry.selectConversationBasis(context.basis);
-    input.value = context.metadata.draftQuestion;
-    if (context.metadata.quotedContext) App.quote?.set?.(context.metadata.quotedContext);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    App.composer?.expand?.();
+    const files = (context.attachments || []).map(file => ({ ...file }));
+    const here = registry.onScreen(context.runId);
+    if (here && (document.getElementById('questionInput')?.value || App.quote?.text?.())) {
+      if (files.length) App.composerDrafts?.giveBack(context, { files });
+      return;
+    }
+    if (here && context.basis) registry.selectConversationBasis(context.basis);
+    App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext, files });
   }
   // The pencil at the newest message of an Agent chat (#threadAsk): it puts
   // the message back into the box to be edited and sent again as a new one;
@@ -1792,7 +1787,8 @@
   }
   // What Send does now: null when it stops the response (an empty field).
   function steering() {
-    const context = registry.visible();
+    // While another chat loads, the field is already that chat's.
+    const context = registry.opening() ? null : registry.visible();
     const text = String(document.getElementById("questionInput")?.value || "").trim();
     if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId) || !text) return null;
     const hold = openHold(context);
@@ -1803,7 +1799,7 @@
   // ``now`` (Ctrl/Cmd+Enter, app-init.js): the message breaks off what runs.
   // In an empty field the shortcut is the "Send now" of the waiting rows.
   async function steer({ now = false } = {}) {
-    const context = registry.visible();
+    const context = registry.opening() ? null : registry.visible();
     const input = document.getElementById("questionInput");
     if (now && input && !input.value.trim()) return hurryWaiting(context);
     if (!steering() || !input) return false;
@@ -1961,10 +1957,10 @@
       App.showPopup?.(App.t("Not sent: “{text}”. You had opened another chat before the response ended.",
         { text: queueStart(queue) }));
     };
-    if (!registry.isVisible(context.runId)) { elsewhere(); return; }
+    if (!registry.onScreen(context.runId)) { elsewhere(); return; }
     if (context.status === "succeeded" && !input.value.trim()) {
       setTimeout(() => {
-        if (!registry.isVisible(context.runId)) { elsewhere(); return; }
+        if (!registry.onScreen(context.runId)) { elsewhere(); return; }
         if (input.value.trim() || registry.isExecuting(registry.visible()?.runId)) return;
         input.value = text;
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2866,7 +2862,7 @@
     try {
       if (await resumeState(record) !== "running") return false;
       const basis = registry.getSelectedConversationBasis();
-      if (registry.visible() || basis?.bookmarkId !== bookmarkId || window.auth?.currentUser?.uid !== uid) return false;
+      if (registry.visible() || registry.opening() || basis?.bookmarkId !== bookmarkId || window.auth?.currentUser?.uid !== uid) return false;
       if (registry.list().some(run => run.requestIdentity === requestId)) return false;
       record.title = basis.title || turn.question;
       // A chat with earlier turns: a reload resumes it as the follow-up it
@@ -2927,7 +2923,7 @@
       adopt(context, result);
       // The resumed view shows only this message; a follow-up's chat opens
       // whole once its answer is saved (with a basis it stands whole already).
-      if (record.followup && !basis && registry.isVisible(context.runId)) window.openBookmark?.(body.bookmark_id);
+      if (record.followup && !basis && registry.onScreen(context.runId)) window.openBookmark?.(body.bookmark_id);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
       failRun(context, error);
@@ -3477,7 +3473,8 @@
             googleSelection: retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true,
             temporary, projectId },
-          metadata: { draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
+          // unsent: until the request goes out (composer-drafts.js).
+          metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
             agentActivity: [], agentSettings: { ...settings, label: catalog?.models.find(model => model.id === settings.model_id)?.label } },
@@ -3512,6 +3509,9 @@
       App.clearQuestionDraft?.();
       if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
       App.quote?.clear?.();
+      // Its files go with it: left in the field until stored, they went along
+      // to whatever chat was opened meanwhile.
+      App.attachments?.detachForMessage?.();
     }
     App.composer?.collapse?.({ force: true });
     if (!recovery && !retry) App.revealSentMessage?.();
@@ -3546,6 +3546,7 @@
       if (!retry) await App.agentWorkspace?.upload(context, headers, signal);
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       context.metadata.requestSent = true;
+      context.metadata.unsent = false;
       if (!recovery) App.trackAsk?.(context);
       context.phase = "answers";
       context.consensus.status = "streaming";

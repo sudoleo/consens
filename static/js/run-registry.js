@@ -19,6 +19,11 @@
   let visibleRunId = null;
   let selectedConversationBasis = null;
   let visibleSavedView = null;
+  // The chosen chat whose view still loads. Until it is shown the registry
+  // keeps the chat before, which the page only hides: a load that fails gives
+  // it back. What is typed or sent meanwhile is meant for the chosen one.
+  let openingBookmarkId = "";
+  let openingWaiters = [];
   let projector = null;
   let sequence = 0;
   let lastStartClaimAt = 0;
@@ -110,6 +115,39 @@
       if (EXECUTING.has(context.status)) count += 1;
     });
     return count;
+  }
+
+  function beginOpening(bookmarkId) {
+    settleOpening("");
+    openingBookmarkId = cleanId(bookmarkId);
+    if (openingBookmarkId) emit("opening", null);
+  }
+
+  // Whatever the view shows next ends the wait: the chosen chat, or another.
+  function settleOpening(shownBookmarkId) {
+    if (!openingBookmarkId) return;
+    const shown = openingBookmarkId === shownBookmarkId;
+    openingBookmarkId = "";
+    openingWaiters.splice(0).forEach(resolve => resolve(shown));
+  }
+
+  function failOpening() {
+    if (!openingBookmarkId) return;
+    settleOpening("");
+    emit("opening-failed", null);
+  }
+
+  // Resolves once the view is decided: true when the chosen chat is on screen
+  // (at once when none is loading), false when it is not coming.
+  function whenOpened() {
+    if (!openingBookmarkId) return Promise.resolve(true);
+    return new Promise(resolve => openingWaiters.push(resolve));
+  }
+
+  // The chat this run belongs to is the one the page shows. isVisible alone is
+  // also true for the chat hidden behind one that loads.
+  function onScreen(runId) {
+    return !openingBookmarkId && isVisible(runId);
   }
 
   function emit(type, context = null) {
@@ -282,6 +320,7 @@
 
     runs.set(runId, context);
     if (conversationLockKey) conversationLocks.set(conversationLockKey, runId);
+    settleOpening(context.bookmark.id);
     visibleRunId = runId;
     visibleSavedView = null;
     selectedConversationBasis = null;
@@ -354,6 +393,7 @@
   function show(runId, { selectConversation = true } = {}) {
     const context = get(runId);
     if (!context) return false;
+    settleOpening(context.bookmark.id);
     visibleRunId = context.runId;
     visibleSavedView = null;
     if (selectConversation) selectedConversationBasis = basisFromContext(context);
@@ -363,6 +403,7 @@
   }
 
   function showSavedView(view, basis = null) {
+    settleOpening(cleanId(view?.bookmarkId));
     visibleRunId = null;
     visibleSavedView = cloneValue(view || null);
     selectedConversationBasis = normalizeBasis(basis);
@@ -371,6 +412,7 @@
   }
 
   function clearVisible({ keepConversationBasis = false } = {}) {
+    settleOpening("");
     visibleRunId = null;
     visibleSavedView = null;
     if (!keepConversationBasis) selectedConversationBasis = null;
@@ -559,6 +601,7 @@
     runs.clear();
     conversationLocks.clear();
     blockedBookmarkIds.clear();
+    settleOpening("");
     visibleRunId = null;
     selectedConversationBasis = null;
     visibleSavedView = null;
@@ -644,6 +687,11 @@
     setPhase,
     isExecuting,
     isVisible,
+    onScreen,
+    opening: () => openingBookmarkId,
+    beginOpening,
+    failOpening,
+    whenOpened,
     isAuthCurrent,
     visible,
     show,

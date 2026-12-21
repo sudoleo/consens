@@ -19,7 +19,7 @@ const CATALOG = { token_budget: { remaining: 188878, limit: 250000, observed_at:
 // progress"), which most cases here look at line by line; the calm view
 // every account starts with has its own cases (agent-calm-progress.test.mjs).
 function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, live = false, detailed = true } = {}) {
-  const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
+  const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
     ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/agent-chat.js"], {
     body,
     before(window) {
