@@ -1,5 +1,5 @@
 {
-  "sources": "20f6697922e1",
+  "sources": "ee50a28e30fd",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -641,7 +641,7 @@
   ],
   "styles": {
     "app": "/static/dist/app.1975e82a667d.css",
-    "home": "/static/dist/home.4d06ca211c84.css",
+    "home": "/static/dist/home.be498aa9fa55.css",
     "landing": "/static/dist/landing.b6f879720ff3.css",
     "public": "/static/dist/public.7865cabe56d5.css"
   },
@@ -701,7 +701,7 @@
     },
     "home": {
       "entry": "static/css/landing-chat.css",
-      "hash": "22d378d6eede",
+      "hash": "22fc0eab05e8",
       "inputs": [
         "static/css/foundation.css",
         "static/css/landing-chat.css",
@@ -710,6 +710,7 @@
         "static/css/public-nav.css",
         "static/css/public-tokens.css",
         "static/css/status-palette.css",
+        "static/css/sunday-ride.css",
         "static/css/typography.css"
       ]
     },
@@ -758,8 +759,8 @@
     "firebase.a2faf23e394d.js",
     "head.64560874dbc3.js",
     "head.ba20ce72d572.js",
+    "home.4d06ca211c84.css",
     "home.32d04db3d83a.css",
-    "home.e01a0c879861.css",
     "landing.afb469e72fcc.css",
     "landing.e0001d114905.css",
     "public.d34e38eaedcc.css",

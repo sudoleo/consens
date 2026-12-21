@@ -175,79 +175,115 @@
       </div>
     </section>
 
-    {% macro reel(kind, ident, height, duration) %}
-      {% set base = films ~ kind %}
-      <figure class="reel" aria-labelledby="{{ ident }}-heading">
-        <div class="screen">
-          <video muted playsinline preload="none" width="1648" height="{{ height }}" lang="{{ film_language }}"
-                 aria-labelledby="{{ ident }}-heading" aria-describedby="{{ ident }}-script"
-                 poster="{{ asset_url(base ~ '-light.webp') }}" data-dark-poster="{{ asset_url(base ~ '-dark.webp') }}"
-                 data-light="{{ asset_url(base ~ '-light.mp4') }}" data-dark="{{ asset_url(base ~ '-dark.mp4') }}"></video>
+    <section class="scene" id="websites" aria-labelledby="examples-title" data-example="websites">
+      <span class="lc-anchor" id="workspace" aria-hidden="true"></span>
+      <span class="lc-anchor" id="watch" aria-hidden="true"></span>
+      <div class="ct-layout">
+        <div class="ct-intro">
+          <h2 id="examples-title">What can Consens<br> do for you?</h2>
+          <div class="ct-choices" role="group" aria-label="Choose an example">
+            <div>
+              <button type="button" class="ct-choice" data-example="websites" aria-pressed="true" aria-controls="ct-page" aria-describedby="websites-summary">
+                <span>Build a website</span><small>Website</small>
+                <span class="chevron" aria-hidden="true"></span>
+              </button>
+              <p id="websites-summary">“Make us a page for our Sunday ride so we can compare the two routes.”</p>
+            </div>
+            <div>
+              <button type="button" class="ct-choice" data-example="workspace" aria-pressed="false" aria-controls="ct-browser" aria-describedby="workspace-summary">
+                <span>Work in the browser</span><small>Browser</small>
+                <span class="chevron" aria-hidden="true"></span>
+              </button>
+              <p id="workspace-summary" hidden>“Open the Allez Sport on the Specialized site. I’ll take over for a moment to pick the colour.”</p>
+            </div>
+            <div>
+              <button type="button" class="ct-choice" data-example="watch" aria-pressed="false" aria-controls="ct-watch" aria-describedby="watch-summary">
+                <span>Watch the price</span><small>Watch</small>
+                <span class="chevron" aria-hidden="true"></span>
+              </button>
+              <p id="watch-summary" hidden>“Check the price every morning. Let me know when the bike drops <span class="ct-amount">below €1,600</span>.”</p>
+            </div>
+          </div>
+          <div class="ct-fallback">
+            <p>“Make us a page for our Sunday ride so we can compare the two routes.”</p>
+            <p>Your agent can browse the web, work with files and run code on your virtual PC. Take over the browser at any time or work in the terminal yourself.</p>
+            <p>Set your price limit. A Watch checks the bike’s price every morning at eight. When it drops below €1,600, you get a message in the chat.</p>
+          </div>
         </div>
-        <div class="reel-tools">
-          <button type="button" class="play-clip" aria-label="Play video" data-show="Play video" data-hide="Pause video" data-label="Replay video">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16l13-8Z"/></svg>
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 10a8.3 8.3 0 1 1 0 5M3 4v6h6"/></svg>
-          </button>
-          <input aria-label="Video position" type="range" min="0" max="{{ duration }}" step="0.05" value="0">
-          <span class="reel-clock" data-i18n-skip>0:{{ duration }}</span>
-          <button type="button" class="expand" aria-label="Full screen" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg>
-          </button>
+        <div class="ct-stage">
+          {% include "partials/sunday_ride.html" %}
+          <section id="ct-browser" class="ct-piece ct-browse" aria-label="Browser example" inert>
+            <div class="ct-bar">
+              <div id="ct-owner">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="15" rx="3"/><path d="M8 21h8m-4-3v3"/></svg>
+                <span id="ct-who" data-show="You control the browser" data-hide="Consens controls the browser">Consens controls the browser</span>
+              </div>
+              <button type="button" id="ct-take" class="ct-cta" data-show="Hand back" data-hide="Take over">Take over</button>
+            </div>
+            <div class="ct-store">
+              <div class="ct-shophead" data-i18n-skip>
+                <img src="{{ asset_url('/static/landing/specialized.png') }}" loading="lazy" alt="Specialized" width="199" height="26">
+                <span>specialized.com</span>
+              </div>
+              <button type="button" class="ct-photo" aria-pressed="false" aria-label="Zoom in on the bike" data-show="Show the whole bike" data-hide="Zoom in on the bike">
+                <span class="ct-bicycle"></span>
+              </button>
+              <div class="ct-config">
+                <div data-i18n-skip>
+                  <h3>Allez Sport</h3>
+                  <div class="ct-spec">Shimano Tiagra</div>
+                </div>
+                <div class="ct-colour">
+                  <span class="ct-variant" aria-live="polite">Teal</span>
+                  <div class="ct-swatches" role="group" aria-label="Frame colour">
+                    <button type="button" aria-label="Teal" aria-pressed="true" data-photo="{{ asset_url('/static/landing/allez-teal.avif') }}"></button>
+                    <button type="button" aria-label="Light grey" aria-pressed="false" data-photo="{{ asset_url('/static/landing/allez-grey.avif') }}"></button>
+                    <button type="button" aria-label="Black" aria-pressed="false" data-photo="{{ asset_url('/static/landing/allez-black.avif') }}"></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p id="ct-help" aria-live="polite">
+              <span>Take over the browser to choose a colour.</span>
+              <span hidden>Choose a colour, then hand the browser back.</span>
+              <span hidden>Consens will continue with the colour you picked.</span>
+            </p>
+          </section>
+          <section id="ct-watch" class="ct-piece ct-message" aria-label="Watch example" inert>
+            <div class="ct-chat">
+              <div class="ct-line">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+                <span id="ct-status" data-show="Price dropped" data-hide="Watch active">Watch active</span>
+                <span id="ct-time" data-show="Today, 8 am" data-hide="Daily at 8 am">Daily at 8 am</span>
+              </div>
+              <div class="ct-watch-item">
+                <div class="ct-thumb"><span class="ct-bicycle"></span></div>
+                <div>
+                  <h3 data-i18n-skip>Specialized Allez Sport</h3>
+                  <div class="ct-which"><span class="ct-variant">Teal</span> <span data-i18n-skip>· specialized.com</span></div>
+                </div>
+              </div>
+              <div class="ct-result" aria-live="polite">
+                <div>
+                  <h3>Below €1,600</h3>
+                  <p>I’ll check the price every morning and message you here when it drops below your limit.</p>
+                </div>
+                <div hidden>
+                  <h3>€51 below your limit</h3>
+                  <p>The Allez Sport now <span class="ct-amount">costs €1,549</span> in your chosen colour. Your limit <span class="ct-amount">is €1,600</span>.</p>
+                </div>
+              </div>
+              <button class="ct-cta" id="ct-next" type="button" data-show="Back to the Watch" data-hide="Next morning →">Next morning →</button>
+            </div>
+            <div class="ct-stamp">Example with simulated prices</div>
+          </section>
         </div>
-        <figcaption class="reel-text" id="{{ ident }}-script">{{ caller() }}</figcaption>
-        <a class="lp-link lc-fallback" href="{{ asset_url(base ~ '-light.mp4') }}">Open video</a>
-      </figure>
-    {% endmacro %}
-    <div class="scenes">
-      <section class="scene" id="workspace" aria-labelledby="workspace-heading">
-        <div class="scene-text">
-          <div class="scene-tag"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><rect height="14" rx="2.5" width="20" x="2" y="3.5"></rect><path d="M12 17.5v3m-4 0h8"></path></svg><span>Workspace</span></div>
-          <h2 id="workspace-heading">Your own PC in Consens.</h2>
-          <p id="workspace-summary">Your agent can browse the web, work with files and run code on your virtual PC. Take over the browser at any time or work in the terminal yourself.</p>
-        </div>
-        {% call reel("pc", "workspace", 944, 13) %}
-          <p data-at="0" aria-hidden="false">Your agent found the Allez Sport.</p>
-          <p data-at="2.24" aria-hidden="true">Your PC’s browser opens next to the chat.</p>
-          <p data-at="3.98" aria-hidden="true">Select “Take over” to control the browser.</p>
-          <p data-at="6.14" aria-hidden="true">Better in light grey?</p>
-          <p data-at="7.94" aria-hidden="true">Or maybe teal?</p>
-          <p data-at="10.33" aria-hidden="true">Hand the browser back with teal selected.</p>
-        {% endcall %}
-      </section>
-      <section class="scene" id="websites" aria-labelledby="websites-heading">
-        <div class="scene-text">
-          <div class="scene-tag"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><rect height="17" rx="2.6" width="20" x="2" y="3.5"></rect><path d="M2 8h20m-16-2.25h.2m2.8 0h.2M9 12l-2.5 2.5L9 17m6-5 2.5 2.5L15 17"></path></svg><span>Websites</span></div>
-          <h2 id="websites-heading">Where should we ride on Sunday?</h2>
-          <p id="websites-summary">Ask Consens to build a website for your Sunday ride. Compare both routes right in the chat, then explore the climbs on the interactive elevation profile.</p>
+        <div class="ct-links">
           <a class="ride-link" href="/demo/sunday-ride" target="_blank" rel="noopener">Open the sample site <span aria-hidden="true">↗</span></a>
-        </div>
-        {% call reel("web", "websites", 1228, 15) %}
-          <p data-at="0" aria-hidden="false">Two routes, each with its own elevation profile.</p>
-          <p data-at="1.34" aria-hidden="true">Consens writes the HTML file.</p>
-          <p data-at="3.37" aria-hidden="true">The finished site appears in the chat.</p>
-          <p data-at="5.66" aria-hidden="true">The lake loop is 36 kilometres long.</p>
-          <p data-at="8.05" aria-hidden="true">The pass loop is twice as long.</p>
-          <p data-at="10.03" aria-hidden="true">Move the pointer over the elevation profile.</p>
-          <p data-at="12.09" aria-hidden="true">The pass tops out at 962 metres.</p>
-        {% endcall %}
-      </section>
-      <section class="scene" id="watch" aria-labelledby="watch-heading">
-        <div class="scene-text">
-          <div class="scene-tag"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" viewbox="0 0 24 24"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg><span>Watches</span></div>
-          <h2 id="watch-heading">Let me know when the price drops.</h2>
-          <p id="watch-summary">Set your price limit. A Watch checks the bike’s price every morning at eight. When it drops below €1,600, you get a message in the chat.</p>
           {% if live_watch_path %}<a class="lp-link lc-live" href="{{ live_watch_path }}" data-umami-event="landing_watch_live">See a live Watch</a>{% endif %}
         </div>
-        {% call reel("watch", "watch", 800, 10) %}
-          <p data-at="0" aria-hidden="false">Your request becomes a Watch.</p>
-          <p data-at="2.37" aria-hidden="true">You start it. The next check is tomorrow at eight.</p>
-          <p data-at="4.65" aria-hidden="true">The Watch keeps running even when you close the chat.</p>
-          <p data-at="6.28" aria-hidden="true">The bike is now €51 below your limit.</p>
-        {% endcall %}
-      </section>
-    </div>
+      </div>
+    </section>
 
     <section class="lc-models" id="models" aria-labelledby="team-title">
       <h2 class="lc-h2" id="team-title">You pick the team.</h2>
@@ -277,6 +313,8 @@
   {% include "partials/public_footer.html" %}
 
   <script defer src="{{ asset_url('/static/js/landing-chat.js') }}"></script>
+  <script defer src="{{ asset_url('/static/js/sunday-ride.js') }}"></script>
+  <script defer src="{{ asset_url('/static/js/landing-examples.js') }}"></script>
   {% include "partials/analytics.html" %}
 </body>
 </html>

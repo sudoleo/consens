@@ -86,16 +86,20 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
         expect(page.locator('[data-chapter="harness"]')).to_have_attribute('aria-pressed', 'true')
         if reduced:
             expect(page.locator('#demo-video[src]')).to_have_count(0)
-        for name in ('workspace', 'websites', 'watch'):
-            # On small screens the description can fill most of the viewport.
-            scroll_to(page, '#' + name + ' video', .2)
-            clip = page.locator('#' + name + ' video')
-            expect(clip).to_be_in_viewport()
-            if reduced:
-                expect(clip).not_to_have_attribute('src', re.compile('.+'))
-            else:
-                expect(clip).to_have_attribute('src', re.compile(('-dark' if dark else '-light') + r'\.mp4'))
-                assert page.locator('video').evaluate_all("videos => videos.filter(v => !v.paused).length <= 1")
+        expect(page.locator("video")).to_have_count(1)
+        scroll_to(page, ".scene", .08)
+        expect(page.locator("#ct-page")).to_be_in_viewport()
+        expect(page.locator("#ct-browser")).to_be_hidden()
+        page.locator('.ct-scenery:visible').evaluate("image => image.decode()")
+        page.locator(".scene").screenshot(path=str(output / f'examples-{suffix}.png'))
+        for name, panel in [('workspace', '#ct-browser'), ('watch', '#ct-watch'), ('websites', '#ct-page')]:
+            page.locator(f'button[data-example="{name}"]').click()
+            expect(page.locator('.ct-piece:visible')).to_have_count(1)
+            expect(page.locator(panel)).to_be_visible()
+            expect(page.locator('.nav-links a[aria-current]')).to_have_attribute('href', '/#' + name)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        if reduced:
+            expect(page.locator('#demo-video[src]')).to_have_count(0)
         scroll_to(page, '#models', .1)
         expect(page.locator('.lc-families li')).to_have_count(11)
         for family in page.locator('.lc-families li').all():
@@ -169,7 +173,7 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
 
 
 @pytest.mark.parametrize('width,lang', [(1440, 'en'), (390, 'de'), (390, 'en'), (1440, 'de')])
-def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phase4_server, width, lang):
+def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4_server, width, lang):
     context = browser.new_context(viewport={'width': width, 'height': 900}, locale='en-US')
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
@@ -243,8 +247,6 @@ def test_landing_uses_the_page_language_for_every_video_and_poster(browser, phas
 
 @pytest.mark.parametrize('width', [375, 390])
 def test_landing_never_pans_sideways_while_scrolling(browser, phase4_server, width):
-    # A piece that is wider than a phone (the terminal's columns, a figure
-    # that does not break) would widen the page and let it pan sideways.
     context = browser.new_context(viewport={'width': width, 'height': 812})
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
@@ -323,9 +325,14 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
             expect(caption).to_be_visible()
         expect(page.locator('.lc-chapters')).to_be_hidden()
         fallback = page.get_by_role('link', name='Video öffnen')
-        expect(fallback).to_have_count(4)
-        for link, kind in zip(fallback.all(), ['demo', 'pc', 'web', 'watch'], strict=True):
-            assert f'/films/de/{kind}-light.mp4' in link.get_attribute('href')
+        expect(fallback).to_have_count(1)
+        assert '/films/de/demo-light.mp4' in fallback.get_attribute('href')
+        expect(page.locator(".ct-choices")).to_be_hidden()
+        fallback_text = page.locator(".ct-fallback")
+        expect(fallback_text).to_be_visible()
+        for summary in ("Seite für die Radtour", "den Browser übernehmen", "Eine Watch prüft"):
+            expect(fallback_text).to_contain_text(summary)
+        expect(page.locator("#ct-page")).to_be_visible()
         expect(page.locator('.lc-families li').last).to_be_visible()
         expect(page.locator('.lc-access')).to_contain_text('Ein Abo gibt es noch nicht.')
         expect(page.locator('.ride-link')).to_have_attribute('href', '/de/demo/sunday-ride')
@@ -333,13 +340,16 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
         context.close()
 
 
-def test_watch_deep_link_is_localized_and_respects_reduced_motion(browser, phase4_server):
-    context = browser.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, reduced_motion='reduce')
+@pytest.mark.parametrize("width", [320, 390])
+def test_examples_on_touch_respect_deep_links_language_and_reduced_motion(browser, phase4_server, width):
+    context = browser.new_context(viewport={'width': width, 'height': 844}, has_touch=True, reduced_motion='reduce')
     context.route('https://cloud.umami.is/**', lambda route: route.fulfill(body=''))
     page = context.new_page()
     try:
         page.goto(phase4_server + '/de/#watch')
-        expect(page.locator('#watch-summary')).to_contain_text('Eine Watch prüft')
+        expect(page.locator('#watch-summary')).to_contain_text('Prüf den Preis')
+        expect(page.locator('#ct-watch')).to_be_visible()
+        expect(page.locator('#ct-page')).to_be_hidden()
         expect(page.locator('#watch-summary')).to_be_in_viewport()
         expect(page.locator('#demo-video[src]')).to_have_count(0)
         expect(page.locator('.lc-toggle')).to_have_accessible_name('Video abspielen')
@@ -354,6 +364,20 @@ def test_watch_deep_link_is_localized_and_respects_reduced_motion(browser, phase
         page.keyboard.press('Escape')
         expect(summary).to_be_focused()
         expect(page.locator('.nav-menu-panel')).to_be_hidden()
+        page.locator('button[data-example="workspace"]').tap()
+        page.locator('#ct-take').tap()
+        page.locator('.ct-swatches button[aria-label="Schwarz"]').tap()
+        page.locator('#ct-take').tap()
+        expect(page.locator('#ct-help')).to_contain_text("Consens macht mit deiner Farbauswahl weiter.")
+        page.locator('button[data-example="watch"]').tap()
+        expect(page.locator('.ct-which')).to_contain_text('Schwarz')
+        page.locator('#ct-next').tap()
+        expect(page.locator('.ct-result p:visible')).to_contain_text('1.549 €')
+        page.locator('button[data-example="websites"]').tap()
+        page.locator('#long').tap()
+        expect(page.locator('#dist')).to_have_text('72 km')
+        assert page.evaluate("""() => [...document.querySelectorAll('.ct-topline, .ct-config, .ct-line, .ct-bar')]
+            .every(el => el.scrollWidth <= el.clientWidth + 1)""")
     finally:
         context.close()
 
@@ -408,27 +432,59 @@ def test_watch_and_ride_follow_theme_and_language(browser, phase4_server, langua
     page = context.new_page()
     try:
         page.goto(phase4_server + path + "#websites")
-        expect(page.locator(".reel video[src]")).to_have_count(0)
+        output = Path("test-results/public-composer-mockups")
+        output.mkdir(parents=True, exist_ok=True)
+        expect(page.locator(".ct-fallback")).to_be_hidden()
+        expect(page.locator("#ct-page")).to_be_visible()
+        expect(page.locator("#ct-lake-title")).to_contain_text("Am See" if language == "de" else "Along the")
+        page.locator("#ct-page img:visible").evaluate("img => img.decode()")
+        page.locator(".scene").screenshot(path=output / f"ride-{language}.png")
         box = page.locator(".film-theme").bounding_box()
         page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        for media in page.locator(".reel video").all():
-            expect(media).to_have_attribute("poster", re.compile(f"/films/{language}/.*-dark.webp"))
-        page.locator("#websites .play-clip").click()
-        clip = page.locator("#websites video")
-        expect(clip).to_have_attribute("src", re.compile(f"/films/{language}/web-dark.mp4"))
-        if clip.evaluate("v => !!v.canPlayType('video/mp4')"):
-            expect(page.locator("#websites .reel")).to_have_class(re.compile("playing"))
-            page.locator("#websites .play-clip").click()
-            clip.evaluate("v => v.currentTime = 9")
-            expect(page.locator("#websites .reel-text [aria-hidden=false]")).to_contain_text(
-                "doppelt" if language == "de" else "twice")
-            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            expect(clip).to_have_attribute("src", re.compile("web-light.mp4"))
-            page.wait_for_function("() => {const v = document.querySelector('#websites video'); return v.paused && v.readyState >= 2 && Math.abs(v.currentTime - 9) < .1}")
+        expect(page.locator(".ride-link")).to_have_attribute("href", re.compile("/demo/sunday-ride#dark$"))
+        page.locator("#long").click()
+        expect(page.locator("#dist")).to_have_text("72 km")
+        expect(page.locator("#climb")).to_have_text("916 m")
+        expect(page.locator("#ct-position")).to_contain_text("962 m")
+        page.locator("#ct-distance").press("ArrowLeft")
+        expect(page.locator("#ct-position")).to_contain_text("km 37")
+        expect(page.locator("#ct-page img:visible")).to_have_attribute("src", re.compile("stelvio-road"))
+        page.locator("#ct-page img:visible").evaluate("img => img.decode()")
+        page.locator(".scene").screenshot(path=output / f"pass-{language}.png")
+        page.locator(".nav-links a[href$='#workspace']").click()
+        expect(page.locator("#ct-browser")).to_be_visible()
+        page.locator("#ct-take").click()
+        expect(page.locator("#ct-who")).to_have_text("Du steuerst den Browser" if language == "de" else "You control the browser")
+        for colour in ("black", "teal", "grey"):
+            page.locator(f'button[data-photo*="allez-{colour}"]').click()
+            assert page.locator(".ct-photo .ct-bicycle").evaluate("""async (el, colour) => {
+                const url = getComputedStyle(el).backgroundImage.split('"')[1];
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                return image.naturalWidth >= 1000 && url.includes('allez-' + colour);
+            }""", colour)
+        page.locator(".scene").screenshot(path=output / f"browser-{language}.png")
+        page.locator(".ct-photo").click()
+        expect(page.locator(".ct-photo")).to_have_attribute("aria-pressed", "true")
+        page.locator("#ct-take").click()
+        expect(page.locator("#ct-take")).to_have_text("Übernehmen" if language == "de" else "Take over")
+        page.locator('button[data-example="watch"]').click()
+        expect(page.locator(".ct-which")).to_contain_text("Hellgrau" if language == "de" else "Light grey")
+        expect(page.locator("#ct-next")).to_have_text("Nächster Morgen →" if language == "de" else "Next morning →")
+        page.locator("#ct-next").click()
+        expect(page.locator(".ct-result p:visible")).to_contain_text("1.549" if language == "de" else "1,549")
+        expect(page.locator("#ct-status")).to_have_text("Preis gesunken" if language == "de" else "Price dropped")
+        page.locator(".scene").screenshot(path=output / f"watch-{language}.png")
+        page.locator("#ct-next").click()
+        expect(page.locator("#ct-status")).to_have_text("Watch aktiv" if language == "de" else "Watch active")
+        page.locator('button[data-example="websites"]').click()
+        expect(page.locator("#ct-position")).to_contain_text("km 37")
         with page.expect_popup() as popup:
             page.locator(".ride-link").click()
         sample = popup.value
         expect(sample.locator("html")).to_have_attribute("lang", language)
+        expect(sample.locator("html")).to_have_class(re.compile("dark-mode"))
         expect(sample.locator("#dist")).to_have_text("36 km")
         sample.locator("#long").click()
         expect(sample.locator("#dist")).to_have_text("72 km")

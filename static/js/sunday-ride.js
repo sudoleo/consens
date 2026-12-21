@@ -1,45 +1,19 @@
 (() => {
-  const root = document.documentElement;
-  if (!root.dataset.mode) {
-    const pref = matchMedia("(prefers-color-scheme:dark)");
+  "use strict";
+  const page = document.querySelector(".ride-page");
+  if (page) {
+    const pref = matchMedia("(prefers-color-scheme: dark)");
     const setMode = () =>
-      (root.dataset.mode = location.hash === "#dark" || (!location.hash && pref.matches) ? "night" : "day");
+      document.documentElement.classList.toggle(
+        "dark-mode",
+        location.hash === "#dark" || (!location.hash && pref.matches),
+      );
     setMode();
     pref.addEventListener("change", setMode);
     addEventListener("hashchange", setMode);
   }
-  const $ = (s) => document.querySelector(s);
-  let seed = 58;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  function addShape(parent, tag, attributes) {
-    const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
-    parent.append(shape);
-  }
-  for (const id of ["forest", "front"]) {
-    const forest = id === "forest";
-    const layer = $("#" + id);
-    for (let i = 0; i < 100; i++) {
-      const x = forest ? 802 + rand() * 218 : 838 + rand() * 190;
-      const y = forest ? 213 - (x - 789) * 0.28 + rand() * 26 : 333 - (x - 838) * 0.24 + rand() * 26;
-      const k = (forest ? 0.17 : 0.31) + rand() * (x - 820) * 0.018;
-      if (k > 0.12)
-        addShape(layer, "use", {
-          href: "#pine",
-          fill: forest ? "#104541" : "#103930",
-          transform: "translate(" + x + " " + y + ") scale(" + k + ")",
-        });
-    }
-  }
-  for (let i = 0; i < 55; i++) {
-    addShape($("#shine"), "rect", {
-      x: 490 + rand() * 324,
-      y: 214 + rand() * 62,
-      width: rand() * 50,
-      height: rand() * 1.7,
-      opacity: 0.68,
-    });
-  }
+  const route = document.querySelector(".ct-route");
+  const $ = (selector) => route.querySelector(selector);
   const routes = [
     {
       d: 36,
@@ -104,18 +78,20 @@
       h = height(x);
     slider.value = x;
     $("#pin").setAttribute("transform", "translate(" + (420 * x) / r.d + " 0)");
-    $("#pin circle").setAttribute("cy", 87 - (h - 200) / 10);
-    $("#readout").textContent = "km " + x + " · " + h + " m";
+    $(".ct-dot").style.left = (100 * x) / r.d + "%";
+    $(".ct-dot").style.top = (87 - (h - 200) / 10) / 0.9 + "%";
+    $("#ct-position").textContent = "km " + x + " · " + h + " m";
     slider.setAttribute("aria-valuetext", "km " + x + ", " + h + " m");
   }
   function draw(i) {
     selected = i;
     const r = routes[i],
       pts = r.points;
-    $("#lake-title").hidden = !!i;
-    $("#pass-title").hidden = !i;
-    $("#lake").style.display = i ? "none" : "inline";
-    $("#pass").style.display = i ? "inline" : "none";
+    $("#ct-lake-title").hidden = !!i;
+    $("#ct-pass-title").hidden = !i;
+    route.querySelectorAll(".ct-scenery").forEach((image, index) => {
+      image.hidden = index !== i;
+    });
     $("#short").setAttribute("aria-pressed", String(!i));
     $("#long").setAttribute("aria-pressed", String(!!i));
     $("#dist").textContent = r.d + " km";
@@ -137,4 +113,6 @@
     }
   };
   draw(0);
+  $(".ct-chart").hidden = false;
+  $(".ct-routes").hidden = false;
 })();

@@ -259,7 +259,7 @@ def test_landing_navigation_has_a_direct_watch_cue():
     navigation = read("templates/partials/public_nav.html")
 
     assert 'id="watch"' in landing
-    assert '{% call reel("watch", "watch", 800, 10) %}' in landing
+    assert 'data-example="watch" aria-pressed="false" aria-controls="ct-watch"' in landing
     assert 'href="/#watch">Watches</a>' in navigation
     assert '<section class="lc-films" id="harness"' in landing
     assert 'href="/#harness">Demo</a>' in navigation
@@ -268,7 +268,7 @@ def test_landing_navigation_has_a_direct_watch_cue():
 def test_landing_price_watch_has_an_optional_live_example():
     landing = read("templates/landing.html")
     intro = landing.split('id="watch-summary"', 1)[1].split("</p>", 1)[0]
-    assert "Watch" in intro and "/100" not in intro
+    assert "€1,600" in intro and "/100" not in intro
     assert '{% if live_watch_path %}' in landing and 'href="{{ live_watch_path }}"' in landing
 
 
