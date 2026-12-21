@@ -846,72 +846,42 @@ laufenden Chat kann eine Nachricht an den Agenten das Senden freigeben.
 `shell.css` zeigt das passende Symbol. Der inaktive Kreis ist grau, die
 aktive Füllung wechselt je nach Theme zwischen Graphit und warmem Weiß.
 `send-glow.css` gehört nur zum grünen Demo-Angebot für Gäste.
-`static/demo.js` erkennt den Parameter und startet die Demo automatisch in der
-echten App. Dabei wird zuerst die vollständige Frage in den Composer getippt;
-beim simulierten Absenden wandert sie in den Thread-Kopf, der Composer wird
-geleert und erst danach beginnen Fortschrittsanzeige und Modell-Spinner. Seit
-2026-08-14 ist das Szenario die Prüfung einer heiklen Nachricht („Wir
-verschieben den Launch um zwei Wochen — kann ich das so an die Kundin
-schicken?"): Die Frage wird getippt, der Nachrichtenentwurf danach in einem Zug
-eingefügt. Seit 2026-08-18 bleibt der Demo-Lauf bis zum Abschluss aller sechs
-Antworten sichtbar und führt danach über die getrennten Zustände „Writing the
-consensus" und „Checking for contradictions" zum Ergebnis; die lokale synchrone
-Widerspruchsauswertung hält ihren angekündigten Zustand dafür 1,1 Sekunden. Der
-Szenario ist seit 2026-11-01 die Frage eines Paars, ob es die gemietete
-Wohnung in Leipzig kaufen oder weiter mieten und die Differenz anlegen soll
-(2026-10-02 bis 10-31 eine Waermepumpe im Haus von 1978 als reine
-Textantwort, Max: „aus der Zeit gefallen, consens kann viel mehr“; davor eine
-Kundennachricht, „laecherlich“). Der Lauf zeigt, was der Agent kann: Plan
-(`update_plan`, hakt sich ab), Websuche mit drei echten Seiten
-(leipzig.de, finanztip.de, homeday.de; die Antwort zitiert sie nicht),
-Arbeitsplatz (`open_workspace`, `vm_write_file`, `vm_exec` mit Ausgabe Zeile
-für Zeile, zweimal `vm_share_file`), `compare_models`, dann die Antwort mit
-dem Diagramm im Text (`![…](picture:f1)`) und der Excel-Tabelle darunter.
-Beide Dateien sind echt und liegen statisch unter `static/demo/`
-(`buy-vs-rent.<en|de>.png|pdf|xlsx`), erzeugt von `scripts/demo_assets.py`
-aus EINEM Modell, aus dem auch jede Zahl der Texte stammt (die XLSX rechnet
-per Formeln neu, die PDF ist die Vorschau wie vom Konverter). Gezeigt werden
-sie über `App.agentWorkspace.demo(body, files)` mit denselben Figuren, Zeilen
-und derselben Vorschau neben dem Chat wie Dateien eines echten Turns, ohne
-Chat, Konto oder Entfernen (`demo(null)` gibt frei). Der Fehler, den die
-Prüfer finden, kippt das Ergebnis: Der Agent rechnet mit Sachsens alter
-Grunderwerbsteuer von 3,5 % (seit 2023 5,5 %; dann liegt Kaufen erst ab Jahr 13
-statt 9 vorn, nach den geplanten 12 Jahren). Bis zum einen Modus trug der Lauf
-drei strittige Stellen, 19 Claims und den daraus gerechneten Score 43/100
-(`consensus_scoring.py`); seitdem zeigt der Agent-Ablauf die Marken der
-Prüfer, und die Consensus-/Differences-Fixtures der Demo sind entfallen. Zahl
-und Einheit (°C, kW, m², im Deutschen auch % und €) trennt ein geschuetztes
-Leerzeichen, auch in Zitaten und Tests. Die Landing erzählt seit 2026-11-20
-eigene Fälle (siehe oben) und teilt keine Zahlen mehr mit
-der Demo. Die Demo zeigt vor jedem Start das konfigurierte Daily-Preset ueber
-`App.previewConsensusPreset('fast')`, einschliesslich aller sechs Familien
-und ihrer aktuellen Modelllabels (seit 2026-10-15; vorher Balanced). Eine eigene
-Open-Models-/Custom-Wahl wird dabei nur für die Vorführung durch Daily ersetzt. Die sechs redaktionell geschriebenen Demo-Perspektiven werden
-bei geaenderten Preset-Familien konsistent auf die aktuelle Aufstellung
-abgebildet; es werden keine LLMs aufgerufen.
-Modell-Spinner setzen `responseState=pending` ohne Antworttext. Waehrend des
-Streams wird aus den lokalen HTML-Vorlagen reines Markdown in
-`dataset.consensusAnswer` geschrieben; der Leser interpretiert Ladeindikator-HTML
-nicht als Antwort. Alle sechs Texte enden mit `responseState=complete`.
-Die Demo verwendet bei deaktiviertem Agent Mode ebenfalls
-`enterDirectComparisonView()` statt eigener Hero-Klassen, damit die Antworten
-im gemeinsamen Thread-Layout sichtbar bleiben. Bei der Moduswahl Agent
-(Default, auch für Gäste von der Landing) spielt sie einen Turn des einen Modus
-(`runAgentDemoFlow`, Daily-Aufstellung): `App.agentChat.demoView(true)` hält
-`#agentAnswer` sichtbar und setzt `body.single-agent-active.agent-demo-active`
-(auch ohne Agent-Zugang); die Demo rendert Aktivität über
-`App.agentActivity.render` (jede Änderung eines Schritts ist ein neues
-Ereignis an seinem Platz, wie bei einem echten Turn), die Antwort per
-`renderMarkdownStream`, danach ein
-lokales `agent_review` (`mode: "audit"`, `audit.reviewers`/`claims`, dazu
-`comparisons` der einmal befragten KIs) über `App.agentReview.render`: erst
-„Reviewing the answer…“ mit Schimmer, dann drei Marken (wrong: die alte
-Grunderwerbsteuer; doubtful: 1,5 % Wertsteigerung, mit 1 % erst Jahr 20;
-incomplete: der Zins ist nur 15 Jahre fest) und „Notes 3 · Answers 2“; der
-ganze Turn dauert rund 17 Sekunden; bis zum einen Modus spielte sie einen
-Vergleich mit Judges und Score 43/100. Die Aufrufe hinter dem Turn (Prüfer-Sitzungen `kind: "audit"` mit
+`static/demo.js` erkennt den Parameter und startet die lokale Demo in der
+echten App. `App.previewConsensusPreset('fast')` zeigt die Daily-Aufstellung
+nur für die Vorführung. Die sechs redaktionellen Positionen und ihre Hinweise
+werden auf die konfigurierten Modellfamilien abgebildet. Die Kontoeinstellungen
+bleiben unberührt. Es gibt keine Modellanfrage und keinen gespeicherten Chat.
+
+Im Agent-Modus führt `runAgentDemoFlow` mit einer kurzen Frage zur Mietwohnung
+in Leipzig direkt zur Entscheidung nach zwölf Jahren. Die Frage erscheint am
+Stück, wandert in den Thread und gibt den Composer frei.
+`App.agentChat.demoView(true)` hält `#agentAnswer` sichtbar und setzt
+`body.single-agent-active.agent-demo-active`. Die Schritte (Plan, Websuche,
+Rechnung im Arbeitsplatz und `compare_models`) bleiben in der Aktivität
+einsehbar. Das lokale `agent_review` mit `mode: "audit"` übergibt Entwurf und
+Korrektur als zwei Versionen an `App.agentReview.render`. Die Rückmeldung
+`audit.feedback` durchläuft `live`, `checking` und `done`. Die erste Prognose
+enthält absichtlich 3,5 % Grunderwerbsteuer. Der Prüfer verweist auf das
+sächsische Gesetz (5,5 %). Steuer und Auswirkung sind eine zusammenhängende
+Korrektur. Manuelle Übernahme, Rückgängig und die Einstellung für automatische
+Übernahme benutzen die normalen Bedienelemente der App.
+
+`showDemoDecision` folgt dem sichtbaren `data-markdown` am Antworttext.
+Zum Entwurf steht der Einwand direkt unter der Antwort, zur korrigierten
+Fassung der Regler für die Wohndauer (5 bis 20 Jahre) und die Excel-Datei.
+Die Rechnung wechselt für zwölf Jahre von rund 9.200 € Kaufvorteil zu 745 €
+Mietvorteil. Ab Jahr 13 liegt Kaufen vorn. Die übrigen Hinweise zu
+Wertzuwachs und Zinsbindung bleiben am Text. Die beiden Positionen öffnen
+den Modellvergleich nebeneinander oder auf dem Handy zum Wischen.
+Bei einem Ansichtswechsel wird die Beobachtung
+beendet. `scripts/demo_assets.py` berechnet die Werte und erzeugt die
+korrigierte Tabelle, das Diagramm und die PDF-Vorschau unter
+`static/demo/buy-vs-rent.<en|de>.xlsx|png|pdf`.
+`tests/test_demo_assets.py` gleicht auch die Jahreswerte des Reglers ab.
+
+Die Demo übergibt die Aufrufe hinter dem Turn (Prüfer-Sitzungen `kind: "audit"` mit
 `messages`, Antworten `kind: "comparison"` mit `text`, das Werkzeugereignis
-`audit_answer`) reicht sie als ganzen Schnappschuss an
+`audit_answer`) als ganzen Schnappschuss an
 `App.agentDelegation.demo({turnId, running, agents, usage})`; Fixtures
 `DEMO_DATA.answer` und `notes`, Deutsch in `demo-server.json`:
 dieselben Modell-Icons neben der Uhr, dieselbe Aktivitätsleiste und derselbe
@@ -920,10 +890,10 @@ den Fixture-Texten geschätzt (~4 Zeichen/Token). `demo(null)` gibt alles frei
 (`clearDemoAgentAnswer`, und `agent-chat.js` bei jedem Render ohne
 Demo-Ansicht). Ein echter Lauf
 (`registry.visible()`), der Hero-Zustand oder „New chat“ beenden die
-Demo-Ansicht. Die Demo-Texte (Fixtures und Landing-Mockups) kommen seit
-2026-10-02 ohne Geviertstriche aus. Compare behält seinen bisherigen Demo-Ablauf (sechs Antworten,
-danach der Login-Hinweis); der Consensus-Demo-Ablauf ist am 2026-10-25 mit dem Modus entfallen.
-Sie bleibt vollständig clientseitig und ruft weder
+Demo-Ansicht. Im Modus Compare öffnet `enterDirectComparisonView()`
+die täglichen Modelle mit der ausführlichen Frage. Die Antworten erscheinen
+zeitversetzt im Reader. Beide Modi bieten Gästen die Anmeldung an.
+Die Demo bleibt vollständig clientseitig und ruft weder
 `recordModelVote` noch `/consensus`/Bookmark-Persistenz auf; Demo-Läufe verändern
 damit weder das Best-answer-Nutzungssignal noch `differences_stats`.
 „See a live Watch“ im Watch-Kapitel der Landing steht nur da, wenn es eine
@@ -4603,7 +4573,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   archivierte Frage im Verlauf (`.thread-history-question`, gebaut in
   `thread-history.js::buildHistoryTurn`); der Klick-Handler in app-core.js
   hängt am `.thread-ask-more`-Knopf, nicht an einer festen ID. Die
-  **Demo** verschiebt ihre Frage nach dem Tippen in den Thread und leert
+  **Demo** verschiebt ihre Frage beim Absenden in den Thread und leert
   das Feld. Nach der fertigen Antwort ersetzt bei Gästen
   `#postDemoLoginPrompt` den Composer. Der Composer wird beim Senden **geleert** —
   deshalb ist `window.lastQuestion` die Quelle fuer die Citation, nicht mehr
@@ -6070,7 +6040,8 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   Adresse und Name werden per `textContent` gesetzt, nie ins Markup interpoliert.
 - **`static/demo.js`** (ES-Modul) spielt über `runDemoFlow` den Agenten
   (`runAgentDemoFlow`) oder den Vergleich (`runCompareDemoFlow`) lokal ab.
-  `App.demoPlaying()` gilt vom ersten Zeichen bis zum Abschluss oder Abbruch.
+  Die interaktive Korrektur nutzt die normale Prüfung (siehe „Beispielchat starten“).
+  `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
   Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
   Die Ereignisse, Dateien und Prüfergebnisse entstehen im selben Durchlauf.
   Die beiden Aktionen `#demoAnswerButton` und `#postDemoLoginPrompt` erhalten
@@ -15916,13 +15887,10 @@ Dateiliste unter der Antwort mehr:
   und Text im Frame, sonst Hinweis) und darunter „Download“ sowie „Remove from
   chat“ mit Inline-Bestätigung anbietet (`App.agentWorkspace.removeFile(id)`).
   Der Chat ist der sichtbare; der Server prüft Owner und Chat bei jedem Request.
-- Die Demo (`static/demo.js`, seit 2026-11-01) zeigt ihre Dateien über
-  `App.agentWorkspace.demo(body, files, { writing })`: Bilder in ihren
-  `.md-picture`-Plätzen (mit `writing: true`, solange die Antwort streamt, wie
-  ein echter Lauf erst an ihrem Platz statt vorher unter dem Text; geladen wird
-  schon beim Aufruf; das Diagramm trägt `width`/`height` des PNGs),
-  andere Dateien als Zeile mit Vorschau unter der Antwort, mit denselben
-  Bausteinen (`pictureCard`, `fileRow`, `previewItem`) wie ein echter Turn.
+- Die Demo (`static/demo.js`) zeigt die überprüfte Tabelle über
+  `App.agentWorkspace.demo(body, files)`. Die PDF-Vorschau enthält das
+  Diagramm. Die Zeile und die Vorschau verwenden `fileRow` und `previewItem`
+  wie ein echter Turn. Bei Rückgängig entfernt `demo(null)` die Datei.
   Eine Demo-Datei trägt `demo: { file, preview? }` (statische Adressen unter
   `static/demo/`); `openFile`, `openPreview`, `download` und das Laden der
   Bild-Vorschau holen sie per einfachem `fetch` ohne Chat oder Token, sie hat

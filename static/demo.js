@@ -7,23 +7,8 @@ if (!Array.isArray(window.currentEvidenceSources)) {
   window.App.state.set("currentEvidenceSources", [], "evidence");
 }
 
-/* === DEMO: Data & Utilities =======================================
-   Das Szenario ist eine Entscheidung, fuer die man sich im echten Leben
-   eine zweite und dritte Meinung holt und bei der ein Fehler Geld kostet:
-   Soll ein Paar die Wohnung kaufen, in der es zur Miete wohnt, oder weiter
-   mieten und die Differenz anlegen? Die Demo zeigt, was der Agent kann:
-   einen Plan, der sich abhakt, eine Websuche mit echten
-   Quellen, seinen Arbeitsplatz (Skript schreiben, rechnen, Ausgabe), ein
-   Diagramm im Antworttext und eine Excel-Tabelle mit Vorschau neben dem
-   Chat, die einmal gefragten KIs und die Pruefer, die der Arbeit folgen.
-   Diagramm, Tabelle und jede Zahl stammen aus einem Modell
-   (scripts/demo_assets.py, Dateien unter static/demo). Die Pruefer haben
-   drei Anmerkungen: eine falsche Stelle, die das Ergebnis kippt (der Agent
-   rechnet mit Sachsens alter Grunderwerbsteuer von 3,5 %, seit 2023 sind
-   es 5,5 %), eine zweifelhafte und eine unvollstaendige. Kein Score. Die
-   Quellen der Suche sind echte Seiten zum Thema; die Antwort zitiert sie
-   nicht, erfundene Belege waeren die schlechtere Demo.
-   ================================================================= */
+// Both model comparisons and reviewer notes are examples. They never
+// submit the visitor's prompt or request a model response.
 // A German page shows the scenario in German: every text of it through the
 // dictionary (docs/i18n.md), markup through i18n.js's own rules. Anchors and
 // quoted words are entries of their own, each a passage of the German
@@ -159,60 +144,35 @@ const DEMO_DATA = demoInPageLanguage({
   <p>If you both would rather own than invest, that is a fine reason to buy. Just know it is a preference, not a sure profit.</p>
 </div>`
   },
-  // The agent's own answer, written after it calculated in its workspace and
-  // asked the AIs once. The first line is its verdict (bold in the chat,
-  // demoAgentAnswer); the figure is the chart it shared, placed in the text
-  // ("![…](picture:f1)", demoResponseMarkdown). Its purchase costs use
-  // Saxony's old transfer tax: the reviewers' wrong note is about it.
+  // The tax assumption and its consequence are one edit. Accepting just
+  // the tax would leave the wrong decision in the very next words.
   answer:
 `<div class="ai-answer">
-  <p>Buying pulls ahead in year 9, so over your 12 years it comes out about €9,200 in front.</p>
-  <p>Until then, renting and investing the difference leads, because the purchase costs are gone on the first day. After that, the repayments and the rising rent tip it towards buying.</p>
-  <figure data-picture="f1">Buying and renting over 30 years</figure>
-  <h4>What the calculation assumes</h4>
-  <ul>
-    <li>Purchase costs: 3.5% property transfer tax and 2% for notary and land registry, €17,050 in total.</li>
-    <li>As owners you pay €1,320 a month: €1,200 for the loan and €120 for management and the repair reserve.</li>
-    <li>As tenants you pay €925 rent, rising 2.5% a year, and invest the other €395 at 5% a year.</li>
-    <li>The flat gains 1.5% in value a year.</li>
-    <li>The rate stays at 3.6% until the loan is repaid.</li>
-  </ul>
-  <h4>Decide for yourselves</h4>
-  <ul>
-    <li>The two answers I asked for split: one counts on the forced saving of paying off a loan, the other on the freedom to move without selling.</li>
-    <li>At 12 years the two paths are less than 5% apart. If the 12 years are not certain, renting keeps you free to move.</li>
-  </ul>
-  <p>Every number is in the spreadsheet: change an assumption, and it works out again when buying pulls ahead.</p>
+  <p>At 3.5% property transfer tax, buying comes out about €9,200 ahead after 12 years.</p>
+  <p>I assumed the flat gains 1.5% a year. I used a 3.6% mortgage rate throughout.</p>
 </div>`,
-
-  // What the reviewers note on that answer, in the review's own shape
-  // (agent_audit.place_marks): the sentence it concerns (anchor), the
-  // quoted words in it (target), its kind and the reviewer's note. Daily's
-  // two reviewers carry one note of each
-  // kind between them; a reviewer the lineup does not have stays out. The
-  // numbers are scripts/demo_assets.py's: with 5.5 % buying pulls ahead in
-  // year 13, with 1 % value growth in year 20; after 15 years €157,116 is owed.
+  corrected: "At 5.5% property transfer tax, renting comes out about €745 ahead after 12 years.",
   notes: [
     {
       model: "Anthropic",
       kind: "wrong",
-      anchor: "Purchase costs: 3.5% property transfer tax and 2% for notary and land registry, €17,050 in total.",
+      anchor: "At 3.5% property transfer tax, buying comes out about €9,200 ahead after 12 years.",
       target: "3.5% property transfer tax",
-      note: "Saxony has charged 5.5% since January 2023. That makes the purchase costs €23,250, and buying only pulls ahead in year 13, after the 12 years you plan to stay."
+      note: "Saxony charges 5.5%, not 3.5%. On a €310,000 flat that adds €6,200 to the purchase costs."
     },
     {
       model: "DeepSeek",
       kind: "doubtful",
-      anchor: "The flat gains 1.5% in value a year.",
-      target: "1.5% in value a year",
-      note: "That is a guess for 30 years, not a trend, and the result hangs on it: with 1% a year, buying only pulls ahead in year 20."
+      anchor: "I assumed the flat gains 1.5% a year.",
+      target: "1.5% a year",
+      note: "The result depends on local prices. With the corrected tax and only 1% annual growth, buying would pull ahead in year 26."
     },
     {
       model: "Anthropic",
       kind: "incomplete",
-      anchor: "The rate stays at 3.6% until the loan is repaid.",
-      target: "stays at 3.6% until the loan is repaid",
-      note: "It is fixed for 15 years only. About €157,000 is still owed then, at a rate nobody can tell you today."
+      anchor: "I used a 3.6% mortgage rate throughout.",
+      target: "3.6% mortgage rate throughout",
+      note: "The bank guarantees that rate for 15 years. With the corrected tax, about €161,000 would still need refinancing then."
     }
   ]
 });
@@ -276,8 +236,7 @@ const DEMO_RESPONSE_STREAM = { wordsPerTick: 2, tickMs: 55 };
 // Läuft hoch, sobald ein neuer Demo-Durchlauf startet, damit alte
 // Streaming-Timer aus einem vorherigen Lauf sauber abbrechen.
 let demoRunId = 0;
-// The run of the demo that plays (either one, from its first typed letter),
-// 0 once none does: New chat ends it.
+// A new chat can cancel playback before the answer panel even exists.
 let playingDemo = 0;
 const demoPlaying = () => playingDemo !== 0 && playingDemo === demoRunId;
 
@@ -452,65 +411,38 @@ function renderDemoModelResponse(model, outputEl) {
   if (window.injectMarkdown) window.injectMarkdown(outputEl, markdown);
 }
 
-/* === DEMO: Agent turn ===================================================
-   Agent is where every question starts, so the demo plays an Agent turn on
-   the real Agent surfaces, in the one mode every account has: one AI
-   does the work, the AIs of the Daily lineup follow it
-   and review its answer. What the agent does is what a real turn shows
-   (agent-activity.js): its plan, checked off step by step (update_plan),
-   a web search with its sources, its workspace (open_workspace, a script it
-   writes and runs, the output of the run, the files it shares), the one
-   time it asks the AIs (compare_models), then the streamed answer
-   (markdown-stream.js) with its chart in the text and its spreadsheet under
-   it (App.agentWorkspace.demo: the same figure, row and preview beside the
-   chat as a real turn's files), and the review of exactly that text
-   (agent-review.js, a review of mode "audit"): the reviewers' marks in the
-   answer, Notes and the Answers of the AIs it asked under it. The
-   reviewers and the AIs it asks stand beside the clock and in the panel
-   (App.agentDelegation.demo, sessions of kind "audit" and "comparison").
-   No score. The run is local and scripted from the same fixtures as the
-   Compare demo: no request, no bookmark, no vote. agent-chat.js keeps the
-   answer panel on screen while the demo owns it (App.agentChat.demoView),
-   also for guests.
-   ======================================================================= */
+// Keep the worked example on the regular Agent surfaces: the visitor can
+// open Activity, inspect the other answers and apply or undo the finding.
+// No account or model call is needed, even for the spreadsheet preview.
 const DEMO_AGENT_ID = "demo";
 const DEMO_AGENT_HASH = "demo-answer-v2";
-// When each step happens, in ms after the question was sent. Something
-// moves every second or so: the whole turn takes about 17 seconds.
+// The demo enters a worked example. Its full work log stays available
+// in Activity without making the visitor wait through a real calculation.
+const DEMO_AGENT_QUESTION = demoInPageLanguage(
+  "Should we buy the flat we rent in Leipzig for €310,000? We pay €925 a month and plan to stay 12 years."
+).replace(/(\d) (?=€)/g, "$1\u00a0");
 const DEMO_AGENT_STEPS = {
-  plan: 400,            // the plan and the first note; the reviewers start following
-  search: 1000,         // web_search
-  searched: 2400,
-  workspace: 2700,      // open_workspace
-  write: 3300,          // vm_write_file: the script
-  run: 3900,            // vm_exec: its output arrives line by line
-  ran: 5700,
-  chart: 6000,          // vm_share_file: the chart
-  sheet: 6500,          // vm_share_file: the spreadsheet
-  compare: 7200,        // compare_models: the agent asks the AIs once
-  modelSpread: 2800,    // the last answer lands this long after compare
-  afterCompare: 700,    // progress note, then the answer starts streaming
-  review: 2400          // the reviewers' final review of the fixed answer
+  plan: 50, search: 240, searched: 780, workspace: 920, write: 1100,
+  run: 1290, ran: 1700, chart: 1750, sheet: 1940, compare: 2180,
+  modelSpread: 1150, afterCompare: 420, review: 1150, checking: 900
 };
-const DEMO_AGENT_STREAM = { wordsPerTick: 3, tickMs: 40 };
+const DEMO_AGENT_STREAM = { wordsPerTick: 3, tickMs: 48 };
 const DEMO_AGENT_NOTES = demoInPageLanguage({
-  plan: "Whether buying pays off depends on how long you stay. I’ll calculate both paths year by year in my workspace, then ask the other AIs how they weigh it.",
-  computed: "In my calculation buying pulls ahead in year 9. I’ll put it all in a spreadsheet, so you can change any assumption.",
-  compared: "They split on whether paying off a loan beats investing the difference, so the answer shows when the two paths cross instead of picking a side."
+  plan: "I’ll compare what you’d own after 12 years. If you rent, you invest the difference.",
+  computed: "I ran both scenarios and saved the figures in a spreadsheet.",
+  compared: "One model favours buying, the other renting. Let’s check which leaves you with more after 12 years."
 });
-// The agent's plan in its own words (update_plan); the step it is on is
-// "in_progress", the ones before it "completed".
 const DEMO_AGENT_PLAN = demoInPageLanguage([
   "Look up rents and owner costs in Leipzig",
   "Calculate 30 years of buying and renting",
   "Ask the other AIs for their view",
   "Write the answer"
 ]);
-// Real pages on what the search looked up; the answer does not cite them.
+const DEMO_TAX_SOURCE = { url: "https://www.revosax.sachsen.de/vorschrift/19800", title: "Sächsisches Grunderwerbsteuersatzgesetz" };
 const DEMO_AGENT_SOURCES = [
   { url: "https://www.leipzig.de/mietspiegel", title: "Mietspiegel der Stadt Leipzig" },
   { url: "https://www.finanztip.de/eigentumswohnung/hausgeld/", title: "Hausgeld: Laufende Kosten einer Eigentumswohnung" },
-  { url: "https://www.homeday.de/de/immobilienwissen/instandhaltungsruecklage/", title: "Instandhaltungsrücklage: Höhe & Berechnung" }
+  DEMO_TAX_SOURCE
 ];
 // The files of its workspace, named in the page's language; the files it
 // shares are static (scripts/demo_assets.py writes them in both languages).
@@ -521,17 +453,11 @@ const DEMO_AGENT_FILES = demoInPageLanguage({
   task: "Calculate 30 years of buying and renting"
 });
 const DEMO_SHEET_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-function demoAgentShared(withSheet) {
+function demoAgentShared() {
   const lang = window.App?.lang === "de" ? "de" : "en";
-  // Its size is the PNG's (scripts/demo_assets.py WIDTH, HEIGHT): the field
-  // it shows until it arrives has its shape (agent_files.picture_size).
-  const chart = { id: "dec0de00000000000000000000000001", name: DEMO_AGENT_FILES.chart, mime: "image/png",
-    kind: "vm_file", status: "ready", size: 131072, width: 1600, height: 1000, origin: { ref: "f1" },
-    demo: { file: `/static/demo/buy-vs-rent.${lang}.png` } };
-  const sheet = { id: "dec0de00000000000000000000000002", name: DEMO_AGENT_FILES.sheet, mime: DEMO_SHEET_MIME,
+  return [{ id: "dec0de00000000000000000000000002", name: DEMO_AGENT_FILES.sheet, mime: DEMO_SHEET_MIME,
     kind: "vm_file", status: "ready", size: 8192, preview: true,
-    demo: { file: `/static/demo/buy-vs-rent.${lang}.xlsx`, preview: `/static/demo/buy-vs-rent.${lang}.pdf` } };
-  return withSheet ? [chart, sheet] : [chart];
+    demo: { file: `/static/demo/buy-vs-rent.${lang}.xlsx`, preview: `/static/demo/buy-vs-rent.${lang}.pdf` } }];
 }
 // What its script prints: a few of the 30 years (scripts/demo_assets.py),
 // the year buying pulls ahead and the files it saved. Code output, so the
@@ -543,6 +469,7 @@ function demoRunOutput() {
   const number = value => Math.round(value).toLocaleString("en-US");
   const cells = (...items) => items.map((item, index) => String(item).padStart(index ? 11 : 4)).join("");
   return [
+    t("Draft with 3.5% property transfer tax"),
     cells(t("year", null, "demo output"), t("buying", null, "demo output"), t("renting", null, "demo output"),
       t("lead", null, "demo output")),
     ...DEMO_AGENT_YEARS.map(([year, buying, renting]) => cells(year, number(buying), number(renting), number(buying - renting))),
@@ -650,6 +577,7 @@ function showDemoAgentAnswer(body, text, streaming) {
 }
 function clearDemoAgentAnswer() {
   const body = document.getElementById("agentAnswerBody");
+  releaseDemoDecision?.();
   window.App.agentWorkspace?.demo?.(null);
   if (!body) return;
   window.resetMarkdownStream?.(body);
@@ -706,6 +634,161 @@ function demoAgentCalls({ models, rounds, asked, answered, answer, reviewed, not
   return { agents: [...reviewers, ...comparisons], usage };
 }
 
+// Feed both versions through the normal reviewer. That keeps manual,
+// automatic, inline and undone changes on the same path as a real turn.
+function showDemoCheck(review, fix, done) {
+  const { audit } = review;
+  const claim = audit.claims.find(item => item.anchor === fix.anchor);
+  const finding = { id: "demo-tax", on: "answer", kind: fix.kind, state: "checking", delivered: "final" };
+  const [note] = claim.dissent;
+  note.finding = finding.id;
+  note.source = DEMO_TAX_SOURCE.url;
+  audit.feedback = { status: done ? "done" : "checking", findings: [finding] };
+  if (!done) return;
+  const before = fix.anchor;
+  const after = activeDemoData.corrected;
+  Object.assign(finding, { state: "corrected", before, after, notes: [note] });
+  audit.claims = audit.claims.filter(item => item !== claim);
+  review.answer_version = 2;
+  review.answer_hash = "demo-checked";
+  review.versions.push({ id: 2, hash: review.answer_hash, status: review.status,
+    text: review.versions[0].text.replace(before, after), corrects: 1 });
+}
+
+// Whole euros at years 5–20 from scripts/demo_assets.py. The chart and
+// the download use the checked figures only, never the draft's rate.
+const DEMO_LEADS = [-15743, -13960, -12069, -10064, -7937, -5680, -3285, -745,
+  1951, 4810, 7844, 11061, 14475, 18094, 21933, 26003];
+
+function demoNode(parent, tag, cls, text) {
+  const el = document.createElement(tag);
+  el.className = cls;
+  if (text) el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function demoYears(parent) {
+  const { t, format } = window.App;
+  const chart = demoNode(parent, "div", "demo-years");
+  const heading = demoNode(chart, "div", "demo-years-heading");
+  const label = demoNode(heading, "label", "", t("How long would you stay?"));
+  const value = demoNode(heading, "span", "demo-duration");
+  const result = demoNode(chart, "output", "demo-outcome");
+  const plot = demoNode(chart, "div", "demo-plot");
+  const bars = DEMO_LEADS.map(amount => {
+    const bar = demoNode(plot, "span", amount > 0 ? "is-buying" : "is-renting");
+    bar.style.height = Math.abs(amount) / 440 + "%";
+    return bar;
+  });
+  demoNode(plot, "small", "demo-rent-label", t("Renting leads"));
+  demoNode(plot, "small", "demo-buy-label", t("Buying leads"));
+  const slider = demoNode(chart, "input", "demo-years-slider");
+  slider.id = label.htmlFor = "demoYears";
+  result.setAttribute("for", slider.id);
+  Object.assign(slider, { type: "range", min: "5", max: "20", step: "1", value: "12" });
+  const scale = demoNode(chart, "div", "demo-scale");
+  for (const year of [5, 10, 15, 20]) demoNode(scale, "span", "", String(year));
+  function update() {
+    const index = slider.valueAsNumber - Number(slider.min);
+    bars.forEach((bar, i) => bar.classList.toggle("is-current", index === i));
+    const lead = DEMO_LEADS[index];
+    const amount = format.number(Math.abs(lead));
+    value.textContent = t("{years} years", { years: slider.value });
+    slider.setAttribute("aria-valuetext", value.textContent);
+    result.textContent = lead > 0 ? t("Buying leads by €{amount}", { amount }) : t("Renting leads by €{amount}", { amount });
+  }
+  slider.addEventListener("input", update);
+  update();
+  return chart;
+}
+
+let releaseDemoDecision;
+function showDemoDecision(body, review, fix, live) {
+  const { t, modelPrefs, agentWorkspace } = window.App;
+  const reviewer = modelPrefs.find(pref => pref.key === fix.model);
+  const attribution = { model: reviewer?.label || fix.model };
+  const panel = document.createElement("section");
+  panel.className = "demo-decision";
+  panel.setAttribute("data-i18n-skip", "");
+  const note = demoNode(panel, "div", "demo-finding");
+  const name = demoNode(note, "div", "demo-byline");
+  const mark = window.App.createModelMark?.(reviewer || fix.model);
+  if (mark) name.append(mark);
+  demoNode(name, "strong", "", t("{model} spotted a mistake", attribution));
+  const law = demoNode(name, "a", "", t("Tax law"));
+  law.href = DEMO_TAX_SOURCE.url;
+  law.target = "_blank";
+  law.rel = "noopener noreferrer";
+  demoNode(note, "p", "", fix.note);
+  demoNode(note, "p", "demo-invitation", t("Update the answer. Does buying still win?"));
+  const chart = demoYears(panel);
+  const hint = demoNode(panel, "p", "demo-assumptions");
+  const other = modelPrefs.find(pref => pref.key === activeDemoData.notes.find(n => n.kind === "doubtful")?.model);
+  if (reviewer && other && review.comparisons[0]?.answers.length >= 2) {
+    const compare = demoNode(panel, "button", "demo-compare");
+    compare.type = "button";
+    for (const [model, label] of [[reviewer, t("{model} leans towards buying", { model: reviewer.label })],
+      [other, t("{model} leans towards renting", { model: other.label })]]) {
+      const row = demoNode(compare, "span", "demo-opinion", label);
+      const icon = window.App.createModelMark?.(model);
+      if (icon) row.prepend(icon);
+    }
+    demoNode(compare, "span", "chevron").setAttribute("aria-hidden", "true");
+    compare.setAttribute("aria-label", t("Compare the two model answers"));
+    compare.addEventListener("click", () => {
+      body.parentElement?.querySelector('.agent-review [data-section="answers"]')?.click();
+      // The reader already presents swipeable pages on a phone.
+      const pair = document.querySelector('#answerReaderCompare[aria-pressed="false"]');
+      if (pair?.getClientRects().length) pair.click();
+    });
+  }
+  const prompt = document.getElementById("postDemoLoginPrompt");
+  let checked;
+  function sync() {
+    if (!live()) { dispose(); return; }
+    const current = body.dataset.markdown === review.versions[1].text;
+    if (checked === current) return;
+    checked = current;
+    chart.hidden = !checked;
+    note.hidden = checked;
+    hint.textContent = checked
+      ? t("{model} corrected the tax rate from 3.5% to 5.5%. The extra €6,200 increases the loan and its interest.",
+          attribution)
+      : t("Interactive demo with a sample calculation");
+    if (checked) {
+      agentWorkspace?.demo(body, demoAgentShared());
+    } else {
+      agentWorkspace?.demo(null);
+    }
+    body.after(panel);
+    // A short phone can hide the entire next action behind the guest
+    // button. Keep the verdict in view and never take over a reader's scroll.
+    requestAnimationFrame(() => {
+      if (!panel.isConnected || !prompt || prompt.hidden || window.scrollY > 0) return;
+      const card = checked ? chart : note;
+      if (card.getBoundingClientRect().bottom > prompt.getBoundingClientRect().top - 24) {
+        body.closest("#agentAnswer")?.scrollIntoView({
+          block: "start", behavior: demoMotionAllowed() ? "smooth" : "instant"
+        });
+      }
+    });
+  }
+  // An inline change, Undo and automatic application all publish the
+  // visible Markdown. A saved chat can replace the demo without New chat.
+  const observer = new MutationObserver(sync);
+  function dispose() {
+    observer.disconnect();
+    panel.remove();
+    if (prompt) prompt.hidden = true;
+    releaseDemoDecision = null;
+  }
+  releaseDemoDecision = dispose;
+  observer.observe(body, { attributeFilter: ["data-markdown"] });
+  observer.observe(document.body, { attributeFilter: ["class"] });
+  sync();
+}
+
 async function runAgentDemoFlow(runId) {
   const App = window.App;
   window.hideConsensusOutput?.();
@@ -718,23 +801,16 @@ async function runAgentDemoFlow(runId) {
   App.state.set("currentEvidenceSources", [], "evidence");
 
   const qi = document.getElementById("questionInput");
-  if (DEMO_PHASES.preType && qi) {
-    await typeIntoInput(qi, DEMO_TYPED_QUESTION.slice(0, DEMO_PHASES.typeChars), DEMO_PHASES.typeSpeed, { live });
-    await sleep(300);
-    if (!live()) return;
-    qi.value = DEMO_SCENARIO_PROMPT;
+  if (qi) {
+    qi.value = DEMO_AGENT_QUESTION;
     qi.dispatchEvent(new Event("input", { bubbles: true }));
-    await sleep(DEMO_PHASES.pauseAfterTypingAll);
+    await sleep(demoMotionAllowed() ? 650 : 0);
   }
   if (!live()) return;
 
-  // Sent: the question moves into the thread, the composer empties, and the
-  // Agent's answer surface takes over below it. As in a real chat the field
-  // is typed into where it stands and only glides down when it is sent;
-  // leaving the hero before typing made it jump down first.
   window.exitHeroMode?.();
-  App.state.set("lastQuestion", DEMO_SCENARIO_PROMPT, "run");
-  App.setThreadQuestion?.(DEMO_SCENARIO_PROMPT);
+  App.state.set("lastQuestion", DEMO_AGENT_QUESTION, "run");
+  App.setThreadQuestion?.(DEMO_AGENT_QUESTION);
   if (qi) {
     qi.value = "";
     qi.dispatchEvent(new Event("input", { bubbles: true }));
@@ -826,7 +902,7 @@ async function runAgentDemoFlow(runId) {
   step("demo-search", { name: "web_search", status: "running" });
   paint();
   if (!await at(DEMO_AGENT_STEPS.searched)) return;
-  step("demo-search", { status: "succeeded", count: 2, sources: DEMO_AGENT_SOURCES });
+  step("demo-search", { status: "succeeded", count: DEMO_AGENT_SOURCES.length, sources: DEMO_AGENT_SOURCES });
   round(DEMO_AGENT_STEPS.searched);
   paint();
 
@@ -844,15 +920,9 @@ async function runAgentDemoFlow(runId) {
   const command = `python ${DEMO_AGENT_FILES.script}`;
   step("demo-run", { name: "vm_exec", status: "running", command, started_at: iso(DEMO_AGENT_STEPS.run), output: "" });
   paint();
-  const lines = demoRunOutput();
-  const lineGap = (DEMO_AGENT_STEPS.ran - DEMO_AGENT_STEPS.run) / (lines.length + 1);
-  for (let index = 0; index < lines.length; index++) {
-    if (!await at(DEMO_AGENT_STEPS.run + lineGap * (index + 1))) return;
-    step("demo-run", { output: lines.slice(0, index + 1).join("\n") });
-    paint();
-  }
   if (!await at(DEMO_AGENT_STEPS.ran)) return;
-  step("demo-run", { status: "succeeded", exit_code: 0, duration_ms: DEMO_AGENT_STEPS.ran - DEMO_AGENT_STEPS.run });
+  step("demo-run", { status: "succeeded", exit_code: 0, output: demoRunOutput().join("\n"),
+    duration_ms: DEMO_AGENT_STEPS.ran - DEMO_AGENT_STEPS.run });
   events.push({ version: 1, kind: "progress", id: "demo-note-computed", text: DEMO_AGENT_NOTES.computed });
   round(DEMO_AGENT_STEPS.ran);
   paint();
@@ -861,7 +931,7 @@ async function runAgentDemoFlow(runId) {
     if (!await at(ms)) return;
     step(id, { name: "vm_share_file", status: "running", path });
     paint();
-    if (!await at(ms + 350)) return;
+    if (!await at(ms + 130)) return;
     step(id, { status: "succeeded" });
     paint();
   }
@@ -887,14 +957,12 @@ async function runAgentDemoFlow(runId) {
   round(DEMO_AGENT_STEPS.compare + DEMO_AGENT_STEPS.modelSpread);
   paint();
 
-  // The answer, written in its own step after the comparison, with the
-  // chart in its place; the spreadsheet joins it once the text stands.
   if (!await at(DEMO_AGENT_STEPS.compare + DEMO_AGENT_STEPS.modelSpread + DEMO_AGENT_STEPS.afterCompare)) return;
   plan(3);
   events.push({ version: 1, kind: "status", id: "demo-status", status: "responding" });
-  App.agentWorkspace?.demo?.(body, demoAgentShared(false), { writing: true });
   const tokens = answer.match(/\s+|[^\s]+/g) || [];
   let index = 0;
+  if (!demoMotionAllowed()) { index = tokens.length; answerText = answer; }
   while (!skipped && index < tokens.length) {
     let added = 0;
     while (index < tokens.length && added < DEMO_AGENT_STREAM.wordsPerTick) {
@@ -909,18 +977,16 @@ async function runAgentDemoFlow(runId) {
   }
   if (skipped) answerText = answer;
   showDemoAgentAnswer(body, answerText, false);
-  App.agentWorkspace?.demo?.(body, demoAgentShared(true));
 
-  // The reviewers review exactly this text: the row under it stands with
-  // Notes waiting, a quiet sheen passes over the answer (agent-chat.js
-  // setAnswerChecking), the head says "Reviewing".
   const comparison = demoAgentComparison(models, answered);
   events.push({ version: 1, kind: "tool", id: "demo-plan-done", name: "update_plan", status: "succeeded",
     items: DEMO_AGENT_PLAN.map(content => ({ content, status: "completed" })) });
   step("demo-review", { name: "audit_answer", status: "running" });
   review = demoAgentReview({ models, comparison, status: "running", answer: answerText });
   body?.classList.add("is-answer-checking");
-  App.agentReview?.render(body, review, { key: DEMO_AGENT_ID, question: DEMO_SCENARIO_PROMPT });
+  const evidence = { key: DEMO_AGENT_ID, question: DEMO_AGENT_QUESTION };
+  review.audit.feedback = { status: "live", findings: [] };
+  App.agentReview?.render(body, review, { ...evidence, ended: false });
   paint();
   await pause(DEMO_AGENT_STEPS.review);
   if (!live()) return;
@@ -928,6 +994,19 @@ async function runAgentDemoFlow(runId) {
   step("demo-review", { status: "succeeded" });
   reviewed = new Date().toISOString();
   review = demoAgentReview({ models, comparison, status: "succeeded", answer: answerText, notes });
+  const fix = notes.find(note => note.kind === "wrong");
+  if (fix && body) {
+    showDemoCheck(review, fix, false);
+    App.agentReview.render(body, review, { ...evidence, ended: false });
+    paint();
+    await pause(DEMO_AGENT_STEPS.checking);
+    // When skipping, give the review renderer one frame to register the
+    // draft. Otherwise it treats both versions as a single buffered reply.
+    if (skipped) await new Promise(resolve => requestAnimationFrame(resolve));
+    if (!live()) return;
+    review = demoAgentReview({ models, comparison, status: "succeeded", answer: answerText, notes });
+    showDemoCheck(review, fix, true);
+  }
   running = false;
   paint();
   if (body) {
@@ -936,8 +1015,9 @@ async function runAgentDemoFlow(runId) {
     setTimeout(() => body.classList.remove("is-answer-check-done"), 450);
   }
   // Demo results are a local preview: no bookmark, no vote, no telemetry.
-  App.agentReview?.render(body, review, { key: DEMO_AGENT_ID, question: DEMO_SCENARIO_PROMPT, reveal: true });
+  App.agentReview?.render(body, review, { ...evidence, ended: true, reveal: true });
   if (sendBtn) sendBtn.disabled = false;
+  if (fix && body) showDemoDecision(body, review, fix, live);
   showPostDemoLoginPrompt();
 }
 
@@ -951,9 +1031,7 @@ function finishDemoPlayback() {
   window.App.nativeChat?.sync();
 }
 
-// A new chat leaves the demo, while it types too: the scripted turn stops,
-// the panel is released, and no answer box is written into any more (a
-// real Compare run may already stand there).
+// A real run may already own the panel when the next timer fires.
 document.getElementById("newRunButton")?.addEventListener("click", () => {
   const prompt = document.getElementById("postDemoLoginPrompt");
   if (prompt && !prompt.hidden) {
@@ -1208,9 +1286,7 @@ function maybeAutoStartDemo() {
   const start = () => {
     document.querySelector(".chat-input-container .demo-chip")?.remove();
     window.trackAppEvent?.("app_demo_autostart", { source: "landing" });
-    // Kurze Pause: Erst rendert der Hero, dann beginnt die Demo zu tippen.
-    // Das Tippen selbst überbrückt die restliche Initialisierung der App.
-    setTimeout(() => runDemoFlow(), 450);
+    runDemoFlow();
   };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start, { once: true });

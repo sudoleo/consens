@@ -81,3 +81,166 @@ a.lp-hero-prompt:focus-visible .demo-action {
   .demo-action:active,
   a.lp-hero-prompt:active .demo-action { transform: none; }
 }
+
+/* The example follows the correction on the answer, even when the
+   visitor uses Undo or has opted into automatic changes. */
+.demo-decision {
+  margin: 20px 0 16px;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--ink);
+  text-align: start;
+}
+.demo-decision [hidden],
+body:not(.agent-demo-active) .demo-decision { display: none; }
+.demo-finding,
+.demo-years {
+  padding: clamp(16px, 3vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.demo-byline, .demo-years-heading, .demo-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.demo-byline img, .demo-opinion img { width: 18px; height: 18px; }
+.dark-mode :is(.demo-byline, .demo-opinion) img { filter: brightness(0) invert(1); }
+.demo-byline strong { font-weight: 580; }
+.demo-byline a {
+  margin-left: auto;
+  flex: none;
+  padding-block: 10px;
+  margin-block: -10px;
+  color: var(--ink-3);
+  font-size: var(--font-size-ui);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.demo-finding p { margin: 10px 0 0; }
+.demo-invitation { font-weight: 520; }
+.demo-assumptions {
+  margin: 10px 0 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-ui);
+}
+.demo-years {
+  --pin: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.demo-duration { white-space: nowrap; font-weight: 560; }
+.demo-outcome {
+  display: block;
+  margin: 4px 0 14px;
+  font-size: clamp(1.13rem, 3.5vw, 1.47rem);
+  line-height: 1.24;
+  letter-spacing: -.035em;
+  font-weight: 585;
+}
+.demo-plot {
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+  height: 80px;
+  margin-inline: calc(var(--pin) / 2 - 1.6%);
+}
+.demo-plot::before {
+  content: "";
+  position: absolute;
+  inset: 60% 0 auto;
+  height: 1px;
+  background: var(--line);
+}
+.demo-plot span {
+  position: relative;
+  width: 3.2%;
+  min-height: 3px;
+  background: var(--ink-3);
+  opacity: .6;
+}
+.demo-plot .is-buying { background: var(--agree); align-self: flex-end; bottom: 40%; border-radius: 3px 3px 0 0; }
+.demo-plot .is-renting { top: 60%; border-radius: 0 0 3px 3px; }
+.demo-plot .is-current { opacity: 1; background: var(--ink); }
+.demo-years-slider {
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  touch-action: pan-y;
+  cursor: pointer;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 3px no-repeat;
+  margin: 0;
+  display: block;
+}
+.demo-years-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--pin);
+  height: var(--pin);
+  border: 2px solid var(--ground);
+  box-shadow: 0 0 0 1px var(--ink);
+  border-radius: 50%;
+  background: var(--ink);
+}
+.demo-years-slider::-moz-range-thumb {
+  width: var(--pin);
+  height: var(--pin);
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.demo-years-slider:focus-visible { outline: var(--focus-ring); outline-offset: -3px; border-radius: var(--radius-pill); }
+.demo-scale { margin-top: -6px; padding: 0 3px; font-size: var(--font-size-xs); color: var(--ink-3); }
+@media (forced-colors: active) {
+  .demo-plot span { forced-color-adjust: none; background: CanvasText; }
+  .demo-plot .is-current { background: Highlight; }
+  .demo-years-slider { appearance: auto; }
+}
+
+/* Keep the guest action available without covering the finding. */
+.agent-demo-active:has(.demo-finding:not([hidden])) .post-demo-login-copy,
+.agent-demo-active:has(.demo-finding:not([hidden])) .post-demo-login-icon { display: none; }
+.agent-demo-active:has(.demo-finding:not([hidden])) .post-demo-login-prompt { justify-content: center; }
+.agent-demo-active:has(.demo-finding:not([hidden])) .post-demo-login-action {
+  background: var(--ground);
+  color: var(--ink-2);
+}
+@media (max-width: 640px) {
+  .agent-demo-active:has(.demo-decision) .post-demo-login-copy { display: none; }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .demo-decision { margin-top: 14px; }
+  .demo-years, .demo-finding { padding: 12px; }
+  .demo-plot { height: 64px; }
+}
+.demo-plot small {
+  position: absolute;
+  font-size: var(--font-size-xs);
+  line-height: 1.25;
+  color: var(--ink-3);
+}
+.demo-rent-label { left: 0; top: 20%; }
+.demo-plot .demo-buy-label { right: 0; bottom: 6%; color: var(--agree); }
+.demo-compare {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 22px;
+  position: relative;
+  text-align: start;
+  min-height: 44px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 26px 8px 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--ink-2);
+}
+.demo-opinion { display: flex; align-items: center; gap: 8px; }
+.demo-opinion img { width: 16px; height: 16px; }
+.demo-compare .chevron { position: absolute; right: 4px; --chevron-turn: -90deg; }
+.demo-compare:focus-visible { outline: var(--focus-ring); }
+@media (hover: hover) and (pointer: fine) {
+  .demo-compare:hover .demo-opinion { text-decoration: underline; text-underline-offset: 3px; }
+}

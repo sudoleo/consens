@@ -850,7 +850,10 @@ def test_native_demo_hands_the_field_to_login_and_returns_it_on_new_chat(browser
         expect(page.locator(".chat-input-container")).to_be_hidden()
         skip.tap()
         expect(skip).to_be_hidden()
-        expect(page.locator("#agentAnswerBody .cx-claim.is-audit")).to_have_count(3)
+        expect(page.locator(".demo-finding")).to_be_visible()
+        page.locator(".agent-corrections-apply").tap()
+        expect(page.locator("#agentAnswerBody .cx-claim.is-audit")).to_have_count(2)
+        expect(page.locator(".demo-outcome")).to_have_text("Renting leads by €745")
         expect(page.locator(".agent-answer-documents .agent-file-open")).to_contain_text("buy-vs-rent.xlsx")
         assert page.evaluate("""() => {
             const s = snapshots.at(-1);

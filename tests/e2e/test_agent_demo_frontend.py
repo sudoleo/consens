@@ -1,14 +1,4 @@
-"""The demo behind the landing's hero (/app?demo=1) plays the Agent's one mode.
-
-The Agent has one mode for every account: one AI does the
-work, the AIs of the Daily lineup follow it and review its answer. The demo
-(static/demo.js) plays that turn on the live surfaces, locally, without a
-request: the reviewers beside the clock, the agent's plan, its search and its
-workspace, the agent asking the AIs once, the review of the
-written answer ("Reviewing the answer…", Notes waiting), then their marks,
-Notes and Answers, with the chart it shared in the text and its spreadsheet
-under it, opening beside the chat. No score, no judge.
-"""
+"""The local demo uses the real reviewer, correction controls and file viewer."""
 import os
 import re
 from pathlib import Path
@@ -72,18 +62,43 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
             expect(page.locator("#authTabRegister")).to_have_attribute("aria-selected", "true")
             page.keyboard.press("Escape")
             expect(page.locator("#loginModal")).to_be_hidden()
+        draft = page.locator("#agentAnswerBody")
+        apply = page.locator(".agent-corrections-apply")
+        undo = page.locator(".agent-corrections-undo")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / f"draft-{width}.png")
+        expect(apply).to_be_in_viewport()
+        expect(draft).to_contain_text("€9,200")
+        expect(page.locator(".demo-finding")).to_contain_text("€6,200")
+        expect(page.locator(".demo-byline a")).to_have_attribute("href", "https://www.revosax.sachsen.de/vorschrift/19800")
+        expect(page.locator("#demoYears")).to_be_hidden()
+        expect(page.locator(".agent-answer-documents .agent-file-open")).to_have_count(0)
+        passage = draft.locator(".agent-correction[role=button]").first
+        expect(passage).to_be_visible()
+        passage.click()
+        expect(draft).to_contain_text("renting comes out about €745 ahead")
+        expect(undo).to_be_visible()
+        expect(page.locator(".demo-outcome")).to_have_text("Renting leads by €745")
+        undo.click()
+        expect(apply).to_be_visible()
+        expect(draft).to_contain_text("€9,200")
+        expect(page.locator(".agent-answer-documents .agent-file-open")).to_have_count(0)
+        apply.click()
+        expect(draft).to_contain_text("5.5% property transfer tax")
+        expect(draft.locator(".agent-correction")).to_have_count(0)
+        expect(page.locator(".demo-finding")).to_be_hidden()
+        page.locator("#demoYears").press("ArrowRight")
+        expect(page.locator(".demo-outcome")).to_have_text("Buying leads by €1,951")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / f"checked-{width}.png")
         marks = page.locator("#agentAnswerBody .cx-claim.is-audit")
-        expect(marks).to_have_count(3)
+        expect(marks).to_have_count(2)
         kinds = marks.evaluate_all("""marks => marks.map(mark =>
             ['is-major', 'is-split', 'is-minor'].find(kind => mark.classList.contains(kind)))""")
-        assert kinds == ["is-major", "is-split", "is-minor"], kinds
+        assert kinds == ["is-split", "is-minor"], kinds
         links = page.locator(".agent-review .agent-evidence-link")
         assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers"]
-        expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("Thought for")
-        # What it made: its chart in its place in the text, its spreadsheet
-        # under the answer with its first page, opening beside the chat.
-        expect(page.locator("#agentAnswerBody .md-picture .agent-vm-picture img")).to_have_attribute(
-            "src", re.compile(r"^data:image/png"))
+        expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("1 sentence improved")
         sheet = page.locator(".agent-answer-documents .agent-file-open")
         expect(sheet).to_contain_text("buy-vs-rent.xlsx")
         # Its first page loads once the row comes near the screen.
@@ -98,20 +113,19 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         expect(page.locator(".agent-agreement")).to_have_count(0)
         expect(page.locator("#agentAnswer")).not_to_contain_text("/100")
         expect(page.locator("#agentAnswerActivity")).not_to_contain_text("Answer check")
-        # Notes open the reviewers' notes in the reader, with the wrong one; on
-        # a phone first as a sheet over the answer, the reader behind "All
-        # details".
+        # Notes include the original finding and its change. On
+        # a phone first as a sheet over the answer, the reader behind the note count.
         links.first.click()
         if width <= 640:
             notes = page.get_by_role("dialog", name="Notes")
             expect(notes).to_be_visible()
             # The verdict is the row's spoken name; the row shows the passage.
-            expect(notes.get_by_role("button", name="3.5% property transfer tax. Wrong")).to_be_visible()
-            notes.get_by_role("button", name="All details").click()
+            expect(notes.get_by_role("button", name="1.5% a year. Doubtful")).to_be_visible()
+            notes.get_by_role("button", name="All 3 notes").click()
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         expect(page.locator("#answerReaderInspector")).to_contain_text(
-            "Saxony has charged 5.5% since January 2023.")
-        expect(page.locator("#answerReaderInspector")).to_contain_text("1 wrong")
+            "Saxony charges 5.5%")
+        expect(page.locator("#answerReaderInspector")).to_contain_text("Corrected by the agent")
         page.keyboard.press("Escape")
         expect(page.locator("#modelAnswerReader")).not_to_be_visible()
         # Answers open what the two AIs answered when the agent asked. The
@@ -126,5 +140,54 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         assert not [url for url in requests if "/agent" in url and "/agent/models" not in url], requests
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert errors == []
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("automatic,width", [(False, 320), (False, 390), (True, 1280)])
+def test_german_demo_preserves_preferences_and_leaves_on_new_chat(browser, phase4_server, automatic, width):
+    def language(page):
+        page.context.add_cookies([{"name": "consens_lang", "value": "de", "url": phase4_server}])
+        page.set_viewport_size({"width": width, "height": 640 if width == 320 else 844})
+        page.emulate_media(reduced_motion="reduce")
+
+    context, page = _real_firebase_page(
+        browser, phase4_server, initial_uid=None, path="/app?demo=1", has_touch=width <= 390,
+        init_script=f"localStorage.setItem('consensio.autoApplyCorrections.v1', '{str(automatic).lower()}')",
+        before_goto=language)
+    try:
+        expect(page.locator(".demo-decision")).to_be_visible(timeout=20000)
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / f"demo-de-{width}.png")
+        if not automatic:
+            expect(page.locator(".demo-finding")).to_contain_text("6.200 €")
+            expect(page.locator("#agentAnswerBody")).to_contain_text("9.200 €")
+            expect(page.locator(".agent-corrections-apply")).to_be_in_viewport()
+            if width == 320:
+                page.wait_for_function("""() => document.querySelector('.demo-finding').getBoundingClientRect().bottom
+                    <= document.querySelector('#postDemoLoginPrompt').getBoundingClientRect().top""")
+            page.locator(".agent-corrections-apply").tap()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Mieten nach 12 Jahren rund 745 €")
+        expect(page.locator(".demo-outcome")).to_have_text("Mieten liegt 745 € vorn")
+        expect(page.locator(".demo-assumptions")).to_contain_text("von 3,5 auf 5,5 % korrigiert")
+        expect(page.locator(".demo-assumptions")).to_contain_text("6.200 €")
+        if width == 320:
+            expect(page.locator(".agent-corrections-undo")).to_be_in_viewport()
+            slider = page.locator("#demoYears").bounding_box()
+            assert slider["y"] + slider["height"] <= page.locator("#postDemoLoginPrompt").bounding_box()["y"]
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / f"demo-de-checked-{width}.png")
+        expect(page.locator(".agent-corrections-apply")).to_be_hidden()
+        page.locator(".demo-compare").click()
+        expect(page.locator("#modelAnswerReader")).to_be_visible()
+        layout = "is-pages" if width <= 390 else "is-pair"
+        expect(page.locator(f"#answerReaderColumns.{layout} .answer-reader-answer")).to_have_count(2)
+        page.keyboard.press("Escape")
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#newRunButton").click(timeout=5000)
+        expect(page.locator(".demo-decision")).to_have_count(0)
+        expect(page.locator("#postDemoLoginPrompt")).to_be_hidden()
+        expect(page.locator(".agent-corrections")).to_have_count(0)
+        assert page.evaluate("localStorage.getItem('consensio.autoApplyCorrections.v1')") == str(automatic).lower()
     finally:
         context.close()
