@@ -252,7 +252,9 @@ class FirestoreUsageRepository:
         return agent_quota.snapshot(self._db, _validate_uid(uid), tier=tier)
 
     def _admit(self, tx, uid, key_hash, kind, admission, now, *, readmission=False):
-        """Read the account and admit one new run (no writes yet)."""
+        """Read the account and admit one new run (no writes yet): the
+        ledger's reference, what was read and what to write
+        (agent_quota.write_ledger)."""
         ledger_ref = agent_quota.quota_ref(self._db, uid, admission.period)
         ledger = ledger_ref.get(transaction=tx).to_dict() or {}
         epoch = now.timestamp()
@@ -267,15 +269,15 @@ class FirestoreUsageRepository:
             ) from None
         except agent_quota.PipelineCapacityExceeded as exc:
             raise UsageCapacityExceeded(str(exc)) from None
-        return ledger_ref, admitted
+        return ledger_ref, ledger, admitted
 
     def _readmit(self, tx, uid, key_hash, kind, admission, now):
         """Admit a run whose admission lapsed (``_admission_lapsed``) again:
         the account write and the run's new admission fields. The new hold
         lives in today's period; the run books there."""
-        ledger_ref, admitted = self._admit(tx, uid, key_hash, kind, admission, now, readmission=True)
+        ledger_ref, ledger, admitted = self._admit(tx, uid, key_hash, kind, admission, now, readmission=True)
         fields = {"admitted_at": now, "quota_day": admission.period, "token_tier": admission.tier}
-        return ledger_ref, admitted, fields
+        return ledger_ref, ledger, admitted, fields
 
     def _new_run(self, kind, admission, request_fingerprint, now, planned_operations=None):
         run = {
@@ -327,7 +329,7 @@ class FirestoreUsageRepository:
                 uid=uid, db=self._db, transaction=tx
             )
             run_snap = run_ref.get(transaction=tx)
-            ledger_ref = admitted = None
+            ledger_ref = ledger = admitted = None
             if run_snap.exists:
                 run_data = run_snap.to_dict() or {}
                 if _stored_kind(run_data) is not kind:
@@ -348,7 +350,7 @@ class FirestoreUsageRepository:
                 if status is RunStatus.RELEASED:
                     raise UsageRunReleased("This usage run was already released. Start a new run.")
             else:
-                ledger_ref, admitted = self._admit(tx, uid, key_hash, kind, admission, now)
+                ledger_ref, ledger, admitted = self._admit(tx, uid, key_hash, kind, admission, now)
                 run_data = self._new_run(kind, admission, request_fingerprint, now)
                 utc_date = run_data["utc_date"]
                 expires_at = run_data["expires_at"]
@@ -373,11 +375,11 @@ class FirestoreUsageRepository:
                 claimed_at = now
             readmitted = None
             if run_snap.exists and existing is None and _admission_lapsed(run_data, now):
-                ledger_ref, admitted, readmitted = self._readmit(tx, uid, key_hash, kind, admission, now)
+                ledger_ref, ledger, admitted, readmitted = self._readmit(tx, uid, key_hash, kind, admission, now)
 
             # All reads and validations precede every write, as Firestore requires.
             if admitted is not None:
-                tx.set(ledger_ref, admitted)
+                agent_quota.write_ledger(tx, self._db, ledger_ref, ledger, admitted, now=now)
             if existing is None or status is not RunStatus.CONSUMED:
                 updated_claims = dict(claims)
                 updated_claims[operation] = {
@@ -469,9 +471,9 @@ class FirestoreUsageRepository:
                     token_budget=None, idempotent=True,
                 )
 
-            ledger_ref, admitted = self._admit(tx, uid, key_hash, kind, admission, now)
+            ledger_ref, ledger, admitted = self._admit(tx, uid, key_hash, kind, admission, now)
             run_data = self._new_run(kind, admission, request_fingerprint, now, planned_operations)
-            tx.set(ledger_ref, admitted)
+            agent_quota.write_ledger(tx, self._db, ledger_ref, ledger, admitted, now=now)
             tx.set(run_ref, {**run_data, "status": RunStatus.RESERVED.value, "updated_at": now})
             return UsageRunResult(
                 uid=uid, idempotency_hash=key_hash, kind=kind, status=RunStatus.RESERVED,
@@ -534,19 +536,19 @@ class FirestoreUsageRepository:
                 period = agent_quota.period_key(config)
             tier = agent_budget_config.tier_key(run_data.get("token_tier"))
             ledger_ref = agent_quota.quota_ref(self._db, uid, period)
-            ledger = ledger_ref.get(transaction=tx).to_dict() or {}
+            read = ledger_ref.get(transaction=tx).to_dict() or {}
             if operation in booked:
-                return self._public(ledger, period, config, tier, epoch)
+                return self._public(read, period, config, tier, epoch)
             if len(booked) >= MAX_BOOKED_OPERATIONS:
                 raise UsageDataError("Too many booked operations for one run")
-            ledger = agent_quota.book_run(ledger, key_hash, measured=measured, estimated=estimated, now=epoch)
+            ledger = agent_quota.book_run(read, key_hash, measured=measured, estimated=estimated, now=epoch)
             planned = run_data.get("planned_operations")
             # A Compare run has no closing step (the browser runs no
             # Consensus); without this its leftover hold would read as
             # "held for a message still running" for ten minutes.
             if final or (type(planned) is int and len(booked) + 1 >= planned):
                 ledger = agent_quota.release_run(ledger, key_hash, now=epoch)
-            tx.set(ledger_ref, ledger)
+            agent_quota.write_ledger(tx, self._db, ledger_ref, read, ledger, now=now)
             tx.update(run_ref, {
                 "booked_operations": {**booked, operation: {
                     "measured": measured, "estimated": estimated, "booked_at": now}},
@@ -742,14 +744,14 @@ class FirestoreUsageRepository:
             account = None
             if ledger_ref is not None:
                 # Released before any provider work: its admission hold goes.
-                account = (ledger_ref, agent_quota.release_run(ledger, key_hash, now=now.timestamp()))
+                account = (ledger_ref, ledger, agent_quota.release_run(ledger, key_hash, now=now.timestamp()))
             if target is RunStatus.CONSUMED and admission is not None and _admission_lapsed(run_data, now):
-                ledger_ref, admitted, readmitted = self._readmit(tx, uid, key_hash, kind, admission, now)
-                account = (ledger_ref, admitted)
+                ledger_ref, ledger, admitted, readmitted = self._readmit(tx, uid, key_hash, kind, admission, now)
+                account = (ledger_ref, ledger, admitted)
                 updates.update(readmitted)
             # All reads and validations precede every write, as Firestore requires.
             if account is not None:
-                tx.set(*account)
+                agent_quota.write_ledger(tx, self._db, *account, now=now)
             tx.update(run_ref, updates)
             return UsageRunResult(uid=uid, idempotency_hash=key_hash, kind=kind, status=target,
                                   utc_date=utc_date, token_budget=None, idempotent=False)

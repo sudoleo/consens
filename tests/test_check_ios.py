@@ -19,6 +19,17 @@ def test_a_warning_in_the_app_fails_the_check_once(tmp_path):
     assert check_ios.own_warnings(output, ios) == [own]
 
 
+def test_the_format_check_reads_every_swift_file_of_the_app():
+    # A folder left out of SOURCES (a new target) would skip the lint unseen.
+    swift = {
+        path.relative_to(check_ios.IOS) for path in check_ios.IOS.rglob("*.swift")
+        if not {"build", ".build"} & set(path.relative_to(check_ios.IOS).parts)
+    }
+    covered = {path for path in swift if any(path.is_relative_to(source) for source in check_ios.SOURCES)}
+    assert swift and covered == swift, sorted(map(str, swift - covered))
+    assert all((check_ios.IOS / source).exists() for source in check_ios.SOURCES)
+
+
 def test_a_clean_build_has_none(tmp_path):
     assert check_ios.own_warnings("** BUILD SUCCEEDED **\n", tmp_path / "ios") == []
 

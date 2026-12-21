@@ -174,6 +174,28 @@ describe("native bridge", () => {
     await expect(window.App.native.pickFiles({ ...call, source: "camera" })).rejects.toMatchObject({ code: "unsupported" });
   });
 
+  it("asks for the widget's access as the app expects it and hands back the app's reply", async () => {
+    const { calls, tokenId } = fixture("widget-access");
+    const { window, postMessage } = inApp(replies.connected);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { call } of calls) {
+      await expect(window.App.native.widgetAccess({ ...call, label: "iPhone" })).resolves.toEqual(replies.connected);
+    }
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+    expect(replies.connected.tokenId).toBe(tokenId);
+    const off = inApp(replies.disconnected);
+    await expect(off.window.App.native.widgetAccess({ action: "status" })).resolves.toEqual({ ok: true, connected: false });
+  });
+
+  it("says why the app could not connect the widget", async () => {
+    const { calls } = fixture("widget-access");
+    const { window } = inApp(replies.failed);
+    await expect(window.App.native.widgetAccess(calls[1].call)).rejects.toMatchObject({ code: "failed" });
+    const invalid = inApp({ ok: false, error: "invalid" });
+    await expect(invalid.window.App.native.widgetAccess({ action: "connect", token: "x" })).rejects.toMatchObject({ code: "invalid" });
+  });
+
   it("turns a refusal into an error with the app's reason", async () => {
     const { window } = inApp(replies.refused);
     const failure = window.App.native.openExternal("https://example.org/");

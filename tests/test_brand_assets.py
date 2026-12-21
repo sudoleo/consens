@@ -6,6 +6,7 @@ path for inline use. These tests keep a copy from drifting, a colour from
 creeping back in (the first favicon was navy) and a page from linking icons
 of its own. The rules behind them are in ``docs/brand.md``.
 """
+import json
 import re
 from pathlib import Path
 
@@ -64,6 +65,40 @@ def test_the_launch_mark_is_the_cover_mark():
     assert cover and int(cover.group(1)) == brand.IOS_LAUNCH_MARK_WIDTH
     for path in brand.IOS_LAUNCH_MARKS:
         assert f'width="{brand.IOS_LAUNCH_MARK_WIDTH}"' in path.read_text(encoding="utf-8")
+
+
+def test_the_iphone_takes_its_colours_from_the_site():
+    # Read here without the generator's parser, so a wrong parse in it
+    # cannot agree with itself.
+    css = read("static/css/variables.css")
+    light = css[css.index(":root {"):css.index("\n}", css.index(":root {"))]
+    dark = css[css.index(".dark-mode {"):css.index("\n}", css.index(".dark-mode {"))]
+
+    def value(block, variable):
+        return re.search(rf"^\s*{variable}: (#[0-9a-f]{{6}});", block, re.M).group(1)
+
+    def components(colour):
+        parts = colour["color"]["components"]
+        return "#" + "".join(parts[channel][2:] for channel in ("red", "green", "blue")).lower()
+
+    catalogs = {brand.IOS_ASSETS: brand.IOS_COLOURS, brand.WIDGET_ASSETS: brand.WIDGET_COLOURS}
+    for catalog, colours in catalogs.items():
+        found = {path.parent.stem for path in catalog.glob("*.colorset/Contents.json")}
+        assert found == set(colours), catalog
+        for name, variable in colours.items():
+            plain, darkened = json.loads((catalog / f"{name}.colorset" / "Contents.json").read_text())["colors"]
+            assert "appearances" not in plain and darkened["appearances"][0]["value"] == "dark", name
+            assert (components(plain), components(darkened)) == (value(light, variable), value(dark, variable)), name
+    assert brand.WIDGET_COLOURS["Ground"] == "--ground" and brand.WIDGET_COLOURS["Ink"] == "--ink"
+
+
+def test_the_widget_uses_the_marks_and_colours_of_its_catalog():
+    widget = ROOT / "ios" / "ConsensWidget"
+    code = "\n".join(path.read_text(encoding="utf-8") for path in widget.rglob("*.swift"))
+    # A colour literal would bypass the catalog and its dark value.
+    assert not re.search(r"Color\((?:red|white|hue|\.sRGB|#)", code)
+    assert not re.search(r"\.(?:blue|cyan|indigo|teal)\b", code)
+    assert (brand.WIDGET_ASSETS / "Mark.imageset" / "mark.svg").read_text() == brand.template_svg(brand.mark_path())
 
 
 def test_tiles_are_solid_squares():

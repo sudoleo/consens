@@ -12,6 +12,8 @@
           data-firebase-messaging-sender-id="{{ firebase_messaging_sender_id | e }}"
           data-firebase-app-id="{{ firebase_app_id | e }}">
     <script src="{{ asset_url('/static/js/admin-config.js') }}"></script>
+    {# Inside the iPhone app: App.native, for the widget's section on Overview. #}
+    <script src="{{ asset_url('/static/js/native-bridge.js') }}"></script>
     <link rel="stylesheet" href="{{ asset_url('/static/style.css') }}">
     <link rel="stylesheet" href="{{ asset_url('/static/css/admin.css') }}">
 
@@ -76,6 +78,16 @@
                         <button type="submit" class="admin-btn secondary">Find</button>
                     </form>
                 </div>
+            </div>
+            <div class="admin-block ops-widget">
+                <div class="admin-block-head">
+                    <h2>iPhone widget</h2>
+                    <button id="opsWidgetConnectBtn" type="button" class="admin-btn" hidden>Show on this iPhone</button>
+                    <button id="opsWidgetDisconnectBtn" type="button" class="admin-btn secondary" hidden>Disconnect</button>
+                </div>
+                <p id="opsWidgetState" class="admin-muted"></p>
+                <p id="opsWidgetStatus" class="admin-status" role="status"></p>
+                <div id="opsWidgetTokens" class="admin-list" aria-label="Widget tokens"></div>
             </div>
         </section>
 

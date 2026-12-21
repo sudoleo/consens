@@ -218,11 +218,23 @@ def emails_of(uids) -> dict[str, str]:
     return found
 
 
+#: Stored tags above Free: Plus and Pro, "premium" is the historical Pro tag.
+ELEVATED_TAGS = ("plus", "pro", "premium")
+
+
+def elevated_uids(db=None) -> set[str]:
+    """UIDs of every account above Free (the owner's widget counts them):
+    one read per such account, a small, curated set."""
+    db = db if db is not None else db_firestore
+    query = db.collection(USERS_COLLECTION).where(filter=FieldFilter("tier", "in", list(ELEVATED_TAGS)))
+    return {doc.id for doc in query.stream()}
+
+
 def list_elevated_accounts(db=None) -> list[dict]:
     """Alle Konten oberhalb von Free. "premium" ist der historische Pro-Tag."""
     db = db if db is not None else db_firestore
     seen: dict[str, dict] = {}
-    for tag in ("plus", "pro", "premium"):
+    for tag in ELEVATED_TAGS:
         query = _where_equal(db.collection(USERS_COLLECTION), "tier", tag).limit(LIST_LIMIT)
         for doc in query.stream():
             if doc.id in seen:

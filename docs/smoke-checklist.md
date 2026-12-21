@@ -745,13 +745,24 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       `components-consensus-visuals.css`.
 
 ## Admin
-- [ ] Overview (Startseite von `/admin`): „Needs you“ nennt gemeldete, noch
-      ungeprüfte Seiten, Agent-Watches mit fehlgeschlagenem letztem Blick oder
-      überfällig, und einen fehlgeschlagenen SEO-Puls, sonst „Nothing needs
+- [ ] Overview (Startseite von `/admin`): „Needs you“ nennt Hintergrund-Tasks,
+      die einen Blick brauchen, Agent-Watches mit fehlgeschlagenem letztem
+      Blick oder überfällig, gemeldete, noch ungeprüfte Seiten, scheiternde
+      Topics und einen fehlgeschlagenen SEO-Puls, sonst „Nothing needs
       you.“; archivierte Consensus-Watches lösen nichts aus. „Open“ führt auf
       die Seite. Agent-Balken für 14 Tage, Suche der Woche, Zahl Plus/Pro; eine
       E-Mail im Suchfeld öffnet das Konto unter Accounts. Die Zahlen am Menü
-      stimmen mit „Needs you“ überein.
+      stimmen mit „Needs you“ überein; eine geprüfte gemeldete Seite verschwindet
+      sofort aus beiden, unter Reported wie unter All.
+- [ ] Overview › „iPhone widget“ im Browser: ohne Token der Satz, dass das
+      Widget aus der iPhone-App verbunden wird; mit Tokens je Zeile Name,
+      „Created“, „Last used“ und „Revoke“ (fragt, die Zeile verschwindet, das
+      Widget mit diesem Token bekommt danach 401).
+- [ ] In der iPhone-App (Simulator) auf `/admin`: „Show on this iPhone“
+      verbindet, die Zeile trägt „This iPhone“, `GET /api/admin/ops-snapshot`
+      mit dem Token liefert `schema: 1` ohne Namen oder Adressen;
+      „Disconnect“ trennt und widerruft. Ein Token, den die App nicht
+      behalten konnte, steht danach nicht in der Liste.
 - [ ] Accounts: Konto per E-Mail finden, Plan umschalten, „Save plan“ wird erst
       bei geändertem Plan aktiv; nach dem Speichern nennt die Statuszeile den
       Wechsel, die Liste Plus/Pro zeigt E-Mails und öffnet ein Konto per Klick.
@@ -1816,6 +1827,24 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Fläche des Starts, „Noch einmal versuchen“ lädt, sobald der Server
       läuft. Am Gerät: Flugmodus an, App starten, Flugmodus aus: sie lädt
       von selbst. Mitten in der Sitzung Flugmodus an: die Seite bleibt.
+- [ ] Widget „Übersicht“ klein, mittel und groß auf den Home-Bildschirm
+      legen, nicht verbunden: das Zeichen, „Noch nicht verbunden.“ und „Im
+      Admin verbinden ›“. Tippen öffnet `/admin` in der App, auch wenn die
+      App vorher beendet war.
+- [ ] Auf `/admin` „Show on this iPhone“: das Widget zeigt die Antworten
+      der letzten 24 Stunden mit den Stundenbalken; ↻ (mittel und groß)
+      lädt sofort.
+- [ ] Server anhalten und ↻ tippen: die letzten Zahlen bleiben, das Widget
+      sagt, dass es nicht aktualisiert ist; nach zwei Stunden ohne Abruf
+      „Veraltet“.
+- [ ] Den Token unter „iPhone widget“ widerrufen: nach dem nächsten Abruf
+      „Der Zugang ist beendet.“ mit dem Hinweis, im Admin neu zu verbinden.
+- [ ] Sperrbildschirm: rechteckig, rund und als Zeile hinzufügen; aus
+      Armlänge lesbar, nichts endet auf „…“. Getönter und klarer
+      Home-Bildschirm zeigen Zahl, Balken und Status einfarbig.
+- [ ] Nur am Gerät (erst mit Entwicklerkonto): das Widget verbinden, das
+      Telefon neu starten und entsperren; die Zahlen kommen, ohne die App
+      zu öffnen.
 
 ## App im eigenen Browser (seit 2026-11-23)
 - [ ] Mit `AGENT_APP_HOST`: Agent mit Arbeitsplatz, „Bau mir eine kleine

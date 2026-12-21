@@ -219,7 +219,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             previous = ref.get(transaction=tx).to_dict() or {}
             corrected = agent_quota.normalize(previous)
             if corrected != previous:
-                tx.set(ref, corrected)
+                agent_quota.write_ledger(tx, self.db, ref, previous, corrected)
             return corrected
         return self._agent_transaction(uid, operation)
 
@@ -521,7 +521,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             user = user_ref.get(transaction=tx) if daily_ref is None else None
             estimate = None
             if daily_ref:
-                tx.set(daily_ref, agent_quota.count_settlement(
+                agent_quota.write_ledger(tx, self.db, daily_ref, daily, agent_quota.count_settlement(
                     agent_quota.settle(daily, receipt_data["quota_reserved"], usage,
                                        measurable=bool(completion.generation_id)), usage))
                 estimate = agent_quota.unknown_estimate(receipt_data["quota_reserved"], usage)
@@ -630,7 +630,8 @@ class AgentRunStore(AgentSessionStore, ChatStore):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=tx, snapshot=tombstone)
             if receipt.exists:
                 return False
-            tx.set(daily_ref, agent_quota.book_service(daily.to_dict(), usage))
+            ledger = daily.to_dict()
+            agent_quota.write_ledger(tx, self.db, daily_ref, ledger, agent_quota.book_service(ledger, usage))
             tx.set(receipt_ref, {
                 "schema_version": 3, "purpose": "agent", "step": f"service:{call}", "service": service,
                 "operation": operation, "requests": requests, "chat_id": chat_id, "turn_id": turn_id,

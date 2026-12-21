@@ -21,5 +21,12 @@
   {"why": "pick-files from a picker this app does not have", "request": {"v": 1, "type": "pick-files", "payload": {"source": "scanner", "count": 1, "maxBytes": 1024}}, "failure": "invalid"},
   {"why": "pick-files for no file", "request": {"v": 1, "type": "pick-files", "payload": {"source": "files", "count": 0, "maxBytes": 1024}}, "failure": "invalid"},
   {"why": "pick-files for more files than one pick may ask", "request": {"v": 1, "type": "pick-files", "payload": {"source": "files", "count": 11, "maxBytes": 1024}}, "failure": "invalid"},
-  {"why": "pick-files taking more than one file may carry", "request": {"v": 1, "type": "pick-files", "payload": {"source": "photos", "count": 1, "maxBytes": 67108865}}, "failure": "invalid"}
+  {"why": "pick-files taking more than one file may carry", "request": {"v": 1, "type": "pick-files", "payload": {"source": "photos", "count": 1, "maxBytes": 67108865}}, "failure": "invalid"},
+  {"why": "widget-access without a payload", "request": {"v": 1, "type": "widget-access"}, "failure": "invalid"},
+  {"why": "widget-access with an action the app does not have", "request": {"v": 1, "type": "widget-access", "payload": {"action": "reveal"}}, "failure": "invalid"},
+  {"why": "widget-access connecting without a token", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect"}}, "failure": "invalid"},
+  {"why": "widget-access connecting with a token that is too short", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh"}}, "failure": "invalid"},
+  {"why": "widget-access connecting with another kind of token", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect", "token": "cns_api_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}}, "failure": "invalid"},
+  {"why": "widget-access connecting with characters base64url does not have", "request": {"v": 1, "type": "widget-access", "payload": {"action": "connect", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh+"}}, "failure": "invalid"},
+  {"why": "widget-access asking the status with a token", "request": {"v": 1, "type": "widget-access", "payload": {"action": "status", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}}, "failure": "invalid"}
 ]

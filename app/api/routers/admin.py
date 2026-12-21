@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import threading
+from datetime import datetime, timezone
 from typing import Annotated, Literal, Optional
 from firebase_admin import auth
 from fastapi import APIRouter, Request, Body, HTTPException, Query
@@ -15,7 +16,13 @@ from app.core.security import (
     AuthenticationUnavailable,
     auth_unavailable_error,
 )
-from app.core.rate_limit import limiter
+from app.core.rate_limit import (
+    RATE_LIMITED_CODE,
+    ApiUidRateLimitExceeded,
+    api_uid_limiter,
+    limiter,
+    rate_limit_message,
+)
 import app.core.config as cfg
 from app.core.observability import safe_exception
 from app.core.config import get_limits_config, load_models_from_db, normalize_limits_config
@@ -26,6 +33,7 @@ from app.services import (
     agent_budget_config,
     agent_watches,
     mailer,
+    ops_snapshot,
     persistence_guard,
     prompt_config,
     seo_pulse,
@@ -33,6 +41,7 @@ from app.services import (
     watch_service,
 )
 from app.services.llm import provider_transport
+from app.services.ops_tokens import FirestoreOpsTokens, InvalidToken, OpsTokenError
 from app.services.share_snapshots import ShareError
 from app.services.api_key_repository import (
     ApiKeyNotFound,
@@ -43,6 +52,7 @@ from app.services.api_account_cleanup import FirestoreApiAccountCleanup
 router = APIRouter()
 api_key_repository = FirestoreApiKeyRepository(db_firestore)
 api_account_cleanup = FirestoreApiAccountCleanup(db_firestore)
+ops_tokens = FirestoreOpsTokens(db_firestore)
 _MODEL_CONFIG_UPDATE_LOCK = threading.Lock()
 
 
@@ -286,15 +296,149 @@ def admin_save_prompt_config(request: Request, data: AdminPromptConfigRequest):
 @router.get("/api/admin/overview")
 @limiter.limit("30/minute")
 async def admin_get_overview(request: Request):
-    """The Agent's answers per day of the last two weeks for the admin's
-    start page; the rest of the overview comes from the other admin lists."""
+    """The admin's start page: the Agent's answers per day of the last two
+    weeks and what needs the admin, the same list the iPhone widget shows
+    (ops_snapshot.read_attention), read now; the rest of the overview comes
+    from the other admin lists."""
     await asyncio.to_thread(_require_admin, request, {})
+
+    def read():
+        now = datetime.now(timezone.utc)
+        return (agent_audit_metrics.recent_days(db_firestore, today=now.date()),
+                ops_snapshot.attention_list(ops_snapshot.read_attention(db_firestore, now)))
     try:
-        days = await asyncio.to_thread(agent_audit_metrics.recent_days, db_firestore)
+        days, attention = await asyncio.to_thread(read)
     except Exception as exc:
         logging.error("admin_get_overview failed category=%s", safe_exception(exc))
-        raise HTTPException(status_code=503, detail="The Agent's numbers could not be loaded.") from None
-    return {"agent_days": days}
+        raise HTTPException(status_code=503, detail="The overview could not be loaded.") from None
+    return {"agent_days": days, "attention": attention}
+
+
+class OpsTokenCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # The service trims and caps the label (ops_tokens.MAX_LABEL_CHARS);
+    # this only keeps a hostile body small.
+    label: str = Field(max_length=200)
+
+
+OPS_TOKEN_CREATES_PER_HOUR = 20
+# The widget asks every 15 to 60 minutes; several widgets and the app may
+# ask together. Beyond that a token is being misused.
+OPS_SNAPSHOT_PER_TOKEN_PER_MINUTE = 20
+OPS_SNAPSHOT_PER_ACCOUNT_PER_MINUTE = 40
+OPS_REALM = "consens.io"
+
+
+def _raise_ops_token_error(exc: OpsTokenError):
+    if exc.code == "invalid_label":
+        raise HTTPException(status_code=422, detail={
+            "error_code": "invalid_label", "message": "Give the token a label of up to 60 characters."}) from None
+    if exc.code == "limit_reached":
+        raise HTTPException(status_code=409, detail={
+            "error_code": "limit_reached", "message": "You can have up to 5 widget tokens. Revoke one first."}) from None
+    raise HTTPException(status_code=404, detail={
+        "error_code": "not_found", "message": "This token no longer exists."}) from None
+
+
+def _throttle(key: str, operation: str, limit: int, window_seconds: int = 60) -> None:
+    try:
+        api_uid_limiter.check(key, operation, limit, window_seconds=window_seconds)
+    except ApiUidRateLimitExceeded as exc:
+        raise HTTPException(status_code=429, detail={"error_code": RATE_LIMITED_CODE,
+                                                     "message": rate_limit_message(exc.retry_after)},
+                            headers=exc.headers) from None
+
+
+@router.post("/api/admin/ops-tokens", status_code=201)
+@limiter.limit("10/minute")
+def admin_create_ops_token(request: Request, data: OpsTokenCreateRequest):
+    """A token for the owner's iPhone widget. Its plaintext is in this answer
+    and nowhere else, ever; the page hands it straight to the iPhone app."""
+    uid = _require_admin(request, {})
+    _throttle(uid, "ops_token_create", OPS_TOKEN_CREATES_PER_HOUR, window_seconds=3600)
+    try:
+        token, plaintext = ops_tokens.create(uid, data.label)
+    except OpsTokenError as exc:
+        _raise_ops_token_error(exc)
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except Exception as exc:
+        logging.error("admin_create_ops_token failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="The token could not be created.") from None
+    return {**token, "token": plaintext}
+
+
+@router.get("/api/admin/ops-tokens")
+@limiter.limit("30/minute")
+def admin_list_ops_tokens(request: Request):
+    """The calling admin's widget tokens, never a plaintext."""
+    uid = _require_admin(request, {})
+    try:
+        tokens = ops_tokens.list(uid)
+    except Exception as exc:
+        logging.error("admin_list_ops_tokens failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="The widget tokens could not be loaded.") from None
+    return {"tokens": [{key: token[key] for key in ("id", "label", "created_at", "last_used_at")}
+                       for token in tokens]}
+
+
+@router.delete("/api/admin/ops-tokens/{token_id}")
+@limiter.limit("20/minute")
+def admin_revoke_ops_token(request: Request, token_id: str):
+    """Revoked at once: the widget's next request with it gets 401."""
+    uid = _require_admin(request, {})
+    try:
+        ops_tokens.revoke(uid, token_id)
+    except OpsTokenError as exc:
+        _raise_ops_token_error(exc)
+    except Exception as exc:
+        logging.error("admin_revoke_ops_token failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=503, detail="The token could not be revoked.") from None
+    return {"status": "success"}
+
+
+def _ops_refusal(status: int, code: str, message: str, headers: dict | None = None) -> HTTPException:
+    return HTTPException(status_code=status, detail={"error_code": code, "message": message}, headers=headers)
+
+
+def _ops_reader(authorization: str | None) -> str:
+    """The UID behind a valid ops token whose account is still an admin."""
+    scheme, _, token = str(authorization or "").strip().partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise _ops_refusal(401, "token_required", "Send Authorization: Bearer with a widget token.",
+                           {"WWW-Authenticate": f'Bearer realm="{OPS_REALM}"'})
+    try:
+        identity = ops_tokens.authenticate(token.strip())
+    except InvalidToken:
+        raise _ops_refusal(401, "invalid_token", "The widget token is invalid or was revoked.",
+                           {"WWW-Authenticate": f'Bearer realm="{OPS_REALM}", error="invalid_token"'}) from None
+    except Exception as exc:
+        logging.error("ops token check failed category=%s", safe_exception(exc))
+        raise _ops_refusal(503, "unavailable", "consens.io cannot check the token right now.") from None
+    _throttle("ops-token:" + identity.token_id, "ops_snapshot", OPS_SNAPSHOT_PER_TOKEN_PER_MINUTE)
+    try:
+        # Asked on every use (cached for 60 s): a token outlives no role.
+        allowed = is_user_admin(identity.uid)
+    except TierStatusUnavailable:
+        raise _ops_refusal(503, "unavailable", "consens.io cannot check the account right now.") from None
+    if not allowed:
+        raise _ops_refusal(403, "not_admin", "This account is no longer an admin.")
+    _throttle(identity.uid, "ops_snapshot", OPS_SNAPSHOT_PER_ACCOUNT_PER_MINUTE)
+    return identity.uid
+
+
+@router.get("/api/admin/ops-snapshot")
+@limiter.limit("30/minute")
+async def admin_ops_snapshot(request: Request):
+    """The owner's iPhone widget (ops_snapshot.py, schema 1): aggregate
+    numbers only, for an ops token, never for a Firebase login."""
+    await asyncio.to_thread(_ops_reader, request.headers.get("authorization"))
+    try:
+        return await asyncio.to_thread(ops_snapshot.snapshot)
+    except Exception as exc:
+        logging.error("admin_ops_snapshot failed category=%s", safe_exception(exc))
+        raise _ops_refusal(503, "unavailable", "The numbers could not be loaded. Try again in a minute.") from None
 
 
 @router.get("/api/admin/seo")
@@ -506,8 +650,10 @@ def admin_list_watches(
 @router.get("/api/admin/agent-watches")
 @limiter.limit("30/minute")
 def admin_list_agent_watches(request: Request):
-    """Every account's Agent Watch with its owner's address, for the admin's
-    Watches page and its overview (read only: users manage their Watches)."""
+    """Every account's Agent Watch with its owner's address and whether it is
+    ``failing`` or ``overdue`` (agent_watches, the rule the Overview and the
+    iPhone widget count by), for the admin's Watches page (read only: users
+    manage their Watches)."""
     _require_admin(request, {})
     try:
         watches = agent_watches.list_all()
@@ -517,7 +663,7 @@ def admin_list_agent_watches(request: Request):
         raise HTTPException(status_code=503, detail="The Watches could not be loaded.") from None
     for watch in watches:
         watch["owner_email"] = emails.get(watch["uid"], "")
-    return {"watches": watches, "late_after_seconds": int(agent_watches.LATE_AFTER.total_seconds())}
+    return {"watches": watches}
 
 
 @router.post("/api/admin/watches/{watch_id}/run")

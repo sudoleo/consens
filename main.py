@@ -36,6 +36,7 @@ from app.core.error_context import server_error_report
 configure_logging()
 from app.core.security import CustomSecurityMiddleware, _is_production, db_firestore
 from app.core.background_tasks import (
+    UNHEALTHY_STATES,
     mark_task_disabled,
     supervise_background_task,
     task_health_snapshot,
@@ -298,9 +299,7 @@ app = FastAPI(
 @app.get("/health/maintenance", include_in_schema=False)
 def maintenance_health():
     tasks = task_health_snapshot()
-    degraded = any(
-        item.get("state") in {"failed", "restarting", "degraded"} for item in tasks.values()
-    )
+    degraded = any(item.get("state") in UNHEALTHY_STATES for item in tasks.values())
     return {
         "status": "degraded" if degraded else "ok",
         "tasks": tasks,

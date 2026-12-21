@@ -1,10 +1,11 @@
-"""Every text of the iPhone app has its German (docs/ios-app.md, docs/i18n.md).
+"""Every text of the iPhone app and its widget has its German (docs/ios-app.md, docs/i18n.md).
 
-The app's texts are in two string catalogs: Localizable.xcstrings for its
-views and alerts, InfoPlist.xcstrings for what iOS shows on its behalf (the
-camera prompt). Xcode adds a key it finds in the code only when the project
-is opened in Xcode, never in a build from the command line, so a text in the
-code without its key would stay English unnoticed: this test finds it.
+Each target has two string catalogs: Localizable.xcstrings for its views,
+alerts and intents, InfoPlist.xcstrings for what iOS shows on its behalf
+(the camera prompt, the widget's name). Xcode adds a key it finds in the
+code only when the project is opened in Xcode, never in a build from the
+command line, so a text in the code without its key would stay English
+unnoticed: this test finds it.
 """
 import json
 from pathlib import Path
@@ -14,18 +15,49 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "ios" / "Consens"
+WIDGET = ROOT / "ios" / "ConsensWidget"
+TARGETS = (APP, WIDGET)
 CATALOGS = ("Localizable.xcstrings", "InfoPlist.xcstrings")
+LITERAL = r'\s*"((?:[^"\\\n]|\\.)*)"'
 # Literals SwiftUI and String(localized:) look up in Localizable.xcstrings.
-LOCALIZED = re.compile(r'(?:String\(\s*localized:|\bText\(|\bButton\(|\bLabel\()\s*"((?:[^"\\\n]|\\.)*)"')
+LOCALIZED = re.compile(r'(?:String\(\s*localized:|\bText\(|\bButton\(|\bLabel\()' + LITERAL)
+# The widget's further places: its name and description in the gallery and
+# the refresh intent's title.
+WIDGET_LOCALIZED = re.compile(
+    r'(?:\.configurationDisplayName\(|\.description\(|LocalizedStringResource = )' + LITERAL)
+# An interpolation in the code is a format specifier in the catalog's key:
+# "\(count) items" is "%lld items", "\(text) ago" is "%@ ago".
+INTERPOLATION = re.compile(r"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")
+# The key holds the characters the escapes stand for: "\u{00A0}" is a
+# no-break space in the catalog, which keeps a word with what follows it.
+ESCAPE = re.compile(r"\\(?:u\{([0-9A-Fa-f]{1,8})\}|(.))")
+ESCAPED = {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}
+SPECIFIER = re.compile(r"%(?:\d+\$)?(?:lld|ld|d|@|f|\.\d+f)")
 
 
-def catalog(name):
-    return json.loads((APP / name).read_text(encoding="utf-8"))
+def catalog(target, name):
+    return json.loads((target / name).read_text(encoding="utf-8"))
 
 
+def texts(target):
+    pattern_sets = [LOCALIZED] + ([WIDGET_LOCALIZED] if target == WIDGET else [])
+    return {
+        ESCAPE.sub(unescape, INTERPOLATION.sub("{}", text))
+        for path in target.rglob("*.swift")
+        for pattern in pattern_sets
+        for text in pattern.findall(path.read_text(encoding="utf-8"))
+    }
+
+
+def unescape(match):
+    code, char = match.groups()
+    return chr(int(code, 16)) if code else ESCAPED.get(char, char)
+
+
+@pytest.mark.parametrize("target", TARGETS, ids=lambda target: target.name)
 @pytest.mark.parametrize("name", CATALOGS)
-def test_every_text_has_its_german(name):
-    data = catalog(name)
+def test_every_text_has_its_german(target, name):
+    data = catalog(target, name)
     assert data["sourceLanguage"] == "en"
     missing = [
         key for key, entry in data["strings"].items()
@@ -35,16 +67,31 @@ def test_every_text_has_its_german(name):
     assert not missing, f"{name}: no German for {missing}"
 
 
-def test_every_text_in_the_code_is_in_the_catalog():
-    keys = set(catalog("Localizable.xcstrings")["strings"])
-    used = {text for path in APP.rglob("*.swift") for text in LOCALIZED.findall(path.read_text(encoding="utf-8"))}
+@pytest.mark.parametrize("target", TARGETS, ids=lambda target: target.name)
+def test_every_text_in_the_code_is_in_the_catalog(target):
+    keys = {SPECIFIER.sub("{}", key) for key in catalog(target, "Localizable.xcstrings")["strings"]}
+    used = texts(target)
     assert used, "the pattern finds no text: it no longer fits the code"
     assert not used - keys, f"not in Localizable.xcstrings: {sorted(used - keys)}"
     assert not keys - used, f"in Localizable.xcstrings, used nowhere: {sorted(keys - used)}"
 
 
+def test_a_german_text_keeps_the_placeholders_of_its_english_one():
+    for target in TARGETS:
+        for key, entry in catalog(target, "Localizable.xcstrings")["strings"].items():
+            german = entry["localizations"]["de"]["stringUnit"]["value"]
+            assert sorted(SPECIFIER.findall(german)) == sorted(SPECIFIER.findall(key)), key
+
+
 def test_the_camera_prompt_is_the_one_ios_shows():
     config = (ROOT / "ios" / "Config" / "Consens.xcconfig").read_text(encoding="utf-8")
     english = re.search(r"^INFOPLIST_KEY_NSCameraUsageDescription = (.+)$", config, re.M)[1]
-    entry = catalog("InfoPlist.xcstrings")["strings"]["NSCameraUsageDescription"]
+    entry = catalog(APP, "InfoPlist.xcstrings")["strings"]["NSCameraUsageDescription"]
     assert entry["localizations"]["en"]["stringUnit"]["value"] == english
+
+
+def test_the_widget_is_named_as_the_app():
+    config = (ROOT / "ios" / "Config" / "ConsensWidget.xcconfig").read_text(encoding="utf-8")
+    english = re.search(r"^INFOPLIST_KEY_CFBundleDisplayName = (.+)$", config, re.M)[1]
+    entry = catalog(WIDGET, "InfoPlist.xcstrings")["strings"]["CFBundleDisplayName"]
+    assert {unit["stringUnit"]["value"] for unit in entry["localizations"].values()} == {english}

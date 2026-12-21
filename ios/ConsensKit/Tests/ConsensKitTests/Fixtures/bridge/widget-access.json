@@ -1,0 +1,22 @@
+{
+  "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "tokenId": "37780294769aeff916de57395220153cfe12ef3e4542cd6c95670e8c2984a47e",
+  "calls": [
+    {
+      "call": { "action": "status" },
+      "request": { "payload": { "action": "status" }, "type": "widget-access", "v": 1 }
+    },
+    {
+      "call": { "action": "connect", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8" },
+      "request": {
+        "payload": { "action": "connect", "token": "cns_ops_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8" },
+        "type": "widget-access",
+        "v": 1
+      }
+    },
+    {
+      "call": { "action": "disconnect" },
+      "request": { "payload": { "action": "disconnect" }, "type": "widget-access", "v": 1 }
+    }
+  ]
+}

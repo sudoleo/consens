@@ -52,6 +52,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case saveFile = "save-file"
     case share
     case signInGoogle = "sign-in.google"
+    /// The admin page connects the owner's widget: it hands the app a token
+    /// for the widget's figures (`WidgetAccessRequest`).
+    case widgetAccess = "widget-access"
 }
 
 /// What the page is told before its first script runs.
@@ -100,6 +103,16 @@ public enum BridgeCommand: Equatable, Sendable {
     case ready
     /// One of the app's pickers at once, the files read for the page.
     case pickFiles(FilePick)
+    case widgetAccess(WidgetAccessRequest)
+}
+
+/// What the admin page asks about the widget's access. The token goes one
+/// way only: the page can hand one over and learn its `OpsToken.id`, never
+/// read it back.
+public enum WidgetAccessRequest: Equatable, Sendable {
+    case status
+    case connect(OpsToken)
+    case disconnect
 }
 
 /// The preference belongs to one account on this phone. Only `begin` can
@@ -307,6 +320,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return payload.command()
+        case Capability.widgetAccess.rawValue:
+            guard let payload = try? decoder.decode(Body<WidgetAccessPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -368,6 +386,21 @@ public enum BridgeRequest {
         }
     }
 
+    private struct WidgetAccessPayload: Decodable {
+        let action: String
+        let token: String?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            switch (action, token) {
+            case ("status", nil): .success(.widgetAccess(.status))
+            case ("disconnect", nil): .success(.widgetAccess(.disconnect))
+            case ("connect", let value?):
+                OpsToken(value).map { .success(.widgetAccess(.connect($0))) } ?? .failure(.invalid)
+            default: .failure(.invalid)
+            }
+        }
+    }
+
     private struct SharePayload: Decodable {
         let title: String?
         let text: String?
@@ -410,28 +443,50 @@ enum WebAddress {
 /// through with it (a share sheet can be dismissed); it is absent where
 /// there is nothing to decide. `idToken` is Google's, for the page to sign
 /// in to Firebase with. `files` are a pick's, empty when the person closed
-/// the picker.
+/// the picker. `connected` and `tokenId` say whether the widget holds a
+/// token for this origin, and which.
 public struct BridgeReply: Codable, Equatable, Sendable {
     public let ok: Bool
     public let completed: Bool?
     public let idToken: String?
     public let files: [PickedFile]?
+    public let connected: Bool?
+    public let tokenId: String?
     public let error: BridgeFailure?
 
+    private init(
+        ok: Bool, completed: Bool? = nil, idToken: String? = nil, files: [PickedFile]? = nil, connected: Bool? = nil,
+        tokenId: String? = nil, error: BridgeFailure? = nil
+    ) {
+        self.ok = ok
+        self.completed = completed
+        self.idToken = idToken
+        self.files = files
+        self.connected = connected
+        self.tokenId = tokenId
+        self.error = error
+    }
+
     public static func done(completed: Bool? = nil) -> BridgeReply {
-        BridgeReply(ok: true, completed: completed, idToken: nil, files: nil, error: nil)
+        BridgeReply(ok: true, completed: completed)
     }
 
     public static func signedIn(idToken: String) -> BridgeReply {
-        BridgeReply(ok: true, completed: nil, idToken: idToken, files: nil, error: nil)
+        BridgeReply(ok: true, idToken: idToken)
     }
 
     public static func picked(_ files: [PickedFile]) -> BridgeReply {
-        BridgeReply(ok: true, completed: nil, idToken: nil, files: files, error: nil)
+        BridgeReply(ok: true, files: files)
+    }
+
+    /// The widget's access: connected with the id of the token it holds,
+    /// or not connected.
+    public static func widgetAccess(tokenId: String?) -> BridgeReply {
+        BridgeReply(ok: true, connected: tokenId != nil, tokenId: tokenId)
     }
 
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
-        BridgeReply(ok: false, completed: nil, idToken: nil, files: nil, error: failure)
+        BridgeReply(ok: false, error: failure)
     }
 
     /// WebKit takes an object. A round trip through JSON would serialize
@@ -440,6 +495,8 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         var result: [String: Any] = ["ok": ok]
         if let completed { result["completed"] = completed }
         if let idToken { result["idToken"] = idToken }
+        if let connected { result["connected"] = connected }
+        if let tokenId { result["tokenId"] = tokenId }
         if let error { result["error"] = error.rawValue }
         if let files {
             result["files"] = files.map { file in

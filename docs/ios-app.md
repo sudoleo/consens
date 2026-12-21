@@ -28,9 +28,10 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
 
 ```
 ios/Consens.xcodeproj     Projekt mit synchronisierten Ordnern: neue Dateien ändern die .pbxproj nicht
-ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client)
+ios/Config/               xcconfig (Base, Debug, Release, Ziele), Info.plist (Herkunft, Google-Client), Entitlements
 ios/Consens/              App: Hülle, Brücke, Dialoge, Dateiauswahl, Abdeckung und Offline-Bild, Tastatur, Texte, Assets
-ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js)
+ios/ConsensWidget/        Widget „Übersicht“ für Home- und Sperrbildschirm (unten, „Das Widget“)
+ios/ConsensTests/         Tests in der App (Brücke gegen das echte native-bridge.js, Schlüsselbund des Widgets)
 ios/ConsensUITests/       XCUITest mit eigenem App-Start und lokalem Eingabefeld
 ios/ConsensKit/           Swift-Package mit der Logik, ohne Simulator testbar (swift test)
 ios/.swift-format         Format: 4 Leerzeichen, 120 Zeichen
@@ -46,8 +47,9 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `localhost`), `HostPolicy` (wohin eine Navigation geht), `Bridge` (Nachrichten
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
   Anmeldung mit PKCE, ohne Netz testbar), `KeyboardMotion` (was die
-  Tastatur der Seite sagt), `AppearanceMemory` (das letzte Theme). Das
-  App-Target bleibt dünn.
+  Tastatur der Seite sagt), `AppearanceMemory` (das letzte Theme), für das
+  Widget `OpsSnapshot`, `OpsFormat`, `OpsAccess`, `OpsStores`,
+  `OpsWidgetState`, `WidgetAccess` und `AppLink`. App und Widget bleiben dünn.
 - **App**: `Shell` (die `WebPage`, ihre Phase: abgedeckt, bereit,
   offline oder Dienst nicht erreichbar), `ShellView`, `Router` (`NavigationDeciding` nach `HostPolicy`),
   `BridgeHandler` (`WKScriptMessageHandlerWithReply`), `Dialogs`
@@ -57,9 +59,12 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
   `NetworkWatch` und `AppTabBar`.
-- **Icon und Zeichen** erzeugt `scripts/render_brand_assets.py` aus
-  `static/brand` mit (`AppIcon.png` 1024 px, `Mark.imageset/mark.svg`,
-  `LaunchMark.imageset` für den Startbildschirm); nicht von Hand ändern
+- **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
+  `static/brand` und `static/css/variables.css` (`AppIcon.png` 1024 px,
+  `Mark.imageset/mark.svg`, `LaunchMark.imageset` für den Startbildschirm,
+  die Farbsätze `Ink`, `Ground`, `AccentColor` der App und den Katalog
+  `ios/ConsensWidget/Assets.xcassets` mit Zeichen, `Ink`, `Ground`, `Agree`,
+  `Partial`, `Dispute`, je hell und dunkel); nicht von Hand ändern
   ([brand.md](brand.md)).
 
 ## Herkunft und Navigation
@@ -463,7 +468,8 @@ App-Version**.
   `{version, can(name), saveFile(blob, name), openExternal(url),
   setAppearance('light'|'dark'), setNavigation({tab, visible, language}),
   signInWithGoogle(), haptic(kind),
-  share(content), ready(), pickFiles({source, count, maxBytes})}`. Jede Methode gibt ein Promise; eine Absage
+  share(content), ready(), pickFiles({source, count, maxBytes}),
+  widgetAccess({action, token})}`. Jede Methode gibt ein Promise; eine Absage
   wirft einen `Error` mit `.code`.
 - Steht die Brücke (`App.native` nicht `null`), trägt `<html>` die Klasse
   `native-app`. CSS lässt damit weg, was der Rahmen der App schon gibt: die
@@ -500,6 +506,7 @@ App-Version**.
 | `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
+| `widget-access` | `{action: "status"}`, `{action: "connect", token}` (`cns_ops_` und 43 Zeichen), `{action: "disconnect"}`; alles andere `invalid` | `{connected, tokenId?}`: `tokenId` ist der SHA-256 des Schlüssels, nie der Schlüssel; Schlüsselbund verweigert `failed` | `App.native.widgetAccess(...)` auf der Admin-Seite verbindet das Widget (unten, „Das Widget“) |
 
 Regeln:
 
@@ -570,13 +577,130 @@ Kamera-Konvertierung und Dateioperationen beim Teilen laufen außerhalb
 des Main Actors. Die Brücke gibt die Auswahl direkt als Objekt an WebKit
 zurück. Das spart eine weitere JSON-Kopie der Bilddaten.
 
+## Das Widget
+
+Das Widget „Übersicht“ zeigt dem Admin auf dem Home- und dem
+Sperrbildschirm, was gerade bei consens läuft. Es lädt
+`GET /api/admin/ops-snapshot` (Schema 1, Beispiel
+`ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/snapshot.json`)
+mit einem eigenen Schlüssel, nie mit der Sitzung der Seite.
+
+- **Verbinden:** Die Admin-Seite in der App legt einen Schlüssel `cns_ops_…`
+  an und gibt ihn mit `widget-access` (`connect`) der App. Die App speichert
+  ihn mit ihrer Herkunft im Schlüsselbund der App-Gruppe
+  `group.io.consens.app` (lesbar ab dem ersten Entsperren, nur auf diesem
+  Gerät) und lädt das Widget neu. Zurück gibt sie nur die Kennung
+  (`tokenId`, SHA-256 wie auf dem Server); `status` nennt sie nur für die
+  eigene Herkunft. `disconnect` löscht Schlüssel und letzte Zahlen. Die
+  Brücke antwortet nur der eigenen Seite im obersten Frame, keine andere
+  Seite kommt an den Schlüssel.
+- **Laden** (`OpsLoader`): Das Widget schickt den Schlüssel nur an die
+  gespeicherte Herkunft, ohne Cookies und ohne Weiterleitungen. 200 sind die
+  Zahlen; die letzte gute Antwort liegt als `ops-snapshot.json` im Ordner
+  der App-Gruppe, mit Herkunft, Schlüsselkennung und Abrufzeit (eine Datei
+  statt der UserDefaults der Gruppe: kein API mit Grundpflicht). 401/403
+  heißt „Zugang beendet“, die Datei wird gelöscht. Ein anderes `schema`
+  heißt „consens aktualisieren“. 429, 5xx oder kein Netz zeigen die letzten
+  Zahlen mit Hinweis. Unbekannte Felder und Arten offener Punkte übergeht es;
+  `spend`, `seo` und `previous_24h` dürfen fehlen, eine unlesbare Angabe
+  fällt allein weg.
+- **Takt** (`OpsRefresh`): 15 Minuten nach Erfolg; nach einem Fehler erst
+  5 Minuten, dann ein Viertel des Alters der Zahlen, höchstens 30 Minuten.
+  Der Server hält den Snapshot 60 Sekunden. iOS teilt jedem Widget ein
+  Tagesbudget zu, in der Praxis kommen die Zahlen alle 15 bis 60 Minuten.
+  Der Knopf ↻ (mittel und groß, `RefreshIntent`) lädt sofort. Zahlen ab
+  zwei Stunden heißen „Veraltet“, auch wenn iOS bis dahin nicht neu lädt.
+- **Pause** (`OpsPause`): Ein `Retry-After` bei 429 oder 5xx (Sekunden oder
+  Datum, höchstens 6 Stunden) gilt für jeden Abruf, auch für ↻. Die Zeit
+  liegt mit der Herkunft als `ops-pause.json` neben den Zahlen. Bis dahin
+  fragt das Widget den Server nicht und zeigt die letzten Zahlen mit
+  „Nicht aktualisiert“; ein Tippen auf ↻ zeichnet sie neu, ohne Fehler.
+  Eine Antwort 200 hebt die Pause auf, 401, 403 und kein Netz setzen keine.
+- **Größen:** Jede Größe führt mit derselben Zahl, den Antworten der
+  letzten 24 Stunden, und darunter den 24 Stunden als Balken: Antworten an
+  Menschen, fehlgeschlagene als Kappe im Rot der Übereinstimmung, eine
+  Stunde ohne beides als feiner Strich, ein Punkt unter der laufenden
+  Stunde. Neben der Zahl steht auf dem Home-Bildschirm die Änderung zum
+  Vortag („+18 % zum Vortag“, `OpsSnapshot.answersChange`): dieselben
+  Antworten in den 24 Stunden davor (`previous_24h.chats`), ganze Prozent,
+  in Tinte statt Rot oder Grün, denn mehr Antworten sind weder gut noch
+  schlecht. Sie fehlt ohne Vortag, bei 0 am Vortag und über +999 %, denn
+  in den ersten Tagen nach dem Start ist der Vortag fast leer. Klein: dazu
+  eine Statuszeile (veraltet, zu prüfen, läuft gerade
+  oder alles ruhig, in dieser Rangfolge). Mittel: dazu aktive Konten, neue
+  Konten, Watch-Läufe und Modellkosten der letzten 24 Stunden und „Stand
+  16:51“ (die Uhrzeit wächst nicht wie „vor 5 Minuten“ und passt in die
+  schmale Spalte). Groß: oben „Aktualisiert vor …“, neben der Zahl
+  stärkste Stunde, laufende und fehlgeschlagene Antworten. Unter den
+  Balken stehen drei Zeiten in der Uhrzeit des Telefons: vor 24 Stunden,
+  die Mitte und „jetzt“. Darunter die Kennzahlen in zwei Spalten (letzte
+  24 Stunden; Konten und Watches, wie sie stehen), die Suche der letzten
+  Woche (Impressionen mit Änderung zur Vorwoche, Klicks, Position) und die
+  offenen Punkte als ganze Sätze, so viele wie Platz haben, oder „Alles
+  ruhig“. Die offenen Punkte bekommen die Höhe zuerst; was übrig bleibt,
+  verteilt sich gleich auf die Abstände zwischen den Blöcken, so endet ein
+  ruhiger Tag nicht in einer Lücke. Sperrbildschirm: rechteckig (Zahl,
+  Balken, Status; eine lange Zahl wird kleiner, statt abgeschnitten zu
+  werden), rund (Zahl im Kranz der 24 Stunden, die laufende oben), eine
+  Zeile („39 Antworten · 3 zu prüfen“). Im Kranz steht die Zahl so groß,
+  wie der freie Kreis es zulässt: bis 9999 ohne Trennpunkt
+  (`OpsFormat.tightCount`), wenn nötig in schmaler Schrift, darüber kurz
+  wie überall (12K, deutsch erst ab „1,2 Mio.“). Zahlen sind
+  `privacySensitive`.
+- **Ohne Zahlen:** Zeichen, ein Satz und was zu tun ist: nicht verbunden
+  („Im Admin verbinden ›“), Zugang beendet („Im Admin neu verbinden ›“),
+  App zu alt („consens aktualisieren“), noch keine Zahlen (erster Abruf
+  fehlgeschlagen oder Telefon seit dem Start nicht entsperrt). Mittel und
+  groß behalten dabei den Aufbau der Übersicht: Zahl, Balken und (groß)
+  die Spalten stehen als blasse leere Flächen an ihrem Platz, ohne Werte,
+  daneben oder darunter Zeichen, Satz und Hinweis. Auf dem
+  Sperrbildschirm steht nur ein kurzer Titel und „Admin öffnen ›“, für den
+  ganzen Satz fehlt dort die Höhe. Galerie und Platzhalter zeigen erfundene
+  Zahlen (`OpsSnapshot.sample`), nie echte.
+- **Modellkosten** sind, was die Tageskonten aller Konten in der laufenden
+  UTC-Stunde und den 23 davor für Modelle gebucht haben (gemessen und
+  geschätzt, Admins eingeschlossen). Es ist nicht die Rechnung der Anbieter:
+  Hintergrundarbeit ohne Konto (Topics, SEO-Puls) fehlt, und gezählt wird
+  erst ab dem Tag, an dem die Zählung auf dem Server läuft. Sie kommen in
+  Millionstel Euro und stehen in der Sprache des Telefons: mit Cent bis
+  100 €, darüber ganze Euro, ab 10.000 € kurz, unter einem Cent „< 0,01 €“
+  (`OpsFormat`). Die Suche fehlt ohne Bericht, bei einem fehlgeschlagenen
+  oder einem über 10 Tage alten. Ihre Änderung zur Vorwoche folgt derselben
+  Regel wie die zum Vortag (keine bei 0 davor oder über +999 %).
+- **Tippen** öffnet `consens://admin`; die App lädt `<Herkunft>/admin`, ob
+  sie lief oder erst startet. Beim Start kommt der Link gleich nach dem
+  Laden von `/app`: die neuere Ladung ersetzt die ältere, nur ihre Ereignisse
+  heben die Abdeckung (`Shell.open`, `WidgetLinkTests.swift`). `AppLink`
+  kennt nur diesen Link, jeder andere bleibt ohne Wirkung. Das Schema
+  `consens` steht mit Absicht nicht in `CFBundleURLTypes`, damit keine
+  andere App und keine Webseite die App in den Admin schicken kann; das
+  eigene Widget braucht den Eintrag nicht.
+- **Aussehen:** Tinte auf Grund, hell und dunkel, Systemschrift, Ziffern
+  gleich breit. Farbe nur, wo etwas nicht stimmt: Rot der Übereinstimmung
+  für fehlgeschlagen und zu prüfen, Bernstein für veraltet, nicht
+  aktualisiert und eine fallende Suche, Grün für das Häkchen von „Alles
+  ruhig“ und eine steigende Suche. Immer mit Symbol
+  oder Wort, denn auf getöntem und klarem Home- und auf dem
+  Sperrbildschirm zeichnet iOS einfarbig; Zahl, Balken und Zeichen sind
+  dort die Akzentfarbe.
+- **Tests:** `OpsSnapshotTests.swift` und `OpsAccessTests.swift` (ConsensKit
+  auf dem Mac: Lesen, Prüfen, Vortag und Vorwoche, Anfrage, Antworten,
+  Takt, Pause mit fester Uhr, Formate, Link),
+  `BridgeTests.swift` (`widget-access.json`), `WidgetStoreTests.swift`
+  (echter Schlüsselbund und Gruppenordner im Simulator),
+  `BridgeIntegrationTests.swift` (`widget-access` über das echte
+  `native-bridge.js`), `WidgetLinkTests.swift` (Link gleich nach dem Start,
+  gegen einen Server auf dem Mac).
+
 ## Texte
 
 Jeder sichtbare Text hat Deutsch: `ios/Consens/Localizable.xcstrings`
 (Ansichten, Alerts) und `ios/Consens/InfoPlist.xcstrings` (was iOS für die
 App zeigt, etwa die Kamera-Frage, und `CFBundleName` „consens“, mit dem iOS
 die App in eigenen Fragen nennt; ohne ihn hieße sie dort wie das Modul
-„Consens“). Xcode trägt einen Text aus dem Code nur
+„Consens“). Das Widget hat eigene in `ios/ConsensWidget/` (Ansichten, Name
+und Beschreibung in der Galerie, der Knopf ↻; `CFBundleDisplayName`). Einzahl
+und Mehrzahl sind ganze Sätze. Xcode trägt einen Text aus dem Code nur
 beim Öffnen in Xcode ein, nie in einer Build von der Kommandozeile:
 `tests/test_ios_strings.py` findet Texte ohne Eintrag und Einträge ohne
 Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
@@ -585,8 +709,10 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
 
 - `pwsh ./dev.ps1 check ios` (`scripts/check_ios.py`, nur auf einem Mac mit
   Xcode): `swift format lint --strict`, `swift test` (ConsensKit) und
-  `xcodebuild test` im Simulator „iPhone 18 Pro“. Jede Warnung in einer
-  Swift-Datei unter `ios/` lässt die Prüfung scheitern.
+  `xcodebuild test` im Simulator „iPhone 18 Pro“; das Schema baut das Widget
+  mit. Jede Warnung in einer Swift-Datei unter `ios/` lässt die Prüfung
+  scheitern. Ein neuer Ordner mit Swift-Dateien gehört in `SOURCES`
+  (`tests/test_check_ios.py` prüft das).
   `ConsensUITests` startet die Debug-App als eigenen Prozess. Eine kleine
   HTML-Seite auf der Loopback-Adresse des Simulators stellt ein Textfeld
   bereit. Der Test tippt hinein, schreibt, schließt das Feld und schreibt
@@ -625,13 +751,36 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   in `scripts/check_ios.py`).
 - Von Hand ([smoke-checklist.md](smoke-checklist.md)): Kamera und Haptik
   (nur am Gerät), echte Anmeldung, Teilen-Sheet, echte Tastatur und
-  Hardware-Tastatur.
+  Hardware-Tastatur, das Widget am Gerät.
 
 ## Veröffentlichen
 
 Noch nicht eingerichtet: Es braucht die Team-ID des Apple-Developer-Kontos
 (Einzelperson). Eine Einreichung im App Store oder bei TestFlight gibt es nur
 auf ausdrückliche Ansage, wie einen Deploy.
+
+Aufs eigene iPhone, sobald das Konto da ist:
+
+1. Die Team-ID eintragen: `DEVELOPMENT_TEAM` in `ios/Config/Base.xcconfig`
+   (gilt für App und Widget).
+2. Die App-Gruppe `group.io.consens.app` registrieren und den App-IDs
+   `io.consens.app` und `io.consens.app.widget` zuweisen. Mit automatischer
+   Signierung legt Xcode App-IDs und Gruppe beim ersten Build fürs Gerät
+   selbst an; sonst im Developer-Portal unter „Identifiers“.
+
+Mehr nicht: Entitlements (`ios/Config/Consens.entitlements`,
+`ios/Config/ConsensWidget.entitlements`) und `CODE_SIGN_ENTITLEMENTS` stehen
+schon. Ein kostenloses Apple-Konto reicht nicht, persönliche Teams bekommen
+keine App-Gruppen. Im Simulator signiert Xcode ohne Team; der Schlüsselbund
+prüft die Gruppe dort trotzdem (`WidgetStoreTests.swift`).
+
+Datenschutz-Manifeste: `ios/Consens/PrivacyInfo.xcprivacy` nennt UserDefaults
+mit Grund `CA92.1` (das letzte Theme, die Wahl zum Diktieren beim Start),
+`ios/ConsensWidget/PrivacyInfo.xcprivacy` nichts. Wer ein API mit
+Grundpflicht einführt (Dateidaten, Startzeit des Geräts, freier Speicher,
+UserDefaults), trägt es dort ein; deshalb liegt die UserDefaults-Anbindung
+der App in `Shell.swift` und nicht in ConsensKit, das auch das Widget
+enthält. Welche Daten die App sammelt, gehört in App Store Connect.
 
 Offen, in dieser Reihenfolge:
 

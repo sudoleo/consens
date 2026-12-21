@@ -12,12 +12,16 @@ of the shape or an older colour:
     static/brand/apple-touch-icon.png  solid tile, 180 px (iOS paints transparency black)
     static/brand/logo-512.png          solid tile, Organization logo in JSON-LD, app icon
     static/brand/icon-maskable-512.png solid tile with a smaller mark, for launchers that cut a shape
-    ios/Consens/Assets.xcassets/...    the iPhone app's icon (1024 px tile), the mark for its own views
-                                       and the launch screen's mark (56 pt, ink and chalk)
+    ios/Consens/Assets.xcassets/...    the iPhone app's icon (1024 px tile), the mark for its own views,
+                                       the launch screen's mark (56 pt, ink and chalk) and its colours
+    ios/ConsensWidget/Assets.xcassets  the widget's mark and colours, ground, ink and the agreement
+                                       traffic light, each light and dark
 
     venv/Scripts/python.exe scripts/render_brand_assets.py          # write
     venv/Scripts/python.exe scripts/render_brand_assets.py --check  # exit 1 if a file is stale
 
+The iPhone's colours are read from ``static/css/variables.css``, light from
+``:root`` and dark from ``.dark-mode``, so a tone changes in one place.
 ``templates/partials/brand.html`` holds the same path for inline use;
 ``tests/test_brand_assets.py`` keeps the three in step. Rules for using the
 mark are in ``docs/brand.md``.
@@ -26,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import math
 import re
 import sys
@@ -36,7 +41,9 @@ from PIL import Image, ImageChops, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "static"
 MASTER = STATIC / "brand" / "mark.svg"
+VARIABLES = STATIC / "css" / "variables.css"
 IOS_ASSETS = ROOT / "ios" / "Consens" / "Assets.xcassets"
+WIDGET_ASSETS = ROOT / "ios" / "ConsensWidget" / "Assets.xcassets"
 
 WIDTH, HEIGHT = 279, 200
 INK = (10, 10, 10)
@@ -68,6 +75,16 @@ IOS_LAUNCH_MARKS = {
     IOS_ASSETS / "LaunchMark.imageset" / "launch-mark.svg": INK,
     IOS_ASSETS / "LaunchMark.imageset" / "launch-mark-dark.svg": CHALK,
 }
+# Colour sets by catalog: the name SwiftUI knows them by and the variable
+# of static/css/variables.css they take. The accent is the ink, so nothing
+# the system tints (a chart's axis, a control) turns blue; the widget adds
+# the agreement traffic light for what needs a look.
+IOS_COLOURS = {"Ink": "--ink", "Ground": "--ground", "AccentColor": "--ink"}
+WIDGET_COLOURS = {
+    "Ink": "--ink", "Ground": "--ground", "AccentColor": "--ink",
+    "Agree": "--agree", "Partial": "--partial", "Dispute": "--dispute",
+}
+XCODE_INFO = '  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }'
 SUPERSAMPLE = 8
 # A rendering may differ by rounding between Pillow versions.
 PIXEL_TOLERANCE = 3
@@ -191,6 +208,44 @@ def launch_svg(d: str, colour: tuple[int, int, int]) -> str:
     )
 
 
+def css_colours() -> dict[str, tuple[str, str]]:
+    """Each ``#rrggbb`` variable of variables.css: its light and dark value."""
+    css = re.sub(r"/\*.*?\*/", "", VARIABLES.read_text(encoding="utf-8"), flags=re.S)
+    blocks = {}
+    for selector in (":root", ".dark-mode"):
+        match = re.search(rf"^{re.escape(selector)} \{{(.*?)^\}}", css, re.S | re.M)
+        if not match:
+            raise SystemExit(f"{VARIABLES}: no {selector} block")
+        blocks[selector] = dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;", match.group(1)))
+    light, dark = blocks[":root"], blocks[".dark-mode"]
+    return {name: (light[name].lower(), dark.get(name, light[name]).lower()) for name in light}
+
+
+def colourset(light: str, dark: str) -> str:
+    """A colour set as Xcode writes it, the dark value for the dark appearance."""
+    def colour(value: str) -> str:
+        red, green, blue = (value[i:i + 2].upper() for i in (1, 3, 5))
+        return (
+            '"color" : {\n        "color-space" : "srgb",\n'
+            f'        "components" : {{ "alpha" : "1.000", "red" : "0x{red}", "green" : "0x{green}", '
+            f'"blue" : "0x{blue}" }}\n      }}'
+        )
+    return (
+        '{\n  "colors" : [\n    {\n      ' + colour(light) + ',\n      "idiom" : "universal"\n    },\n'
+        '    {\n      "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],\n      '
+        + colour(dark) + ',\n      "idiom" : "universal"\n    }\n  ],\n' + XCODE_INFO + "\n}\n"
+    )
+
+
+def mark_imageset() -> str:
+    contents = {
+        "images": [{"filename": "mark.svg", "idiom": "universal"}],
+        "info": {"author": "xcode", "version": 1},
+        "properties": {"preserves-vector-representation": True, "template-rendering-intent": "template"},
+    }
+    return json.dumps(contents, indent=2, separators=(",", " : ")) + "\n"
+
+
 def _png(image: Image.Image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, "PNG", optimize=True)
@@ -214,6 +269,13 @@ def rendered() -> dict[Path, bytes | str]:
     files[IOS_ASSETS / "Mark.imageset" / "mark.svg"] = template_svg(d)
     for path, colour in IOS_LAUNCH_MARKS.items():
         files[path] = launch_svg(d, colour)
+    tones = css_colours()
+    for catalog, colours in ((IOS_ASSETS, IOS_COLOURS), (WIDGET_ASSETS, WIDGET_COLOURS)):
+        for name, variable in colours.items():
+            files[catalog / f"{name}.colorset" / "Contents.json"] = colourset(*tones[variable])
+    files[WIDGET_ASSETS / "Contents.json"] = "{\n" + XCODE_INFO + "\n}\n"
+    files[WIDGET_ASSETS / "Mark.imageset" / "Contents.json"] = mark_imageset()
+    files[WIDGET_ASSETS / "Mark.imageset" / "mark.svg"] = template_svg(d)
     return files
 
 
@@ -243,6 +305,7 @@ def main() -> int:
         if args.check:
             print(f"stale: {name}")
             continue
+        path.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(content, str):
             path.write_text(content, encoding="utf-8", newline="\n")
         else:

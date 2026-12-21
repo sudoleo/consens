@@ -42,7 +42,7 @@ def test_a_turn_is_counted_by_status_times_halts_and_failures():
                   {"halt": "safety", "state": "steer"}, {"halt": "", "ask": "browser", "state": "handed_back"},
                   {"halt": "domain", "gate": True, "domain": "example.org", "state": "waiting"}]}
     assert metrics.turn_counters(turn, captured) == {
-        "turns": {"completed": 1}, "reviewers": {"n3": 1}, "reviews": {"partial": 1},
+        "turns": {"completed": 1}, "hours": {"12": {"chats": 1}}, "reviewers": {"n3": 1}, "reviews": {"partial": 1},
         "total_s": {"le45": 1}, "answer_s": {"le45": 1}, "marks_s": {"le10": 1},
         # The go after 4.5 s from its step's entry, the halt's own wait.
         "gate_s": {"le5": 1, "le15": 1},
@@ -56,6 +56,7 @@ def test_a_turn_is_counted_by_status_times_halts_and_failures():
               "agent_failure": {"code": "cancelled"}, "agent_holds": [{"kind": "harm", "decision": "stop"}]}
     counters = metrics.turn_counters(failed, captured)
     assert counters["turns"] == {"cancelled": 1} and counters["failures"] == {"turn": {"cancelled": 1}}
+    assert "hours" not in counters
     assert counters["halts"] == {"harm": {"stop": 1}} and "marks_s" not in counters
     # A turn whose chat went meanwhile still counts.
     assert metrics.turn_counters(None, {**captured, "entries": []})["turns"] == {"deleted": 1}
@@ -103,7 +104,32 @@ def test_one_merge_of_increments_per_turn_without_account_or_text():
     [(document, data, merge)] = db.writes
     assert document == "agent-audit-2026-10-29" and merge is True and data["day"] == "2026-10-29"
     assert isinstance(data["turns"]["completed"], firestore.Increment)
-    assert set(data) == {"turns", "reviewers", "reviews", "total_s", "day", "updated_at"}
+    assert set(data) == {"turns", "hours", "reviewers", "reviews", "total_s", "day", "updated_at"}
+    assert isinstance(data["hours"]["12"]["chats"], firestore.Increment)
+
+
+@pytest.mark.parametrize(("status", "origin", "expected"), [
+    ({"status": "completed"}, "chat", {"chats": 1}),
+    ({"status": "completed"}, "watch", {"watches": 1}),
+    ({"status": "failed", "error_code": "agent_failed"}, "chat", {"failed": 1}),
+    ({"status": "failed", "error_code": "agent_failed"}, "watch", {"failed": 1}),
+    ({"status": "failed", "error_code": "cancelled"}, "chat", None),
+    (None, "chat", None),
+    ({"status": "pending"}, "watch", None),
+])
+def test_the_widget_hour_counts_completed_chats_and_watch_runs_and_failures(status, origin, expected):
+    """In the UTC hour the turn ended, in that day's document: what the
+    owner's iPhone widget draws (ops_snapshot.py). A cancelled or deleted
+    turn counts in no hour."""
+    ended = datetime(2026, 12, 20, 23, 59, 59, tzinfo=timezone(timedelta(hours=1)))
+    counters = metrics.turn_counters(status, {"ended_at": ended, "entries": [], "origin": origin})
+    assert counters.get("hours") == (None if expected is None else {"22": expected})
+    db = Recorder(status)
+    metrics.write(db, db, {"ended_at": ended, "entries": [], "holds": [], "origin": origin})
+    [(document, _data, _merge)] = db.writes
+    assert document == "agent-audit-2026-12-20"
+    # A turn without an end time has no hour.
+    assert "hours" not in metrics.turn_counters({"status": "completed"}, {"entries": []})
 
 
 def test_an_audit_turn_is_counted_at_its_end_off_its_thread(store, monkeypatch):
@@ -122,12 +148,17 @@ def test_an_audit_turn_is_counted_at_its_end_off_its_thread(store, monkeypatch):
     assert thread == "agent-audit-metrics"
     counters = metrics.turn_counters(turn, captured)
     assert counters["turns"] == {"completed": 1} and counters["reviewers"] == {"n2": 1}
+    # A person's message, not a Watch's run (DelegationLoop.watch_run).
+    assert captured["origin"] == "chat" and set(counters["hours"].popitem()[1]) == {"chats"}
     assert counters["reviews"] == {"succeeded": 1} and counters["reviewer_status"] == {"completed": 2}
     assert {"total_s", "answer_s", "marks_s"} <= set(counters)
     # What the run's thread copied holds no account, chat, turn or text.
     text = json.dumps(captured, default=str)
     assert UID not in text and loop.chat_id not in text and loop.turn_id not in text
     assert "Eiffel" not in text and "lookup" not in text and "claude" not in text
+    # The same turn as a Watch's scheduled run counts as one.
+    loop.watch_run = {"watch_id": "watch-1"}
+    assert metrics.capture(loop)["origin"] == "watch"
     # Without the setting nothing is counted, and tests never write.
     monkeypatch.undo()
     assert metrics.record(loop) is False

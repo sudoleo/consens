@@ -3,12 +3,15 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { createAdminClient } from "/static/js/admin-api.js";
 import { createPromptConfigPanel } from "/static/js/admin-prompt-config.js";
 import { createAgentBudgetPanel } from "/static/js/admin-agent-budget.js";
+import { createOpsWidgetPanel } from "/static/js/admin-ops-widget.js";
 
 const app = initializeApp(window.FIREBASE_CONFIG);
 const auth = getAuth(app);
 const shareAdminRequest = createAdminClient(auth);
 const promptConfigPanel = createPromptConfigPanel(shareAdminRequest);
 const agentBudgetPanel = createAgentBudgetPanel(shareAdminRequest);
+// native-bridge.js runs before this module: App.native is the iPhone app, or null.
+const opsWidgetPanel = createOpsWidgetPanel(shareAdminRequest, window.App?.native || null);
 
 let providers = [];
 const limitGroups = [
@@ -1525,8 +1528,6 @@ function sharesStatus(message, isError) {
 let loadedShares = [];
 let sharesNextCursor = null;
 let sharesRequestId = 0;
-// Reported pages nobody has reviewed yet: the Overview and the menu count them.
-let unreviewedShares = null;
 
 // Paged moderation list: the server filters and orders before limiting and
 // says whether more rows exist, so nothing relevant hides behind a window.
@@ -1546,41 +1547,22 @@ async function loadShares(filter, { append = false } = {}) {
         data = await shareAdminRequest('GET', `/api/admin/shares?filter=${filter}${cursor}`);
     } catch (err) {
         if (requestId === sharesRequestId) sharesStatus(err.message, true);
-        if (filter === 'reported' && unreviewedShares === null) {
-            unreviewedShares = 0;
-            overviewFailed('shares', 'Reported pages did not load', 'pages');
-        }
+        if (filter === 'reported') overviewFailed('shares', 'Reported pages did not load', 'pages');
         return;
     }
     if (requestId !== sharesRequestId) return;
-    overviewErrors.delete('shares');
+    if (overviewErrors.delete('shares')) renderOverview();
     loadedShares = loadedShares.concat(data.shares || []);
     sharesNextCursor = data.has_more ? data.next_cursor : null;
     sharesStatus(sharesNextCursor ? `${loadedShares.length} shown, more below` : '', false);
-    if (filter === 'reported' && !append) {
-        unreviewedShares = countUnreviewed(loadedShares);
-        renderOverview();
-    }
     renderShares(loadedShares, data.site_url || '');
 }
 
-function countUnreviewed(shares) {
-    return shares.filter(share => share.needs_review && share.status !== 'blocked').length;
-}
-
-// After a page was reviewed or deleted. The list under All is paged by time
-// and cannot say how many reported pages still wait, so that is asked anew.
+// After a page was reviewed or deleted: the list, and how many reported
+// pages still wait, which the server counts (Overview, menu).
 async function reloadShares() {
-    const filter = currentSharesFilter;
-    await loadShares(filter);
-    if (filter === 'reported') return;
-    try {
-        const data = await shareAdminRequest('GET', '/api/admin/shares?filter=reported');
-        unreviewedShares = countUnreviewed(data.shares || []);
-        renderOverview();
-    } catch {
-        // The list itself loaded; the count stays as it was until the next load.
-    }
+    await loadShares(currentSharesFilter);
+    await loadOverview();
 }
 
 async function moderateShare(shareId, payload, confirmText) {
@@ -2066,7 +2048,6 @@ document.getElementById('dismissIssuedApiKeyBtn').addEventListener('click', clea
 // A Watch runs the Agent (agent_watches.py). The Consensus Watches before
 // them stay as a record while they are archived: no run, no pause.
 let agentWatchList = null;
-let lateAfterMs = 2 * 60 * 60 * 1000;
 let adminWatches = null;
 let consensusArchived = true;
 
@@ -2089,18 +2070,10 @@ function watchSchedule(watch) {
     return `${WATCH_INTERVALS[watch.interval] || watch.interval}${day}${time}`;
 }
 
-// An hour past LATE_AFTER and not looking: the scheduler skips a late
-// morning run on purpose, so only a wait beyond that is a fault.
-function agentWatchOverdue(watch) {
-    if (watch.status !== 'active' || watch.looking || !watch.next_run_at) return false;
-    return Date.now() - new Date(watch.next_run_at).getTime() > lateAfterMs + 60 * 60 * 1000;
-}
-
-const FAILED_LOOKS = new Set(['failed', 'not_started', 'cannot_run']);
-function agentWatchFailing(watch) {
-    const looks = watch.looks || [];
-    return watch.status === 'active' && looks.length > 0 && FAILED_LOOKS.has(looks[looks.length - 1].outcome);
-}
+// The server decides both (agent_watches.failing/overdue): the same rule
+// counts them for the Overview and the owner's iPhone widget.
+const agentWatchOverdue = watch => watch.overdue === true;
+const agentWatchFailing = watch => watch.failing === true;
 
 const LOOK_WORDS = {
     finding: 'found something', needs_you: 'needs its owner', done: 'reached its goal', quiet: 'nothing new',
@@ -2248,7 +2221,6 @@ async function loadAgentWatches() {
     try {
         const data = await shareAdminRequest('GET', '/api/admin/agent-watches');
         agentWatchList = data.watches || [];
-        if (Number(data.late_after_seconds) > 0) lateAfterMs = Number(data.late_after_seconds) * 1000;
         overviewErrors.delete('agent-watches');
         renderAgentWatches(agentWatchList);
     } catch (err) {
@@ -2296,9 +2268,12 @@ document.getElementById('sendWatchTestMailBtn').addEventListener('click', async 
 });
 
 // === Overview ===
-// Built from what the other pages load anyway, plus the Agent's daily
-// counters (one read per day). Each part draws as soon as its data is there.
+// "Needs you" is the server's list (ops_snapshot.read_attention), the same
+// the owner's iPhone widget shows; the cards come from what the other pages
+// load anyway, plus the Agent's daily counters. Each part draws as soon as
+// its data is there.
 let agentDays = null;
+let serverAttention = null;
 let seoOverview = null;
 // A part that failed to load says so here instead of looking like "nothing".
 const overviewErrors = new Map();
@@ -2330,6 +2305,21 @@ function attentionItem(text, page, tone = 'alert') {
     return item;
 }
 
+// Each kind the server names: its sentence, the page that deals with it and
+// how loud it is. A kind this page does not know is left out, as the widget does.
+const ATTENTION_KINDS = {
+    tasks_unhealthy: [n => n === 1 ? '1 background task needs a look' : `${n} background tasks need a look`, '', 'alert'],
+    watches_failing: [n => n === 1 ? 'The last look of 1 Watch failed' : `The last look of ${n} Watches failed`, 'watches', 'alert'],
+    watches_overdue: [n => n === 1 ? '1 Watch is overdue' : `${n} Watches are overdue`, 'watches', 'warn'],
+    reported_pages: [n => n === 1 ? '1 reported page waits for review' : `${n} reported pages wait for review`, 'pages', 'alert'],
+    topics_failing: [n => n === 1 ? 'The last run of 1 Topic failed' : `The last run of ${n} Topics failed`, 'topics', 'alert'],
+    seo_pulse_failed: [() => 'The last SEO pulse failed', 'seo', 'alert'],
+};
+
+function attentionCount(kind) {
+    return (serverAttention || []).find(item => item.kind === kind)?.count || 0;
+}
+
 function renderAgentDays() {
     const bars = document.getElementById('overviewAgentBars');
     const note = document.getElementById('overviewAgentNote');
@@ -2356,24 +2346,16 @@ function renderOverview() {
     if (!list) return;
     const items = [];
     if (modelsLoadError) items.push(attentionItem('Model settings did not load', 'models'));
-    if (unreviewedShares) {
-        items.push(attentionItem(unreviewedShares === 1 ? '1 reported page waits for review'
-            : `${unreviewedShares} reported pages wait for review`, 'pages'));
-    }
-    const failing = (agentWatchList || []).filter(agentWatchFailing);
-    if (failing.length) {
-        items.push(attentionItem(failing.length === 1 ? 'The last look of 1 Watch failed' : `The last look of ${failing.length} Watches failed`, 'watches'));
-    }
-    const overdue = (agentWatchList || []).filter(agentWatchOverdue);
-    if (overdue.length) {
-        items.push(attentionItem(overdue.length === 1 ? '1 Watch is overdue' : `${overdue.length} Watches are overdue`, 'watches', 'warn'));
-    }
-    if (seoOverview?.report?.error) items.push(attentionItem('The last SEO pulse failed', 'seo'));
+    (serverAttention || []).forEach(({ kind, count }) => {
+        const known = ATTENTION_KINDS[kind];
+        if (known && count > 0) items.push(attentionItem(known[0](count), known[1], known[2]));
+    });
     overviewErrors.forEach(([text, page]) => items.push(attentionItem(text, page, 'warn')));
-    setCount('pages', unreviewedShares);
-    setCount('watches', new Set([...failing, ...overdue]).size);
+    setCount('pages', attentionCount('reported_pages'));
+    // From the list, not the two counts: a Watch both failing and overdue is one.
+    setCount('watches', (agentWatchList || []).filter(watch => agentWatchFailing(watch) || agentWatchOverdue(watch)).length);
 
-    const loaded = unreviewedShares !== null && agentWatchList !== null && seoOverview !== null;
+    const loaded = serverAttention !== null;
     list.innerHTML = '';
     if (items.length) items.forEach(item => list.appendChild(item));
     else list.appendChild(attentionItem(loaded ? 'Nothing needs you.' : 'Looking…', '', loaded ? 'ok' : 'quiet'));
@@ -2402,8 +2384,12 @@ async function loadOverview() {
     try {
         const data = await shareAdminRequest('GET', '/api/admin/overview');
         agentDays = data.agent_days || [];
+        serverAttention = Array.isArray(data.attention) ? data.attention : [];
+        overviewErrors.delete('overview');
     } catch (err) {
         document.getElementById('overviewAgentNote').textContent = err.message;
+        if (serverAttention === null) serverAttention = [];
+        overviewErrors.set('overview', ['What needs you did not load', '']);
     }
     renderOverview();
 }
@@ -2908,6 +2894,7 @@ document.getElementById('seoPulseEnabled').addEventListener('change', async func
 onAuthStateChanged(auth, async (user) => {
     promptConfigPanel.setUser(user?.uid || null);
     agentBudgetPanel.setUser(user?.uid || null);
+    opsWidgetPanel.setUser(user?.uid || null);
     // Any account change invalidates open Topic editor requests and the form.
     resetAdminTopicEditor();
     if (user) {

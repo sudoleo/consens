@@ -5,6 +5,9 @@
   "refused": { "error": "too-large", "ok": false },
   "signedIn": { "idToken": "eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20ifQ.c2lnbmF0dXJl", "ok": true },
   "cancelled": { "error": "cancelled", "ok": false },
+  "failed": { "error": "failed", "ok": false },
+  "connected": { "connected": true, "ok": true, "tokenId": "37780294769aeff916de57395220153cfe12ef3e4542cd6c95670e8c2984a47e" },
+  "disconnected": { "connected": false, "ok": true },
   "picked": {
     "files": [
       { "data": "SGFsbG8gV2VsdA==", "mime": "text/plain", "name": "notes.txt", "size": 10 },

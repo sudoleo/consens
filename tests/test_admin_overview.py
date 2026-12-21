@@ -1,6 +1,6 @@
 """The admin's start page: the Agent's answers per day, one read per day,
-and every account's Watches for the Watches page."""
-from datetime import date, datetime, timezone
+what needs the admin, and every account's Watches for the Watches page."""
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import admin as admin_router
 from app.core.rate_limit import limiter
-from app.services import account_tier, agent_watches
+from app.services import account_tier, agent_watches, ops_snapshot
 from app.services import agent_audit_metrics as metrics
 
 
@@ -70,17 +70,34 @@ def test_only_an_admin_sees_the_overview(client):
     recent.assert_not_called()
 
 
-def test_the_overview_answers_with_the_days_or_says_it_could_not(client):
+def test_the_overview_answers_with_the_days_and_what_needs_the_admin_or_says_it_could_not(client):
+    """"Needs you" is the server's list, the one the iPhone widget shows,
+    read fresh (not the widget's cached snapshot)."""
     days = [{"day": "2026-11-11", "turns": {"completed": 1}}]
+    counts = {"reported_pages": 2, "watches_overdue": 0, "seo_pulse_failed": 1}
     admin = (patch.object(admin_router, "extract_id_token", return_value="token"),
              patch.object(admin_router, "verify_user_token", return_value="admin-uid"),
              patch.object(admin_router, "is_user_admin", return_value=True))
-    with admin[0], admin[1], admin[2], patch.object(metrics, "recent_days", return_value=days):
-        assert client.get("/api/admin/overview").json() == {"agent_days": days}
-    with admin[0], admin[1], admin[2], patch.object(metrics, "recent_days", side_effect=RuntimeError("db down")):
-        response = client.get("/api/admin/overview")
-    assert response.status_code == 503
-    assert "db down" not in response.text
+    with admin[0], admin[1], admin[2], patch.object(metrics, "recent_days", return_value=days), \
+         patch.object(ops_snapshot, "read_attention", return_value=counts) as read, \
+         patch.object(ops_snapshot, "snapshot") as cached:
+        assert client.get("/api/admin/overview").json() == {"agent_days": days, "attention": [
+            {"kind": "reported_pages", "count": 2}, {"kind": "seo_pulse_failed", "count": 1}]}
+    read.assert_called_once()
+    cached.assert_not_called()
+    for days_read, attention_read in ((RuntimeError("db down"), counts), (days, RuntimeError("db down"))):
+        with admin[0], admin[1], admin[2], \
+             patch.object(metrics, "recent_days", side_effect=lambda *_a, **_k: answer(days_read)), \
+             patch.object(ops_snapshot, "read_attention", side_effect=lambda *_a, **_k: answer(attention_read)):
+            response = client.get("/api/admin/overview")
+        assert response.status_code == 503
+        assert "db down" not in response.text
+
+
+def answer(value):
+    if isinstance(value, Exception):
+        raise value
+    return value
 
 
 class WatchesDb:
@@ -131,6 +148,11 @@ def test_every_watch_comes_running_first_by_next_run_then_paused_then_ended():
     assert watches[0]["uid"] == "u3"
     assert watches[0]["looks"] == [{"at": at(11, 7).isoformat(), "outcome": "failed", "summary": ""}]
     assert watches[3]["ended"] == "goal_reached"
+    # Each with the server's verdict (agent_watches.failing/overdue): the
+    # admin page shows it, the Overview and the iPhone widget count by it.
+    flagged = agent_watches.list_all(db=db, now=at(11, 11) + timedelta(seconds=1))
+    assert [(watch["id"], watch["failing"], watch["overdue"]) for watch in flagged] == [
+        ("sooner", True, True), ("later", False, False), ("paused", False, False), ("ended", False, False)]
 
 
 def test_ended_watches_past_the_limit_never_push_a_running_one_off_the_list():
@@ -157,7 +179,7 @@ def test_the_admin_list_names_each_owner_by_address(client):
          patch.object(account_tier, "emails_of", return_value={"u1": "one@example.test"}):
         body = client.get("/api/admin/agent-watches").json()
     assert [(watch["id"], watch["owner_email"]) for watch in body["watches"]] == [("w1", "one@example.test"), ("w2", "")]
-    assert body["late_after_seconds"] == int(agent_watches.LATE_AFTER.total_seconds())
+    assert set(body) == {"watches"}
     with admin[0], admin[1], patch.object(admin_router, "is_user_admin", return_value=False):
         assert client.get("/api/admin/agent-watches").status_code == 403
 

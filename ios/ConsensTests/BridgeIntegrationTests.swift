@@ -216,14 +216,41 @@ import WebKit
         #expect(shell.appearance == nil)
     }
 
+    @Test func theAdminPageConnectsTheWidget() async throws {
+        let credentials = Credentials()
+        let shell = try await page(credentials: credentials)
+        let fixture = try String(
+            contentsOf: Self.checkout.appending(
+                path: "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/widget-access.json"),
+            encoding: .utf8)
+        let replies =
+            try await shell.page.callJavaScript(
+                """
+                const { calls } = JSON.parse(fixture);
+                const replies = [];
+                for (const { call } of calls) replies.push(await App.native.widgetAccess(call));
+                replies.push(await App.native.widgetAccess({ action: "status" }));
+                const refused = await App.native.widgetAccess({ action: "connect", token: "cns_ops_short" })
+                    .then(() => "accepted", error => error.code);
+                return [...replies, refused];
+                """, arguments: ["fixture": fixture]) as? [AnyHashable]
+        let tokenId = "37780294769aeff916de57395220153cfe12ef3e4542cd6c95670e8c2984a47e"
+        let connected: [String: AnyHashable] = ["ok": true, "connected": true, "tokenId": tokenId]
+        let disconnected: [String: AnyHashable] = ["ok": true, "connected": false]
+        #expect(replies == [disconnected, connected, disconnected, disconnected, "invalid"] as [AnyHashable])
+        #expect(credentials.saved.map(\.config.origin) == [origin])
+        #expect(credentials.stored == nil)
+    }
+
     /// A shell whose page is consens' /app as far as WebKit can tell, holding
     /// only the bridge script.
-    private func page(body: String = "") async throws -> Shell {
-        // A memory of its own: the app's would carry the last run's theme in.
+    private func page(body: String = "", credentials: Credentials = Credentials()) async throws -> Shell {
+        // A memory of its own: the app's would carry the last run's theme in;
+        // stores of their own, or the tests would connect the real widget.
         let shell = try Shell(
             config: AppConfig(origin: origin),
             google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
-            memory: AppearanceMemory(store: Preferences()))
+            memory: AppearanceMemory(store: Preferences()), widgetCredentials: credentials, widgetSnapshots: nil)
         let script = try String(
             contentsOf: Self.checkout.appending(path: "static/js/native-bridge.js"), encoding: .utf8)
         let html = "<!doctype html><html><body>\(body)<script>\(script)</script></body></html>"
@@ -235,8 +262,28 @@ import WebKit
         .deletingLastPathComponent()
 }
 
-private final class Preferences: PreferenceStore {
+final class Preferences: PreferenceStore {
     var values: [String: String] = [:]
     func string(forKey key: String) -> String? { values[key] }
     func set(_ value: Any?, forKey key: String) { values[key] = value as? String }
+}
+
+final class Credentials: OpsCredentialStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: OpsCredential?
+    private var saves: [OpsCredential] = []
+
+    var stored: OpsCredential? { lock.withLock { value } }
+    var saved: [OpsCredential] { lock.withLock { saves } }
+
+    func load() throws -> OpsCredential? { stored }
+
+    func save(_ credential: OpsCredential) throws {
+        lock.withLock {
+            value = credential
+            saves.append(credential)
+        }
+    }
+
+    func delete() throws { lock.withLock { value = nil } }
 }
