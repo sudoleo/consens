@@ -203,7 +203,9 @@ Zeichen je Token, höchstens 400.000 Zeichen (`session_budget`); der Rest
 bleibt für Suchtreffer. Gezählt wird, was jede weitere Runde erneut sendet,
 auch das mitgeschickte Reasoning der Prüfer. Passt eine Runde nicht in den
 verbleibenden Platz, liest sie ihre Einträge kürzer (1.500, dann 300 Zeichen,
-`fitted_round`). Live-Runden füllen das Gespräch bis 75 % des Platzes; passt
+`fitted_round`). Die Schlussrunde ist die letzte im Gespräch und sucht dazwischen
+die größte Länge, die noch passt, ohne den Quellen Platz zu nehmen (`share`).
+Live-Runden füllen das Gespräch bis 75 % des Platzes; passt
 eine nicht mehr, geht der Prüfer in einem neuen Gespräch weiter (neue
 Sitzung im Panel, die alte endet „completed“). Dessen erste Runde bringt den
 Anfang des Laufs mit, also alles vor dem ersten Modellschritt (was der Agent

@@ -595,13 +595,14 @@ _FINAL_REVIEW_HINT = (
 
 
 def round_message(number, entries, *, limit=ENTRY_CHARS, answer=None, earlier=None, opening=None, brief=None,
-                  compared_limit=None, room=None):
+                  compared_limit=None, room=None, share=True):
     """The user message of one round: the new log entries (as JSON, data) and,
     in the final round, the fixed answer. A round in a new conversation, the
     last one being full, also gets ``earlier``, the reviewer's marks so far,
     and either ``opening``, the run's beginning before the entries since its
     last round, or (``opening`` None, a final round) the whole log as
-    ``entries``. ``brief``, ``compared_limit``: see review_entry."""
+    ``entries``. ``brief``, ``compared_limit``: see review_entry. ``share``:
+    whether the sources give way where the rest does not fit ``room``."""
     rows = []
 
     def log(items):
@@ -610,7 +611,7 @@ def round_message(number, entries, *, limit=ENTRY_CHARS, answer=None, earlier=No
             # Shortening unrelated entries may free space for all the
             # sources. Only fall back to the smallest tier if that fails.
             evidence = entry.get("kind") == "tool" and entry.get("name") in {"web_search", "read_source"}
-            bound = ENTRY_CHARS if evidence and room is not None and limit == TIGHT_ENTRY_CHARS else limit
+            bound = ENTRY_CHARS if evidence and room is not None and limit >= TIGHT_ENTRY_CHARS else limit
             batch.append(review_entry(entry, text, bound, brief=brief, answer=answer, compared_limit=compared_limit))
         rows.extend(batch)
         return {"entries": batch}
@@ -641,6 +642,8 @@ def round_message(number, entries, *, limit=ENTRY_CHARS, answer=None, earlier=No
                 and (room is None or len(message) + len(_FINAL_REVIEW_HINT) <= room)):
             heading, _, data = message.partition("\n")
             return f"{heading.removesuffix(':')}.{_FINAL_REVIEW_HINT}\n{data}"
+        return message
+    if not share:
         return message
     if _share_passages(rows, len(message) - room):
         return render()
@@ -681,16 +684,42 @@ ROUND_TIERS = ((ENTRY_CHARS, COMPARISON_ENTRY_CHARS), (TIGHT_ENTRY_CHARS, COMPAR
 def fitted_round(number, entries, room, *, answer=None, earlier=None, opening=None, brief=None):
     """The round's message within ``room`` characters, its entries read
     shorter as needed (ROUND_TIERS); None when even the shortest does not
-    fit."""
+    fit.
+
+    The final round is the conversation's last, so what the tier leaves free
+    goes to the entries: a log one character too long was read at an eighth
+    of its length, with three quarters of the room empty. Only room no source
+    needs (``share``); a live round leaves it to the rounds after it."""
     if any(compared_entry(entry) for entry, _ in [*entries, *(opening or [])]):
         tiers = ROUND_TIERS
     else:
         tiers = [(limit, None) for limit in (ENTRY_CHARS, TIGHT_ENTRY_CHARS, MIN_ENTRY_CHARS)]
-    for limit, compared_limit in tiers:
+
+    def written(tier, share=True):
+        limit, compared_limit = tier
         message = round_message(number, entries, limit=limit, answer=answer, earlier=earlier, opening=opening,
-                                brief=brief, compared_limit=compared_limit, room=room)
-        if len(message) <= room:
+                                brief=brief, compared_limit=compared_limit, room=room, share=share)
+        return message if len(message) <= room else None
+
+    longer = None
+    for tier in tiers:
+        message = written(tier)
+        if message is None:
+            longer = tier
+            continue
+        if answer is None or longer is None or written(tier, share=False) is None:
             return message
+        # Two neighbouring tiers differ in one of their two limits.
+        shorter, part = tier, 0 if tier[0] != longer[0] else 1
+        for _ in range(7):
+            middle = list(shorter)
+            middle[part] = (shorter[part] + longer[part]) // 2
+            fuller = written(middle, share=False)
+            if fuller is None:
+                longer = middle
+            else:
+                message, shorter = fuller, middle
+        return message
     return None
 
 

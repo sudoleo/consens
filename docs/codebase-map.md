@@ -10202,7 +10202,11 @@ Felder älterer Chats, Bookmarks und Shares liest niemand mehr; die
 Firestore-Collections (`source_check_jobs*`, `source_check_cache`,
 `source_check_workers`) entfernt `scripts/purge_source_checks.py` einmalig
 (Dry-Run, `--apply` löscht). `source_documents.py` (sicherer Abruf,
-`FetchLimits`) bleibt für die Quellenauszüge des Agents und Watch-Bilder.
+`FetchLimits`) bleibt für die Quellenauszüge des Agents und Watch-Bilder. Den
+Text einer Seite liest `_page_text` in einem Durchgang, ohne den Baum zu ändern
+(Einfügen neben jedem Element kostete bei langen Tabellen Sekunden CPU).
+`agent_tokens.input_estimate` zählt Nachricht für Nachricht und merkt sich nur
+Hash und Zahl, nie den Text.
 
 **Pipeline-Härtung (2026-09-07):**
 - Synthese und beide Judges verwenden denselben Antwort-Cap aus

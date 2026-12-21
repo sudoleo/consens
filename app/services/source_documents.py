@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, Future
 from urllib.parse import urlsplit, urlunsplit, urljoin
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, CData, NavigableString, Tag
 
 _cache = OrderedDict()
 _inflight = {}
@@ -143,6 +143,33 @@ async def _download(url, limits):
         raise ValueError('redirect_limit')
 
 
+# Elements whose text stands on lines of its own.
+_LINE_ELEMENTS = frozenset({'h1', 'h2', 'h3', 'h4', 'p', 'li', 'tr', 'section', 'br'})
+
+
+def _page_text(root):
+    """The text below ``root``, a line break around each of _LINE_ELEMENTS.
+
+    One walk that never touches the tree: a node inserted beside each element
+    makes BeautifulSoup search all its siblings, which took seconds of CPU
+    for one ordinary page with a long table or many <br>, on the process that
+    serves everyone. Without recursion: unclosed <td> nest a thousand deep."""
+    parts, rest = [], [(root, False)]
+    while rest:
+        node, closing = rest.pop()
+        if closing:
+            parts.append('\n')
+        elif isinstance(node, Tag):
+            if node.name in _LINE_ELEMENTS:
+                parts.append('\n')
+                rest.append((node, True))
+            rest.extend((child, False) for child in reversed(node.contents))
+        elif type(node) in (NavigableString, CData):
+            # Not its subclasses: comments, declarations, templates.
+            parts.append(str(node))
+    return ' '.join(parts)
+
+
 def extract_document(url, content, kind, headers, truncated, limits):
     decoded = content.decode('utf-8', errors='replace')
     dates = []
@@ -184,10 +211,7 @@ def extract_document(url, content, kind, headers, truncated, limits):
             if len(body.get_text(' ', strip=True)) >= 80:
                 soup = body
         # Preserve heading/paragraph/row boundaries and neighboring context.
-        for node in soup.find_all(['h1', 'h2', 'h3', 'h4', 'p', 'li', 'tr', 'section', 'br']):
-            node.insert_before('\n')
-            node.insert_after('\n')
-        decoded = soup.get_text(' ', strip=False)
+        decoded = _page_text(soup)
     text = '\n'.join(' '.join(line.split()) for line in decoded.splitlines() if line.strip())
     # Numeric references to surrogates ("&#55357;") decode to lone surrogates,
     # which no UTF-8 request body (judge, Agent step) can carry.

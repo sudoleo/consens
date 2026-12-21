@@ -419,6 +419,29 @@ def test_the_reviewers_read_every_page_of_a_search_and_know_how_the_agent_search
     assert any("web_search" in line for line in tool_brief(["web_search"]))
 
 
+def test_the_final_round_reads_the_work_as_fully_as_it_fits():
+    """A log slightly too long was read at 1,500 characters an entry, with
+    three quarters of the reviewer's room empty."""
+    entries = [({"seq": number, "kind": "tool", "name": "vm_run", "format": "text"}, f"line {number}\n" * 700)
+               for number in range(40)]
+    full = len(fitted_round(1, entries, 10 ** 7, answer=ANSWER))
+    room = int(full * .9)
+    message = fitted_round(1, entries, room, answer=ANSWER)
+    assert room * .95 < len(message) <= room
+    # A live round leaves its room to the rounds after it.
+    live = fitted_round(1, entries, room)
+    assert len(live) < room / 3
+    # Where the sources need the room, the work around them stays short.
+    page = {"url": "https://example.org/report", "untrusted_page_text": "word " * 2000}
+    sources = [({"seq": 100 + number, "kind": "tool", "name": "read_source", "format": "text"}, json.dumps(page))
+               for number in range(12)]
+    shared = json.loads(fitted_round(1, entries + sources, 120_000, answer=ANSWER).split("\n", 1)[1]
+                        .split("\n\nThe fixed answer:\n")[0])["entries"]
+    work = [len(json.dumps(entry)) for entry in shared if entry.get("name") == "vm_run"]
+    read = [len(json.dumps(entry)) for entry in shared if entry.get("name") == "read_source"]
+    assert max(work) < 2_000 < min(read)
+
+
 @pytest.mark.parametrize("room", [40_000, 80_000])
 def test_a_tight_round_distributes_excerpts_across_searches_and_source_reads(room):
     many = {"searches": [

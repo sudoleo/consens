@@ -40,7 +40,9 @@ def test_concurrent_cold_estimates_build_one_encoding_and_cache_can_be_cleared(m
             futures = [pool.submit(estimate) for _ in range(8)]
             results = [future.result(timeout=5) for future in futures]
         assert len(built) == 1
-        assert all(result == 276 and encoder is built[0] for result, encoder in results)
+        # Message, tools and response format: three tokens each and a separator.
+        estimate_of_all = ((1 + 3 * (3 + 1)) * 5 + 3) // 4 + 256 + 16
+        assert all(result == estimate_of_all and encoder is built[0] for result, encoder in results)
         assert agent_tokens.encoding() is built[0]
         agent_tokens.encoding.cache_clear()
         assert agent_tokens.encoding() is not built[0]

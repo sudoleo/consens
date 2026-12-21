@@ -454,7 +454,20 @@ async def topic_page(
         selected_raw = await asyncio.to_thread(topics.get_run, topic["id"], wanted)
     if not selected_raw:
         return _topic_not_found(request, "Topic version not found")
-    current = selected_raw["id"] == standing_id
+    # In a thread: Markdown, source links and the template of a long answer
+    # take the event loop, and with it every open stream, for up to a tenth of
+    # a second, and crawlers ask for one uncached version after the other.
+    response = await asyncio.to_thread(
+        _build_topic_page, request, topic, recent, selected_raw,
+        version=version, current=selected_raw["id"] == standing_id,
+    )
+    return _remember_topic_page(cache_key, response)
+
+
+def _build_topic_page(
+    request: Request, topic: dict, recent: dict, selected_raw: dict, *, version: str, current: bool
+):
+    """The page of one version of a topic, from what topic_page has read."""
     selected = topics.run_public_view(selected_raw)
 
     # The page is built from the parts it shares with Watch pages
@@ -637,7 +650,7 @@ async def topic_page(
     response.headers["Cache-Control"] = (
         "public, max-age=60, s-maxage=300, stale-while-revalidate=300"
     )
-    return _remember_topic_page(cache_key, response)
+    return response
 
 
 @router.get("/topics/{slug}/og.png")

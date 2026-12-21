@@ -116,6 +116,10 @@ def static_cache_control(path: str, query_string: str = "") -> "str | None":
     return REVALIDATE_CACHE_CONTROL
 
 
+# No file below /static has a path near this long.
+_MAX_FILE_PATH = 512
+
+
 def _is_current_version(path: str, digest: str) -> bool:
     """Whether ``digest`` is the hash asset_url gives ``path`` now.
 
@@ -126,6 +130,8 @@ def _is_current_version(path: str, digest: str) -> bool:
     an entry per path it is given, and a request can spell a file's path in
     endless ways (dot segments, doubled slashes).
     """
+    if len(path) > _MAX_FILE_PATH:
+        return False
     root = STATIC_ROOT.resolve()
     try:
         target = (root.parent / path.lstrip("/")).resolve()

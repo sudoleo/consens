@@ -1,6 +1,7 @@
 """Static caching and compression must never touch Server-Sent Events."""
 import asyncio
 import gzip
+import pytest
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -246,3 +247,13 @@ def test_another_spelling_of_a_path_is_never_hashed_or_kept():
                      "/static//css/foundation.css", "/static/css/./././foundation.css"):
         assert static_cache_control(spelling, f"v={digest}") == "no-cache"
     assert set(assets._closure_cache) == kept
+
+
+def test_a_path_longer_than_any_file_is_not_looked_up(monkeypatch):
+    from app.core import static_delivery
+    monkeypatch.setattr(static_delivery, "asset_url", lambda path: pytest.fail("looked up"))
+    path = "/static/" + "a/" * 300 + "x.js"
+    assert static_delivery.static_cache_control(path, "v=0123456789ab") == "no-cache"
+    longest = max(len(str(file.relative_to(static_delivery.STATIC_ROOT.parent)))
+                  for file in static_delivery.STATIC_ROOT.rglob("*") if file.is_file())
+    assert longest * 2 < static_delivery._MAX_FILE_PATH

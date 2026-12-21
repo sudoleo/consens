@@ -5,6 +5,7 @@ protocol allowance accommodate differences without treating every byte as a toke
 The bundled vocabulary makes cold starts independent of network/cache state.
 """
 import base64
+from collections import OrderedDict
 from functools import lru_cache
 import gzip
 import hashlib
@@ -39,6 +40,15 @@ def _data_url_tokens(value: str) -> int:
     return pdf_visual_tokens(raw)
 
 
+# A run's messages are counted again in every step, by the agent and each
+# reviewer, and most of them have not changed. Kept is a text's hash and its
+# count, never the text: private conversations must not be retained.
+_COUNTS_KEPT = 20_000
+# Hashing and looking up costs more than counting a text this short.
+_COUNT_AT_ONCE = 200
+_counts = OrderedDict()
+_counts_lock = threading.Lock()
+
 _encoding_lock = threading.Lock()
 
 
@@ -62,14 +72,34 @@ def encoding():
 def _clear_encoding_cache():
     with _encoding_lock:
         _cached_encoding.cache_clear()
+    with _counts_lock:
+        _counts.clear()
 
 
 encoding.cache_clear = _clear_encoding_cache
 
 
+def _count(text):
+    if len(text) < _COUNT_AT_ONCE:
+        return len(encoding().encode_ordinary(text))
+    key = hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
+    with _counts_lock:
+        known = _counts.get(key)
+        if known is not None:
+            _counts.move_to_end(key)
+            return known
+    tokens = len(encoding().encode_ordinary(text))
+    with _counts_lock:
+        _counts[key] = tokens
+        while len(_counts) > _COUNTS_KEPT:
+            _counts.popitem(last=False)
+    return tokens
+
+
 def input_estimate(messages, tools=(), request_config=None):
     # Include signed reasoning, tool arguments/results and structured-output
-    # schemas. No prompt-text cache: private conversations must not be retained.
+    # schemas. Counted message by message (_count), with the comma or bracket
+    # between two of them.
     visual_tokens = 0
     def without_binary(value):
         nonlocal visual_tokens
@@ -81,8 +111,10 @@ def input_estimate(messages, tools=(), request_config=None):
             visual_tokens += _data_url_tokens(value)
             return "[private visual input]"
         return value
-    payload = [without_binary(messages), tools, (request_config or {}).get("response_format")]
-    count = len(encoding().encode_ordinary(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))))
+    def tokens(value):
+        return _count(json.dumps(value, ensure_ascii=False, separators=(",", ":"))) + 1
+    count = (1 + sum(tokens(without_binary(message)) for message in messages) + tokens(tools)
+             + tokens((request_config or {}).get("response_format")))
     return (count * 5 + 3) // 4 + 256 + 16 * len(messages) + visual_tokens
 
 

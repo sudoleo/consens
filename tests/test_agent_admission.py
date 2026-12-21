@@ -1,4 +1,5 @@
 """Budget-pressure regressions through real admission/receipts, without paid APIs."""
+import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import threading
@@ -444,3 +445,30 @@ def test_a_claim_that_did_not_land_still_fails_the_step(store, monkeypatch):
     with pytest.raises(DeadlineExceeded):
         list(loop.run())
     assert store.get_turn(UID, loop.chat_id, loop.turn_id)["status"] == "failed"
+
+
+def test_unchanged_messages_are_counted_once_and_only_as_hashes(monkeypatch):
+    """Every step and every reviewer counts the whole conversation again."""
+    from app.services import agent_tokens
+    monkeypatch.setattr(agent_tokens, "_counts", type(agent_tokens._counts)())
+    real, counted = agent_tokens.encoding(), []
+
+    class Counting:
+        def encode_ordinary(self, text):
+            counted.append(len(text))
+            return real.encode_ordinary(text)
+
+    monkeypatch.setattr(agent_tokens, "encoding", Counting)
+    messages = [{"role": "user", "content": f"Private question {number}. " * 40} for number in range(30)]
+    first = input_estimate(messages)
+    counted.clear()
+    assert input_estimate(messages) == first
+    grown = input_estimate([*messages, {"role": "user", "content": "One more private thing. " * 40}])
+    assert grown > first
+    # Only the new message, and the texts too short to keep.
+    assert [size for size in counted if size >= agent_tokens._COUNT_AT_ONCE] == [counted[-3]]
+    assert all(type(key) is bytes and len(key) == 16 and type(count) is int
+               for key, count in agent_tokens._counts.items())
+    # No lower than the conversation counted as one text, and close to it.
+    whole = len(real.encode_ordinary(json.dumps([messages, (), None], ensure_ascii=False, separators=(",", ":"))))
+    assert (whole * 5 + 3) // 4 <= first - 256 - 16 * len(messages) <= whole * 1.25 * 1.03
