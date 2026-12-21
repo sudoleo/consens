@@ -20,14 +20,13 @@ import XCTest
             let app = XCUIApplication()
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
             app.launch()
-            let field = webField(in: app)
-            field.tap()
+            let field = tapWebField(in: app)
             expectFocus(in: app)
             field.typeText("1")
             expectText("1", in: field)
             app.buttons["Close"].tap()
             XCTAssertTrue(app.buttons["Closed"].waitForExistence(timeout: 3))
-            field.tap()
+            tapCenter(of: field, in: app)
             expectFocus(in: app)
             // WebKit can put the caret on either side of the first character.
             field.typeText("1")
@@ -69,7 +68,8 @@ import XCTest
             XCTAssertFalse(chat.isSelected)
             app.buttons["navigation.watches"].tap()
             XCTAssertTrue(history.waitForNonExistence(timeout: 4))
-            XCTAssertTrue(field.isHittable)
+            tapCenter(of: field, in: app)
+            expectFocus(in: app)
             XCTAssertEqual(field.value as? String, "A")
         }
 
@@ -90,8 +90,7 @@ import XCTest
             XCTAssertFalse(app.textViews["Question"].exists)
             online.withLock { $0 = true }
             retry.tap()
-            let field = webField(in: app)
-            field.tap()
+            let field = tapWebField(in: app)
             expectFocus(in: app)
             field.typeText("1")
             expectText("1", in: field)
@@ -159,13 +158,26 @@ import XCTest
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
         }
 
-        /// A WebKit accessibility snapshot can expose the text area while
-        /// the launch editor is still on top. Wait for the host's reply.
-        @MainActor private func webField(in app: XCUIApplication) -> XCUIElement {
+        /// WebKit can expose the text area before the launch editor leaves.
+        /// The host's reply and a nonempty frame are both required.
+        @MainActor private func tapWebField(in app: XCUIApplication) -> XCUIElement {
             let field = app.textViews["Question"]
             XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
-            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            tapCenter(of: field, in: app)
             return field
+        }
+
+        /// After a retry, XCTest can fail inside isHittable on WebKit's
+        /// invalid activation point. Deliver the touch through the window
+        /// and let the DOM focus event prove that it reached the text area.
+        @MainActor private func tapCenter(of field: XCUIElement, in app: XCUIApplication) {
+            XCTAssertTrue(field.wait(for: \.frame.isEmpty, toEqual: false, timeout: 10))
+            let rect = field.frame
+            let window = app.frame
+            XCTAssertTrue(window.contains(rect))
+            let center = CGVector(dx: rect.midX - window.minX, dy: rect.midY - window.minY)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(center).tap()
         }
 
         /// WebKit can mark the whole subtree focused before keyboard focus
