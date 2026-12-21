@@ -141,7 +141,8 @@ def test_a_reload_paints_the_composer_it_settles_on(browser, phase4_server, widt
         assert first["tab"] == "Chat" and first["newChat"] == "New chat", first
         # No flash of the floating switch before the sidebar takes it.
         assert not first["switchInHeader"]
-        expect(page.locator("#mobileSidebarViews #viewSwitch")).to_have_count(1)
+        slot = "#mobileSidebarViews" if mobile else "#desktopSidebarViews"
+        expect(page.locator(f"{slot} #viewSwitch")).to_have_count(1)
         if mobile:
             page.locator("#questionInput").tap()
             expect(page.locator("#agentModelControls .model-picker-display-text")).to_be_visible()

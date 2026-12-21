@@ -780,6 +780,22 @@
       if (watchViewIsOpen() && onWatchPagePath()) return;
       openWatchDashboard();
     });
+    const list = document.getElementById("sidebarWatchList");
+    const fold = document.getElementById("sidebarWatchFold");
+    fold?.addEventListener("click", () => {
+      list.hidden = !list.hidden;
+      fold.setAttribute("aria-expanded", String(!list.hidden));
+    });
+    document.getElementById("sidebarWatchAdd")?.addEventListener("click", event => {
+      acknowledgeViewSwitchHint();
+      startWatch({ trigger: event.currentTarget, source: "sidebar" });
+    });
+    list?.addEventListener("click", event => {
+      const id = event.target.closest("[data-sidebar-watch]")?.dataset.sidebarWatch;
+      if (!id) return;
+      if (watchViewIsOpen()) window.App.watchDashboard?.focusWatch(id);
+      else openWatchDashboard({ focus: id, animate: false });
+    });
     setViewSwitchState(onWatchPagePath());
     initViewSwitchHint();
   }
@@ -787,6 +803,7 @@
   function resetAfterLogout() {
     const { page } = dashEls();
     watchState.resetSession();
+    window.App.agentWatch?.resetSession?.();
     cancelTelegramPairing();
     const quota = document.getElementById("watchUsageDisplay");
     if (quota) quota.textContent = "";

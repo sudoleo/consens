@@ -162,6 +162,10 @@
       </svg>
       <span>Watches</span>
     </button>
+    <button type="button" class="sidebar-watch-fold" id="sidebarWatchFold" hidden
+      aria-controls="sidebarWatchList" aria-expanded="true" aria-label="Toggle Watch list">
+      <span class="chevron" aria-hidden="true"></span>
+    </button>
   </nav>
   <div id="mobileConversationActions" class="mobile-conversation-actions" role="group" aria-label="Conversation actions">
     <button type="button" id="mobileNewRunButton" class="mobile-new-run input-action-btn-subtle" aria-label="New chat" title="Start a new chat">
@@ -260,8 +264,17 @@
 
     </div>
 
-    <!-- Scrollable: the chat list -->
+    <!-- Watches scroll with the projects and chats, outside the chat search results. -->
     <div class="sidebar-content">
+      <section class="sidebar-watches" aria-labelledby="viewSwitchWatches">
+        <div class="chat-list-heading sidebar-watch-heading">
+          <div id="desktopSidebarViews"></div>
+          <button type="button" id="sidebarWatchAdd" class="sidebar-group-add" aria-label="New Watch" data-tooltip="New Watch">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>
+          </button>
+        </div>
+        <div id="sidebarWatchList" data-i18n-skip></div>
+      </section>
       <div class="sidebar-section bookmarks-section is-locked">
         <!-- Die Liste traegt ihre Gruppen selbst (Projekte, angeheftete und letzte Chats); die
              Ueberschrift ordnet sie nur fuer Screenreader ein. -->

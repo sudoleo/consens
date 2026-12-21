@@ -2021,9 +2021,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `templates/index.html` die flache Aktion `#newRunButton`, die Lupe
   `#bookmarkSearchTrigger` und `#sidebarToggleInner` in einer Zeile.
   Bei offener Sidebar setzt `mobile-header.js` den vorhandenen `#viewSwitch`
-  in `#mobileSidebarViews`. Unter „Neuer Chat“ steht „Watches“. In Watches
-  führt die zusätzliche Zeile „Chat“ zurück zum bisherigen Chat oder Entwurf.
-  Beim Einklappen wechselt derselbe Schalter in den Kopf. Die Liste in
+  in `#desktopSidebarViews` über den Projekten. „Watches“ öffnet die Übersicht,
+  `#sidebarWatchFold` klappt die Liste ein und aus, `#sidebarWatchAdd` startet
+  die Einrichtung. Beim Klick auf eine Zeile öffnet `watch.js` die Watch
+  über `focusWatch`. In der Übersicht führt „Chat“ zum bisherigen Chat oder
+  Entwurf zurück. Beim Einklappen der Sidebar wechselt der Schalter ohne
+  Augen-Symbol in den Kopf. Die Liste in
   `.sidebar-content` scrollt unabhängig von Kopf und Konto und blendet am
   unteren Rand über 24 px aus. Chattitel, „Neuer Chat“ und Projekte verwenden
   `--font-size-sm` (14 px), Gruppen und Kontoname `--font-size-ui` (13 px).
@@ -4933,8 +4936,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bei der Anmeldung und dem Archiv der Seite) hält die Limits der
   Consensus-Watches für die Seitenleiste (`#watchUsageDisplay`) und meldet
   `consensio:watches-changed`; die Liste kommt über
-  `watchUi.requestWatchList({fresh})`: höchstens ein GET zugleich, wer
-  währenddessen fragt, teilt ihn. Der erste Blick auf `/app/watches` kommt
+  `watchUi.requestWatchList({fresh})` mit höchstens einem gleichzeitigen GET.
+  Bei archivierten Consensus-Watches füllt `App.agentWatch.syncSidebar` aus
+  der Kontingentabfrage oder der Übersicht (`GET /agent/watches`) die
+  Kontingentzeile und `#sidebarWatchList`. Die Liste zeigt aktive Watches
+  mit ihrem Intervall (`watchComposer.intervalLabel`) und pausierte mit
+  „Pausiert“. Eine Abfrage mit `chat_id` aktualisiert nur Zeilen dieses
+  Chats. `agentWatch.resetSession` verwirft beim Abmelden auch ausstehende
+  Antworten und die Daten der Chats. Der erste Blick auf `/app/watches` kommt
   einmal (`firstLook`: Route oder Auth-Zustand, wer zuerst da ist;
   Nachprüfung 2). `window.App.watch.resetAfterLogout()` leert die Seite beim
   Session-Ende; auf einem direkten `/app/watches`-Deep-Link wechselt sie

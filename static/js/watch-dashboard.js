@@ -1118,8 +1118,8 @@
           limit.replaceChildren(meter, words);
         }
       }
-      App.agentWatch?.showQuota?.(info);
     }
+    App.agentWatch?.syncSidebar?.(info);
     pageBox?.classList.toggle('is-empty', Boolean(info) && !watches.some(watch => stateOf(watch) !== 'ended'));
   }
 

@@ -837,7 +837,8 @@ body.is-guest .sidebar-search-box {
    3. Topbar / view switch
    -------------------------------------------------------------------------- */
 .app-mobile-header { display: contents; }
-.app-mobile-header-edge, .app-bottom-edge, .mobile-conversation-actions, .mobile-sidebar-views { display: none; }
+.app-mobile-header-edge, .app-bottom-edge, .mobile-conversation-actions, .mobile-sidebar-views,
+.sidebar-watches, .sidebar-watch-fold { display: none; }
 
 /* The view switch draws its own surface and sliding thumb
    (components-watch.css); nothing here may paint the active button. */
@@ -4391,11 +4392,16 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 
   /* Reserve the row before mobile-header.js places the shared switch. */
   body:has(.sidebar:not(.collapsed)) .app-mobile-header > #viewSwitch { display: none; }
-  .sidebar .mobile-sidebar-views { display: block; min-height: 36px; }
+  #viewSwitchWatches > svg { display: none; }
+  .sidebar-watches { display: block; margin-bottom: 20px; }
+  .sidebar-watches .sidebar-watch-heading {
+    display: flex; align-items: center; margin-top: 0; padding-right: 6px;
+  }
+  #desktopSidebarViews { flex: 1; min-height: 20px; }
   .sidebar #viewSwitch {
     position: static;
     display: flex;
-    flex-direction: column;
+    align-items: center;
     padding: 0;
     background: transparent;
     transform: none;
@@ -4406,21 +4412,38 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
   .sidebar .view-switch-thumb,
   .sidebar #viewSwitch[data-active="chat"] #viewSwitchConsensus { display: none; }
-  /* A return to a draft or an open conversation must not clear it. */
-  .sidebar #viewSwitchConsensus { order: 1; }
   .sidebar #viewSwitch .view-switch-btn {
-    justify-content: flex-start;
-    gap: 10px;
-    height: 36px;
-    padding: 0 10px;
+    min-width: 0; height: 28px; margin-block: -4px; padding: 0;
     border-radius: var(--radius-xs);
-    font-weight: var(--font-weight-regular);
-    color: var(--sidebar-label);
+    font: inherit; color: var(--ink-3);
   }
-  .sidebar #viewSwitch .view-switch-btn.is-active { color: var(--ink); background: var(--sidebar-active); }
-  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 15px; right: 12px; }
+  .sidebar #viewSwitch .view-switch-btn.is-active { color: var(--ink); }
+  .sidebar #viewSwitchWatches.has-watch-pulse::after { top: 4px; right: -5px; }
+  /* Return to the draft without starting a new chat. */
+  .sidebar #viewSwitchConsensus { order: 1; margin-inline: auto 8px; }
+  .sidebar #viewSwitchConsensus svg { display: none; }
+  .sidebar .sidebar-watch-fold:not([hidden]) {
+    display: grid; place-items: center; width: 24px; height: 24px; margin-block: -2px;
+    background: transparent; padding: 0; border: 0; cursor: pointer;
+    color: var(--ink-3); border-radius: var(--radius-xs);
+  }
+  .sidebar-watch-fold { --chevron-size: 12px; }
+  .sidebar-watch-fold[aria-expanded="false"] { --chevron-turn: -90deg; }
+  .sidebar-watch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    width: 100%; min-height: 36px; padding: 8px 10px;
+    background: transparent; border: 0; border-radius: var(--radius-xs); cursor: pointer;
+    color: var(--sidebar-label); font: inherit; font-size: var(--font-size-sm);
+    line-height: var(--line-height-ui); text-align: left;
+  }
+  .sidebar-watch-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sidebar-watch-row small { flex: none; font-size: var(--font-size-xs); color: var(--ink-3); }
+  .sidebar-watch-row:focus-visible,
+  .sidebar-watch-fold:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar #viewSwitch .view-switch-btn:not(.is-active):hover { background: var(--hover); color: var(--ink); }
+    .sidebar #viewSwitch .view-switch-btn:hover { color: var(--ink); }
+    .sidebar .sidebar-watch-fold:hover,
+    .sidebar-watch-row:hover { background: var(--hover); color: var(--ink); }
   }
 
   /* Head: the menu glyph keeps the place the floating toggle hands over. */
@@ -4443,8 +4466,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     margin: 0; column-gap: 10px; min-height: 36px; padding: 0 10px;
   }
   .sidebar-new-run svg,
-  .sidebar-model-entry > svg,
-  .sidebar .view-switch-btn svg { width: 20px; height: 20px; }
+  .sidebar-model-entry > svg { width: 20px; height: 20px; }
   .sidebar-new-run,
   .sidebar .chat-project { grid-template-columns: 20px minmax(0, 1fr); }
   .sidebar-model-entry { grid-template-columns: 20px minmax(0, 1fr) auto; }
@@ -4473,7 +4495,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
     border-radius: var(--radius-xs);
   }
   .sidebar .chat-project-glyph { width: 20px; height: 20px; }
-  .sidebar .chat-projects-add svg { width: 16px; height: 16px; }
+  .sidebar .sidebar-group-add svg { width: 16px; height: 16px; }
   .sidebar :is(.bookmark, .chat-project):not(.is-active, .is-current, :focus-within, .has-menu) {
     color: var(--sidebar-label);
   }
@@ -4537,13 +4559,13 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
    chevron, no count, no colour. */
 .chat-projects-heading { display: flex; align-items: center; justify-content: space-between; padding-right: 6px; }
 .chat-projects-heading > h3 { margin: 0; font: inherit; color: inherit; }
-.chat-projects-add {
+.sidebar-group-add {
   width: 24px; height: 24px; margin-block: -4px; padding: 0; display: grid; place-items: center;
   border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer;
   transition: background-color var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
 }
-.chat-projects-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.chat-projects-add:focus-visible { outline: var(--focus-ring); background: var(--hover); color: var(--ink); }
+.sidebar-group-add svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sidebar-group-add:focus-visible { outline: var(--focus-ring); background: var(--hover); color: var(--ink); }
 
 .chat-project {
   position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: center;
@@ -4591,7 +4613,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 .chat-project-empty:focus-visible { outline: var(--focus-ring); outline-offset: -2px; color: var(--ink); }
 
 @media (hover: hover) and (pointer: fine) {
-  .chat-projects-add:hover { background: var(--hover); color: var(--ink); }
+  .sidebar-group-add:hover { background: var(--hover); color: var(--ink); }
   .chat-project:hover { background: var(--hover); }
   .chat-project:hover .bookmark-menu-button { opacity: 1; }
   .chat-project-empty:hover { background: var(--hover); color: var(--ink); }

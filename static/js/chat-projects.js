@@ -179,7 +179,7 @@
     title.textContent = "Projects";
     const add = document.createElement("button");
     add.type = "button";
-    add.className = "chat-projects-add";
+    add.className = "chat-projects-add sidebar-group-add";
     add.setAttribute("aria-label", "New project");
     add.setAttribute("data-tooltip", "New project");
     add.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg>';
