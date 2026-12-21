@@ -621,7 +621,10 @@ def test_backdrop_closes_only_on_a_deliberate_click_without_typed_input(browser,
 
 def test_landing_field_arrives_with_the_caret_in_the_composer(browser, phase4_server):
     # Signed in: the caret is in the composer as soon as the account may type.
-    context, page = _real_firebase_page(browser, phase4_server, path="/app?focus=1")
+    context, page = _real_firebase_page(
+        browser, phase4_server, path="/app?focus=1",
+        before_goto=lambda page: page.route("**/user_status", lambda route: _json(
+            route, {"tier": "free", "is_pro": False, "agent_access": True})))
     try:
         page.goto(phase4_server + "/app?focus=1", wait_until="domcontentloaded")
         expect(page.locator("#questionInput")).to_be_enabled()

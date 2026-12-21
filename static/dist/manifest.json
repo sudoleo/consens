@@ -1,5 +1,5 @@
 {
-  "sources": "cabdd4d78311",
+  "sources": "071301631f26",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -614,19 +614,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.54638bc6065a.js",
+      "src": "/static/dist/head.905bcc47fe4e.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.089255ffbe51.js",
+      "src": "/static/dist/auth.d22edc884385.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.4bcc24886c90.js",
+      "src": "/static/dist/firebase.ab4f56c20f58.js",
       "module": true,
       "defer": false
     },
@@ -638,13 +638,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.90f577a1bc4b.js",
+      "src": "/static/dist/app.8443fd592c30.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.b00d9390f6d8.css",
+    "app": "/static/dist/app.c2fcc86179d0.css",
     "home": "/static/dist/home.be498aa9fa55.css",
     "landing": "/static/dist/landing.b6f879720ff3.css",
     "public": "/static/dist/public.7865cabe56d5.css"
@@ -652,7 +652,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "d5c66d4a448d",
+      "hash": "31ffdfdc4feb",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -752,18 +752,18 @@
     }
   },
   "previous_assets": [
+    "app.b00d9390f6d8.css",
     "app.d1f4075d19f2.css",
-    "app.725ffef6bf1c.css",
+    "app.90f577a1bc4b.js",
     "app.72b76498149b.js",
-    "app.062813e09b8d.js",
+    "auth.089255ffbe51.js",
     "auth.1e4f41ed33da.js",
-    "auth.1ef7a42e62f6.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
+    "firebase.4bcc24886c90.js",
     "firebase.60e3448e25b3.js",
-    "firebase.6432008ff38a.js",
+    "head.54638bc6065a.js",
     "head.929b0a29a76e.js",
-    "head.fa791890a8eb.js",
     "home.4d06ca211c84.css",
     "home.32d04db3d83a.css",
     "landing.afb469e72fcc.css",

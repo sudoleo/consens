@@ -35,7 +35,9 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let menus: Bool?
     public let voice: Voice?
     public let mark: Bool?
+    /// "3 AIs cross-check", and the same with their names while those are few.
     public let reviewers: String?
+    public let named: String?
     public let providers: String?
     public let caret: Int?
     public let latestInset: Int?
@@ -60,6 +62,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
             && (voice == nil || surface == .web)
             && (surface != .header || (!editable && !attach && !dictate && submit == .disabled))
             && (providers?.utf8.count ?? 0) <= 256 && (reviewers?.utf8.count ?? 0) <= 512
+            && (named?.utf8.count ?? 0) <= 512
             && text.utf8.count <= 1_048_576 && [placeholder, title, model].allSatisfy { $0.utf8.count <= 2048 }
     }
 }

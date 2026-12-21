@@ -123,8 +123,10 @@ Prod-Firestore.
 
 ## Der Start
 
-SwiftUI setzt zuerst `ShellScene` mit dem Startbild ins Fenster. Erst deren
-`.task` erzeugt `Shell` samt `WebPage` und startet sofort die Navigation.
+Das erste Bild von `ShellScene` ist schon `ShellView` mit dem Eingabefeld und,
+wenn es einen gibt, dem gemerkten Start. Erst die `.task` der Szene erzeugt
+`Shell` samt `WebPage` (rund eine Zehntelsekunde) und startet sofort die
+Navigation. Die Ansichten bleiben dabei dieselben.
 Entsteht die `WebPage` schon in `App.init`, kann UIKit unter iOS 27.2 beim
 ersten Tipp ins Eingabefeld in der Gestenerkennung abbrechen. Auch eine
 später gestartete Navigation schützt davor nicht. `@State` hält die Hülle
@@ -136,18 +138,35 @@ läuft im Hintergrund.
   (`LaunchMark.imageset`, Tinte auf hell, Kreide auf dunkel).
 - **Abdeckung** (`Cover` in `OfflineView.swift`): dieselbe Fläche mit dem
   Zeichen an derselben Stelle (`Cover.markWidth`, `test_brand_assets.py`
-  hält beide gleich). Sie steht über der WebView, bis die Seite `ready`
-  sagt. Dauert es länger als 1,3 Sekunden, erscheint ein kleines
-  Fortschrittsrad unter dem Zeichen. Über der Abdeckung ist das native
-  Eingabefeld bereits bedienbar. Senden und Anhänge warten auf die
-  Freigabe durch die Seite. Zwei Animationsframes nach Einrichtung des
-  Web-Felds wartet `native-bridge.js` noch höchstens 150 ms auf die
-  erste Rückmeldung von `App.nativeChat` und meldet `ready`. Damit
+  hält beide gleich). Ohne gemerkten Start steht sie über der WebView, bis
+  die Seite `ready` sagt. Kopf und Leiste stehen schon darunter, damit ihr
+  Glas nicht erst beim Ausblenden entsteht. Dauert es länger als 1,3
+  Sekunden, erscheint ein kleines Fortschrittsrad unter dem Zeichen. Über
+  der Abdeckung ist das native Eingabefeld bereits bedienbar. Senden und
+  Anhänge warten auf die Freigabe durch die Seite. Zwei Animationsframes
+  nach Einrichtung des Web-Felds wartet `native-bridge.js` höchstens 150 ms
+  auf die erste Rückmeldung von `App.nativeChat`, dann noch zwei Frames,
+  bis die Seite ohne ihre Web-Bedienelemente gemalt ist, und meldet
+  `ready`. Sonst blitzt beim Ausblenden die Web-Startseite auf. Mit `ready`
   erreichen Gesten und VoiceOver auch die Seite. Die Abdeckung blendet
   in 120 ms aus, bei „Bewegung reduzieren“ verschwindet sie sofort. Kommt kein `ready` (eine ältere
   Seite, ein Fehler im Skript), fällt sie spätestens 4 s nach dem Commit
-  (`Shell.coverLimit`). Das Zeichen gehört zum Startbildschirm und zur
-  Abdeckung. Im Chat folgt sofort die Begrüßung mit den Prüfern.
+  (`Shell.coverLimit`). Das Zeichen gehört nur zum Startbildschirm und zur
+  Abdeckung.
+- **Gemerkter Start** (`StartMemory`, UserDefaults `consens.start.v1`):
+  Statt der Abdeckung stehen ab dem ersten Bild Modellname, Prüferzeile und
+  Leiste vom letzten leeren Start. Gespeichert werden Sprache, Modell,
+  Prüfertext, Anbieterkürzel, Gast und ob es den temporären Chat gibt, nie
+  ein Text, ein Chat oder ein Konto. `/app` beginnt nach einem Kaltstart
+  immer leer, deshalb gilt er auch nach einer Unterhaltung. An- oder
+  Abmeldung hinter einer anderen Ansicht und der Entwurf eines Gasts
+  löschen ihn. `Shell.start` hält ihn, bis die Seite bereit ist und ein
+  Modell nennt, dann wechselt alles in einem Schritt. Nennt sie keines,
+  endet er nach 1 s (`Shell.startLimit`) oder mit dem nächsten Tipp. Kopf und
+  Prüferzeile nehmen bis dahin keinen Tipp an, ein Tipp auf die Leiste
+  wartet auf die Seite. Nach 1,3 Sekunden erscheint das Fortschrittsrad in
+  der Mitte. Bei einem Fehler, einem Widget-Link und nach einem beendeten
+  Web-Prozess steht dort die Abdeckung.
 - **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
   zum ersten `appearance` der Seite das zuletzt gemeldete Theme
   (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten
@@ -216,15 +235,19 @@ sucht sie im Fenster):
 
 ## Navigation in der App
 
-`ShellView` zeigt `AppTabBar` über der Seite. Erst `ready` und eine
-sichtbare `AppNavigation` geben die Leiste frei. Beim Laden eines anderen
+`ShellView` zeigt `AppTabBar` über der Seite. Eine sichtbare `AppNavigation`
+zeigt die Leiste, `ready` macht sie bedienbar. Beim Laden eines anderen
 Dokuments verwirft `Shell` diesen Zustand mit `.committed`. Ein älterer
 Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 
 - Die Seite meldet den vordersten Bereich und ihre Sprache (Deutsch oder
   Englisch). Die Auswahl folgt damit auch dem Öffnen per Wischgeste oder
-  Link. Ein Tipp fordert über `consens-native:navigate` mit `detail.tab`
-  einen Wechsel an. `native-navigation.js` prüft die Vordergrundansicht
+  Link. Ein Tipp markiert den Tab sofort und fordert über das abbrechbare
+  Ereignis `consens-native:navigate` mit `detail.tab` einen Wechsel an. Die
+  Seite nimmt ihn mit `preventDefault()` an, dann bleibt die Markierung bis
+  zu ihrer nächsten Meldung. Lehnt sie ab oder ist sie älter, fällt die
+  Markierung nach 350 ms zurück (`Shell.landingLimit`). Vor `ready` wartet
+  der letzte Tipp in der App. `native-navigation.js` prüft die Vordergrundansicht
   erneut und bedient die vorhandenen Schalter. Liegt die Anmeldung beim
   ersten Tipp noch aus, wartet die letzte Wahl auf `DOMContentLoaded`.
   Eine begonnene Eingabe oder ein Dialog hat Vorrang.
@@ -232,11 +255,13 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Auswahl-Impuls bestätigt den Übergang in ein anderes Feld. 5 pt Spiel
   verhindern Flattern an einer Grenze. Erst beim Loslassen wechselt die
   Seite. Abseits der Leiste oder zurück im Ausgangsfeld bleibt sie stehen,
-  auch der Fokus. Bei `detail.previewed` entfällt der zweite Impuls im Web.
+  auch der Fokus. Den Impuls gibt immer die App, `detail.previewed` hält
+  deshalb bei jedem Tipp den zweiten im Web zurück.
   VoiceOver meldet immer die von der Seite bestätigte Auswahl.
 - `chat` zeigt den Entwurf oder die zuletzt geöffnete Unterhaltung.
   Die leere Vergleichsvorschau gehört wie der Agent zum Start. Dort
-  fokussiert erneutes Tippen das Feld. `history` zeigt
+  fokussiert erneutes Tippen das Feld, ohne auf die Seite zu warten.
+  `history` zeigt
   Chats und Suche, `watches` die Watch-Seite, `profile` die Übersicht
   der Einstellungen mit dem Konto. Erneutes Tippen auf diese drei Bereiche
   scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
@@ -250,7 +275,9 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
-- **Watches** bietet vier Beispiele. Eigene Ergänzungen oder eine
+- **Watches** bietet vier Beispiele. Darunter steht dasselbe schmale Feld wie
+  im Chat (`.wc.is-resting`). Zeitplan und Endbedingung erscheinen, sobald
+  es den Fokus oder Text hat. Eigene Ergänzungen oder eine
   Endbedingung lassen sich erst nach Bestätigung durch ein Beispiel
   ersetzen. Die Wochentage stehen als Kurzform im Zeitplan. VoiceOver
   liest den vollen Namen. In einer laufenden oder pausierten Watch öffnet
@@ -260,14 +287,14 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
   Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf
-  mit Leiste. Beim Schreiben schließen „Tastatur ausblenden“ im nativen
-  Chat und „Fertig“ im Web-Feld die Tastatur und lassen den Text stehen.
+  mit Leiste. Beim Schreiben schließt oben rechts derselbe runde Knopf mit
+  dem Tastatur-Symbol im nativen Chat und im Web-Feld die Tastatur und lässt
+  den Text stehen.
   Das Chat-Feld hat auf beiden
   Seiten 16 Punkte Abstand zum sicheren Bereich, auch beim Vergleich.
   Beim Schließen der Tastatur gleitet die Leiste hinter ihr zurück.
-- Die Prüfer stehen auf dem regulären Startbildschirm unter der Überschrift,
-  auch beim Schreiben und nach einem Tabwechsel. Passt beides nicht mehr
-  zwischen Kopf und Eingabefeld, steht die Auswahl in der Modellzeile.
+- Die Prüfer stehen auf dem regulären Startbildschirm über dem
+  Eingabefeld, auch beim Schreiben und nach einem Tabwechsel.
   Im Auswahlblatt bleiben Rückweg und Schalter am oberen Rand, während
   die Modelle darunter scrollen. Nach dem Besuch einer Modellfamilie
   kehrt die Liste zur zuvor gewählten Zeile zurück.
@@ -289,7 +316,10 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 
 - `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
   verbindet ein `UITextView` mit Plus, Mikrofon und Senden auf derselben
-  Glasfläche. Eine kurze Frage und der Platzhalter stehen zwischen den
+  Glasfläche. Auf dem Start hat es Platz: 120 pt hoch, der Text in 19 statt
+  17 pt über den Tasten, zwei Zeilen passen ohne Bewegung hinein. Mit der
+  ersten Antwort wird daraus dasselbe Feld in 50 pt Höhe (`arrange`). Dort
+  stehen eine kurze Frage und der Platzhalter zwischen den
   Tasten. Sobald der Text dort umbricht, nutzt er die Breite über den
   Tasten mit je 16 pt Rand. Den Wechsel zurück entscheidet weiter der Platz
   zwischen den Tasten. So bleibt eine Frage, die nur oben einzeilig ist,
@@ -337,9 +367,15 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
   die Menüs für Modell, Nachdenken, Prüfer und Plus beim Öffnen als
   `UIMenu` auf. Die Seite validiert jede Auswahl über Schlüssel, Index und
-  den weiterhin passenden Pfad. Am leeren Start zeigt `StartMark` die Marke
-  mit 44 pt Breite und den aktuellen Prüfstatus. Ein Tipp auf die
-  Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** zeigt die aktuellen
+  den weiterhin passenden Pfad. Auf dem Start steht `ReviewersRow` über dem
+  Feld und fährt mit ihm über die Tastatur: die Zeichen aller Prüfer, dahinter
+  „Claude und DeepSeek prüfen mit“. Ab drei Prüfern und wenn die Namen nicht in
+  eine Zeile passen, nennt sie die Anzahl. Die Seite liefert beides
+  (`chat-controls`: `named`, `reviewers`, `providers`). Ein Tipp öffnet die
+  Auswahl, bei Gästen die Anmeldung. Der Griff eines langen Entwurfs nimmt
+  ihren Platz ein. Hinter dem Glas wird der Grund des Starts nach unten etwas
+  dunkler, im Dunkeln heller (`StartGround`); auf reinem Weiß bliebe vom Glas
+  nur ein grauer Rand. **+ › Beispielfragen** zeigt die aktuellen
   Vorschläge und übernimmt nur Text. Ausgeblendete Einträge verfallen auch
   in einem bereits geöffneten Menü.
   Ältere Clients behalten die Web-Menüs.
@@ -514,7 +550,7 @@ App-Version**.
 | `save-file` | `{name, mime, data}` (Base64) | `{completed}`: im Teilen-Sheet gesichert oder geteilt | `App.saveFile(blob, name)`; im Browser ein Download |
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
-| `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`. |
+| `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menu` liefert beim Öffnen eines Systemmenüs einen Einmalschlüssel und die Menühierarchie. |
@@ -556,6 +592,11 @@ Anmelden „accounts.google.com“ verwenden“).
   Bereiche `openid email profile`, `prompt=select_account`. Google leitet auf
   die umgekehrte Client-ID zurück (`com.googleusercontent.apps.…:/oauthredirect`);
   die Session fängt dieses Schema selbst, die App meldet keinen URL-Typ an.
+- `firebase.js` startet in der App ohne Firebases Popup-Resolver, der auf
+  Handys sonst vor der Antwort auf „Wer ist angemeldet?“ Googles Rahmen lädt.
+  IndexedDB muss dabei in der Speicherliste bleiben: `getAuth` legt die
+  Anmeldung während seines Starts dort ab, ein abgebrochener Start lässt sie
+  liegen.
 - Die App tauscht den Code bei `oauth2.googleapis.com/token` gegen das
   ID-Token und gibt es dem Web. `firebase.js` (`startAppGoogleSignIn`)
   meldet sich damit per `signInWithCredential` an: Die Sitzung gehört wie im
@@ -751,7 +792,8 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   Text und Sichtbarkeit beim Wechsel. Der Editor-Test schreibt schon beim
   Laden und prüft Umschalt-Return und Return. Zum Aufziehen und Einklappen
   stellt die Testseite einen dreizeiligen Entwurf mit dem Cursor vor der
-  letzten Ziffer wieder her. Die nächste Eingabe muss dort landen. Die
+  letzten Ziffer wieder her. Die nächste Eingabe muss dort landen. Ein
+  weiterer Fall startet mit gemerktem Start. Die
   Tests nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.

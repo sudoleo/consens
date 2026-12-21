@@ -1,7 +1,6 @@
 import ConsensKit
 import Testing
 import UIKit
-import WebKit
 
 @testable import Consens
 
@@ -19,7 +18,7 @@ import WebKit
     }
 
     @Test func anExpandedDraftKeepsTheFieldAndSelectionAndYieldsToTheTray() throws {
-        let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
+        let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
         dock.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
         let field = try #require(chat.field)
@@ -74,7 +73,7 @@ import WebKit
     }
 
     @Test func switchingTabsKeepsTheEditorAboveTheBar() throws {
-        let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
+        let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
         dock.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         let field = try #require(chat.field)
@@ -89,7 +88,7 @@ import WebKit
             dock.setNeedsLayout()
             dock.layoutIfNeeded()
             #expect(dock.isHidden == !controls.visible)
-            return field.convert(field.bounds, to: dock).maxY
+            return try #require(field.superview).convert(field.superview!.bounds, to: dock).maxY
         }
         let start = try position(.start)
         for surface in [ChatControls.Surface.covered, .web, .start] {
@@ -101,38 +100,99 @@ import WebKit
         #expect(try position(.start) == start)
     }
 
-    @Test func demoLabelOnlyBorrowsSpaceFromTheEmptyField() throws {
-        let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
+    @Test func theStartHasRoomForTwoLinesAndSaysWhoChecks() throws {
+        let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
-        dock.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
+        dock.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
         let field = try #require(chat.field)
-        func width(_ action: ChatControls.Submit) throws -> CGFloat {
+        let glass = try #require(field.superview)
+        let row = try #require(dock.subviews.compactMap { $0 as? ReviewersRow }.first)
+        func layout(
+            _ surface: ChatControls.Surface = .start, submit: ChatControls.Submit = .disabled,
+            providers: String = "anthropic,deepseek", reviewers: String = "2 KIs prüfen mit",
+            named: String = "Claude und DeepSeek prüfen mit", launching: Bool = false
+        ) throws -> CGRect {
             let json = """
-                {"channel":"test","revision":0,"focus":0,"surface":"start","language":"de",
+                {"channel":"test","revision":0,"focus":0,"surface":"\(surface.rawValue)","language":"de",
                  "text":"","placeholder":"Frag, was du willst","title":"","model":"","newChat":false,
-                 "editable":true,"attach":true,"dictate":false,"guest":true,"submit":"\(action.rawValue)"}
+                 "editable":true,"attach":true,"dictate":true,"guest":false,"submit":"\(submit.rawValue)",
+                 "reviewers":"\(reviewers)","named":"\(named)","providers":"\(providers)"}
                 """
             let controls = try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8))
-            dock.update(controls, launching: false)
-            dock.setNeedsLayout()
-            dock.layoutIfNeeded()
-            #expect(field === chat.field)
-            return field.bounds.width
+            dock.update(launching ? nil : controls, launching: launching, start: launching ? controls : nil)
+            // This dock has no window to schedule its passes.
+            for _ in 0..<2 {
+                dock.setNeedsLayout()
+                dock.layoutIfNeeded()
+            }
+            return glass.convert(glass.bounds, to: dock)
         }
-        let demo = try width(.demo)
-        #expect(demo >= 150)
-        let typing = try width(.send)
-        #expect(typing > demo + 30)
-        #expect(try width(.stop) == typing)
-        #expect(try width(.disabled) == typing)
-        #expect(try width(.demo) == demo)
+        func words() -> String? {
+            let line = row.subviews.compactMap { $0 as? UIStackView }.first
+            return line?.arrangedSubviews.compactMap { $0 as? UILabel }.first?.text
+        }
+        func takesTap() -> Bool {
+            dock.hitTest(CGPoint(x: row.frame.minX + 30, y: row.frame.midY), with: nil) === row
+        }
+
+        // The remembered start already has the shape and the words, but its
+        // menu comes from a page that is not there yet.
+        let launch = try layout(launching: true)
+        #expect(launch.height == 120)
+        #expect(words() == "Claude und DeepSeek prüfen mit")
+        #expect(row.isEnabled && !takesTap())
+        let start = try layout()
+        #expect(start == launch)
+        #expect(takesTap() && row.menu != nil)
+        #expect(row.frame.maxX <= start.maxX && row.frame.height >= 44)
+        // Demo, Send and Stop never narrow the text.
+        let width = field.bounds.width
+        for action in [ChatControls.Submit.demo, .send, .stop] {
+            #expect(try layout(submit: action) == start)
+            #expect(field.bounds.width == width)
+        }
+        // Two lines fit without a move, a third one grows the field.
+        field.text = "Zwei\nZeilen"
+        dock.textViewDidChange(field)
+        #expect(try layout() == start)
+        #expect(takesTap())
+        field.text = "Zwei\nZeilen\nund noch eine"
+        dock.textViewDidChange(field)
+        #expect(try layout().height > start.height)
+        // The handle of a long draft takes the row's place.
+        field.text = String(repeating: "Zeile\n", count: 14)
+        dock.textViewDidChange(field)
+        _ = try layout()
+        #expect(!row.isEnabled && !takesTap())
+        field.text = ""
+        dock.textViewDidChange(field)
+
+        // Names that do not fit give way to their number.
+        let all = "openai,anthropic,gemini,grok,deepseek,mistral"
+        _ = try layout(providers: all, reviewers: "6 KIs prüfen mit", named: "")
+        #expect(words() == "6 KIs prüfen mit" && row.frame.maxX <= start.maxX)
+        dock.frame.size.width = 320
+        _ = try layout()
+        #expect(row.frame.maxX <= 304)
+        dock.frame.size.width = 402
+        _ = try layout(providers: "", reviewers: "Prüfer aus", named: "")
+        #expect(words() == "Prüfer aus" && takesTap())
+
+        #expect(try layout(.thread).height == 50)
+        #expect(!row.isEnabled && !takesTap())
+        #expect(try layout() == start)
     }
 
     @Test func aSoftWrapKeepsTheWideLineUntilItFitsBetweenTheButtons() throws {
-        let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
+        let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
         dock.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        dock.update(nil, launching: true)
+        let json = """
+            {"channel":"test","revision":0,"focus":0,"surface":"thread","language":"de",
+             "text":"","placeholder":"Frage","title":"","model":"","newChat":false,"editable":true,
+             "attach":true,"dictate":false,"guest":false,"submit":"disabled"}
+            """
+        dock.update(try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8)), launching: false)
         let field = try #require(chat.field)
         func enter(_ text: String) -> CGRect {
             field.text = text

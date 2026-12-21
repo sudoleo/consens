@@ -163,8 +163,9 @@ body.is-watch-view .container { display: none !important; }
 
 /* Chat and Watches fade through each other: the old view fades out
    quickly, the new one fades in with a small rise. watch.js setWatchView
-   sets the phases; the switch never moves, into or out of a chat it fades
-   along (desktop; on phones it lives in the sidebar). */
+   sets the phases (under the iPhone's tab bar only the second); the switch
+   never moves, into or out of a chat it fades along (desktop; on phones it
+   lives in the sidebar). */
 body.is-view-out:not(.is-watch-view) .container {
   opacity: 0;
   transition: opacity var(--dur-press) var(--ease-in);
@@ -853,6 +854,11 @@ body.is-view-settle.is-watch-view .watch-page {
   font-size: var(--font-size-ui);
 }
 .watch-page.is-empty .aw-foot { margin-top: 24px; border-top: 0; justify-content: center; }
+/* Until Telegram and the archive have answered (watch-dashboard.js footer) the
+   foot keeps its place under the list. Under the field of the empty page it
+   takes none: most have nothing to show there. */
+.aw-foot.is-waiting { visibility: hidden; }
+.watch-page.is-empty .aw-foot.is-waiting { display: none; }
 .aw-foot-note { margin: 0; line-height: 1.45; }
 .aw-foot-bell { display: inline-flex; margin-right: 8px; vertical-align: -3px; }
 .aw-foot-bell svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

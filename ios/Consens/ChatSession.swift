@@ -12,6 +12,14 @@ final class ChatSession {
     enum Action: String {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, new, top, latest, temporary,
             login, signup, choice, reviewers, voiceCancel, voiceDraft, voiceSend, voiceRetry
+
+        fileprivate var feedback: HapticKind? {
+            switch self {
+            case .send: .medium
+            case .stop, .dictate: .light
+            default: nil
+            }
+        }
     }
 
     private(set) var controls: ChatControls?
@@ -27,10 +35,12 @@ final class ChatSession {
     @ObservationIgnored private var pendingFocus = false
     @ObservationIgnored private var height = 0
     @ObservationIgnored private var microphoneTap: ContinuousClock.Instant?
-    @ObservationIgnored private let page: WebPage
-    @ObservationIgnored private let origin: String
+    @ObservationIgnored private var page: WebPage?
+    @ObservationIgnored private var origin = ""
 
-    init(page: WebPage, origin: URL) {
+    /// The field stands in the app's first frame, before a WebPage may
+    /// exist (ShellScene).
+    func attach(_ page: WebPage, origin: URL) {
         self.page = page
         self.origin = origin.absoluteString
     }
@@ -52,8 +62,8 @@ final class ChatSession {
 
     func accept(_ next: ChatControls) {
         let old = controls
-        if old == nil {
-            Task { [page, origin] in await AnswerSymbols.install(in: page, origin: origin) }
+        if old == nil, let page {
+            Task { [origin] in await AnswerSymbols.install(in: page, origin: origin) }
         }
         let changedOwner = old?.channel != next.channel
         if changedOwner || old?.revision != next.revision || next.surface == .covered
@@ -98,6 +108,15 @@ final class ChatSession {
         }
         pendingFocus = false
         field.becomeFirstResponder()
+    }
+
+    /// The tap on the active chat tab. A page with a sheet or a menu open
+    /// reports `covered`, so a free start is the one surface where the
+    /// keyboard may come before the page has answered.
+    /// While the app launches the field is open to anyone.
+    func focusStart(launching: Bool) {
+        guard launching || (controls?.surface == .start && controls?.editable == true) else { return }
+        field?.becomeFirstResponder()
     }
 
     func endEditing() {
@@ -149,6 +168,11 @@ final class ChatSession {
         deliver(.height)
     }
 
+    /// A finger landed on the control for `action`.
+    func touched(_ action: Action) {
+        if let feedback = action.feedback { haptics?.prepare(feedback) }
+    }
+
     func perform(_ action: Action) {
         interacted = true
         microphoneTap = nil
@@ -157,11 +181,10 @@ final class ChatSession {
         if action == .dictate {
             guard controls.dictate else { return }
             microphoneTap = .now
-            haptics?.play(.light)
         } else if action == .send || action == .stop {
             guard controls.submit.rawValue == action.rawValue else { return }
-            haptics?.play(action == .send ? .medium : .light)
         }
+        if let feedback = action.feedback { haptics?.play(feedback) }
         if delivery != nil {
             if [.send, .stop, .dictate].contains(action) {
                 delivery?.cancel()
@@ -208,7 +231,7 @@ final class ChatSession {
     }
 
     func menu(_ kind: Action) async -> [UIMenuElement] {
-        guard let state = controls, state.menus == true, state.visible else { return [] }
+        guard let page, let state = controls, state.menus == true, state.visible else { return [] }
         interacted = true
         await finishEditing()
         guard belongs(to: state) else { return [] }
@@ -249,7 +272,7 @@ final class ChatSession {
     private func deliver(
         _ action: Action, pastedText: String? = nil, images: [UIImage] = [], choice: (String, Int)? = nil
     ) {
-        guard let controls else { return }
+        guard let page, let controls else { return }
         var message: [String: Any] = [
             "channel": controls.channel, "revision": controls.revision, "action": action.rawValue,
         ]
@@ -271,7 +294,7 @@ final class ChatSession {
         // of a final edit, the tap and the next keystroke across that wait.
         // Start the handoff on touch-up, before UIKit begins resigning the
         // keyboard. An ordinary tap has no attachment work to wait for.
-        outgoing = Task.immediate { [weak self, outgoing, page, origin] in
+        outgoing = Task.immediate { [weak self, outgoing, origin] in
             await outgoing?.value
             if !images.isEmpty {
                 var files: [[String: Any]] = []
@@ -304,9 +327,9 @@ final class ChatSession {
     /// previous page has no channel. Only its own empty question field may
     /// receive an early draft, and it must never be submitted automatically.
     func handOffIfNeeded() {
-        guard controls == nil, !draft.isEmpty else { return }
+        guard let page, controls == nil, !draft.isEmpty else { return }
         let text = draft
-        Task { [page, origin] in
+        Task { [origin] in
             _ = try? await page.callJavaScript(
                 """
                 if (location.origin !== new URL(origin).origin || location.pathname !== "/app" || !window.App?.native) return;

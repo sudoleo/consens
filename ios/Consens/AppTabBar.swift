@@ -38,14 +38,14 @@ struct TabSlide: Equatable {
 }
 
 struct AppTabBar: View {
+    /// Nil in the app's very first frame.
+    let shell: Shell?
     let navigation: AppNavigation
-    let select: (AppNavigation.Tab, Bool) async -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @GestureState private var sliding = false
     @State private var slide: TabSlide?
-    @State private var landing: AppNavigation.Tab?
 
     private var preview: AppNavigation.Tab? {
         slide?.origin == navigation.tab ? slide?.target : nil
@@ -55,7 +55,7 @@ struct AppTabBar: View {
         GeometryReader { area in
             let tabs = AppNavigation.Tab.allCases
             let width = area.size.width / CGFloat(tabs.count)
-            let active = preview ?? landing ?? navigation.tab
+            let active = preview ?? shell?.landing ?? navigation.tab
             let following = preview != nil && !reduceMotion
             let stop = TabSlide.center(of: active, width: width)
             ZStack {
@@ -87,14 +87,6 @@ struct AppTabBar: View {
         }
         // A system gesture can cancel the drag without calling onEnded.
         .onChange(of: sliding) { if !sliding { slide = nil } }
-        .onChange(of: navigation.tab) { landing = nil }
-        // A dialog may have opened since touch-down. Don't leave a
-        // provisional choice selected if the web view refused the switch.
-        .task(id: landing) {
-            guard landing != nil else { return }
-            try? await Task.sleep(for: .milliseconds(350))
-            if !Task.isCancelled { landing = nil }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .environment(\.locale, Locale(identifier: navigation.language.rawValue))
@@ -114,16 +106,20 @@ struct AppTabBar: View {
                     let tab = TabSlide(origin: slide.origin, at: value.location, in: size, previous: slide).target,
                     tab != navigation.tab
                 else { return }
-                landing = tab
-                Task { await select(tab, true) }
+                select(tab, previewed: true)
             }
+    }
+
+    /// Not a plain Task: that starts after this event, and with a slide the
+    /// mark would first fall back to the tab it came from.
+    private func select(_ tab: AppNavigation.Tab, previewed: Bool = false) {
+        Task.immediate { await shell?.select(tab, previewed: previewed) }
     }
 
     private func item(_ tab: AppNavigation.Tab, selected: Bool) -> some View {
         let secondary = contrast == .increased ? 0.82 : 0.64
         return Button {
-            landing = nil
-            Task { await select(tab, false) }
+            select(tab)
         } label: {
             VStack(spacing: 1) {
                 Image(systemName: tab.symbol)
@@ -143,7 +139,7 @@ struct AppTabBar: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
         }
-        .buttonStyle(TabPress(reduceMotion: reduceMotion))
+        .buttonStyle(TabPress(reduceMotion: reduceMotion, touched: { shell?.touchedTab() }))
         .accessibilityIdentifier("navigation.\(tab.rawValue)")
         .accessibilityAddTraits(navigation.tab == tab ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
@@ -158,6 +154,7 @@ struct AppTabBar: View {
 
 private struct TabPress: ButtonStyle {
     let reduceMotion: Bool
+    let touched: () -> Void
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -166,6 +163,7 @@ private struct TabPress: ButtonStyle {
             .animation(
                 reduceMotion || configuration.isPressed ? nil : .easeOut(duration: 0.14), value: configuration.isPressed
             )
+            .onChange(of: configuration.isPressed) { if configuration.isPressed { touched() } }
     }
 }
 

@@ -15,10 +15,13 @@
    data-before-send ruft consensioBeforeSend (analytics-opt-out.js) vor jedem
    Send: Headless-/Webdriver-Browser senden nichts, und utm_*/ref kommen
    trotz data-exclude-search zurueck in die URL. Event-Namen: docs/analytics.md. #}
+{# In /app the opt-out runs while the page is parsed, so Umami may come
+   whenever it is there: deferred, its server would hold DOMContentLoaded,
+   which the app's start waits for (app-bootstrap.js keeps earlier events). #}
 {% if content_hashed_app_assets | default(false) %}
 <script src="{{ asset_url('/static/js/analytics-opt-out.js') }}"></script>
 {% else %}
 {# Both public scripts defer in order. The opt-out always runs before Umami. #}
 <script defer src="{{ asset_url('/static/js/analytics-opt-out.js') }}"></script>
 {% endif %}
-<script defer src="https://cloud.umami.is/script.js" data-website-id="30bf073f-bcd0-49a1-9754-ce060829715b" data-domains="consens.io,www.consens.io" data-do-not-track="true" data-exclude-search="true" data-exclude-hash="true" data-before-send="consensioBeforeSend"></script>
+<script {{ 'async' if content_hashed_app_assets | default(false) else 'defer' }} src="https://cloud.umami.is/script.js" data-website-id="30bf073f-bcd0-49a1-9754-ce060829715b" data-domains="consens.io,www.consens.io" data-do-not-track="true" data-exclude-search="true" data-exclude-hash="true" data-before-send="consensioBeforeSend"></script>

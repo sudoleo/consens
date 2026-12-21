@@ -1,6 +1,7 @@
 import base64
 import copy
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -1281,6 +1282,82 @@ def test_a_pinned_chat_comes_with_the_first_page_whatever_its_age():
     assert _ids(first) == ["b1", "b2"]
     assert all(row["pinned"] is False for row in first.json()["bookmarks"])
     assert second.json()["pinned"] == []
+
+
+def _reads_of_the_list(monkeypatch, *, page_error=None):
+    """The three reads of the first page as their order shows: ``started``
+    names them, and each one waits until all three are under way."""
+    together = threading.Barrier(3, timeout=5)
+    started = []
+
+    def meet(name):
+        started.append(name)
+        together.wait()
+
+    pinned, projects = bookmarks_router._pinned_bookmark_rows, bookmarks_router._account_projects
+    monkeypatch.setattr(bookmarks_router, "_pinned_bookmark_rows", lambda ref: (meet("pinned"), pinned(ref))[1])
+    monkeypatch.setattr(bookmarks_router, "_account_projects", lambda uid: (meet("projects"), projects(uid))[1])
+
+    def active(docs, original=bookmarks_router._active):
+        # The page's own rows; the pinned ones pass here in their own thread.
+        if threading.current_thread().name.startswith("bookmark-list-read"):
+            return original(docs)
+        meet("page")
+        if page_error:
+            raise page_error
+        return original(docs)
+
+    monkeypatch.setattr(bookmarks_router, "_active", active)
+    return started
+
+
+def test_the_first_page_is_read_beside_its_pinned_chats_and_projects(monkeypatch):
+    """One after another, three Firestore round trips held the list back at
+    every start of the app."""
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q1"}, "b2": {"query": "Q2", "pinned": True}, "b3": {"query": "Q3"}})
+    expected = _list_bookmarks(database, "/bookmarks?limit=2")
+    reads = len(database.read_log)
+    assert expected.status_code == 200, expected.text
+
+    started = _reads_of_the_list(monkeypatch)
+    database.read_log.clear()
+    together = _list_bookmarks(database, "/bookmarks?limit=2")
+
+    assert sorted(started) == ["page", "pinned", "projects"]
+    assert together.text == expected.text
+    assert len(database.read_log) == reads
+
+
+def test_a_later_page_reads_neither_pinned_chats_nor_projects(monkeypatch):
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q1"}, "b2": {"query": "Q2"}})
+    cursor = _list_bookmarks(database, "/bookmarks?limit=1").json()["next_cursor"]
+    asked = []
+    monkeypatch.setattr(bookmarks_router, "_first_page_reads", lambda *args: asked.append(args))
+
+    assert _ids(_list_bookmarks(database, f"/bookmarks?limit=1&cursor={cursor}")) == ["b2"]
+    invalid = _list_bookmarks(database, "/bookmarks?cursor=nonsense")
+
+    assert invalid.status_code == 400 and invalid.json()["detail"] == "Invalid bookmark cursor"
+    assert asked == []
+
+
+def test_what_fails_beside_the_page_costs_only_itself(monkeypatch):
+    """The answers of the three reads one after another: without its pinned
+    chats or projects the list still comes, without its page it does not."""
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q1", "pinned": True}})
+    with monkeypatch.context() as broken:
+        broken.setattr(bookmarks_router.chat_projects, "list_projects", lambda *_: 1 / 0)
+        broken.setattr(bookmarks_router, "FieldFilter", lambda *_: 1 / 0)
+        thin = _list_bookmarks(database, "/bookmarks")
+    assert _ids(thin) == ["b1"]
+    assert thin.json()["pinned"] == [] and thin.json()["projects"] == []
+
+    _reads_of_the_list(monkeypatch, page_error=RuntimeError("Firestore is away"))
+    failed = _list_bookmarks(database, "/bookmarks")
+    assert failed.status_code == 500 and failed.json() == {"detail": "Error loading bookmarks"}
 
 
 def test_every_pinned_chat_comes_along_the_latest_pin_first_beyond_fifty():

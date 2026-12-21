@@ -182,4 +182,42 @@ describe("the iPhone chat editor", () => {
     await p.frame();
     expect(p.last()).toMatchObject({ surface: "start", focus: 1 });
   });
+
+  it("names up to two reviewers for the app, counts more, and keeps them while one writes", async () => {
+    const p = await phone();
+    let setting = "always";
+    Object.assign(p.window.App, {
+      t: (text, params = {}) => text.replace(/\{(\w+)\}/g, (_, key) => params[key]),
+      words: { reviewerSetting: () => setting },
+    });
+    p.window.MODEL_FAMILIES = [["openai", "ChatGPT"], ["anthropic", "Claude"], ["deepseek", "DeepSeek"]]
+      .map(([provider, title]) => ({ provider, title }));
+    p.document.body.insertAdjacentHTML("beforeend", `<button id="composerModelPicker"><span id="composerModelLabel"></span>
+      <span id="composerModelIcons"></span></button>`);
+    const picker = p.document.getElementById("composerModelPicker");
+    const said = async (providers, words) => {
+      p.document.getElementById("composerModelIcons").dataset.providers = providers;
+      p.document.getElementById("composerModelLabel").textContent = words;
+      p.chat.sync();
+      await p.frame();
+      const { reviewers, providers: marks, named } = p.last();
+      return { reviewers, marks, named };
+    };
+    expect(await said("anthropic", "1 AI cross-checks"))
+      .toEqual({ reviewers: "1 AI cross-checks", marks: "anthropic", named: "Claude cross-checks" });
+    expect((await said("anthropic,deepseek", "2 AIs cross-check")).named).toBe("Claude and DeepSeek cross-check");
+    expect(await said("openai,anthropic,deepseek", "3 AIs cross-check"))
+      .toEqual({ reviewers: "3 AIs cross-check", marks: "openai,anthropic,deepseek", named: "" });
+    // A family this page does not know, and another task than each answer.
+    expect((await said("anthropic,new", "2 AIs cross-check")).named).toBe("");
+    setting = "workspace";
+    expect((await said("anthropic,deepseek", "2 AIs check the workspace")).named).toBe("");
+    setting = "always";
+    p.command("edit", { text: "Why", start: 3, end: 3 });
+    await p.frame();
+    expect(p.last()).toMatchObject({ mark: false, reviewers: "2 AIs check the workspace", providers: "anthropic,deepseek" });
+    setting = "off";
+    picker.classList.add("reviewers-off");
+    expect(await said("anthropic,deepseek", "Reviewers off")).toEqual({ reviewers: "Reviewers off", marks: "", named: "" });
+  });
 });

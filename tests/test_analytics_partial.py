@@ -1,5 +1,8 @@
 from pathlib import Path
 
+import pytest
+from jinja2 import Environment, FileSystemLoader
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "templates"
@@ -68,6 +71,24 @@ def test_partial_ships_the_self_exclusion_switch():
     assert 'localStorage.removeItem("umami.disabled")' in opt_out
     assert partial.index("analytics-opt-out.js") < partial.index("cloud.umami.is"), (
         "Das Opt-out muss vor dem Tracker laufen, sonst geht der erste Pageview raus."
+    )
+
+
+@pytest.mark.parametrize("in_app", [True, False])
+def test_only_the_app_starts_without_waiting_for_the_tracker(in_app):
+    """/app starts on DOMContentLoaded, which waits for every deferred
+    script: a slow cloud.umami.is held the whole app back. The opt-out runs
+    first either way: while the page is parsed, or deferred in order."""
+    environment = Environment(loader=FileSystemLoader(TEMPLATES), autoescape=True)
+    html = environment.get_template(PARTIAL).render(
+        asset_url=lambda path: path, content_hashed_app_assets=in_app
+    )
+    opt_out, tracker = [line for line in html.splitlines() if line.startswith("<script")]
+
+    assert 'src="/static/js/analytics-opt-out.js"' in opt_out
+    assert opt_out.startswith("<script src=" if in_app else "<script defer src=")
+    assert tracker.startswith(
+        ("<script async src=" if in_app else "<script defer src=") + '"https://cloud.umami.is/script.js"'
     )
 
 

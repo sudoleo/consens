@@ -373,3 +373,16 @@ it('leaves footnote syntax in code alone and lets a definition end a paragraph w
   expect(body.querySelector('.md-footnote-ref').textContent).toBe('1');
   dom.window.close();
 });
+
+it('asks for a lazy favicon before it names its address, so a closed history loads none', () => {
+  const {window: w, dom} = setup();
+  const seen = [];
+  Object.defineProperty(w.HTMLImageElement.prototype, 'src', {
+    set(value) { seen.push([value, this.loading]); this.setAttribute('src', value); },
+  });
+  const src = {url: 'https://arxiv.org/abs/1', title: 'Paper'};
+  w.createSourceRef([{src, token: src.url}]);
+  w.prependSourceFavicon(w.document.createElement('a'), src);
+  expect(seen).toEqual([['/api/topics/favicon?d=arxiv.org', 'lazy'], ['/api/topics/favicon?d=arxiv.org', 'lazy']]);
+  dom.window.close();
+});

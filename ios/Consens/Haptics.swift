@@ -1,9 +1,11 @@
 import ConsensKit
 import UIKit
 
-/// The Taptic Engine for the page (`haptics` in the bridge). The generators
-/// stay prepared: a cold one answers tens of milliseconds late, and a tap
-/// that comes after the moment it marks feels like a fault.
+/// The Taptic Engine for the page (`haptics` in the bridge) and the native
+/// controls. A cold generator answers tens of milliseconds late, and a tap
+/// that comes after the moment it marks feels like a fault. iOS lets a
+/// prepared one go cold again after a few seconds, so a control prepares
+/// what its release will play when the finger lands.
 final class Haptics {
     private let selection: UISelectionFeedbackGenerator
     private let light: UIImpactFeedbackGenerator
@@ -15,7 +17,10 @@ final class Haptics {
         light = UIImpactFeedbackGenerator(style: .light, view: view)
         medium = UIImpactFeedbackGenerator(style: .medium, view: view)
         notification = UINotificationFeedbackGenerator(view: view)
-        prepare()
+    }
+
+    func prepare(_ kind: HapticKind) {
+        generator(for: kind).prepare()
     }
 
     func play(_ kind: HapticKind) {
@@ -27,13 +32,16 @@ final class Haptics {
         case .warning: notification.notificationOccurred(.warning)
         case .error: notification.notificationOccurred(.error)
         }
-        prepare()
+        // The next tick of the same drag may follow at once.
+        prepare(kind)
     }
 
-    private func prepare() {
-        selection.prepare()
-        light.prepare()
-        medium.prepare()
-        notification.prepare()
+    private func generator(for kind: HapticKind) -> UIFeedbackGenerator {
+        switch kind {
+        case .selection: selection
+        case .light: light
+        case .medium: medium
+        case .success, .warning, .error: notification
+        }
     }
 }

@@ -142,6 +142,39 @@ describe("the demo's preset", () => {
   });
 });
 
+describe("drawing the composer", () => {
+  it("draws a whole lineup once, with its last family set", () => {
+    const { window } = boot();
+    const seen = [];
+    window.updateAgentModeUI = vi.fn(() => seen.push(lineup(window)));
+    window.restoreModelSelections();
+    expect(seen).toEqual([lineup(window)]);
+    window.App.previewConsensusPreset("balanced");
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toEqual(lineup(window));
+    expect(seen[1].Grok.checked).toBe(true);
+  });
+
+  it("draws a single change at once", () => {
+    const { window } = boot();
+    window.updateAgentModeUI = vi.fn();
+    window.App.setModelSelectionState("openaiResponse", false, { persist: true });
+    expect(window.updateAgentModeUI).toHaveBeenCalledTimes(1);
+  });
+
+  it("still draws after a lineup that failed halfway", () => {
+    const { window } = boot();
+    window.updateAgentModeUI = vi.fn();
+    const prefs = window.App.modelPrefs;
+    window.App.modelPrefs = [prefs[0], null];
+    expect(() => window.restoreModelSelections()).toThrow();
+    window.App.modelPrefs = prefs;
+    window.updateAgentModeUI.mockClear();
+    window.App.setModelSelectionState("openaiResponse", true);
+    expect(window.updateAgentModeUI).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a model change", () => {
   it("leaving a preset keeps the whole lineup on screen as the user's own", () => {
     const { window, settings } = boot();

@@ -49,9 +49,10 @@ def test_composer_mode_bar(browser, phase4_server, width, dark):
         if width > 700:
             # The row is one line: (+), the tools, the marks and Send (or the
             # demo offer in its place) share it.
-            boxes = [page.locator(selector).bounding_box() for selector in (
-                '#attachTrigger', '#composerModelPicker', '.input-actions-container')]
-            centres = [box['y'] + box['height'] / 2 for box in boxes]
+            # Read in one go: the field can still be gliding from the resize.
+            centres = page.evaluate("""() => ['#attachTrigger', '#composerModelPicker', '.input-actions-container']
+                .map(selector => document.querySelector(selector).getBoundingClientRect())
+                .map(box => box.y + box.height / 2)""")
             assert max(centres) - min(centres) <= 2, centres
         expect(page.locator('#composerModeDescription')).to_contain_text('side by side')
         output = Path('test-results/composer-mode-bar')

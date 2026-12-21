@@ -142,6 +142,33 @@ describe("native bridge", () => {
     expect(postMessage.mock.calls.filter(([message]) => message.type === "ready")).toEqual([[request]]);
   });
 
+  it("keeps the cover until the page has painted without its own controls", async () => {
+    const frames = [];
+    const postMessage = vi.fn(async () => structuredClone(replies.done));
+    const { window } = loadScripts(["static/js/native-bridge.js"], {
+      before: window => {
+        window.consensNative = fixture("manifest");
+        window.webkit = { messageHandlers: { consens: { postMessage } } };
+        window.requestAnimationFrame = callback => frames.push(callback);
+      },
+    });
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const paint = async () => { frames.splice(0).forEach(callback => callback()); await settle(); };
+    const stands = () => postMessage.mock.calls.some(([message]) => message.type === "ready");
+    let acknowledge;
+    window.App.nativeChat = { ready: new Promise(resolve => { acknowledge = resolve; }) };
+    await settle();
+    await paint();
+    await paint();
+    acknowledge();
+    await settle();
+    expect(stands()).toBe(false);
+    await paint();
+    expect(stands()).toBe(false);
+    await paint();
+    expect(stands()).toBe(true);
+  });
+
   it("does not say it stands to an app that does not wait for it", async () => {
     const manifest = fixture("manifest");
     const { window, postMessage } = inApp(replies.done, {

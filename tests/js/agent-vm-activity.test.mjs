@@ -926,3 +926,101 @@ describe("workspace steps after the runtime audit", () => {
     expect(saved.textContent).toBe("a\nb\n");
   });
 });
+
+// A long chat is mostly the steps in its closed histories. The iPhone app
+// builds a finished run's steps when its history is first opened; a browser
+// keeps them for its find-in-page.
+describe("the steps of a closed history in the iPhone app", () => {
+  const turn = {
+    status: "completed", consensus: "The answer.", agent_activity: [
+      { version: 1, id: "s0", kind: "status", status: "working" },
+      { version: 1, id: "n1", kind: "progress", text: "I compare the offers first." },
+      { version: 1, id: "r1", kind: "reasoning", format: "summary", summary_source: "provider_summary", text: "The second offer looks cheaper." },
+      { version: 1, id: "p1", kind: "tool", name: "update_plan", status: "succeeded", items: [{ text: "Read", status: "in_progress" }] },
+      { version: 1, id: "w1", kind: "tool", name: "web_search", status: "succeeded", count: 1, query: "offers 2026",
+        sources: [{ url: "https://example.org/a", title: "Offers" }] },
+      { version: 1, id: "u1", kind: "progress", from_user: true, text: "Only new devices, please." },
+      { ...vm({ status: "succeeded", command: "python compare.py", output: "42\n", exit_code: 0 }) },
+      { version: 1, id: "h1", kind: "hold", state: "released", halt: "domain", domain: "example.org", reason: "New site" },
+      { version: 1, id: "p2", kind: "tool", name: "update_plan", status: "succeeded", items: [{ text: "Read", status: "completed" }] },
+      { version: 1, id: "s1", kind: "status", status: "succeeded" },
+    ],
+  };
+  function app(native) {
+    const made = setup();
+    made.app.window.App.native = native ? {} : null;
+    return made;
+  }
+  const steps = host => host.querySelector(".agent-activity-content");
+
+  it("waits with them until the history is opened, and then shows the same ones as a browser", () => {
+    const browser = app(false), phone = app(true);
+    for (const { activity, host } of [browser, phone]) activity.renderTurn(host, turn);
+    expect(steps(browser.host).children).toHaveLength(7);
+    expect(steps(phone.host).children).toHaveLength(0);
+    // Everything outside the history stands at once.
+    const outside = host => ["summary", ".agent-user-messages", ".agent-page-pin", ".agent-progress"]
+      .map(part => host.querySelector(part).outerHTML);
+    expect(outside(phone.host)).toEqual(outside(browser.host));
+    // The workspace's button beside the line follows the run, not its cards.
+    expect(phone.host.classList.contains("has-vm-steps")).toBe(true);
+    // Drawn again while it is still closed (the check of a chat from memory).
+    phone.activity.renderTurn(phone.host, turn);
+    expect(steps(phone.host).children).toHaveLength(0);
+
+    for (const { host } of [browser, phone]) host.querySelector("summary").click();
+    expect(phone.host.querySelector(".agent-activity").open).toBe(true);
+    expect(phone.host.innerHTML).toBe(browser.host.innerHTML);
+
+    // Closed again it keeps them.
+    const first = steps(phone.host).firstElementChild;
+    phone.host.querySelector("summary").click();
+    phone.activity.renderTurn(phone.host, turn);
+    expect(steps(phone.host).firstElementChild).toBe(first);
+  });
+
+  it("names no workspace where the run never used it", () => {
+    const { activity, host } = app(true);
+    activity.renderTurn(host, turn);
+    activity.renderTurn(host, { ...turn, agent_activity: turn.agent_activity.filter(item => item.name !== "vm_exec") });
+    expect(host.classList.contains("has-vm-steps")).toBe(false);
+  });
+
+  it("opens with the newest state of the turn", () => {
+    const { activity, host } = app(true);
+    activity.renderTurn(host, turn);
+    activity.renderTurn(host, { ...turn, agent_activity: [...turn.agent_activity,
+      { version: 1, id: "n2", kind: "progress", text: "One more note." }] });
+    host.querySelector("summary").click();
+    expect(steps(host).lastElementChild.textContent).toBe("One more note.");
+  });
+
+  it("builds and translates them before the opening motion measures its height", () => {
+    const { app: { window }, activity, host } = app(true);
+    activity.renderTurn(host, turn);
+    const order = [];
+    window.App.i18n = { flush: () => order.push(`translate ${steps(host).childElementCount}`) };
+    host.getBoundingClientRect = () => { order.push(`measure ${steps(host).childElementCount}`); return { height: 0 }; };
+    host.querySelector("summary").click();
+    expect(order).toEqual(["translate 7", "measure 7", "measure 7"]);
+  });
+
+  it("is not empty when something else than its line opens it", () => {
+    const { app: { window }, activity, host } = app(true);
+    activity.renderTurn(host, turn);
+    const details = host.querySelector(".agent-activity");
+    details.open = true;
+    details.dispatchEvent(new window.Event("toggle"));
+    expect(steps(host).children).toHaveLength(7);
+  });
+
+  it("leaves a running turn as it is, also once it is done", () => {
+    const { activity, host } = app(true);
+    activity.render(host, { events: turn.agent_activity.slice(0, 5), running: true, status: "running" });
+    const first = steps(host).firstElementChild;
+    expect(steps(host).children).toHaveLength(4);
+    activity.renderTurn(host, turn);
+    expect(steps(host).children).toHaveLength(7);
+    expect(steps(host).firstElementChild).toBe(first);
+  });
+});

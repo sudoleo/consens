@@ -23,21 +23,24 @@ struct ConsensApp: App {
 /// touch on a field. Deferring just the navigation is not sufficient.
 struct ShellScene: View {
     @State private var shell: Shell?
+    @State private var chat = ChatSession()
+    /// What the shell will remember too. Making it and its page takes a
+    /// tenth of a second, and the first frame does not wait for that.
+    @State private var start = StartMemory(store: Defaults()).remembered
+    @State private var appearance = AppearanceMemory(store: Defaults()).remembered
     /// A widget's link that arrived before the shell existed (a cold start
     /// from the widget): the shell starts on its page instead of `/app`.
     @State private var link: URL?
 
     var body: some View {
-        Group {
-            if let shell {
-                ShellView(shell: shell)
-            } else {
-                Cover(phase: .covered, retrying: false, retry: {})
-            }
-        }
+        // One expression for both, so that the views stay the same.
+        ShellView(
+            shell: shell, chat: chat, start: shell == nil ? (link == nil ? start : nil) : shell?.start,
+            appearance: shell == nil ? appearance : shell?.appearance
+        )
         .task {
             guard shell == nil else { return }
-            let instance = Shell.launch()
+            let instance = Shell.launch(chat: chat)
             shell = instance
             instance.start(at: link)
             link = nil

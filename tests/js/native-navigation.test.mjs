@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+// The page's side of a tap on the app's tab bar. The app marks the tab at
+// once; what it needs back is whether the page takes the tap, and one
+// message for every tap it took (Shell.select).
+function bar({ state = "complete" } = {}) {
+  let popover = false;
+  let keepsSettings = false;
+  const setNavigation = vi.fn(async () => {});
+  const haptic = vi.fn();
+  const focus = vi.fn(() => true);
+  const { window, document } = loadScripts(["static/js/native-navigation.js"], {
+    body: `<div id="viewSwitch" data-active="chat">
+        <button id="viewSwitchConsensus"></button><button id="viewSwitchWatches"></button></div>
+      <button id="toggleSidebarButton"></button>
+      <button id="editSystemPromptBtn"></button>
+      <aside id="appSidebar" class="sidebar"><button id="sidebarToggleInner"></button></aside>
+      <dialog id="systemPromptModal"></dialog>
+      <div class="hero-greeting"><button id="composerModelPicker"></button></div>
+      <div class="chat-input-container"><textarea id="questionInput"></textarea></div>
+      <button id="nativeKeyboardDone"></button>`,
+    before(window) {
+      const { document } = window;
+      Object.defineProperty(document, "readyState", { value: state });
+      // jsdom's own event would wire the page before the test does.
+      document.addEventListener("DOMContentLoaded", event => { if (event.isTrusted) event.stopImmediatePropagation(); });
+      document.documentElement.classList.add("native-tabs");
+      window.matchMedia = () => ({ matches: true, addEventListener() {} });
+      window.App = {
+        native: { can: () => true, setNavigation },
+        nativeChat: { sync() {}, focus },
+        composer: { isStartScreen: () => true },
+        popover: { anyOpen: () => popover },
+        modalDialog: { close: dialog => { if (!keepsSettings) dialog.removeAttribute("open"); } },
+        scrollBehavior: () => "auto",
+        haptic,
+      };
+      const on = (id, run) => document.getElementById(id).addEventListener("click", run);
+      const drawer = document.getElementById("appSidebar");
+      const views = document.getElementById("viewSwitch");
+      on("toggleSidebarButton", () => drawer.classList.add("active"));
+      on("sidebarToggleInner", () => drawer.classList.remove("active"));
+      on("editSystemPromptBtn", () => document.getElementById("systemPromptModal").setAttribute("open", ""));
+      on("viewSwitchWatches", () => { views.dataset.active = "watches"; });
+      on("viewSwitchConsensus", () => { views.dataset.active = "chat"; });
+    },
+  });
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+  return {
+    window, document, setNavigation, haptic, focus, settle,
+    // As the app sends it, and what it reads from the answer.
+    tap(tab, detail = { previewed: true }, cancelable = true) {
+      return !window.dispatchEvent(
+        new window.CustomEvent("consens-native:navigate", { cancelable, detail: { tab, ...detail } }));
+    },
+    tab: () => setNavigation.mock.calls.at(-1)?.[0].tab,
+    ready: () => document.dispatchEvent(new window.Event("DOMContentLoaded")),
+    openPopover() { popover = true; },
+    keepSettings() { keepsSettings = true; },
+  };
+}
+
+describe("a tap on the iPhone tab bar", () => {
+  it("is taken when the page follows, and reported in the same turn", async () => {
+    const p = bar();
+    await p.settle();
+    for (const tab of ["history", "watches", "profile", "chat"]) {
+      expect(p.tap(tab)).toBe(true);
+      expect(p.tab()).toBe(tab);
+      await p.settle();
+    }
+    expect(p.haptic).not.toHaveBeenCalled();
+  });
+
+  it("is taken on the active tab without a second message", async () => {
+    const p = bar();
+    await p.settle();
+    const calls = p.setNavigation.mock.calls.length;
+    expect(p.tap("chat")).toBe(true);
+    await p.settle();
+    expect(p.focus).toHaveBeenCalledOnce();
+    expect(p.setNavigation).toHaveBeenCalledTimes(calls);
+  });
+
+  it("is refused behind a dialog or a menu, for an unknown tab, and when a view stays", async () => {
+    const dialog = bar();
+    dialog.document.body.append(Object.assign(dialog.document.createElement("dialog"), { open: true }));
+    expect(dialog.tap("history")).toBe(false);
+    const menu = bar();
+    menu.openPopover();
+    expect(menu.tap("history")).toBe(false);
+    expect(menu.tap("chat")).toBe(false);
+    expect(menu.focus).not.toHaveBeenCalled();
+    const kept = bar();
+    expect(kept.tap("nowhere")).toBe(false);
+    kept.tap("profile");
+    kept.keepSettings();
+    expect(kept.tap("watches")).toBe(false);
+    expect(kept.tab()).toBe("profile");
+  });
+
+  it("keeps working in an app that neither ticks nor asks for an answer", async () => {
+    const p = bar();
+    p.tap("history", { previewed: false }, false);
+    expect(p.tab()).toBe("history");
+    expect(p.haptic.mock.calls).toEqual([["selection"]]);
+  });
+
+  it("waits for the scripts and then follows the last tap without ticking again", async () => {
+    const p = bar({ state: "interactive" });
+    await p.settle();
+    expect(p.tap("history")).toBe(true);
+    expect(p.tap("watches")).toBe(true);
+    await p.settle();
+    expect(p.tab()).toBe("chat");
+    p.ready();
+    await p.settle();
+    expect(p.tab()).toBe("watches");
+    expect(p.document.getElementById("appSidebar").classList.contains("active")).toBe(false);
+    expect(p.haptic).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["someone is typing by then", p => p.document.getElementById("questionInput").focus()],
+    ["a menu is open by then", p => p.openPopover()],
+    ["the model picker was chosen since", p => p.document.getElementById("composerModelPicker").click()],
+  ])("says where it stands when a waiting tap lapses: %s", async (_, change) => {
+    const p = bar({ state: "interactive" });
+    await p.settle();
+    p.tap("history");
+    await p.settle();
+    const calls = p.setNavigation.mock.calls.length;
+    change(p);
+    p.ready();
+    await p.settle();
+    expect(p.setNavigation).toHaveBeenCalledTimes(calls + 1);
+    expect(p.setNavigation).toHaveBeenLastCalledWith({ tab: "chat", visible: true, language: "en" });
+  });
+});

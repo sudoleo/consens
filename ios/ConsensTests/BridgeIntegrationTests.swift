@@ -65,6 +65,51 @@ import WebKit
         #expect(shell.navigation?.visible == false)
     }
 
+    @Test func aTappedTabIsMarkedAtOnceAndUntilThePageFollows() async throws {
+        let shell = try await tabs(taking: true)
+        let tap = Task.immediate { await shell.select(.history) }
+        #expect(shell.landing == .history)
+        #expect(shell.navigation?.tab == .chat)
+        await tap.value
+        // Taken, but the page's scripts are not there yet: longer than a refusal.
+        try await Task.sleep(for: Shell.landingLimit * 2)
+        #expect(shell.landing == .history)
+        try await report(.history, in: shell)
+        #expect(shell.landing == nil)
+        #expect(shell.navigation?.tab == .history)
+
+        // A tap the page kept and then dropped ends in the unchanged state.
+        await shell.select(.watches)
+        #expect(shell.landing == .watches)
+        try await report(.history, in: shell)
+        #expect(shell.landing == nil)
+        // The page never ticks: the app did, under the tap.
+        let ticks = try await shell.page.callJavaScript("return taps.every(tap => tap.previewed)") as? Bool
+        #expect(ticks == true)
+    }
+
+    @Test func aTabThePageRefusesLosesItsMark() async throws {
+        let shell = try await tabs(taking: false)
+        let tap = Task.immediate { await shell.select(.profile) }
+        #expect(shell.landing == .profile)
+        await tap.value
+        #expect(shell.landing == nil)
+        #expect(shell.navigation?.tab == .chat)
+    }
+
+    @Test func theReportOfAnEarlierTapLeavesTheLatestMark() async throws {
+        let shell = try await tabs(taking: true)
+        await shell.select(.history)
+        let tap = Task.immediate { await shell.select(.watches) }
+        #expect(shell.landing == .watches)
+        #expect(await shell.perform(.navigation(try state(.history))) == .done())
+        #expect(shell.landing == .watches)
+        #expect(shell.navigation?.tab == .history)
+        await tap.value
+        try await report(.watches, in: shell)
+        #expect(shell.landing == nil)
+    }
+
     @Test func earlyTypingSurvivesRestoreAndAnAcknowledgementCannotMoveTheCaret() async throws {
         let shell = try await page()
         let early = "Mein Entwurf 👋 ' \" \\"
@@ -242,15 +287,44 @@ import WebKit
         #expect(credentials.stored == nil)
     }
 
+    /// A ready page on its chat tab, that takes every tap or none.
+    private func tabs(taking: Bool) async throws -> Shell {
+        let shell = try await page()
+        _ = try await shell.page.callJavaScript(
+            """
+            window.taps = [];
+            window.addEventListener("consens-native:navigate", event => {
+                taps.push(event.detail);
+                if (taking) event.preventDefault();
+            });
+            await App.native.setNavigation({tab: "chat", visible: true, language: "de"});
+            await App.native.ready();
+            """, arguments: ["taking": taking])
+        return shell
+    }
+
+    private func report(_ tab: AppNavigation.Tab, in shell: Shell) async throws {
+        _ = try await shell.page.callJavaScript(
+            "await App.native.setNavigation({tab, visible: true, language: 'de'})", arguments: ["tab": tab.rawValue])
+    }
+
+    private func state(_ tab: AppNavigation.Tab) throws -> AppNavigation {
+        let json = #"{"tab":"\#(tab.rawValue)","visible":true,"language":"de"}"#
+        return try JSONDecoder().decode(AppNavigation.self, from: Data(json.utf8))
+    }
+
     /// A shell whose page is consens' /app as far as WebKit can tell, holding
     /// only the bridge script.
-    private func page(body: String = "", credentials: Credentials = Credentials()) async throws -> Shell {
+    func page(
+        body: String = "", store: Preferences = Preferences(), chat: ChatSession = ChatSession(),
+        credentials: Credentials = Credentials()
+    ) async throws -> Shell {
         // A memory of its own: the app's would carry the last run's theme in;
         // stores of their own, or the tests would connect the real widget.
         let shell = try Shell(
             config: AppConfig(origin: origin),
             google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
-            memory: AppearanceMemory(store: Preferences()), widgetCredentials: credentials)
+            chat: chat, store: store, widgetCredentials: credentials)
         let script = try String(
             contentsOf: Self.checkout.appending(path: "static/js/native-bridge.js"), encoding: .utf8)
         let html = "<!doctype html><html><body>\(body)<script>\(script)</script></body></html>"

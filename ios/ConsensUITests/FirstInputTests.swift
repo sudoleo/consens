@@ -48,6 +48,8 @@ import XCTest
             app.launch()
             let history = app.buttons["navigation.history"]
             XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
+            // The bar stands under the launch cover before it takes a tap.
+            XCTAssertTrue(history.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
             XCTAssertEqual(history.label, "Verlauf")
             XCTAssertGreaterThanOrEqual(history.frame.height, 44)
             XCTAssertGreaterThanOrEqual(history.frame.width, 44)
@@ -84,6 +86,7 @@ import XCTest
             let chat = app.buttons["navigation.chat"]
             let profile = app.buttons["navigation.profile"]
             XCTAssertTrue(chat.waitForExistence(timeout: Self.firstPage))
+            XCTAssertTrue(chat.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
             let start = chat.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             let end = profile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             // An intermediate activation of Watches would hide the whole bar.
@@ -95,6 +98,58 @@ import XCTest
             XCTAssertFalse(app.keyboards.firstMatch.exists)
             app.buttons["navigation.history"].tap()
             XCTAssertTrue(app.buttons["navigation.history"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        }
+
+        @MainActor func testTheLastStartStandsAndTakesATabBeforeTheServerAnswers() throws {
+            continueAfterFailure = false
+            let answers = Mutex(true)
+            let server = try serveInput(navigation: true, nativeEditor: true, start: true) {
+                let deadline = Date.now + Self.firstPage
+                while !answers.withLock({ $0 }), .now < deadline { usleep(20_000) }
+                return true
+            }
+            defer {
+                answers.withLock { $0 = true }
+                server.cancel()
+            }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            let model = app.buttons["chat.model"]
+            let history = app.buttons["navigation.history"]
+            app.launch()
+            // The header's menus come from the page, so it takes no tap before.
+            XCTAssertTrue(model.waitForExistence(timeout: Self.firstPage))
+            XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
+            let place = history.frame
+            app.terminate()
+
+            answers.withLock { $0 = false }
+            app.launch()
+            XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
+            XCTAssertEqual(history.frame, place)
+            XCTAssertTrue(model.exists)
+            XCTAssertFalse(model.isHittable)
+            XCTAssertTrue(app.textViews["chat.question"].exists)
+            history.tap()
+            answers.withLock { $0 = true }
+            XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: Self.firstPage))
+            XCTAssertTrue(model.isHittable)
+
+            // Signed out: the next start is another one, and unknown.
+            app.buttons["Sign out"].tap()
+            XCTAssertTrue(model.waitForNonExistence(timeout: 5))
+            app.terminate()
+            answers.withLock { $0 = false }
+            app.launch()
+            XCTAssertTrue(app.textViews["chat.question"].waitForExistence(timeout: Self.firstPage))
+            XCTAssertFalse(history.exists)
+            answers.withLock { $0 = true }
+            XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
+            // Leave nothing for the tests that start without one.
+            XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
+            app.buttons["Sign out"].tap()
+            XCTAssertTrue(model.waitForNonExistence(timeout: 5))
         }
 
         @MainActor func testAnAnswerAddsItsActionsNextToSystemCopy() throws {
@@ -173,12 +228,15 @@ import XCTest
             // would leave this keystroke without a destination.
             question.typeText("3")
             expectText("123", in: question)
+            // The start has room for two lines above the buttons.
+            XCTAssertLessThanOrEqual(question.frame.maxY, app.buttons["chat.options"].frame.minY + 1)
             XCTAssertGreaterThanOrEqual(send.frame.height, 44)
             XCTAssertTrue(send.isHittable)
             send.tap()
             XCTAssertTrue(app.buttons["Sent 123"].waitForExistence(timeout: 5))
             XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: 5))
 
+            // The first answer turns the field into the slim one of a chat.
             // Only the newline input synthesizes a physical Return press
             // in the iPhone simulator. The named .return key can be a no-op.
             question.tap()
@@ -269,7 +327,7 @@ import XCTest
         // Use the Debug build's ordinary local origin. No network outside the
         // simulator, production data or extra launch paths in the app.
         private func serveInput(
-            navigation: Bool = false, nativeEditor: Bool = false, selection: Bool = false,
+            navigation: Bool = false, nativeEditor: Bool = false, selection: Bool = false, start: Bool = false,
             available: @escaping @Sendable () -> Bool = { true }
         ) throws
             -> NWListener
@@ -333,6 +391,16 @@ import XCTest
                               attach:true, dictate:true, guest:false, newChat:false, submit:'disabled'
                             };
                             const update = () => bridge.postMessage({v:1,type:'chat-controls',payload});
+                            if (\(start)) {
+                              Object.assign(payload, {menus:true, mark:true, reviewers:'2 KIs', providers:'openai'});
+                              const leave = document.createElement('button');
+                              leave.textContent = 'Sign out';
+                              leave.onclick = () => {
+                                Object.assign(payload, {surface:'covered', guest:true});
+                                update();
+                              };
+                              document.body.append(leave);
+                            }
                             const restore = document.createElement('button');
                             restore.textContent = 'Restore draft';
                             restore.onclick = () => {
@@ -352,6 +420,7 @@ import XCTest
                                 document.getElementById('dismiss').textContent = 'Sent ' + message.text.split('\\n').join('|');
                                 payload.text = '';
                                 payload.submit = 'disabled';
+                                payload.surface = 'thread';
                                 payload.revision++;
                                 update();
                               }

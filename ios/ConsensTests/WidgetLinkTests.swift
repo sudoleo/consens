@@ -17,7 +17,7 @@ import Testing
         let shell = try Shell(
             config: config,
             google: GoogleSignIn(clientID: "891742860423-abc123def456.apps.googleusercontent.com"),
-            memory: AppearanceMemory(store: Preferences()), widgetCredentials: Credentials())
+            store: Preferences(), widgetCredentials: Credentials())
         shell.start()
         shell.follow(try #require(URL(string: "consens://admin")))
         // The cover lifts once the page has committed and Shell.coverLimit

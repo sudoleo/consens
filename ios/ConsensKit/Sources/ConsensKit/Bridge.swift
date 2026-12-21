@@ -188,7 +188,7 @@ public struct AppNavigation: Decodable, Equatable, Sendable {
         case chat, history, watches, profile
     }
 
-    public enum Language: String, Decodable, Sendable {
+    public enum Language: String, Codable, Sendable {
         case en, de
     }
 

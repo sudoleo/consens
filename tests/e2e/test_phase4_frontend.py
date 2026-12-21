@@ -46,7 +46,9 @@ export class GoogleAuthProvider {
 }
 export const browserLocalPersistence = {};
 export const browserSessionPersistence = {};
+export const indexedDBLocalPersistence = {};
 export function getAuth() { return auth; }
+export function initializeAuth() { return auth; }
 export async function setPersistence() {}
 export function onIdTokenChanged(_auth, callback) {
   callbacks.push(callback);

@@ -28,8 +28,17 @@
   // then does a guest's (+) menu show them (agent-google.js, agent-drive.js).
   window.GOOGLE_FOR_EVERYONE = parse("googleForEveryone", {});
 
+  // Umami loads beside the app (partials/analytics.html) and may come after
+  // the first events, such as the login of a mail link: they wait for its
+  // script. A blocked tracker never comes, so only a few wait.
+  const EARLY_EVENTS = 20;
+  const earlyEvents = [];
+  document.addEventListener("load", event => {
+    if (event.target?.dataset?.beforeSend !== "consensioBeforeSend") return;
+    earlyEvents.splice(0).forEach(([name, data]) => window.umami?.track?.(name, data));
+  }, true);
   window.trackUmamiEvent = function (eventName, eventData = {}) {
-    if (!eventName || !window.umami || typeof window.umami.track !== "function") return;
+    if (!eventName) return;
     const blocked = /(email|mail|token|key|prompt|question|message|response|answer|password)/i;
     const safeData = {};
     Object.entries(eventData || {}).forEach(([key, value]) => {
@@ -41,7 +50,8 @@
         if (trimmed && trimmed.length <= 120 && !trimmed.includes("@")) safeData[key] = trimmed;
       }
     });
-    window.umami.track(eventName, safeData);
+    if (typeof window.umami?.track === "function") window.umami.track(eventName, safeData);
+    else if (earlyEvents.length < EARLY_EVENTS) earlyEvents.push([eventName, safeData]);
   };
 
   // The words of an empty new chat, for every account and for guests.
@@ -111,6 +121,18 @@
       uid: (user && user.uid) || tokenUid(idToken),
     });
   })();
+  // Firebase asks these two who that is before anything of the account can
+  // load. A guest's page never talks to them, so it opens no connection.
+  if (expected.account) {
+    ["https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com"].forEach(origin => {
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      // Firebase fetches without credentials, which is its own connection.
+      link.crossOrigin = "anonymous";
+      link.href = origin;
+      document.head.append(link);
+    });
+  }
   window.App.expectedSession = function () {
     const state = window.__consensioAuthState;
     if (state?.known) return { known: true, account: Boolean(state.uid), verified: Boolean(state.uid), uid: state.uid || null };

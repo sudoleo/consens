@@ -63,11 +63,12 @@ function prependSourceFavicon(el, src) {
   if (!host) return;
   const fav = document.createElement("img");
   fav.className = "source-favicon";
+  // Before src: an engine may start loading as soon as src is set.
+  fav.loading = "lazy";
   fav.src = "/api/topics/favicon?d=" + encodeURIComponent(host);
   fav.alt = "";
   fav.setAttribute("aria-hidden", "true");
   fav.setAttribute("referrerpolicy", "no-referrer");
-  fav.loading = "lazy";
   fav.width = 13;
   fav.height = 13;
   fav.addEventListener("error", function () {
@@ -184,12 +185,13 @@ function createSourceRefIcon(src) {
   // pages: the browser only ever talks to consens.io.
   const fav = document.createElement("img");
   fav.className = "src-ref-favicon";
+  // Before src, as in prependSourceFavicon.
+  fav.loading = "lazy";
+  fav.decoding = "async";
   fav.src = "/api/topics/favicon?d=" + encodeURIComponent(host);
   fav.alt = "";
   fav.setAttribute("aria-hidden", "true");
   fav.setAttribute("referrerpolicy", "no-referrer");
-  fav.loading = "lazy";
-  fav.decoding = "async";
   fav.width = 14;
   fav.height = 14;
   fav.addEventListener("error", () => {

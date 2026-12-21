@@ -24,6 +24,15 @@ CATALOG = {"default_model_id": "deepseek/deepseek-v4.1-flash", "models": [
 ]}
 
 
+def _pro_account(catalog=CATALOG):
+    """An account that has Agent from its first request on, as the server
+    gives it to everyone. Without access the page opens in Compare."""
+    def routes(page):
+        page.route("**/user_status", lambda route: _json(route, {"tier": "pro", "is_pro": True, "agent_access": True}))
+        page.route("**/agent/models", lambda route: _json(route, catalog))
+    return routes
+
+
 def _choose_mode(page, mode):
     page.locator("#attachTrigger").click()
     page.locator(f'#runModeControl [data-value="{mode}"]').click()
@@ -723,14 +732,12 @@ def test_a_stopped_message_stays_one_chat_that_can_be_deleted(browser, phase4_se
 
 
 def test_small_viewport_long_model_and_missing_reasoning(browser, phase4_server):
-    context, page = _real_firebase_page(browser, phase4_server)
+    # Enough options to require an internally scrolling picker.
+    catalog = {**CATALOG, "models": CATALOG["models"] + [
+        {**CATALOG["models"][0], "id": f"extra-{i}", "label": f"Additional model {i}"} for i in range(30)]}
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=_pro_account(catalog))
     try:
         page.set_viewport_size({"width": 320, "height": 568})
-        page.route("**/user_status", lambda route: _json(route, {"tier": "pro", "is_pro": True, "agent_access": True}))
-        # Enough options to require an internally scrolling picker.
-        catalog = {**CATALOG, "models": CATALOG["models"] + [
-            {**CATALOG["models"][0], "id": f"extra-{i}", "label": f"Additional model {i}"} for i in range(30)]}
-        page.route("**/agent/models", lambda route: _json(route, catalog))
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
         page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
         _choose_mode(page, "agent")
@@ -1049,11 +1056,9 @@ def test_shared_compare_picker_still_navigates_submenus(browser, phase4_server):
 
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True), (320, False)])
 def test_native_search_sources_in_chat_and_saved_activity(browser, phase4_server, width, dark):
-    context, page = _real_firebase_page(browser, phase4_server)
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=_pro_account())
     try:
         page.set_viewport_size({"width": width, "height": 900})
-        page.route("**/user_status", lambda route: _json(route, {"tier": "pro", "is_pro": True, "agent_access": True}))
-        page.route("**/agent/models", lambda route: _json(route, CATALOG))
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
         activity = [{"version": 1, "step_id": "completion:0:web_search", "id": "completion:0:web_search/tool",
                      "kind": "tool", "name": "web_search", "status": "succeeded", "count": 2, "provider_native": True,
@@ -1127,12 +1132,10 @@ def test_removed_preference_and_legacy_phantom_search(browser, phase4_server, wi
     # App.agentChat.render() skips a shell whose inputs did not change.
     stale = json.dumps({"model_id": "removed-model", "reasoning_effort": "ultra"})
     context, page = _real_firebase_page(
-        browser, phase4_server,
+        browser, phase4_server, before_goto=_pro_account(),
         init_script=f"localStorage.setItem('consensio.agentModel.v1', {json.dumps(stale)});")
     try:
         page.set_viewport_size({"width": width, "height": 900})
-        page.route("**/user_status", lambda route: _json(route, {"tier": "pro", "is_pro": True, "agent_access": True}))
-        page.route("**/agent/models", lambda route: _json(route, CATALOG))
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
         turn = {"id": "b" * 32, "status": "completed", "execution_mode": "agent", "question": "was geht ab",
                 "consensus": "Hey! Wie kann ich dir helfen?",

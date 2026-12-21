@@ -52,8 +52,9 @@
     ['news', 'News on a topic', 'Every week, tell me what changed around', 'weekly', 'The decision is announced'],
   ];
 
-  // focus: { id, open } of a Watch to show once it is drawn.
-  const page = { token: 0, data: null, archive: [], telegram: null, focus: null, showEnded: false,
+  // focus: { id, open } of a Watch to show once it is drawn. telegram is null
+  // until the rest (loadRest) has answered once.
+  const page = { token: 0, data: null, restToken: 0, rest: null, archive: [], telegram: null, focus: null, showEnded: false,
     showArchive: false, follow: null, followTries: 0, composer: null, pending: null, detail: null,
     notify: null, refocus: null };
   // A Watch the page started runs at once; the page looks again until its
@@ -123,6 +124,11 @@
     if (watch.unread) return 'fresh';
     if (watch.status === 'active' || watch.status === 'paused') return 'watching';
     return 'ended';
+  }
+
+  // Nothing runs, waits or wants the reader: the field is the page.
+  function idle(info) {
+    return !(Array.isArray(info?.watches) ? info.watches : []).some(watch => stateOf(watch) !== 'ended');
   }
 
   function scheduleOf(watch) {
@@ -514,7 +520,10 @@
   // --- the foot: where findings go, the ended ones, the archive -----------------------
 
   function footer(ended, { empty = false } = {}) {
-    const foot = el('footer', 'aw-foot');
+    // Before the rest is there the foot only keeps its place: its words and
+    // its links depend on it, and none of them may change under the reader.
+    const waiting = page.telegram === null;
+    const foot = el('footer', 'aw-foot' + (waiting ? ' is-waiting' : ''));
     // Where findings go matters once something runs; the empty page keeps to its question.
     if (!empty) {
       const note = el('p', 'aw-foot-note');
@@ -556,7 +565,7 @@
     if (page.archive.length) drawer('archive', 'Earlier Watches', page.archive.length, 'showArchive', archive);
     if (links.childElementCount) foot.append(links);
     const fragment = document.createDocumentFragment();
-    if (foot.childElementCount) fragment.append(foot, ...drawers);
+    if (waiting || foot.childElementCount) fragment.append(foot, ...drawers);
     return fragment;
   }
 
@@ -1022,15 +1031,21 @@
     box.append(scheduleRow);
     box.append(toggle('email', App.t('Email'), App.t('When a look finds something'), watch.email_enabled,
       value => act(watch, '', { method: 'PATCH', body: { email_enabled: value } }).then(() => renderDetail({ focus: 'email' }))));
-    if (page.telegram?.connected) {
-      box.append(toggle('telegram', 'Telegram', App.t('Connected'), watch.telegram_enabled,
-        value => act(watch, '', { method: 'PATCH', body: { telegram_enabled: value } }).then(() => renderDetail({ focus: 'telegram' }))));
-    } else if (page.telegram?.configured) {
-      const setUp = button('wd-pill', App.t('Set up'), event => openNotifications(event.currentTarget));
-      setUp.dataset.focusKey = 'telegram';
-      box.append(setting('telegram', 'Telegram', App.t('Not connected'), { action: setUp }));
-    }
+    const telegram = telegramSetting(watch);
+    if (telegram) box.append(telegram);
     return box;
+  }
+
+  // The last setting: it may come after the panel has opened (showRest).
+  function telegramSetting(watch) {
+    if (page.telegram?.connected) {
+      return toggle('telegram', 'Telegram', App.t('Connected'), watch.telegram_enabled,
+        value => act(watch, '', { method: 'PATCH', body: { telegram_enabled: value } }).then(() => renderDetail({ focus: 'telegram' })));
+    }
+    if (!page.telegram?.configured) return null;
+    const setUp = button('wd-pill', App.t('Set up'), event => openNotifications(event.currentTarget));
+    setUp.dataset.focusKey = 'telegram';
+    return setting('telegram', 'Telegram', App.t('Not connected'), { action: setUp });
   }
 
   function renderDetail({ focus = '' } = {}) {
@@ -1120,7 +1135,7 @@
       }
     }
     App.agentWatch?.syncSidebar?.(info);
-    pageBox?.classList.toggle('is-empty', Boolean(info) && !watches.some(watch => stateOf(watch) !== 'ended'));
+    pageBox?.classList.toggle('is-empty', Boolean(info) && idle(info));
   }
 
   // Where focus was before a redraw: the same control of the same Watch after it.
@@ -1158,12 +1173,7 @@
       || (page.composer?.element.isConnected ? page.composer.element.querySelector('.wc-task') : null);
   }
 
-  function draw() {
-    const host = body();
-    if (!host || !page.data) return;
-    const typed = typing();
-    const place = focusedPlace() || page.refocus;
-    page.refocus = null;
+  function grouped() {
     const watches = Array.isArray(page.data.watches) ? page.data.watches : [];
     const groups = { needs: [], fresh: [], watching: [], ended: [] };
     watches.forEach(watch => groups[stateOf(watch)].push(watch));
@@ -1174,7 +1184,23 @@
     groups.ended.sort(latest);
     groups.watching.sort((a, b) => (a.status === 'paused') - (b.status === 'paused')
       || String(a.next_run_at || '').localeCompare(String(b.next_run_at || '')));
-    const empty = !groups.needs.length && !groups.fresh.length && !groups.watching.length;
+    return groups;
+  }
+
+  // On a phone the ended ones are a group of the list, not a drawer of the foot.
+  function footOf(groups) {
+    const empty = idle(page.data);
+    return footer(phone() && !empty ? [] : groups.ended, { empty });
+  }
+
+  function draw() {
+    const host = body();
+    if (!host || !page.data) return;
+    const typed = typing();
+    const place = focusedPlace() || page.refocus;
+    page.refocus = null;
+    const groups = grouped();
+    const empty = idle(page.data);
     const fragment = document.createDocumentFragment();
     let heroBox = null;
     if (empty) {
@@ -1192,7 +1218,7 @@
         fragment.append(watchingSection(groups.watching));
       }
     }
-    fragment.append(footer(phone() && !empty ? [] : groups.ended, { empty }));
+    fragment.append(footOf(groups));
     if (empty) {
       clearComposeHost();
       host.replaceChildren(fragment);
@@ -1236,34 +1262,75 @@
     }, FOLLOW_DELAYS[Math.min(page.followTries, FOLLOW_DELAYS.length - 1)]);
   }
 
+  // The list alone decides when the page is drawn; the rest follows by itself.
   async function load() {
     const token = ++page.token;
-    const [agent, archived, telegram] = await Promise.all([
-      ui().api('GET', '/agent/watches'),
-      // Shared with watch.js's own load of the list (one GET).
-      ui().requestWatchList().catch(() => ({ watches: [] })),
-      ui().api('GET', '/api/my/telegram').catch(() => ({ telegram: page.telegram || {} })),
-    ]);
+    const list = ui().api('GET', '/agent/watches');
+    const rest = page.rest = loadRest();
+    const agent = await list;
+    // A wide empty page centres its field, so a foot that came later would
+    // push the field up.
+    if (page.telegram === null && !phone() && idle(agent)) await rest;
     if (token !== page.token) return false;
     page.data = agent;
-    page.archive = (Array.isArray(archived.watches) ? archived.watches : []).filter(watch => watch.question);
-    page.telegram = telegram.telegram || { configured: false, connected: false };
-    App.watchState?.setTelegram?.(page.telegram);
     return true;
   }
 
-  async function render() {
+  // What the foot and the panel's last setting say. It has a token of its own:
+  // a Watch changed meanwhile (replace) outdates the list, not this.
+  async function loadRest() {
+    const token = ++page.restToken;
+    const [archived, telegram] = await Promise.all([
+      // Shared with watch.js's own load of the list (one GET).
+      ui().requestWatchList().catch(() => ({ watches: page.archive })),
+      ui().api('GET', '/api/my/telegram').catch(() => ({ telegram: page.telegram || {} })),
+    ]);
+    if (token !== page.restToken) return;
+    const first = page.telegram === null;
+    const known = JSON.stringify([page.archive, page.telegram]);
+    page.archive = (Array.isArray(archived.watches) ? archived.watches : []).filter(watch => watch.question);
+    page.telegram = telegram.telegram || { configured: false, connected: false };
+    App.watchState?.setTelegram?.(page.telegram);
+    if (!page.data) return;
+    if (first) showRest();
+    else if (known !== JSON.stringify([page.archive, page.telegram])) draw();
+  }
+
+  // The rest came after the list: only what waited for it is put in. Drawing
+  // everything again would take a row away under the finger that presses it.
+  // Both places are the last of their box, so nothing on screen moves.
+  function showRest() {
+    const host = body();
+    const foot = host?.querySelector('.aw-foot.is-waiting');
+    if (foot) {
+      const place = focusedPlace();
+      host.querySelectorAll('.aw-drawer').forEach(drawer => drawer.remove());
+      foot.replaceWith(footOf(grouped()));
+      if (!host.contains(document.activeElement)) restoreFocus(place);
+    }
+    const panel = page.detail?.sheet;
+    const watch = panel?.dialog.open && watchById(page.detail.id);
+    const telegram = watch && telegramSetting(watch);
+    if (telegram) panel.main.querySelector('.wd-settings')?.append(telegram);
+  }
+
+  // `focus`: the Watch to show as soon as the list is there. Resolves once the
+  // rest is there too.
+  async function render({ focus = '' } = {}) {
     const host = body();
     if (!host) return;
     if (!page.data) renderSkeleton();
     try {
       if (await load()) draw();
     } catch (error) {
-      if (page.data) return;
-      clearComposeHost();
-      host.replaceChildren(failureNote(App.userError(error, { fallback: 'Watches could not be loaded. Try again.' })));
-      host.removeAttribute('aria-busy');
+      if (!page.data) {
+        clearComposeHost();
+        host.replaceChildren(failureNote(App.userError(error, { fallback: 'Watches could not be loaded. Try again.' })));
+        host.removeAttribute('aria-busy');
+      }
     }
+    if (focus) focusWatch(focus);
+    await page.rest;
   }
 
   function failureNote(message) {
@@ -1275,6 +1342,7 @@
 
   function renderGuest(message) {
     page.token += 1;
+    page.restToken += 1;
     page.data = null;
     closeDetail();
     const host = body();
@@ -1407,6 +1475,7 @@
 
   function reset() {
     page.token += 1;
+    page.restToken += 1;
     page.data = null;
     page.archive = [];
     page.telegram = null;

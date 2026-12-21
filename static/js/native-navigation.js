@@ -21,8 +21,8 @@
   function current() {
     if (settings.open) return "profile";
     if (drawer.classList.contains("active")) return "history";
-    // The selection changes at the start of the transition. The page itself
-    // changes halfway through it, too late to handle a second quick tap.
+    // The switch names the view that was asked for, even while the page of a
+    // quick tap before it is still on its way.
     return views.dataset.active === "watches" ? "watches" : "chat";
   }
 
@@ -41,6 +41,14 @@
     // The bar sits under the system keyboard. Start its entrance as that
     // keyboard leaves so the dock never waits above an empty strip.
     return !document.body.classList.contains("keyboard-open") && !covered();
+  }
+
+  // The app marks a tapped tab at once and keeps the mark of a tap taken
+  // here until the next message. One that waited and then lapsed ends in
+  // the unchanged state, which sync alone would not repeat.
+  function restate() {
+    sent = null;
+    sync();
   }
 
   async function sync() {
@@ -77,13 +85,20 @@
     scroller?.scrollTo({ top: 0, behavior: App.scrollBehavior() });
   }
 
+  // True once the tap is taken: done, or kept until the page is wired.
   function select(target, previewed = false) {
     const tab = current();
-    if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return;
+    if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return false;
     waiting = null;
-    if (target === tab) return reselect(tab);
-    if (!wired) { waiting = target; return; }
-    // Sliding across the native bar already gave feedback at each stop.
+    if (target === tab) {
+      reselect(tab);
+      return true;
+    }
+    if (!wired) {
+      waiting = { target, previewed };
+      return true;
+    }
+    // The app has already ticked, under the tap or at each stop of a slide.
     if (!previewed) App.haptic("selection");
     if (settings.open) App.modalDialog.close(settings);
     if (drawer.classList.contains("active")) document.getElementById("sidebarToggleInner").click();
@@ -93,6 +108,7 @@
       document.getElementById(target === "watches" ? "viewSwitchWatches" : "viewSwitchConsensus").click();
     }
     sync();
+    return current() === target;
   }
 
   function connect() {
@@ -100,16 +116,24 @@
     // On iPhone the tabs are live too. Replay only the last choice, and
     // never interrupt typing or a dialog that opened in the meantime.
     if (!wired) {
-      const chooseModels = () => { waiting = picker; };
+      const chooseModels = () => {
+        const lapsed = waiting;
+        waiting = { target: picker };
+        if (lapsed && lapsed.target !== picker) restate();
+      };
       picker?.addEventListener("click", chooseModels);
       document.addEventListener("DOMContentLoaded", () => {
         wired = true;
         picker?.removeEventListener("click", chooseModels);
-        const target = waiting;
+        if (!waiting) return;
+        const { target, previewed } = waiting;
         waiting = null;
-        if (!target || document.hidden || editor.contains(document.activeElement)) return;
-        if (target !== picker) return select(target);
-        if (picker.closest(".hero-greeting") && picker.getClientRects().length
+        const busy = document.hidden || editor.contains(document.activeElement);
+        if (target !== picker) {
+          if (busy || !select(target, previewed)) restate();
+          return;
+        }
+        if (!busy && picker.closest(".hero-greeting") && picker.getClientRects().length
             && !document.querySelector("dialog[open], [data-sheet], .sidebar.active")) picker.click();
       }, { once: true });
     }
@@ -139,9 +163,11 @@
     const done = document.getElementById("nativeKeyboardDone");
     done.addEventListener("pointerdown", event => event.preventDefault());
     done.addEventListener("click", () => document.activeElement?.blur());
-    window.addEventListener("consens-native:navigate", event => select(event.detail?.tab, event.detail?.previewed === true));
+    window.addEventListener("consens-native:navigate", event => {
+      if (select(event.detail?.tab, event.detail?.previewed === true)) event.preventDefault();
+    });
     window.addEventListener("pageshow", event => {
-      if (event.persisted) { sent = null; sync(); }
+      if (event.persisted) restate();
     });
     sync();
   }

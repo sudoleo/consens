@@ -7,13 +7,15 @@ import UIKit
 struct ChatComposer: UIViewRepresentable {
     let chat: ChatSession
     let launching: Bool
+    /// The remembered start, as long as it stands in for the page's word.
+    let start: ChatControls?
 
     func makeUIView(context: Context) -> Dock {
         Dock(chat: chat)
     }
 
     func updateUIView(_ dock: Dock, context: Context) {
-        dock.update(chat.controls, launching: launching)
+        dock.update(chat.controls, launching: launching, start: start)
     }
 
     final class Dock: UIView, UITextViewDelegate {
@@ -23,6 +25,7 @@ struct ChatComposer: UIViewRepresentable {
         private let input = QuestionView()
         private let hint = UILabel()
         private let latest = UIButton(type: .system)
+        private let reviewers: ReviewersRow
         private let handle = DraftHandle()
         private let mic = UIButton(type: .system)
         private let submit = UIButton(type: .custom)
@@ -35,7 +38,11 @@ struct ChatComposer: UIViewRepresentable {
         private let inlineSlot = UILayoutGuide()
         private var lastSlot = CGSize.zero
         private var aboveButtons = false
+        /// The empty start has room: the text stands above the buttons there
+        /// from the first letter on.
+        private var roomy = false
         private var measuredText = false
+        private var named = false
         private var longDraft = false
         private var compactHeight: CGFloat = 50
         private var naturalHeight: CGFloat = 50
@@ -48,6 +55,8 @@ struct ChatComposer: UIViewRepresentable {
         private var trayHeight: CGFloat = 0
         private var latestInset: Int?
         private static let handleSpace: CGFloat = 10
+        /// Holds a second line without a move.
+        private static let roomyHeight: CGFloat = 120
         private lazy var fieldHeight = glass.heightAnchor.constraint(equalToConstant: 50)
         private lazy var latestBottom = latest.bottomAnchor.constraint(equalTo: glass.topAnchor, constant: -10)
         private lazy var rest = glass.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor)
@@ -55,20 +64,38 @@ struct ChatComposer: UIViewRepresentable {
         private lazy var submitWidth = submit.widthAnchor.constraint(equalToConstant: 46)
         private lazy var actionHeight = mic.heightAnchor.constraint(equalToConstant: 48)
         private lazy var textTop = input.topAnchor.constraint(equalTo: glass.contentView.topAnchor)
-        private static let textMargin: CGFloat = 16
+        private var textMargin: CGFloat { roomy ? 20 : 16 }
+        private var textInset: CGFloat { aboveButtons ? (roomy ? 14 : 10) : 0 }
+        private lazy var plusEdge = plus.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 2)
+        private lazy var submitEdge = submit.trailingAnchor.constraint(
+            equalTo: glass.contentView.trailingAnchor, constant: -2)
+        private lazy var buttonEdge = mic.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor, constant: -1)
+        private lazy var textLeading = input.leadingAnchor.constraint(
+            equalTo: glass.contentView.leadingAnchor, constant: 16)
+        private lazy var textTrailing = input.trailingAnchor.constraint(
+            equalTo: glass.contentView.trailingAnchor, constant: -16)
+        private lazy var hintTop = hint.topAnchor.constraint(equalTo: input.topAnchor)
         private lazy var inline = [
             input.leadingAnchor.constraint(equalTo: inlineSlot.leadingAnchor),
             input.trailingAnchor.constraint(equalTo: inlineSlot.trailingAnchor),
             input.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor),
         ]
         private lazy var expanded = [
-            input.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: Self.textMargin),
-            input.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -Self.textMargin),
-            input.bottomAnchor.constraint(equalTo: plus.topAnchor),
+            textLeading, textTrailing, input.bottomAnchor.constraint(equalTo: plus.topAnchor),
+        ]
+        private lazy var hintInline = [
+            hint.leadingAnchor.constraint(equalTo: inlineSlot.leadingAnchor),
+            hint.trailingAnchor.constraint(lessThanOrEqualTo: inlineSlot.trailingAnchor),
+            hint.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
+        ]
+        private lazy var hintAbove = [
+            hint.leadingAnchor.constraint(equalTo: input.leadingAnchor),
+            hint.trailingAnchor.constraint(lessThanOrEqualTo: input.trailingAnchor), hintTop,
         ]
 
         init(chat: ChatSession) {
             self.chat = chat
+            reviewers = ReviewersRow(chat: chat)
             super.init(frame: .zero)
             chat.field = input
             backgroundColor = .clear
@@ -76,6 +103,7 @@ struct ChatComposer: UIViewRepresentable {
             let content = glass.contentView
             addSubview(glass)
             addSubview(latest)
+            addSubview(reviewers)
             addSubview(handle)
             handle.translatesAutoresizingMaskIntoConstraints = false
             content.addLayoutGuide(inlineSlot)
@@ -86,7 +114,7 @@ struct ChatComposer: UIViewRepresentable {
             content.addSubview(submit)
             submit.addSubview(disc)
             disc.addSubview(submitContent)
-            for view in [plus, glass, input, hint, mic, submit, disc, submitContent, latest] {
+            for view in [plus, glass, input, hint, mic, submit, disc, submitContent, latest, reviewers] {
                 view.translatesAutoresizingMaskIntoConstraints = false
             }
             // The higher edge wins. The guide moves with an interactive
@@ -104,9 +132,14 @@ struct ChatComposer: UIViewRepresentable {
                     handle.bottomAnchor.constraint(equalTo: glass.topAnchor, constant: 24),
                     handle.widthAnchor.constraint(equalToConstant: 104),
                     handle.heightAnchor.constraint(equalToConstant: 44),
+                    // Its text ends 11 points above the glass.
+                    reviewers.bottomAnchor.constraint(equalTo: glass.topAnchor, constant: 2),
+                    reviewers.heightAnchor.constraint(equalToConstant: 44),
+                    reviewers.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: 20),
+                    reviewers.trailingAnchor.constraint(lessThanOrEqualTo: glass.trailingAnchor, constant: -8),
                     glass.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
                     glass.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
-                    plus.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 2),
+                    plusEdge,
                     plus.bottomAnchor.constraint(equalTo: mic.bottomAnchor),
                     plus.widthAnchor.constraint(equalToConstant: 46),
                     plus.heightAnchor.constraint(equalTo: mic.heightAnchor),
@@ -115,23 +148,19 @@ struct ChatComposer: UIViewRepresentable {
                     inlineSlot.topAnchor.constraint(equalTo: plus.topAnchor),
                     inlineSlot.bottomAnchor.constraint(equalTo: content.bottomAnchor),
                     textTop,
-                    hint.leadingAnchor.constraint(equalTo: inlineSlot.leadingAnchor),
-                    hint.trailingAnchor.constraint(lessThanOrEqualTo: inlineSlot.trailingAnchor),
-                    hint.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
-                    micWidth, actionHeight,
-                    mic.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -1),
+                    micWidth, actionHeight, buttonEdge,
                     mic.trailingAnchor.constraint(equalTo: submit.leadingAnchor),
                     submitWidth,
                     submit.heightAnchor.constraint(equalTo: mic.heightAnchor),
                     submit.bottomAnchor.constraint(equalTo: mic.bottomAnchor),
-                    submit.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -2),
+                    submitEdge,
                     disc.heightAnchor.constraint(equalToConstant: 36),
                     disc.widthAnchor.constraint(equalTo: submit.widthAnchor, constant: -10),
                     disc.centerXAnchor.constraint(equalTo: submit.centerXAnchor),
                     disc.centerYAnchor.constraint(equalTo: submit.centerYAnchor),
                     submitContent.centerXAnchor.constraint(equalTo: disc.centerXAnchor),
                     submitContent.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
-                ] + inline)
+                ] + inline + hintInline)
             plus.setImage(symbol("plus", size: 19, weight: .medium), for: .normal)
             plus.tintColor = .label
             plus.accessibilityIdentifier = "chat.options"
@@ -146,8 +175,11 @@ struct ChatComposer: UIViewRepresentable {
             latest.alpha = 0
             latest.isEnabled = false
             latest.accessibilityIdentifier = "chat.latest"
+            reviewers.alpha = 0
+            reviewers.isEnabled = false
             latest.addAction(UIAction { [weak chat] _ in chat?.perform(.latest) }, for: .touchUpInside)
             handle.addAction(UIAction { [weak self] _ in self?.toggleDraft() }, for: .touchUpInside)
+            handle.addAction(UIAction { [weak chat] _ in chat?.haptics?.prepare(.light) }, for: .touchDown)
             handle.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pullDraft(_:))))
 
             input.chat = chat
@@ -175,6 +207,7 @@ struct ChatComposer: UIViewRepresentable {
             mic.tintColor = .label
             mic.accessibilityIdentifier = "chat.dictate"
             mic.addAction(UIAction { [weak chat] _ in chat?.perform(.dictate) }, for: .touchUpInside)
+            mic.addAction(UIAction { [weak chat] _ in chat?.touched(.dictate) }, for: .touchDown)
             disc.cornerConfiguration = .capsule()
             disc.isUserInteractionEnabled = false
             submitContent.alignment = .center
@@ -186,6 +219,7 @@ struct ChatComposer: UIViewRepresentable {
             submit.accessibilityIdentifier = "chat.submit"
             submit.addAction(UIAction { [weak self] _ in self?.submitTapped() }, for: .touchUpInside)
             submit.addAction(UIAction { [weak self] _ in self?.press(true) }, for: [.touchDown, .touchDragEnter])
+            submit.addAction(UIAction { [weak self] _ in self?.submitTouched() }, for: .touchDown)
             submit.addAction(
                 UIAction { [weak self] _ in self?.press(false) },
                 for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
@@ -210,6 +244,7 @@ struct ChatComposer: UIViewRepresentable {
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             !isHidden
                 && (glass.frame.contains(point) || (latest.isEnabled && latest.frame.contains(point))
+                    || (reviewers.isEnabled && reviewers.frame.contains(point))
                     || (!handle.isHidden && handle.frame.contains(point)))
         }
 
@@ -225,13 +260,14 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func updateFont() {
-            let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+            let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+            let font = roomy ? body.withSize((body.pointSize * 19 / 17).rounded()) : body
             input.font = font
             hint.font = font
             hint.minimumScaleFactor = min(1, 17 / font.pointSize)
-            demoLabel.font = .systemFont(ofSize: min(17, max(14, font.pointSize - 2)), weight: .semibold)
+            demoLabel.font = .systemFont(ofSize: min(17, max(14, body.pointSize - 2)), weight: .semibold)
             updateSubmitWidth()
-            actionHeight.constant = max(48, ceil(font.lineHeight) + 18)
+            actionHeight.constant = max(48, ceil(body.lineHeight) + 18)
             updateInsets(font)
             measuredText = false
             setNeedsLayout()
@@ -240,15 +276,17 @@ struct ChatComposer: UIViewRepresentable {
         private func updateInsets(_ font: UIFont) {
             // Part of the inset must stay outside the scrolling text view
             // so that a long draft cannot scroll into the rounded corners.
-            let top: CGFloat = aboveButtons ? 10 : 0
+            let top = textInset
             textTop.constant = top
-            let inset = (actionHeight.constant + 2 - ceil(font.lineHeight)) / 2
-            input.textContainerInset = UIEdgeInsets(top: inset - top, left: 0, bottom: 4, right: 0)
+            let inset = roomy ? 16 : (actionHeight.constant + 2 - ceil(font.lineHeight)) / 2
+            input.textContainerInset = UIEdgeInsets(top: inset - top, left: 0, bottom: roomy ? 2 : 4, right: 0)
+            hintTop.constant = inset - top
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
             guard !isHidden else { return }
+            reviewers.fit(glass.bounds.width - 28)
             if lastSlot != CGSize(width: inlineSlot.layoutFrame.width, height: bounds.height) || !measuredText {
                 measure()
             } else if room != availableHeight {
@@ -258,22 +296,22 @@ struct ChatComposer: UIViewRepresentable {
 
         private func measure() {
             let narrow = inlineSlot.layoutFrame.width
-            let wide = glass.contentView.bounds.width - 2 * Self.textMargin
+            let wide = glass.contentView.bounds.width - 2 * textMargin
             guard narrow > 0, wide > 0, let font = input.font else { return }
             lastSlot = CGSize(width: narrow, height: bounds.height)
             func fit(_ width: CGFloat) -> CGFloat {
                 ceil(input.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-                    + (aboveButtons ? 10 : 0)
+                    + textInset
             }
             // TextKit includes the font's leading between baselines.
             // Reserve whole lines at the limit, also at larger text sizes.
-            let padding = (aboveButtons ? 10 : 0) + input.textContainerInset.top + input.textContainerInset.bottom
+            let padding = textInset + input.textContainerInset.top + input.textContainerInset.bottom
             let line = (font.lineHeight + font.leading).rounded()
             let singleLine = padding + line * 1.5
             // A line that only fits above the buttons must stay there. Most
             // edits in a long draft need just one measurement at full width.
             var needed = input.hasText ? fit(aboveButtons ? wide : narrow) : 0
-            let wrap = needed > singleLine || (aboveButtons && input.hasText && fit(narrow) > singleLine)
+            let wrap = roomy || needed > singleLine || (aboveButtons && input.hasText && fit(narrow) > singleLine)
             if wrap != aboveButtons {
                 NSLayoutConstraint.deactivate(aboveButtons ? expanded : inline)
                 aboveButtons = wrap
@@ -281,8 +319,9 @@ struct ChatComposer: UIViewRepresentable {
                 NSLayoutConstraint.activate(wrap ? expanded : inline)
                 if wrap { needed = fit(wide) }
             }
-            let buttons: CGFloat = wrap ? actionHeight.constant + 1 : 0
-            let minimum = wrap ? ceil(max(line, font.lineHeight) + padding) + buttons : actionHeight.constant + 2
+            let buttons: CGFloat = wrap ? actionHeight.constant - buttonEdge.constant : 0
+            var minimum = wrap ? ceil(max(line, font.lineHeight) + padding) + buttons : actionHeight.constant + 2
+            if roomy { minimum = max(minimum, Self.roomyHeight) }
             let lines = min(6, max(1, floor((bounds.height * 0.24 - buttons - padding) / line)))
             let maximum = max(minimum, ceil(line * lines + padding) + buttons)
             needed += buttons
@@ -315,8 +354,9 @@ struct ChatComposer: UIViewRepresentable {
             let line = ((font?.lineHeight ?? 22) + (font?.leading ?? 0)).rounded()
             let canOpen = longDraft && room >= compactHeight + Self.handleSpace + max(32, line)
             let extra = canOpen ? Self.handleSpace : 0
-            textTop.constant = (aboveButtons ? 10 : 0) + extra
+            textTop.constant = textInset + extra
             handle.isHidden = !canOpen
+            updateReviewers()
             if let latestInset { latestBottom.constant = -(canOpen ? 20 : 10) - CGFloat(latestInset) }
             if !canOpen {
                 dragStart = nil
@@ -365,6 +405,7 @@ struct ChatComposer: UIViewRepresentable {
                 dragStart = fieldHeight.constant
                 distanceFromEnd = max(0, input.contentSize.height - input.bounds.maxY)
                 detent = opened
+                chat.haptics?.prepare(.selection)
                 fallthrough
             case .changed:
                 guard let dragStart else { return }
@@ -432,6 +473,14 @@ struct ChatComposer: UIViewRepresentable {
             }
         }
 
+        private func submitTouched() {
+            switch action {
+            case .send: chat.touched(.send)
+            case .stop: chat.touched(.stop)
+            case .disabled, .demo: return
+            }
+        }
+
         private func submitTapped() {
             switch action {
             case .disabled: return
@@ -489,16 +538,18 @@ struct ChatComposer: UIViewRepresentable {
             }
         }
 
-        func update(_ controls: ChatControls?, launching: Bool) {
+        func update(_ controls: ChatControls?, launching: Bool, start: ChatControls? = nil) {
             let wasHidden = isHidden
             isHidden = !launching && controls?.visible != true
-            let locale = controls.map { Locale(identifier: $0.language.rawValue) } ?? .current
+            let spoken = controls?.language ?? start?.language
+            let locale = spoken.map { Locale(identifier: $0.rawValue) } ?? .current
             let onStart = launching || controls?.surface == .start
             let offset = CGFloat(onStart ? BridgeManifest.current.tabBarHeight : 0) + 8
             // Covered and web surfaces say nothing about the tab bar under
             // the next chat. Keep the last resting place while away.
-            if !isHidden && rest.constant != -offset {
+            if !isHidden && (rest.constant != -offset || roomy != onStart) {
                 rest.constant = -offset
+                arrange(roomy: onStart)
                 if wasHidden {
                     UIView.performWithoutAnimation { self.layoutIfNeeded() }
                 } else if window != nil && !UIAccessibility.isReduceMotionEnabled {
@@ -532,19 +583,22 @@ struct ChatComposer: UIViewRepresentable {
             plus.accessibilityLabel = String(localized: "Chat options", locale: locale)
             latest.accessibilityLabel = String(localized: "Scroll to the latest message", locale: locale)
             let tray = CGFloat(controls?.trayHeight ?? controls?.latestInset ?? 0)
-            if tray != trayHeight || latestInset != controls?.latestInset || language != controls?.language {
+            if tray != trayHeight || latestInset != controls?.latestInset || language != spoken {
                 trayHeight = tray
                 latestInset = controls?.latestInset
                 room = -1
                 setNeedsLayout()
             }
             updateLatest(controls?.latestInset)
+            // The page speaks before it is ready. Until then the row keeps
+            // the words of the last start, as the header does.
+            present(onStart ? start ?? (launching ? nil : controls) : nil, ready: !launching && start == nil)
             mic.isHidden = launching || controls?.dictate != true
             micWidth.constant = mic.isHidden ? 0 : 44
             mic.accessibilityLabel = String(localized: "Dictate", locale: locale)
             let next: ChatControls.Submit = launching ? .disabled : controls?.submit ?? .disabled
-            if next != action || language != controls?.language || glyph.image == nil {
-                language = controls?.language
+            if next != action || language != spoken || glyph.image == nil {
+                language = spoken
                 updateAction(next, locale: locale)
             }
             scheduleFocus()
@@ -562,6 +616,48 @@ struct ChatComposer: UIViewRepresentable {
             ) {
                 self.latest.alpha = visible ? 1 : 0
                 self.latest.transform = visible || reduce ? .identity : CGAffineTransform(translationX: 0, y: 6)
+            }
+        }
+
+        /// Between the start and a chat the same field takes another shape.
+        private func arrange(roomy next: Bool) {
+            guard next != roomy else { return }
+            roomy = next
+            glass.cornerConfiguration = .capsule(maximumRadius: next ? 30 : 26)
+            plusEdge.constant = next ? 5 : 2
+            submitEdge.constant = next ? -5 : -2
+            buttonEdge.constant = next ? -4 : -1
+            textLeading.constant = textMargin
+            textTrailing.constant = -textMargin
+            NSLayoutConstraint.deactivate(next ? hintInline : hintAbove)
+            NSLayoutConstraint.activate(next ? hintAbove : hintInline)
+            updateFont()
+        }
+
+        private func present(_ controls: ChatControls?, ready: Bool) {
+            if let controls, controls.reviewers?.isEmpty == false {
+                reviewers.show(controls, choices: controls.guest ? nil : chat.systemMenu(.reviewers))
+                reviewers.fit(glass.bounds.width - 28)
+                named = true
+            } else {
+                named = false
+            }
+            reviewers.isUserInteractionEnabled = ready
+            updateReviewers()
+        }
+
+        private func updateReviewers() {
+            // A long draft has its handle there.
+            let visible = named && handle.isHidden
+            guard visible != reviewers.isEnabled else { return }
+            reviewers.isEnabled = visible
+            let changes = { self.reviewers.alpha = visible ? 1 : 0 }
+            if window == nil || isHidden || UIAccessibility.isReduceMotionEnabled {
+                changes()
+            } else {
+                UIView.animate(
+                    withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                    animations: changes)
             }
         }
 

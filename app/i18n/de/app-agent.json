@@ -486,6 +486,8 @@
   "Answer check off": "Antwortprüfung aus",
   "{count} AIs cross-check": "{count} KIs prüfen mit",
   "1 AI cross-checks": "1 KI prüft mit",
+  "{name} cross-checks": "{name} prüft mit",
+  "{first} and {last} cross-check": "{first} und {last} prüfen mit",
   "{count} AIs": "{count} KIs",
   "1 AI": "1 KI",
   "No cross-check": "Ohne Gegenprüfung",

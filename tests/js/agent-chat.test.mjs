@@ -72,6 +72,63 @@ async function selectAgent(window) {
 }
 
 describe("single-model agent chat", () => {
+  // firebase.js asks for the list beside the status check that allows Agent
+  // (requestAgentModels); it answers for one sign-in only.
+  describe('the model list asked for with the sign-in', () => {
+    const early = window => {
+      const list = { ...CATALOG, default_model_id: 'early-model',
+        models: [{ id: 'early-model', label: 'Early', reasoning_efforts: ['default'], reasoning_available: false }] };
+      return { user: window.auth.currentUser, generation: 1, answer: Promise.resolve({ response: { ok: true }, data: list }) };
+    };
+    const asked = window => window.fetch.mock.calls.filter(([url]) => url === '/agent/models').length;
+    const picked = document => document.getElementById('agentModelDropdown').value;
+
+    it('is taken once, without a second request', async () => {
+      const { window, document } = boot({ setup(w) { w.App.authState = { generation: 1 }; w.App.earlyAgentModels = early(w); } });
+      await selectAgent(window);
+      expect(picked(document)).toBe('early-model');
+      expect(asked(window)).toBe(0);
+      expect(window.App.earlyAgentModels).toBe(null);
+    });
+
+    it.each([
+      ['another account', w => ({ ...early(w), user: { uid: 'someone-else' } })],
+      ['the same account in an earlier sign-in', w => ({ ...early(w), user: { ...w.auth.currentUser } })],
+      ['an earlier generation', w => ({ ...early(w), generation: 0 })],
+      ['a request that failed', w => ({ ...early(w), answer: Promise.resolve(null) })],
+    ])('is not taken from %s', async (_, make) => {
+      const { window, document } = boot({ setup(w) { w.App.authState = { generation: 1 }; w.App.earlyAgentModels = make(w); } });
+      await selectAgent(window);
+      expect(picked(document)).toBe(CATALOG.default_model_id);
+      expect(asked(window)).toBe(1);
+    });
+
+    it('waits for the status check, and is dropped when the account changes before it answers', async () => {
+      let answer;
+      const { window, document } = boot({ allowed: false, setup(w) {
+        w.App.authState = { generation: 1 };
+        w.App.earlyAgentModels = { ...early(w), answer: new Promise(resolve => { answer = resolve; }) };
+      } });
+      const list = await early(window).answer;
+      await selectAgent(window);
+      expect(window.App.earlyAgentModels).not.toBe(null);
+      window.App.agentAccess.allowed = true;
+      window.App.runMode.set('agent');
+      window.App.agentChat.render();
+      expect(window.App.earlyAgentModels).toBe(null);
+      // Another account takes the page over while the list is on its way.
+      window.auth.currentUser = { uid: 'next', getIdToken: async () => 'next' };
+      window.App.authState = { generation: 2 };
+      window.App.agentAccess = { uid: 'next', allowed: true };
+      window.App.agentChat.render();
+      answer(list);
+      await vi.waitFor(() => expect(picked(document)).toBe(CATALOG.default_model_id));
+      await new Promise(resolve => setTimeout(resolve, 5));
+      expect(picked(document)).toBe(CATALOG.default_model_id);
+      expect(asked(window)).toBe(1);
+    });
+  });
+
   it('blocks sending during catalog loading/failure and when every model is unavailable', async () => {
     const {window:w, document:d, dom} = boot();
     let release;

@@ -173,18 +173,14 @@ html.native-app {
     }
     & .app-mobile-header :is(.mobile-conversation-actions, .app-top-actions) { display: none; }
     & #nativeKeyboardDone {
-      display: block;
+      display: grid;
+      place-items: center;
       position: absolute;
       top: calc(5px + env(safe-area-inset-top, 0px));
-      right: 10px;
-      min-height: 44px;
-      padding: 0 10px;
+      right: 16px;
       border: 0;
-      background: transparent;
-      color: var(--ink);
-      font: var(--font-weight-semibold) 1rem / 1.25 var(--font-sans);
+      & svg { width: 21px; height: 21px; }
     }
-    & #nativeKeyboardDone:active { opacity: .6; }
   }
 
   html.native-tabs-ready body {
@@ -248,11 +244,20 @@ html.native-app {
   html.native-tabs-ready #nativeHistoryHeader #newRunButton {
     flex: none;
     justify-content: center;
+    margin-right: 8px; /* 16px to the screen's edge, as in the chat */
+  }
+  /* The circle SwiftUI draws in the chat header, for the pages whose header
+     belongs to the web. */
+  html.native-tabs-ready :is(#nativeHistoryHeader #newRunButton, #nativeKeyboardDone) {
     width: 44px;
+    height: 44px;
     min-height: 44px;
     padding: 0;
-    background: transparent;
+    border-radius: 50%;
+    background: var(--field);
+    box-shadow: 0 0 0 1px var(--line-soft), var(--field-lift);
     color: var(--ink);
+    &:active { opacity: .6; }
   }
   html.native-tabs-ready #nativeHistoryHeader #newRunButton span {
     position: absolute;
@@ -296,7 +301,7 @@ html.native-app {
   }
   html.native-tabs-ready body.is-watch-view .app-mobile-header > :not(.app-mobile-header-edge, #nativeKeyboardDone) { display: none; }
   html.native-tabs-ready .watch-page-inner {
-    --watch-head: calc(18px + env(safe-area-inset-top, 0px));
+    --watch-head: calc(17.4px + env(safe-area-inset-top, 0px));
     padding-top: var(--watch-head);
     & .wd-head { padding-inline: 4px; }
   }
@@ -323,9 +328,7 @@ html.native-app {
       font-size: 17px;
       line-height: 1.4;
     }
-    & .aw-starters {
-      margin: clamp(4px, 12svh - 72px, 60px) 0 auto;
-    }
+    & .aw-starters { margin: auto 0 4px; }
     & .aw-starter {
       min-height: clamp(48px, 7.5svh, 66px);
       line-height: 1.4;
@@ -337,9 +340,34 @@ html.native-app {
       background-position: right 4px top;
       background-repeat: no-repeat;
     }
-    & .aw-hero-note { margin: 16px 4px; }
+    & .aw-hero-note { margin: 10px 4px 14px; }
     & .aw-hero-login { min-height: 44px; padding-inline: 6px; }
     & .wc-task { font-size: 17px; }
+    /* At rest the same slim field as in the chat. The schedule and the end
+       appear once it is touched. */
+    & .wc.is-resting {
+      & .wc-box {
+        display: flex;
+        align-items: center;
+        min-height: 50px;
+        border-radius: 25px;
+        box-shadow: 0 0 0 1px var(--field-line), var(--field-lift);
+      }
+      & .wc-field { flex: 1 1 auto; padding: 0; }
+      & .wc-task {
+        min-height: 50px;
+        height: 50px !important; /* watch-composer.js sets the height inline */
+        padding: 13px 0 13px 18px;
+        line-height: 24px;
+        white-space: nowrap;
+      }
+      & .wc-bar { display: flex; flex: none; padding: 0 7px; }
+      & .wc-chips { display: none; }
+      /* The German placeholder is one letter too long for 320px. */
+      @media (max-width: 340px) {
+        & .wc-task { padding-left: 14px; font-size: 16px; }
+      }
+    }
     @media (max-height: 610px) {
       & .aw-hero-text { font-size: 15px; margin-block: 4px; }
       & .aw-starter { min-height: 44px; font-size: 16px; }
@@ -434,6 +462,7 @@ html.native-app {
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] [data-settings-level="0"] .settings-header {
     min-height: calc(68px + env(safe-area-inset-top, 0px));
     padding-top: calc(4px + env(safe-area-inset-top, 0px));
+    margin-top: -1.6px; /* on the line of the History and Watches titles */
   }
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] [data-settings-level="0"] #settingsTitle {
     position: static;

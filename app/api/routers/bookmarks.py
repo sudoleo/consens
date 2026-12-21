@@ -7,6 +7,7 @@ import hmac
 import json
 import logging
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Literal
 from firebase_admin import firestore
@@ -435,6 +436,23 @@ def _account_projects(uid):
         return []
 
 
+# The pinned chats and the projects, read beside the first page: one after
+# another, three Firestore round trips held the list back at every start.
+_FIRST_PAGE_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="bookmark-list-read")
+
+
+def _first_page_reads(uid, bookmarks_ref):
+    """Futures of what only the first page brings. Neither read raises: the
+    list comes without what could not be read."""
+    return {
+        # A pinned chat may come again with its own page, the browser keeps
+        # one row per chat.
+        "pinned": _FIRST_PAGE_READS.submit(_pinned_bookmark_rows, bookmarks_ref),
+        # Their chats come per project (load_project_bookmarks).
+        "projects": _FIRST_PAGE_READS.submit(_account_projects, uid),
+    }
+
+
 def _encode_bookmark_cursor(boundary):
     """Where the next page starts: the last row's sort values, not its document.
 
@@ -494,6 +512,7 @@ def load_bookmarks(
                 "timestamp": timestamp,
                 FieldPath.document_id(): cursor_id,
             })
+        reads = {} if cursor else _first_page_reads(uid, bookmarks_ref)
         docs = list(query_ref.limit(limit + 1).stream())
         has_more = len(docs) > limit
         page = docs[:limit]
@@ -508,12 +527,8 @@ def load_bookmarks(
             "bookmarks": bookmarks,
             "next_cursor": next_cursor,
             "has_more": has_more,
-            # Only with the first page; a pinned chat may come again with
-            # its own page, the browser keeps one row per chat.
-            "pinned": [] if cursor else _pinned_bookmark_rows(bookmarks_ref),
-            # Only with the first page as well: the sidebar's projects. Their
-            # chats come per project (load_project_bookmarks).
-            **({} if cursor else {"projects": _account_projects(uid)}),
+            "pinned": [],
+            **{name: read.result() for name, read in reads.items()},
         }
     except HTTPException:
         raise

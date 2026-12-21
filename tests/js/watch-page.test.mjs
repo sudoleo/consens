@@ -62,8 +62,10 @@ function looks(pattern, summaries = {}) {
 }
 
 function boot({ watches = [], archive = [], user = true, path = "/app/watches", telegram = null, failList = false,
-  german = false, limit = 5, intervals = ["daily", "weekly"] } = {}) {
-  const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [] };
+  german = false, limit = 5, intervals = ["daily", "weekly"], media = [] } = {}) {
+  // hold: path -> a promise its answer waits for; fail: paths that answer 503.
+  const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [],
+    hold: {}, fail: new Set() };
   const harness = loadScripts(
     [...(german ? GERMAN_SCRIPTS : []), "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
       "static/js/notices.js", "static/js/watch-state.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
@@ -77,7 +79,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
         window.scrollTo = () => {};
         window.Element.prototype.scrollIntoView = function () {};
         window.App = { watch: {}, showPopup: vi.fn(), trackAppEvent: vi.fn(), openAuthModal: vi.fn() };
-        window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+        window.matchMedia = query => ({ matches: media.some(part => query.includes(part)), addEventListener() {}, removeEventListener() {} });
         window.auth = user ? { currentUser: { uid: "watch-user", email: "max@example.com", getIdToken: async () => "token" } }
           : { currentUser: null };
         window.__consensioAuthState = { known: true, uid: user ? "watch-user" : null };
@@ -87,6 +89,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
           const method = options.method || "GET";
           const body = options.body ? JSON.parse(options.body) : null;
           server.calls.push([method, url, body]);
+          if (server.hold[url]) await server.hold[url];
           let data = {};
           let status = 200;
           const action = url.match(/^\/agent\/watches\/(\w+)\/(\w+)$/);
@@ -122,6 +125,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
           } else if (method === "POST" && url === "/api/my/telegram/link") {
             data = { url: "https://t.me/consens_bot?start=pair" };
           }
+          if (server.fail.has(url)) { status = 503; data = { detail: "Not available right now." }; }
           return { ok: status < 400, status, json: async () => data, headers: { get: () => null } };
         });
       }
@@ -1191,5 +1195,255 @@ describe("The page beside the chat (J1, J6)", () => {
     expect(document.querySelectorAll("#watchDashBody .wd-skeleton-card").length).toBe(3);
     expect(document.querySelectorAll("#watchDashBody .wd-skeleton-row").length).toBe(3);
     expect(document.getElementById("viewSwitch").dataset.active).toBe("watches");
+  });
+});
+
+/** An answer that waits until the test lets it go. */
+function held(server, url) {
+  let release;
+  server.hold[url] = new Promise(resolve => { release = resolve; });
+  return async () => { release(); await settle(); await settle(); };
+}
+
+const PHONE = "max-width: 640px";
+const ARCHIVED = { id: "old1", question: "When does GPT-6 ship?", share_path: "/s/gpt-6", last_run_at: "2026-10-30T08:00:00+00:00" };
+const tab = (document, name) => document.getElementById(name === "watches" ? "viewSwitchWatches" : "viewSwitchConsensus").click();
+
+describe("The list does not wait for Telegram and the archive", () => {
+  it("draws the rows on a first visit while Telegram hangs and puts the foot in under them", async () => {
+    const { document, server } = boot({ watches: [watch(), watch({ id: "w2" })], archive: [ARCHIVED], path: "/app",
+      telegram: { configured: true, connected: true }, media: [PHONE] });
+    const answer = held(server, "/api/my/telegram");
+    tab(document, "watches");
+    await settle();
+    const drawn = [...document.querySelectorAll(".aw-row")];
+    expect(drawn.map(row => row.dataset.watchId)).toEqual(["w1", "w2"]);
+    expect(document.querySelector(".wd-skeleton")).toBeNull();
+    expect(document.getElementById("watchDashBody").hasAttribute("aria-busy")).toBe(false);
+    // Its place is kept (components-watch.css), nothing in it is said yet.
+    expect(document.querySelectorAll(".aw-foot")).toHaveLength(1);
+    expect(document.querySelector(".aw-foot").classList.contains("is-waiting")).toBe(true);
+    drawn[0].querySelector(".aw-open").focus();
+    await answer();
+    const foot = document.querySelector(".aw-foot");
+    expect(document.querySelectorAll(".aw-foot")).toHaveLength(1);
+    expect(foot.classList.contains("is-waiting")).toBe(false);
+    expect(foot.querySelector(".aw-foot-note").textContent).toContain("by email and on Telegram.");
+    expect(foot.querySelector('.aw-foot-link[data-key="archive"] .aw-count').textContent).toBe("1");
+    // The rows are the same nodes, above the foot, with the focus where it was.
+    expect([...document.querySelectorAll(".aw-row")]).toEqual(drawn);
+    expect(drawn[0].isConnected).toBe(true);
+    expect(drawn[1].compareDocumentPosition(foot) & 4).toBe(4);
+    expect(document.activeElement).toBe(drawn[0].querySelector(".aw-open"));
+  });
+
+  it("keeps the list when Telegram and the archive fail late", async () => {
+    const { document, server } = boot({ watches: [watch()], archive: [ARCHIVED], path: "/app" });
+    server.fail.add("/api/my/telegram").add("/api/my/watches");
+    const answers = [held(server, "/api/my/telegram"), held(server, "/api/my/watches")];
+    tab(document, "watches");
+    await settle();
+    expect(rows(document)).toEqual(["w1"]);
+    for (const answer of answers) await answer();
+    expect(rows(document)).toEqual(["w1"]);
+    expect(document.querySelector(".aw-alert")).toBeNull();
+    expect(document.querySelector(".aw-foot:not(.is-waiting) .aw-foot-note").textContent).toContain("Findings also reach you by email.");
+  });
+
+  it("puts the foot in although a Watch was paused before the rest came", async () => {
+    const { document, server } = boot({ watches: [watch()], path: "/app" });
+    const answer = held(server, "/api/my/telegram");
+    tab(document, "watches");
+    await settle();
+    document.querySelector(".aw-open").click();
+    [...detail(document).querySelectorAll(".wd-detail-more button")].find(button => button.textContent === "Pause").click();
+    await settle();
+    expect(document.querySelector(".aw-row .aw-next").textContent).toBe("Paused");
+    expect(document.querySelector(".aw-foot.is-waiting")).not.toBeNull();
+    await answer();
+    expect(document.querySelector(".aw-foot.is-waiting")).toBeNull();
+    expect(document.querySelector(".aw-foot-change")).not.toBeNull();
+    expect(document.querySelector(".aw-row .aw-next").textContent).toBe("Paused");
+  });
+
+  it("opens the Watch the pill names at once and adds Telegram as its last setting", async () => {
+    const { window, document, server } = boot({ watches: [watch()], path: "/app", telegram: { configured: true, connected: true } });
+    const answer = held(server, "/api/my/telegram");
+    window.openWatchDashboard({ focus: "w1" });
+    await settle();
+    expect(detail(document)?.open).toBe(true);
+    const settings = () => [...detail(document).querySelectorAll(".wd-setting")];
+    const before = settings();
+    expect(before.map(row => row.dataset.key)).toEqual(["goal", "schedule", "email"]);
+    await answer();
+    expect(settings().map(row => row.dataset.key)).toEqual(["goal", "schedule", "email", "telegram"]);
+    // Nothing the finger may be on was drawn again.
+    expect(settings().slice(0, 3)).toEqual(before);
+    expect(before.every(row => row.isConnected)).toBe(true);
+    expect(detail(document).open).toBe(true);
+  });
+
+  it("shows the empty phone page at once; the wide one centres its field and waits for the foot", async () => {
+    const ended = watch({ id: "old", status: "done", ended: "user", next_run_at: null });
+    const onPhone = boot({ watches: [ended], path: "/app", media: [PHONE] });
+    const phoneAnswer = held(onPhone.server, "/api/my/telegram");
+    tab(onPhone.document, "watches");
+    await settle();
+    const hero = onPhone.document.querySelector(".aw-hero");
+    expect(hero).not.toBeNull();
+    await phoneAnswer();
+    expect(onPhone.document.querySelector(".aw-hero")).toBe(hero);
+    expect(hero.nextElementSibling.matches(".aw-foot:not(.is-waiting)")).toBe(true);
+    const wide = boot({ watches: [ended], path: "/app" });
+    const wideAnswer = held(wide.server, "/api/my/telegram");
+    tab(wide.document, "watches");
+    await settle();
+    expect(wide.document.querySelector(".aw-hero")).toBeNull();
+    await wideAnswer();
+    expect(wide.document.querySelector(".aw-hero + .aw-foot:not(.is-waiting)")).not.toBeNull();
+  });
+
+  it("takes nothing of an account that logged out before the rest came", async () => {
+    const { window, document, server } = boot({ watches: [watch()], archive: [ARCHIVED], path: "/app",
+      telegram: { configured: true, connected: true, telegram_username: "max" } });
+    const answer = held(server, "/api/my/telegram");
+    tab(document, "watches");
+    await settle();
+    expect(rows(document)).toEqual(["w1"]);
+    window.auth.currentUser = null;
+    window.App.watch.resetAfterLogout();
+    await answer();
+    expect(window.App.watchState.telegram).toBeNull();
+    expect(document.querySelector(".aw-foot")).toBeNull();
+    expect(document.querySelector(".aw-hero-login")).not.toBeNull();
+  });
+});
+
+describe("Changing between Chat and Watches", () => {
+  const phases = document => [...document.body.classList].filter(name => name.startsWith("is-view-") || name.startsWith("is-switch-"));
+
+  /** The page with frames and timers under the test's hand; what it shows is not asked here. */
+  function bootSwitch({ native = false, ...options } = {}) {
+    const harness = boot({ watches: [watch()], path: "/app", ...options });
+    const { window, document } = harness;
+    const frames = [];
+    window.requestAnimationFrame = callback => frames.push(callback);
+    const scrolled = [];
+    window.scrollTo = (x, y) => { scrolled.push(y); window.scrollY = y; };
+    window.scrollY = 0;
+    window.App.watchDashboard.render = vi.fn();
+    if (native) {
+      // The tab bar stands on the start screen, not in a chat.
+      document.documentElement.classList.add("native-tabs-ready");
+      document.body.classList.add("is-hero");
+    }
+    return { ...harness, scrolled, frame: () => frames.splice(0).forEach(callback => callback(0)),
+      page: document.getElementById("watchDashboard") };
+  }
+
+  it("swaps at the tap under the iPhone's tab bar and only fades in", () => {
+    vi.useFakeTimers();
+    try {
+      const { window, document, page, scrolled, frame } = bootSwitch({ native: true });
+      window.scrollY = 640;
+      tab(document, "watches");
+      expect(page.hidden).toBe(false);
+      expect(document.body.classList.contains("is-watch-view")).toBe(true);
+      expect(phases(document)).toEqual(["is-view-in"]);
+      expect(scrolled).toEqual([0]);
+      frame();
+      expect(phases(document)).toEqual(["is-view-settle"]);
+      vi.advanceTimersByTime(240);
+      expect(phases(document)).toEqual([]);
+      tab(document, "chat");
+      expect(page.hidden).toBe(true);
+      expect(document.body.classList.contains("is-watch-view")).toBe(false);
+      expect(phases(document)).toEqual(["is-view-in"]);
+      // The chat stands where it was left.
+      expect(scrolled).toEqual([0, 640]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("fades out first everywhere else", () => {
+    vi.useFakeTimers();
+    try {
+      const { document, page, frame } = bootSwitch();
+      tab(document, "watches");
+      expect(page.hidden).toBe(true);
+      expect(phases(document)).toEqual(["is-view-out"]);
+      vi.advanceTimersByTime(119);
+      expect(page.hidden).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(page.hidden).toBe(false);
+      expect(phases(document)).toEqual(["is-view-in", "is-switch-in"]);
+      frame();
+      expect(phases(document)).toEqual(["is-view-settle"]);
+      vi.advanceTimersByTime(240);
+      expect(phases(document)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("follows every tap of a quick change and ends at the last", () => {
+    vi.useFakeTimers();
+    try {
+      const { window, document, page, frame } = bootSwitch({ native: true });
+      const scenes = [];
+      window.scrollY = 320;
+      for (const name of ["watches", "chat", "watches", "chat"]) {
+        tab(document, name);
+        scenes.push(page.hidden ? "chat" : "watches");
+        vi.advanceTimersByTime(30);
+      }
+      expect(scenes).toEqual(["watches", "chat", "watches", "chat"]);
+      // The frames and timers of the earlier taps come late and change nothing.
+      frame();
+      vi.advanceTimersByTime(1000);
+      expect(page.hidden).toBe(true);
+      expect(phases(document)).toEqual([]);
+      expect(window.scrollY).toBe(320);
+      expect(window.location.pathname).toBe("/app");
+      expect(document.getElementById("viewSwitch").dataset.active).toBe("chat");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a running fade finish when the browser's Back asks for the same page again", () => {
+    vi.useFakeTimers();
+    try {
+      // Opened before the tab bar was ready, Watches has a history entry of its own.
+      const { window, document, page, frame } = bootSwitch();
+      tab(document, "watches");
+      vi.advanceTimersByTime(120);
+      frame();
+      vi.advanceTimersByTime(240);
+      document.documentElement.classList.add("native-tabs-ready");
+      const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+      tab(document, "chat");
+      expect(back).toHaveBeenCalledTimes(1);
+      expect(page.hidden).toBe(true);
+      frame();
+      window.history.replaceState(null, "", "/app");
+      window.dispatchEvent(new window.PopStateEvent("popstate"));
+      expect(phases(document)).toEqual(["is-view-settle"]);
+      vi.advanceTimersByTime(240);
+      expect(phases(document)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps to reduced motion under the tab bar: the page is there, nothing fades", () => {
+    const { document, page } = bootSwitch({ native: true, media: ["prefers-reduced-motion"] });
+    tab(document, "watches");
+    expect(page.hidden).toBe(false);
+    expect(phases(document)).toEqual([]);
+    tab(document, "chat");
+    expect(page.hidden).toBe(true);
+    expect(phases(document)).toEqual([]);
   });
 });

@@ -203,6 +203,9 @@
       // between the page painting and its first controls acknowledgement.
       if (App.nativeChat?.ready) {
         await Promise.race([App.nativeChat.ready, new Promise(resolve => setTimeout(resolve, 150))]);
+        // The acknowledgement has only just hidden the web's own controls.
+        // Until WebKit presents that, the cover would fall on the web start.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       }
       App.native.ready().then(() => presented?.(true), () => presented?.(false));
     }));

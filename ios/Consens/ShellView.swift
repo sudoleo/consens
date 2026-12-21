@@ -5,72 +5,169 @@ import WebKit
 /// The document keeps its full viewport while the native editor follows
 /// the keyboard independently. Only the foreground surface accepts taps.
 struct ShellView: View {
-    let shell: Shell
+    /// Nil in the app's very first frame (ShellScene). What stands there
+    /// already keeps its place and its views when the shell arrives.
+    let shell: Shell?
+    let chat: ChatSession
+    let start: StartLook?
+    let appearance: Appearance?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        let phase = shell?.phase ?? .covered
         ZStack {
             Color(.ground).ignoresSafeArea()
-            WebView(shell.page)
-                // The page's drawer follows a swipe from the left edge.
-                .webViewBackForwardNavigationGestures(.disabled)
-                // An app's surface does not zoom; the page's image viewer
-                // zooms by itself (image-zoom.js).
-                .webViewMagnificationGestures(.disabled)
-                .webViewLinkPreviews(.disabled)
-                .webViewContentBackground(.hidden)
-                .background(WebViewAnchor { shell.adopt($0) })
-                .allowsHitTesting(shell.phase == .ready)
-                .accessibilityHidden(shell.phase != .ready)
-                .overlay(alignment: .bottom) {
-                    if shell.phase == .ready, let navigation = shell.navigation, navigation.visible {
-                        AppTabBar(navigation: navigation, select: shell.select)
-                            .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: shell.navigation?.visible)
-                .ignoresSafeArea(.keyboard)
-            if shell.phase == .ready, let controls = shell.chat.controls, controls.showsHeader {
-                if controls.surface == .start && controls.mark == true && !shell.chat.editing {
-                    StartMark(chat: shell.chat, controls: controls)
-                        .ignoresSafeArea()
-                        .transition(.opacity)
-                }
-                VStack {
-                    ChatHeader(chat: shell.chat, controls: controls)
-                    Spacer(minLength: 0)
-                }
-                .ignoresSafeArea(.keyboard)
+            if let shell {
+                WebView(shell.page)
+                    // The page's drawer follows a swipe from the left edge.
+                    .webViewBackForwardNavigationGestures(.disabled)
+                    // An app's surface does not zoom; the page's image viewer
+                    // zooms by itself (image-zoom.js).
+                    .webViewMagnificationGestures(.disabled)
+                    .webViewLinkPreviews(.disabled)
+                    .webViewContentBackground(.hidden)
+                    .background(WebViewAnchor { shell.adopt($0) })
+                    .allowsHitTesting(phase == .ready)
+                    .accessibilityHidden(phase != .ready)
+                    .ignoresSafeArea(.keyboard)
             }
-            if shell.phase != .ready {
-                Cover(phase: shell.phase, retrying: shell.retrying, retry: shell.retry)
-                    // A disappearing cover may still be on screen when the
-                    // first tap arrives. Only the offline button takes taps.
-                    .allowsHitTesting(shell.phase.failed)
-                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
+            cover(phase) {
+                if phase == .covered, let start {
+                    StartProgress(language: start.navigation.language)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                }
             }
-            ChatComposer(chat: shell.chat, launching: shell.phase == .covered)
+            StartGround(shown: (start?.controls ?? chat.controls)?.surface == .start)
+            ShellControls(shell: shell, chat: chat, start: start)
+            cover(phase) {
+                if phase != .ready, start == nil {
+                    Cover(phase: phase, retrying: shell?.retrying == true, retry: { shell?.retry() })
+                        // A disappearing cover may still be on screen when the
+                        // first tap arrives. Only the offline button takes taps.
+                        .allowsHitTesting(phase.failed)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                }
+            }
+            ChatComposer(chat: chat, launching: phase == .covered, start: start?.controls)
                 .ignoresSafeArea(.keyboard)
-                .accessibilityHidden(
-                    shell.phase != .covered && (shell.phase != .ready || shell.chat.controls?.visible != true)
-                )
-                .opacity(shell.phase.failed ? 0 : 1)
-                .allowsHitTesting(
-                    shell.phase == .covered || (shell.phase == .ready && shell.chat.controls?.visible == true))
-            if shell.phase == .ready, let controls = shell.chat.controls, let voice = controls.voice {
-                DictationButtons(chat: shell.chat, voice: voice)
+                .accessibilityHidden(phase != .covered && (phase != .ready || chat.controls?.visible != true))
+                .opacity(phase.failed ? 0 : 1)
+                .animation(fade, value: phase)
+                .allowsHitTesting(phase == .covered || (phase == .ready && chat.controls?.visible == true))
+            if phase == .ready, let controls = chat.controls, let voice = controls.voice {
+                DictationButtons(chat: chat, voice: voice)
                     .environment(\.locale, Locale(identifier: controls.language.rawValue))
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea(.keyboard)
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.phase)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shell.retrying)
-        .preferredColorScheme(shell.appearance.map { $0 == .dark ? .dark : .light })
+        .preferredColorScheme(appearance.map { $0 == .dark ? .dark : .light })
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { shell.leftForeground() }
+            if phase != .active { shell?.leftForeground() }
+        }
+    }
+
+    private var fade: Animation? { reduceMotion ? nil : .easeOut(duration: 0.12) }
+
+    /// What hides the page fades by itself. The same animation around all
+    /// of the view would also move controls that arrive with the page.
+    private func cover(_ phase: Shell.Phase, @ViewBuilder _ content: () -> some View) -> some View {
+        ZStack(content: content)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(fade, value: phase)
+            .animation(fade, value: shell?.retrying)
+    }
+}
+
+/// The native controls around the page: the ones it names or, until it has
+/// spoken, those of the last start. Without a last start they wait under the
+/// cover, so that its fall only uncovers them and no glass has to be built
+/// during its fade.
+private struct ShellControls: View {
+    let shell: Shell?
+    let chat: ChatSession
+    let start: StartLook?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let ready = shell?.phase == .ready
+        let navigation = start?.navigation ?? shell?.navigation
+        ZStack {
+            VStack {
+                Spacer(minLength: 0)
+                if let navigation, navigation.visible {
+                    AppTabBar(shell: shell, navigation: navigation)
+                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            // Before the page is ready the bar takes its place at once. Its
+            // entrance would otherwise still run when the cover falls.
+            .animation(reduceMotion || !ready ? nil : .easeOut(duration: 0.18), value: navigation?.visible)
+            .ignoresSafeArea(.keyboard)
+            // The shell keeps a tap on the remembered bar for the page.
+            .allowsHitTesting(ready || (shell != nil && start != nil))
+            .accessibilityHidden(!ready && start == nil)
+            if let controls = start?.controls ?? chat.controls, controls.showsHeader {
+                VStack {
+                    ChatHeader(chat: chat, controls: controls)
+                    Spacer(minLength: 0)
+                }
+                .ignoresSafeArea(.keyboard)
+                // Their menus come from the page.
+                .allowsHitTesting(ready && start == nil)
+                .accessibilityHidden(!ready || start != nil)
+            }
+        }
+    }
+}
+
+/// Glass shows on what lies behind it. Towards the field the ground of the
+/// start is a little darker, or lighter in the dark; a chat has its text.
+private struct StartGround: View {
+    let shown: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        LinearGradient(
+            stops: [.init(color: .clear, location: 0.45), .init(color: tone, location: 1)],
+            startPoint: .top, endPoint: .bottom
+        )
+        .ignoresSafeArea()
+        .opacity(shown ? 1 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: shown)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var tone: Color { scheme == .dark ? .white.opacity(0.2) : .black.opacity(0.14) }
+}
+
+/// The ground under the remembered start. It says that the page is still
+/// loading as late as the cover does, in the middle of the room above the
+/// field.
+private struct StartProgress: View {
+    let language: AppNavigation.Language
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var waiting = false
+
+    var body: some View {
+        GeometryReader { screen in
+            if waiting {
+                ProgressView()
+                    .accessibilityLabel(Text("Loading"))
+                    .position(x: screen.size.width / 2, y: max(0, screen.size.height - 190) / 2)
+            }
+        }
+        .background(Color(.ground).ignoresSafeArea())
+        .environment(\.locale, Locale(identifier: language.rawValue))
+        .task {
+            try? await Task.sleep(for: .milliseconds(1300))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { waiting = true }
         }
     }
 }

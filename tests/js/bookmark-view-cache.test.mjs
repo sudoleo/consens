@@ -21,8 +21,13 @@ function slice(start, end) {
 }
 
 function harness(views, { fetch = null } = {}) {
-  const win = { App: { chatScroll: {}, watch: {}, runRegistry: { findByBookmarkId: () => null }, usageLimit: { hide: vi.fn() } } };
-  const document = { body: { classList: { contains: () => false } }, querySelector: () => null };
+  // The phone menu (`menu`), the frames asked for and what happened, in order.
+  const page = { menu: false, frames: [], log: [], opening: false };
+  const win = { App: { chatScroll: { closeMenu() { if (page.menu) page.log.push("menu closes"); page.menu = false; } }, watch: {},
+    runRegistry: { findByBookmarkId: () => null }, usageLimit: { hide: vi.fn() } },
+    innerWidth: 390, requestAnimationFrame: run => page.frames.push(run) };
+  const document = { hidden: false, body: { classList: { contains: () => false } },
+    querySelector: selector => (selector === ".sidebar.active" ? page.menu : selector.includes("thread-opening") && page.opening) || null };
   const drawn = vi.fn();
   const cache = new Map();
   const details = new Map();
@@ -37,9 +42,11 @@ function harness(views, { fetch = null } = {}) {
     ${slice("async function renameBookmark(", "// Pin moves the chat")}
     window.renameBookmark = renameBookmark;`)(
     win, document, { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 }, () => true,
-    id => { active = id ?? active; }, () => true, () => {}, () => ({}), drawn, cache, 10, details, () => active,
+    id => { active = id ?? active; page.log.push(`row ${active}`); }, () => true,
+    () => { page.opening = false; }, id => { page.opening = true; page.log.push(`skeleton ${id}`); return {}; },
+    (bookmark, ...rest) => { page.log.push(`chat ${bookmark.id}`); drawn(bookmark, ...rest); }, cache, 10, details, () => active,
     () => {}, loadBookmarkView, null, 0, { warn() {}, error() {} }, fetch);
-  return { open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win };
+  return { open: win.openBookmark, rename: win.renameBookmark, drawn, cache, details, loadBookmarkView, win, page, document };
 }
 
 const turns = [
@@ -119,6 +126,62 @@ describe("a chat that is not in memory", () => {
     expect(said).toEqual(["opening a", "opening b", "failed"]);
     expect(win.App.showPopup).toHaveBeenCalledWith("This chat couldn’t be opened. Try again.");
     expect(drawn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a chat from the view cache chosen in the phone menu", () => {
+  // Both seen a moment ago, `b` on screen, the menu open over it.
+  async function overB() {
+    const app = harness({ a: [full, full, full], b: [other, other, other] });
+    await app.open("a");
+    await app.open("b");
+    app.page.menu = true;
+    app.page.log.length = 0;
+    return app;
+  }
+  async function paint(page) {
+    for (const run of page.frames.splice(0)) run();
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+
+  it("lets the menu leave and marks the row before it builds the chat", async () => {
+    const { open, page } = await overB();
+    const opened = open("a");
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(page.log).toEqual(["menu closes", "row a", "skeleton a"]);
+    await paint(page);
+    await opened;
+    expect(page.log).toEqual(["menu closes", "row a", "skeleton a", "chat a"]);
+    expect(page.opening).toBe(false);
+  });
+
+  it("opens only the chat of a second tap before that frame", async () => {
+    const { open, page } = await overB();
+    const first = open("a");
+    const second = open("b");
+    await paint(page);
+    await Promise.all([first, second]);
+    expect(page.log.filter(entry => entry.startsWith("chat"))).toEqual(["chat b"]);
+    expect(page.log.filter(entry => entry.startsWith("row")).at(-1)).toBe("row b");
+    expect(page.opening).toBe(false);
+  });
+
+  it("waits for nothing without the menu, on a wide window or in a hidden page", async () => {
+    for (const change of [app => { app.page.menu = false; }, app => { app.win.innerWidth = 1400; }]) {
+      const app = await overB();
+      change(app);
+      app.page.log.length = 0;
+      const opened = app.open("a");
+      expect(app.page.log.at(-1)).toBe("chat a");
+      expect(app.page.log).not.toContain("skeleton a");
+      await opened;
+    }
+    // No frame comes in a hidden page; the chat stands there all the same.
+    const app = await overB();
+    app.document.hidden = true;
+    await app.open("a");
+    expect(app.page.frames).toHaveLength(0);
+    expect(app.page.log.at(-1)).toBe("chat a");
   });
 });
 

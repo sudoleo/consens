@@ -68,83 +68,19 @@ extension ChatSession {
 struct ModelMenuButton: UIViewRepresentable {
     let chat: ChatSession
     let controls: ChatControls
-    var reviewers = false
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.menu = chat.systemMenu(reviewers ? .reviewers : .model)
+        button.menu = chat.systemMenu(.model)
         button.showsMenuAsPrimaryAction = true
         button.preferredMenuElementOrder = .fixed
-        button.accessibilityIdentifier = reviewers ? "chat.reviewers" : "chat.model"
+        button.accessibilityIdentifier = "chat.model"
         return button
     }
 
     func updateUIView(_ button: UIButton, context: Context) {
-        button.accessibilityLabel = reviewers ? controls.reviewers : controls.model
+        button.accessibilityLabel = controls.model
         let locale = Locale(identifier: controls.language.rawValue)
-        button.accessibilityHint =
-            reviewers
-            ? String(localized: "Choose reviewers", locale: locale) : String(localized: "Choose model", locale: locale)
-    }
-}
-
-struct StartMark: View {
-    let chat: ChatSession
-    let controls: ChatControls
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(.mark)
-                .resizable().scaledToFit()
-                .frame(width: 44, height: 32)
-                .opacity(scheme == .dark ? 0.32 : 0.25)
-                .accessibilityHidden(true)
-            if let label = controls.reviewers, !label.isEmpty {
-                if controls.guest {
-                    Button {
-                        chat.perform(.model)
-                    } label: {
-                        row(label)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(label)
-                } else {
-                    row(label)
-                        .accessibilityHidden(true)
-                        .overlay { ModelMenuButton(chat: chat, controls: controls, reviewers: true) }
-                }
-            }
-        }
-        .padding(.horizontal, 22)
-        .foregroundStyle(Color(.ink))
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-
-    private func row(_ label: String) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: -5) {
-                ForEach((controls.providers ?? "").split(separator: ",").prefix(6), id: \.self) { key in
-                    if let image = UIImage(named: "reviewer-" + key) {
-                        Image(uiImage: image)
-                            .resizable().scaledToFit().frame(width: 17, height: 17)
-                            .frame(width: 27, height: 27)
-                            .background(Color(.tertiarySystemFill), in: .circle)
-                            .background(Color(.ground), in: .circle)
-                            .overlay { Circle().stroke(Color(.ground), lineWidth: 1.5) }
-                    }
-                }
-            }
-            Text(verbatim: label)
-                .font(.subheadline.weight(.medium)).foregroundStyle(
-                    Color(.ink).opacity(contrast == .increased ? 0.88 : 0.68)
-                )
-                .multilineTextAlignment(.center)
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-        }
-        .frame(minHeight: 44)
-        .contentShape(.capsule)
+        button.accessibilityHint = String(localized: "Choose model", locale: locale)
     }
 }

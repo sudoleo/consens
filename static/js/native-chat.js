@@ -58,6 +58,16 @@
       && !window.pendingAttachments?.length && !App.quote?.has();
   }
 
+  // "Claude and DeepSeek cross-check". Three names and their marks no longer
+  // fit on a phone's line; from there on the app shows how many there are.
+  function namedReviewers(providers) {
+    const families = Array.isArray(window.MODEL_FAMILIES) ? window.MODEL_FAMILIES : [];
+    const names = providers.split(",").map(key => families.find(family => family?.provider === key)?.title);
+    if (names.length > 2 || !names.every(Boolean) || App.words.reviewerSetting() !== "always") return "";
+    return names.length === 1 ? App.t("{name} cross-checks", { name: names[0] })
+      : App.t("{first} and {last} cross-check", { first: names[0], last: names[1] });
+  }
+
   function optionsMenu(model) {
     const items = [];
     const choice = (button, symbol) => ({
@@ -118,7 +128,7 @@
     if (kind === "model" && !App.isGuest?.()) {
       rows = model.models ? Object.values(model) : model.reviewers?.children || [];
     } else if (kind === "reviewers" && !App.isGuest?.() && App.composer.isStartScreen()
-        && plainStart() && !input.value && !model.reviewers?.disabled) {
+        && plainStart() && !model.reviewers?.disabled) {
       rows = model.reviewers?.children || [];
     } else if (kind === "options" && !plus.disabled && !plus.hidden) {
       rows = optionsMenu(model);
@@ -202,15 +212,16 @@
     const latest = view === "thread" && !!section.querySelector(".chat-scroll-latest:not([hidden])");
     const tray = view === "thread" || view === "start" ? trayHeight(latest) : 0;
     const mark = menus && view === "start" && !text && !preview && plainStart();
-    const label = mark && byId("composerModelLabel");
+    // The reviewers stand above the field and stay there while one writes.
+    const label = menus && view === "start" && !preview && plainStart() && byId("composerModelLabel");
     const reviewers = label && !label.hidden ? label.textContent.trim() : "";
+    const providers = reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
+      ? byId("composerModelIcons")?.dataset.providers || "" : "";
     return {
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",
       menus: menus && wired && !!App.nativeModelMenu, demoPreview: preview,
       voice: voice && view === "web" ? App.dictation?.voice?.() ?? null : null,
-      mark, reviewers,
-      providers: reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
-        ? byId("composerModelIcons")?.dataset.providers || "" : "",
+      mark, reviewers, providers, named: providers ? namedReviewers(providers) : "",
       text: text.length > maxNativeText ? "" : text, caret: text.length > maxNativeText ? null : input.selectionEnd,
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,

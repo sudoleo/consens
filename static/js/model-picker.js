@@ -195,6 +195,37 @@
     document.getElementById("sidebarModelPicker")?.classList.toggle("is-invalid", count < 2);
   }
 
+  // What follows a changed selection draws the whole composer, in Compare the
+  // answer grid too. A lineup sets every family, so it is drawn once at its end.
+  let openLineups = 0;
+  let lineupChanged = false;
+
+  function selectionChanged() {
+    if (openLineups) {
+      lineupChanged = true;
+      return;
+    }
+    syncSidebarModelCount();
+    window.updateQuestionInputAccess?.();
+    // The composer trigger includes the selected provider count. Temporary
+    // compatibility exclusions must update it just like a manual toggle.
+    window.syncCustomModelPickers?.();
+    window.updateAgentModeUI();
+  }
+
+  function asOneLineup(change) {
+    openLineups += 1;
+    try {
+      return change();
+    } finally {
+      openLineups -= 1;
+      if (!openLineups && lineupChanged) {
+        lineupChanged = false;
+        selectionChanged();
+      }
+    }
+  }
+
   function setModelSelectionState(prefOrResponseId, isChecked, options = {}) {
     const pref = typeof prefOrResponseId === "string"
       ? getModelPrefByResponseId(prefOrResponseId)
@@ -265,19 +296,10 @@
       });
     }
 
-    syncSidebarModelCount();
-
-    if (typeof window.updateQuestionInputAccess === "function") {
-      window.updateQuestionInputAccess();
-    }
-
-    // The composer trigger includes the selected provider count. Temporary
-    // compatibility exclusions must update it just like a manual toggle.
-    window.syncCustomModelPickers?.();
-    window.updateAgentModeUI();
+    selectionChanged();
   }
 
-  window.restoreModelSelections = function () {
+  window.restoreModelSelections = () => asOneLineup(() => {
     // 1. Bestehende Logik für die Chat-Boxen (OpenAI, Mistral etc.)
     const families = storedFamilies();
     window.App.modelPrefs.forEach(pref => {
@@ -316,7 +338,7 @@
       }
       syncCustomModelPicker(consensusSelect);
     }
-  };
+  });
 
   // --- PRESETS (Daily/Open Models/High Quality + Custom) ---
 
@@ -387,28 +409,29 @@
     // Erst Platz schaffen, dann die bis zu sechs Preset-Familien setzen. So
     // kann ein altes Custom-Setup mit sechs anderen Familien den Cap nicht
     // waehrend der Umschaltung blockieren.
-    window.App.modelPrefs.forEach(pref => {
-      setModelSelectionState(pref, false, {
-        persist: false,
-        syncCheckbox: true,
-        animate: false
+    asOneLineup(() => {
+      window.App.modelPrefs.forEach(pref => {
+        setModelSelectionState(pref, false, {
+          persist: false,
+          syncCheckbox: true,
+          animate: false
+        });
       });
-    });
-    window.App.modelPrefs.forEach(pref => {
-      const model = preset.models?.[pref.provider];
-      if (!model) return;
-      const providerSelect = document.getElementById(pref.selectId);
-      const labelText = document.getElementById(pref.textId);
-      setPickerToValue(providerSelect, labelText, model);
-      setModelSelectionState(pref, true, {
-        persist: false,
-        syncCheckbox: true,
-        animate: false
+      window.App.modelPrefs.forEach(pref => {
+        const model = preset.models?.[pref.provider];
+        if (!model) return;
+        const providerSelect = document.getElementById(pref.selectId);
+        const labelText = document.getElementById(pref.textId);
+        setPickerToValue(providerSelect, labelText, model);
+        setModelSelectionState(pref, true, {
+          persist: false,
+          syncCheckbox: true,
+          animate: false
+        });
       });
+      select.value = value;
+      selectionChanged();
     });
-    select.value = value;
-    window.syncCustomModelPickers?.();
-    window.updateAgentModeUI?.();
     return value;
   }
 
@@ -477,14 +500,16 @@
     const families = storedFamilies();
     const quiet = { persist: false, syncCheckbox: true, animate: false };
     // Erst alle aus, dann ein: so blockiert der Familien-Cap keine Umstellung.
-    window.App.modelPrefs.forEach(pref => setModelSelectionState(pref, false, quiet));
-    window.App.modelPrefs.forEach(pref => {
-      const enabled = families[pref.key]?.enabled;
-      const fallback = document.getElementById(pref.checkId)?.defaultChecked === true;
-      setModelSelectionState(pref, enabled === undefined ? fallback : enabled, quiet);
+    asOneLineup(() => {
+      window.App.modelPrefs.forEach(pref => setModelSelectionState(pref, false, quiet));
+      window.App.modelPrefs.forEach(pref => {
+        const enabled = families[pref.key]?.enabled;
+        const fallback = document.getElementById(pref.checkId)?.defaultChecked === true;
+        setModelSelectionState(pref, enabled === undefined ? fallback : enabled, quiet);
+      });
+      applyTierDefaultModels(window.isUserPro === true);
+      window.restoreModelSelections();
     });
-    applyTierDefaultModels(window.isUserPro === true);
-    window.restoreModelSelections();
     window.syncCustomModelPickers?.();
     // Wie nach einem Stufenwechsel: Ueberschriften eines sichtbaren Laufs
     // gehoeren dessen Modellen, und Anhaenge passen zur neuen Auswahl.

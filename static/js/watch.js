@@ -382,7 +382,8 @@
   // steps aside while it is open (body.is-watch-view) and gets its scroll
   // position back when it returns. Changing views fades through: the old
   // view fades out, the new one fades in with a small rise; the switch
-  // itself never moves.
+  // itself never moves. Under the iPhone's tab bar only the second half runs:
+  // a native tab shows its page on the tap.
   // ------------------------------------------------------------------
 
   const WATCH_PAGE_PATH = "/app/watches";
@@ -395,6 +396,10 @@
   // The state a running fade is heading for: asking again for it (the
   // popstate that follows our own history.back()) must not restart it.
   let viewHeading = null;
+
+  function nativeTabs() {
+    return document.documentElement.classList.contains("native-tabs-ready");
+  }
 
   function dashEls() {
     return {
@@ -465,12 +470,7 @@
       swap();
       return;
     }
-    body.classList.add("is-view-out");
-    if (switchMoves && !open) body.classList.add("is-switch-out");
-    viewHeading = open;
-    viewTimer = setTimeout(() => {
-      if (token !== viewToken) return;
-      viewHeading = null;
+    const enter = () => {
       swap();
       body.classList.remove("is-view-out", "is-switch-out");
       body.classList.add("is-view-in");
@@ -481,9 +481,23 @@
         body.classList.add("is-view-settle");
         body.classList.remove("is-view-in", "is-switch-in");
         viewTimer = setTimeout(() => {
-          if (token === viewToken) body.classList.remove("is-view-settle");
+          if (token !== viewToken) return;
+          viewHeading = null;
+          body.classList.remove("is-view-settle");
         }, VIEW_IN_MS + 40);
       });
+    };
+    viewHeading = open;
+    if (nativeTabs()) {
+      enter();
+      return;
+    }
+    body.classList.add("is-view-out");
+    if (switchMoves && !open) body.classList.add("is-switch-out");
+    viewTimer = setTimeout(() => {
+      if (token !== viewToken) return;
+      viewHeading = null;
+      enter();
     }, VIEW_OUT_MS);
   }
 
@@ -571,10 +585,7 @@
       window.App.watchDashboard?.renderGuest?.();
       return;
     }
-    const rendering = window.App.watchDashboard?.render({ visit: true });
-    if (options.focus) {
-      Promise.resolve(rendering).then(() => window.App.watchDashboard?.focusWatch?.(options.focus));
-    }
+    window.App.watchDashboard?.render({ focus: options.focus });
   }
 
   // Guests see the page too: what a watch is, by example, and the way in --
@@ -585,7 +596,7 @@
     if (!onWatchPagePath()) {
       // iPhone tabs share one history entry. A queued browser Back would
       // otherwise undo a second tap on Watches after returning to Chat.
-      if (document.documentElement.classList.contains("native-tabs-ready")) {
+      if (nativeTabs()) {
         window.history.replaceState(null, "", WATCH_PAGE_PATH);
       } else {
         window.history.pushState({ watchPage: true }, "", WATCH_PAGE_PATH);

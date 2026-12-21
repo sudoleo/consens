@@ -132,6 +132,35 @@ describe('open_app', () => {
   });
 });
 
+// Umami loads beside /app and does not hold its start (partials/analytics.html).
+describe('an event before the tracker is there', () => {
+  function app() {
+    const { window: w, document: d } = loadScripts(['static/js/app-bootstrap.js'], {
+      body: '<script type="text/plain" data-before-send="consensioBeforeSend"></script>',
+    });
+    const tracked = [];
+    return { w, tracked, arrive() {
+      w.umami = { track: (name, data) => tracked.push([name, data]) };
+      d.querySelector('script[data-before-send]').dispatchEvent(new w.Event('load'));
+    } };
+  }
+
+  it('waits for it, and is sent once', () => {
+    const { w, tracked, arrive } = app();
+    w.trackUmamiEvent('login', { method: 'google', email: 'someone@example.com' });
+    arrive();
+    w.trackUmamiEvent('ask', { mode: 'agent' });
+    expect(tracked).toEqual([['login', { method: 'google' }], ['ask', { mode: 'agent' }]]);
+  });
+
+  it('does not pile up behind a blocked tracker', () => {
+    const { w, tracked, arrive } = app();
+    for (let i = 0; i < 50; i++) w.trackUmamiEvent('ask', { i });
+    arrive();
+    expect(tracked).toHaveLength(20);
+  });
+});
+
 describe('ask and answer', () => {
   function harness() {
     const events = [];

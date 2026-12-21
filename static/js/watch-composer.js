@@ -423,8 +423,8 @@
       return !line(task.value) && !line(goal.value);
     }
 
-    function collapsed() {
-      return options.mode === 'inline' && isEmpty() && !form.contains(document.activeElement) && !state.popover
+    function resting() {
+      return isEmpty() && !form.contains(document.activeElement) && !state.popover
         && !state.pressing && !state.busy && error.hidden;
     }
 
@@ -474,7 +474,9 @@
       task.readOnly = state.busy;
       goal.readOnly = state.busy;
       [when, goalAdd, goalClear, whenRow.button, goalRow.button].forEach(button => { button.disabled = state.busy; });
-      form.classList.toggle('is-collapsed', collapsed());
+      const rest = resting();
+      form.classList.toggle('is-resting', rest);
+      form.classList.toggle('is-collapsed', rest && options.mode === 'inline');
     }
 
     function setMode(mode) {

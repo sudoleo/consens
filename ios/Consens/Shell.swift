@@ -29,6 +29,11 @@ final class Shell {
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
+    /// The last start, shown in place of the cover until the page has said
+    /// how it stands. Nil when the next page will not be that start.
+    private(set) var start: StartLook?
+    /// The tab a finger chose, marked before the page has followed.
+    private(set) var landing: AppNavigation.Tab?
     /// The page's theme. Until the page says it, the one it said last time;
     /// nil only before it ever did (the system's then).
     private(set) var appearance: Appearance?
@@ -36,8 +41,15 @@ final class Shell {
     /// Without the page's word (an older web, a script that failed) the cover
     /// goes this long after the page arrived.
     static let coverLimit: Duration = .seconds(4)
+    /// How long a chosen tab stays marked when the page does not take the
+    /// tap, or is too old to say that it did.
+    static let landingLimit: Duration = .milliseconds(350)
+    /// How long the remembered start fills in for a page that said it is
+    /// ready before it named its controls. An older web never names them.
+    static let startLimit: Duration = .seconds(1)
 
     @ObservationIgnored private let memory: AppearanceMemory
+    @ObservationIgnored private let starts: StartMemory
     @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private var opening: URL?
     /// The page the shell started on, or the one a widget opened: "Try
@@ -54,18 +66,24 @@ final class Shell {
     @ObservationIgnored private var keyboard: KeyboardRelay?
     @ObservationIgnored private var keyboardDelivery: Task<Void, Never>?
     @ObservationIgnored private var keyboardEdge: KeyboardMotion?
+    /// Counts the taps on the bar. The page can still report the view of
+    /// an earlier tap while the latest is on its way.
+    @ObservationIgnored private var tap = 0
+    @ObservationIgnored private var answeredTap = 0
 
     init(
-        config: AppConfig, google: GoogleSignIn,
-        memory: AppearanceMemory = AppearanceMemory(store: Defaults()),
-        widgetCredentials: any OpsCredentialStore
+        config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
+        store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore
     ) throws {
         self.config = config
         self.google = google
-        self.memory = memory
+        self.chat = chat
+        memory = AppearanceMemory(store: store)
+        starts = StartMemory(store: store)
         entry = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
+        start = starts.remembered
         let relay = ShellRelay()
         let policy = HostPolicy(config: config)
         launchDictation = LaunchDictation(origin: config.origin)
@@ -93,7 +111,7 @@ final class Shell {
         page = WebPage(
             configuration: configuration, navigationDecider: Router(policy: policy, relay: relay),
             dialogPresenter: Dialogs())
-        chat = ChatSession(page: page, origin: config.origin)
+        chat.attach(page, origin: config.origin)
         #if DEBUG
             page.isInspectable = true
         #endif
@@ -103,7 +121,7 @@ final class Shell {
     /// The shell for this build. Release builds always show consens.io;
     /// a debug build may be pointed at a local server with
     /// `CONSENS_BASE_URL` (docs/ios-app.md).
-    static func launch() -> Shell {
+    static func launch(chat: ChatSession) -> Shell {
         let info = Bundle.main.object(forInfoDictionaryKey: "ConsensBaseURL") as? String
         #if DEBUG
             let override = ProcessInfo.processInfo.environment["CONSENS_BASE_URL"]
@@ -115,7 +133,7 @@ final class Shell {
         do {
             return try Shell(
                 config: AppConfig.resolve(infoValue: info, override: override),
-                google: GoogleSignIn(clientID: clientID),
+                google: GoogleSignIn(clientID: clientID), chat: chat,
                 widgetCredentials: KeychainCredentialStore(
                     accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)))
         } catch {
@@ -131,6 +149,7 @@ final class Shell {
         guard watching == nil else { return }
         watching = Task { [weak self] in await self?.reloadAfterCrashes() }
         entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
+        if entry != config.home { forgetStart() }
         open(entry)
         network.start { [weak self] in self?.networkReturned() }
         FilePicker.removeEarlierPicks()
@@ -154,6 +173,7 @@ final class Shell {
     func follow(_ link: URL) {
         guard let page = AppLink.page(for: link, at: config) else { return }
         entry = page
+        forgetStart()
         open(page)
     }
 
@@ -214,6 +234,7 @@ final class Shell {
         // A working page stays usable even if a later request fails.
         if phase != .ready {
             chat.endEditing()
+            forgetStart()
             phase = failure
         }
     }
@@ -237,6 +258,38 @@ final class Shell {
         retrying = false
         chat.handOffIfNeeded()
         phase = .ready
+        pageSpoke()
+        guard start != nil else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.startLimit)
+            self?.leaveStart()
+        }
+    }
+
+    /// The page's own controls take over from the remembered ones once they
+    /// are complete, in one step, and are what the next start will show.
+    private func pageSpoke() {
+        guard phase == .ready, let navigation, let controls = chat.controls else { return }
+        if controls.surface != .start || !controls.model.isEmpty { leaveStart() }
+        starts.confirm(controls, navigation)
+    }
+
+    /// The page gets the last tap that the remembered bar took for it.
+    private func leaveStart() {
+        guard start != nil else { return }
+        start = nil
+        guard let landing else { return }
+        if landing == navigation?.tab {
+            self.landing = nil
+        } else {
+            Task.immediate { await deliver(landing) }
+        }
+    }
+
+    /// Another page than the start is coming, or none.
+    private func forgetStart() {
+        start = nil
+        landing = nil
     }
 
     /// Back online while the offline view shows: it tries by itself.
@@ -254,6 +307,8 @@ final class Shell {
                 for try await event in page.navigations where event == .committed {
                     // A reload may land on a page that doesn't use the tab bar.
                     navigation = nil
+                    // The remembered bar takes taps for the page to come.
+                    if start == nil { landing = nil }
                     launchDictation.documentCommitted()
                     chat.committed()
                 }
@@ -261,6 +316,7 @@ final class Shell {
             } catch WebPage.NavigationError.webContentProcessTerminated {
                 guard !phase.failed || retrying else { continue }
                 if phase == .ready { phase = .covered }
+                forgetStart()
                 open(page.url ?? config.home)
             } catch {
                 // A failed navigation keeps the page that was there.
@@ -289,22 +345,61 @@ final class Shell {
         Task { [page] in _ = try? await page.callJavaScript("document.activeElement?.blur?.()") }
     }
 
+    /// A finger landed on the bar.
+    func touchedTab() {
+        haptics?.prepare(.selection)
+    }
+
+    /// Everything up to the first wait happens within the tap: the mark,
+    /// its tick and the keyboard do not depend on how busy the page is, or
+    /// on whether it is there yet. `previewed`: sliding across the bar has
+    /// already ticked.
     func select(_ tab: AppNavigation.Tab, previewed: Bool = false) async {
         launchDictation.invalidate()
-        guard phase == .ready, navigation?.visible == true else { return }
-        if tab != .chat, chat.controls?.visible == true {
-            await chat.finishEditing()
-            guard phase == .ready, navigation?.visible == true else { return }
+        // The page can answer by itself now, even if it has not named its
+        // controls. Before that `leaveStart` hands it the last tap.
+        if phase == .ready, navigation != nil { leaveStart() }
+        let launching = start != nil
+        guard launching || phase == .ready, let shown = start?.navigation ?? navigation, shown.visible else { return }
+        let marked = landing ?? shown.tab
+        tap += 1
+        if tab != marked {
+            landing = tab
+            if !previewed { haptics?.play(.selection) }
+        } else if tab == .chat {
+            if launching || chat.controls?.visible == true {
+                chat.focusStart(launching: launching)
+            } else {
+                // A tap on the bar can be the first interaction after launch. A
+                // focused HTML field alone then has no responder for its keyboard.
+                webView?.becomeFirstResponder()
+            }
         }
-        // A tap on the bar can be the first interaction after launch. A
-        // focused HTML field alone then has no responder for its keyboard.
-        if tab == .chat, navigation?.tab == .chat, chat.controls?.visible != true {
-            webView?.becomeFirstResponder()
+        if !launching { await deliver(tab) }
+    }
+
+    private func deliver(_ tab: AppNavigation.Tab) async {
+        let tap = tap
+        if tab != .chat, chat.controls?.visible == true { await chat.finishEditing() }
+        guard phase == .ready, navigation?.visible == true else {
+            if self.tap == tap { landing = nil }
+            return
         }
-        // A modal can open between touch-down and delivery. The page checks again.
-        _ = try? await page.callJavaScript(
-            "window.dispatchEvent(new CustomEvent(name, {detail: {tab, previewed}}))",
-            arguments: ["name": AppNavigation.eventName, "tab": tab.rawValue, "previewed": previewed])
+        // A modal can open between touch-down and delivery. The page checks
+        // again, and cancels the event when it takes the tap. It always
+        // gets `previewed`, as its own tick would be the second one.
+        let taken =
+            try? await page.callJavaScript(
+                "return !window.dispatchEvent(new CustomEvent(name, {cancelable: true, detail: {tab, previewed: true}}))",
+                arguments: ["name": AppNavigation.eventName, "tab": tab.rawValue]) as? Bool
+        guard self.tap == tap else { return }
+        answeredTap = tap
+        if landing == navigation?.tab { landing = nil }
+        // A page that takes the tap says where it went, if need be only once
+        // its scripts stand. The mark waits for that however long it takes.
+        guard landing != nil, taken != true else { return }
+        try? await Task.sleep(for: Self.landingLimit)
+        if self.tap == tap { landing = nil }
     }
 
     private var canRecordAtLaunch: Bool {
@@ -374,6 +469,8 @@ final class Shell {
             return .done()
         case .navigation(let state):
             navigation = state
+            if answeredTap == tap || state.tab == landing { landing = nil }
+            pageSpoke()
             return .done()
         case .chatControls(let state):
             // The first keystroke can precede both WebKit and the page's
@@ -382,6 +479,7 @@ final class Shell {
                 tell(KeyboardMotion(height: edge.height, duration: 0, curve: edge.curve))
             }
             chat.accept(state)
+            pageSpoke()
             return .done(completed: true)
         case .share(let content):
             guard let completed = await Presenter.share(content) else { return .refused(.failed) }

@@ -151,14 +151,24 @@
       ? `${listed.label} is unavailable right now. Using ${label} for your next message.`
       : `Previous model unavailable. Selected ${label} for your next message.`);
   }
+  // The list firebase.js asked for beside the status check, once, and only
+  // for this very sign-in; a promise of null where it failed.
+  function takeEarlyModels(user) {
+    const early = App.earlyAgentModels;
+    App.earlyAgentModels = null;
+    return early && early.user === user && early.generation === App.authState?.generation ? early.answer : null;
+  }
   async function loadModels() {
     if (!canUse() || catalogStatus !== "idle") return;
     const uid = catalogOwner;
     const user = window.auth.currentUser;
     const generation = ++loadGeneration;
+    const early = takeEarlyModels(user);
     catalogStatus = "loading";
     try {
       const { response, data } = await App.withRequestDeadline(async signal => {
+        const answered = early && await early;
+        if (answered) return answered;
         const token = await user.getIdToken();
         if (user !== window.auth?.currentUser || generation !== loadGeneration || signal.aborted) throw new Error('Account changed');
         const response = await fetch("/agent/models", { headers: { Authorization: `Bearer ${token}` }, signal });

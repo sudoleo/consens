@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signInWithCustomToken, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification, onIdTokenChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
+import { getAuth, initializeAuth, signInWithEmailAndPassword, signInWithCustomToken, signOut, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification, onIdTokenChanged } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
 import {
   GoogleAuthProvider,
   signInWithCredential,
@@ -9,6 +9,7 @@ import {
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
+  indexedDBLocalPersistence,
 } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth.js";
 
 // Loaded as part of the content-addressed head group. Keeping this dependency
@@ -31,7 +32,17 @@ if (!window.FIREBASE_CONFIG || !window.FIREBASE_CONFIG.apiKey) {
 // Initialisiere Firebase mit der globalen Konfiguration, die aus dem HTML kommt
 const app = initializeApp(window.FIREBASE_CONFIG);
 
-const auth = getAuth(app);
+// getAuth brings Firebase's pop-up resolver, and on a phone the SDK loads that
+// one's scripts and iframe (apis.google.com) before it says who is signed in.
+// The iPhone app never opens a pop-up or a redirect: Google signs in through
+// the app (startAppGoogleSignIn), and an app that cannot hides the button. A
+// call added there that needs one passes browserPopupRedirectResolver itself.
+// The first storage is where setPersistence below keeps the session. getAuth
+// moves it to IndexedDB while it starts (and leaves it there on the admin
+// pages), so the second one must be searched too, or that person is logged out.
+const auth = window.App?.native
+  ? initializeAuth(app, { persistence: [browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence] })
+  : getAuth(app);
 // Google's sign-in window and Firebase's own mails (password reset) in the
 // page's language (i18n.js sets App.lang on a German page).
 if (window.App?.lang === "de") auth.languageCode = "de";
@@ -324,6 +335,7 @@ function clearAuthenticatedUiState() {
   window.App.tokenBudget?.clear?.();
   window.App?.aiConsent?.clear?.();
   window.App?.dictation?.setAccount(null);
+  if (window.App) window.App.earlyAgentModels = null;
 
   ["watchUsageDisplay", "countdownDisplay"]
     .forEach(id => {
@@ -519,6 +531,29 @@ async function confirmRegistration(token) {
   }
 }
 
+// The first page of chats needs the account, not the answers of the status and
+// registration checks: it is asked for beside them. Drawn like the status only
+// once the app has started, and only for the account it was asked for.
+async function loadFirstBookmarks(user, token, generation) {
+  const firstPage = requestBookmarkPage(token);
+  // Taken after appStarted, where a failure draws the list's error.
+  firstPage.catch(() => {});
+  await appStarted;
+  if (bookmarksLoaded || !isCurrentAuthenticatedUser(user.uid, generation)) return;
+  const loaded = await loadBookmarks({ firstPage });
+  if (loaded && isCurrentAuthenticatedUser(user.uid, generation)) bookmarksLoaded = true;
+}
+
+// The Agent's model list, asked for beside the status check. It lies unused
+// until that check has allowed Agent, and agent-chat.js (loadModels) takes it
+// only for the very user and generation named here. null: it asks itself.
+function requestAgentModels(user, token, generation) {
+  const answer = fetch("/agent/models", { headers: { "Authorization": "Bearer " + token } })
+    .then(async response => (response.ok ? { response, data: await response.json() } : null))
+    .catch(() => null);
+  window.App.earlyAgentModels = { user, generation, answer };
+}
+
 // The signed-in user object (with its uid + auth generation) whose UI this
 // tab already set up. Firebase keeps the same User instance across its token
 // refreshes; a new sign-in brings a new one.
@@ -671,21 +706,23 @@ onIdTokenChanged(auth, async (user) => {
     const sessionKey = { user, key: `${user.uid}:${generation}` };
     if (initializedAuthSession?.user === user && initializedAuthSession.key === sessionKey.key) return;
 
-    // Settings and status each use their own bearer token. Apply them as
-    // they arrive, without adding the cookie request to the critical path
-    // for the model picker. Keep the cookie barrier for the rest of sign-in.
+    // Settings, chats, models and status each use their own bearer token.
+    // Apply them as they arrive, without adding the cookie request to the
+    // critical path. Keep the cookie barrier for the rest of sign-in.
     window.App.userSettings.start({ uid: user.uid, getToken: () => user.getIdToken() });
+    const chats = bookmarksLoaded ? null : loadFirstBookmarks(user, token, generation);
+    if (window.App.expectsAgent?.()) requestAgentModels(user, token, generation);
     const [statusLoaded] = await Promise.all([checkUserStatusOnLoad(user, token, generation), registration]);
     if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
+    // The status check has drawn the composer: a list it did not take is not needed.
+    window.App.earlyAgentModels = null;
 
     // 2) /usage carries the same tier and token account as /user_status; it
     // is only the second chance when that request failed.
     if (!statusLoaded) fetchUsageData(token, user.uid, generation);
 
     // 3) Bookmarks einmal pro Login laden
-    if (!bookmarksLoaded) {
-      bookmarksLoaded = await loadBookmarks();
-    }
+    await chats;
     if (!isCurrentAuthenticatedUser(user.uid, generation)) return;
     setBookmarksAccess(true);
     // The sidebar's watch count: the list the sign-in already loads (watch.js
@@ -3370,7 +3407,16 @@ function appendBookmarkPage(items) {
   for (const item of items) upsertBookmarkMeta(item, { prepend: false, nameIt: false, page });
 }
 
-async function loadBookmarks({ append = false, loadAll = false } = {}) {
+async function requestBookmarkPage(idToken, cursor = null) {
+  // 35 statt 30: auf einem grossen Monitor stand der "Load more"-Button
+  // sonst dauerhaft unter einer Liste, die ohnehin komplett sichtbar war.
+  const path = "/bookmarks?limit=35" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+  const response = await fetch(path, { headers: { "Authorization": "Bearer " + idToken } });
+  return { response, data: await response.json() };
+}
+
+// firstPage: the first page as already asked for (loadFirstBookmarks).
+async function loadBookmarks({ append = false, loadAll = false, firstPage = null } = {}) {
   if (!auth.currentUser || bookmarksLoading) return false;
   const requestUser = auth.currentUser;
   const requestUid = requestUser.uid;
@@ -3410,12 +3456,8 @@ async function loadBookmarks({ append = false, loadAll = false } = {}) {
     let extraPages = 0, more = false;
     do {
       const before = loadAll ? 0 : shownBookmarkRows(container);
-      // 35 statt 30: auf einem grossen Monitor stand der "Load more"-Button
-      // sonst dauerhaft unter einer Liste, die ohnehin komplett sichtbar war.
-      const path = "/bookmarks?limit=35" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-      const response = await fetch(path, { headers: { "Authorization": "Bearer " + idToken } });
-      if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
-      const data = await response.json();
+      const { response, data } = await (firstPage || requestBookmarkPage(idToken, cursor));
+      firstPage = null;
       if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
       // The first page names the projects; an open project's chats come
@@ -3553,8 +3595,8 @@ function syncActiveBookmark(bookmarkId = window.App.runRegistry?.opening?.() || 
 }
 window.addEventListener("consensio:run-registry-change", () => syncActiveBookmark());
 
-// While a chat that is not in memory loads, the thread already shows it:
-// its question and a quiet answer skeleton. The view of the
+// While a chat loads, or is built under the closing phone menu, the thread
+// already shows it: its question and a quiet answer skeleton. The view of the
 // chat before is only hidden (body.chat-opening), so a failed load gives it
 // back unchanged.
 function showChatOpening(bookmarkId) {
@@ -3653,8 +3695,15 @@ function bookmarkViewSignature(view) {
     view.running?.id || null]);
 }
 
+// Once the next frame is on screen; at once in a hidden page, which has none.
+const nextPaint = () => new Promise(resolve => {
+  if (document.hidden) resolve();
+  else window.requestAnimationFrame(() => setTimeout(resolve));
+});
+
 window.openBookmark = async function (bookmarkId) {
   if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return;
+  const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   // The tap is answered at once: the phone menu closes and the row is
   // marked before anything loads.
   window.App.chatScroll?.closeMenu?.();
@@ -3697,6 +3746,14 @@ window.openBookmark = async function (bookmarkId) {
     // load is never cached, so its row still loads it again.
     const onScreen = openedBookmarkId === bookmarkId && activeBookmarkId() === bookmarkId
       && !document.querySelector(".container > .thread-opening");
+    // Building a long chat takes longer than a frame: the phone menu starts
+    // to leave first. The skeleton under it, else the chat before would show
+    // once more. Without that menu nothing waits.
+    if (!onScreen && underMenu) {
+      showChatOpening(bookmarkId);
+      await nextPaint();
+      if (!viewIsCurrent()) return;
+    }
     if (!onScreen) show(cached);
     else if (fromWatches) window.App.chatScroll?.opened?.();
     trackAppEvent("app_bookmark_opened", { source: "cache" });

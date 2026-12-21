@@ -433,7 +433,7 @@ def test_menu_island_carries_the_watches_hint_until_watches_opens(browser, phase
 
 @pytest.mark.parametrize('width', [390, 1440])
 def test_one_line_thread_composer_is_a_pill(browser, phase4_server, width):
-    context, page = _real_firebase_page(browser, phase4_server)
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=with_agent_access)
     try:
         page.set_viewport_size({'width': width, 'height': 820})
         composer = page.locator('.chat-input-container')

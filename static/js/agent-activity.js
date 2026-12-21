@@ -638,6 +638,7 @@
     ], () => clearPreview(view));
   }
   function disclosure(view, open) {
+    if (open) buildSteps(view);
     const host = view.details.parentElement;
     const before = host.getBoundingClientRect().height;
     cancelMotion(view.disclosureMotion);
@@ -1987,6 +1988,7 @@
       }
       renderActivity(host, spec);
       const view = host?._agentActivity;
+      if (view) view.spec = spec;
       if (view?.wakeAfter) {
         const at = performance.now();
         view.workTimer = setTimeout(() => {
@@ -1999,6 +2001,15 @@
       offscreenUpdate = false;
       restore?.();
     }
+  }
+  // The steps a closed history waits for (renderActivity `stepsWaiting`),
+  // translated here: the opening motion measures them before the page's
+  // observer would get to them.
+  function buildSteps(view) {
+    if (!view.stepsWaiting) return;
+    view.stepsWanted = true;
+    renderActivity(view.details.parentElement, view.spec);
+    App.i18n?.flush();
   }
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
@@ -2077,6 +2088,11 @@
         event.preventDefault();
         const view = host._agentActivity;
         disclosure(view, !(view.disclosureTarget ?? details.open));
+      });
+      // Opened by anything but its own line, it is not empty either.
+      details.addEventListener('toggle', () => {
+        const view = host._agentActivity;
+        if (details.open && view?.details === details) buildSteps(view);
       });
     }
     const view = host._agentActivity;
@@ -2403,7 +2419,13 @@
     // 4 done", "2 of 4", "3 of 4"). An update that failed keeps its own line
     // ("Plan not updated").
     const firstPlan = tools.find(item => hasPlan(item) && item.status !== 'failed');
-    for (const item of events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
+    host.classList.toggle('has-vm-steps', tools.some(item => vmTools.has(item.name)));
+    // Most elements of a long chat are the steps in its closed histories. In
+    // the app a finished run builds them when its history is first opened.
+    // A browser keeps them all: its find-in-page searches and opens a
+    // closed <details>; the app has none.
+    view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
+    for (const item of view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
       && !(hasPlan(item) && item.status !== 'failed' && item !== firstPlan)) || isHold.has(item))) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
