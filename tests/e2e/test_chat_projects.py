@@ -58,11 +58,11 @@ def test_a_chat_moves_into_a_new_project_that_folds_finds_and_goes(journey):
     [project_id] = [entry['id'] for entry in stored['chat_state']['projects']['data']['projects']]
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id
     assert 'project_id' not in stored['bookmarks'][second['bookmark']]['data']
-    # Projects first, the chat under its project, the other one under Recent chats.
+    # Projects first, the chat under its project, the other one under its date.
     order = page.evaluate("() => [...document.getElementById('bookmarksContainer').children]"
                           ".filter(n => n.offsetParent).map(n => n.dataset.id || n.dataset.projectId || n.textContent.trim())")
     assert order[:3] == ['Projects', project_id, first['bookmark']], order
-    assert order.index(second['bookmark']) > order.index('Recent chats'), order
+    assert order.index(second['bookmark']) > order.index('Today'), order
     page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-open.png'))
 
     # Open after a reload, with its chat.

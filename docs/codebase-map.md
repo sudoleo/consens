@@ -4435,8 +4435,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Hinweise, Anhänge, neue Beispielfragen und Zeilen wachsen nach unten,
   `#verifyBanner` steht im DOM nach dem Composer und folgt dessen Verschiebung,
   ein Composer-Hinweis nimmt im Hero den Platz der Beispielfragen ein (B5).
-  **Startblock** ab 641 px Breite und 501 px Höhe. Über dem unveränderten
-  Eingabefeld steht mittig „What should we look into?“ (`.hero-invite`).
+  **Startblock** ab 641 px Breite und 501 px Höhe. Über dem Eingabefeld
+  steht mittig „What should we look into?“ (`.hero-invite`). Ab 1100 px
+  Breite erhält die erste Textzeile im neuen Chat 8 px zusätzlichen
+  Platz über den Bedienelementen. Mehrzeiliger Text wächst wie im Chat
+  anhand der tatsächlichen Zeilenhöhe.
   Temporäre Chats und Projekte behalten ihre eigene Begrüßung. Die drei
   Beispielfragen stehen darunter in Zeilen von mindestens 45 px. Die
   linken Symbole beginnen auf Höhe der Textkante `--hero-edge` und die
@@ -9705,11 +9708,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   (`App.chatList.sync/groupOf`) beobachtet `#bookmarksContainer` per
   `MutationObserver` und ordnet nach jeder Änderung zuerst die Projekte,
   dann die angehefteten Chats unter „Pinned“ (Listen-Meta `pinned`, neuester
-  `pinned_at` oben). Die übrigen Chats stehen ab 1100 px unter „Recent chats“
-  bzw. „Letzte Chats“, neueste zuerst. In schmaleren Fenstern gelten die
-  Datumsgruppen (Today, Yesterday, Previous 7 days, Previous 30 days,
-  dann Monat, dann Jahr). Ein Wechsel über 1100 px und der Tageswechsel
-  aktualisieren die Gruppen. Die Module, die Zeilen anlegen (`firebase.js`,
+  `pinned_at` oben). Die übrigen Chats stehen auf allen Bildschirmgrößen
+  nach Datum gruppiert, neueste zuerst (Today, Yesterday, Previous 7 days,
+  Previous 30 days, dann Monat bzw. Jahr). Um Mitternacht aktualisieren
+  sich die Gruppen nach lokaler Kalenderzeit. Die Module, die Zeilen anlegen (`firebase.js`,
   `run-view.js`), wissen nichts von Überschriften; ein Durchlauf ohne Abweichung
   schreibt nichts. Der Observer reagiert auf Änderungen der direkten Kinder
   und der Zeilenattribute. `sync()` verwirft die eigenen Mutationen vor der
