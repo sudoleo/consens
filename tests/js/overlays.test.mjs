@@ -62,7 +62,7 @@ describe("no browser windows and no full-screen glass (E1, G1)", () => {
             const menu = file === "static/css/overlays.css" && (selector.endsWith("[data-popover]:not([data-sheet])")
               || selector === ".confirm-dialog > .confirm-modal-content");
             const navigation = file === "static/css/native-navigation.css" &&
-              selector === 'html.native-tabs-ready #systemPromptModal[data-presentation="page"] :is(#settingsBackButton:not([hidden]), [data-settings-level="0"] #closeSystemPromptModal)';
+              selector === 'html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden])';
             if ((!menu && !navigation) || value.trim() !== "var(--menu-filter, none)") {
               offenders.push(`${file}:${lineOf(css, rule.start)}: ${selector}`);
             }

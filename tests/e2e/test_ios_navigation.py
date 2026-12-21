@@ -684,6 +684,76 @@ def test_a_guest_sees_sign_in_and_the_modal_owns_the_screen(browser, phase4_serv
         expect(page.locator("#watchDashboard")).to_be_hidden()
 
 
+@pytest.mark.parametrize("width", [320, 390])
+def test_profile_uses_its_tab_and_search_cancel_stays_in_profile(browser, phase4_server, width):
+    with phone(browser, phase4_server, width=width, lang="de", native_chat=True) as page:
+        tap(page, "profile")
+        state(page, "profile")
+        title = page.locator("#settingsTitle")
+        expect(title).to_have_text("Profil")
+        expect(page.locator("#closeSystemPromptModal")).to_be_hidden()
+        search = page.locator("#settingsSearch")
+        cancel = page.locator("#settingsSearchCancel")
+        expect(search).to_have_attribute("placeholder", "Einstellungen durchsuchen")
+        expect(cancel).to_be_hidden()
+        for query in ["", "Prüfer"]:
+            search.tap()
+            keyboard(page, 290)
+            state(page, "profile", False)
+            if query:
+                search.fill(query)
+                expect(page.locator("#settingsHits")).to_be_visible()
+            expect(cancel).to_have_accessible_name("Abbrechen")
+            cancel.tap()
+            keyboard(page, 0)
+            state(page, "profile")
+            expect(search).to_have_value("")
+            expect(search).not_to_be_focused()
+            expect(cancel).to_be_hidden()
+            expect(page.locator("#settingsTabMemory")).to_be_visible()
+        page.locator("#settingsTabMemory").tap()
+        state(page, "profile", False)
+        back = page.locator("#settingsBackButton")
+        expect(back).to_have_accessible_name("Zurück zu Profil")
+        expect(back.locator(".settings-back-label")).to_be_hidden()
+        expect(page.locator("#settingsPageTitle")).to_have_text("Gedächtnis")
+        box = back.bounding_box()
+        assert box["height"] >= 44 and box["width"] == 44
+        assert box["x"] + box["width"] + 8 <= page.locator("#settingsPageTitle").bounding_box()["x"]
+        back.tap()
+        state(page, "profile")
+        tap(page, "chat")
+        surface(page, "start")
+
+
+def test_profile_shows_only_a_fresh_allowance_and_restores_web_settings(browser, phase4_server):
+    with phone(browser, phase4_server, width=375) as page:
+        tap(page, "profile")
+        state(page, "profile")
+        account = page.locator("#settingsAccountRow")
+        quota = account.locator(".settings-account-quota")
+        expect(account).to_be_visible()
+        page.evaluate("App.tokenBudget.clear()")
+        expect(quota).to_be_hidden()
+        initial = account.bounding_box()["height"]
+        page.evaluate("App.tokenBudget.apply({limit: 100, used: 38}, {authoritative: true})")
+        expect(quota).to_have_text("Daily allowance · 62% left")
+        expect(quota).to_be_visible()
+        assert account.bounding_box()["height"] == initial
+        assert quota.bounding_box()["x"] + quota.bounding_box()["width"] <= account.locator(".settings-account-plan").bounding_box()["x"]
+        page.evaluate("App.tokenBudget.markStale()")
+        expect(quota).to_be_hidden()
+        page.evaluate("App.tokenBudget.apply({limit: 100, used: 100}, {authoritative: true})")
+        expect(quota).to_have_text("Daily allowance · 0% left")
+        page.set_viewport_size({"width": 844, "height": 390})
+        expect(page.locator("#settingsTitle")).to_have_text("Settings")
+        expect(page.locator("#settingsSearch")).to_have_attribute("placeholder", "Search")
+        expect(page.locator("#closeSystemPromptModal")).to_be_visible()
+        page.set_viewport_size({"width": 375, "height": 812})
+        expect(page.locator("#settingsTitle")).to_have_text("Profile")
+        expect(quota).to_be_visible()
+
+
 def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
     with phone(browser, phase4_server, refusal=True) as page:
         expect(page.locator("#toggleSidebarButton")).to_be_visible()
@@ -691,6 +761,11 @@ def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
         expect(page.locator("#mobileSidebarViews")).to_be_visible()
         expect(page.locator("#editSystemPromptBtn")).to_be_visible()
         expect(page.locator("#nativeHistoryHeader")).to_be_hidden()
+        page.locator("#editSystemPromptBtn").tap()
+        expect(page.locator("#settingsTitle")).to_have_text("Settings")
+        expect(page.locator("#closeSystemPromptModal")).to_be_visible()
+        page.locator("#settingsSearch").tap()
+        expect(page.locator("#settingsSearchCancel")).to_be_hidden()
 
 
 def test_native_tabs_return_to_chat_without_a_sheet_or_scrim(browser, phase4_server):

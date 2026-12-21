@@ -2416,6 +2416,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nach Bereichen gruppierte Trefferliste `#settingsHits` (`App.settingsSearch`,
   `settingsPhone.renderHits`). Ein Bereichsname wie „Konto“ findet dessen
   verfügbare Zeilen. Enter führt zum ersten Treffer, ohne ihn auszuführen.
+  Nach Bestätigung der nativen Tab-Leiste (`html.native-tabs-ready`) heißt
+  die Übersicht „Profil“. Zum Verlassen dienen die Tabs. Während der
+  Suche leert `#settingsSearchCancel` das Feld und setzt den Fokus auf
+  `#settingsTitle`. Unterseiten zeigen den Zurück-Pfeil mit dem Ziel als
+  zugänglichem Namen. Unter dem Kontonamen steht das heutige Restkontingent
+  aus `App.tokenBudget.view()`, solange ein aktueller Wert vorliegt.
+  Breitere Ansichten und ein abgelehnter Brückenaufruf erhalten die
+  regulären Einstellungen und die eigene Schließen-Taste.
   Die gemeinsame Kontoseite (`#accountSettingsSection`) zeigt oben
   `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
   (Stufe als Wert, öffnet `App.showAccessInfo`), „Daily allowance“

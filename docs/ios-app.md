@@ -216,6 +216,11 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Profil blendet an Ort und Stelle über. Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Das ausgeblendete Eingabefeld behält
   seinen Abstand zur Leiste, bis der nächste Chat seine Position vorgibt.
+- **Profil** zeigt den Tarif und das übrige Tageskontingent des Kontos.
+  Ein fehlender oder veralteter Wert bleibt verborgen. **Abbrechen**
+  beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
+  mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
+  Übersicht erreichbar, solange die Tastatur geschlossen ist.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
   Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf

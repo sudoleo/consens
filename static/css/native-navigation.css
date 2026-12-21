@@ -262,8 +262,8 @@ html.native-app {
   /* Like History, the overview has a single headline above Search. The
      deeper pages keep their own centered titles and Back button. */
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] [data-settings-level="0"] .settings-header {
-    min-height: calc(72px + env(safe-area-inset-top, 0px));
-    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    min-height: calc(68px + env(safe-area-inset-top, 0px));
+    padding-top: calc(4px + env(safe-area-inset-top, 0px));
   }
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] [data-settings-level="0"] #settingsTitle {
     position: static;
@@ -271,13 +271,31 @@ html.native-app {
     margin-left: 16px;
     color: var(--ink);
     opacity: 1;
-    font-size: min(28px, 7.3vw);
+    font-size: 28px;
     letter-spacing: var(--tracking-tight);
     line-height: 1.2;
     text-align: left;
   }
-  html.native-tabs-ready #systemPromptModal[data-presentation="page"] .settings-large-title {
-    display: none;
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] {
+    & .settings-large-title, & #closeSystemPromptModal { display: none; }
+    /* A delayed balance must not move the section under a finger. */
+    & #settingsAccountRow:not([hidden]) { min-height: 72px; }
+    & #settingsAccountRow:has(.settings-account-quota:not([hidden])) {
+      padding-block: 14px;
+      row-gap: 2px;
+      column-gap: 12px;
+      & .settings-account-monogram { grid-area: 1 / 1 / 3; }
+      & .settings-account-name { grid-area: 1 / 2; }
+      & .settings-account-plan { grid-area: 1 / 3 / 3; }
+      & .settings-row-chevron { grid-area: 1 / 4 / 3; }
+      & .settings-account-quota {
+        grid-area: 2 / 2;
+        white-space: normal;
+        color: var(--ink-2);
+        font-size: 14px;
+        line-height: 1.3;
+      }
+    }
   }
   html.native-tabs-ready #helpModal[data-presentation="page"] {
     & .faq-body { padding-inline: 16px; }
@@ -454,15 +472,18 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
 }
 
 @media (max-width: 640px) {
-  html.native-tabs-ready #systemPromptModal[data-presentation="page"] :is(#settingsBackButton:not([hidden]), [data-settings-level="0"] #closeSystemPromptModal) {
-    border-radius: var(--radius-pill);
+  html.native-tabs-ready #systemPromptModal[data-presentation="page"] #settingsBackButton:not([hidden]) {
+    border-radius: 50%;
     border: 1px solid var(--menu-edge);
     background: var(--menu-fill, var(--menu-panel));
     box-shadow: inset 0 1px 0 var(--menu-shine), 0 2px 6px rgb(0 0 0 / .045);
     -webkit-backdrop-filter: var(--menu-filter, none);
     backdrop-filter: var(--menu-filter, none);
-    padding-inline: 14px;
-    margin-inline: 10px;
+    width: 44px;
+    padding: 0 2px 0 0;
+    justify-content: center;
+    margin-inline: 12px;
+    & .settings-back-label { display: none; }
     &:active { opacity: .68; }
   }
   #systemPromptModal[data-presentation="page"] #dictationSetting.is-settings-page {

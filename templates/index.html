@@ -1096,7 +1096,7 @@
 
         {#- On a phone the header is the bar of a stack of pages
             (settings-phone.js): Back and the page's title once a section
-            is open, Done on the overview, a page's own Save. -#}
+            is open, Done on a standalone overview, a page's own Save. -#}
         <div class="settings-header">
           <button type="button" id="settingsBackButton" class="settings-back" hidden>
             <svg class="settings-back-icon" viewBox="0 0 12 20" aria-hidden="true" focusable="false"><path d="M10 2 2 10l8 8"/></svg>
@@ -1105,6 +1105,7 @@
           <h2 id="settingsTitle" tabindex="-1">Settings</h2>
           <h2 id="settingsPageTitle" class="settings-page-title" tabindex="-1" data-i18n-skip hidden></h2>
           <div class="settings-header-actions">
+            <button type="button" id="settingsSearchCancel" class="settings-bar-action" hidden>Cancel</button>
             <button type="button" id="settingsPageAction" class="settings-bar-action" data-i18n-skip hidden></button>
             <button id="helpButton" class="help-button" type="button" title="Help &amp; explanation"
               aria-label="Help and explanation">
@@ -1138,6 +1139,7 @@
           <button type="button" id="settingsAccountRow" class="settings-account-row" hidden>
             <span class="settings-account-monogram email-icon" aria-hidden="true" data-i18n-skip></span>
             <span class="settings-account-name" data-i18n-skip></span>
+            <span class="settings-account-quota" data-i18n-skip hidden></span>
             <span class="settings-account-plan" data-i18n-skip></span>
           </button>
           <button type="button" id="settingsGuestRow" class="settings-account-row is-guest" hidden>

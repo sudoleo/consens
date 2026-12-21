@@ -1686,6 +1686,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Ein Tipp öffnet die Registrierung. Schließen und „Neuer Chat“
       antippen. Die eigene Frage lässt sich eingeben. Den Abbruch auch
       während der Beispielfrage und während der Prüfung testen.
+- [ ] Auf dem iPhone im Profil „Prüfer“ suchen, einen Treffer öffnen
+      und über den Pfeil zurückkehren. „Abbrechen“ leert die Suche im
+      Profil und blendet die Tastatur aus. Bei „Gedächtnis“ und beim
+      Bearbeiten der Prüferanweisung stehen Pfeil, Titel und mögliche
+      Aktion getrennt. Das Kontingent stimmt mit dem Kontobereich überein.
 - [ ] Auf dem Desktop Modellmenü mit Enter öffnen. Pfeil rechts und links
       wechseln die Ebene, Escape führt zum Auslöser zurück. Plus-Menü,
       Modellauswahl und Prüfer in beiden Farbschemata und mit erhöhtem
