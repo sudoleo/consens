@@ -488,9 +488,9 @@
   // "Oeffnet sich, wenn man reintippt": auch dann, wenn der Fokus schon im
   // eingeklappten Feld sitzt (direkt nach dem Absenden bleibt er dort, wenn
   // die Tastatur offen bleibt). Capture-Phase, damit die Klasse weg ist,
-  // bevor der Autosizer die neue Hoehe misst. An empty field's input on a
-  // phone's start (the page announcing a cleared or re-labelled field) keeps
-  // the pill.
+  // bevor der Autosizer die neue Hoehe misst. An empty field the page only
+  // announces (another chat's empty draft, a cleared or re-labelled field)
+  // keeps the pill, on a phone's start unless the field has the focus.
   document.addEventListener("input", function (event) {
     const input = questionField();
     if (event.target !== input) return;
@@ -498,7 +498,7 @@
     // finish that motion, but never clip a wrapped line or a paste.
     if (phoneReveal && event.isTrusted && input.value
         && (!nativeDock() || input.scrollHeight > input.clientHeight)) cancelReveal();
-    if (dockedStart() && !input.value && document.activeElement !== input) return;
+    if (!event.isTrusted && !input.value && (!dockedStart() || document.activeElement !== input)) return;
     expand();
   }, true);
 

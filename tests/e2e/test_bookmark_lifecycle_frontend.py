@@ -399,6 +399,80 @@ def test_open_bookmark_stands_at_its_newest_question_without_a_ride(browser, pha
         context.close()
 
 
+@pytest.mark.parametrize('width', [1280, 390])
+def test_the_field_belongs_to_the_chosen_chat(browser, phase4_server, width):
+    """From the click on, the field is the chosen chat's: a message sent while
+    it still loads goes out there, and the draft of the chat before waits in
+    its own (composer-drafts.js). A one-line draft moves nothing."""
+    held, sent, errors = [], [], []
+
+    def setup(page):
+        page.set_viewport_size({'width': width, 'height': 800})
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.route('**/user_status', lambda r: _json(r, {'tier': 'pro', 'is_pro': True, 'agent_access': True, 'ai_consent': True}))
+        page.route('**/agent/models', lambda r: _json(r, CATALOG))
+        page.route('**/agent/chats/*/files*', lambda r: _json(r, {'files': [], 'documents': []}))
+
+        def agent(route):
+            sent.append(route.request.post_data_json)
+            _json(route, {'error': 'Refused for this test.', 'code': 'invalid_request'}, 422)
+        page.route('**/agent', agent)
+        for key, letter in (('alpha', 'a'), ('beta', 'b')):
+            serve(page, key, letter)
+
+    def serve(page, key, letter):
+        turn = {'id': letter * 32, 'question': f'Question in {key}', 'consensus': f'Answer in {key}. ' * 80, 'status': 'completed',
+                'mode': 'Agent', 'execution_mode': 'agent', 'position': 1}
+        bookmark = {'id': key, 'query': turn['question'], 'title': turn['question'], 'mode': 'Agent', 'chat_id': letter * 32,
+                    'turn_id': turn['id'], 'responses': {'consensus': turn['consensus']}}
+        page.route(f'**/bookmarks/{key}/conversation*',
+                   lambda r: _json(r, {'chat_id': letter * 32, 'turns': [turn], 'has_more': False}))
+        page.route(f'**/bookmarks/{key}', lambda r: held.append((r, {'bookmark': bookmark})))
+
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=setup)
+
+    def choose(key):
+        page.evaluate("id => { window.openBookmark(id); }", key)
+        page.wait_for_function("id => App.runRegistry.opening() === id", arg=key)
+
+    def arrive():
+        while held:
+            route, body = held.pop(0)
+            _json(route, body)
+
+    box = "() => { const b = document.querySelector('.chat-input-container').getBoundingClientRect(); return [b.top, b.height].map(Math.round); }"
+    try:
+        page.wait_for_function("() => document.getElementById('agentModelDropdown')?.dataset.catalog === 'ready'")
+        field = page.locator('#questionInput')
+        choose('alpha')
+        page.wait_for_timeout(200)
+        arrive()
+        expect(page.locator('#agentAnswerBody')).to_contain_text('Answer in alpha.')
+        page.wait_for_timeout(500)
+        empty = page.evaluate(box)
+        field.fill('Half a thought about alpha')
+        field.blur()
+        choose('beta')
+        expect(field).to_have_value('')
+        field.fill('Meant for beta')
+        page.locator('#sendButton').click()
+        page.wait_for_timeout(300)
+        assert sent == []
+        arrive()
+        page.wait_for_function("() => App.runRegistry.list().length === 1")
+        page.wait_for_function("() => App.runRegistry.list()[0].status === 'failed'")
+        assert [(body['chat_id'], body['question']) for body in sent] == [('b' * 32, 'Meant for beta')]
+        # Refused: back in its chat, and alpha's words are back in alpha.
+        expect(field).to_have_value('Meant for beta')
+        page.evaluate("() => { window.openBookmark('alpha'); }")
+        expect(field).to_have_value('Half a thought about alpha')
+        page.wait_for_timeout(500)
+        assert page.evaluate(box) == empty
+        assert errors == []
+    finally:
+        context.close()
+
+
 def test_choosing_a_chat_answers_at_once_and_loads_detail_and_transcript_together(browser, phase4_server):
     """The row is marked and the thread shows the chat's
     question with a skeleton at once; detail and transcript load side by
@@ -444,7 +518,6 @@ def test_choosing_a_chat_answers_at_once_and_loads_detail_and_transcript_togethe
 
         page.locator('.bookmark[data-id="first"]').click()
         # Both requests are out before either answered.
-        page.wait_for_function("() => true")
         page.wait_for_timeout(200)
         assert sorted(kind for kind, key, _ in held if key == 'first') == ['conversation', 'detail']
         expect(page.locator('.bookmark[data-id="first"]')).to_have_class(re.compile(r'(^|\s)is-active(\s|$)'))

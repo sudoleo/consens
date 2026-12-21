@@ -2167,6 +2167,9 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
   Während der Antwort bleibt Stop nutzbar und ein neuer Entwurf kann entstehen.
 - [ ] Ein Fehler/Stop vor dem Versand erhält Text und Zitat im Composer.
   Ein inzwischen neu geschriebener Entwurf oder anderer Chat bleibt unverändert.
+- [ ] In Chat A tippen, Zitat und Datei anhängen, Chat B öffnen: Das Feld ist
+  leer. Zurück in A steht alles wieder da, nach dem Neuladen noch der Text.
+  Auf dem Handy springt dabei nichts, und die Tastatur bleibt, wie sie war.
 - [ ] Im Browser lässt sich jede fertige Agent-Antwort über die Leiste
       kopieren, auch im Verlauf und nach dem Neuladen. Der Haken und die
       zugängliche Beschriftung „Kopiert“ erscheinen kurz, nichts daneben

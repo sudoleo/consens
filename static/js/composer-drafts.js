@@ -7,6 +7,10 @@
 // follows from the run registry (the chat that loads, the visible run, the
 // chosen chat), and this module only exchanges the content when that changes.
 // The files lie in the trays of attachments.js.
+//
+// The words survive a reload in this tab (sessionStorage), under the account
+// they belong to. Quotes and files stay in memory, a temporary chat's words
+// too, and a guest's question has its own place (app-bootstrap.js).
 
 (function () {
   "use strict";
@@ -20,14 +24,28 @@
   // Files wait in memory only (base64). Beyond this the drafts put aside
   // longest ago lose theirs.
   const MAX_FILE_CHARS = 60 * 1024 * 1024;
+  const STORE_KEY = "consensio.composerDrafts.v1";
+  const MAX_STORED_CHARS = 200000;
+  const SAVE_AFTER_MS = 400;
 
   // The drafts of the chats that are not on screen, oldest first:
   // key -> { text, quote, tray, temporary }.
   const drafts = new Map();
   let owner = { key: NEW };
+  // The account whose drafts were read at load, before Firebase confirmed it.
+  let account = "";
+  // The one of them that stands in the field since the first frame.
+  let seeded = "";
+  // Words brought by a link or a guest's question: a draft once edited.
+  let prefill = "";
+  // Runs whose words came back already.
+  const returned = new WeakSet();
+  let stored = true;
+  let saveTimer = 0;
 
   const field = () => document.getElementById("questionInput");
-  const join = (...texts) => texts.filter(text => text?.trim()).join("\n\n");
+  const typed = () => field()?.value || "";
+  const join = (...texts) => [...new Set(texts)].filter(text => text?.trim()).join("\n\n");
   const chars = tray => (tray?.files || []).reduce((sum, file) => sum + (file.data?.length || 0), 0);
 
   function placeOf(run) {
@@ -50,7 +68,7 @@
   }
 
   function take() {
-    return { text: field()?.value || "", quote: App.quote?.snapshot?.() || "",
+    return { text: typed(), quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
 
@@ -59,6 +77,7 @@
     if (tray) App.attachments?.exchange?.(tray);
     const input = field();
     if (!input) return;
+    seeded = "";
     input.value = text;
     // Also when both drafts are empty: a dictation started for the chat before
     // ends with it (dictation.js).
@@ -90,7 +109,7 @@
 
   // The older message first, as in the field (agent-chat.js flushQueue).
   // ``after``: words of the same message that came back before these.
-  function merge(draft, { text = "", quote = "", files = [], after = "" }) {
+  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "" }) {
     const led = after && draft.text.startsWith(after);
     draft.text = led ? join(after, text, draft.text.slice(after.length).trimStart()) : join(text, draft.text);
     if (quote && !draft.quote) draft.quote = quote;
@@ -111,40 +130,131 @@
       const draft = drafts.get(next.key);
       drafts.delete(next.key);
       if (!moved) {
-        keep(owner.key, { ...take(), temporary: owner.temporary });
+        // A prefill took the field from a draft: both are this chat's.
+        const older = drafts.get(owner.key) || {};
+        keep(owner.key, { ...merge(take(), older), temporary: owner.temporary });
         put(draft);
-      } else if (draft) put(merge(take(), { ...draft, files: draft.tray?.files }));
+      } else if (draft) put(merge(take(), draft));
     }
+    const changed = next.key !== owner.key;
     owner = next;
     // A temporary chat's draft ends with it. While another chat only loads,
     // the temporary one is still there and may come back.
     if (!App.runRegistry?.opening?.()) {
       for (const [key, draft] of drafts) if (draft.temporary && key !== owner.key) forgetDraft(key);
     }
+    if (changed) save();
   }
 
   // The switch turned on or off over a new chat: the same field.
   const isNew = ({ key, runId }) => !runId && (key === NEW || key === TEMPORARY);
 
-  // Logout, another account: nothing of this one stays behind.
+  // Logout, another account: nothing of this one stays behind, also when the
+  // session this page expected at load turns out to have ended.
   function forget() {
     for (const key of [...drafts.keys()]) forgetDraft(key);
     App.attachments?.exchange?.(null);
     App.quote?.clear?.();
     owner = place();
+    if (seeded) put();
+    write(null);
   }
+
+  // ---- What a reload finds again -------------------------------------------
+  const uidNow = () => {
+    const session = App.expectedSession?.();
+    return session?.verified && session.uid || "";
+  };
+
+  function write(record) {
+    clearTimeout(saveTimer);
+    try {
+      if (record) window.sessionStorage.setItem(STORE_KEY, JSON.stringify(record));
+      else window.sessionStorage.removeItem(STORE_KEY);
+      return true;
+    } catch (_) {
+      // Blocked or full. The record before would bring back words sent since.
+      try { window.sessionStorage.removeItem(STORE_KEY); } catch (_) { /* blocked */ }
+      return !record;
+    }
+  }
+
+  // The chat a reload finds in the list: the server has it.
+  const onServer = run => run.basis?.bookmarkId
+    || (run.config?.executionMode === "agent" ? !run.metadata?.unsent : run.bookmark.uiReady);
+
+  function save() {
+    const uid = uidNow();
+    if (!uid) { write(null); return; }
+    const runs = App.runRegistry?.list?.() || [];
+    const lost = new Set(runs.filter(run => !onServer(run)).map(run => placeOf(run).key));
+    const texts = new Map();
+    const add = (key, text) => {
+      const place = lost.has(key) ? NEW : key;
+      if (text?.trim()) texts.set(place, join(texts.get(place), text));
+    };
+    // A message on its way that no server has yet.
+    for (const run of runs) {
+      const { key, temporary } = placeOf(run);
+      if (run.metadata?.unsent && !temporary && !returned.has(run) && App.runRegistry.isExecuting(run.runId)) add(key, run.metadata.draftQuestion);
+    }
+    // While the agent asks for a key, what is typed may be that key.
+    const secret = document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input");
+    if (!owner.temporary && !secret && typed() !== prefill) add(owner.key, typed());
+    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.text);
+    let left = MAX_STORED_CHARS;
+    const list = [...texts].filter(([, text]) => {
+      if (text.length > left) return false;
+      left -= text.length;
+      return true;
+    }).slice(0, MAX_DRAFTS);
+    stored = write(list.length ? { uid, drafts: list.reverse() } : null) && list.length === texts.size;
+  }
+
+  function read() {
+    let record = null;
+    try { record = JSON.parse(window.sessionStorage.getItem(STORE_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+    account = uidNow();
+    if (!account || record?.uid !== account || !Array.isArray(record.drafts)) return;
+    for (const entry of record.drafts.slice(-MAX_DRAFTS)) {
+      if (typeof entry?.[0] === "string" && typeof entry[1] === "string") keep(entry[0], { text: entry[1], quote: "", tray: null });
+    }
+  }
+  read();
+
+  // app-bootstrap.js, before the first paint: the new chat's draft.
+  function first() {
+    seeded = drafts.get(NEW)?.text || "";
+    drafts.delete(NEW);
+    return seeded;
+  }
+
+  document.addEventListener("input", event => {
+    if (event.target !== field()) return;
+    clearTimeout(saveTimer);
+    // Sent, or taken back: gone from the store at once.
+    if (!typed()) { seeded = ""; save(); }
+    else saveTimer = setTimeout(save, SAVE_AFTER_MS);
+  }, true);
+  window.addEventListener("pagehide", save);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
+  window.addEventListener("consensio:auth-state", event => {
+    if (account && event.detail?.uid !== account) forget();
+    account = event.detail?.uid || "";
+    save();
+  });
 
   // A message that did not go out returns to its chat: into the field when
   // that chat is on screen, else into its draft. True when it is in the field.
   function giveBack(context, message) {
     follow();
+    if (message.text) returned.add(context);
     const { key, temporary } = placeOf(context);
-    if (key === owner.key) {
-      put(merge(take(), message));
-      return true;
-    }
-    if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, message));
-    return false;
+    const here = key === owner.key;
+    if (here) put(merge(take(), message));
+    else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, message));
+    save();
+    return here;
   }
 
   window.addEventListener("consensio:run-registry-change", event => {
@@ -154,11 +264,17 @@
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
+    first,
+    // Words the field got from elsewhere (app-bootstrap.js).
+    prefilled: text => { prefill = text; },
+    // Nothing typed since the page loaded: empty, or the draft as it was.
+    untouched: () => !typed().trim() || typed() === seeded,
     giveBack,
+    save,
     forget,
     // A deleted chat's draft goes with it.
-    drop: forgetDraft,
+    drop: key => { forgetDraft(key); save(); },
     // Something waits that a reload would lose (app-update.js).
-    waiting: () => drafts.size > 0,
+    waiting: () => [...drafts.values()].some(draft => !stored || draft.quote || draft.tray || draft.temporary),
   });
 })();

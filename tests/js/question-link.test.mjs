@@ -142,6 +142,35 @@ describe("a question brought by the address", () => {
     expect(window.location.hash).toBe("");
   });
 
+  // composer-drafts.js. As in the page, the head scripts run before the field
+  // is parsed.
+  it.each([
+    ["a new chat's own draft", "/app", {}, "u1", "Half a thought"],
+    ["a link", "/app#q=From%20a%20link", {}, "u1", "From a link"],
+    ["the question asked before the sign-in", "/app",
+      { [DRAFT_KEY]: JSON.stringify({ text: "Asked as a guest", at: Date.now() }) }, "u1", "Asked as a guest"],
+    ["nothing of another account", "/app", {}, "u2", ""],
+  ])("puts %s into the field before the first paint", async (_, address, storage, uid, expected) => {
+    const { window, document } = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/composer-autosize.js",
+      "static/js/app-bootstrap.js", "static/js/auth-session-state.js", "static/js/run-registry.js", "static/js/composer-drafts.js"], {
+      body: "",
+      before(window) {
+        window.history.replaceState(null, "", address);
+        window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+        Object.entries({ id_token: token(uid), ...storage }).forEach(([key, value]) => window.localStorage.setItem(key, value));
+        window.sessionStorage.setItem("consensio.composerDrafts.v1", JSON.stringify({ uid: "u1", drafts: [["new", "Half a thought"]] }));
+      },
+    });
+    contexts.push({ window });
+    document.body.innerHTML = BODY;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(field(document).value).toBe(expected);
+    window.dispatchEvent(new window.Event("pagehide"));
+    // The draft a link took the place of is still there.
+    expect(JSON.parse(window.sessionStorage.getItem("consensio.composerDrafts.v1") || "null")?.drafts)
+      .toEqual(uid === "u1" ? [["new", "Half a thought"]] : undefined);
+  });
+
   it("keeps UIKit edits through the programmatic reset at sign-in, but accepts explicit deletion", () => {
     const { window, document } = open("/app");
     const input = field(document);

@@ -1175,12 +1175,29 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chatwechsel. Höchstens 20 Entwürfe, Dateien zusammen bis 60 MB (base64),
   die ältesten verlieren sie zuerst; `cleared` (Abmeldung, Kontowechsel)
   vergisst alles. Der Entwurf eines temporären Chats endet, sobald ein
-  anderer wirklich steht. `App.composerDrafts` = `{giveBack, forget, drop, waiting}`:
+  anderer wirklich steht.
+  **Neuladen:** Die Texte (nie Zitate, Dateien oder temporäre Chats) stehen im
+  sessionStorage `consensio.composerDrafts.v1` = `{uid, drafts: [[chat, text], …]}`,
+  zusammen bis 200.000 Zeichen, die neuesten zuerst und nie gekürzt.
+  Geschrieben wird beim Chatwechsel und beim Verlassen sofort, beim Tippen
+  400 ms später. Ein anderes oder kein Konto verwirft den Eintrag, auch den
+  Entwurf, der schon im ersten Bild stand. Eine Nachricht vor ihrem Request
+  (`metadata.unsent`, etwa beim Hochladen) zählt als Entwurf ihres Chats und
+  geht mit `rememberPending` in den Lauf-Eintrag über. Chats, die noch kein
+  Server kennt, legen ihre Worte unter „neu“ ab. Nicht gespeichert wird,
+  was im Feld steht, solange der Agent nach einem Schlüssel fragt, und eine
+  unveränderte Vorbefüllung (`prefilled`: `#q=`, Frage eines Gasts). Die hat im
+  ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
+  (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
+  voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
+  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, save, forget, drop, waiting}`:
   `giveBack(context, {text, quote, files, after})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `drop(id)` gehört
-  zum gelöschten Chat, und `waiting()` hält das automatische Neuladen auf
-  (`app-update.js`). Tests: `tests/js/composer-drafts.test.mjs`.
+  zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
+  es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
+  nichts getippt wurde (`app-update.js`).
+  Tests: `tests/js/composer-drafts.test.mjs`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,
@@ -5647,7 +5664,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Apple-Audit B7; ein vorne gelernter Build lädt beim nächsten Verlassen sofort,
   ohne neue Anfrage) — und nur im Leerlauf: kein Lauf/keine
   Aktion (`runRegistry.activeCount()`), leerer Composer, kein Anhang/Import,
-  kein Zitat, kein befülltes fokussiertes Textfeld, kein offenes `.modal` oder
+  kein Zitat, kein Entwurf, der das Neuladen nicht überlebt
+  (`composerDrafts.waiting`), kein befülltes fokussiertes Textfeld, kein offenes `.modal` oder
   `dialog` (angedockter Leser zählt nicht) und nichts Ungespeichertes im Bild
   (Start, Watch-Seite oder gespeicherter Chat; ein Gast-Ergebnis oder ein
   fehlgeschlagener Lauf blockiert). Vor `location.reload()` merkt es sich in
@@ -11958,7 +11976,8 @@ Browser entfernt die alten localStorage-Schlüssel
 (`consensio.agentPreferences.v1/.v2`, `user-settings.js` `dropRetired`).
 **Bewusst im Browser** bleiben Theme,
 Sidebar-Breite/-Zustand, `agentShellExpected` (vor dem ersten Paint nötig,
-gerätebezogen), der Fragen-Entwurf (würde bei jedem Tastendruck schreiben), der
+gerätebezogen), die Entwürfe im Eingabefeld (`composer-drafts.js`; sie würden
+bei jedem Tastendruck schreiben), der
 eigene OpenRouter-Key (fremdes Geheimnis), das Analytics-Opt-out, gesehene
 Hinweise und alles im sessionStorage.
 
@@ -16907,6 +16926,10 @@ einen Handler: `compare`, `choose-model`, `reload`, `google-consent`
 Eine Nicht-SSE-4xx-Antwort von `POST /agent` ohne angenommenen Turn gilt als
 nicht gesendet: Entwurf/Zitat kommen zurück, keine Recovery, kein „Failed“-
 Sidebar-Eintrag (Folgefrage: Zeile kehrt zum gespeicherten Chat zurück).
+Ausnahme ist die erste Nachricht eines neuen Chats, deren Worte nicht ins Feld
+zurückkamen (ein anderer Chat ist offen, oder im Feld steht schon Neueres):
+Ihre Zeile bleibt als „Failed“ stehen, weil nur sie zu den Worten führt. Der
+nächste Versuch aus ihrer Ansicht ersetzt sie.
 `agent_token_reservation`/`agent_tokens_exhausted` erhalten Klartext mit
 Rücksetzzeit in Ortszeit und Aktionen; ohne Antworttext kehrt die Frage in den
 Composer zurück. Budget-Polling läuft nur im Agent-Modus: alle 5 min, bei

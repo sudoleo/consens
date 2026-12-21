@@ -573,7 +573,9 @@
           saveQuestionDraft(linked, true);
         }
       }
-      const draft = waiting || linked;
+      // The account's own draft of a new chat (composer-drafts.js) comes last.
+      const draft = waiting || linked || (!input.value && window.App.composerDrafts?.first()) || "";
+      if (waiting || linked) window.App.composerDrafts?.prefilled(draft);
       if (draft) {
         input.value = draft;
         draftSeeded = true;

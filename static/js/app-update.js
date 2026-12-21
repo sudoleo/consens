@@ -154,7 +154,7 @@
       const untouchedStart = document.body.classList.contains("is-hero")
         && !App.runRegistry?.visible?.()
         && !App.runRegistry?.getSelectedConversationIdentity?.()
-        && !String(document.getElementById("questionInput")?.value || "").trim();
+        && App.composerDrafts.untouched();
       if (state.uid !== record.uid || !untouchedStart) return;
       // The chat opens where the reader left it, held there while its late
       // layout settles, instead of at its newest question.

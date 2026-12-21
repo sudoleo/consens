@@ -5264,7 +5264,7 @@ describe("agent turns that outlive their connection", () => {
   // queue, and the waiting message was gone without a word. The turn is
   // shown and the message goes out after it, as
   // it would have; a turn the server no longer knows says what was not sent.
-  it("keeps the waiting messages of a turn long over and says those of a turn that is gone", async () => {
+  it("keeps the waiting messages of a turn long over and gives back those of a turn that is gone", async () => {
     const waiting = [{ text: "Danach bitte kürzer", state: "queued" }];
     const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, queue: waiting,
       body: { chat_id: CHAT, question: "Question", client_request_id: "req-late", bookmark_id: "b_late", recover_only: false,
@@ -5295,8 +5295,10 @@ describe("agent turns that outlive their connection", () => {
     await selectAgent(w);
     await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null));
     expect(w.App.runRegistry.list()).toHaveLength(0);
+    // The chat never came to be: the words are the new chat's.
+    expect(w.document.getElementById("questionInput").value).toBe("Danach bitte kürzer");
     expect(w.App.showPopup).toHaveBeenCalledWith(
-      "Not sent: “Danach bitte kürzer”. The response it waited for is no longer there.");
+      "Your waiting message is back in the field: the response ended before it could take it.");
     dom.window.close();
   });
 

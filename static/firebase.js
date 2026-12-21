@@ -3682,6 +3682,8 @@ window.openBookmark = async function (bookmarkId) {
     hideChatOpening();
     openedBookmarkId = bookmarkId;
     loadSingleBookmarkUI(view.bookmark, view.turns, { conversationLoadFailed: view.conversationLoadFailed, running: view.running });
+    // A saved chat opens with its field unfolded, also with an empty draft.
+    window.App.composer?.expand?.();
     window.App.chatScroll?.opened?.();
   };
   // A chat seen a moment ago is there at once and checked in the background;

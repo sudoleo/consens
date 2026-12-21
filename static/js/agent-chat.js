@@ -1496,7 +1496,17 @@
   }
   // A message the server refused before starting leaves no sidebar entry:
   // a new chat's run row disappears, a follow-up's row returns to its saved chat.
+  // Only a new chat's message whose words did not come back into the field
+  // (another chat was open, or a newer draft stood there) keeps its row:
+  // nothing else leads back to them.
   function releaseRunRow(context) {
+    if (!context.basis?.bookmarkId) {
+      if (!registry.onScreen(context.runId) && !context.metadata.resumed && !context.config.temporary) return;
+      // Its words first: with the row its field becomes the new chat's, where
+      // another draft may wait.
+      if (!context.metadata.resumed && restoreUnsentDraft(context) === false) return;
+      context.bookmark.released = true;
+    }
     context.bookmark.uiReady = true; // run-view.ensureRunRow must not recreate the row
     const row = document.querySelector(`.bookmark.run-entry[data-run-id="${cssId(context.runId)}"]`);
     if (!row) return;
@@ -1507,8 +1517,8 @@
   }
   // A message that was not sent goes back to its chat (composer-drafts.js),
   // with its quotation and its files. Beside a newer draft in the field its
-  // words stay in the thread, where the pencil still brings them back; its
-  // files have no other place than the field.
+  // words stay in the thread, where the pencil still brings them back (then
+  // false); its files have no other place than the field.
   function restoreUnsentDraft(context) {
     if ((context.metadata.requestSent && !context.metadata.restoreDraft) || context.metadata.draftRestored
         || !registry.isAuthCurrent(context)) return;
@@ -1517,7 +1527,7 @@
     const here = registry.onScreen(context.runId);
     if (here && (document.getElementById('questionInput')?.value || App.quote?.text?.())) {
       if (files.length) App.composerDrafts?.giveBack(context, { files });
-      return;
+      return false;
     }
     if (here && context.basis) registry.selectConversationBasis(context.basis);
     App.composerDrafts?.giveBack(context, { text: context.metadata.draftQuestion, quote: context.metadata.quotedContext, files });
@@ -1933,6 +1943,24 @@
     const start = queue.map(item => item.text).join("\n\n").replace(/\s+/g, " ").trim();
     return start.length > 60 ? `${start.slice(0, 59)}…` : start;
   }
+  // Waiting messages that can't go out after their response, back in their
+  // chat (composer-drafts.js), and the line that says so leads there.
+  function returnWaiting(context, queue, message, after = "") {
+    const text = queue.map(item => item.text).join("\n\n");
+    if (App.composerDrafts?.giveBack(context, { text, after })) {
+      App.showPopup?.("Your waiting message is back in the field: the response ended before it could take it.");
+    } else if (context.config.temporary) App.showPopup?.(message);
+    else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
+  }
+  function openChatOf(context) {
+    // A first message that was not sent has only its run, or not even that.
+    if (context.bookmark.released) document.getElementById("newRunButton")?.click();
+    else if (context.metadata.unsent && !context.basis?.bookmarkId) {
+      App.chatScroll?.closeMenu?.();
+      App.watch?.leave?.();
+      if (registry.show(context.runId)) App.chatScroll?.opened?.();
+    } else window.openBookmark?.(context.bookmark.id);
+  }
   // The response is over: what it did not read goes out now, or back into
   // the field when it stopped or failed.
   function flushQueue(context, reason = "") {
@@ -1952,11 +1980,10 @@
     const input = window.document?.getElementById("questionInput");
     if (!input) return;
     // Another chat is open now: its field and its mode are not this
-    // message's. Said, never sent there.
-    const elsewhere = () => {
-      App.showPopup?.(App.t("Not sent: “{text}”. You had opened another chat before the response ended.",
-        { text: queueStart(queue) }));
-    };
+    // message's. It waits in its own chat, never sent from here.
+    const elsewhere = () => returnWaiting(context, queue,
+      App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
+      context.metadata.draftRestored ? context.metadata.draftQuestion : "");
     if (!registry.onScreen(context.runId)) { elsewhere(); return; }
     if (context.status === "succeeded" && !input.value.trim()) {
       setTimeout(() => {
@@ -2787,10 +2814,9 @@
         const waiting = restoreQueue(record.queue);
         if (state === "over" || (state === "long over" && !waiting.length)) {
           dropPending(uid, record);
-          if (waiting.length) {
-            App.showPopup?.(App.t("Not sent: “{text}”. The response it waited for is no longer there.",
-              { text: queueStart(waiting) }));
-          }
+          // A chat whose first message the server does not know is no chat.
+          if (waiting.length) returnWaiting({ metadata: {}, config: {}, bookmark: { id: record.body.bookmark_id, released: !record.followup } },
+            waiting, App.t("Not sent: “{text}”. The response it waited for is no longer there.", { text: queueStart(waiting) }));
           continue;
         }
         resume(record, uid);
@@ -3380,6 +3406,7 @@
       // Never offer "Check saved answer" or keep a Failed sidebar row for a
       // message that the server refused before starting it.
       context.metadata.requestSent = false;
+      context.metadata.unsent = true;
       context.metadata.recoverable = false;
       // "You’re offline. Your message is back in the box." says it already.
       context.consensus.error.message = NOT_SENT_ALREADY_SAYS.has(App.userError.kind(error)) ? reason : `Message not sent. ${reason}`;
@@ -3388,6 +3415,7 @@
       // An admission refusal produced no answer: offer the question again.
       context.metadata.recoverable = false;
       context.metadata.restoreDraft = true;
+      context.metadata.unsent = true;
     } else if (code === 'hold_timeout' && !context.consensus.streamText) {
       // A pause nobody decided ends the run with nothing saved to check:
       // Retry stays, "Check saved answer" would find nothing.
@@ -3455,6 +3483,7 @@
       : retry ? retry.projectId || null : App.chatProjects?.armed?.() || null;
     let context, signal;
     let refused = null;
+    const before = registry.visible();
     // The run is created and started as one change: the registry projects it
     // once (run-registry.js batch). Two projections in this click read each
     // other's half-written layout and held the first frame back.
@@ -3484,11 +3513,13 @@
       // Its files wait over the message from the first frame until stored
       // (agent-workspace.js upload), not shown and then covered again.
       if (context.attachments.length) App.attachments?.markUploading?.(context.runId, context.attachments);
-      if (retry?.runId) {
-        // The new run takes over the failed run's sidebar row.
-        const failed = registry.get(retry.runId);
+      // The new run takes over the failed run's sidebar row, also that of a
+      // first message that never went out and is sent again from its view.
+      const replaced = retry?.runId || (before?.status === "failed" && before.metadata.unsent && !basis ? before.runId : "");
+      if (replaced) {
+        const failed = registry.get(replaced);
         if (failed) failed.bookmark.uiReady = true;
-        document.querySelector(`.bookmark.run-entry[data-run-id="${cssId(retry.runId)}"]`)?.remove();
+        document.querySelector(`.bookmark.run-entry[data-run-id="${cssId(replaced)}"]`)?.remove();
       }
       if (context.config.googleDataConsent) App.agentGoogle?.resetConsent();
       context.controllers.query = new AbortController();
@@ -3578,6 +3609,8 @@
       context.metadata.findingsToAgent = refinesAnswer(body);
       // A reload ends a temporary chat (temporary-chat.js): nothing to follow then.
       if (!context.config.temporary) rememberPending(context, body);
+      // From here on a reload finds the message there, no longer as a draft.
+      App.composerDrafts?.save();
       const result = await follow(context, body, signal, { headers });
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       adopt(context, result);

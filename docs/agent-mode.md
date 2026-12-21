@@ -4083,7 +4083,10 @@ der VM) und, nur mit der VM, der Checkpoint:
   sobald die Antwort fixiert ist (eine Version in der Review,
   `readsMessages`): Danach macht der Agent keinen Schritt mehr. Was der Lauf
   nicht las, geht nach seinem Ende als nächste Nachricht raus; nach Stop oder
-  Fehler steht es wieder im Feld (`flushQueue`).
+  Fehler steht es wieder im Feld (`flushQueue`). Ist inzwischen ein anderer
+  Chat offen, wartet es vollständig als Entwurf in seinem Chat
+  (`composer-drafts.js`), und die Meldung „Not sent: …“ führt mit „Open chat“
+  dorthin.
   `POST /agent/chats/{chat}/requests/{request_id}/notes` (`text` 1–4.000
   Zeichen, optional `now`) prüft den laufenden Turn und legt die Nachricht am
   Root-Beleg ab (`AgentSessionStore.add_user_note`, höchstens

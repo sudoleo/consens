@@ -37,7 +37,10 @@ afterEach(async () => {
   booted.splice(0).forEach(app => app.dom.window.close());
 });
 
-async function boot({ mode = "agent", scripts = [], before } = {}) {
+const STORE = "consensio.composerDrafts.v1";
+
+// stored: what this tab's sessionStorage held before the load.
+async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner", before } = {}) {
   const runs = [];
   const uploads = [];
   let app = null;
@@ -48,9 +51,11 @@ async function boot({ mode = "agent", scripts = [], before } = {}) {
     body: BODY,
     before(window) {
       window.isUserPlus = true;
-      window.auth = { currentUser: { uid: "owner", emailVerified: true, getIdToken: async () => "token" } };
+      if (stored) window.sessionStorage.setItem(STORE, stored);
+      window.auth = { currentUser: { uid, emailVerified: true, getIdToken: async () => "token" } };
       window.App = {
-        agentAccess: { uid: "owner", allowed: true }, showPopup: vi.fn(), toast: vi.fn(), state: { set() {} },
+        expectedSession: () => ({ account: true, verified: true, uid: window.auth.currentUser?.uid || null }),
+        agentAccess: { uid, allowed: true }, showPopup: vi.fn(), toast: vi.fn(), state: { set() {} },
         followup: { renderStoredTurns() {}, syncThread() {}, reset() {}, clearHistory() {} },
         getSelectedModelCount: () => 2,
         modelPrefs: [
@@ -89,6 +94,9 @@ async function boot({ mode = "agent", scripts = [], before } = {}) {
     show: name => registry.showSavedView({ type: "bookmark", bookmarkId: name }, basis(name)),
     attach(file = FILE) { window.pendingAttachments.push({ ...file }); window.renderAttachmentChips(); },
     files: () => window.pendingAttachments.map(file => file.name),
+    // What a reload finds: the page's last word is written as it goes.
+    leave() { window.dispatchEvent(new window.Event("pagehide")); return window.sessionStorage.getItem(STORE); },
+    drafts: () => Object.fromEntries(JSON.parse(window.sessionStorage.getItem(STORE) || "null")?.drafts || []),
     settle: () => new Promise(resolve => setTimeout(resolve, 20)),
     // Two sends this close together are one gesture (run-registry.js claimStartAction).
     apart: () => new Promise(resolve => setTimeout(resolve, 460)),
@@ -339,5 +347,292 @@ describe("the draft of a chat", () => {
     app.registry.clearVisible();
     expect(app.input.value).toBe("");
     expect(app.window.App.composerDrafts.waiting()).toBe(false);
+  });
+});
+
+describe("a message that fails while another chat is open", () => {
+  it("waits in its saved chat with its file, and the chat's row is the saved one again", async () => {
+    const app = await boot();
+    const settled = vi.fn();
+    app.window.App.bookmarkUi = { replacePendingBookmarkWithReady: settled };
+    app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.show("beta");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(app.registry.list()[0].status).toBe("failed"));
+    await app.settle();
+    expect([app.input.value, app.files()]).toEqual(["", []]);
+    expect(settled).toHaveBeenCalledWith({ id: "alpha", title: "alpha" }, app.registry.list()[0].runId);
+    expect(app.drafts()).toEqual({ alpha: "With a file" });
+    app.show("alpha");
+    expect([app.input.value, app.files()]).toEqual(["With a file", ["plan.txt"]]);
+  });
+
+  it("keeps the row of a new chat until its words go out again", async () => {
+    const app = await boot();
+    app.type("First message\nin full");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.show("beta");
+    app.uploads[0].refuse();
+    const [failed] = app.registry.list();
+    await vi.waitFor(() => expect(failed.status).toBe("failed"));
+    await app.settle();
+    const rows = () => [...app.document.querySelectorAll(".bookmark.run-entry")].map(row => row.dataset.runId);
+    expect(rows()).toEqual([failed.runId]);
+    app.document.querySelector(".bookmark.run-entry").click();
+    expect([app.input.value, app.files()]).toEqual(["First message\nin full", ["plan.txt"]]);
+    // No server has this chat: a reload finds its words in the new chat.
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "First message\nin full" });
+
+    app.window.App.attachments.exchange(null);
+    await app.apart();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    expect(app.runs[0].body.question).toBe("First message\nin full");
+    expect(rows()).toEqual([app.registry.visible().runId]);
+    expect(app.leave()).toBe(null);
+  });
+
+  it("keeps its row too when a newer draft stands in its field", async () => {
+    const app = await boot();
+    app.type("First message");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const run = app.registry.visible();
+    app.type("Already the next one");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(run.status).toBe("failed"));
+    await app.settle();
+    expect([app.input.value, app.files()]).toEqual(["Already the next one", ["plan.txt"]]);
+    app.show("alpha");
+    app.document.querySelector(".bookmark.run-entry").click();
+    expect(app.registry.visible().question).toContain("First message");
+    expect(app.input.value).toBe("Already the next one");
+  });
+
+  it("comes back before the new chat's other draft when it fails on screen", async () => {
+    const app = await boot();
+    app.type("First message");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const run = app.registry.visible();
+    app.registry.clearVisible();
+    app.type("Another idea");
+    app.registry.show(run.runId);
+    expect(app.input.value).toBe("");
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(run.status).toBe("failed"));
+    await app.settle();
+    expect(app.input.value.split("\n\n").sort()).toEqual(["Another idea", "First message"]);
+    expect(app.document.querySelectorAll(".bookmark.run-entry")).toHaveLength(0);
+    app.registry.clearVisible();
+    expect(app.input.value).toContain("First message");
+  });
+
+  it("finds its waiting messages in full, and the notice leads there", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("Question in alpha");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    const long = "And then this, which is much longer than the sixty characters the notice has room for";
+    app.type(long);
+    await app.window.sendQuestion();
+    expect(app.registry.visible().metadata.queue).toHaveLength(1);
+    app.show("beta");
+    app.window.openBookmark = vi.fn(id => app.show(id));
+    app.runs[0].resolve({ ok: true, data: { response: "Answer", chat_id: CHAT.alpha, turn_id: "1".repeat(32),
+      turn: { id: "1".repeat(32), question: "Question in alpha", consensus: "Answer", mode: "Agent", execution_mode: "agent" },
+      bookmark_meta: { id: "alpha" } } });
+    await vi.waitFor(() => expect(app.window.App.toast).toHaveBeenCalledTimes(1));
+    expect(app.input.value).toBe("");
+    expect(app.drafts()).toEqual({ alpha: long });
+    const [{ message, action }] = app.window.App.toast.mock.calls[0];
+    expect(message).toContain("You had opened another chat before the response ended.");
+    expect(action.label).toBe("Open chat");
+    action.onAction();
+    expect(app.window.openBookmark).toHaveBeenCalledWith("alpha");
+    expect(app.input.value).toBe(long);
+    expect(app.runs).toHaveLength(1);
+  });
+});
+
+describe("after a reload", () => {
+  it("each chat and the new one have their words, not their quotes or files", async () => {
+    const before = await boot();
+    before.type("A new question");
+    before.show("alpha");
+    before.type("About alpha");
+    before.window.App.quote.set("A passage");
+    before.attach();
+    before.show("beta");
+    before.type("About beta");
+    // Quote and file would be lost: no reload by itself (app-update.js).
+    expect(before.window.App.composerDrafts.waiting()).toBe(true);
+    const stored = before.leave();
+    expect(stored).not.toContain("A passage");
+    expect(stored).not.toContain(FILE.data);
+
+    const app = await boot({ stored });
+    expect(app.window.App.composerDrafts.first()).toBe("A new question");
+    app.input.value = "A new question";
+    expect(app.window.App.composerDrafts.waiting()).toBe(false);
+    app.show("alpha");
+    expect([app.input.value, app.window.App.quote.text(), app.files()]).toEqual(["About alpha", "", []]);
+    app.show("beta");
+    expect(app.input.value).toBe("About beta");
+    app.registry.clearVisible();
+    expect(app.input.value).toBe("A new question");
+  });
+
+  it("a message on its way is a draft until the request goes out", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.type("The next one");
+    app.leave();
+    expect(app.drafts()).toEqual({ alpha: "With a file\n\nThe next one" });
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    expect(app.drafts()).toEqual({ alpha: "The next one" });
+    app.type("");
+    expect(app.window.sessionStorage.getItem(STORE)).toBe(null);
+  });
+
+  it("a comparison on its way is the new chat's draft until the models are asked", async () => {
+    let prepared = null;
+    const app = await boot({ mode: "compare", before(window) {
+      const fetch = window.fetch;
+      window.fetch = vi.fn((url, options) => url === "/prepare"
+        ? new Promise(resolve => { prepared = () => resolve({ ok: true, json: async () => ({ system_prompt: "" }) }); }) : fetch(url, options));
+    } });
+    app.type("Compare this");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(prepared).not.toBe(null));
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "Compare this" });
+    prepared();
+    await vi.waitFor(() => expect(app.runs.length).toBeGreaterThan(0));
+    expect(app.window.sessionStorage.getItem(STORE)).toBe(null);
+  });
+
+  it("nothing of an account is there for another one, or for nobody", async () => {
+    const before = await boot();
+    before.type("A new question");
+    const stored = before.leave();
+    const other = await boot({ stored, uid: "somebody" });
+    expect(other.window.App.composerDrafts.first()).toBe("");
+    other.leave();
+    expect(other.window.sessionStorage.getItem(STORE)).toBe(null);
+
+    // The session this browser remembered has ended meanwhile (firebase.js).
+    const ended = await boot({ stored });
+    ended.input.value = ended.window.App.composerDrafts.first();
+    expect(ended.input.value).toBe("A new question");
+    ended.registry.clearAll("logout");
+    expect(ended.input.value).toBe("");
+    expect(ended.window.sessionStorage.getItem(STORE)).toBe(null);
+
+    const out = await boot({ stored });
+    out.show("alpha");
+    out.type("About alpha");
+    out.window.auth.currentUser = null;
+    out.registry.clearAll("logout");
+    expect(out.leave()).toBe(null);
+  });
+
+  it("nothing of a temporary chat was ever stored", async () => {
+    const app = await boot({ scripts: ["static/js/temporary-chat.js"] });
+    app.type("Written before the switch");
+    app.leave();
+    app.window.App.temporaryChat.arm(true);
+    expect(app.window.sessionStorage.getItem(STORE)).toBe(null);
+    app.type("In confidence");
+    app.leave();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.type("A follow-up in confidence");
+    app.registry.beginOpening("alpha");
+    app.leave();
+    expect(app.window.sessionStorage.getItem(STORE)).toBe(null);
+    expect(app.window.App.composerDrafts.waiting()).toBe(true);
+  });
+
+  it("words typed while the agent asks for a key were not stored", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold"><input class="agent-ask-secret-input"></div>');
+    app.type("sk-not-for-the-store");
+    expect(app.leave()).toBe(null);
+    app.document.getElementById("agentHold").hidden = true;
+    app.type("Something else");
+    expect(app.leave()).toContain("Something else");
+  });
+
+  it("a link's question wins over the stored draft, which comes back after it", async () => {
+    const app = await boot({ stored: JSON.stringify({ uid: "owner", drafts: [["new", "Half a thought"]] }) });
+    app.input.value = "From a link";
+    app.window.App.composerDrafts.prefilled("From a link");
+    app.leave();
+    expect(app.drafts()).toEqual({ new: "Half a thought" });
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    expect(app.runs[0].body.question).toBe("From a link");
+    app.registry.clearVisible();
+    expect(app.input.value).toBe("Half a thought");
+  });
+});
+
+describe("the store", () => {
+  it.each([["blocked", "SecurityError"], ["full", "QuotaExceededError"]])("that is %s breaks nothing", async (_, name) => {
+    const app = await boot({ before(window) {
+      const fail = () => { throw new window.DOMException("no", name); };
+      if (name === "SecurityError") Object.defineProperty(window, "sessionStorage", { configurable: true, get: fail });
+      else window.Storage.prototype.setItem = fail;
+    } });
+    app.show("alpha");
+    app.type("About alpha");
+    app.show("beta");
+    app.window.dispatchEvent(new app.window.Event("pagehide"));
+    // Only this page has the words: it is not reloaded by itself.
+    expect(app.window.App.composerDrafts.waiting()).toBe(true);
+    app.show("alpha");
+    expect(app.input.value).toBe("About alpha");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.registry.clearAll("logout");
+  });
+
+  it("takes whole drafts up to its limit, the newest first", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("a".repeat(150000));
+    app.show("beta");
+    app.type("b".repeat(150000));
+    app.show("gamma");
+    app.type("Short");
+    app.leave();
+    expect(Object.entries(app.drafts()).map(([key, text]) => [key, text.length])).toEqual([["beta", 150000], ["gamma", 5]]);
+    expect(app.window.App.composerDrafts.waiting()).toBe(true);
+    app.show("alpha");
+    expect(app.input.value).toHaveLength(150000);
+  });
+
+  it("with something else in it is ignored", async () => {
+    for (const stored of ["{", "7", '{"uid":"owner","drafts":7}', '{"uid":"owner","drafts":[null,["new"],["new",3]]}']) {
+      const app = await boot({ stored });
+      expect(app.window.App.composerDrafts.first()).toBe("");
+    }
   });
 });

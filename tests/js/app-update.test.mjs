@@ -16,7 +16,7 @@ function boot({ own = OWN, live = NEW, hidden = false, session = {}, deferFetch 
   virtualConsole.on("jsdomError", error => {
     if (/navigation/i.test(error.message)) state.reloads += 1;
   });
-  const { window } = loadScripts(["static/js/app-update.js"], {
+  const { window } = loadScripts(["static/js/composer-drafts.js", "static/js/app-update.js"], {
     virtualConsole,
     body: `<style>.modal{display:none}</style>
       <meta id="appBootstrapConfig" data-app-build="${own}">
@@ -133,6 +133,19 @@ describe("app update", () => {
     expect(app.state.opened).toEqual(["b1"]);
     // The turn stands 300px down now; it goes back to 40px above the top.
     expect(place()).toBe(900 + 300 + 40);
+  });
+
+  it("reopens the chat over the start's restored draft, not over words typed since", () => {
+    const restored = typed => {
+      const app = boot({ own: NEW, session: { [RESTORE_KEY]: { from: OWN, at: Date.now(), uid: "u1", bookmarkId: "b1" },
+        "consensio.composerDrafts.v1": { uid: "u1", drafts: [["new", "Half a question"]] } },
+      before: window => { window.App.expectedSession = () => ({ verified: true, uid: "u1" }); } });
+      app.window.document.getElementById("questionInput").value = app.window.App.composerDrafts.first() + typed;
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { known: true, uid: "u1" } }));
+      return app.state.opened;
+    };
+    expect(restored("")).toEqual(["b1"]);
+    expect(restored(", and")).toEqual([]);
   });
 
   it.each([

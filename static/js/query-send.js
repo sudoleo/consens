@@ -442,6 +442,7 @@
 
       context.phase = "answers";
       context.metadata.unsent = false;
+      window.App.composerDrafts?.save();
       registry.update(context.runId, () => {});
       await Promise.all(context.config.providers.map(provider => runProvider(context, provider, idToken, effectivePrompt)));
       if (!registry.isExecuting(context.runId)) return;
