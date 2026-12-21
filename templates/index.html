@@ -687,6 +687,10 @@
       </div>
       <!-- An open temporary chat says what it is, under the field (temporary-chat.js). -->
       <p id="temporaryChatNote" class="temporary-chat-note" hidden>Temporary chat: not in your chats, saves nothing to memory. Gone with its files when you leave it.</p>
+      <button type="button" id="demoAnswerButton" hidden>
+        Skip to answer
+        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M3 4a1 1 0 0 1 1.55-.84l8 6a1 1 0 0 1 0 1.68l-8 6A1 1 0 0 1 3 16zM15 4a1 1 0 0 1 2 0v12a1 1 0 0 1-2 0z"/></svg>
+      </button>
       <div id="postDemoLoginPrompt" class="post-demo-login-prompt" role="status" aria-live="polite" hidden>
         <span class="post-demo-login-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1092,7 +1096,7 @@
 
         {#- On a phone the header is the bar of a stack of pages
             (settings-phone.js): Back and the page's title once a section
-            is open, Done on the overview, a page's own Save. -#}
+            is open, Done on a standalone overview, a page's own Save. -#}
         <div class="settings-header">
           <button type="button" id="settingsBackButton" class="settings-back" hidden>
             <svg class="settings-back-icon" viewBox="0 0 12 20" aria-hidden="true" focusable="false"><path d="M10 2 2 10l8 8"/></svg>
@@ -1101,6 +1105,7 @@
           <h2 id="settingsTitle" tabindex="-1">Settings</h2>
           <h2 id="settingsPageTitle" class="settings-page-title" tabindex="-1" data-i18n-skip hidden></h2>
           <div class="settings-header-actions">
+            <button type="button" id="settingsSearchCancel" class="settings-bar-action" hidden>Cancel</button>
             <button type="button" id="settingsPageAction" class="settings-bar-action" data-i18n-skip hidden></button>
             <button id="helpButton" class="help-button" type="button" title="Help &amp; explanation"
               aria-label="Help and explanation">
@@ -1134,6 +1139,7 @@
           <button type="button" id="settingsAccountRow" class="settings-account-row" hidden>
             <span class="settings-account-monogram email-icon" aria-hidden="true" data-i18n-skip></span>
             <span class="settings-account-name" data-i18n-skip></span>
+            <span class="settings-account-quota" data-i18n-skip hidden></span>
             <span class="settings-account-plan" data-i18n-skip></span>
           </button>
           <button type="button" id="settingsGuestRow" class="settings-account-row is-guest" hidden>

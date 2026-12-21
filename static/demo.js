@@ -789,11 +789,9 @@ function showDemoDecision(body, review, fix, live) {
   sync();
 }
 
-async function runAgentDemoFlow() {
+async function runAgentDemoFlow(runId) {
   const App = window.App;
   window.hideConsensusOutput?.();
-  const runId = ++demoRunId;
-  playingDemo = runId;
   // Once agent-chat.js has let go of the demo (a run, a saved chat or a new
   // chat took the panel), nothing more is written into it.
   let shown = false;
@@ -821,12 +819,29 @@ async function runAgentDemoFlow() {
   clearDemoAgentAnswer();
   const host = App.agentChat?.demoView?.(true);
   shown = Boolean(host);
+  // Skipping only releases the clock. The same events build a complete
+  // review, including the files and the other models' answers.
+  let skipped = false;
+  let resume;
+  const pause = ms => skipped ? Promise.resolve() : new Promise(resolve => {
+    const timer = setTimeout(resolve, ms);
+    resume = () => { clearTimeout(timer); resolve(); };
+  });
+  const skip = document.getElementById("demoAnswerButton");
+  if (skip && shown && App.native?.can("chat-header")) {
+    skip.hidden = false;
+    skip.onclick = () => {
+      if (!live()) return;
+      skipped = true;
+      resume?.();
+    };
+  }
   const body = document.getElementById("agentAnswerBody");
   const models = demoAgentModels();
   const notes = demoAgentNotes(models);
   const answer = demoAgentAnswer();
   const started = Date.now();
-  const iso = ms => new Date(started + ms).toISOString();
+  const iso = ms => new Date(skipped ? Date.now() : started + ms).toISOString();
   const events = [];
   // The reviewers' rounds on the work so far; `started` dates their sessions.
   const rounds = [];
@@ -840,7 +855,7 @@ async function runAgentDemoFlow() {
   let reviewed = "";
 
   const paint = () => {
-    if (!live() || !host) return;
+    if (!live() || !host || (skipped && running)) return;
     App.agentActivity?.render(host, {
       events, review, running, answerText,
       responding: Boolean(answerText),
@@ -855,7 +870,7 @@ async function runAgentDemoFlow() {
   };
   const at = async ms => {
     const wait = started + ms - Date.now();
-    if (wait > 0) await sleep(wait);
+    if (wait > 0) await pause(wait);
     return live();
   };
   const round = ms => rounds.push({ kind: "round", text: DEMO_NO_OBJECTIONS, created_at: iso(ms) });
@@ -876,6 +891,7 @@ async function runAgentDemoFlow() {
   paint();
 
   if (!await at(DEMO_AGENT_STEPS.plan)) return;
+  if (skipped) rounds.started = iso(0);
   plan(0);
   events.push({ version: 1, kind: "progress", id: "demo-note-plan", text: DEMO_AGENT_NOTES.plan });
   following = true;
@@ -947,7 +963,7 @@ async function runAgentDemoFlow() {
   const tokens = answer.match(/\s+|[^\s]+/g) || [];
   let index = 0;
   if (!demoMotionAllowed()) { index = tokens.length; answerText = answer; }
-  while (index < tokens.length) {
+  while (!skipped && index < tokens.length) {
     let added = 0;
     while (index < tokens.length && added < DEMO_AGENT_STREAM.wordsPerTick) {
       const token = tokens[index++];
@@ -956,9 +972,10 @@ async function runAgentDemoFlow() {
     }
     showDemoAgentAnswer(body, answerText, true);
     paint();
-    await sleep(DEMO_AGENT_STREAM.tickMs);
+    await pause(DEMO_AGENT_STREAM.tickMs);
     if (!live()) return;
   }
+  if (skipped) answerText = answer;
   showDemoAgentAnswer(body, answerText, false);
 
   const comparison = demoAgentComparison(models, answered);
@@ -971,7 +988,7 @@ async function runAgentDemoFlow() {
   review.audit.feedback = { status: "live", findings: [] };
   App.agentReview?.render(body, review, { ...evidence, ended: false });
   paint();
-  await sleep(DEMO_AGENT_STEPS.review);
+  await pause(DEMO_AGENT_STEPS.review);
   if (!live()) return;
 
   step("demo-review", { status: "succeeded" });
@@ -982,7 +999,10 @@ async function runAgentDemoFlow() {
     showDemoCheck(review, fix, false);
     App.agentReview.render(body, review, { ...evidence, ended: false });
     paint();
-    await sleep(DEMO_AGENT_STEPS.checking);
+    await pause(DEMO_AGENT_STEPS.checking);
+    // When skipping, give the review renderer one frame to register the
+    // draft. Otherwise it treats both versions as a single buffered reply.
+    if (skipped) await new Promise(resolve => requestAnimationFrame(resolve));
     if (!live()) return;
     review = demoAgentReview({ models, comparison, status: "succeeded", answer: answerText, notes });
     showDemoCheck(review, fix, true);
@@ -997,17 +1017,31 @@ async function runAgentDemoFlow() {
   // Demo results are a local preview: no bookmark, no vote, no telemetry.
   App.agentReview?.render(body, review, { ...evidence, ended: true, reveal: true });
   if (sendBtn) sendBtn.disabled = false;
-  if (playingDemo === runId) playingDemo = 0;
   if (fix && body) showDemoDecision(body, review, fix, live);
   showPostDemoLoginPrompt();
 }
 
+function finishDemoPlayback() {
+  playingDemo = 0;
+  const skip = document.getElementById("demoAnswerButton");
+  if (skip) {
+    skip.hidden = true;
+    skip.onclick = null;
+  }
+  window.App.nativeChat?.sync();
+}
+
 // A real run may already own the panel when the next timer fires.
 document.getElementById("newRunButton")?.addEventListener("click", () => {
+  const prompt = document.getElementById("postDemoLoginPrompt");
+  if (prompt && !prompt.hidden) {
+    prompt.hidden = true;
+    prompt.classList.remove("is-visible");
+  }
   const agent = document.body.classList.contains("agent-demo-active");
   if (!agent && !demoPlaying()) return;
   demoRunId++;
-  playingDemo = 0;
+  finishDemoPlayback();
   if (agent) {
     clearDemoAgentAnswer();
     window.App.agentChat?.demoView?.(false);
@@ -1040,12 +1074,23 @@ async function runDemoFlow() {
   // Agent (the default, also for guests who come from the landing page)
   // plays an Agent turn (its reviewers and the AIs it asks are this lineup);
   // a chosen Compare plays the lineup's answer windows side by side.
-  if (window.App?.runMode?.preference?.() === "agent" && window.App.agentChat?.demoView) {
-    return runAgentDemoFlow();
-  }
-  window.enterDirectComparisonView?.();
   const runId = ++demoRunId;
   playingDemo = runId;
+  window.App.demoPlaying = demoPlaying;
+  window.App.nativeChat?.sync();
+  try {
+    if (window.App.runMode?.preference?.() === "agent" && window.App.agentChat?.demoView) {
+      await runAgentDemoFlow(runId);
+    } else {
+      await runCompareDemoFlow(runId);
+    }
+  } finally {
+    if (playingDemo === runId) finishDemoPlayback();
+  }
+}
+
+async function runCompareDemoFlow(runId) {
+  window.enterDirectComparisonView?.();
   const live = () => runId === demoRunId;
   const sendBtn = document.getElementById("sendButton");
   if (sendBtn) sendBtn.disabled = true;
@@ -1113,8 +1158,6 @@ async function runDemoFlow() {
   ));
 
   if (runId !== demoRunId) return;
-  playingDemo = 0;
-
   // Compare ends after the lineup's answers.
   window.setAgentModeStatus?.("complete");
   showPostDemoLoginPrompt();

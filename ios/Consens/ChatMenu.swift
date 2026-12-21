@@ -81,8 +81,10 @@ struct ModelMenuButton: UIViewRepresentable {
 
     func updateUIView(_ button: UIButton, context: Context) {
         button.accessibilityLabel = reviewers ? controls.reviewers : controls.model
-        button.accessibilityHint = String(
-            localized: "Choose model", locale: Locale(identifier: controls.language.rawValue))
+        let locale = Locale(identifier: controls.language.rawValue)
+        button.accessibilityHint =
+            reviewers
+            ? String(localized: "Choose reviewers", locale: locale) : String(localized: "Choose model", locale: locale)
     }
 }
 

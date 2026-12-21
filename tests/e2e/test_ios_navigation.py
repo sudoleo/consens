@@ -16,6 +16,7 @@ from test_mobile_navigation import with_agent_access
 from test_phase4_frontend import FIREBASE_AUTH_STUB, _json, _real_firebase_page, phase4_server  # noqa: F401
 from test_run_mode_selector import choose
 from test_touch_layers import lift, swipe
+from test_watch_review_fixes_frontend import _watch, _watch_routes
 
 
 BRIDGE = Path(__file__).resolve().parents[2] / "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge"
@@ -161,6 +162,27 @@ def test_native_menu_does_not_replace_a_new_draft_or_reactivate_a_locked_choice(
         assert command(page, "edit", text="My own words")
         assert not command(page, "choice", key=key, index=example["run"])
         expect(page.locator("#questionInput")).to_have_value("My own words")
+
+
+def test_native_examples_only_offer_the_current_starters(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        page.wait_for_function("() => snapshots.at(-1).menus")
+        key, rows = native_menu(page, "options")
+        example = next(row for row in rows if row.get("title") == "Example questions")["children"][0]
+        # A prediction can arrive while the user is still in the system menu.
+        page.evaluate("""() => {
+            composerStarters.querySelectorAll("button").forEach(button => button.hidden = true);
+            const next = document.createElement("button");
+            next.className = "composer-starter";
+            next.dataset.question = "What else can we see in Vienna?";
+            next.textContent = "One more day in Vienna?";
+            composerStarters.append(next);
+        }""")
+        assert not command(page, "choice", key=key, index=example["run"])
+        expect(page.locator("#questionInput")).to_have_value("")
+        _, rows = native_menu(page, "options")
+        examples = next(row for row in rows if row.get("title") == "Example questions")["children"]
+        assert [row["title"] for row in examples] == ["One more day in Vienna?"]
 
 
 def surface(page, value):
@@ -663,6 +685,76 @@ def test_a_guest_sees_sign_in_and_the_modal_owns_the_screen(browser, phase4_serv
         expect(page.locator("#watchDashboard")).to_be_hidden()
 
 
+@pytest.mark.parametrize("width", [320, 390])
+def test_profile_uses_its_tab_and_search_cancel_stays_in_profile(browser, phase4_server, width):
+    with phone(browser, phase4_server, width=width, lang="de", native_chat=True) as page:
+        tap(page, "profile")
+        state(page, "profile")
+        title = page.locator("#settingsTitle")
+        expect(title).to_have_text("Profil")
+        expect(page.locator("#closeSystemPromptModal")).to_be_hidden()
+        search = page.locator("#settingsSearch")
+        cancel = page.locator("#settingsSearchCancel")
+        expect(search).to_have_attribute("placeholder", "Einstellungen durchsuchen")
+        expect(cancel).to_be_hidden()
+        for query in ["", "Prüfer"]:
+            search.tap()
+            keyboard(page, 290)
+            state(page, "profile", False)
+            if query:
+                search.fill(query)
+                expect(page.locator("#settingsHits")).to_be_visible()
+            expect(cancel).to_have_accessible_name("Abbrechen")
+            cancel.tap()
+            keyboard(page, 0)
+            state(page, "profile")
+            expect(search).to_have_value("")
+            expect(search).not_to_be_focused()
+            expect(cancel).to_be_hidden()
+            expect(page.locator("#settingsTabMemory")).to_be_visible()
+        page.locator("#settingsTabMemory").tap()
+        state(page, "profile", False)
+        back = page.locator("#settingsBackButton")
+        expect(back).to_have_accessible_name("Zurück zu Profil")
+        expect(back.locator(".settings-back-label")).to_be_hidden()
+        expect(page.locator("#settingsPageTitle")).to_have_text("Gedächtnis")
+        box = back.bounding_box()
+        assert box["height"] >= 44 and box["width"] == 44
+        assert box["x"] + box["width"] + 8 <= page.locator("#settingsPageTitle").bounding_box()["x"]
+        back.tap()
+        state(page, "profile")
+        tap(page, "chat")
+        surface(page, "start")
+
+
+def test_profile_shows_only_a_fresh_allowance_and_restores_web_settings(browser, phase4_server):
+    with phone(browser, phase4_server, width=375) as page:
+        tap(page, "profile")
+        state(page, "profile")
+        account = page.locator("#settingsAccountRow")
+        quota = account.locator(".settings-account-quota")
+        expect(account).to_be_visible()
+        page.evaluate("App.tokenBudget.clear()")
+        expect(quota).to_be_hidden()
+        initial = account.bounding_box()["height"]
+        page.evaluate("App.tokenBudget.apply({limit: 100, used: 38}, {authoritative: true})")
+        expect(quota).to_have_text("Daily allowance · 62% left")
+        expect(quota).to_be_visible()
+        assert account.bounding_box()["height"] == initial
+        assert quota.bounding_box()["x"] + quota.bounding_box()["width"] <= account.locator(".settings-account-plan").bounding_box()["x"]
+        page.evaluate("App.tokenBudget.markStale()")
+        expect(quota).to_be_hidden()
+        page.evaluate("App.tokenBudget.apply({limit: 100, used: 100}, {authoritative: true})")
+        expect(quota).to_have_text("Daily allowance · 0% left")
+        page.set_viewport_size({"width": 844, "height": 390})
+        expect(page.locator("#settingsTitle")).to_have_text("Settings")
+        expect(page.locator("#settingsSearch")).to_have_attribute("placeholder", "Search")
+        expect(page.locator("#closeSystemPromptModal")).to_be_visible()
+        page.set_viewport_size({"width": 375, "height": 812})
+        expect(page.locator("#settingsTitle")).to_have_text("Profile")
+        expect(quota).to_be_visible()
+
+
 def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
     with phone(browser, phase4_server, refusal=True) as page:
         expect(page.locator("#toggleSidebarButton")).to_be_visible()
@@ -670,6 +762,11 @@ def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
         expect(page.locator("#mobileSidebarViews")).to_be_visible()
         expect(page.locator("#editSystemPromptBtn")).to_be_visible()
         expect(page.locator("#nativeHistoryHeader")).to_be_hidden()
+        page.locator("#editSystemPromptBtn").tap()
+        expect(page.locator("#settingsTitle")).to_have_text("Settings")
+        expect(page.locator("#closeSystemPromptModal")).to_be_visible()
+        page.locator("#settingsSearch").tap()
+        expect(page.locator("#settingsSearchCancel")).to_be_hidden()
 
 
 def test_native_tabs_return_to_chat_without_a_sheet_or_scrim(browser, phase4_server):
@@ -738,6 +835,46 @@ def test_native_login_keeps_the_dialog_in_front(browser, phase4_server):
         surface(page, "covered")
         expect(page.locator("dialog[open]")).to_be_visible()
         assert not command(page, "new")
+
+
+def test_native_demo_hands_the_field_to_login_and_returns_it_on_new_chat(browser, phase4_server):
+    with phone(browser, phase4_server, guest=True, native_chat=True) as page:
+        page.wait_for_function("() => snapshots.at(-1).submit === 'demo'")
+        assert command(page, "demo")
+        page.wait_for_function("() => snapshots.at(-1).demoPreview === true")
+        assert not command(page, "edit", text="late")
+        assert not command(page, "send", text="late")
+        skip = page.locator("#demoAnswerButton")
+        expect(skip).to_be_visible(timeout=10000)
+        surface(page, "header")
+        expect(page.locator(".chat-input-container")).to_be_hidden()
+        skip.tap()
+        expect(skip).to_be_hidden()
+        expect(page.locator(".demo-finding")).to_be_visible()
+        page.locator(".agent-corrections-apply").tap()
+        expect(page.locator("#agentAnswerBody .cx-claim.is-audit")).to_have_count(2)
+        expect(page.locator(".demo-outcome")).to_have_text("Renting leads by €745")
+        expect(page.locator(".agent-answer-documents .agent-file-open")).to_contain_text("buy-vs-rent.xlsx")
+        assert page.evaluate("""() => {
+            const s = snapshots.at(-1);
+            return s.guest && s.demoPreview && s.newChat && !s.editable && !s.dictate && !s.attach && s.submit === 'disabled';
+        }""")
+        assert not command(page, "edit", text="late")
+        assert not command(page, "send", text="late")
+        prompt = page.locator("#postDemoLoginButton")
+        expect(prompt).to_be_visible()
+        expect(page.locator(".chat-input-container")).to_be_hidden()
+        prompt.tap()
+        surface(page, "covered")
+        expect(page.locator("#authTabRegister")).to_have_attribute("aria-selected", "true")
+        page.locator("#closeLoginModal").tap()
+        surface(page, "header")
+        expect(prompt).to_be_visible()
+        assert command(page, "new")
+        surface(page, "start")
+        expect(prompt).to_be_hidden()
+        assert command(page, "edit", text="My own question")
+        expect(page.locator("#questionInput")).to_have_value("My own question")
 
 
 def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):
@@ -994,7 +1131,8 @@ def test_last_tap_wins_even_during_a_view_transition(browser, phase4_server):
     with phone(browser, phase4_server) as page:
         tap(page, "watches", "chat", "watches")
         state(page, "watches")
-        expect(page.locator("#awHeroTitle")).to_be_visible()
+        expect(page.locator("#watchDashTitle")).to_be_visible()
+        expect(page.locator(".aw-hero-compose .wc-task")).to_be_visible()
         expect(page).to_have_url(phase4_server + "/app/watches")
         tap(page, "history", "chat")
         state(page, "chat")
@@ -1037,7 +1175,8 @@ def test_search_can_be_cancelled_and_watch_draft_survives_tab_change(browser, ph
         expect(task).to_have_value("Melde mir Preissenkungen für die Zugfahrt nach Wien")
 
 
-@pytest.mark.parametrize("width,height,top,bottom,guest", [(375, 667, 20, 0, False), (390, 844, 47, 34, True)])
+@pytest.mark.parametrize("width,height,top,bottom,guest", [
+    (320, 568, 20, 0, False), (375, 667, 20, 0, False), (390, 844, 47, 34, True)])
 def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_server, width, height, top, bottom, guest):
     with phone(browser, phase4_server, lang="de", width=width, height=height, guest=guest) as page:
         page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {
@@ -1056,6 +1195,106 @@ def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_s
             page.locator(".aw-hero-login").tap()
             state(page, "watches", False)
             expect(page.locator("dialog[open]")).to_be_visible()
+
+
+def test_watch_examples_keep_the_goal_until_replacement_is_confirmed(browser, phase4_server):
+    with phone(browser, phase4_server, lang="de", width=375, height=667) as page:
+        page.emulate_media(reduced_motion="reduce")
+        tap(page, "watches")
+        page.locator(".aw-starter[data-starter=price]").tap()
+        task = page.locator(".aw-hero-compose .wc-task")
+        text = "Melde mir Preissenkungen für die Zugfahrt nach Wien"
+        task.fill(text)
+        page.locator(".wc-goal-add").tap()
+        goal = page.locator(".wc-goal-input")
+        expect(goal).to_be_focused()
+        expect(goal).to_have_attribute("placeholder", "Der Preis sinkt unter 50 €")
+        condition = "Die Direktfahrt kostet weniger als 50 € und es sind Plätze für zwei Personen frei."
+        goal.fill(condition)
+        assert goal.bounding_box()["height"] > 40
+        goal.press("Enter")
+        expect(goal).not_to_be_focused()
+        expect(goal).to_have_value(condition)
+        release = page.locator(".aw-starter[data-starter=release]")
+        release.tap()
+        dialog = page.locator("#appConfirmDialog")
+        dialog.locator(".confirm-cancel").tap()
+        expect(task).to_have_value(text)
+        expect(goal).to_have_value(condition)
+        release.tap()
+        dialog.locator(".confirm-accept").tap()
+        expect(task).to_be_focused()
+        expect(goal).to_be_hidden()
+        expect(goal).to_have_value("")
+        expect(page.locator(".wc-send")).to_be_disabled()
+        when = page.locator(".wc-when")
+        when.tap()
+        days = page.locator(".wc-day")
+        expect(days).to_have_text(["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"])
+        page.locator(".wc-day[data-weekday=thursday]").tap()
+        expect(when).to_have_accessible_name("Jeden Donnerstag um 08:00")
+        expect(when).to_have_text("Do · 08:00")
+
+
+@pytest.mark.parametrize("width,height,keyboard_height", [(375, 667, 315), (390, 844, 330)])
+def test_watch_detail_keeps_the_editor_above_the_keyboard_and_retries(browser, phase4_server, width, height, keyboard_height):
+    with phone(browser, phase4_server, lang="de", width=width, height=height) as page:
+        page.emulate_media(reduced_motion="reduce")
+        watch = _watch("run", "Wann öffnet die Anmeldung für den Stadtlauf in Hamburg?")
+        data = {"watches": [watch, _watch("paused", "Podcast", status="paused")], "calls": []}
+        _watch_routes(page, data)
+        patches = []
+
+        def patch(route):
+            patches.append(route.request.post_data_json)
+            if len(patches) == 1:
+                return _json(route, {}, status=503)
+            watch.update(patches[-1])
+            return _json(route, {"watch": watch})
+
+        page.route("**/agent/watches/run", patch)
+        tap(page, "watches")
+        expect(page.locator(".is-paused .aw-line")).to_be_hidden()
+        expect(page.locator(".is-paused .aw-meta")).to_be_visible()
+        page.locator(".aw-row[data-watch-id=run] .aw-open").tap()
+        panel = page.locator("dialog.wd-detail")
+        back = panel.get_by_role("button", name="Zurück zu Watches")
+        expect(back).to_be_visible()
+        goal = panel.locator(".wd-setting[data-key=goal]")
+        # Hit the words, well away from the chevron.
+        goal.tap(position={"x": 60, "y": 23})
+        field = panel.locator("#wdGoalInput")
+        expect(field).to_be_focused()
+        keyboard(page, keyboard_height)
+        expect(panel.locator(".wd-detail-actions")).to_be_hidden()
+        expect(back).to_be_hidden()
+        value = "Sobald ich mich für den Stadtlauf anmelden kann."
+        field.fill(value)
+        save = panel.get_by_role("button", name="Speichern")
+        for item in (field, save):
+            expect(item).to_be_in_viewport(ratio=1)
+            box = item.bounding_box()
+            assert box["y"] + box["height"] <= height - keyboard_height
+        field.press("Enter")
+        expect(field).not_to_be_focused()
+        keyboard(page, 0)
+        assert patches == []
+        save.tap()
+        expect(panel.locator(".toast-text")).to_be_visible()
+        expect(field).to_have_value(value)
+        save.tap()
+        expect(goal.locator(".wd-setting-value")).to_have_text(value)
+        expect(goal.locator(".wd-pill")).to_be_focused()
+        assert patches == [{"goal": value}, {"goal": value}]
+        panel.locator(".wd-setting[data-key=schedule]").tap(position={"x": 55, "y": 24})
+        panel.locator(".wc-segment[data-interval=weekly]").tap()
+        panel.locator(".wc-day[data-weekday=thursday]").tap()
+        save.tap()
+        expect(panel.locator(".wd-setting[data-key=schedule] .wd-setting-value")).to_have_text("Jeden Donnerstag um 08:00")
+        expect(back).to_be_visible()
+        back.tap()
+        state(page, "watches")
+        expect(panel).to_be_hidden()
 
 
 def open_review(page, final=None):

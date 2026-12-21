@@ -216,6 +216,18 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Profil blendet an Ort und Stelle über. Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Das ausgeblendete Eingabefeld behält
   seinen Abstand zur Leiste, bis der nächste Chat seine Position vorgibt.
+- **Profil** zeigt den Tarif und das übrige Tageskontingent des Kontos.
+  Ein fehlender oder veralteter Wert bleibt verborgen. **Abbrechen**
+  beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
+  mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
+  Übersicht erreichbar, solange die Tastatur geschlossen ist.
+- **Watches** bietet vier Beispiele. Eigene Ergänzungen oder eine
+  Endbedingung lassen sich erst nach Bestätigung durch ein Beispiel
+  ersetzen. Die Wochentage stehen als Kurzform im Zeitplan. VoiceOver
+  liest den vollen Namen. In einer laufenden oder pausierten Watch öffnet
+  die ganze Zeile den Editor für Zeitplan oder Endbedingung. Bis zum
+  Speichern oder Abbrechen bleiben die Aktionen der Watch ausgeblendet.
+  Eingaben überstehen einen fehlgeschlagenen Speicherversuch.
 - Die Leiste lässt einer Unterhaltung, Unterseiten der Einstellungen,
   modalen Blättern, Diktat und Tastatur den ganzen Bildschirm. In einer
   Unterhaltung öffnet die linke obere Taste oder eine Wischgeste den Verlauf
@@ -269,6 +281,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Bestätigung mit `completed: true` aktiviert `html.native-chat`.
   `start` und `thread` zeigen die nativen Bedienelemente, `covered`
   lässt Platz für die Vordergrundansicht und `web` für die Web-Eingabe.
+  Bei `chat-header` darf die Seite mit `header` die untere Aktion selbst
+  darstellen. In dieser Ansicht bleiben nur die Kopfaktionen aktiv.
   Eine ältere Seite mit Web-Eingabe kann den frühen Entwurf übernehmen.
   `AnswerSymbols` erzeugt die Masken der Antwortaktionen lokal aus SF
   Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich.
@@ -277,8 +291,17 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   `UIMenu` auf. Die Seite validiert jede Auswahl über Schlüssel, Index und
   den weiterhin passenden Pfad. Am leeren Start zeigt `StartMark` die Marke
   mit 44 pt Breite und den aktuellen Prüfstatus. Ein Tipp auf die
-  Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** übernimmt nur Text.
+  Prüfer öffnet ihre Auswahl. **+ › Beispielfragen** zeigt die aktuellen
+  Vorschläge und übernimmt nur Text. Ausgeblendete Einträge verfallen auch
+  in einem bereits geöffneten Menü.
   Ältere Clients behalten die Web-Menüs.
+- **Anmelden** öffnet direkt den Dialog mit beiden Reitern. Im leeren
+  Gastchat steht **Demo** neben dem Abspielsymbol. Während die Seite
+  die Beispielfrage schreibt, ist das Feld schreibgeschützt. Die Kopfzeile
+  kennzeichnet die lokale Vorschau. **Zur Antwort** lässt die Wartezeiten
+  aus, die Dateien und Prüfungen bleiben erhalten. Danach ersetzt
+  **Anmelden oder registrieren** das Eingabefeld. **Neuer Chat** gibt
+  es auch während der Wiedergabe frei.
 - Der Chat zeigt die Ankündigung einer umfangreichen Recherche sofort über
   dem laufenden Schritt, sobald die Suchaufträge vorliegen. Kurze Suchen
   bleiben bei der Statuszeile. Bei längeren Arbeiten kann er aus den tatsächlichen
@@ -433,6 +456,7 @@ App-Version**.
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
+| `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menu` liefert beim Öffnen eines Systemmenüs einen Einmalschlüssel und die Menühierarchie. |
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |

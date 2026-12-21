@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-async function phone({ mounted = true, capable = true, state = "complete" } = {}) {
+async function phone({ mounted = true, capable = true, header = true, state = "complete" } = {}) {
   const frames = [];
   let uid = "account", owner = 0, visible = true;
   const publish = vi.fn(async () => mounted);
@@ -10,14 +10,15 @@ async function phone({ mounted = true, capable = true, state = "complete" } = {}
       <textarea id="questionInput" placeholder="Ask"></textarea>
       <button id="attachTrigger"></button>
       <button id="sendButton" disabled></button>
-    </div></section>`,
+    </div><button id="demoAnswerButton" hidden></button>
+    <div id="postDemoLoginPrompt" hidden></div></section>`,
     before(window) {
       Object.defineProperty(window.document, "readyState", { value: state });
       window.document.documentElement.classList.add("native-tabs", "native-tabs-ready");
       window.crypto.randomUUID = () => String(++owner);
       window.App = {
         authState: { get uid() { return uid; } },
-        native: { can: () => capable, setChatControls: publish },
+        native: { can: feature => capable && (feature !== "chat-header" || header), setChatControls: publish },
         nativeNavigation: { phone: { matches: true }, chatInFront: () => visible },
         composer: { isStartScreen: () => true },
       };
@@ -60,6 +61,31 @@ describe("the iPhone chat editor", () => {
     expect(refused.document.documentElement.classList.contains("native-chat")).toBe(false);
     expect(refused.chat.focus()).toBe(false);
     expect(refused.command("edit", { text: "lost" })).toBe(false);
+  });
+
+  it.each([true, false])("hands the demo to the page even on apps without a separate header (%s)", async header => {
+    const p = await phone({ header });
+    const prompt = p.document.getElementById("postDemoLoginPrompt");
+    prompt.hidden = false;
+    await p.frame();
+    expect(p.last()).toMatchObject({
+      surface: header ? "header" : "web", demoPreview: true, newChat: true,
+      editable: false, attach: false, dictate: false, submit: "disabled",
+    });
+    expect(p.document.documentElement.classList.contains("native-chat")).toBe(header);
+    expect(p.chat.focus()).toBe(false);
+    expect(p.command("edit", { text: "late" })).toBe(false);
+    expect(p.command("send", { text: "late" })).toBe(false);
+    p.cover(true);
+    await p.frame();
+    expect(p.last().surface).toBe("covered");
+    expect(p.command("new")).toBe(false);
+    p.cover(false);
+    prompt.hidden = true;
+    await p.frame();
+    expect(p.last()).toMatchObject({ surface: "start", editable: true, demoPreview: false, text: "" });
+    expect(p.command("edit", { text: "My question" })).toBe(true);
+    expect(p.input.value).toBe("My question");
   });
 
   it("updates the hidden draft and selection without echoing each character", async () => {

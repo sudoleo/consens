@@ -9,8 +9,8 @@
 //
 //   const composer = App.watchComposer.create({ mode: 'hero'|'inline'|'sheet',
 //     chatId, task, source, onStarted, onSettle });
-//   composer.element, .focus(), .setTask(text, { interval, starter }), .setOptions({
-//     intervals, limitReached }), .setMode(mode), .reset(), .isEmpty()
+//   composer.element, .focus(), .setTask(text, { interval, starter, goalExample }), .setOptions({
+//     intervals, limitReached }), .setMode(mode), .reset(), .isEmpty(), .hasDraft()
 //   `starter`: the words only begin a sentence (the empty page's "Ways to
 //   begin"); Start waits until the user has written on from them, since
 //   the words alone name nothing to watch.
@@ -139,8 +139,9 @@
     });
     segments.append(...segmentButtons);
     const dayButtons = WEEKDAYS.map((value, index) => {
-      // Narrow initials collide (Tue/Thu and Sa/So). The sheet has room for short names.
-      const name = sheet ? weekdayName(index, 'short').replace(/\.$/, '') : weekdayName(index, 'narrow');
+      // Narrow initials collide (Tue/Thu and Sa/So).
+      const name = sheet || document.documentElement.classList.contains('native-tabs-ready')
+        ? weekdayName(index, 'short').replace(/\.$/, '') : weekdayName(index, 'narrow');
       const button = node('button', 'wc-day', name);
       button.type = 'button';
       button.dataset.weekday = value;
@@ -263,6 +264,7 @@
   function create(config = {}) {
     const id = 'wc' + (++serial);
     const sheet = config.mode === 'sheet';
+    const native = !sheet && document.documentElement.classList.contains('native-tabs-ready');
     const options = { mode: 'inline', chatId: '', source: '', onStarted: null, onSettle: null, ...config };
     const state = { schedule: normalizeSchedule(config.schedule), goal: '', editingGoal: false, busy: false,
       intervals: null, limitReached: false, loaded: false, popover: false, errorKind: '', starter: '', pressing: false };
@@ -300,13 +302,13 @@
     // Done when: a quiet chip, a token to type into, then the goal with its cross.
     const goalAdd = node('button', 'wc-chip is-quiet wc-goal-add');
     goalAdd.type = 'button';
-    goalAdd.append(icon('flag'), node('span', 'wc-chip-text', 'Done when'));
+    goalAdd.append(icon('flag'), node('span', 'wc-chip-text', native ? App.t('Set end') : App.t('Done when')));
     const goalChip = node('span', 'wc-chip wc-goal');
     goalChip.hidden = true;
-    const goalLabel = node('label', 'wc-goal-label', 'Done when');
-    const goal = node(sheet ? 'textarea' : 'input', 'wc-goal-input');
-    if (sheet) {
-      goal.rows = 2;
+    const goalLabel = node('label', 'wc-goal-label', native ? App.t('End condition') : App.t('Done when'));
+    const goal = node(sheet || native ? 'textarea' : 'input', 'wc-goal-input');
+    if (sheet || native) {
+      goal.rows = sheet ? 2 : 1;
       goal.setAttribute('enterkeyhint', 'done');
       goal.setAttribute('aria-label', App.t('When should the Watch end?'));
     } else goal.type = 'text';
@@ -314,7 +316,9 @@
     goal.maxLength = GOAL_MAX;
     goal.setAttribute('data-i18n-skip', '');
     goal.setAttribute('autocomplete', 'off');
-    goal.placeholder = sheet ? App.t('For example, the price drops below €400') : App.t('registration is open');
+    const goalPlaceholder = native ? App.t('When should the Watch end?') : sheet
+      ? App.t('For example, the price drops below €400') : App.t('registration is open');
+    goal.placeholder = goalPlaceholder;
     goalLabel.htmlFor = goal.id;
     const goalClear = node('button', 'wc-goal-clear');
     goalClear.type = 'button';
@@ -401,6 +405,14 @@
     }
 
     function goalSize() {
+      if (native) {
+        if (goalChip.hidden) return;
+        goal.style.height = 'auto';
+        const height = goal.scrollHeight;
+        goal.style.height = Math.min(96, height) + 'px';
+        goal.style.overflowY = height > 96 ? 'auto' : 'hidden';
+        return;
+      }
       goal.size = Math.max(4, Math.min(42, (goal.value || goal.placeholder).length + 1));
     }
 
@@ -425,9 +437,21 @@
     }
 
     function sync() {
-      whenText.textContent = scheduleText(state.schedule);
+      const schedule = scheduleText(state.schedule);
+      const { interval, run_weekday: weekday, run_time: time } = state.schedule;
+      if (native && TIMED.has(interval)) {
+        // The schedule, end condition and start button share a single row.
+        // Keep the full interval and weekday for VoiceOver.
+        const day = interval === 'daily' ? App.t('Daily', null, 'watch schedule')
+          : weekdayName(WEEKDAYS.indexOf(weekday), 'short').replace(/\.$/, '');
+        whenText.textContent = App.t('{day} · {time}', { day, time });
+        when.setAttribute('aria-label', schedule);
+      } else {
+        whenText.textContent = schedule;
+        when.removeAttribute('aria-label');
+      }
       whenText.setAttribute('data-i18n-skip', '');
-      whenRow.value.textContent = scheduleText(state.schedule);
+      whenRow.value.textContent = schedule;
       goalRow.value.textContent = line(goal.value) || App.t('Never');
       goalRow.button.classList.toggle('has-goal', Boolean(line(goal.value)));
       if (sheet) goalClear.hidden = !goal.value;
@@ -455,7 +479,7 @@
       form.classList.remove('is-hero', 'is-inline', 'is-sheet');
       form.classList.add('is-' + mode);
       task.rows = mode === 'hero' ? 2 : 1;
-      task.placeholder = mode === 'sheet' ? App.t('What should I watch for?')
+      task.placeholder = mode === 'sheet' || (native && mode === 'hero') ? App.t('What should I watch for?')
         : mode === 'inline' ? App.t('Keep an eye on something…')
         : App.t('Tell me when registration for IRONMAN Hamburg 2027 opens');
       sync();
@@ -578,6 +602,11 @@
     });
     goal.addEventListener('keydown', event => {
       if (form.dataset.level) return;
+      if (native && event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault();
+        goal.blur();
+        return;
+      }
       if (event.key === 'Escape' && !line(goal.value)) {
         event.preventDefault();
         event.stopPropagation();
@@ -642,6 +671,7 @@
     // --- typing and starting ----------------------------------------------
 
     task.addEventListener('input', () => {
+      if (native && !line(task.value)) goal.placeholder = goalPlaceholder;
       if (!error.hidden && !state.limitReached && line(task.value).length >= TASK_MIN) showError('');
       grow();
       sync();
@@ -740,9 +770,10 @@
       }
     }
 
-    function setTask(text, { interval, starter = false } = {}) {
+    function setTask(text, { interval, starter = false, goalExample = '' } = {}) {
       task.value = String(text || '').replace(/\s+/g, ' ').trimStart().slice(0, TASK_MAX);
       state.starter = starter ? line(task.value) : '';
+      if (native) goal.placeholder = goalExample || goalPlaceholder;
       if (interval && ORDER.includes(interval)) {
         picker.set({ ...state.schedule, interval });
         state.schedule = picker.value();
@@ -778,6 +809,7 @@
       }
       task.value = '';
       goal.value = '';
+      goal.placeholder = goalPlaceholder;
       state.starter = '';
       state.editingGoal = false;
       error.hidden = true;
@@ -807,6 +839,7 @@
       setMode,
       reset,
       isEmpty,
+      hasDraft: () => Boolean(line(goal.value)) || (Boolean(line(task.value)) && !unfinished()),
       isBusy: () => state.busy,
       refresh: sync,
       load: loadOptions,

@@ -55,12 +55,14 @@
       if (sent === state && !root.classList.contains("native-tabs-ready")) {
         root.classList.add("native-tabs-ready");
         App.nativeChat?.sync();
+        App.settingsPhone?.refresh();
       }
     } catch (_) {
       // An unavailable host must leave the page's own controls reachable.
       if (sent === state) {
         root.classList.remove("native-tabs", "native-tabs-ready");
         App.nativeChat?.sync();
+        App.settingsPhone?.refresh();
       }
     }
   }

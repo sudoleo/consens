@@ -42,12 +42,14 @@
   };
   const PHONE = window.matchMedia?.('(max-width: 640px)');
   const phone = () => Boolean(PHONE?.matches);
+  const nativeTabs = () => document.documentElement.classList.contains('native-tabs-ready');
+  const nativePage = () => phone() && nativeTabs();
   // Ways to begin on the empty page: the first words and how often.
   const STARTERS = [
-    ['price', 'A price drops', 'Tell me when the price drops for', 'daily'],
-    ['calendar', 'Registration opens', 'Tell me when registration opens for', 'daily'],
-    ['release', 'A new release', 'Tell me about every new release of', 'weekly'],
-    ['news', 'News on a topic', 'Every week, tell me what changed around', 'weekly'],
+    ['price', 'A price drops', 'Tell me when the price drops for', 'daily', 'The price falls below €50'],
+    ['calendar', 'Registration opens', 'Tell me when registration opens for', 'daily', 'Registration is open'],
+    ['release', 'A new release', 'Tell me about every new release of', 'weekly', 'The new version is available'],
+    ['news', 'News on a topic', 'Every week, tell me what changed around', 'weekly', 'The decision is announced'],
   ];
 
   // focus: { id, open } of a Watch to show once it is drawn.
@@ -349,6 +351,11 @@
     open.setAttribute('aria-haspopup', 'dialog');
     const text = el('span', 'aw-text');
     const line = (isFinding(watch) ? data : el)('span', 'aw-line', lineOf(watch));
+    // The section already says "Paused" or "Ended". Keep actual findings,
+    // requests for a decision, and specific reasons why a Watch ended.
+    const last = shownRun(watch);
+    if (nativeTabs() && !isFinding(watch) && last?.outcome !== 'needs_you'
+        && (state === 'paused' || (state === 'ended' && !last?.summary && watch.ended === 'user'))) line.hidden = true;
     const meta = el('span', 'aw-meta', state === 'ended' ? '' : scheduleOf(watch));
     meta.setAttribute('data-i18n-skip', '');
     meta.hidden = !meta.textContent;
@@ -405,18 +412,33 @@
     title.id = 'awHeroTitle';
     box.setAttribute('aria-labelledby', title.id);
     const mark = glyph('eye', 'aw-hero-glyph');
-    box.append(mark, title, el('p', 'aw-hero-text',
-      message || App.t('It looks on a schedule and writes to you only when something changes.')));
+    const native = nativeTabs();
+    const intro = native ? App.t('The Agent checks on your schedule and only tells you when something changes.')
+      : App.t('It looks on a schedule and writes to you only when something changes.');
+    box.append(mark, title, el('p', 'aw-hero-text', message || intro));
     if (message) return box;
     const slot = el('div', 'aw-hero-compose');
     box.append(slot);
     const starters = el('div', 'aw-starters');
     starters.setAttribute('role', 'group');
     starters.setAttribute('aria-label', App.t('Ways to begin'));
-    for (const [icon, label, words, interval] of STARTERS) {
-      const starter = button('aw-starter', App.t(label), () => {
-        composer()?.setTask(App.t(words) + ' ', { interval, starter: true });
-        composer()?.focus();
+    for (const [icon, label, words, interval, goal] of STARTERS) {
+      const starter = button('aw-starter', App.t(label), async () => {
+        const field = composer();
+        if (!field || field.isBusy()) return;
+        if (native && field.hasDraft()) {
+          const owner = window.auth?.currentUser?.uid;
+          const replace = await App.confirm({
+            title: App.t('Replace this draft?'),
+            body: App.t('The new example will replace your text and clear any end condition.'),
+            confirmLabel: App.t('Replace'), danger: true,
+          });
+          // A refresh or sign-out can replace the whole page while the dialog is open.
+          if (!replace || !starter.isConnected || owner !== window.auth?.currentUser?.uid || field.isBusy()) return;
+          field.reset({ reload: false });
+        }
+        field.setTask(App.t(words) + ' ', { interval, starter: true, goalExample: App.t(goal) });
+        field.focus();
       });
       starter.dataset.starter = icon;
       starter.prepend(glyph(icon, 'aw-starter-icon'));
@@ -662,7 +684,7 @@
     content.append(close, head, title, main);
     dialog.append(content);
     document.body.append(dialog);
-    return { dialog, head, title, main, close };
+    return { dialog, content, head, title, main, close };
   }
 
   function openNotifications(opener) {
@@ -722,9 +744,13 @@
     page.detail.draft = null;
     // modal-dialog.js reads the shape at each opening: a page on a phone.
     page.detail.sheet.dialog.dataset.presentation = phone() ? 'page' : 'sheet';
-    page.detail.sheet.close.setAttribute('aria-label', App.t(phone() ? 'Back' : 'Close'));
+    const native = nativePage();
+    page.detail.sheet.close.setAttribute('aria-label',
+      native ? App.t('Back to {page}', { page: App.t('Watches') }) : App.t(phone() ? 'Back' : 'Close'));
     renderDetail();
-    App.modalDialog?.open(page.detail.sheet.dialog, { opener, focus: page.detail.sheet.close });
+    const focus = native ? page.detail.sheet.title : page.detail.sheet.close;
+    if (native) focus.tabIndex = -1;
+    App.modalDialog?.open(page.detail.sheet.dialog, { opener, focus });
   }
 
   function closeDetail() {
@@ -814,7 +840,13 @@
     const copy = el('div', 'wd-setting-copy');
     copy.append(el('span', 'wd-setting-label', label), (valueData ? data : el)('span', 'wd-setting-value', value));
     rowBox.append(copy);
-    if (action) rowBox.append(action);
+    if (action) {
+      if (nativeTabs()) {
+        copy.id = 'wdSetting-' + key;
+        action.setAttribute('aria-labelledby', copy.id);
+      }
+      rowBox.append(action);
+    }
     return rowBox;
   }
 
@@ -847,15 +879,19 @@
     rowBox.dataset.key = 'goal';
     const form = el('form', 'wd-edit');
     form.noValidate = true;
-    const label = el('label', 'wd-setting-label', App.t('Done when'));
+    const native = nativeTabs();
+    const label = el('label', 'wd-setting-label', App.t(native ? 'End condition' : 'Done when'));
     label.htmlFor = 'wdGoalInput';
-    const input = el('input', 'wd-edit-input');
+    const input = el(native ? 'textarea' : 'input', 'wd-edit-input');
     input.id = 'wdGoalInput';
-    input.type = 'text';
+    if (native) {
+      input.rows = 3;
+      input.setAttribute('enterkeyhint', 'done');
+    } else input.type = 'text';
     input.maxLength = 200;
     // What is typed survives a redraw of the panel (a poll, back on the tab).
     input.value = page.detail.draft?.goal ?? (watch.goal || '');
-    input.placeholder = App.t('registration is open');
+    input.placeholder = App.t(native ? 'When should the Watch end?' : 'registration is open');
     input.setAttribute('data-i18n-skip', '');
     input.setAttribute('autocomplete', 'off');
     input.addEventListener('input', () => { page.detail.draft = { ...page.detail.draft, goal: input.value }; });
@@ -871,9 +907,15 @@
     form.append(label, input, el('p', 'wd-edit-hint', App.t('Leave it empty and it runs until you end it.')), actions);
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (save.disabled) return;
       save.disabled = true;
+      cancel.disabled = true;
+      input.readOnly = true;
       const changed = await act(watch, '', { method: 'PATCH', body: { goal: input.value.replace(/\s+/g, ' ').trim() } });
       save.disabled = false;
+      cancel.disabled = false;
+      input.readOnly = false;
+      if (!form.isConnected) return;
       if (changed) {
         page.detail.editing = '';
         page.detail.draft = null;
@@ -881,6 +923,10 @@
       }
     });
     input.addEventListener('keydown', event => {
+      if (native && event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        input.blur();
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -889,8 +935,9 @@
     });
     rowBox.append(form);
     setTimeout(() => {
+      if (!input.isConnected) return;
       input.focus({ preventScroll: true });
-      rowBox.scrollIntoView({ block: 'nearest', behavior: App.motion?.reduced?.() ? 'auto' : 'smooth' });
+      if (!nativePage()) rowBox.scrollIntoView({ block: 'nearest', behavior: App.motion?.reduced?.() ? 'auto' : 'smooth' });
     }, 0);
     return rowBox;
   }
@@ -922,6 +969,8 @@
     const save = button('wd-button is-primary', App.t('Save'), async () => {
       const value = picker.value();
       save.disabled = true;
+      cancel.disabled = true;
+      picker.element.inert = true;
       // Its time stays in its own time zone ("Daily at 08:00 (Berlin time)"),
       // edited from anywhere; the reader's only for a Watch that has none.
       const changed = await act(watch, '', { method: 'PATCH', body: { interval: value.interval, run_time: value.run_time,
@@ -929,6 +978,9 @@
           try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { return 'UTC'; }
         })() } });
       save.disabled = false;
+      cancel.disabled = false;
+      picker.element.inert = false;
+      if (!rowBox.isConnected) return;
       if (changed) {
         page.detail.editing = '';
         page.detail.draft = null;
@@ -945,8 +997,9 @@
       }
     });
     setTimeout(() => {
+      if (!rowBox.isConnected) return;
       picker.focus();
-      rowBox.scrollIntoView({ block: 'nearest', behavior: App.motion?.reduced?.() ? 'auto' : 'smooth' });
+      if (!nativePage()) rowBox.scrollIntoView({ block: 'nearest', behavior: App.motion?.reduced?.() ? 'auto' : 'smooth' });
     }, 0);
     return rowBox;
   }
@@ -960,7 +1013,7 @@
       return control;
     };
     box.append(page.detail.editing === 'goal' ? goalEditor(watch)
-      : setting('goal', App.t('Done when'), watch.goal || App.t('Runs until you end it'),
+      : setting('goal', App.t(nativeTabs() ? 'End condition' : 'Done when'), watch.goal || App.t('Runs until you end it'),
         { valueData: Boolean(watch.goal), action: change('goal', App.t(watch.goal ? 'Change' : 'Add')) }));
     const schedule = scheduleOf(watch);
     const scheduleRow = page.detail.editing === 'schedule' ? scheduleEditor(watch)
@@ -1008,7 +1061,12 @@
       actions.append(more);
     }
     parts.main.replaceChildren(...sections, actions);
-    if (keep) parts.main.querySelector(`[data-focus-key="${keep}"]`)?.focus({ preventScroll: true });
+    if (nativePage() && detail.editing) parts.content.scrollTop = 0;
+    if (keep) {
+      const target = parts.main.querySelector(`[data-focus-key="${keep}"]`);
+      target?.focus({ preventScroll: true });
+      if (nativePage() && focus) target?.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   // --- the page ---------------------------------------------------------------

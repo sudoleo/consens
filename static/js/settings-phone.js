@@ -66,6 +66,10 @@
     return Boolean(PHONE.matches);
   }
 
+  function profile() {
+    return phone() && document.documentElement.classList.contains("native-tabs-ready");
+  }
+
   // A page in the stack is drawn only while the dialog is a page.
   function active() {
     return phone() && nodes.dialog?.dataset.presentation === "page";
@@ -315,9 +319,15 @@
       }
     }
     // The allowance as the drawer's card says it: a share in percent.
+    const allowance = user && App.tokenBudget?.view?.();
+    const summary = nodes.accountRow.querySelector(".settings-account-quota");
+    if (summary) {
+      summary.hidden = !profile() || !allowance?.percent || allowance.stale;
+      summary.textContent = summary.hidden ? "" : t("Daily allowance · {percent} left", { percent: allowance.percent });
+    }
     const quota = document.getElementById("settingsQuota");
     const quotaRow = quota && rowFor(quota);
-    if (quotaRow) setRow(quotaRow, { value: (user && App.tokenBudget?.view?.()?.percent) || "" });
+    if (quotaRow) setRow(quotaRow, { value: allowance?.percent || "" });
   }
 
   // ---- Roles: tabs on a desktop, a list of rows on a phone ----------------
@@ -362,6 +372,14 @@
 
   function syncBar() {
     const level = state.level;
+    const native = profile();
+    const heading = native ? t("Profile") : textOf(nodes.largeTitle);
+    if (heading && textOf(nodes.title) !== heading) nodes.title.textContent = heading;
+    if (nodes.search) {
+      const placeholder = native ? t("Search settings") : t("Search");
+      if (nodes.search.placeholder !== placeholder) nodes.search.placeholder = placeholder;
+    }
+    syncSearchCancel();
     nodes.content.dataset.settingsLevel = String(level);
     nodes.back.hidden = level === 0;
     nodes.pageTitle.hidden = level === 0;
@@ -389,6 +407,13 @@
     const header = nodes.back.parentElement;
     const total = header.clientWidth;
     if (!total) return;
+    const right = nodes.action.hidden ? 0 : nodes.action.offsetWidth;
+    if (profile()) {
+      // The 44pt chevron starts 16pt from the edge. Leave at least 8pt
+      // before the title, even when the action is wider than the chevron.
+      header.style.setProperty("--settings-bar-side", `${Math.max(68, right + 12)}px`);
+      return;
+    }
     const title = Math.min(textWidth(nodes.pageTitle), total / 2);
     const room = (total - title) / 2 - 8;
     let left = nodes.back.offsetWidth;
@@ -396,7 +421,6 @@
       nodes.backLabel.textContent = t("Back");
       left = nodes.back.offsetWidth;
     }
-    const right = nodes.action.hidden ? 0 : nodes.action.offsetWidth;
     header.style.setProperty("--settings-bar-side", `${Math.max(left, right, 56) + 4}px`);
   }
 
@@ -847,6 +871,12 @@
 
   // ---- Search -------------------------------------------------------------
 
+  function syncSearchCancel() {
+    if (!nodes.search || !nodes.cancelSearch) return;
+    nodes.cancelSearch.hidden = !profile() || state.level !== 0 ||
+      (!nodes.search.value && document.activeElement !== nodes.search && document.activeElement !== nodes.cancelSearch);
+  }
+
   function renderHits() {
     if (!nodes.hits) return;
     const searching = phone() && Boolean(App.settingsSearch?.active?.());
@@ -1080,6 +1110,22 @@
     nodes.hits = document.getElementById("settingsHits");
     nodes.hitsEmpty = document.getElementById("settingsHitsEmpty");
     nodes.search = document.getElementById("settingsSearch");
+    nodes.cancelSearch = document.getElementById("settingsSearchCancel");
+    if (nodes.search && nodes.cancelSearch) {
+      nodes.search.addEventListener("focus", syncSearchCancel);
+      nodes.search.addEventListener("input", syncSearchCancel);
+      for (const control of [nodes.search, nodes.cancelSearch]) {
+        control.addEventListener("blur", () => requestAnimationFrame(syncSearchCancel));
+      }
+      // Keep focus until the tap reaches Cancel, including with an empty query.
+      nodes.cancelSearch.addEventListener("pointerdown", event => event.preventDefault());
+      nodes.cancelSearch.addEventListener("click", () => {
+        App.settingsSearch?.clear();
+        nodes.side.scrollTop = 0;
+        nodes.title.focus({ preventScroll: true });
+        syncSearchCancel();
+      });
+    }
 
     buildRows();
     buildNotes();
@@ -1127,6 +1173,7 @@
     PHONE.addEventListener?.("change", () => {
       if (!phone()) reset();
       syncRoles();
+      refresh();
       renderHits();
     });
     watchPages();

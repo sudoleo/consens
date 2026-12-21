@@ -1284,6 +1284,13 @@ Server.
       Statusleiste springt nach oben, die Leisten behalten die Seitenfarbe;
       zurück im Chat steht der Thread an seiner alten Stelle. Im „New
       Watch“-Blatt bleibt mit offener Tastatur „Start Watch“ erreichbar.
+- [ ] iPhone-App, Watches: Preisbeispiel ergänzen und Endbedingung eingeben.
+      Beim Wechsel der Vorlage erhält Abbrechen beide Texte. Ersetzen
+      entfernt das Ziel. Dienstag und Donnerstag sind unterscheidbar.
+      Bei einer laufenden Watch die Zeilentexte für Endbedingung und
+      Zeitplan antippen. Das Eingabefeld und Speichern bleiben auch bei
+      offener Tastatur erreichbar. Bei Verbindungsfehler bleibt der Text
+      bis zum erneuten Speichern oder Abbrechen erhalten.
 - [ ] Kein Lauf der App sendet `/consensus` oder `/resolve` (beide gibt es
       seit 2026-10-25 nicht mehr, ein Aufruf endet mit 404). Die Demo
       (`?demo=1`) zeigt in Agent einen Agent-Turn, in Compare nur die
@@ -1679,6 +1686,18 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Anbieter stimmen mit der Auswahl überein. Nach dem Ausschalten
       steht „Prüfer aus“ dort. Modell, Denkstufe und Plus öffnen
       Systemmenüs. Plus › Beispielfragen füllt nur den Entwurf.
+- [ ] Auf dem iPhone als Gast „Anmelden“ einmal antippen und zwischen
+      Anmeldung und Registrierung wechseln. Die Demo starten und mit
+      „Zur Antwort“ vorspulen. Markierungen, Tabelle und Diagramm bleiben
+      erreichbar. Am unteren Rand steht nur „Anmelden oder registrieren“.
+      Ein Tipp öffnet die Registrierung. Schließen und „Neuer Chat“
+      antippen. Die eigene Frage lässt sich eingeben. Den Abbruch auch
+      während der Beispielfrage und während der Prüfung testen.
+- [ ] Auf dem iPhone im Profil „Prüfer“ suchen, einen Treffer öffnen
+      und über den Pfeil zurückkehren. „Abbrechen“ leert die Suche im
+      Profil und blendet die Tastatur aus. Bei „Gedächtnis“ und beim
+      Bearbeiten der Prüferanweisung stehen Pfeil, Titel und mögliche
+      Aktion getrennt. Das Kontingent stimmt mit dem Kontobereich überein.
 - [ ] Auf dem Desktop Modellmenü mit Enter öffnen. Pfeil rechts und links
       wechseln die Ebene, Escape führt zum Auslöser zurück. Plus-Menü,
       Modellauswahl und Prüfer in beiden Farbschemata und mit erhöhtem

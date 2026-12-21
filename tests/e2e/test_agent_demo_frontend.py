@@ -55,6 +55,13 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
             expect(page.locator(".post-demo-login-icon")).to_be_hidden()
             action = page.locator("#postDemoLoginButton").bounding_box()
             assert action["height"] >= 48 and action["y"] + action["height"] <= 900
+            # A pointer tap inside the collapsed dock must reach the button,
+            # even though its hidden textarea can accept a guest's draft.
+            page.locator("#postDemoLoginButton").click()
+            expect(page.locator("#loginModal")).to_be_visible()
+            expect(page.locator("#authTabRegister")).to_have_attribute("aria-selected", "true")
+            page.keyboard.press("Escape")
+            expect(page.locator("#loginModal")).to_be_hidden()
         draft = page.locator("#agentAnswerBody")
         apply = page.locator(".agent-corrections-apply")
         undo = page.locator(".agent-corrections-undo")

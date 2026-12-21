@@ -1252,7 +1252,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Die Übergabe braucht `navigation`, `chat-controls` und die ausdrückliche
   Bestätigung `completed: true`. Dann ersetzt `html.native-chat` die
   Web-Bedienelemente bis 640 px. Die Seite bestimmt die Ansicht
-  (`start`, `thread`, `covered` oder `web`), die verfügbaren Aktionen und
+  (`start`, `thread`, `header`, `covered` oder `web`), die verfügbaren Aktionen und
   das Sendeziel. Dialoge, Seitenleisten und Blätter erhalten Vorrang.
   `receive` prüft Dokument und Konto über `channel` und den Entwurf über
   `revision`. Web-Änderungen an der Frage erhöhen die Revision. Antworten
@@ -1260,6 +1260,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stehen. Senden, Diktat und Stopp liefern den aktuellen Text direkt mit.
   `#questionInput`, `#sendButton` und die bestehenden Prüfungen bleiben
   maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
+  Mit `chat-header` kann die Seite die untere Aktion übernehmen und oben
+  die native Navigation behalten. `surface: "header"` hat kein Eingabefeld,
+  keine Anhänge, kein Diktat und keine Sendeaktion. Ohne diese Fähigkeit
+  übernimmt beim Anmelden nach der Demo die Web-Ansicht. `demoPreview`
+  kennzeichnet das lokale Beispiel und sperrt Änderungen am Beispieltext.
   Das `UITextView` bleibt beim Umbruch erhalten. `ChatComposer` prüft die
   freie Breite zwischen den Tasten auch dann, wenn der Text bereits über
   ihnen steht. Das leere Feld nutzt immer die kompakte Zeile.
@@ -1267,7 +1272,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   beim Umbruch einer Rückfrage das sichtbare Ende über dem wachsenden Feld.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
-  und `#composerModelIcons`. Auf dem iPhone stehen Beispielfragen im Plus-Menü.
+  und `#composerModelIcons`. Im Plus-Menü stehen nur die aktiven Beispielfragen.
+  Ersetzt eine Vorhersage die Vorschläge, verfallen ihre ausgeblendeten Einträge.
   `ChatMenu.swift` fordert beim Öffnen die Hierarchie von `App.nativeChat.menu`
   an. `model-picker.js` liefert Modelle, Denkstufen und Prüfer mit denselben
   Auswahlfunktionen wie im Web. `native-chat.js` hält zu einem einmaligen
@@ -2380,6 +2386,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nach Bereichen gruppierte Trefferliste `#settingsHits` (`App.settingsSearch`,
   `settingsPhone.renderHits`). Ein Bereichsname wie „Konto“ findet dessen
   verfügbare Zeilen. Enter führt zum ersten Treffer, ohne ihn auszuführen.
+  Nach Bestätigung der nativen Tab-Leiste (`html.native-tabs-ready`) heißt
+  die Übersicht „Profil“. Zum Verlassen dienen die Tabs. Während der
+  Suche leert `#settingsSearchCancel` das Feld und setzt den Fokus auf
+  `#settingsTitle`. Unterseiten zeigen den Zurück-Pfeil mit dem Ziel als
+  zugänglichem Namen. Unter dem Kontonamen steht das heutige Restkontingent
+  aus `App.tokenBudget.view()`, solange ein aktueller Wert vorliegt.
+  Breitere Ansichten und ein abgelehnter Brückenaufruf erhalten die
+  regulären Einstellungen und die eigene Schließen-Taste.
   Die gemeinsame Kontoseite (`#accountSettingsSection`) zeigt oben
   `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
   (Stufe als Wert, öffnet `App.showAccessInfo`), „Daily allowance“
@@ -4559,11 +4573,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   archivierte Frage im Verlauf (`.thread-history-question`, gebaut in
   `thread-history.js::buildHistoryTurn`); der Klick-Handler in app-core.js
   hängt am `.thread-ask-more`-Knopf, nicht an einer festen ID. Die
-  **Demo** laesst ihre Frage waehrend des animierten Laufs zusaetzlich im
-  Composer stehen (echte Laeufe leeren ihn), damit der selbst getippte Text
-  nicht mitten im Ablauf verschwindet. Nach der fertigen Antwort ersetzt bei
-  Gaesten `#postDemoLoginPrompt` den ganzen deaktivierten Composer; die Frage
-  bleibt im Thread-Kopf sichtbar. Der Composer wird beim Senden **geleert** —
+  **Demo** verschiebt ihre Frage beim Absenden in den Thread und leert
+  das Feld. Nach der fertigen Antwort ersetzt bei Gästen
+  `#postDemoLoginPrompt` den Composer. Der Composer wird beim Senden **geleert** —
   deshalb ist `window.lastQuestion` die Quelle fuer die Citation, nicht mehr
   `#questionInput`. **Seit 2026-08-15 sofort** (im Thread;
   der Direktvergleich leert weiter erst nach `/prepare`): zwischen Klick und
@@ -4950,7 +4962,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Pause/Resume, End Watch (`App.confirm`). Auf der Handy-Seite stehen die
   Blicke ohne Karte unter einer ruhigen Überschrift, die Einstellungen sind
   Zeilen (Name 17 px, Wert 15 px, Chevron statt „Change“, die ganze Zeile
-  öffnet). Ist ihre Zeile
+  öffnet). In der iPhone-App gehören Zeilentext und Wert zum zugänglichen
+  Namen des Zeilenknopfs. Beim Bearbeiten zeigt die Seite nur die Aufgabe
+  und den gewählten Editor mit Abbrechen und Speichern, damit die festen
+  Aktionen über der Tastatur keine Eingaben verdecken. Ist ihre Zeile
   beim Schließen weg (beendet in die zugeklappte „Ended“-Lade, mit dem Chat
   gelöscht), geht der Fokus auf „Ended“, die erste Watch oder das Feld, nie
   auf die Seite. Eine Watch von vor den `looks` mit mehr als einem Lauf
@@ -4975,7 +4990,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`watch-composer.js`** (seit 2026-11-04) — `App.watchComposer.create({
   mode: 'hero'|'inline'|'sheet', chatId, task, source, onStarted, onSettle})`:
   das gemeinsame Feld zum Anlegen einer Watch. Auf der Watch-Seite wächst
-  die Textarea mit, Return startet, Shift+Return bricht um. Darunter die
+  die Textarea mit, Return startet, Shift+Return bricht um. In der
+  iPhone-App (`native-tabs-ready`) steht der Titel auch über der leeren
+  Liste. `.aw-starter` setzt mit `setTask` ein Beispiel samt passendem
+  Platzhalter für die Endbedingung. Bei eigenem Text oder einem Ziel
+  (`hasDraft()`) fragt `App.confirm` vor dem Ersetzen. Das mehrzeilige
+  Zielfeld schließt mit Return nur die Tastatur. Die Wochenwahl nutzt
+  unterscheidbare Kurzformen, der zugängliche Name enthält den vollständigen
+  Zeitplan. Darunter die
   Chips „How often“ (Popover `.wc-popover` mit `schedulePicker`: die
   Intervalle der Stufe aus `GET /agent/watches`, gesperrte mit Schloss und
   Satz, Wochentag, Uhrzeit als Liste im halbstündigen 24-Stunden-Takt) und
@@ -6016,9 +6038,15 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   den ersten Eintrag, Pfeile/Home/End wandern, Escape schließt und gibt den Fokus
   an den Öffner (`#emailIcon` oder `#accountIdentity`) zurück, Tab schließt.
   Adresse und Name werden per `textContent` gesetzt, nie ins Markup interpoliert.
-- **`static/demo.js`** (ES-Modul) — Lokaler Beispielchat mit Daily-Preset,
-  interaktiver Korrektur über die normale Prüfung im Agent-Modus und
-  direktem Vergleich bei gewähltem Compare (siehe „Beispielchat starten“).
+- **`static/demo.js`** (ES-Modul) spielt über `runDemoFlow` den Agenten
+  (`runAgentDemoFlow`) oder den Vergleich (`runCompareDemoFlow`) lokal ab.
+  Die interaktive Korrektur nutzt die normale Prüfung (siehe „Beispielchat starten“).
+  `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
+  Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
+  Die Ereignisse, Dateien und Prüfergebnisse entstehen im selben Durchlauf.
+  Die beiden Aktionen `#demoAnswerButton` und `#postDemoLoginPrompt` erhalten
+  in `composer-collapse.js` den ersten Tipp. Ein neuer Chat beendet die
+  Wiedergabe und entfernt die Aufforderung zur Anmeldung.
 - **`static/app-ui.js`** — alleiniger Binder für Settings (`#systemPromptModal`)
   und Help (`#helpModal`), keine zweite Bindung mehr in `app-init.js`. Beide
   sind seit 2026-10-15 native `<dialog>` mit `aria-labelledby` und echtem
@@ -15168,6 +15196,7 @@ zählen nicht):
   gemalt), `pick-files`, `microphone`, `navigation` (die Seite meldet
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
+  `chat-header` (native Kopfzeile ohne Eingabefeld),
   `chat-menus` (Systemmenüs), `chat-voice` (Aufnahmetasten),
   `launch-dictation` (`status`, `enable`, `disable`, `begin`)
   und `keyboard` (die App sendet
