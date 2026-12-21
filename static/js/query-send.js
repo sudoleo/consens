@@ -361,7 +361,7 @@
     // composer ownership with the canceled run's frozen draft/attachments.
     if (composerOccupied) return;
     if (input) {
-      input.value = context.metadata.draftQuestion || context.question;
+      input.value = context.metadata.draftQuestion ?? context.question;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       if (context.metadata.quotedContext) window.App.quote?.set?.(context.metadata.quotedContext);
     }
@@ -683,7 +683,7 @@
     if (window.validateInputText && !window.validateInputText()) return;
 
     const draftQuestion = document.getElementById("questionInput")?.value || "";
-    const quotedContext = window.App.quote?.text?.() || "";
+    const quotedContext = window.App.quote?.snapshot?.() ?? window.App.quote?.text?.() ?? "";
     // Files without words go out under their names, as in Agent (attachments.js messageText).
     const question = String(window.App.quote?.compose?.(draftQuestion) ?? draftQuestion).trim()
       || window.App.attachments?.messageText?.() || "";

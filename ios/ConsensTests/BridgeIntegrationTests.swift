@@ -40,7 +40,10 @@ import WebKit
         _ = try await shell.page.callJavaScript(
             """
             window.selections = [];
-            window.addEventListener("consens-native:navigate", event => selections.push(event.detail.tab));
+            window.addEventListener("consens-native:navigate", event => {
+                selections.push(event.detail.tab);
+                window.previewed = event.detail.previewed;
+            });
             await App.native.setNavigation({tab: "chat", visible: true, language: "de"});
             return true;
             """)
@@ -48,7 +51,9 @@ import WebKit
         #expect(shell.navigation?.language == .de)
         await shell.select(.history)
         _ = try await shell.page.callJavaScript("await App.native.ready(); return true")
-        await shell.select(.watches)
+        await shell.select(.watches, previewed: true)
+        let previewed = try await shell.page.callJavaScript("return window.previewed") as? Bool
+        #expect(previewed == true)
         // The page can veto the change, for instance while opening a dialog.
         #expect(shell.navigation?.tab == .chat)
         _ = try await shell.page.callJavaScript(

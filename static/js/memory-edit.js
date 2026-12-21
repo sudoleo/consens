@@ -20,6 +20,7 @@
     controller: null
   };
   const user = () => window.auth?.currentUser?.uid ? window.auth.currentUser : null;
+  let nativeMenu = null;
 
   function authGeneration() {
     const generation = window.App?.authState?.generation;
@@ -78,10 +79,13 @@
   function askAboutSelection() {
     if (!state.selection || !canAskAbout(state.selection)) return;
     hideMenu();
+    const selection = window.getSelection?.();
+    const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
     window.getSelection?.()?.removeAllRanges?.();
     if (state.selection.reader) window.App?.answerReader?.close({ focus: false });
-    window.App.quote.set(state.selection.text);
-    window.App.quote.focusComposer();
+    if (window.App.passages?.enabled()) window.App.quote.add(state.selection.text, range);
+    else window.App.quote.set(state.selection.text);
+    if (!document.querySelector("dialog[open]")) window.App.quote.focusComposer();
     window.App?.trackAppEvent?.("app_quote_asked", { source: state.selection.kind });
   }
 
@@ -201,8 +205,8 @@
     return bottom - rect.bottom >= rect.top - top ? Math.max(top, bottom - height) : top;
   }
 
-  function showSelection(text, kind, rect, sourceNode = null, { touch = lastPointer === "touch" || lastPointer === "pen" } = {}) {
-    if (!text || text.length > 2000 || !rect) return hideMenu();
+  function selectionActions(text, kind, sourceNode) {
+    if (!kind || !text || text.length > 2000) return null;
     const sourceElement = sourceNode?.nodeType === Node.ELEMENT_NODE ? sourceNode : sourceNode?.parentElement;
     const readerDialog = sourceElement?.closest('.answer-reader-dialog[open]');
     const selection = { text, kind, reader: !!readerDialog };
@@ -211,7 +215,13 @@
     // Auswahl, sondern eine Werbeflaeche.
     const askable = canAskAbout(selection);
     const rememberable = !!user();
-    if (!askable && !rememberable) return hideMenu();
+    return askable || rememberable ? { selection, askable, rememberable, readerDialog } : null;
+  }
+
+  function showSelection(text, kind, rect, sourceNode = null, { touch = lastPointer === "touch" || lastPointer === "pen" } = {}) {
+    const actions = selectionActions(text, kind, sourceNode);
+    if (!actions || !rect) return hideMenu();
+    const { selection, askable, rememberable, readerDialog } = actions;
     state.selection = selection;
     state.binding = currentBinding();
     const menu = document.getElementById("memorySelectionMenu");
@@ -242,6 +252,69 @@
     });
   }
 
+  function selectedRange() {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount !== 1 || selection.isCollapsed) return null;
+    const range = selection.getRangeAt(0);
+    const kind = sourceForNode(range.commonAncestorContainer);
+    return kind ? { range, kind, text: selection.toString().trim() } : null;
+  }
+
+  // UIKit asks for actions while building the system Copy menu. Only the
+  // titles cross the bridge. An older shell never claims the range and the
+  // regular web toolbar keeps working. Keep endpoints, not a live Range
+  // that would follow subsequent edits or a drag of the handles.
+  function sameRange(current) {
+    if (!current || !nativeMenu) return false;
+    const { range, kind, text } = current;
+    return nativeMenu.text === text && nativeMenu.kind === kind
+      && nativeMenu.start === range.startContainer && nativeMenu.from === range.startOffset
+      && nativeMenu.end === range.endContainer && nativeMenu.to === range.endOffset;
+  }
+
+  window.App = window.App || {};
+  window.App.selectionMenu = {
+    open(key) {
+      if (state.busy || !document.getElementById("memoryEditBackdrop")?.hidden) return null;
+      const current = selectedRange();
+      if (!current) return null;
+      const { range, kind, text } = current;
+      const actions = selectionActions(text, kind, range.commonAncestorContainer);
+      if (!actions) return null;
+      const titles = {};
+      if (actions.askable) titles.ask = window.App.t("Ask about this");
+      if (actions.rememberable) {
+        titles.add = window.App.t("Remember");
+        titles.correct = window.App.t("Correct memory");
+      }
+      nativeMenu = {
+        key, kind, text, binding: currentBinding(),
+        start: range.startContainer, from: range.startOffset,
+        end: range.endContainer, to: range.endOffset
+      };
+      hideMenu();
+      return titles;
+    },
+    choose(key, action) {
+      if (!nativeMenu || nativeMenu.key !== key) return;
+      const current = selectedRange();
+      const valid = sameRange(current);
+      const { binding } = nativeMenu;
+      nativeMenu = null;
+      if (!valid || state.busy || !document.getElementById("memoryEditBackdrop")?.hidden) return;
+      if (binding ? !bindingIsCurrent(binding) : user()) return;
+      const { range, kind, text } = current;
+      const actions = selectionActions(text, kind, range.commonAncestorContainer);
+      if (!actions || !(action === "ask" ? actions.askable
+        : actions.rememberable && (action === "add" || action === "correct"))) return;
+      state.selection = actions.selection;
+      state.binding = binding;
+      if (action === "ask") return askAboutSelection();
+      window.getSelection().removeAllRanges();
+      openDialog(action);
+    }
+  };
+
   function captureSelection(event, { touch = lastPointer === "touch" || lastPointer === "pen" } = {}) {
     if (state.busy || !document.getElementById("memoryEditBackdrop")?.hidden) return;
     if (event?.target?.closest?.(".memory-selection-menu, .toast-region")) return;
@@ -253,12 +326,9 @@
         input.getBoundingClientRect()
       );
     }
-    const selection = window.getSelection();
-    const text = selection?.toString().trim() || "";
-    if (!text || selection.rangeCount !== 1) return hideMenu();
-    const range = selection.getRangeAt(0);
-    const kind = sourceForNode(range.commonAncestorContainer);
-    if (!kind) return hideMenu();
+    const current = selectedRange();
+    if (!current || sameRange(current)) return hideMenu();
+    const { range, kind, text } = current;
     showSelection(text, kind, range.getBoundingClientRect(), range.commonAncestorContainer, { touch });
   }
 
@@ -273,6 +343,7 @@
   let selectionTimer = 0;
 
   function onSelectionChange() {
+    if (nativeMenu && !sameRange(selectedRange())) nativeMenu = null;
     if (lastPointer !== "touch" && lastPointer !== "pen") return;
     clearTimeout(selectionTimer);
     const menu = document.getElementById("memorySelectionMenu");
@@ -454,6 +525,7 @@
   // dialog, forgets the selection and its request id, hides the old Undo and
   // abandons any in-flight request. Nothing from account A may reach B.
   function resetForAuthChange() {
+    nativeMenu = null;
     state.epoch += 1;
     state.controller?.abort?.();
     state.controller = null;

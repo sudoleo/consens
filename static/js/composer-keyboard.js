@@ -285,7 +285,11 @@
     // Capture the thread and viewport before changing any keyboard CSS.
     // The pending focus frame is superseded by this synchronous message.
     const offset = stopRide();
-    const thread = threadGeometry();
+    // A keyboard requested inside a sheet belongs to the sheet. Leave
+    // the reader in place underneath it. An already lifted thread still
+    // needs to finish the return trip on dismissal.
+    const thread = !appCover && document.querySelector("dialog[open], .memory-edit-backdrop:not([hidden])")
+      ? null : threadGeometry();
     const view = readViewport();
     const was = appCover;
     appCover = Math.max(0, height);
@@ -421,7 +425,7 @@
     // The column contains the fixed dock. Keep it, the reserve and the
     // question's layout box (chat-scroll.js measures it) stationary.
     const parts = Array.from(document.querySelectorAll(
-      ".container > :is(.thread-history, .agent-answer, .consensus-section, .response-section, .run-blocked, .verify-banner),"
+      ".container > :is(.thread-history, .agent-answer, .consensus-section, .response-section, .run-blocked, .verify-banner, .passage-pins),"
       + " .container > .thread-ask > *"
     )).filter(el => el.getClientRects().length);
     if (!parts.length) return;

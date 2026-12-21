@@ -186,11 +186,10 @@
     }
   }
 
-  function latestInset() {
-    const latest = section.querySelector(".chat-scroll-latest");
-    if (!latest || latest.hidden) return null;
-    // Quotations, the queue and attachment previews stay in the document.
-    // The glass button clears them even as the native field gains a line.
+  function trayHeight(latest) {
+    // Both the jump button and an expanded draft need to clear WebKit's
+    // attachments, quote and queued messages. Plain typing needs no layout.
+    if (!latest && !section.querySelector(":is(.composer-quote, .attachment-bar, .agent-google-chips, .agent-queue):not([hidden])")) return 0;
     return Math.max(0, Math.min(1200, Math.round(box.getBoundingClientRect().bottom
       - section.getBoundingClientRect().top - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50))));
   }
@@ -200,6 +199,8 @@
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();
     const preview = demoPreview();
+    const latest = view === "thread" && !!section.querySelector(".chat-scroll-latest:not([hidden])");
+    const tray = view === "thread" || view === "start" ? trayHeight(latest) : 0;
     const mark = menus && view === "start" && !text && !preview && plainStart();
     const label = mark && byId("composerModelLabel");
     const reviewers = label && !label.hidden ? label.textContent.trim() : "";
@@ -213,7 +214,7 @@
       text: text.length > maxNativeText ? "" : text, caret: text.length > maxNativeText ? null : input.selectionEnd,
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,
-      latestInset: view === "thread" ? latestInset() : null,
+      latestInset: latest ? tray : null, trayHeight: tray,
       newChat: view === "thread" || preview || !!text || document.body.matches(".temporary-chat, .project-armed"),
       placeholder: input.placeholder.slice(0, 400),
       title: title?.classList.contains("is-shown")
@@ -268,6 +269,14 @@
     focus++;
     sync();
     return true;
+  }
+
+  // A swipe may end after a restore, a change of account or a modal.
+  // It can only put a quote in the same live, unobstructed editor.
+  function quoteTarget() {
+    if (!wired || failed || submitting || input.disabled || demoPreview() || !root.classList.contains("native-chat")
+        || surface() !== "thread" || submit() === "stop" || App.popover?.anyOpen()) return null;
+    return channel + "/" + revision;
   }
 
   function edit(message) {
@@ -348,7 +357,7 @@
   function connect() {
     if (!App.nativeNavigation) return;
     App.nativeChat = {
-      sync, receive, menu, ready, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
+      sync, receive, menu, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
       available: () => !failed, submitting: () => submitting,
     };
     // Never observe message text or the entire document for child changes.

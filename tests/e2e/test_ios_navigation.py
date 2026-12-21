@@ -789,6 +789,20 @@ def test_native_tabs_return_to_chat_without_a_sheet_or_scrim(browser, phase4_ser
         expect(page.locator("#questionInput")).to_have_value("Berlin")
 
 
+def test_native_tab_slide_does_not_repeat_the_selection_haptic(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        page.evaluate("""event => {
+            window.ticks = [];
+            App.haptic = kind => ticks.push(kind);
+            dispatchEvent(new CustomEvent(event, {detail: {tab: "history", previewed: true}}));
+        }""", NAVIGATION["event"])
+        state(page, "history")
+        assert page.evaluate("ticks") == []
+        tap(page, "chat")
+        state(page, "chat")
+        assert page.evaluate("ticks") == ["selection"]
+
+
 def test_native_editor_respects_sheets_tab_switches_and_width_changes(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         field = page.locator("#questionInput")
@@ -1297,7 +1311,7 @@ def test_watch_detail_keeps_the_editor_above_the_keyboard_and_retries(browser, p
         expect(panel).to_be_hidden()
 
 
-def open_review(page, final=None):
+def load_review(page, final=None):
     final = final or finished_events()[-1][1]
     page.route("**/agent/chats/*/turns/*/agents", lambda r: _json(r, {"agents": [], "status": "succeeded"}))
     page.evaluate("""({chat_id, turn}) => {
@@ -1310,6 +1324,10 @@ def open_review(page, final=None):
     }""", final)
     state(page, "chat", False)
     expect(page.locator("#agentAnswerBody")).to_be_visible()
+
+
+def open_review(page, final=None):
+    load_review(page, final)
     expect(page.locator("#toggleSidebarButton")).to_be_visible()
 
 

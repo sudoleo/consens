@@ -12,7 +12,7 @@ afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 function boot(body) {
   const ctx = loadScripts(["static/js/memory-edit.js"], { body: body + '<textarea id="questionInput"></textarea>', before(window) {
     window.auth = { currentUser: null };
-    window.App = { quote: { set() {} } };
+    window.App = { t: key => key, quote: { set() {}, focusComposer() {} } };
     window.Range.prototype.getBoundingClientRect = () => ({ left: 10, top: 10, bottom: 20, right: 60, width: 50, height: 10 });
   } });
   ctx.window.document.dispatchEvent(new ctx.window.Event("DOMContentLoaded"));
@@ -38,4 +38,38 @@ it.each([
   const menu = ctx.document.getElementById("memorySelectionMenu");
   expect(menu.hidden).toBe(false);
   expect(menu.querySelector('[data-selection-action="ask"]').hidden).toBe(false);
+});
+
+it("only acts once on the current range and account, and sends titles to UIKit", () => {
+  const ctx = boot('<div id="agentAnswerBody"><p>Same</p><p>Same</p></div>');
+  const { window, document } = ctx;
+  const [first, second] = document.querySelectorAll("#agentAnswerBody p");
+  const asked = [];
+  window.App.quote.set = text => asked.push(text);
+  const menu = window.App.selectionMenu;
+  select(ctx, first);
+  expect(menu.open("guest")).toEqual({ ask: "Ask about this" });
+  select(ctx, second);
+  menu.choose("guest", "ask");
+  expect(asked).toEqual([]);
+  window.auth.currentUser = { uid: "first" };
+  window.App.authState = { generation: 1 };
+  expect(menu.open("user")).toEqual({ ask: "Ask about this", add: "Remember", correct: "Correct memory" });
+  window.App.authState.generation++;
+  menu.choose("user", "ask");
+  expect(asked).toEqual([]);
+  menu.open("active");
+  menu.choose("active", "ask");
+  select(ctx, second);
+  menu.choose("active", "ask");
+  expect(asked).toEqual(["Same"]);
+});
+
+it("does not offer to quote your own question or change memory as a guest", () => {
+  const ctx = boot('<div class="thread-ask-text" id="own">My question</div>');
+  select(ctx, ctx.document.getElementById("own"));
+  const menu = ctx.window.App.selectionMenu;
+  expect(menu.open("guest")).toBeNull();
+  ctx.window.auth.currentUser = { uid: "first" };
+  expect(menu.open("user")).toEqual({ add: "Remember", correct: "Correct memory" });
 });

@@ -205,6 +205,12 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   erneut und bedient die vorhandenen Schalter. Liegt die Anmeldung beim
   ersten Tipp noch aus, wartet die letzte Wahl auf `DOMContentLoaded`.
   Eine begonnene Eingabe oder ein Dialog hat Vorrang.
+- Beim Ziehen über die Leiste folgt die Markierung dem Finger. Ein
+  Auswahl-Impuls bestätigt den Übergang in ein anderes Feld. 5 pt Spiel
+  verhindern Flattern an einer Grenze. Erst beim Loslassen wechselt die
+  Seite. Abseits der Leiste oder zurück im Ausgangsfeld bleibt sie stehen,
+  auch der Fokus. Bei `detail.previewed` entfällt der zweite Impuls im Web.
+  VoiceOver meldet immer die von der Seite bestätigte Auswahl.
 - `chat` zeigt den Entwurf oder die zuletzt geöffnete Unterhaltung.
   Die leere Vergleichsvorschau gehört wie der Agent zum Start. Dort
   fokussiert erneutes Tippen das Feld. `history` zeigt
@@ -270,6 +276,25 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   und Leeren gehen sofort an die Seite, weitere Änderungen werden bis zu
   90 ms gebündelt. Senden, Stopp und Diktat liefern die letzte Fassung
   mit. Vor einem Tabwechsel übergibt die App noch ausstehende Zeichen.
+- Bei längeren Entwürfen und genügend Platz erscheint `DraftHandle`.
+  Tippen oder vertikales Ziehen auf seinem 104 × 44 pt großen Ziel
+  erweitert dasselbe Textfeld. `DraftStops` berücksichtigt Geschwindigkeit
+  und Richtung beim Loslassen. `trayHeight` im Aufruf `chat-controls`
+  reserviert optional Platz für Zitate, Anhänge und die Warteschlange.
+  Die Seite erhält die Zielhöhe beim Einrasten. Bei reduzierter Bewegung
+  entfällt das Nachfedern.
+- Für ein Zitat einen Absatz oder einen einfachen Listenpunkt nach links
+  ziehen. Erst das Loslassen nach dem Auswahl-Impuls übernimmt die Stelle.
+  Zurückziehen hebt die Auswahl auf. Die Tastatur bleibt dabei geschlossen.
+  Für einzelne Wörter die iOS-Auswahl und **Dazu fragen** verwenden.
+- Die Nummer an der Stelle öffnet ihren Kommentar. Die Karte am Feld
+  zeigt die zuletzt gesammelte Stelle. Über **+2** bei drei Stellen
+  öffnet sich die Übersicht ohne Tastatur. Erneutes Wischen auf derselben
+  Stelle öffnet die vorhandene Notiz. Ein Tipp auf einen Auszug zeigt
+  den ganzen Text. **Fertig** übernimmt Kommentare und das Entfernen
+  einzelner Stellen, **Abbrechen** verwirft Änderungen an der Liste.
+  Erst Senden übermittelt alle Stellen samt Kommentaren und der
+  optionalen übergreifenden Frage als eine Nachricht.
 - `ChatHeader` folgt Modell, Titel und Status der Seite. `native-chat.js`
   nutzt die vorhandenen Web-Aktionen und kontrolliert Konto, Entwurf,
   Sendezustand und Vordergrund vor jedem Aufruf. `channel` kennzeichnet
@@ -375,9 +400,17 @@ verwerfen die lokale Aufnahme.
   Beim Test mit offener Tastatur muss der erste Tipp auf „Senden“
   die Frage absenden. Die Trefferfläche ist 44 × 44 Punkte.
 - **Keine Formularleiste** (Pfeile und „Fertig“ über der Tastatur):
-  `FormAccessory` gibt WebKits Inhaltsansicht zur Laufzeit eine Unterklasse
+  `WebContent` gibt WebKits Inhaltsansicht zur Laufzeit eine Unterklasse
   ohne `inputAccessoryView`. `WebViewTuningTests` prüft das gegen das
   WebKit, mit dem die App gebaut ist.
+- **Textauswahl** ergänzt auf derselben Inhaltsansicht das Systemmenü
+  hinter Kopieren. `SelectionMenu` fragt über ein `UIDeferredMenuElement`
+  bei `App.selectionMenu.open(key)` auf der vertrauten Seite `/app` nur die
+  verfügbaren Titel ab. Der markierte Text bleibt in WebKit. iOS entscheidet
+  anhand des Platzes, welche Einträge direkt sichtbar sind. Vor
+  `choose(key, action)` prüft die Seite Einmalschlüssel, Konto, Quelle
+  und beide Endpunkte. Die Web-Leiste bleibt als Rückfall für Auswahlen
+  erhalten, die das Systemmenü nicht übernimmt.
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine

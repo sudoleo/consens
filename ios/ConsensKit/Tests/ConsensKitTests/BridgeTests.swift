@@ -73,6 +73,7 @@ import UniformTypeIdentifiers
         #expect(state.text == edit["text"] as? String)
         #expect(state.caret == edit["start"] as? Int)
         #expect(state.latestInset == 8)
+        #expect(state.trayHeight == nil)
     }
 
     @Test func headerWithoutEditorCannotOfferEditingActions() throws {
@@ -130,7 +131,7 @@ import UniformTypeIdentifiers
         let invalid: [String: Any] = [
             "surface": "unknown", "submit": "share", "language": "unknown", "channel": "", "revision": -1,
             "focus": -1, "caret": 99, "latestInset": -1, "pasteLimit": 0, "title": String(repeating: "x", count: 2049),
-            "text": String(repeating: "🪐", count: 262145),
+            "text": String(repeating: "🪐", count: 262145), "trayHeight": 1201,
         ]
         for (key, value) in invalid {
             var payload = original

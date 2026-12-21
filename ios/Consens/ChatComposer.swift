@@ -23,6 +23,7 @@ struct ChatComposer: UIViewRepresentable {
         private let input = QuestionView()
         private let hint = UILabel()
         private let latest = UIButton(type: .system)
+        private let handle = DraftHandle()
         private let mic = UIButton(type: .system)
         private let submit = UIButton(type: .custom)
         private let disc = UIView()
@@ -35,6 +36,18 @@ struct ChatComposer: UIViewRepresentable {
         private var lastSlot = CGSize.zero
         private var aboveButtons = false
         private var measuredText = false
+        private var longDraft = false
+        private var compactHeight: CGFloat = 50
+        private var naturalHeight: CGFloat = 50
+        private var stops = DraftStops(compact: 50, open: 50)
+        private var opened = false
+        private var dragStart: CGFloat?
+        private var distanceFromEnd: CGFloat = 0
+        private var detent = false
+        private var room: CGFloat = 0
+        private var trayHeight: CGFloat = 0
+        private var latestInset: Int?
+        private static let handleSpace: CGFloat = 10
         private lazy var fieldHeight = glass.heightAnchor.constraint(equalToConstant: 50)
         private lazy var latestBottom = latest.bottomAnchor.constraint(equalTo: glass.topAnchor, constant: -10)
         private lazy var rest = glass.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor)
@@ -63,6 +76,8 @@ struct ChatComposer: UIViewRepresentable {
             let content = glass.contentView
             addSubview(glass)
             addSubview(latest)
+            addSubview(handle)
+            handle.translatesAutoresizingMaskIntoConstraints = false
             content.addLayoutGuide(inlineSlot)
             content.addSubview(plus)
             content.addSubview(input)
@@ -85,6 +100,10 @@ struct ChatComposer: UIViewRepresentable {
                     latest.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
                     latest.widthAnchor.constraint(equalToConstant: 44),
                     latest.heightAnchor.constraint(equalTo: latest.widthAnchor),
+                    handle.centerXAnchor.constraint(equalTo: glass.centerXAnchor),
+                    handle.bottomAnchor.constraint(equalTo: glass.topAnchor, constant: 24),
+                    handle.widthAnchor.constraint(equalToConstant: 104),
+                    handle.heightAnchor.constraint(equalToConstant: 44),
                     glass.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
                     glass.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
                     plus.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 2),
@@ -128,6 +147,8 @@ struct ChatComposer: UIViewRepresentable {
             latest.isEnabled = false
             latest.accessibilityIdentifier = "chat.latest"
             latest.addAction(UIAction { [weak chat] _ in chat?.perform(.latest) }, for: .touchUpInside)
+            handle.addAction(UIAction { [weak self] _ in self?.toggleDraft() }, for: .touchUpInside)
+            handle.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pullDraft(_:))))
 
             input.chat = chat
             input.delegate = self
@@ -187,7 +208,9 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-            !isHidden && (glass.frame.contains(point) || (latest.isEnabled && latest.frame.contains(point)))
+            !isHidden
+                && (glass.frame.contains(point) || (latest.isEnabled && latest.frame.contains(point))
+                    || (!handle.isHidden && handle.frame.contains(point)))
         }
 
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -217,9 +240,10 @@ struct ChatComposer: UIViewRepresentable {
         private func updateInsets(_ font: UIFont) {
             // Part of the inset must stay outside the scrolling text view
             // so that a long draft cannot scroll into the rounded corners.
-            textTop.constant = aboveButtons ? 10 : 0
+            let top: CGFloat = aboveButtons ? 10 : 0
+            textTop.constant = top
             let inset = (actionHeight.constant + 2 - ceil(font.lineHeight)) / 2
-            input.textContainerInset = UIEdgeInsets(top: inset - textTop.constant, left: 0, bottom: 4, right: 0)
+            input.textContainerInset = UIEdgeInsets(top: inset - top, left: 0, bottom: 4, right: 0)
         }
 
         override func layoutSubviews() {
@@ -227,6 +251,8 @@ struct ChatComposer: UIViewRepresentable {
             guard !isHidden else { return }
             if lastSlot != CGSize(width: inlineSlot.layoutFrame.width, height: bounds.height) || !measuredText {
                 measure()
+            } else if room != availableHeight {
+                resize()
             }
         }
 
@@ -235,14 +261,13 @@ struct ChatComposer: UIViewRepresentable {
             let wide = glass.contentView.bounds.width - 2 * Self.textMargin
             guard narrow > 0, wide > 0, let font = input.font else { return }
             lastSlot = CGSize(width: narrow, height: bounds.height)
-            measuredText = true
             func fit(_ width: CGFloat) -> CGFloat {
                 ceil(input.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-                    + textTop.constant
+                    + (aboveButtons ? 10 : 0)
             }
             // TextKit includes the font's leading between baselines.
             // Reserve whole lines at the limit, also at larger text sizes.
-            let padding = textTop.constant + input.textContainerInset.top + input.textContainerInset.bottom
+            let padding = (aboveButtons ? 10 : 0) + input.textContainerInset.top + input.textContainerInset.bottom
             let line = (font.lineHeight + font.leading).rounded()
             let singleLine = padding + line * 1.5
             // A line that only fits above the buttons must stay there. Most
@@ -261,14 +286,139 @@ struct ChatComposer: UIViewRepresentable {
             let lines = min(6, max(1, floor((bounds.height * 0.24 - buttons - padding) / line)))
             let maximum = max(minimum, ceil(line * lines + padding) + buttons)
             needed += buttons
-            let height = min(maximum, max(minimum, needed))
-            if input.isScrollEnabled != (needed > maximum) {
-                input.isScrollEnabled = needed > maximum
+            let natural = max(minimum, needed)
+            let compact = min(maximum, natural)
+            let long = wrap && (needed > maximum || needed - buttons > padding + line * 2.5)
+            // TextKit handles changes within a line. Leave constraints,
+            // accessibility and the bridge alone until geometry changes.
+            guard
+                !measuredText || natural != naturalHeight || compact != compactHeight
+                    || long != longDraft || room != availableHeight
+            else { return }
+            measuredText = true
+            naturalHeight = natural
+            compactHeight = compact
+            longDraft = long
+            resize()
+        }
+
+        private var availableHeight: CGFloat {
+            // The WebKit height contract ends at 480. Leave the header,
+            // a quotation or attachments and the jump button reachable.
+            let top = safeAreaInsets.top + 74 + trayHeight + (latestInset == nil ? 0 : 64)
+            return min(480, floor(glass.frame.maxY - top))
+        }
+
+        private func resize() {
+            room = availableHeight
+            let font = input.font
+            let line = ((font?.lineHeight ?? 22) + (font?.leading ?? 0)).rounded()
+            let canOpen = longDraft && room >= compactHeight + Self.handleSpace + max(32, line)
+            let extra = canOpen ? Self.handleSpace : 0
+            textTop.constant = (aboveButtons ? 10 : 0) + extra
+            handle.isHidden = !canOpen
+            if let latestInset { latestBottom.constant = -(canOpen ? 20 : 10) - CGFloat(latestInset) }
+            if !canOpen {
+                dragStart = nil
+                opened = false
+            }
+            let compact = compactHeight + extra
+            var open = room
+            if canOpen, naturalHeight + extra > room {
+                // In a scrolling draft the next line should not appear
+                // half cut off, especially at accessibility text sizes.
+                open = compact + floor((room - compact) / line) * line
+            }
+            stops = DraftStops(compact: compact, open: max(open, compact))
+            guard dragStart == nil else { return }
+            let target = opened ? stops.open : stops.compact
+            let locale = language.map { Locale(identifier: $0.rawValue) } ?? .current
+            handle.accessibilityLabel =
+                opened
+                ? String(localized: "Collapse draft", locale: locale)
+                : String(localized: "Expand draft", locale: locale)
+            applyHeight(target, progress: opened ? 1 : 0)
+            chat.measured(target)
+        }
+
+        private func applyHeight(_ height: CGFloat, progress: CGFloat) {
+            handle.show(progress: progress)
+            let scroll = naturalHeight + (handle.isHidden ? 0 : Self.handleSpace) > height
+            if input.isScrollEnabled != scroll {
+                input.isScrollEnabled = scroll
                 if !input.isScrollEnabled { input.setContentOffset(.zero, animated: false) }
             }
             fieldHeight.constant = height
             keyboardLayoutGuide.keyboardDismissPadding = height + 8
-            chat.measured(height)
+        }
+
+        private func toggleDraft() {
+            guard !handle.isHidden, dragStart == nil else { return }
+            chat.haptics?.play(.light)
+            settle(open: !opened)
+        }
+
+        @objc private func pullDraft(_ pan: UIPanGestureRecognizer) {
+            switch pan.state {
+            case .began:
+                guard !handle.isHidden else { return }
+                dragStart = fieldHeight.constant
+                distanceFromEnd = max(0, input.contentSize.height - input.bounds.maxY)
+                detent = opened
+                fallthrough
+            case .changed:
+                guard let dragStart else { return }
+                let raw = dragStart - pan.translation(in: self).y
+                let target = stops.shouldOpen(raw, wasOpen: detent)
+                if target != detent {
+                    detent = target
+                    chat.haptics?.play(.selection)
+                }
+                if !UIAccessibility.isReduceMotionEnabled {
+                    applyHeight(stops.following(raw), progress: stops.position(raw))
+                    layoutIfNeeded()
+                    // Reveal earlier lines above the thumb. Keep the last
+                    // visible line still while the top moves around it.
+                    if input.isScrollEnabled {
+                        input.contentOffset.y = max(0, input.contentSize.height - input.bounds.height - distanceFromEnd)
+                    }
+                }
+            case .ended:
+                guard let dragStart else { return }
+                let projected = dragStart - pan.translation(in: self).y - pan.velocity(in: self).y * 0.13
+                let target = stops.shouldOpen(projected, wasOpen: detent)
+                if target != detent { chat.haptics?.play(.selection) }
+                settle(open: target)
+            case .cancelled, .failed:
+                if dragStart != nil { settle(open: opened) }
+            default: break
+            }
+        }
+
+        private func settle(open: Bool) {
+            dragStart = nil
+            opened = open
+            let changes = {
+                self.resize()
+                self.layoutIfNeeded()
+                if self.input.isScrollEnabled, self.input.isFirstResponder, let range = self.input.selectedTextRange {
+                    let caret = self.input.caretRect(for: range.end)
+                    self.input.scrollRectToVisible(caret.insetBy(dx: 0, dy: -6), animated: false)
+                }
+            }
+            if UIAccessibility.isReduceMotionEnabled {
+                UIView.performWithoutAnimation(changes)
+            } else {
+                // A layer mask takes the final bounds immediately. Let
+                // UIKit clip the moving lines until the spring finishes.
+                input.resizing = true
+                UIView.animate(
+                    springDuration: 0.32, bounce: 0.12, options: [.allowUserInteraction, .beginFromCurrentState],
+                    animations: changes
+                ) { [weak input] _ in
+                    input?.resizing = false
+                }
+            }
         }
 
         private func press(_ active: Bool) {
@@ -300,6 +450,13 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func updateAction(_ next: ChatControls.Submit, locale: Locale) {
+            // A response can finish while the finger is on Stop. Never
+            // send a waiting draft on the release of that same touch.
+            if submit.isTracking && action != next {
+                submit.cancelTracking(with: nil)
+                press(false)
+            }
+            let becameReady = action == .disabled && next == .send && glyph.image != nil
             action = next
             submit.isEnabled = next != .disabled
             demoLabel.isHidden = next != .demo
@@ -320,6 +477,16 @@ struct ChatComposer: UIViewRepresentable {
             // an opaque disc, so its contrast must come from the disc alone.
             glyph.image = glyph.image?.withTintColor(UIColor(resource: .ground), renderingMode: .alwaysOriginal)
             updateSubmitWidth()
+            // One short lift when a draft becomes sendable, independent
+            // of the press feedback on the disc and the next keystrokes.
+            if becameReady && !isHidden && window != nil && !UIAccessibility.isReduceMotionEnabled {
+                glyph.transform = CGAffineTransform(translationX: 0, y: 3).scaledBy(x: 0.8, y: 0.8)
+                UIView.animate(
+                    springDuration: 0.22, bounce: 0.18, options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    self.glyph.transform = .identity
+                }
+            }
         }
 
         func update(_ controls: ChatControls?, launching: Bool) {
@@ -343,6 +510,8 @@ struct ChatComposer: UIViewRepresentable {
                 }
             }
             if input.text != chat.draft {
+                dragStart = nil
+                opened = false
                 input.text = chat.draft
                 input.undoManager?.removeAllActions()
                 let end = chat.draft.utf16.count
@@ -362,6 +531,13 @@ struct ChatComposer: UIViewRepresentable {
             }
             plus.accessibilityLabel = String(localized: "Chat options", locale: locale)
             latest.accessibilityLabel = String(localized: "Scroll to the latest message", locale: locale)
+            let tray = CGFloat(controls?.trayHeight ?? controls?.latestInset ?? 0)
+            if tray != trayHeight || latestInset != controls?.latestInset || language != controls?.language {
+                trayHeight = tray
+                latestInset = controls?.latestInset
+                room = -1
+                setNeedsLayout()
+            }
             updateLatest(controls?.latestInset)
             mic.isHidden = launching || controls?.dictate != true
             micWidth.constant = mic.isHidden ? 0 : 44
@@ -375,7 +551,6 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func updateLatest(_ inset: Int?) {
-            if let inset { latestBottom.constant = -10 - CGFloat(inset) }
             let visible = inset != nil
             guard visible != latest.isEnabled else { return }
             latest.isEnabled = visible
@@ -408,6 +583,52 @@ struct ChatComposer: UIViewRepresentable {
 
 private final class QuestionView: UITextView {
     weak var chat: ChatSession?
+    private let edges = CAGradientLayer()
+    private var fadedTop = false
+    private var fadedBottom = false
+    var resizing = false {
+        didSet { updateEdges() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updateEdges()
+    }
+
+    override var contentOffset: CGPoint {
+        didSet { updateEdges() }
+    }
+
+    private func updateEdges() {
+        // A clipped ascender looks like the start of another line, right
+        // below the handle. Only soften an edge that actually hides text.
+        let above = bounds.minY > 1
+        let below = contentSize.height - bounds.maxY > 1
+        guard !resizing, isScrollEnabled, bounds.height > 44, above || below,
+            !UIAccessibility.isReduceTransparencyEnabled
+        else {
+            if layer.mask === edges { layer.mask = nil }
+            return
+        }
+        let changed = fadedTop != above || fadedBottom != below
+        guard changed || layer.mask !== edges || edges.frame != bounds else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if edges.frame.height != bounds.height {
+            let size = min(0.2, 14 / bounds.height)
+            edges.locations = [0, NSNumber(value: Double(size)), NSNumber(value: Double(1 - size)), 1]
+        }
+        edges.frame = bounds
+        if changed {
+            fadedTop = above
+            fadedBottom = below
+            let solid = UIColor.black.cgColor
+            let clear = UIColor.clear.cgColor
+            edges.colors = [above ? clear : solid, solid, solid, below ? clear : solid]
+        }
+        if layer.mask !== edges { layer.mask = edges }
+        CATransaction.commit()
+    }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         // The software return key and Shift-Return insert a newline.

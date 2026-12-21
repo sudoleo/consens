@@ -852,12 +852,12 @@
         const APP_LIMITS = window.APP_LIMITS || {};
         function validateInputText() {
           const text = document.getElementById("questionInput").value.trim();
+          const message = window.App.quote?.compose?.(text) ?? text;
           // Agent counts characters, as its server does: a pasted answer to
           // check easily passes the word limit, and the token account (not
           // the word count) meters what a message costs.
           if (window.App?.runMode?.effective?.() === "agent") {
             const maxChars = Number(APP_LIMITS.consensus_max_question_chars || 8000);
-            const message = window.App.quote?.compose?.(text) ?? text;
             // Counted like the server: code points after NFKC (an emoji is one
             // character, "…" becomes three).
             const length = [...String(message).normalize("NFKC").trim()].length;
@@ -871,7 +871,7 @@
             }
             return true;
           }
-          const wordCount = text.split(/\s+/).filter(word => word.length > 0).length;
+          const wordCount = message.split(/\s+/).filter(word => word.length > 0).length;
           // Das Wortlimit hat pro Stufe einen eigenen Admin-Wert und haengt
           // nicht vom Reasoning-Schalter ab (wie serverseitig get_word_limit).
           const tier = window.userTier || "free";

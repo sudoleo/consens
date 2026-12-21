@@ -1,5 +1,5 @@
 {
-  "sources": "1b23a9cc1b6d",
+  "sources": "e2c6d969045b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -49,6 +49,7 @@
     "static/css/model-pulse.css",
     "static/css/motion.css",
     "static/css/native-navigation.css",
+    "static/css/native-passages.css",
     "static/css/overlays.css",
     "static/css/product-base.css",
     "static/css/public-nav.css",
@@ -142,6 +143,8 @@
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
     "static/js/native-navigation.js",
+    "static/js/native-passages.js",
+    "static/js/native-quote.js",
     "static/js/notices.js",
     "static/js/passage-check.js",
     "static/js/popover.js",
@@ -616,7 +619,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.90536dce9de9.js",
+      "src": "/static/dist/auth.1ef7a42e62f6.js",
       "module": false,
       "defer": true
     },
@@ -634,13 +637,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.9104393d8b82.js",
+      "src": "/static/dist/app.d33b81f02ba9.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.d7ce6e64211c.css",
+    "app": "/static/dist/app.4c5e23190d26.css",
     "home": "/static/dist/home.be498aa9fa55.css",
     "landing": "/static/dist/landing.b6f879720ff3.css",
     "public": "/static/dist/public.7865cabe56d5.css"
@@ -648,7 +651,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "e1143acca8d3",
+      "hash": "40bfda2f5276",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -683,6 +686,7 @@
         "static/css/model-answer-reader.css",
         "static/css/motion.css",
         "static/css/native-navigation.css",
+        "static/css/native-passages.css",
         "static/css/overlays.css",
         "static/css/raw-display.css",
         "static/css/select.css",
@@ -747,12 +751,12 @@
     }
   },
   "previous_assets": [
+    "app.d7ce6e64211c.css",
     "app.85ec9b7aabd3.css",
-    "app.1975e82a667d.css",
+    "app.9104393d8b82.js",
     "app.4d39189dd466.js",
-    "app.a707a7ac3495.js",
+    "auth.90536dce9de9.js",
     "auth.ab9c02e0221c.js",
-    "auth.cf414a016415.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.6432008ff38a.js",
