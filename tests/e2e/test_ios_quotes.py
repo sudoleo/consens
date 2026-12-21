@@ -29,7 +29,7 @@ def select(paragraph, key="one"):
         const selection = getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-        return App.selectionMenu.open(key);
+        if (key !== null) return App.selectionMenu.open(key);
     }""", key)
 
 
@@ -94,6 +94,30 @@ def test_a_swipe_lost_to_the_system_or_a_new_conversation_has_no_effect(browser,
         assert command(page, "new")
         lift(cdp)
         surface(page, "start")
+        expect(page.locator("#composerQuote")).to_be_hidden()
+
+
+def test_ios_selection_handles_do_not_summon_a_second_menu(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        paragraph = passage(page)
+        paragraph.dispatch_event("pointerdown", {"pointerType": "touch", "isPrimary": True})
+        menu = page.locator("#memorySelectionMenu")
+        # A shell without the installed responder still needs the web actions.
+        select(paragraph, None)
+        expect(menu).to_be_visible()
+        page.evaluate("getSelection().removeAllRanges()")
+        expect(menu).to_be_hidden()
+
+        page.evaluate("document.documentElement.classList.add('native-selection-menu')")
+        select(paragraph, None)
+        # UIKit can leave just the handles up well beyond the web settle timer.
+        page.wait_for_timeout(450)
+        expect(menu).to_be_hidden()
+        assert page.evaluate("App.selectionMenu.open('one')")["ask"] == "Ask about this"
+        paragraph.evaluate("p => getSelection().extend(p.firstChild, 2)")
+        page.wait_for_timeout(450)
+        expect(menu).to_be_hidden()
+        page.evaluate("App.selectionMenu.choose('one', 'ask')")
         expect(page.locator("#composerQuote")).to_be_hidden()
 
 

@@ -432,8 +432,11 @@ verwerfen die lokale Aufnahme.
   verfügbaren Titel ab. Der markierte Text bleibt in WebKit. iOS entscheidet
   anhand des Platzes, welche Einträge direkt sichtbar sind. Vor
   `choose(key, action)` prüft die Seite Einmalschlüssel, Konto, Quelle
-  und beide Endpunkte. Die Web-Leiste bleibt als Rückfall für Auswahlen
-  erhalten, die das Systemmenü nicht übernimmt.
+  und beide Endpunkte. Erst wenn die Inhaltsansicht das Menü tatsächlich
+  erweitert, markiert die Hülle das bereite Dokument mit
+  `native-selection-menu`. So bleibt die Web-Leiste auch dann aus, wenn iOS
+  nur die Auswahlgriffe zeigt. Im Web-Fragefeld und ohne installierte
+  Erweiterung bleiben die Web-Aktionen verfügbar.
 - **Ziehen schließt die Tastatur** (`keyboardDismissMode = .interactive`).
   iOS nimmt dabei dem Feld den Fokus nicht; `KeyboardRelay` tut es nach
   `keyboardDidHide`, wenn nichts in der WebView mehr First Responder ist (eine
@@ -746,8 +749,10 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   Feld der wieder erreichbaren Seite. Der Tab-Test beginnt mit einem Tipp
   auf die native Leiste, schreibt in die Seite und prüft Sprache, Auswahl,
   Text und Sichtbarkeit beim Wechsel. Der Editor-Test schreibt schon beim
-  Laden und prüft die Tasten in der mehrzeiligen Eingabe. Die Tests
-  nutzen den regulären App-Start
+  Laden und prüft Umschalt-Return und Return. Zum Aufziehen und Einklappen
+  stellt die Testseite einen dreizeiligen Entwurf mit dem Cursor vor der
+  letzten Ziffer wieder her. Die nächste Eingabe muss dort landen. Die
+  Tests nutzen den regulären App-Start
   mit `CONSENS_BASE_URL` und brauchen weder einen laufenden Dev-Server noch
   eine Anmeldung.
 - `pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_ios_navigation.py,tests/e2e/test_ios_keyboard.py`

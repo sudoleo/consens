@@ -1382,18 +1382,19 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 /* New Watch uses the app's sheet navigation on a phone. Keep the dialog
    centered on larger screens, even when the question spans several lines. */
 @media (min-width: 641px) {
-  dialog.modal.watch-sheet[open] { display: grid; place-items: center; }
+  /* The scrim fades after [open] is gone. Keep its grid centred until the
+     last painted frame, with no second movement of the form inside. */
+  dialog.modal.watch-sheet { place-items: center; }
+  dialog.modal.watch-sheet[open] { display: grid; }
   dialog.modal.watch-sheet > .modal-content {
+    translate: none;
+    scale: none;
+    transition: none;
     width: min(460px, calc(100vw - 48px));
     max-height: calc(100dvh - 48px);
     margin: 0;
     border-radius: 24px;
   }
-  dialog.watch-sheet[open] .wc:not([data-level]) > .wc-box,
-  dialog.watch-sheet[open] .wc-level:not([hidden]) {
-    animation: wc-reveal var(--dur-state) var(--ease-out);
-  }
-  @keyframes wc-reveal { from { opacity: 0; transform: translateY(3px); } }
 }
 
 .watch-sheet-content {

@@ -49,6 +49,7 @@ final class Shell {
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var uncovering: Task<Void, Never>?
     @ObservationIgnored private weak var webView: WKWebView?
+    @ObservationIgnored private var selectionMenu: SelectionMenu?
     @ObservationIgnored private var haptics: Haptics?
     @ObservationIgnored private var keyboard: KeyboardRelay?
     @ObservationIgnored private var keyboardDelivery: Task<Void, Never>?
@@ -160,7 +161,9 @@ final class Shell {
     func adopt(_ webView: WKWebView) {
         guard self.webView !== webView else { return }
         self.webView = webView
-        WebViewTuning.apply(to: webView, selection: SelectionMenu(shell: self))
+        let selection = SelectionMenu(shell: self)
+        selectionMenu = WebViewTuning.apply(to: webView, selection: selection) ? selection : nil
+        if phase == .ready { selectionMenu?.activate() }
         haptics = Haptics(view: webView)
         chat.haptics = haptics
         keyboard = KeyboardRelay(
@@ -385,6 +388,7 @@ final class Shell {
             return .done(completed: completed)
         case .ready:
             uncover()
+            selectionMenu?.activate()
             return .done()
         case .pickFiles(let request):
             return await FilePicker.pick(request)
