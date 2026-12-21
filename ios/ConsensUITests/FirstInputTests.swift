@@ -73,6 +73,54 @@ import XCTest
             XCTAssertEqual(field.value as? String, "A")
         }
 
+        @MainActor func testSlidingAcrossTabsOnlyVisitsTheReleasedTab() throws {
+            continueAfterFailure = false
+            let server = try serveInput(navigation: true)
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launch()
+            let chat = app.buttons["navigation.chat"]
+            let profile = app.buttons["navigation.profile"]
+            XCTAssertTrue(chat.waitForExistence(timeout: Self.firstPage))
+            let start = chat.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = profile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            // An intermediate activation of Watches would hide the whole bar.
+            start.press(forDuration: 0.06, thenDragTo: end)
+            XCTAssertTrue(profile.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            // A release above the bar shouldn't activate Chat and steal focus.
+            end.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -108)))
+            XCTAssertTrue(profile.isSelected)
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+            app.buttons["navigation.history"].tap()
+            XCTAssertTrue(app.buttons["navigation.history"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        }
+
+        @MainActor func testAnAnswerAddsItsActionsNextToSystemCopy() throws {
+            continueAfterFailure = false
+            let server = try serveInput(nativeEditor: true, selection: true)
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launchArguments = ["-AppleLanguages", "(en)"]
+            app.launch()
+            let word = app.staticTexts["A weekend in Vienna with friends."].firstMatch
+            XCTAssertTrue(word.waitForExistence(timeout: Self.firstPage))
+            let middle = word.frame
+            let point = app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: middle.midX, dy: middle.midY))
+            point.press(forDuration: 0.9)
+            let ask = app.menuItems["Ask"].firstMatch
+            // Some system configurations initially show only the handles.
+            if !app.menuItems.firstMatch.waitForExistence(timeout: 2) { point.tap() }
+            XCTAssertTrue(ask.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.menuItems["Copy"].firstMatch.exists)
+            ask.tap()
+            XCTAssertTrue(app.buttons["Quoted"].waitForExistence(timeout: 5))
+        }
+
         @MainActor func testLaunchErrorCanRecoverWithoutRestart() throws {
             continueAfterFailure = false
             let online = Mutex(false)
@@ -156,6 +204,24 @@ import XCTest
             question.typeKey("\n", modifierFlags: [])
             XCTAssertTrue(app.buttons["Sent 4|5"].waitForExistence(timeout: 5))
             XCTAssertEqual(question.frame.width, compact.width, accuracy: 1)
+            question.tap()
+            for digit in ["6", "7"] {
+                question.typeText(digit)
+                question.typeKey("\n", modifierFlags: .shift)
+            }
+            question.typeText("8")
+            let handle = app.buttons["chat.resize"]
+            XCTAssertTrue(handle.waitForExistence(timeout: 5))
+            let height = question.frame.height
+            let point = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            point.press(forDuration: 0.06, thenDragTo: point.withOffset(CGVector(dx: 0, dy: -220)))
+            XCTAssertGreaterThan(question.frame.height, height + 40)
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+            handle.tap()
+            XCTAssertEqual(question.frame.height, height, accuracy: 1)
+            question.typeText("9")
+            expectText("6\n7\n89", in: question)
+            XCTAssertTrue(send.isHittable)
         }
 
         /// WebKit can expose the text area before the launch editor leaves.
@@ -202,7 +268,8 @@ import XCTest
         // Use the Debug build's ordinary local origin. No network outside the
         // simulator, production data or extra launch paths in the app.
         private func serveInput(
-            navigation: Bool = false, nativeEditor: Bool = false, available: @escaping @Sendable () -> Bool = { true }
+            navigation: Bool = false, nativeEditor: Bool = false, selection: Bool = false,
+            available: @escaping @Sendable () -> Bool = { true }
         ) throws
             -> NWListener
         {
@@ -227,6 +294,24 @@ import XCTest
                           onblur="document.getElementById('dismiss').textContent='Closed'"></textarea></p>
                         <script>
                         document.addEventListener('touchstart', () => {}, {passive:true});
+                        if (\(selection)) {
+                          const passage = document.createElement('p');
+                          passage.textContent = 'A weekend in Vienna with friends.';
+                          document.body.style.cssText += ';color-scheme:light dark;min-height:120vh;touch-action:pan-y';
+                          passage.style.cssText = 'text-align:center;font:17px -apple-system;color:CanvasText;padding:2em 0;-webkit-user-select:text';
+                          document.body.append(passage);
+                          let opened;
+                          window.App = {selectionMenu: {
+                            open(key) {
+                              if (!getSelection().toString().trim()) return null;
+                              opened = key;
+                              return { ask:'Ask', add:'Remember', correct:'Correct memory' };
+                            },
+                            choose(key, action) {
+                              if (key === opened && action === 'ask') document.getElementById('dismiss').textContent = 'Quoted';
+                            }
+                          }};
+                        }
                         if (\(navigation)) {
                           const show = tab => window.webkit.messageHandlers.consens.postMessage({
                             v: 1, type: 'navigation', payload: {tab, visible: tab !== 'watches', language: 'de'}
@@ -246,7 +331,7 @@ import XCTest
                               attach:true, dictate:true, guest:false, newChat:false, submit:'disabled'
                             };
                             const update = () => bridge.postMessage({v:1,type:'chat-controls',payload});
-                            window.App = { nativeChat: { receive(message) {
+                            window.App = { ...window.App, nativeChat: { receive(message) {
                               if (message.channel !== payload.channel || message.revision !== payload.revision) return;
                               if (message.action === 'edit') {
                                 payload.text = message.text;

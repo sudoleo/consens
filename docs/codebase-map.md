@@ -1222,8 +1222,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die SwiftUI-Leiste (`AppTabBar`) mit den vorhandenen Ansichten von
   `/app`. Die Seite meldet den jeweils vordersten Bereich aus
   `#systemPromptModal`, `#appSidebar.active` und `#viewSwitch[data-active]`.
-  `consens-native:navigate` bedient die vorhandenen Schalter. Der letzte
-  Tipp vor `DOMContentLoaded` wartet, solange keine Eingabe oder Ebene
+  `consens-native:navigate` bedient die vorhandenen Schalter. Beim Ziehen
+  über die Tabs zeigt `TabSlide` das Ziel lokal. Erst Loslassen löst einen
+  Wechsel aus. `detail.previewed` spart den bereits beim Ziehen gegebenen
+  Auswahl-Impuls. Der letzte Tipp vor `DOMContentLoaded` wartet, solange keine Eingabe oder Ebene
   Vorrang hat. Chat, Verlauf, Watches und Profil teilen sich eine Seite,
   ihre Entwürfe und ihren Anmeldestatus. `watch.js` ersetzt beim Wechsel
   den Verlaufseintrag der App. Der Browser behält seinen Zurück-Weg.
@@ -1270,6 +1272,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ihnen steht. Das leere Feld nutzt immer die kompakte Zeile.
   Die Höhe kommt als `--native-editor-height`. `composer-keyboard.js` hält
   beim Umbruch einer Rückfrage das sichtbare Ende über dem wachsenden Feld.
+  Bei langen Entwürfen steuern `DraftHandle` und `DraftStops` das Aufziehen
+  desselben Textfelds. Die optionale `trayHeight` im Zustand von `chat-controls`
+  reserviert Platz für die Web-Elemente über dem Feld. Beim Ziehen ändern
+  sich die Maße lokal bis zum Einrasten. `WebContent` in `WebViewHost.swift`
+  ergänzt das Systemmenü über `SelectionMenu.swift` und `App.selectionMenu`.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
   und `#composerModelIcons`. Im Plus-Menü stehen nur die aktiven Beispielfragen.
@@ -2633,7 +2640,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `.thread-history-answer`) oder Modellantwort das app-native Kontextmenü **Ask about
   this | Remember | Correct memory** an (die erste Aktion gehört
   `composer-quote.js` und braucht kein Konto; ohne Konto bleiben die beiden
-  Memory-Aktionen samt Trenner weg). Bis 480 px stehen die Aktionen als
+  Memory-Aktionen samt Trenner weg). Übernimmt auf dem iPhone
+  `App.selectionMenu.open(key)` die Auswahl für die Kopieren-Leiste,
+  entfällt die separate Werkzeugleiste. Die App bekommt nur Aktionstitel.
+  `choose(key, action)` löst die Aktion einmalig bei unveränderter Auswahl
+  und Identität aus. Im Web bis 480 px stehen die Aktionen als
   Text ohne Symbole nebeneinander und können an Wortgrenzen umbrechen
   (`components-memory-edit.css`). Der Dialog besitzt Quellvorschau, Fokusfalle,
   Escape-/Backdrop-Schließen, zustandsabhängige Copy und Undo über die
@@ -5851,18 +5862,27 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort markierte Abschnitt wandert als sichtbares Zitat über das Eingabefeld
   (`#composerQuote`, gefüllt aus dem Auswahlmenü in `memory-edit.js`) und geht
   beim Senden als Teil der Frage raus. `window.App.quote` =
-  `{set, clear, text, has, compose, focusComposer, element}`; Zitatlänge gedeckelt
-  auf 1200 Zeichen. **`compose(question)` stellt die getippte Frage VORAN** und
+  `{set, add, apply, snapshot, clear, text, has, compose, split, format, focusComposer, element}`.
+  Jede Stelle umfasst bis zu 1200 Zeichen. **`compose(question)` stellt die getippte Frage VORAN** und
   hängt `Quoted from the previous answer:\n„…"` an — Thread-Kopf, Seitentitel und
   Bookmark-Name sind reiner, whitespace-eingeebneter Text und würden sonst mit
   einem fremden Absatz (bzw. einem nirgends gerenderten Markdown-`>`) beginnen.
-  Ab `compose()` ist das Zitat Teil der Frage: Lauf, Chat-Kontext, Bookmark und
-  die sechs Modelle sehen genau EINEN Text, deshalb weiß außer `query-send.js`
-  (Senden) und `app-init.js` (`clearResponseBoxes`) niemand davon. Einzige
-  Ausnahme ist die Anzeige: `App.quote.split(text)` trennt die gesendete
-  Nachricht wieder in `{typed, quote}`, und `App.fillQuestionText` (app-core.js,
+  Lauf, Chat-Kontext und Bookmark sehen einen Text. Auf dem iPhone legt
+  `native-quote.js` bei einer Linksgeste über einem Absatz oder Listenpunkt
+  über `add` den Text mit einem lokalen DOM-Range ab. Es prüft die sichtbare
+  Unterhaltung über `App.nativeChat.quoteTarget()` beim Start und Loslassen.
+  `native-passages.js` und `native-passages.css` teilen sich `#composerQuote`
+  mit dem Web-Feld. Nummern in `.passage-pins` folgen der Textposition
+  unabhängig vom Textfluss. `App.modalDialog` hält die Kommentarübersicht.
+  Die eigenen Kommentare stehen mit `↳ [n]` vor dem ersten Zitatmarker,
+  die zugehörigen Auszüge als `[n]` dahinter. Fortsetzungen beginnen mit
+  `›`. So bleiben fremde Worte außerhalb von `agent_memory.user_words`.
+  Ein einzelnes Zitat ohne Kommentar behält das einfache Format.
+  `App.quote.split(text)` trennt die gesendete Nachricht wieder in
+  `{typed, quote}` und gegebenenfalls `items` mit je `text` und `comment`.
+  `App.fillQuestionText` (app-core.js,
   für `#threadAsk`, `#threadPendingAsk` und `.thread-history-question-text`)
-  zeigt das Zitat als `.thread-ask-quote`-Block unter der Frage statt des
+  zeigt jeden Auszug als `.thread-ask-quote` mit seinem Kommentar unter der Frage statt des
   „Quoted from …"-Satzes. Seit 2026-10-09 behält die Blase außerdem die Absätze
   (`App.normalizeQuestionText` ebnet nur Leerzeichen und Leerzeilen-Folgen ein,
   `white-space: pre-wrap`); mehrere Absätze werden `.thread-ask-paragraph`-
@@ -5872,9 +5892,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wenn mindestens drei Zeilen über acht hinaus verschwänden; dann clampt CSS
   auf 8 Zeilen, und „Show more ⌄" steht unten links in der Blase
   (`.thread-ask-bubble` = Fläche um Text und Link, Anhänge darunter).
-  `dataset.question` bleibt der volle normalisierte Text (Identität der Nachricht). `query-send.js`
-  hält Entwurf und Zitat getrennt in `sentMessage.{draft,quote}`, damit ein
-  geplatzter Lauf beides unverändert zurückgibt. Das Menü zeigt „Ask about this"
+  Bei mehreren Stellen zeigt die eingeklappte Blase die erste Zeile jedes
+  Auszugs, damit die eigenen Rückfragen Platz haben. Der Schalter zeigt die
+  Zahl der Stellen. Die Höhenmessung berücksichtigt die vollständigen Zitate.
+  `dataset.question` bleibt der volle normalisierte Text (Identität der Nachricht).
+  `query-send.js` und `agent-chat.js` halten Entwurf und Zitat getrennt
+  in `metadata.{draftQuestion,quotedContext}`. `snapshot()` enthält für die
+  Wiederherstellung nur Text und Kommentare ohne DOM-Bezüge.
+  Tests in `tests/js/composer-quote.test.mjs`, `tests/js/memory-edit-sources.test.mjs`
+  und `tests/e2e/test_ios_quotes.py`. Das Menü zeigt „Ask about this"
   nur über Consensus-/Modellantworten (die eigene Frage zu zitieren wäre ein
   Kreis) — anders als Remember/Correct memory **ohne Konto**.
 - **`app-init.js`** — das gesamte `initApp()`: Theme, Usage/Limits + User-Status,

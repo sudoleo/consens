@@ -105,6 +105,68 @@ describe("App.quote", () => {
     expect(ctx.quote.compose(undefined)).toBe("");
   });
 
+  it("round trips independent comments, a normal numbered question and multiline sources", () => {
+    const items = [
+      { text: "Source A\n[2] is a literal\n\n› here", comment: "Why?\n\n[2] Which edition?" },
+      { text: "Second.", comment: "" },
+      { text: "Last.", comment: "A link please." },
+    ];
+    const typed = "My numbered list\n\n[1] Use euros\n[2] And dates";
+    ctx.quote.set(items);
+    const message = ctx.quote.compose(typed);
+    const [own, quoted] = message.split(ctx.quote.format.typedMarker);
+    expect(own).toContain("Which edition?");
+    expect(own).not.toContain("Source A");
+    expect(quoted).toContain("[3] Last.");
+    expect(ctx.quote.split(message)).toMatchObject({ typed, items });
+    const backup = ctx.quote.snapshot();
+    ctx.quote.clear();
+    expect(ctx.quote.has()).toBe(false);
+    ctx.quote.set(backup);
+    expect(ctx.quote.compose(typed)).toBe(message);
+    ctx.quote.set([{ text: "A" }, { text: "B" }]);
+    expect(ctx.quote.split(ctx.quote.compose(typed)).typed).toBe(typed);
+    expect(ctx.quote.compose("")).toMatch(/^Please comment on this passage/);
+    expect(ctx.quote.split(ctx.quote.compose("")).items).toHaveLength(2);
+  });
+
+  it("keeps a single comment tied to its source during recovery, without DOM references", () => {
+    const { document, quote, window } = ctx;
+    const comment = "In winter too?";
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById("questionInput"));
+    quote.apply([{ text: "Vienna", comment, range }]);
+    const backup = quote.snapshot();
+    expect(backup).toEqual([{ text: "Vienna", comment }]);
+    expect(quote.split(quote.compose(""))).toMatchObject({ typed: "", items: backup });
+    backup[0].comment = "Changed.";
+    expect(quote.compose("")).toContain(comment);
+    quote.set("a".repeat(1199) + "📎x");
+    expect(quote.text().endsWith("a…")).toBe(true);
+    expect(window.App.quote.snapshot()).toBe(quote.text());
+  });
+
+  it("distinguishes identical words in two places, but reopens the same place", () => {
+    const { window, document, quote } = ctx;
+    let editing;
+    window.App.passages = { enabled: () => true, render() {}, edit: item => { editing = item; } };
+    const text = document.createTextNode("here and here");
+    document.body.append(text);
+    function point(start) {
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + 4);
+      quote.add("here", range);
+      return range;
+    }
+    point(0);
+    const last = point(9);
+    expect(editing).toBeUndefined();
+    point(9);
+    expect(editing.range.startOffset).toBe(last.startOffset);
+    expect(quote.snapshot()).toHaveLength(2);
+  });
+
   it("hides the box again on clear", () => {
     ctx.quote.set("something");
     ctx.quote.clear();

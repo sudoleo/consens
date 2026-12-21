@@ -3099,15 +3099,20 @@
             const field = $("questionInput");
             const passage = ctx.spans?.[0];
             if (!app.native || !app.quote || !passage || passage.closest("dialog")
-              || !field || field.disabled || field.readOnly || app.quote.has()) return null;
+              || !field || field.disabled || field.readOnly || (app.quote.has() && !app.passages?.enabled())) return null;
             const words = side.plain ? side.text : stripMarkdown(side.text);
             if (!words) return null;
             return {
               label: "Ask about this",
               run: function () {
-                if (!passage.isConnected || field.disabled || field.readOnly || app.quote.has()) return;
-                app.quote.set(words);
-                app.quote.focusComposer();
+                if (!passage.isConnected || field.disabled || field.readOnly) return;
+                if (app.passages?.enabled()) {
+                  const range = document.createRange();
+                  range.selectNodeContents(passage);
+                  app.quote.add(words, range);
+                } else if (!app.quote.has()) app.quote.set(words);
+                else return;
+                if (!document.querySelector("dialog[open]")) app.quote.focusComposer();
                 app.trackAppEvent?.("app_quote_asked", { source: "consensus" });
               }
             };

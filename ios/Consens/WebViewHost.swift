@@ -68,7 +68,7 @@ extension UIView {
 
 /// What makes the web view behave like the rest of the app.
 enum WebViewTuning {
-    static func apply(to webView: WKWebView) {
+    static func apply(to webView: WKWebView, selection: SelectionMenu? = nil) {
         let scroll = webView.scrollView
         // Pulling the chat down takes the keyboard along, as in Messages.
         scroll.keyboardDismissMode = .interactive
@@ -86,7 +86,7 @@ enum WebViewTuning {
         // Should anything still show past the page, it is the app's ground.
         webView.underPageBackgroundColor = UIColor(resource: .ground)
         webView.window?.backgroundColor = UIColor(resource: .ground)
-        FormAccessory.hide(in: webView)
+        WebContent.install(in: webView, selection: selection)
     }
 }
 
@@ -96,21 +96,24 @@ enum WebViewTuning {
 ///
 /// The view that has the focus for the page (WebKit's private
 /// `WKContentView`) answers `inputAccessoryView` with that bar; a subclass
-/// made at run time answers nil. Only public Objective-C runtime calls, and
+/// made at run time answers nil. This same responder builds the edit menu
+/// for a range in the page. Only public Objective-C runtime calls, and
 /// each step checks what it finds: if WebKit renames or reshapes the view,
 /// nothing changes and the bar simply stays.
-enum FormAccessory {
+enum WebContent {
     static let contentViewClass = "WKContentView"
-    static let subclassName = "ConsensContentViewWithoutAccessory"
+    static let subclassName = "ConsensDocumentContentView"
+    private static var selectionKey: UInt8 = 0
 
     @discardableResult
-    static func hide(in webView: WKWebView) -> Bool {
+    static func install(in webView: WKWebView, selection: SelectionMenu? = nil) -> Bool {
         guard
             let content = webView.scrollView.subviews.first(where: {
                 NSStringFromClass(object_getClass($0) ?? UIView.self) == contentViewClass
             }),
             let subclass = subclass(of: object_getClass(content))
         else { return false }
+        objc_setAssociatedObject(content, &selectionKey, selection, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         object_setClass(content, subclass)
         return true
     }
@@ -127,7 +130,25 @@ enum FormAccessory {
         else { return nil }
         let none: @convention(block) (AnyObject) -> UIView? = { _ in nil }
         class_addMethod(made, selector, imp_implementationWithBlock(none), method_getTypeEncoding(original))
+        preserveEditMenu(of: base, in: made)
         objc_registerClassPair(made)
         return made
+    }
+
+    /// Ask WebKit to populate its own commands first. Neither the system
+    /// copy operation nor menus on other views are replaced.
+    private static func preserveEditMenu(of base: AnyClass, in made: AnyClass) {
+        let selector = #selector(UIResponder.buildMenu(with:))
+        guard let method = class_getInstanceMethod(base, selector) else { return }
+        typealias BuildMenu = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        let inherited = unsafeBitCast(method_getImplementation(method), to: BuildMenu.self)
+        let build: @convention(block) (UIView, any UIMenuBuilder) -> Void = { view, builder in
+            inherited(view, selector, builder)
+            guard builder.system == .context, builder.menu(for: .standardEdit) != nil,
+                let selection = objc_getAssociatedObject(view, &selectionKey) as? SelectionMenu
+            else { return }
+            builder.insertSibling(selection.group(), afterMenu: .standardEdit)
+        }
+        class_addMethod(made, selector, imp_implementationWithBlock(build), method_getTypeEncoding(method))
     }
 }

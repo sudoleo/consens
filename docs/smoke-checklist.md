@@ -998,6 +998,18 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       haben keine Exportzeile. Die Bildvorschau hält die Grafik frei und
       öffnet das Systemmenü zum Teilen. Beim Öffnen der Vorschau und des
       Teilen-Dialogs liegt der Fokus auf dem Titel.
+- [ ] Auf dem iPhone über mehrere Tabs ziehen, umkehren und außerhalb
+      loslassen. Die Ansicht wechselt erst am gewählten Ziel. Einen langen
+      Entwurf durch Tippen und Ziehen vergrößern und verkleinern. Auswahl,
+      Tastatur und Rückgängig bleiben verfügbar. Auch mit „Bewegung
+      reduzieren“ und großer Schrift testen.
+- [ ] In der iPhone-App ein Wort markieren. In der Kopieren-Leiste stehen
+      „Dazu fragen“ und angemeldet die Gedächtnisaktionen, ggf. unter Mehr.
+      Kein zweiter Balken. Mehrere Absätze und einen Listenpunkt nach links
+      wischen. Nummer antippen, Kommentar schreiben, über den Zähler eine
+      zweite Stelle kommentieren. Entfernen und Abbrechen, erneut öffnen,
+      mit Fertig übernehmen. Leseposition und Eingabe prüfen. Eine Nachricht
+      senden, Verlauf öffnen und Zuordnung der Kommentare prüfen.
 - [ ] Mobile Gast-Kopfleiste: Log in und Sign up öffnen den jeweiligen Auth-Dialog;
       New chat erscheint erst angemeldet. Beide Buttons wirken flach und bleiben
       auch bei 320 px neben den Aktionen einer fertigen Antwort ohne Überlappung

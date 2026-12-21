@@ -595,7 +595,7 @@ def test_selecting_answer_text_offers_asking_about_it():
     assert 'selection?.kind === "consensus" || selection?.kind === "model_answer"' in memory_edit
     assert "window.App.quote.set(state.selection.text)" in memory_edit
     # Ohne Konto bleiben die Memory-Aktionen weg, das Zitieren nicht.
-    assert "if (!askable && !rememberable) return hideMenu();" in memory_edit
+    assert "return askable || rememberable ?" in memory_edit
 
     assert 'id="composerQuote"' in index
     assert position("composer-quote.js") >= 0

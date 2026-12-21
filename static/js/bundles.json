@@ -274,7 +274,15 @@
         "static/js/memory-edit.js",
         {
           "file": "static/js/composer-quote.js",
-          "note": "memory-edit.js fills it from the text selection, query-send.js prepends it when sending."
+          "note": "Collects selected text for both send paths and splits the quoted context from the question for display."
+        },
+        {
+          "file": "static/js/native-passages.js",
+          "note": "The iPhone quote stack, numbered ranges and per-passage comment sheet. Uses composer-quote.js."
+        },
+        {
+          "file": "static/js/native-quote.js",
+          "note": "On iPhone a left drag brings an answer paragraph to the same quote slot as the selection menu."
         },
         "static/js/sidebar-quota.js",
         {

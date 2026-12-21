@@ -140,6 +140,9 @@
   // eingeklappte Blase zeigt nur acht Zeilen, und eine Leerzeile waere eine davon.
   function fillQuestionText(element, normalized) {
     const parts = window.App.quote?.split?.(normalized) || { typed: normalized, quote: "" };
+    if (parts.items?.length > 1) {
+      element.dataset.passageLabel = window.App.t("Show all {count} passages", { count: parts.items.length });
+    } else delete element.dataset.passageLabel;
     const paragraphs = parts.typed.split(/\n\n+/).filter(Boolean);
     if (!parts.quote && paragraphs.length <= 1) {
       element.textContent = normalized;
@@ -153,6 +156,20 @@
       element.append(block);
     }
     if (!parts.quote) return;
+    if (parts.items) {
+      for (const item of parts.items) {
+        const source = document.createElement("span");
+        source.className = "thread-ask-quote";
+        source.textContent = item.text;
+        element.append(source);
+        if (!item.comment) continue;
+        const reply = document.createElement("span");
+        reply.className = "thread-ask-paragraph";
+        reply.textContent = item.comment;
+        element.append(reply);
+      }
+      return;
+    }
     const quote = document.createElement("span");
     quote.className = "thread-ask-quote";
     quote.textContent = parts.quote;
@@ -187,7 +204,7 @@
     wrap.classList.remove("is-open", "is-long");
     const more = wrap.querySelector(".thread-ask-more");
     if (more) {
-      more.textContent = "Show more";
+      more.textContent = text.dataset.passageLabel || "Show more";
       more.setAttribute("aria-expanded", "false");
     }
     if (!normalized) return "";
@@ -298,7 +315,9 @@
     if (wrap.classList.contains("is-long")) {
       const previous = text.style.webkitLineClamp;
       text.style.webkitLineClamp = "unset";
+      if (text.dataset.passageLabel) text.classList.add("measuring-passages");
       full = text.scrollHeight;
+      if (text.dataset.passageLabel) text.classList.remove("measuring-passages");
       text.style.webkitLineClamp = previous;
     } else full = text.scrollHeight;
     const line = parseFloat(getComputedStyle(text).lineHeight) || 24;
@@ -331,7 +350,7 @@
     const show = expanded => wrap.classList.toggle("is-open", expanded);
     if (text && window.App.disclosure?.panel) window.App.disclosure.panel(text, open, show, { partial: true });
     else show(open);
-    more.textContent = open ? "Show less" : "Show more";
+    more.textContent = open ? "Show less" : text?.dataset.passageLabel || "Show more";
     more.setAttribute("aria-expanded", String(open));
     // A folded box starts at its first line, even after focus scrolled it.
     if (text && !open) text.scrollTop = 0;

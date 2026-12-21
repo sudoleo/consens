@@ -263,7 +263,7 @@
       const questionMore = document.createElement("button");
       questionMore.type = "button";
       questionMore.className = "thread-ask-more";
-      questionMore.textContent = "Show more";
+      questionMore.textContent = questionText.dataset.passageLabel || "Show more";
       questionMore.setAttribute("aria-expanded", "false");
       questionBubble.appendChild(questionMore);
 

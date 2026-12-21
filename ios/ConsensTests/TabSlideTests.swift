@@ -1,0 +1,33 @@
+import ConsensKit
+import Testing
+import UIKit
+
+@testable import Consens
+
+@MainActor @Suite struct TabSlideTests {
+    private let size = CGSize(width: 360, height: 52)
+
+    private func drag(_ x: CGFloat, _ y: CGFloat = 26, from previous: TabSlide? = nil) -> TabSlide {
+        TabSlide(origin: .chat, at: CGPoint(x: x, y: y), in: size, previous: previous)
+    }
+
+    @Test func aBoundaryDoesNotFlickerWhenTheThumbRestsOnIt() {
+        let first = drag(45)
+        #expect(first.target == .chat)
+        #expect(drag(93, from: first).target == .chat)
+        let next = drag(97, from: first)
+        #expect(next.target == .history)
+        #expect(drag(88, from: next).target == .history)
+        #expect(drag(83, from: next).target == .chat)
+    }
+
+    @Test func theEndsGiveALittleAndLeavingCancels() {
+        #expect(drag(-5).target == .chat)
+        #expect(drag(365).target == .profile)
+        #expect(drag(0).center < 45 && drag(0).center > 36)
+        #expect(drag(360).center > 315 && drag(360).center < 324)
+        #expect(drag(135, -24).target == nil)
+        #expect(drag(135, 80).target == nil)
+        #expect(drag(225, from: drag(135, -24)).target == .watches)
+    }
+}

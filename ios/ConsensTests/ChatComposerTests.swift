@@ -6,6 +6,73 @@ import WebKit
 @testable import Consens
 
 @MainActor @Suite struct ChatComposerTests {
+    @Test func aReversingPullHasTwoStableStopsAndSoftLimits() {
+        let stops = DraftStops(compact: 120, open: 320)
+        #expect(!stops.shouldOpen(220, wasOpen: false))
+        #expect(stops.shouldOpen(245, wasOpen: false))
+        #expect(stops.shouldOpen(205, wasOpen: true))
+        #expect(!stops.shouldOpen(195, wasOpen: true))
+        #expect(stops.following(256) == 256)
+        #expect((110..<120).contains(stops.following(-300)))
+        #expect((320..<330).contains(stops.following(620)))
+        #expect(stops.position(90) == 0 && stops.position(440) == 1)
+    }
+
+    @Test func anExpandedDraftKeepsTheFieldAndSelectionAndYieldsToTheTray() throws {
+        let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
+        let dock = ChatComposer.Dock(chat: chat)
+        dock.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
+        let field = try #require(chat.field)
+        func layout(tray: Int = 0) throws {
+            let json = """
+                {"channel":"test","revision":0,"focus":0,"surface":"thread","language":"de",
+                 "text":"","placeholder":"Frage","title":"","model":"","newChat":false,"editable":true,
+                 "attach":true,"dictate":true,"guest":false,"submit":"send","trayHeight":\(tray)}
+                """
+            dock.update(try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8)), launching: false)
+            dock.setNeedsLayout()
+            dock.layoutIfNeeded()
+            dock.layoutIfNeeded()
+        }
+        try layout()
+        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
+        #expect(handle.isHidden)
+        field.text = "Zwei\nZeilen"
+        dock.textViewDidChange(field)
+        try layout()
+        #expect(handle.isHidden)
+        let text = String(repeating: "Wien 🚞\n", count: 12)
+        field.text = text
+        dock.textViewDidChange(field)
+        try layout()
+        let range = NSRange(location: 2, length: 5)
+        field.selectedRange = range
+        let compact = field.frame.height
+        #expect(!handle.isHidden && handle.bounds.height >= 44)
+        #expect(dock.hitTest(CGPoint(x: handle.frame.midX, y: handle.frame.minY + 1), with: nil) === handle)
+        #expect(field.isScrollEnabled)
+        func resize() throws {
+            UIView.performWithoutAnimation { handle.sendActions(for: .touchUpInside) }
+            try layout()
+        }
+        try resize()
+        #expect(field.frame.height > compact)
+        #expect(!field.isScrollEnabled)
+        #expect(field === chat.field && field.selectedRange == range)
+        #expect(field.text == text)
+        let tall = field.frame.height
+        try layout(tray: 350)
+        #expect(field.frame.height < tall)
+        #expect(field.frame.height > compact)
+        try resize()
+        #expect(field.frame.height == compact)
+        #expect(field.isScrollEnabled)
+        #expect(field.selectedRange == range)
+        try layout(tray: 650)
+        #expect(handle.isHidden)
+        #expect(field.text == text && field === chat.field)
+    }
+
     @Test func switchingTabsKeepsTheEditorAboveTheBar() throws {
         let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
         let dock = ChatComposer.Dock(chat: chat)

@@ -33,6 +33,80 @@ html.native-app {
 }
 
 @media (max-width: 640px) {
+  /* The edit sheet shares the visible viewport with the keyboard. Leave
+     the island and clock clear, keep Close and Save fixed, scroll only
+     the selection and editor on the smallest phones. */
+  html.native-app {
+    & .memory-edit-backdrop {
+      padding: calc(env(safe-area-inset-top, 0px) + 10px) 10px max(10px, env(safe-area-inset-bottom, 0px));
+      place-items: end center;
+      grid-template-rows: minmax(0, 1fr);
+    }
+    & body.keyboard-open .memory-edit-backdrop { padding-bottom: 10px; }
+    & .memory-edit-backdrop > .memory-edit-dialog {
+      width: 100%;
+      max-height: 100%;
+      border-radius: 30px;
+      border: none;
+    }
+    & .memory-edit-dialog-head {
+      flex: none;
+      grid-template-columns: 44px 1fr 44px;
+      gap: 0;
+      align-items: center;
+      padding: 10px 12px 6px;
+      border-bottom: none;
+    }
+    & .memory-edit-dialog-head h2 {
+      text-align: center;
+      margin: 0;
+      font-size: 17px;
+      text-wrap: balance;
+    }
+    & .memory-edit-dialog-head > div { grid-column: 2; grid-row: 1; }
+    & .memory-edit-close {
+      grid-column: 1;
+      grid-row: 1;
+      width: 44px;
+      height: 44px;
+      margin: 0;
+      border-radius: 50%;
+      background: var(--well);
+      color: var(--ink);
+    }
+    & :is(.memory-edit-title-icon, .memory-edit-dialog-head p, .memory-edit-cancel) { display: none; }
+    & .memory-edit-dialog-body { padding: 8px 18px; overscroll-behavior: contain; }
+    & .memory-edit-context {
+      padding: 0 0 0 12px;
+      margin: 0 0 14px;
+      border-radius: 0;
+      border-inline-start: 3px solid var(--line);
+    }
+    & .memory-edit-source {
+      margin-bottom: 2px;
+      font-size: 13px;
+      letter-spacing: normal;
+      text-transform: none;
+    }
+    & .memory-edit-context blockquote { font-size: 15px; -webkit-line-clamp: 2; }
+    & .memory-edit-field-head span:not([data-near="true"]) { position: absolute; }
+    & .memory-edit-dialog textarea {
+      display: block;
+      border-radius: 16px;
+      min-height: 76px;
+      height: clamp(76px, 11dvh, 108px);
+      font-size: 17px;
+      resize: none;
+    }
+    & .memory-edit-dialog textarea:focus:not([aria-invalid="true"]) {
+      border-color: var(--line);
+      box-shadow: none;
+    }
+    & :is(.memory-edit-helper, .memory-edit-status) { font-size: 13px; }
+    & .memory-edit-dialog-actions { flex: none; padding: 8px 16px 16px; border: 0; background: none; }
+    & .memory-edit-submit { min-height: 48px; font-size: 16px; border-radius: 999px; }
+  }
+
   html.native-tabs {
     --native-foot: calc(var(--native-tab-height) + env(safe-area-inset-bottom, 0px));
     scrollbar-gutter: auto;
