@@ -75,6 +75,30 @@ import UniformTypeIdentifiers
         #expect(state.latestInset == 8)
     }
 
+    @Test func headerWithoutEditorCannotOfferEditingActions() throws {
+        let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
+        var request = try #require(fixture["request"] as? [String: Any])
+        var payload = try #require(request["payload"] as? [String: Any])
+        payload["surface"] = "header"
+        payload["submit"] = "disabled"
+        for key in ["editable", "attach", "dictate"] { payload[key] = false }
+        func decode(_ fields: [String: Any]) throws -> Result<BridgeCommand, BridgeFailure> {
+            request["payload"] = fields
+            return BridgeRequest.decode(try JSONSerialization.data(withJSONObject: request))
+        }
+        guard case .chatControls(let state) = try decode(payload).get() else {
+            Issue.record("Expected header controls")
+            return
+        }
+        #expect(state.showsHeader && !state.visible)
+        let actions: [String: Any] = ["editable": true, "attach": true, "dictate": true, "submit": "send"]
+        for (key, value) in actions {
+            var invalid = payload
+            invalid[key] = value
+            #expect(try decode(invalid) == .failure(.invalid))
+        }
+    }
+
     @Test func recordingButtonsRequireTheRecorderAndAFreshKey() throws {
         let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
         var request = try #require(fixture["request"] as? [String: Any])

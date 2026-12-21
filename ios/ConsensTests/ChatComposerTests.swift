@@ -34,6 +34,33 @@ import WebKit
         #expect(try position(.start) == start)
     }
 
+    @Test func demoLabelOnlyBorrowsSpaceFromTheEmptyField() throws {
+        let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
+        let dock = ChatComposer.Dock(chat: chat)
+        dock.frame = CGRect(x: 0, y: 0, width: 375, height: 812)
+        let field = try #require(chat.field)
+        func width(_ action: ChatControls.Submit) throws -> CGFloat {
+            let json = """
+                {"channel":"test","revision":0,"focus":0,"surface":"start","language":"de",
+                 "text":"","placeholder":"Frag, was du willst","title":"","model":"","newChat":false,
+                 "editable":true,"attach":true,"dictate":false,"guest":true,"submit":"\(action.rawValue)"}
+                """
+            let controls = try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8))
+            dock.update(controls, launching: false)
+            dock.setNeedsLayout()
+            dock.layoutIfNeeded()
+            #expect(field === chat.field)
+            return field.bounds.width
+        }
+        let demo = try width(.demo)
+        #expect(demo >= 150)
+        let typing = try width(.send)
+        #expect(typing > demo + 30)
+        #expect(try width(.stop) == typing)
+        #expect(try width(.disabled) == typing)
+        #expect(try width(.demo) == demo)
+    }
+
     @Test func aSoftWrapKeepsTheWideLineUntilItFitsBetweenTheButtons() throws {
         let chat = ChatSession(page: WebPage(), origin: try #require(URL(string: "https://consens.io")))
         let dock = ChatComposer.Dock(chat: chat)

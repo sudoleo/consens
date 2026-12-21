@@ -152,7 +152,8 @@ final class ChatSession {
     func perform(_ action: Action) {
         interacted = true
         microphoneTap = nil
-        guard let controls, controls.visible else { return }
+        guard let controls, controls.showsHeader else { return }
+        if controls.surface == .header && ![.new, .history, .login, .signup, .top, .model].contains(action) { return }
         if action == .dictate {
             guard controls.dictate else { return }
             microphoneTap = .now

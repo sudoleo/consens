@@ -28,6 +28,8 @@ public enum Bridge {
 public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
     case chatControls = "chat-controls"
+    /// A page action can take over the editor without replacing the header.
+    case chatHeader = "chat-header"
     /// The shell requests the current system menu on demand from the page.
     case chatMenus = "chat-menus"
     /// The recorder stays in the page. Only its three buttons are native.

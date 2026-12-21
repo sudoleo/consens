@@ -31,7 +31,7 @@ struct ShellView: View {
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: shell.navigation?.visible)
                 .ignoresSafeArea(.keyboard)
-            if shell.phase == .ready, let controls = shell.chat.controls, controls.visible {
+            if shell.phase == .ready, let controls = shell.chat.controls, controls.showsHeader {
                 if controls.surface == .start && controls.mark == true && !shell.chat.editing {
                     StartMark(chat: shell.chat, controls: controls)
                         .ignoresSafeArea()

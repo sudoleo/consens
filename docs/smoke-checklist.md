@@ -1679,6 +1679,13 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Anbieter stimmen mit der Auswahl überein. Nach dem Ausschalten
       steht „Prüfer aus“ dort. Modell, Denkstufe und Plus öffnen
       Systemmenüs. Plus › Beispielfragen füllt nur den Entwurf.
+- [ ] Auf dem iPhone als Gast „Anmelden“ einmal antippen und zwischen
+      Anmeldung und Registrierung wechseln. Die Demo starten und mit
+      „Zur Antwort“ vorspulen. Markierungen, Tabelle und Diagramm bleiben
+      erreichbar. Am unteren Rand steht nur „Anmelden oder registrieren“.
+      Ein Tipp öffnet die Registrierung. Schließen und „Neuer Chat“
+      antippen. Die eigene Frage lässt sich eingeben. Den Abbruch auch
+      während der Beispielfrage und während der Prüfung testen.
 - [ ] Auf dem Desktop Modellmenü mit Enter öffnen. Pfeil rechts und links
       wechseln die Ebene, Escape führt zum Auslöser zurück. Plus-Menü,
       Modellauswahl und Prüfer in beiden Farbschemata und mit erhöhtem

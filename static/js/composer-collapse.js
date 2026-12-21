@@ -390,7 +390,7 @@
   let clickGuard = null;
   // WebKit can focus the picker's wrapper between tapping a choice and
   // delivering its click. That focus belongs to the sheet too.
-  const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, .agent-composer-notice, "
+  const OWN_TAPS = ".composer-mode-bar, .chat-scroll-latest, #attachTrigger, #attachMenu, #demoAnswerButton, #postDemoLoginPrompt, .agent-composer-notice, "
     + ".agent-hold, .agent-queue, #composerStarters, .app-footer, .model-picker-menu, .custom-model-picker.is-open";
 
   function releaseClickGuard() {

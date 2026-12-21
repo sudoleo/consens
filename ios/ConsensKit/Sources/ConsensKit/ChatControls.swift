@@ -5,7 +5,7 @@ import Foundation
 /// sent message, replace a starter or follow the user into a different account.
 public struct ChatControls: Decodable, Equatable, Sendable {
     public enum Surface: String, Decodable, Sendable {
-        case start, thread, covered, web
+        case start, thread, header, covered, web
     }
 
     public enum Submit: String, Decodable, Sendable {
@@ -31,6 +31,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let placeholder: String
     public let title: String
     public let model: String
+    public let demoPreview: Bool?
     public let menus: Bool?
     public let voice: Voice?
     public let mark: Bool?
@@ -48,12 +49,14 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let submit: Submit
 
     public var visible: Bool { surface == .start || surface == .thread }
+    public var showsHeader: Bool { visible || surface == .header }
 
     var valid: Bool {
         !channel.isEmpty && channel.utf8.count <= 100 && revision >= 0 && focus >= 0
             && (0...text.utf16.count).contains(caret ?? 0) && (0...1200).contains(latestInset ?? 0)
             && (1...1_048_576).contains(pasteLimit ?? 1)
             && (voice == nil || surface == .web)
+            && (surface != .header || (!editable && !attach && !dictate && submit == .disabled))
             && (providers?.utf8.count ?? 0) <= 256 && (reviewers?.utf8.count ?? 0) <= 512
             && text.utf8.count <= 1_048_576 && [placeholder, title, model].allSatisfy { $0.utf8.count <= 2048 }
     }

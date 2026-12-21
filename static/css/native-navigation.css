@@ -1,6 +1,7 @@
 /* Only a host that has acknowledged navigation replaces web controls.
    The one drawer remains available by swipe and from a conversation. */
 #nativeKeyboardDone,
+#demoAnswerButton,
 .native-history-header,
 .native-history-empty,
 .native-history-login { display: none; }
@@ -114,6 +115,36 @@ html.native-app {
 
   html.native-tabs-ready body {
     --sidebar-bg: var(--ground);
+  }
+  html.native-chat body.agent-demo-active #demoAnswerButton:not([hidden]) {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 50px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-pill);
+    background: var(--raise);
+    color: var(--ink);
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-medium);
+    & svg { width: 16px; height: 16px; }
+    &:active { opacity: .7; }
+  }
+  html.native-chat body.agent-demo-active .input-section:has(> #demoAnswerButton:not([hidden])) > .chat-input-container {
+    display: none;
+  }
+  /* The action takes the editor's place. Repeating the invitation above
+     it would put text on the translucent edge of the scrolling answer. */
+  html.native-tabs-ready .post-demo-login-prompt {
+    padding: 0;
+    & .post-demo-login-copy { display: none; }
+    & #postDemoLoginButton { min-height: 50px; }
+  }
+  html.native-tabs-ready body:not(.is-hero) .input-section:has(> :is(#postDemoLoginPrompt, #demoAnswerButton):not([hidden]))::before {
+    top: -40px;
+    --thread-fade: linear-gradient(transparent, rgb(0 0 0 / .2) 12px, rgb(0 0 0 / .83) 28px, #000 40px);
   }
   /* History fills a tab. Keep the swipe target without dimming Chat. */
   html.native-tabs-ready body::after { background: transparent; }

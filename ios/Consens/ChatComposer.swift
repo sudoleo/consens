@@ -27,6 +27,8 @@ struct ChatComposer: UIViewRepresentable {
         private let submit = UIButton(type: .custom)
         private let disc = UIView()
         private let glyph = UIImageView()
+        private let demoLabel = UILabel()
+        private lazy var submitContent = UIStackView(arrangedSubviews: [glyph, demoLabel])
         private var action: ChatControls.Submit = .disabled
         private var language: AppNavigation.Language?
         private let inlineSlot = UILayoutGuide()
@@ -37,6 +39,7 @@ struct ChatComposer: UIViewRepresentable {
         private lazy var latestBottom = latest.bottomAnchor.constraint(equalTo: glass.topAnchor, constant: -10)
         private lazy var rest = glass.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor)
         private lazy var micWidth = mic.widthAnchor.constraint(equalToConstant: 0)
+        private lazy var submitWidth = submit.widthAnchor.constraint(equalToConstant: 46)
         private lazy var actionHeight = mic.heightAnchor.constraint(equalToConstant: 48)
         private lazy var textTop = input.topAnchor.constraint(equalTo: glass.contentView.topAnchor)
         private static let textMargin: CGFloat = 16
@@ -67,8 +70,8 @@ struct ChatComposer: UIViewRepresentable {
             content.addSubview(mic)
             content.addSubview(submit)
             submit.addSubview(disc)
-            submit.addSubview(glyph)
-            for view in [plus, glass, input, hint, mic, submit, disc, glyph, latest] {
+            disc.addSubview(submitContent)
+            for view in [plus, glass, input, hint, mic, submit, disc, submitContent, latest] {
                 view.translatesAutoresizingMaskIntoConstraints = false
             }
             // The higher edge wins. The guide moves with an interactive
@@ -99,16 +102,16 @@ struct ChatComposer: UIViewRepresentable {
                     micWidth, actionHeight,
                     mic.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -1),
                     mic.trailingAnchor.constraint(equalTo: submit.leadingAnchor),
-                    submit.widthAnchor.constraint(equalToConstant: 46),
+                    submitWidth,
                     submit.heightAnchor.constraint(equalTo: mic.heightAnchor),
                     submit.bottomAnchor.constraint(equalTo: mic.bottomAnchor),
                     submit.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -2),
                     disc.heightAnchor.constraint(equalToConstant: 36),
-                    disc.widthAnchor.constraint(equalTo: disc.heightAnchor),
+                    disc.widthAnchor.constraint(equalTo: submit.widthAnchor, constant: -10),
                     disc.centerXAnchor.constraint(equalTo: submit.centerXAnchor),
                     disc.centerYAnchor.constraint(equalTo: submit.centerYAnchor),
-                    glyph.centerXAnchor.constraint(equalTo: submit.centerXAnchor),
-                    glyph.centerYAnchor.constraint(equalTo: submit.centerYAnchor),
+                    submitContent.centerXAnchor.constraint(equalTo: disc.centerXAnchor),
+                    submitContent.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
                 ] + inline)
             plus.setImage(symbol("plus", size: 19, weight: .medium), for: .normal)
             plus.tintColor = .label
@@ -153,8 +156,12 @@ struct ChatComposer: UIViewRepresentable {
             mic.addAction(UIAction { [weak chat] _ in chat?.perform(.dictate) }, for: .touchUpInside)
             disc.cornerConfiguration = .capsule()
             disc.isUserInteractionEnabled = false
+            submitContent.alignment = .center
+            submitContent.spacing = 6
+            demoLabel.isHidden = true
+            demoLabel.isAccessibilityElement = false
+            demoLabel.textColor = UIColor(resource: .ground)
             glyph.contentMode = .center
-            glyph.isUserInteractionEnabled = false
             submit.accessibilityIdentifier = "chat.submit"
             submit.addAction(UIAction { [weak self] _ in self?.submitTapped() }, for: .touchUpInside)
             submit.addAction(UIAction { [weak self] _ in self?.press(true) }, for: [.touchDown, .touchDragEnter])
@@ -199,6 +206,8 @@ struct ChatComposer: UIViewRepresentable {
             input.font = font
             hint.font = font
             hint.minimumScaleFactor = min(1, 17 / font.pointSize)
+            demoLabel.font = .systemFont(ofSize: min(17, max(14, font.pointSize - 2)), weight: .semibold)
+            updateSubmitWidth()
             actionHeight.constant = max(48, ceil(font.lineHeight) + 18)
             updateInsets(font)
             measuredText = false
@@ -268,10 +277,8 @@ struct ChatComposer: UIViewRepresentable {
                 withDuration: active ? 0 : 0.15, delay: 0,
                 options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut]
             ) {
-                self.glyph.transform = shrink ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity
-                self.glyph.alpha = active ? 0.7 : 1
-                self.disc.transform = self.glyph.transform
-                self.disc.alpha = self.glyph.alpha
+                self.disc.transform = shrink ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity
+                self.disc.alpha = active ? 0.7 : 1
             }
         }
 
@@ -284,9 +291,18 @@ struct ChatComposer: UIViewRepresentable {
             }
         }
 
+        private func updateSubmitWidth() {
+            // Only the empty field lends room to the demo. Send and Stop
+            // keep the same target and never move the caret on a response.
+            submitWidth.constant =
+                action == .demo
+                ? ceil(submitContent.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width) + 38 : 46
+        }
+
         private func updateAction(_ next: ChatControls.Submit, locale: Locale) {
             action = next
             submit.isEnabled = next != .disabled
+            demoLabel.isHidden = next != .demo
             switch next {
             case .send, .disabled:
                 glyph.image = symbol("arrow.up", size: 18, weight: .bold)
@@ -295,13 +311,15 @@ struct ChatComposer: UIViewRepresentable {
                 glyph.image = symbol("stop.fill", size: 14, weight: .medium)
                 submit.accessibilityLabel = String(localized: "Stop response", locale: locale)
             case .demo:
-                glyph.image = symbol("play.fill", size: 15, weight: .medium)
+                glyph.image = symbol("play.fill", size: 11, weight: .semibold)
+                demoLabel.text = String(localized: "Demo", locale: locale)
                 submit.accessibilityLabel = String(localized: "Try the demo", locale: locale)
             }
             disc.backgroundColor = submit.isEnabled ? UIColor(resource: .ink) : .tertiaryLabel
             // Glass applies vibrancy to template symbols. The arrow sits on
             // an opaque disc, so its contrast must come from the disc alone.
             glyph.image = glyph.image?.withTintColor(UIColor(resource: .ground), renderingMode: .alwaysOriginal)
+            updateSubmitWidth()
         }
 
         func update(_ controls: ChatControls?, launching: Bool) {

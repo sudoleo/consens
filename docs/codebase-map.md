@@ -1282,7 +1282,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Die Übergabe braucht `navigation`, `chat-controls` und die ausdrückliche
   Bestätigung `completed: true`. Dann ersetzt `html.native-chat` die
   Web-Bedienelemente bis 640 px. Die Seite bestimmt die Ansicht
-  (`start`, `thread`, `covered` oder `web`), die verfügbaren Aktionen und
+  (`start`, `thread`, `header`, `covered` oder `web`), die verfügbaren Aktionen und
   das Sendeziel. Dialoge, Seitenleisten und Blätter erhalten Vorrang.
   `receive` prüft Dokument und Konto über `channel` und den Entwurf über
   `revision`. Web-Änderungen an der Frage erhöhen die Revision. Antworten
@@ -1290,6 +1290,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stehen. Senden, Diktat und Stopp liefern den aktuellen Text direkt mit.
   `#questionInput`, `#sendButton` und die bestehenden Prüfungen bleiben
   maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
+  Mit `chat-header` kann die Seite die untere Aktion übernehmen und oben
+  die native Navigation behalten. `surface: "header"` hat kein Eingabefeld,
+  keine Anhänge, kein Diktat und keine Sendeaktion. Ohne diese Fähigkeit
+  übernimmt beim Anmelden nach der Demo die Web-Ansicht. `demoPreview`
+  kennzeichnet das lokale Beispiel und sperrt Änderungen am Beispieltext.
   Das `UITextView` bleibt beim Umbruch erhalten. `ChatComposer` prüft die
   freie Breite zwischen den Tasten auch dann, wenn der Text bereits über
   ihnen steht. Das leere Feld nutzt immer die kompakte Zeile.
@@ -1297,7 +1302,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   beim Umbruch einer Rückfrage das sichtbare Ende über dem wachsenden Feld.
   `chat-menus` und `pick-files` aktivieren `html.native-chat-menus`. Der leere
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
-  und `#composerModelIcons`. Auf dem iPhone stehen Beispielfragen im Plus-Menü.
+  und `#composerModelIcons`. Im Plus-Menü stehen nur die aktiven Beispielfragen.
+  Ersetzt eine Vorhersage die Vorschläge, verfallen ihre ausgeblendeten Einträge.
   `ChatMenu.swift` fordert beim Öffnen die Hierarchie von `App.nativeChat.menu`
   an. `model-picker.js` liefert Modelle, Denkstufen und Prüfer mit denselben
   Auswahlfunktionen wie im Web. `native-chat.js` hält zu einem einmaligen
@@ -4589,11 +4595,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   archivierte Frage im Verlauf (`.thread-history-question`, gebaut in
   `thread-history.js::buildHistoryTurn`); der Klick-Handler in app-core.js
   hängt am `.thread-ask-more`-Knopf, nicht an einer festen ID. Die
-  **Demo** laesst ihre Frage waehrend des animierten Laufs zusaetzlich im
-  Composer stehen (echte Laeufe leeren ihn), damit der selbst getippte Text
-  nicht mitten im Ablauf verschwindet. Nach der fertigen Antwort ersetzt bei
-  Gaesten `#postDemoLoginPrompt` den ganzen deaktivierten Composer; die Frage
-  bleibt im Thread-Kopf sichtbar. Der Composer wird beim Senden **geleert** —
+  **Demo** verschiebt ihre Frage nach dem Tippen in den Thread und leert
+  das Feld. Nach der fertigen Antwort ersetzt bei Gästen
+  `#postDemoLoginPrompt` den Composer. Der Composer wird beim Senden **geleert** —
   deshalb ist `window.lastQuestion` die Quelle fuer die Citation, nicht mehr
   `#questionInput`. **Seit 2026-08-15 sofort** (im Thread;
   der Direktvergleich leert weiter erst nach `/prepare`): zwischen Klick und
@@ -6046,11 +6050,14 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   den ersten Eintrag, Pfeile/Home/End wandern, Escape schließt und gibt den Fokus
   an den Öffner (`#emailIcon` oder `#accountIdentity`) zurück, Tab schließt.
   Adresse und Name werden per `textContent` gesetzt, nie ins Markup interpoliert.
-- **`static/demo.js`** (ES-Modul) — Demo-Flow (`runDemoFlow`, im Agent-Modus
-  `runAgentDemoFlow` auf der echten Agent-Oberfläche) für die „Demo"-Query;
-  zeigt Gästen nach Abschluss der Demo am Eingabebereich eine Login-/Registrierungs-
-  Aufforderung, ohne die Demo-Frage aus dem deaktivierten Feld zu entfernen, und
-  beendet beim Start denselben Hero-Leerzustand wie eine echte Anfrage.
+- **`static/demo.js`** (ES-Modul) spielt über `runDemoFlow` den Agenten
+  (`runAgentDemoFlow`) oder den Vergleich (`runCompareDemoFlow`) lokal ab.
+  `App.demoPlaying()` gilt vom ersten Zeichen bis zum Abschluss oder Abbruch.
+  Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
+  Die Ereignisse, Dateien und Prüfergebnisse entstehen im selben Durchlauf.
+  Die beiden Aktionen `#demoAnswerButton` und `#postDemoLoginPrompt` erhalten
+  in `composer-collapse.js` den ersten Tipp. Ein neuer Chat beendet die
+  Wiedergabe und entfernt die Aufforderung zur Anmeldung.
 - **`static/app-ui.js`** — alleiniger Binder für Settings (`#systemPromptModal`)
   und Help (`#helpModal`), keine zweite Bindung mehr in `app-init.js`. Beide
   sind seit 2026-10-15 native `<dialog>` mit `aria-labelledby` und echtem
@@ -15200,6 +15207,7 @@ zählen nicht):
   gemalt), `pick-files`, `microphone`, `navigation` (die Seite meldet
   `{tab, visible, language}`, die App sendet `consens-native:navigate`
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
+  `chat-header` (native Kopfzeile ohne Eingabefeld),
   `chat-menus` (Systemmenüs), `chat-voice` (Aufnahmetasten),
   `launch-dictation` (`status`, `enable`, `disable`, `begin`)
   und `keyboard` (die App sendet

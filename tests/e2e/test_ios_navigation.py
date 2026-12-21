@@ -163,6 +163,27 @@ def test_native_menu_does_not_replace_a_new_draft_or_reactivate_a_locked_choice(
         expect(page.locator("#questionInput")).to_have_value("My own words")
 
 
+def test_native_examples_only_offer_the_current_starters(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        page.wait_for_function("() => snapshots.at(-1).menus")
+        key, rows = native_menu(page, "options")
+        example = next(row for row in rows if row.get("title") == "Example questions")["children"][0]
+        # A prediction can arrive while the user is still in the system menu.
+        page.evaluate("""() => {
+            composerStarters.querySelectorAll("button").forEach(button => button.hidden = true);
+            const next = document.createElement("button");
+            next.className = "composer-starter";
+            next.dataset.question = "What else can we see in Vienna?";
+            next.textContent = "One more day in Vienna?";
+            composerStarters.append(next);
+        }""")
+        assert not command(page, "choice", key=key, index=example["run"])
+        expect(page.locator("#questionInput")).to_have_value("")
+        _, rows = native_menu(page, "options")
+        examples = next(row for row in rows if row.get("title") == "Example questions")["children"]
+        assert [row["title"] for row in examples] == ["One more day in Vienna?"]
+
+
 def surface(page, value):
     page.wait_for_function("view => snapshots.at(-1).surface === view", arg=value, timeout=5000)
 
@@ -738,6 +759,43 @@ def test_native_login_keeps_the_dialog_in_front(browser, phase4_server):
         surface(page, "covered")
         expect(page.locator("dialog[open]")).to_be_visible()
         assert not command(page, "new")
+
+
+def test_native_demo_hands_the_field_to_login_and_returns_it_on_new_chat(browser, phase4_server):
+    with phone(browser, phase4_server, guest=True, native_chat=True) as page:
+        page.wait_for_function("() => snapshots.at(-1).submit === 'demo'")
+        assert command(page, "demo")
+        page.wait_for_function("() => snapshots.at(-1).demoPreview === true")
+        assert not command(page, "edit", text="late")
+        assert not command(page, "send", text="late")
+        skip = page.locator("#demoAnswerButton")
+        expect(skip).to_be_visible(timeout=10000)
+        surface(page, "header")
+        expect(page.locator(".chat-input-container")).to_be_hidden()
+        skip.tap()
+        expect(skip).to_be_hidden()
+        expect(page.locator("#agentAnswerBody .cx-claim.is-audit")).to_have_count(3)
+        expect(page.locator(".agent-answer-documents .agent-file-open")).to_contain_text("buy-vs-rent.xlsx")
+        assert page.evaluate("""() => {
+            const s = snapshots.at(-1);
+            return s.guest && s.demoPreview && s.newChat && !s.editable && !s.dictate && !s.attach && s.submit === 'disabled';
+        }""")
+        assert not command(page, "edit", text="late")
+        assert not command(page, "send", text="late")
+        prompt = page.locator("#postDemoLoginButton")
+        expect(prompt).to_be_visible()
+        expect(page.locator(".chat-input-container")).to_be_hidden()
+        prompt.tap()
+        surface(page, "covered")
+        expect(page.locator("#authTabRegister")).to_have_attribute("aria-selected", "true")
+        page.locator("#closeLoginModal").tap()
+        surface(page, "header")
+        expect(prompt).to_be_visible()
+        assert command(page, "new")
+        surface(page, "start")
+        expect(prompt).to_be_hidden()
+        assert command(page, "edit", text="My own question")
+        expect(page.locator("#questionInput")).to_have_value("My own question")
 
 
 def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):

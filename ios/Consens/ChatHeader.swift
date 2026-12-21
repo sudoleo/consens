@@ -10,10 +10,16 @@ struct ChatHeader: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 10) {
-                if controls.surface == .thread {
+                if controls.surface != .start {
                     circle("line.3.horizontal", Text("History"), id: "history") { chat.perform(.history) }
                 }
-                if !controls.model.isEmpty {
+                if controls.demoPreview == true {
+                    // This is a local example. No answer was requested from the selected model.
+                    Label("Demo", systemImage: "play.rectangle")
+                        .font(.headline)
+                        .frame(minHeight: 44)
+                        .accessibilityAddTraits(.isHeader)
+                } else if !controls.model.isEmpty {
                     if controls.menus == true && !controls.guest {
                         modelLabel
                             .accessibilityHidden(true)
@@ -39,7 +45,7 @@ struct ChatHeader: View {
                             }
                         }
                     }
-                } else if controls.surface == .thread && !controls.title.isEmpty {
+                } else if controls.surface != .start && !controls.title.isEmpty {
                     Button {
                         chat.perform(.top)
                     } label: {
@@ -52,17 +58,7 @@ struct ChatHeader: View {
                     circle("keyboard.chevron.compact.down", Text("Hide keyboard"), id: "done", action: chat.endEditing)
                 } else {
                     if controls.guest {
-                        Menu {
-                            Button("Log in") { chat.perform(.login) }
-                            Button("Sign up") { chat.perform(.signup) }
-                        } label: {
-                            Text("Log in").font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .accessibilityIdentifier("chat.login")
+                        login
                     } else if let temporary = controls.temporary {
                         temporaryButton(active: temporary)
                     }
@@ -78,6 +74,25 @@ struct ChatHeader: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .environment(\.locale, Locale(identifier: controls.language.rawValue))
         .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: chat.editing)
+    }
+
+    @ViewBuilder private var login: some View {
+        if controls.surface != .start {
+            circle("person.crop.circle", Text("Log in"), id: "login") { chat.perform(.login) }
+        } else {
+            Button {
+                chat.perform(.login)
+            } label: {
+                Text("Log in").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .accessibilityIdentifier("chat.login")
+            .accessibilityAction(named: Text("Sign up")) { chat.perform(.signup) }
+        }
     }
 
     private var modelLabel: some View {

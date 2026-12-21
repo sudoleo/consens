@@ -16,6 +16,10 @@
   const mic = byId("dictate");
   const temporary = byId("temporaryChatButton");
   const demo = box?.querySelector(".demo-chip");
+  const demoLogin = byId("postDemoLoginPrompt");
+  const demoAnswer = byId("demoAnswerButton");
+  const postDemo = () => demoLogin?.hidden === false;
+  const demoPreview = () => postDemo() || !!App.demoPlaying?.();
   if (!section || !send || !plus || !window.crypto?.randomUUID) return;
 
   const menus = App.native.can("chat-menus") && App.native.can("pick-files");
@@ -39,6 +43,9 @@
         || box.classList.contains("is-dictating") || byId("agentHold")?.hidden === false
         || document.body.classList.contains("is-watch-view")) return "web";
     if (!nav.chatInFront()) return "covered";
+    // The demo and its invitation each replace the entire editor. Keep
+    // New chat steady if the app can give just the bottom edge to the page.
+    if (postDemo() || demoAnswer?.hidden === false) return App.native.can("chat-header") ? "header" : "web";
     return App.composer.isStartScreen() ? "start" : "thread";
   }
 
@@ -71,7 +78,7 @@
     items.push(...available("agentGoogleMenuOption", "envelope"));
     if (document.body.classList.contains("viewer-has-workspace")) items.push(...available("attachWorkspaceOption", "desktopcomputer"));
     if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
-      const children = [...document.querySelectorAll("#composerStarters .composer-starter[data-question]")].map(el => ({
+      const children = [...document.querySelectorAll("#composerStarters .composer-starter[data-question]:not([hidden])")].map(el => ({
         title: el.textContent.trim(), identity: el.dataset.question, run: () => el.click(),
       }));
       if (children.length) items.push({ title: App.t("Example questions"), symbol: "lightbulb", children });
@@ -128,7 +135,7 @@
   async function menu(request) {
     reconcile();
     const view = surface();
-    if (!menus || !wired || failed || !App.nativeModelMenu || request?.channel !== channel
+    if (!menus || !wired || failed || demoPreview() || !App.nativeModelMenu || request?.channel !== channel
         || request.revision !== revision || view === "web" || view === "covered") return null;
     if (request.kind === "options" && App.agentDrive) {
       // The first + also learns whether this account can use Google. Don't
@@ -157,7 +164,7 @@
   }
 
   function submit() {
-    if (!wired) return "disabled";
+    if (!wired || demoPreview()) return "disabled";
     if (demo?.isConnected && !demo.hidden && !demo.classList.contains("is-leaving") && !input.value
         && !document.body.matches(".single-agent-active:not(.is-guest)") && App.composer.isStartScreen()) return "demo";
     if (send.disabled) return "disabled";
@@ -192,12 +199,13 @@
     const title = byId("mobileChatTitle");
     const model = modelSelect()?._customModelPicker?.displayButton;
     const view = surface();
-    const mark = menus && view === "start" && !text && plainStart();
+    const preview = demoPreview();
+    const mark = menus && view === "start" && !text && !preview && plainStart();
     const label = mark && byId("composerModelLabel");
     const reviewers = label && !label.hidden ? label.textContent.trim() : "";
     return {
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",
-      menus: menus && wired && !!App.nativeModelMenu,
+      menus: menus && wired && !!App.nativeModelMenu, demoPreview: preview,
       voice: voice && view === "web" ? App.dictation?.voice?.() ?? null : null,
       mark, reviewers,
       providers: reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
@@ -206,14 +214,14 @@
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,
       latestInset: view === "thread" ? latestInset() : null,
-      newChat: view === "thread" || !!text || document.body.matches(".temporary-chat, .project-armed"),
+      newChat: view === "thread" || preview || !!text || document.body.matches(".temporary-chat, .project-armed"),
       placeholder: input.placeholder.slice(0, 400),
       title: title?.classList.contains("is-shown")
         ? title.querySelector(".app-mobile-title-text")?.textContent.trim().slice(0, 300) || "" : "",
       model: wired && model && !model.disabled
         ? model.querySelector(".model-picker-display-text")?.textContent.trim().slice(0, 200) || "" : "",
-      editable: !input.disabled, attach: wired && !plus.disabled && !plus.hidden,
-      dictate: wired && !!mic && !mic.hidden && !mic.disabled,
+      editable: !input.disabled && !preview, attach: wired && !preview && !plus.disabled && !plus.hidden,
+      dictate: wired && !preview && !!mic && !mic.hidden && !mic.disabled,
       temporary: wired && temporary && !temporary.hidden ? temporary.getAttribute("aria-pressed") === "true" : null,
       guest: wired && byId("authTopActions")?.hidden === false,
       submit: submit(),
@@ -237,7 +245,7 @@
     if (last !== state) return;
     failed = !mounted;
     const native = mounted && state.surface !== "web";
-    if (native && document.activeElement === input) {
+    if (native && state.editable && document.activeElement === input) {
       focus++;
       sync();
     }
@@ -256,7 +264,7 @@
   }
 
   function requestFocus() {
-    if (failed || input.disabled || surface() === "web") return false;
+    if (failed || input.disabled || demoPreview() || surface() === "web") return false;
     focus++;
     sync();
     return true;
@@ -291,6 +299,7 @@
     if (voice && last?.voice && message.key === last.voice.key) {
       return App.dictation?.control?.(message) === true;
     }
+    if (demoPreview() && !["new", "history", "login", "signup", "top"].includes(message.action)) return false;
     // Resigning an editor at the edge of a sheet flushes its last few
     // characters. No command may act behind that sheet.
     if (message.action === "edit") { edit(message); return true; }
@@ -344,7 +353,7 @@
     };
     // Never observe message text or the entire document for child changes.
     const controls = new MutationObserver(sync);
-    for (const node of [input, send, plus, mic, temporary, demo, byId("authTopActions"), byId("agentHold")]) {
+    for (const node of [input, send, plus, mic, temporary, demo, demoLogin, demoAnswer, byId("authTopActions"), byId("agentHold")]) {
       if (node) controls.observe(node, {
         attributes: true, attributeFilter: ["disabled", "hidden", "placeholder", "aria-pressed", "data-icon", "class"],
       });
