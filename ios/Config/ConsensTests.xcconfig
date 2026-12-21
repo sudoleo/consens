@@ -1,5 +1,5 @@
 PRODUCT_NAME = ConsensTests
-PRODUCT_BUNDLE_IDENTIFIER = io.consens.app.tests
+PRODUCT_BUNDLE_IDENTIFIER = $(CONSENS_BUNDLE_ID).tests
 GENERATE_INFOPLIST_FILE = YES
 
 // Hosted in the app: the bridge test runs the real WebKit, the real

@@ -130,6 +130,32 @@ let localServer = try! AppConfig(origin: URL(string: "http://localhost:8000")!)
         #expect(server.requests.isEmpty)
     }
 
+    /// The app cannot reach the widget's container: after a disconnect the
+    /// widget's next load finds no token and drops what it kept.
+    @Test func withoutATokenTheWidgetKeepsNothing() async throws {
+        let cache = Cache(try cached(fetchedAt: now - 60), pause: OpsPause(origin: production.origin, until: now + 600))
+        let load = await OpsLoader(credentials: Credentials(), cache: cache, fetch: Server(status: 200).fetch).load(
+            now: now)
+        #expect(load == OpsLoad(state: .notConnected))
+        #expect(cache.stored == nil)
+        #expect(cache.pause == nil)
+    }
+
+    /// A Keychain that cannot be read yet (before the first unlock) is no
+    /// disconnect: the figures stay for when it can.
+    @Test func aLockedKeychainKeepsWhatTheWidgetHas() async throws {
+        let stored = try cached(fetchedAt: now - 60)
+        let pause = OpsPause(origin: production.origin, until: now + 600)
+        let cache = Cache(stored, pause: pause)
+        let load = await OpsLoader(
+            credentials: Credentials(locked: true), cache: cache, fetch: Server(status: 200).fetch
+        )
+        .load(now: now)
+        #expect(load == OpsLoad(state: .waiting))
+        #expect(cache.stored == stored)
+        #expect(cache.pause == pause)
+    }
+
     @Test func aGoodAnswerIsShownAndKept() async throws {
         let cache = Cache()
         let server = Server(status: 200, body: try OpsFixture.data("snapshot"))
@@ -155,12 +181,26 @@ let localServer = try! AppConfig(origin: URL(string: "http://localhost:8000")!)
         #expect(cache.stored?.fetchedAt == earlier)
     }
 
-    @Test func figuresFetchedWithAnotherTokenOrServerAreNotShown() async throws {
+    @Test func figuresFetchedWithAnotherTokenOrServerAreNotShownNorKept() async throws {
         for stored in [try cached(otherToken, fetchedAt: now), try cached(at: localServer, fetchedAt: now)] {
-            let server = Server(status: 500)
-            let loader = OpsLoader(credentials: Credentials(credential), cache: Cache(stored), fetch: server.fetch)
+            let cache = Cache(stored)
+            let loader = OpsLoader(credentials: Credentials(credential), cache: cache, fetch: Server(status: 500).fetch)
             #expect(await loader.load(now: now).state == .waiting)
+            #expect(cache.stored == nil)
         }
+    }
+
+    /// Connected again with a new token: its first answer replaces the old
+    /// token's figures, and until it comes none of them show.
+    @Test func aNewTokenStartsWithoutTheOldFigures() async throws {
+        let cache = Cache(try cached(otherToken, fetchedAt: now - 60))
+        let busy = Server(failing: URLError(.timedOut))
+        #expect(
+            await OpsLoader(credentials: Credentials(credential), cache: cache, fetch: busy.fetch).load(now: now).state
+                == .waiting)
+        let ready = Server(status: 200, body: try OpsFixture.data("snapshot"))
+        _ = await OpsLoader(credentials: Credentials(credential), cache: cache, fetch: ready.fetch).load(now: now)
+        #expect(cache.stored?.tokenID == opsToken.id)
     }
 
     @Test func anEndedAccessTakesTheFiguresWithIt() async throws {
@@ -311,7 +351,7 @@ let localServer = try! AppConfig(origin: URL(string: "http://localhost:8000")!)
 @Suite struct WidgetAccessTests {
     @Test func connectingStoresTheOriginAndSaysWhichToken() {
         let credentials = Credentials()
-        let access = WidgetAccess(config: production, credentials: credentials, cache: Cache())
+        let access = WidgetAccess(config: production, credentials: credentials)
         #expect(access.handle(.status) == (.widgetAccess(tokenId: nil), false))
         #expect(access.handle(.connect(opsToken)) == (.widgetAccess(tokenId: opsToken.id), true))
         #expect(credentials.stored == OpsCredential(config: production, token: opsToken))
@@ -321,21 +361,19 @@ let localServer = try! AppConfig(origin: URL(string: "http://localhost:8000")!)
 
     @Test func aTokenForAnotherServerIsNoConnectionHere() {
         let credentials = Credentials(OpsCredential(config: localServer, token: opsToken))
-        let access = WidgetAccess(config: production, credentials: credentials, cache: Cache())
+        let access = WidgetAccess(config: production, credentials: credentials)
         #expect(access.handle(.status).reply == .widgetAccess(tokenId: nil))
     }
 
-    @Test func disconnectingForgetsTheTokenAndTheFigures() {
+    @Test func disconnectingForgetsTheTokenAndReloadsTheWidget() {
         let credentials = Credentials(OpsCredential(config: production, token: opsToken))
-        let cache = Cache(
-            OpsCachedSnapshot(origin: production.origin, tokenID: opsToken.id, fetchedAt: .now, body: Data()))
-        let access = WidgetAccess(config: production, credentials: credentials, cache: cache)
+        let access = WidgetAccess(config: production, credentials: credentials)
         #expect(access.handle(.disconnect) == (.widgetAccess(tokenId: nil), true))
-        #expect(credentials.stored == nil && cache.stored == nil)
+        #expect(credentials.stored == nil)
     }
 
     @Test func aKeychainThatFailsIsSaidToFail() {
-        let access = WidgetAccess(config: production, credentials: Credentials(locked: true), cache: Cache())
+        let access = WidgetAccess(config: production, credentials: Credentials(locked: true))
         #expect(access.handle(.status) == (.refused(.failed), false))
         #expect(access.handle(.connect(opsToken)) == (.refused(.failed), true))
         #expect(access.handle(.disconnect) == (.refused(.failed), true))
@@ -358,6 +396,28 @@ let localServer = try! AppConfig(origin: URL(string: "http://localhost:8000")!)
     ])
     func opensNoOtherLink(_ link: String) throws {
         #expect(AppLink.page(for: try #require(URL(string: link)), at: production) == nil)
+    }
+}
+
+@Suite struct OpsKeychainGroupTests {
+    /// The group starts with the team's prefix; a simulator build without a
+    /// team gets Xcode's stand-in.
+    @Test(arguments: ["LGQH8TJ4BQ.io.consens.app.shared", "FAKETEAMID.io.consens.app.shared"])
+    func takesTheGroupTheBuildNamed(_ value: String) throws {
+        #expect(try OpsKeychainGroup.resolve(infoValue: value) == value)
+    }
+
+    @Test(
+        arguments: [
+            nil, "", "$(AppIdentifierPrefix)io.consens.app.shared", "$(CONSENS_KEYCHAIN_GROUP)",
+            "io.consens.app .shared",
+        ] as [String?])
+    func refusesABrokenBuild(_ value: String?) {
+        #expect(throws: OpsKeychainGroup.Unusable(value: value)) { try OpsKeychainGroup.resolve(infoValue: value) }
+    }
+
+    @Test func refusesAnythingButText() {
+        #expect(throws: OpsKeychainGroup.Unusable(value: nil)) { try OpsKeychainGroup.resolve(infoValue: 42) }
     }
 }
 

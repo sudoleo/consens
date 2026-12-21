@@ -1,11 +1,26 @@
 import Foundation
 import Security
 
-/// Where the app and its widget meet: one App Group, used as the Keychain
-/// access group of the token and as the folder of the last snapshot
-/// (ios/Config/*.entitlements).
-public enum OpsShared {
-    public static let appGroup = "group.io.consens.app"
+/// The Keychain group in which the app hands the widget its token: the one
+/// thing the two share. The build names it (`CONSENS_KEYCHAIN_GROUP`,
+/// ios/Config/Base.xcconfig) in the entitlements and the Info.plist of
+/// both, so each build identity gets its own group and the code no name.
+public enum OpsKeychainGroup {
+    public static let infoKey = "ConsensKeychainGroup"
+
+    public struct Unusable: Error, Equatable {
+        public let value: String?
+    }
+
+    /// The group an Info.plist names. Missing, empty or with a build
+    /// setting left unexpanded, the build is broken: no fallback to the
+    /// target's private Keychain, where the other side would never look.
+    public static func resolve(infoValue: Any?) throws(Unusable) -> String {
+        guard let value = infoValue as? String, !value.isEmpty, !value.contains("$"),
+            !value.contains(where: \.isWhitespace)
+        else { throw Unusable(value: infoValue as? String) }
+        return value
+    }
 }
 
 /// Where the widget's credential lives: the Keychain in the app and the
@@ -65,26 +80,31 @@ public struct OpsCachedSnapshot: Codable, Equatable, Sendable {
 
     /// Only the credential that fetched it may show it: after a new token
     /// or another server the old figures would be someone else's.
+    public func belongs(to credential: OpsCredential) -> Bool {
+        origin == credential.config.origin && tokenID == credential.token.id
+    }
+
     public func snapshot(for credential: OpsCredential) -> OpsSnapshot? {
-        guard origin == credential.config.origin, tokenID == credential.token.id else { return nil }
+        guard belongs(to: credential) else { return nil }
         return try? OpsSnapshot.decode(body)
     }
 }
 
-/// The token in the Keychain, shared through the App Group. Readable after
-/// the first unlock, because widgets refresh on a locked phone, and never
-/// leaves this device (no iCloud Keychain, no backup to another phone).
+/// The token in the Keychain, in the group app and widget share
+/// (`OpsKeychainGroup`). Readable after the first unlock, because widgets
+/// refresh on a locked phone, and never leaves this device (no iCloud
+/// Keychain, no backup to another phone).
 public struct KeychainCredentialStore: OpsCredentialStore {
     public struct Failure: Error, Equatable {
         public let status: OSStatus
     }
 
-    let service: String
     let accessGroup: String
+    let service: String
 
-    public init(service: String = "io.consens.app.ops-widget", accessGroup: String = OpsShared.appGroup) {
-        self.service = service
+    public init(accessGroup: String, service: String = "io.consens.app.ops-widget") {
         self.accessGroup = accessGroup
+        self.service = service
     }
 
     private var query: [String: Any] {
@@ -129,9 +149,10 @@ public struct KeychainCredentialStore: OpsCredentialStore {
     }
 }
 
-/// The last snapshot and the pause as files in the App Group's folder.
-/// Files, not the group's UserDefaults: no required-reason API, and the
-/// times are inside them, so no file dates are needed either.
+/// The last snapshot and the pause as files. Only the widget reads and
+/// writes them, so they live in its own container. Files, not UserDefaults:
+/// no required-reason API, and the times are inside them, so no file dates
+/// are needed either.
 public struct FileSnapshotCache: OpsSnapshotCache {
     let file: URL
     let pauseFile: URL
@@ -141,10 +162,13 @@ public struct FileSnapshotCache: OpsSnapshotCache {
         pauseFile = folder.appending(path: "ops-pause.json", directoryHint: .notDirectory)
     }
 
-    /// The App Group's folder; nil where the build lacks the group.
-    public static func shared() -> FileSnapshotCache? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: OpsShared.appGroup)
-            .map(FileSnapshotCache.init(folder:))
+    /// The caches folder of the running target's own container. Backups
+    /// leave it out, so the figures stay on this phone like the token; that
+    /// the system may clear it costs no more than one refresh.
+    public static func ownContainer() throws -> FileSnapshotCache {
+        FileSnapshotCache(
+            folder: try FileManager.default.url(
+                for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
     }
 
     public func load() -> OpsCachedSnapshot? {

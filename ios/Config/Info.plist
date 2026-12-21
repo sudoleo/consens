@@ -10,6 +10,10 @@
 	     build may override it with the CONSENS_BASE_URL environment variable. -->
 	<key>ConsensBaseURL</key>
 	<string>https://www.consens.io</string>
+	<!-- The Keychain group of the widget's token, as the entitlements name it
+	     (CONSENS_KEYCHAIN_GROUP in Base.xcconfig; ConsensKit OpsKeychainGroup). -->
+	<key>ConsensKeychainGroup</key>
+	<string>$(CONSENS_KEYCHAIN_GROUP)</string>
 	<!-- Google's iOS client for signing in (ConsensKit GoogleSignIn). It must
 	     belong to the Google Cloud project of consens' Firebase, or Firebase
 	     refuses its ID tokens. Not a secret: an iOS client has none. -->
