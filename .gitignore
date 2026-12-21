@@ -1,6 +1,7 @@
 # Ignoriere Umgebungsvariablen und sensible Daten
 .env
-venv/
+# Ohne Schrägstrich: in Worktrees ist beides oft ein Link, und den trifft „venv/“ nicht.
+venv
 # Vorige venv beim Neuaufbau (docs/testing.md, „Python-Version und venv“)
 venv-alt/
 __pycache__/
@@ -33,7 +34,7 @@ data/benchmark/runs/
 
 # Frontend-Toolchain (esbuild/vitest). Erneut gegen die globale *json-Regel:
 # ohne package.json ist in einem frischen Clone weder Build noch Test moeglich.
-node_modules/
+node_modules
 !package.json
 !package-lock.json
 !static/js/bundles.json
