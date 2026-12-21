@@ -156,7 +156,7 @@ final class Shell {
     func adopt(_ webView: WKWebView) {
         guard self.webView !== webView else { return }
         self.webView = webView
-        WebViewTuning.apply(to: webView)
+        WebViewTuning.apply(to: webView, selection: SelectionMenu(shell: self))
         haptics = Haptics(view: webView)
         chat.haptics = haptics
         keyboard = KeyboardRelay(
@@ -282,7 +282,7 @@ final class Shell {
         Task { [page] in _ = try? await page.callJavaScript("document.activeElement?.blur?.()") }
     }
 
-    func select(_ tab: AppNavigation.Tab) async {
+    func select(_ tab: AppNavigation.Tab, previewed: Bool = false) async {
         launchDictation.invalidate()
         guard phase == .ready, navigation?.visible == true else { return }
         if tab != .chat, chat.controls?.visible == true {
@@ -296,8 +296,8 @@ final class Shell {
         }
         // A modal can open between touch-down and delivery. The page checks again.
         _ = try? await page.callJavaScript(
-            "window.dispatchEvent(new CustomEvent(name, {detail: {tab}}))",
-            arguments: ["name": AppNavigation.eventName, "tab": tab.rawValue])
+            "window.dispatchEvent(new CustomEvent(name, {detail: {tab, previewed}}))",
+            arguments: ["name": AppNavigation.eventName, "tab": tab.rawValue, "previewed": previewed])
     }
 
     private var canRecordAtLaunch: Bool {

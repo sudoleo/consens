@@ -35,6 +35,30 @@ function boot() {
 }
 
 describe("thread question disclosure", () => {
+  it("places each comment directly under its own excerpt and treats both as plain text", () => {
+    const { window, document } = boot();
+    const { quote, setThreadQuestion } = window.App;
+    quote.set([
+      { text: "<img src=bad>", comment: "Compare\n\nboth." },
+      { text: "Another answer.", comment: "<strong>Why?</strong>" },
+    ]);
+    setThreadQuestion(quote.compose("In order."));
+    const bubble = document.getElementById("threadAskText");
+    expect([...bubble.children].map(node => node.textContent)).toEqual([
+      "In order.", "<img src=bad>", "Compare\n\nboth.", "Another answer.", "<strong>Why?</strong>",
+    ]);
+    expect(bubble.querySelectorAll(".thread-ask-quote + .thread-ask-paragraph")).toHaveLength(2);
+    expect(bubble.querySelector("img, strong")).toBeNull();
+    const more = document.querySelector("#threadAsk .thread-ask-more");
+    expect(more.textContent).toBe("Show all 2 passages");
+    more.click();
+    expect(more.textContent).toBe("Show less");
+    more.click();
+    expect(more.textContent).toBe("Show all 2 passages");
+    setThreadQuestion("Next message");
+    expect(more.textContent).toBe("Show more");
+  });
+
   it("stays open when a running context projects the same question again", () => {
     const { window, document } = boot();
     const question = "A long question that is projected again while its answers stream.";

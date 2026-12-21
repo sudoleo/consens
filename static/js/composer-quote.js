@@ -1,23 +1,6 @@
-// =====================================================================
-// composer-quote.js
-// "Ask about this": ein markierter Abschnitt aus einer Antwort wandert als
-// sichtbares Zitat in den Composer und geht beim Senden als Markdown-
-// Blockzitat VOR der getippten Frage raus.
-//
-// Warum eine eigene Flaeche statt Text im Feld: das Zitat ist Kontext, keine
-// Frage. Als "> ..."-Text im Textfeld haette man es beim Weitertippen im Weg,
-// muesste es von Hand wieder loeschen und saehe nicht, wo das Zitat endet und
-// die eigene Frage anfaengt. Hier steht es ueber dem Feld, ist mit einem Klick
-// weg, und der Composer bleibt beim Tippen die eine Zeile, die er sein soll.
-//
-// Der Lauf selbst kennt kein Zitat: compose() setzt es der Frage voran, und ab
-// da ist es Teil der Frage — Thread-Kopf, Bookmark, Chat-Kontext und die
-// Modelle sehen genau einen Text. Deshalb setzen es nur die Sendewege
-// (query-send.js, agent-chat.js) ein; die Anzeige einer gesendeten Nachricht
-// trennt es mit split() wieder ab.
-// Exporte: window.App.quote.{set,clear,text,has,compose,split,format,
-//          focusComposer,element}
-// =====================================================================
+// Context stays outside the editable question. Both send paths use the
+// same single string, so thread history, retries and bookmarks agree on
+// which words are the author's and which came from the previous answer.
 
 (function () {
   "use strict";
@@ -28,7 +11,7 @@
   // es die Frage selbst und wuerde das Wortlimit des Laufs auffressen.
   const MAX_QUOTE_CHARS = 1200;
 
-  const state = { text: "" };
+  const state = { items: [], get text() { return this.items[0]?.text || ""; } };
 
   // Exakt dieses Format setzt compose() zusammen. Der Server schneidet das
   // Zitat daran wieder ab, bevor er pruefen laesst, ob ein Agent-Memory-Beleg
@@ -57,26 +40,66 @@
       .replace(/\n{3,}/g, "\n\n")
       .trim();
     if (text.length <= MAX_QUOTE_CHARS) return text;
-    return `${text.slice(0, MAX_QUOTE_CHARS).trimEnd()}…`;
+    const end = /[\uD800-\uDBFF]/.test(text[MAX_QUOTE_CHARS - 1]) ? MAX_QUOTE_CHARS - 1 : MAX_QUOTE_CHARS;
+    return text.slice(0, end).trimEnd() + "…";
   }
 
   function render() {
     const { box, text } = els();
     if (!box || !text) return;
-    text.textContent = state.text;
+    text.textContent = state.items.at(-1)?.text || "";
     box.hidden = !state.text;
+    window.App.passages?.render(state.items);
     if (window.App.agentChat?.isSelected?.()) window.updateQuestionInputAccess?.();
   }
 
   function set(raw) {
-    state.text = normalize(raw);
+    // On a failed send restore the words and notes without DOM ranges
+    // from a previous rendering of the answer.
+    const items = Array.isArray(raw) ? raw : [{ text: raw }];
+    state.items = items.map(({ text, comment }) => ({
+      text: normalize(text), comment: String(comment || "")
+    })).filter(item => item.text);
     render();
     return state.text;
   }
 
+  function add(raw, range) {
+    if (!window.App.passages?.enabled()) return set(raw);
+    const text = normalize(raw);
+    if (!text) return;
+    // Two paragraphs (or two separate words) may have identical content.
+    // Reopen only when the selection refers to the same place. A restored
+    // draft can have lost its range and may claim it again.
+    const old = state.items.find(item => {
+      if (item.text !== text) return false;
+      const other = item.range;
+      if (!range || !other?.startContainer.isConnected || other.collapsed) return true;
+      return range.compareBoundaryPoints(Range.END_TO_START, other) < 0
+        && range.compareBoundaryPoints(Range.START_TO_END, other) > 0;
+    });
+    if (old) {
+      if (range) old.range = range;
+      window.App.passages.edit(old);
+      return;
+    }
+    state.items.push({ text, comment: "", range });
+    render();
+  }
+
+  function apply(items) {
+    state.items = items;
+    render();
+  }
+
+  function snapshot() {
+    if (state.items.length < 2 && !state.items[0]?.comment) return state.text;
+    return state.items.map(({ text, comment }) => ({ text, comment }));
+  }
+
   function clear() {
     if (!state.text) return;
-    state.text = "";
+    state.items = [];
     render();
   }
 
@@ -103,9 +126,23 @@
   // einem fremden Absatz. Aus demselben Grund Anfuehrungszeichen statt
   // Markdown-"> ": ein Blockzitat-Zeichen, das nirgends gerendert wird, ist
   // ueberall dort sichtbarer Muell.
+  // Author comments stay above the first quote marker and the answer
+  // passages below it. The server already cuts there for memory and
+  // user-provided links. Continuation lines belong to the same item.
+  function numbered(number, text) {
+    return "[" + number + "] " + text.trim().replace(/\r?\n/g, "\n› ");
+  }
+
   function compose(question) {
     const typed = String(question ?? "").trim();
     if (!state.text) return String(question ?? "");
+    if (state.items.length > 1 || state.items[0].comment.trim()) {
+      const notes = state.items.map((item, i) => item.comment.trim() ? "↳ " + numbered(i + 1, item.comment) : "")
+        .filter(Boolean).join("\n");
+      const own = [typed, notes].filter(Boolean).join("\n\n");
+      const quotes = state.items.map((item, i) => numbered(i + 1, item.text)).join("\n");
+      return (own ? own + FORMAT.typedMarker : FORMAT.quoteOnlyPrefix) + quotes + FORMAT.close;
+    }
     return typed
       ? `${typed}${FORMAT.typedMarker}${state.text}${FORMAT.close}`
       : `${FORMAT.quoteOnlyPrefix}${state.text}${FORMAT.close}`;
@@ -114,21 +151,47 @@
   // Die Umkehrung von compose() fuer die Anzeige einer gesendeten Nachricht:
   // getippte Frage und Zitat getrennt. Wie agent_memory.user_words schneidet
   // es am ERSTEN Marker. Ohne Zitat: { typed: text, quote: "" }.
+  function paired(typed, quote) {
+    if (!quote.startsWith("[1] ")) return { typed, quote };
+    const items = [];
+    for (const line of quote.split("\n")) {
+      const prefix = "[" + (items.length + 1) + "] ";
+      if (line.startsWith(prefix)) items.push({ text: line.slice(prefix.length), comment: "" });
+      else if (items.length && line.startsWith("›")) items.at(-1).text += "\n" + line.slice(2);
+      else return { typed, quote };
+    }
+    const tail = typed.split("\n\n").at(-1);
+    // A normal question can itself end in a numbered list ("[1] …").
+    if (/^↳ \[\d+\] /.test(tail)) {
+      let item;
+      for (const line of tail.split("\n")) {
+        if (item && line.startsWith("›")) { item.comment += "\n" + line.slice(2); continue; }
+        const label = /^↳ \[(\d+)\] (.*)/.exec(line);
+        item = label && items[Number(label[1]) - 1];
+        if (!item || item.comment) return { typed, quote };
+        item.comment = label[2];
+      }
+      typed = typed.slice(0, -tail.length).trimEnd();
+    } else if (items.length === 1) return { typed, quote };
+    return { typed, quote, items };
+  }
+
   function split(message) {
     const text = String(message ?? "");
     const unquote = (rest) => rest.endsWith(FORMAT.close) ? rest.slice(0, -FORMAT.close.length) : rest;
     if (text.startsWith(FORMAT.quoteOnlyPrefix)) {
-      return { typed: "", quote: unquote(text.slice(FORMAT.quoteOnlyPrefix.length)).trim() };
+      return paired("", unquote(text.slice(FORMAT.quoteOnlyPrefix.length)).trim());
     }
     const index = text.indexOf(FORMAT.typedMarker);
     if (index < 0) return { typed: text, quote: "" };
-    return { typed: text.slice(0, index), quote: unquote(text.slice(index + FORMAT.typedMarker.length)).trim() };
+    return paired(text.slice(0, index), unquote(text.slice(index + FORMAT.typedMarker.length)).trim());
   }
 
   function bind() {
     const { remove, input } = els();
     remove?.addEventListener("click", () => {
       clear();
+      if (window.App.nativeChat?.focus()) return;
       input?.focus({ preventScroll: true });
     });
     render();
@@ -136,6 +199,9 @@
 
   window.App.quote = {
     set,
+    add,
+    apply,
+    snapshot,
     clear,
     text: () => state.text,
     has: () => !!state.text,

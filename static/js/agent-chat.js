@@ -3465,7 +3465,7 @@
             googleSelection: retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true,
             temporary, projectId },
-          metadata: { draftQuestion: draft, quotedContext: retry ? '' : App.quote?.text?.() || '',
+          metadata: { draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
             agentActivity: [], agentSettings: { ...settings, label: catalog?.models.find(model => model.id === settings.model_id)?.label } },

@@ -37,7 +37,7 @@ def test_the_curated_pool_fits_one_row_and_asks_real_questions():
     assert "check" not in keys
     for item in starter_questions.CURATED_STARTERS:
         assert re.fullmatch(r"[a-z0-9_]+", item["key"])
-        # One short line on a phone and three columns on a desktop.
+        # Keep the compact caption short enough for a phone.
         assert len(item["label"]) <= 22 and item["label"].endswith("?")
         assert item["question"].endswith("?") and len(item["question"]) <= 160
         assert '"' not in item["question"]
@@ -252,7 +252,7 @@ def test_predictions_are_capped_per_account_before_any_read():
     assert database.reads == cap
 
 
-def test_the_app_shell_shows_three_curated_questions_in_one_row():
+def test_the_app_shell_shows_three_distinct_curated_questions():
     app = FastAPI()
     app.include_router(pages_router.router)
     html = TestClient(app).get("/app").text

@@ -20,7 +20,7 @@ const CATALOG = { token_budget: { remaining: 188878, limit: 250000, observed_at:
 // every account starts with has its own cases (agent-calm-progress.test.mjs).
 function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, live = false, detailed = true } = {}) {
   const setup = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js", "static/js/agent-activity.js",
-    ...(live ? ["static/js/agent-live.js"] : []), "static/js/agent-chat.js"], {
+    ...(live ? ["static/js/agent-live.js"] : []), "static/js/composer-quote.js", "static/js/agent-chat.js"], {
     body,
     before(window) {
       // These cases start from a Compare preference; Agent is the default.
@@ -117,6 +117,19 @@ describe("single-model agent chat", () => {
     expect(input.value).toBe(newer === 'empty' ? 'My original question\nwith two lines' : newer === 'new draft' ? 'My newer question' : '');
     expect(quoted).toBe(newer === 'empty' ? 'A quoted passage' : newer === 'new quote' ? 'My newer quote' : '');
     dom.window.close();
+  });
+
+  it('restores a collection with its notes and no duplicate text when chat creation fails', async () => {
+    const {window, document} = boot();
+    await selectAgent(window);
+    const items = [{ text: "First", comment: "Explain." }, { text: "Second", comment: "Why?" }];
+    window.App.quote.set(items);
+    window.fetch.mockResolvedValueOnce({ ok: false, json: async () => ({detail: "Could not create chat"}) });
+    await window.App.agentChat.send();
+    expect(window.streamSSERequest).not.toHaveBeenCalled();
+    expect(document.getElementById("questionInput").value).toBe("");
+    expect(window.App.quote.snapshot()).toEqual(items);
+    expect(window.fetch).toHaveBeenCalledWith("/chats", expect.anything());
   });
 
   it('does not restore an already dispatched request as an unsent draft', async () => {

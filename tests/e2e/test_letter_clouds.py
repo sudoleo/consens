@@ -4,6 +4,9 @@ Sie laufen im Hero, eine freie Stelle löst eine Welle aus, mit der ersten
 Frage blenden sie aus und die Schleife hält an; „New chat“ holt sie zurück.
 """
 
+from playwright.sync_api import expect
+
+
 FREE_POINT = """() => {
   const skip = "a,button,input,textarea,select,label,summary,[role='button'],"
     + ".input-section,.sidebar,.app-nav-float,.view-switch,.app-mobile-header,dialog,.modal";
@@ -30,6 +33,8 @@ def test_letter_clouds_live_only_on_the_empty_start_screen(app_page, get_console
     page.wait_for_function("() => window.App.letterClouds && window.App.letterClouds.state().active")
     state = clouds(page)
     assert state["supported"] and state["running"]
+    # The canvas layers already set the brightness of stars, haze and letters.
+    expect(page.locator(".letter-clouds")).to_have_css("opacity", "1")
 
     spot = page.evaluate(FREE_POINT)
     assert spot, "no free spot on the start screen"
@@ -51,6 +56,7 @@ def test_letter_clouds_live_only_on_the_empty_start_screen(app_page, get_console
 
     page.click("#newRunButton")
     page.wait_for_function("() => window.App.letterClouds.state().active")
+    expect(page.locator(".letter-clouds")).to_have_css("opacity", "1")
     assert get_console_errors() == []
 
 

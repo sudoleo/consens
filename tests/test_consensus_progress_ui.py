@@ -163,7 +163,7 @@ def test_a_run_that_never_happens_gives_the_message_back():
         "function finishFailed", 1
     )[0]
     assert "registry.isVisible(context.runId)" in restore_block
-    assert "input.value = context.metadata.draftQuestion || context.question;" in restore_block
+    assert "input.value = context.metadata.draftQuestion ?? context.question;" in restore_block
     assert "window.App.quote?.set?.(context.metadata.quotedContext)" in restore_block
     # Ein inzwischen vorbereiteter Entwurf (Text, Zitat oder Datei) wird nie
     # von einem spaeter abgebrochenen Hintergrund-Run ueberschrieben.

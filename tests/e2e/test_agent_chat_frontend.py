@@ -319,9 +319,12 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         _choose_mode(page, "agent")
         assert not errors
         expect(page.locator("#agentModelDropdown")).to_be_enabled()
-        expect(page.locator(".hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project) > span")).to_have_text(
-            ["Get a second opinion.", "And a third."])
-        expect(page.locator(".hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)")).to_be_visible()
+        greeting = page.locator(".hero-greeting-main")
+        expect(greeting).to_be_visible()
+        if width >= 641:
+            expect(greeting.locator(".hero-invite:visible")).to_have_text("What should we look into?")
+        else:
+            expect(greeting.locator(":scope > span:visible")).to_have_text(["Get a second opinion.", "And a third."])
         expect(page.locator("#viewSwitchConsensus")).to_have_text("Chat")
         expect(page.locator(".demo-chip")).not_to_be_visible()
         _open_agent_level(page, "models")

@@ -1,6 +1,6 @@
 // Predicted example questions under an empty new chat.
 //
-// The app shell renders three curated questions in one row (a new pick per
+// The app shell renders three curated questions (a new pick per
 // page load, app/services/starter_questions.py). Once an account has a few
 // saved chats, three questions predicted from them take
 // the curated ones' place: POST /api/my/starter-questions reads the newest
@@ -76,7 +76,49 @@
     } catch (_) { return null; }
   }
 
-  // ---- The row ---------------------------------------------------------------
+  // The full question is often short enough for a desktop row. Keep the
+  // compact label for phones and long prompts, and always insert the
+  // complete, unchanged question when the button is chosen.
+  const showFullQuestion = window.matchMedia && window.matchMedia("(min-width: 641px) and (min-height: 501px)");
+  function caption(question, label) {
+    return showFullQuestion?.matches && question.length <= 76 ? question : label;
+  }
+  showFullQuestion?.addEventListener?.("change", () => {
+    row()?.querySelectorAll('[data-starter="predicted"]').forEach(button => {
+      button.lastChild.textContent = caption(button.dataset.question, button.dataset.label);
+    });
+  });
+
+  // Predictions have no curated topic key. Choose from fixed, local drawings
+  // only; a suggestion with no recognisable topic gets a speech bubble.
+  const topics = [
+    [/\b(uni\b|studium|studier|ausbildung|umschul|karriere|beruf|schule|lernen|course|degree|career|study|training|university)/iu,
+      "M2 9l10-5 10 5-10 5L2 9ZM6 11v5a9.5 9.5 0 0 0 12 0v-5M21 10v6"],
+    [/\b(guardrails?|sicher|datenschutz|schutz|gesetz|privacy|security|safety|regulat|law|ai act)/iu,
+      "M12 2.8c2.5 1.7 5.2 2.6 8 3.2v5c0 5.1-3.6 8.5-8 10.4-4.4-1.9-8-5.3-8-10.4V6c2.8-.6 5.5-1.5 8-3.2Zm-3.4 9 2.4 2.4 4.6-4.7"],
+    [/\b(ram\b|gpu\b|cpu\b|hardware|prozessor|speicher|chip|memory|computer|laptop|processor)/iu,
+      "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM9 9h6v6H9ZM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"],
+    [/\b(kosten|preis|budget|aktie|finanz|euro|gehalt|umsatz|price|cost|stock|invest|sales|salary|finance)/iu,
+      "M4 4v16h16M8 15l4-5 3 2 5-7M15 5h5v5"],
+    [/\b(reis[en]|urlaub|bahn|zug|flug|route|travel|trains?\b|flight|trip|hotel|visit)/iu,
+      "M3 19V5l6-2 6 2 6-2v14l-6 2-6-2-6 2ZM9 3v14M15 5v14"],
+    [/\b(code|debug|python|software|programm|javascript|website|html|css|api\b)/iu,
+      "M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"],
+    [/\b(gesund|schlaf|sport|kreatin|fitness|health|sleep|exercise|creatine|workout)/iu,
+      "M2 12h5l3-8 4 16 3-8h5"],
+  ];
+  function suggestionIcon(question) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "starter-icon");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", topics.find(([topic]) => topic.test(question))?.[1]
+      || "M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 11.5Z");
+    svg.append(path);
+    return svg;
+  }
+
   // Predicted buttons go after the curated ones, which stay in the
   // document, hidden, and come back when the prediction goes.
   function render(target, questions, { animate = false } = {}) {
@@ -85,7 +127,7 @@
     const shown = [...target.querySelectorAll('[data-starter="predicted"]')];
     const same = shown.length === items.length
       && shown.every((button, index) => button.dataset.question === items[index].question
-        && button.textContent === window.App.t(items[index].label));
+        && button.dataset.label === items[index].label);
     if (same) return;
     shown.forEach(button => button.remove());
     target.querySelectorAll(".composer-starter").forEach(button => {
@@ -98,7 +140,9 @@
       button.className = "composer-starter";
       button.dataset.starter = "predicted";
       button.dataset.question = item.question;
-      button.textContent = item.label;
+      button.dataset.label = item.label;
+      button.setAttribute("data-i18n-skip", "");
+      button.append(suggestionIcon(item.question), caption(item.question, item.label));
       target.append(button);
       if (!quiet && button.animate) button.animate([{ opacity: 0 }, { opacity: 1 }], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out" });
     });

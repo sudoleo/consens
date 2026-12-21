@@ -54,11 +54,10 @@ def test_preview_toggle_layout_and_real_result(browser, phase4_server, width, he
             assert second['x'] > first['x'] + first['width']
             sidebar = page.locator('.sidebar').bounding_box()
             assert first['x'] >= sidebar['x'] + sidebar['width'] + 23
-            # Compare's start is a start screen: the way to Watches stays,
-            # above the heading.
+            # Compare keeps Watches accessible beside the cards.
             expect(page.locator('#viewSwitchWatches')).to_be_visible()
             switch = page.locator('#viewSwitch').bounding_box()
-            assert switch['y'] + switch['height'] < page.locator('#answerReaderPreviewIntro h2').bounding_box()['y']
+            assert switch['x'] + switch['width'] <= sidebar['x'] + sidebar['width']
         elif width < 760:
             assert second['y'] >= first['y'] + first['height']
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

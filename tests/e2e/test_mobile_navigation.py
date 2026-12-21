@@ -303,7 +303,7 @@ def test_watches_take_the_place_of_an_open_chat(browser, phase4_server, width):
             page.locator('#toggleSidebarButton').click()
             page.locator('#mobileSidebarViews #viewSwitchWatches').click()
         else:
-            page.evaluate('window.openWatchDashboard()')
+            page.locator('.sidebar #viewSwitchWatches').click()
         expect(page.locator('#watchDashboard')).to_be_visible()
         expect(page.locator('.container')).to_be_hidden()
         page.wait_for_function("() => document.getElementById('watchDashboard').getBoundingClientRect().top <= 0")
@@ -462,6 +462,30 @@ def test_one_line_thread_composer_is_a_pill(browser, phase4_server, width):
             expect(page.locator('body')).not_to_have_class(re.compile(r'\bcomposer-collapsed\b'))
             page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
             expect(composer).to_have_css('border-top-left-radius', '20px')
+    finally:
+        context.close()
+
+
+def test_desktop_watch_switch_returns_to_the_draft(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        draft = page.locator('#questionInput')
+        draft.fill('Which of these routes is shorter?')
+        watch = page.locator('.sidebar #viewSwitchWatches')
+        chat = page.locator('.sidebar #viewSwitchConsensus')
+        expect(chat).to_be_hidden()
+        assert page.evaluate('''() => {
+            const start = id => document.querySelector(id + ' span').getBoundingClientRect().left;
+            return Math.abs(start('#viewSwitchWatches') - start('#newRunButton')) < 1;
+        }''')
+        watch.click()
+        expect(page.locator('#watchDashboard')).to_be_visible()
+        expect(watch).to_have_attribute('aria-pressed', 'true')
+        chat.click()
+        expect(page.locator('#watchDashboard')).to_be_hidden()
+        expect(chat).to_be_hidden()
+        expect(draft).to_be_visible()
+        expect(draft).to_have_value('Which of these routes is shorter?')
     finally:
         context.close()
 

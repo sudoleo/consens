@@ -13,15 +13,15 @@ import WebKit
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         let content = try #require(
             webView.scrollView.subviews.first {
-                NSStringFromClass(object_getClass($0) ?? UIView.self) == FormAccessory.contentViewClass
+                NSStringFromClass(object_getClass($0) ?? UIView.self) == WebContent.contentViewClass
             })
-        #expect(FormAccessory.hide(in: webView))
-        #expect(NSStringFromClass(object_getClass(content) ?? UIView.self) == FormAccessory.subclassName)
+        #expect(WebContent.install(in: webView))
+        #expect(NSStringFromClass(object_getClass(content) ?? UIView.self) == WebContent.subclassName)
         #expect(content.inputAccessoryView == nil)
         // A second web view takes the same class; a second call finds nothing left to do.
         let other = WKWebView(frame: .zero)
-        #expect(FormAccessory.hide(in: other))
-        #expect(!FormAccessory.hide(in: other))
+        #expect(WebContent.install(in: other))
+        #expect(!WebContent.install(in: other))
     }
 
     @Test func thePageMovesUpAndDownOnly() {

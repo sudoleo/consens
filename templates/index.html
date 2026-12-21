@@ -143,9 +143,8 @@
       <button type="button" id="authTopSignupBtn" class="auth-top-signup">Sign up</button>
     </div>
   </div>
-  <!-- Ansichts-Umschalter oben mittig (Chat | Watches), auf Start-/Watch-Ansicht —
-       ausgeloggt bittet der Watches-Klick per Popup um Login (watch.js
-       verdrahtet Klicks + aktiven Zustand). -->
+  <!-- mobile-header.js moves this same switch into the open sidebar.
+       watch.js owns clicks and selection in either position. -->
   <nav id="viewSwitch" class="view-switch" aria-label="Switch view" data-active="chat">
     <span class="view-switch-thumb" aria-hidden="true"></span>
     <button type="button" id="viewSwitchConsensus" class="view-switch-btn is-active" aria-pressed="true"
@@ -264,7 +263,7 @@
     <!-- Scrollable: the chat list -->
     <div class="sidebar-content">
       <div class="sidebar-section bookmarks-section is-locked">
-        <!-- Die Liste traegt ihre Gruppen selbst (Projects, Today, ...); die
+        <!-- Die Liste traegt ihre Gruppen selbst (Projekte, angeheftete und letzte Chats); die
              Ueberschrift ordnet sie nur fuer Screenreader ein. -->
         <h2 class="visually-hidden">Chats</h2>
         <div id="bookmarksContainer"></div>
@@ -445,7 +444,7 @@
     </section>
     <div class="input-section">
       <!-- Nur im Agent-Mode-Hero und nur bei ausreichender Viewport-Fläche sichtbar. -->
-      <p class="hero-greeting hero-greeting-main"><span>Get a second opinion.</span> <span>And a third.</span></p>
+      <p class="hero-greeting hero-greeting-main"><span>Get a second opinion.</span> <span>And a third.</span> <strong class="hero-invite">What should we look into?</strong></p>
       <!-- In its place while the next chat is temporary (temporary-chat.js). -->
       <p class="hero-greeting hero-greeting-temporary"><span>Temporary chat.</span> <span>Gone when you leave it.</span></p>
       <!-- In its place while the next chat starts in a project (chat-projects.js). -->

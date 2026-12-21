@@ -205,17 +205,22 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
     page.on('pageerror', lambda error: errors.append(str(error)))
     try:
         page.set_viewport_size({'width': 1280, 'height': 800})
-        ago = page.evaluate('() => [0, 1, 3, 400].map(days => new Date(Date.now() - days * 864e5).toISOString())')
+        ago = page.evaluate('''() => {
+            const now = new Date();
+            return [0, 1, 3, 18, 400].map(days =>
+                new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString());
+        }''')
         rows = {
             'today': {'title': 'Heat pump plan', 'query': 'Which heat pump for an old house?', 'timestamp': ago[0]},
             'yesterday': {'title': 'Ice cream', 'query': 'Best flavour?', 'timestamp': ago[1]},
             'week': {'title': 'Running shoes', 'query': 'Adidas or Asics?', 'timestamp': ago[2]},
-            'old': {'title': 'Tax return', 'query': 'Which form?', 'timestamp': ago[3],
+            'month': {'title': 'Garden', 'query': 'Where to plant tomatoes?', 'timestamp': ago[3]},
+            'old': {'title': 'Tax return', 'query': 'Which form?', 'timestamp': ago[4],
                     'pinned': True, 'pinned_at': ago[0]},
         }
         meta = {key: {'id': key, 'mode': 'Agent', 'has_consensus': True, **value} for key, value in rows.items()}
         page.route('**/bookmarks?*', lambda r: _json(r, {
-            'bookmarks': [meta['today'], meta['yesterday'], meta['week']], 'pinned': [meta['old']],
+            'bookmarks': [meta['today'], meta['yesterday'], meta['week'], meta['month']], 'pinned': [meta['old']],
             'next_cursor': None}))
 
         def pin(route):
@@ -231,8 +236,11 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
 
         order = """() => [...document.querySelectorAll('#bookmarksContainer > :is(.bookmark, .chat-list-heading)')]
           .filter(node => node.getClientRects().length).map(node => node.dataset.id || node.textContent)"""
-        assert page.evaluate(order) == ['Pinned', 'old', 'Today', 'today', 'Yesterday', 'yesterday',
-                                        'Previous 7 days', 'week']
+        expected = ['Pinned', 'old', 'Today', 'today', 'Yesterday', 'yesterday',
+                    'Previous 7 days', 'week', 'Previous 30 days', 'month']
+        for width in (1280, 1000, 1280):
+            page.set_viewport_size({'width': width, 'height': 800})
+            assert page.evaluate(order) == expected
         reader_screenshot(page, 'chat-list-groups-1280')
 
         # Pin: the latest pin leads, at once and after the server said yes.
@@ -244,9 +252,10 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
         # Unpin: the chat goes back to its own date, under its own year.
         menu = _open_row_menu(page, page.locator('.bookmark[data-id="old"]'))
         menu.get_by_role('menuitem', name='Unpin').click()
-        year = page.evaluate(f"() => String(new Date('{ago[3]}').getFullYear())")
+        year = page.evaluate(f"() => String(new Date('{ago[4]}').getFullYear())")
         expect(page.locator('#bookmarksContainer > .bookmark').last).to_have_attribute('data-id', 'old')
-        assert page.evaluate(order) == ['Pinned', 'week', 'Today', 'today', 'Yesterday', 'yesterday', year, 'old']
+        assert page.evaluate(order) == ['Pinned', 'week', 'Today', 'today', 'Yesterday', 'yesterday',
+                                        'Previous 30 days', 'month', year, 'old']
         assert pins == [('week', True), ('old', False)]
 
         # Ctrl+K searches; the question counts too, empty groups say nothing.

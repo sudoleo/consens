@@ -53,6 +53,7 @@ def test_a_chat_moves_into_a_new_project_that_folds_finds_and_goes(journey):
     expect(project.locator('.chat-project-name')).to_have_text('Thesis')
     expect(project.locator('.chat-project-toggle')).to_have_attribute('aria-expanded', 'true')
     assert 'in-project' in (row.get_attribute('class') or '')
+    assert abs(project.locator('.chat-project-name').bounding_box()['x'] - row.locator('p').bounding_box()['x']) < 1
     stored = j.control('state')['collections']
     [project_id] = [entry['id'] for entry in stored['chat_state']['projects']['data']['projects']]
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id

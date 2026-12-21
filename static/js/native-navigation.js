@@ -77,13 +77,14 @@
     scroller?.scrollTo({ top: 0, behavior: App.scrollBehavior() });
   }
 
-  function select(target) {
+  function select(target, previewed = false) {
     const tab = current();
     if (!destinations.includes(target) || !visible(tab) || App.popover?.anyOpen()) return;
     waiting = null;
     if (target === tab) return reselect(tab);
     if (!wired) { waiting = target; return; }
-    App.haptic("selection");
+    // Sliding across the native bar already gave feedback at each stop.
+    if (!previewed) App.haptic("selection");
     if (settings.open) App.modalDialog.close(settings);
     if (drawer.classList.contains("active")) document.getElementById("sidebarToggleInner").click();
     if (target === "profile") document.getElementById("editSystemPromptBtn").click();
@@ -138,7 +139,7 @@
     const done = document.getElementById("nativeKeyboardDone");
     done.addEventListener("pointerdown", event => event.preventDefault());
     done.addEventListener("click", () => document.activeElement?.blur());
-    window.addEventListener("consens-native:navigate", event => select(event.detail?.tab));
+    window.addEventListener("consens-native:navigate", event => select(event.detail?.tab, event.detail?.previewed === true));
     window.addEventListener("pageshow", event => {
       if (event.persisted) { sent = null; sync(); }
     });
