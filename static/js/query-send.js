@@ -493,9 +493,14 @@
       }, 0);
   }
 
+  // Reading throws where the browser blocks storage: no key is stored then.
+  function storedKey(name) {
+    try { return String(localStorage.getItem(name) || ""); } catch (_) { return ""; }
+  }
+
   function validateOwnKeys(providers) {
     const required = new Set(providers.map(provider => provider.keyName));
-    return Array.from(required).filter(keyName => !String(localStorage.getItem(keyName) || "").trim());
+    return Array.from(required).filter(keyName => !storedKey(keyName).trim());
   }
 
   function beginContext(question, draftQuestion, quotedContext) {
@@ -575,7 +580,7 @@
 
     context.bookmark.id = context.bookmark.id || bookmarkIdForRun(context.runId);
     context.credentials = Object.fromEntries(
-      ["openrouterKey"].map(key => [key, String(localStorage.getItem(key) || "")])
+      ["openrouterKey"].map(key => [key, storedKey(key)])
     );
     config.providers.forEach(provider => {
       context.modelResults[provider.provider] = {

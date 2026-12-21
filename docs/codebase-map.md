@@ -3451,7 +3451,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   nichts mehr offen = „Settings in place“. „Apply“ übernimmt nur die
   bekannten Einstellungen: das Modell über `App.agentChat.applyPick` (wie der
   Picker: dieser Chat und die Kontowahl, sonst bliebe ein offener Chat auf
-  seinem Modell; löscht den Neuer-Chat-Entwurfsslot; `false`, wenn
+  seinem Modell; löscht wie jede Modellwahl in einem Chat die ältere Wahl
+  vom Startbild, `forgetNewChatPick`; `false`, wenn
   `effortFor` die Stufe ändern würde), den Rest über
   `App.userSettings.set(…, {source: "agent"})`, damit die Besitzer-Module ihn
   sofort anzeigen; gespeichert wird per PATCH wie jede Änderung. Übernommen
@@ -7696,7 +7697,8 @@ wartenden Nachrichten (`#agentQueue`, `{text, state, noteId?}`, nach jeder
 Änderung geschrieben, `persistQueue`; seit 2026-10-29, A-B4): Ein Reload
 stellt sie wieder auf (`restoreQueue`), was der Lauf nicht gelesen hat, geht
 danach wie ohne Reload als nächste Nachricht; eine Nachricht, deren POST beim
-Reload unterwegs war, erkennt `delivered` an ihren Worten. Öffnet man einen
+Reload unterwegs war oder deren Antwort verloren ging (`unsure`; der Server
+kann sie trotzdem haben), erkennt `delivered` an ihren Worten. Öffnet man einen
 Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
 2026-10-29, A-B2), reicht `firebase.js` dessen `running` an
 `App.agentChat.followRunning`: still gefragt (`resumeState`), folgt der Tab

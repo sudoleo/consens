@@ -341,11 +341,14 @@
     const effort = effortFor(model, value.reasoning_effort || "default");
     if (effort !== (value.reasoning_effort || "default")) return false;
     rememberSelection({ model_id: model.id, reasoning_effort: effort });
-    // A pick made earlier on the new-chat screen would otherwise beat the
-    // account's pick in the next new chat.
-    selections.delete(`${catalogOwner}:draft`);
+    forgetNewChatPick();
     render();
     return true;
+  }
+  // A pick made earlier on the new-chat screen would otherwise beat the
+  // newer pick, which is the account's, in the next new chat.
+  function forgetNewChatPick() {
+    selections.delete(`${catalogOwner}:draft`);
   }
   // A level's words for a model, Auto with the level it runs at there.
   function effortLabel(id, effort) {
@@ -363,6 +366,7 @@
     if (!selectable(model) || !canUse()) return;
     const value = { model_id: model.id, reasoning_effort: effortFor(model, effort.value) };
     rememberSelection(value);
+    if (chatFamily()) forgetNewChatPick();
     render();
   }
   function activityHost(key) {
@@ -1859,18 +1863,26 @@
         body: JSON.stringify({ text: item.text, ...(item.now ? { now: true } : {}) }),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
       const data = await response.json().catch(() => ({}));
-      if (response.ok && data.id && context.metadata.readNotes?.includes(data.id)) {
-        // Read before this answer arrived (delivered): done, never sent again.
-        const queue = queueOf(context);
-        if (queue.includes(item)) queue.splice(queue.indexOf(item), 1);
-      } else if (response.ok && data.id) Object.assign(item, { state: item.now ? "now" : "waiting", noteId: data.id });
+      // Read before this answer arrived (delivered): done, never sent again.
+      if (response.ok && data.id && context.metadata.readNotes?.some(note => note.id === data.id)) unqueue(context, item);
+      else if (response.ok && data.id) Object.assign(item, { state: item.now ? "now" : "waiting", noteId: data.id });
       else item.state = "queued";
     } catch (_) {
-      // Unreachable now: it goes out with the next message instead.
+      // Unreachable now: it goes out with the next message instead. The run
+      // may have taken it all the same, only its answer got lost: once the
+      // activity shows its words, it is read (delivered) and not sent again.
       item.state = "queued";
+      item.unsure = true;
+      const read = context.metadata.readNotes || [];
+      const index = read.findIndex(note => note.text === item.text);
+      if (index >= 0) { read.splice(index, 1); unqueue(context, item); }
     }
     persistQueue(context);
     renderQueue();
+  }
+  function unqueue(context, item) {
+    const queue = queueOf(context);
+    if (queue.includes(item)) queue.splice(queue.indexOf(item), 1);
   }
   // Typed before the run's first step: it goes in once the run works.
   function deliverQueued(context) {
@@ -1915,10 +1927,10 @@
     if (!event?.from_user || !match) return;
     const queue = queueOf(context);
     let index = queue.findIndex(item => item.noteId === match[1]);
-    // A message restored after a reload whose POST had no answer yet: its words.
+    // A message whose POST had no answer (a reload, a lost connection): its words.
     if (index < 0) index = queue.findIndex(item => item.unsure && item.text === String(event.text || "").trim());
     if (index >= 0) { queue.splice(index, 1); persistQueue(context); renderQueue(); }
-    else (context.metadata.readNotes ||= []).push(match[1]);
+    else (context.metadata.readNotes ||= []).push({ id: match[1], text: String(event.text || "").trim() });
   }
   // The start of waiting messages, for a popup that says they were not sent.
   function queueStart(queue) {

@@ -188,6 +188,25 @@ describe("single-model agent chat", () => {
     expect(w.App.agentChat.pick().model_id).toBe('gpt-4o');
     dom.window.close();
   });
+  it('starts the next new chat with the newest pick, not with an older one from the start screen', async () => {
+    const {window:w, document:d, dom} = boot();
+    await selectAgent(w);
+    const select = d.querySelector('#agentModelDropdown');
+    const pick = id => { select.value = id; select.dispatchEvent(new w.Event('change')); };
+    pick('gpt-5.6-sol');
+    // Still the new chat's own pick while no other was made.
+    w.App.runRegistry.clearVisible();
+    w.App.agentChat.render();
+    expect(w.App.agentChat.pick().model_id).toBe('gpt-5.6-sol');
+    d.getElementById('questionInput').value = 'Question';
+    await w.App.agentChat.send();
+    pick('gpt-4o');
+    w.App.runRegistry.clearVisible();
+    w.App.agentChat.render();
+    expect(w.App.userSettings.get('agent_model').model_id).toBe('gpt-4o');
+    expect(w.App.agentChat.pick().model_id).toBe('gpt-4o');
+    dom.window.close();
+  });
   it('keeps unresolved admin models visible and disabled, and repairs a saved unavailable selection', async () => {
     const catalog = {...CATALOG, models: [...CATALOG.models,
       {id:'future-missing', label:'Future model', available:false,
@@ -2173,6 +2192,48 @@ describe("single-model agent chat", () => {
     await vi.waitFor(() => expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step"));
     expect(window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"))).toHaveLength(1);
     window.App.runRegistry.cancel(run.runId, "user");
+    dom.window.close();
+  });
+
+  // The server took the message, only its answer got lost (a phone changing
+  // networks). Sent again after the response, it would be a second, paid turn.
+  it.each(["after", "before"])("drops a message whose answer got lost once the run read it (%s the loss is known)", async order => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    const queue = document.createElement("div"); queue.id = "agentQueue"; queue.hidden = true;
+    document.body.append(queue);
+    let handlers, lose, finish;
+    const answer = { ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+      turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" }, bookmark_meta: { id: "saved" } } };
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => {
+      handlers = received; return new Promise(resolve => { finish = () => resolve(answer); }); });
+    window.sendQuestion = vi.fn();
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn((url, options) => String(url).endsWith("/notes")
+      ? new Promise((_, reject) => { lose = () => reject(new TypeError("Failed to fetch")); }) : catalogFetch(url, options));
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const sending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    runWorks(handlers);
+    input.value = "On Tuesday, please";
+    const steering = window.App.agentChat.steer();
+    await vi.waitFor(() => expect(lose).toBeTypeOf("function"));
+    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: "completion:3/note-n1",
+      kind: "progress", text: "On Tuesday, please", from_user: true });
+    if (order === "before") read();
+    lose();
+    await steering;
+    if (order === "after") {
+      expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sends after this response");
+      read();
+    }
+    expect(queue.querySelector(".agent-queue-item")).toBeNull();
+    finish();
+    await sending;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
     dom.window.close();
   });
 

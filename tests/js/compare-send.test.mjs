@@ -50,6 +50,15 @@ function boot() {
 }
 
 describe("Compare: the one run the browser starts besides Agent", () => {
+  it("sends where the browser blocks storage", async () => {
+    const { window, document, dom } = boot();
+    Object.defineProperty(window, "localStorage", { get() { throw new window.DOMException("blocked", "SecurityError"); } });
+    document.getElementById("questionInput").value = "Which is right?";
+    await window.sendQuestion();
+    expect(window.streamSSERequest).toHaveBeenCalledTimes(2);
+    dom.window.close();
+  });
+
   it("asks every chosen model, saves each answer and never writes a consensus", async () => {
     const { window, document, registry, dom } = boot();
     // A saved chat on screen is not continued: a comparison is a chat of its own.

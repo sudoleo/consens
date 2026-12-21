@@ -291,14 +291,20 @@ const LEGACY_PROVIDER_KEY_STORAGE = [
     "grokKey",
 ];
 
+// With storage blocked in the browser, touching localStorage throws. One of
+// these runs while this module loads: uncaught, it took the sign-in with it.
+function forgetStored(key) {
+  try { localStorage.removeItem(key); } catch (_) { /* nothing is stored then */ }
+}
+
 function clearLegacyProviderKeys() {
-  LEGACY_PROVIDER_KEY_STORAGE.forEach(key => localStorage.removeItem(key));
+  LEGACY_PROVIDER_KEY_STORAGE.forEach(forgetStored);
 }
 
 function clearLocalProviderKeys() {
   ["openrouterKey", ...LEGACY_PROVIDER_KEY_STORAGE]
     .forEach(key => {
-      localStorage.removeItem(key);
+      forgetStored(key);
       const input = document.getElementById(key);
       if (input) input.value = "";
     });
@@ -312,7 +318,7 @@ function clearAuthenticatedUiState() {
   bookmarkViewEpoch += 1;
   window.App?.runRegistry?.clearAll?.("auth_reset");
   clearAccountMenuDocumentListener();
-  localStorage.removeItem("id_token");
+  forgetStored("id_token");
   window.App?.usageRun?.clear?.();
   window.App.state.set("isUserPro", false, "userTier");
   window.App.tokenBudget?.clear?.();
