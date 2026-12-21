@@ -377,6 +377,39 @@ def test_j05_delete_during_agent_work_fences_late_writes_and_owner_switch(journe
         other.close()
 
 
+def test_a_new_chat_opens_on_another_device_while_its_first_answer_runs(journey, browser, journey_server):
+    """The first message of a new chat: until its answer was saved, the chat
+    stood in no list, so nobody could go on with it elsewhere."""
+    j = journey
+    j.control('seed', {'gate': True})
+    j.open()
+    j.page.locator('#attachTrigger').click()
+    j.page.locator('#runModeControl [data-value="agent"]').click()
+    question = 'JOURNEY_GATE first message ' + j.uid
+    j.page.fill('#questionInput', question)
+    j.page.click('#sendButton')
+    expect(j.page.locator('#agentAnswerBody')).to_contain_text('Saved partial answer', timeout=30000)
+    device = Journey(browser, journey_server, uid=j.uid)
+    try:
+        device.open()
+        row = device.page.locator('#bookmarksContainer .bookmark', has_text='JOURNEY_GATE first message')
+        expect(row).to_have_count(1, timeout=15000)
+        row.locator('p').click()
+        device.page.wait_for_function('() => App.runRegistry.visible()?.status === "running"', timeout=15000)
+        expect(device.page.locator('#agentAnswerBody')).to_contain_text('Saved partial answer', timeout=15000)
+        # The question stands once: nothing of it was saved as an earlier turn.
+        assert device.page.evaluate('() => App.runRegistry.visible().historyTurns.length') == 0
+        expect(device.page.locator('#bookmarksContainer .bookmark')).to_have_count(1)
+        j.control('release', {})
+        for page in (j.page, device.page):
+            page.wait_for_function('() => App.runRegistry.visible()?.status === "succeeded"', timeout=60000)
+            expect(page.locator('#bookmarksContainer .bookmark')).to_have_count(1)
+        assert (device.page.locator('#agentAnswerBody').inner_text().strip()
+                == j.page.locator('#agentAnswerBody').inner_text().strip())
+    finally:
+        device.context.close()
+
+
 def test_settings_follow_the_account_to_another_device(journey, browser, journey_server):
     j = journey
     settings = lambda: j.control('state')['collections']['settings']['app']['data']['values']

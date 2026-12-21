@@ -632,6 +632,9 @@ class VMSession:
         # their time limit (``reserved``). Charged when the message ends.
         self._day = None
         self.reserved = 0.0
+        # The day all of it counts for, fixed with that read: a message past
+        # midnight (UTC) is charged where its processes' refunds look for it.
+        self.vm_day = None
         # The first result after the workbench became ready tells the agent which
         # folder is the chat's and which attachments are in its input folder.
         self._announced = False
@@ -1159,8 +1162,10 @@ class VMSession:
         from app.services import agent_vm_time
         if self._day is None:
             try:
+                self.vm_day = agent_vm_time.day_key()
                 limit = agent_vm_time.daily_limit(self.loop.uid)
-                self._day = (limit, agent_vm_time.used(self.loop.store.db, self.loop.uid) if limit is not None else 0.0)
+                self._day = (limit, agent_vm_time.used(self.loop.store.db, self.loop.uid, self.vm_day)
+                             if limit is not None else 0.0)
             except Exception as exc:
                 logging.warning("Agent VM time unavailable category=%s", safe_exception(exc))
                 self._day = (None, 0.0)
@@ -1186,7 +1191,7 @@ class VMSession:
             self._closed = True
         self._stop.set()
         if self.seconds + self.reserved > 0:
-            agent_vm_time.charge(self.loop.store, self.loop.uid, self.seconds + self.reserved)
+            agent_vm_time.charge(self.loop.store, self.loop.uid, self.seconds + self.reserved, self.vm_day)
         self.closer = threading.Thread(target=self._finish, name="agent-vm-close", daemon=True)
         self.closer.start()
         self.closer.join(CLOSE_WAIT_SECONDS)

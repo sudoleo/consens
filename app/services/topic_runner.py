@@ -14,6 +14,7 @@ from app.services import (
     drift_signal, mailer, notification_delivery, notification_outbox, topic_benchmarks,
     topic_figures, topic_images, topic_pictures, topic_pipeline, topics,
 )
+from app.services.agent_background import agent_background
 from app.services.public_markdown import strip_chat_framing
 from app.services.llm.mock_llm import mock_llm_enabled
 
@@ -330,6 +331,9 @@ async def run_due_topic_tick() -> int:
     ran = 0
     due_ids = await asyncio.to_thread(topics.list_due_topic_ids)
     for topic_id in due_ids:
+        if agent_background.shutting_down:
+            # This process ends before the run would; the next one takes it.
+            break
         try:
             claimed = await asyncio.to_thread(
                 topics.claim_topic_run, topic_id, force=False

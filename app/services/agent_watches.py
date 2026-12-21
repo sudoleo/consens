@@ -100,12 +100,17 @@ BLOCKED_RECHECK = timedelta(minutes=5)
 DUE_BATCH = 100
 # A run whose end was never recorded (the process died) blocks no later run after this.
 RUN_STALE_AFTER = timedelta(hours=2)
+# Before that, each tick looks for such runs and notes the end of those whose
+# turn is over (settle_lost_runs): what a run found is saved with its turn and
+# must reach the user. Younger than this, a run is only starting or ending,
+# here or in the process a deploy replaces.
+LOST_RUN_AFTER = timedelta(minutes=5)
 # Runs one process starts side by side, and never two of one account (its
 # workspace serves one chat at a time).
 MAX_PARALLEL_RUNS = 3
 # What a scheduled run reads of its chat: the newest messages up to this
 # many characters (AgentRunStore.messages ``history_chars``), so the
-# hundredth run costs what the first did.
+# hundredth run costs what the first did (messages SHORT_HISTORY_TURNS).
 HISTORY_CHARS = 40_000
 # The runs a Watch keeps for its page (``looks``): the pulse of its row
 # shows the newest 14, its detail 30 with what they found, each finding
@@ -978,10 +983,11 @@ def _reviewers(uid: str, db) -> str:
     return _review_settings(uid, db)[0]
 
 
-def _retry_soon(watch_id: str, run: dict, *, db, now: datetime) -> None:
+def _retry_soon(watch_id: str, run: dict, *, db, now: datetime, request_id: str = "") -> None:
     """The chat was busy: the run comes again shortly, within the lateness
     of its first time (``retry_of``). A run that did not start counts for
-    no cap and no run."""
+    no cap and no run. ``request_id``: only while the Watch still notes that
+    run as running (settle_lost_runs)."""
     scheduled = run.get("scheduled_at")
     retry = now + BUSY_RETRY
     ref = _ref(db, watch_id)
@@ -990,6 +996,8 @@ def _retry_soon(watch_id: str, run: dict, *, db, now: datetime) -> None:
     def operation(tx):
         snapshot, day = ref.get(transaction=tx), day_ref.get(transaction=tx)
         data = (snapshot.to_dict() or {}) if snapshot.exists else {}
+        if request_id and (data.get("running") or {}).get("request_id") != request_id:
+            return
         if data.get("uid") and day.exists:
             day_data = day.to_dict() or {}
             accounts = dict(day_data.get("accounts") or {})
@@ -1124,12 +1132,85 @@ def _room() -> bool:
         return len(_running) < MAX_PARALLEL_RUNS
 
 
+def _lost(*, now: datetime, db) -> list[tuple[str, dict]]:
+    """(watch id, record) of the runs noted as running for LOST_RUN_AFTER or
+    longer that this process does not run. Only a running Watch carries
+    ``running.started_at``, so a tick without one reads nothing."""
+    query = (db.collection(COLLECTION)
+             .where(filter=FieldFilter("running.started_at", "<=", now - LOST_RUN_AFTER))
+             .order_by("running.started_at").limit(DUE_BATCH))
+    found = [(snapshot.id, snapshot.to_dict() or {}) for snapshot in _stream(query)]
+    with _running_lock:
+        return [(watch_id, data) for watch_id, data in found if watch_id not in _running]
+
+
+def _over_since(turn: dict) -> datetime | None:
+    ended = turn.get("completed_at") if turn.get("status") == "completed" else turn.get("failed_at")
+    if isinstance(ended, str):
+        try:
+            ended = datetime.fromisoformat(ended)
+        except ValueError:
+            return None
+    return ended if isinstance(ended, datetime) else None
+
+
+def settle_lost_runs(*, now: datetime | None = None, db=None) -> int:
+    """Notes the end of runs whose own process did not: it died, or that one
+    write failed. The turn says what the run found (turn_ended). A process
+    that died before the turn was made leaves a run that never was: it comes
+    again like one that met a busy chat. Returns how many it settled."""
+    from app.services.agent_runs import AgentRunStore
+    from app.services.chat_store import _idempotent_turn_id
+    db = _db(db)
+    now = now or utcnow()
+    settled = 0
+    for watch_id, data in _lost(now=now, db=db):
+        uid, chat_id = str(data.get("uid") or ""), str(data.get("chat_id") or "")
+        running = data["running"]
+        request_id = str(running.get("request_id") or "")
+        if not uid or not chat_id or not request_id:
+            continue
+        store = AgentRunStore(db)
+        turn_id = _idempotent_turn_id(chat_id, request_id)
+        try:
+            # A dead process's turn is ended by the reaper once its lease ran out.
+            store.recover_allowance(uid)
+            store.sweep_abandoned_turns(uid, chat_id)
+            chat, turn = store.chat_and_turn(uid, chat_id, turn_id)
+            if chat.get("status") != "active":
+                # The chat's deletion or the next claim ends the Watch.
+                continue
+            if turn is None:
+                _retry_soon(watch_id, {"scheduled_at": running.get("scheduled_at"),
+                                       "claimed_at": running.get("started_at")},
+                            db=db, now=now, request_id=request_id)
+                settled += 1
+                continue
+            over = _over_since(turn)
+            if turn.get("status") not in {"completed", "failed"} or over is None or now - over < LOST_RUN_AFTER:
+                continue
+            turn_ended(uid, chat_id, turn_id, {"watch_id": watch_id, "request_id": request_id},
+                       db=db, now=now, late=True)
+            settled += 1
+        except Exception as exc:
+            logging.warning("Agent watch run end not settled category=%s", safe_exception(exc))
+    if settled:
+        logging.warning("Agent watch: %d run end(s) settled late", settled)
+    return settled
+
+
 async def run_tick(*, now: datetime | None = None, db=None) -> int:
     """Starts the Watches whose time has come (the watch scheduler's loop
-    calls it each tick). Returns how many started."""
+    calls it each tick), after the ends of lost runs (settle_lost_runs).
+    Returns how many started."""
+    from app.services.agent_background import agent_background
     from app.services.llm.mock_llm import mock_llm_enabled
     # MOCK_LLM instances share the production Firestore (watch_scheduler.run_watch_tick).
     if mock_llm_enabled():
+        return 0
+    if agent_background.shutting_down:
+        # It would refuse the run it claims and put it off; the process that
+        # takes over starts it on time.
         return 0
     # Each claim reads the clock again (a start takes a moment); a given ``now`` holds for all.
     clock = (lambda: now) if now is not None else utcnow
@@ -1141,6 +1222,10 @@ async def run_tick(*, now: datetime | None = None, db=None) -> int:
             await asyncio.to_thread(purge_days, db=db, now=now)
         except Exception as exc:
             logging.warning("Agent watch day purge failed category=%s", safe_exception(exc))
+    try:
+        await asyncio.to_thread(settle_lost_runs, now=now, db=db)
+    except Exception as exc:
+        logging.warning("Agent watch lost-run look failed category=%s", safe_exception(exc))
     try:
         candidates = await asyncio.to_thread(due, now=now, db=db)
     except Exception as exc:
@@ -1219,13 +1304,14 @@ def _outcome(turn: dict) -> tuple[str, dict]:
 
 
 def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None,
-               now: datetime | None = None) -> str:
+               now: datetime | None = None, late: bool = False) -> str:
     """After a run's turn ended (its producer's last step): the Watch notes
     the run, ends when the goal is met, pauses when the run paused it, marks
     a finding, a question for the user or the goal unread and stages its
     messages (mail and Telegram, as the Watch has them on). A Watch without
-    a picture looks for one in the pages of the run (PICTURES). Returns the
-    outcome."""
+    a picture looks for one in the pages of the run (PICTURES). ``late``: noted
+    for a process that did not (settle_lost_runs), so only while the Watch
+    still waits for this run. Returns the outcome."""
     from app.services.agent_runs import AgentRunStore
     db = _db(db)
     now = now or utcnow()
@@ -1246,6 +1332,8 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         if data.get("uid") != uid:
             return None
         running = data.get("running") if isinstance(data.get("running"), dict) else {}
+        if late and running.get("request_id") != watch_run.get("request_id"):
+            return None
         ends = details.get("done") is not None and data.get("status") in {STATUS_ACTIVE, STATUS_PAUSED}
         # Paused or ended by the user while this run went on: its finding
         # waits in the chat, no message follows; reaching the goal still tells.

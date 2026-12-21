@@ -878,7 +878,11 @@ hängt am Lauf auf dem Schirm statt am Modus-Schalter, ein Reload folgt dem
 Lauf auch mit dem Schalter auf Compare, und ein zweiter Tab oder ein anderes
 Gerät, das den Chat öffnet, folgt dem laufenden Turn über `/live` mit dessen
 `request_id` (`running` aus `GET /bookmarks/{id}/conversation`,
-`agent-chat.js` `followRunning`) und zeigt die Karte. Kommt ein zweiter Halt
+`agent-chat.js` `followRunning`) und zeigt die Karte. Das gilt ab der ersten
+Nachricht: Ein neuer Chat bekommt seinen Eintrag in der Chatliste, sobald der
+Lauf begonnen hat (`routers/agent.py` `_list_started_chat`, neben dem Lauf
+geschrieben; legt nur an und ersetzt nie, sonst überschriebe er die fertige
+Antwort). Kommt ein zweiter Halt
 in die offene Pause (`reasons`, neue `revision`), tauscht die Karte nur ihre
 Gründe und den Titel, der sie zählt (`reasonsKey`/`reasonLines`/`holdTitle`);
 eine Entscheidung unterwegs und getippte Worte bleiben.
@@ -2811,7 +2815,9 @@ Domain: DNS REFUSED, rohe IPs gesperrt, von innen nur lesbar).
   wenn dieses Zurückstellen scheitert *und* der Server danach neu startet,
   bevor eine Nachricht kommt, bliebe `dl.google.com` offen, bis sich die
   Regeln eines Chats ändern. **Das Ende wartet nicht auf das Netz** (A6):
-  `VMSession.close` bucht die VM-Zeit, dann setzt ein eigener Thread
+  `VMSession.close` bucht die VM-Zeit (auf den Tag ihres ersten Lesens,
+  `vm_day`, auch wenn die Nachricht über Mitternacht UTC läuft; dort suchen die
+  Prozesse ihre Rückgabe), dann setzt ein eigener Thread
   (`_finish`) die Regeln zurück, gibt die Sperre frei (erst danach, damit kein
   anderer Chat die Domains sieht) und lässt den Browser ruhen; die Nachricht
   wartet darauf höchstens `CLOSE_WAIT_SECONDS` (2 s) statt bis zu 90 s.
@@ -5383,8 +5389,9 @@ Geprüft am Abend von 2026-11-03 (Review vor dem Deploy):
   nicht 2 Stunden zu spät wäre. Ein gelöschter Chat beendet die Watch.
 - Je Konto läuft höchstens ein geplanter Lauf zur Zeit, je Prozess drei.
 - **Weniger Kontext:** Der Lauf liest nur die neuesten
-  `agent_watches.HISTORY_CHARS` Zeichen des Chats, damit der hundertste Lauf
-  so viel kostet wie der erste.
+  `agent_watches.HISTORY_CHARS` Zeichen des Chats und aus Firestore höchstens
+  `agent_runs.SHORT_HISTORY_TURNS` Turns, damit der hundertste Lauf so viel
+  kostet wie der erste.
 - **Niemand ist da:** `hold_timeout` ist 0. `ask_user` hört sofort, dass keine
   Antwort kam; ein Prüfer-Halt beendet den Lauf (`hold_timeout`, im
   gespeicherten `agent_failure` mit `unattended: true`, damit die App „niemand
@@ -5432,6 +5439,15 @@ Benachrichtigungs-Outbox (`agent_watch`, `mailer.build_agent_watch_message`):
 was gefunden wurde, die Seite dazu, wie die Prüfer den Lauf sahen, Link zur
 Seite und zur App. Ein ruhiger Lauf mailt nichts und rückt den Chat in der
 Seitenleiste nicht nach oben (`routers/agent._quiet_watch_run`).
+
+Stirbt der Prozess vor diesem Vermerk oder scheitert der eine Schreibvorgang,
+steht der Fund nur am Turn. Jeder Takt sucht deshalb Läufe, die seit
+`LOST_RUN_AFTER` als laufend vermerkt sind und nicht in diesem Prozess laufen
+(`settle_lost_runs`): Ist der Turn seit derselben Frist zu Ende, holt
+`turn_ended(late=True)` den Vermerk samt Nachrichten nach, nur solange die
+Watch noch auf genau diesen Lauf wartet. Gab es noch keinen Turn, kommt der
+Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
+der herunterfährt, nimmt keine fälligen Läufe mehr an.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 

@@ -1268,3 +1268,111 @@ def test_a_watch_pages_first_run_gives_its_new_chat_a_sidebar_entry(watch_api, m
     assert client.post("/test-first-run", headers=AUTH).status_code == 200
     bookmark = store.db.collection("users").document(UID).collection("bookmarks").document("agent_watch_first").get()
     assert bookmark.exists and bookmark.to_dict()["chat_id"] == chat_id
+
+
+# --- a run whose end was not noted ---------------------------------------------
+
+def lost_run(store, *, turn=None, started=timedelta(minutes=30), ended=timedelta(minutes=20)):
+    """A claimed run whose process noted no end: (watch id, its chat). ``turn``:
+    the fields of the turn it left, None when it never made one."""
+    from app.services.chat_store import _idempotent_turn_id
+    chat_id, turn_id = proposed_chat(store)
+    watch = start(store, chat_id, turn_id, tier="pro", interval="hourly")
+    at = record(store, watch["id"])["next_run_at"] + timedelta(seconds=1)
+    run, reason = agent_watches.claim(watch["id"], now=at, db=store.db, tier="pro")
+    assert run, reason
+    if turn is not None:
+        store._turn_ref(UID, chat_id, _idempotent_turn_id(chat_id, run["request_id"])).set({
+            "question": TASK, "position": 2, "execution_mode": "agent", "client_request_id": run["request_id"],
+            "status": "completed", "consensus": "Open since today.",
+            "completed_at": at + started - ended, **turn})
+    return watch["id"], chat_id, at + started
+
+
+FOUND = {"agent_watch_run": {"finding": {"summary": "Registration is open", "evidence_url": "https://example.org/r"}}}
+
+
+def test_what_a_lost_run_found_still_reaches_the_user_once(store):
+    """The finding is saved with the turn; the process died, or its one write
+    on the Watch failed. Nobody told the user, and the Watch stood still for
+    two hours."""
+    watch_id, _chat, now = lost_run(store, turn=FOUND)
+    assert record(store, watch_id)["running"] and not outbox_items(store)
+    assert agent_watches.settle_lost_runs(now=now, db=store.db) == 1
+    after = record(store, watch_id)
+    assert after["unread"] is True and after["running"] is None
+    assert after["last_run"]["outcome"] == "finding" and after["last_run"]["summary"] == "Registration is open"
+    sent = len(outbox_items(store))
+    assert sent
+    assert agent_watches.settle_lost_runs(now=now, db=store.db) == 0
+    assert len(outbox_items(store)) == sent and len(record(store, watch_id)["looks"]) == len(after["looks"])
+
+
+def test_a_lost_run_is_left_alone_while_its_turn_may_still_end_it(store, monkeypatch):
+    # Its turn runs, in another process perhaps; it ended a moment ago; this process runs it.
+    for turn, ended in (({**FOUND, "status": "pending", "completed_at": None}, timedelta(minutes=20)),
+                        (FOUND, timedelta(minutes=1))):
+        watch_id, _chat, now = lost_run(store, turn=turn, ended=ended)
+        assert agent_watches.settle_lost_runs(now=now, db=store.db) == 0
+        assert record(store, watch_id)["running"] and not outbox_items(store)
+        store.db.documents.clear()
+    watch_id, _chat, now = lost_run(store, turn=FOUND)
+    monkeypatch.setitem(agent_watches._running, watch_id, UID)
+    assert agent_watches.settle_lost_runs(now=now, db=store.db) == 0
+    assert record(store, watch_id)["running"] and not outbox_items(store)
+
+
+def test_a_run_that_never_made_its_turn_comes_again_soon(store):
+    watch_id, _chat, now = lost_run(store)
+    scheduled = record(store, watch_id)["running"]["scheduled_at"]
+    assert agent_watches.settle_lost_runs(now=now, db=store.db) == 1
+    after = record(store, watch_id)
+    assert after["running"] is None and after["runs"] == 0
+    assert after["next_run_at"] == now + agent_watches.BUSY_RETRY and after["retry_of"] == scheduled
+
+
+def test_a_late_end_never_touches_the_next_run(store):
+    watch_id, chat_id, now = lost_run(store, turn=FOUND)
+    agent_watches._ref(store.db, watch_id).update({"running": {"request_id": "watch.next", "started_at": now}})
+    from app.services.chat_store import _idempotent_turn_id
+    request_id = next(data["client_request_id"] for path, data in store.db.documents.items()
+                      if path[-2] == "turns" and str(data.get("client_request_id")).startswith("watch."))
+    agent_watches.turn_ended(UID, chat_id, _idempotent_turn_id(chat_id, request_id),
+                             {"watch_id": watch_id, "request_id": request_id}, db=store.db, now=now, late=True)
+    assert record(store, watch_id)["running"]["request_id"] == "watch.next" and not outbox_items(store)
+
+
+def test_a_process_that_shuts_down_leaves_due_runs_to_the_next_one(store, monkeypatch):
+    from app.services.agent_background import agent_background
+    monkeypatch.setattr("app.services.llm.mock_llm.mock_llm_enabled", lambda: False)
+    chat_id, turn_id = proposed_chat(store)
+    watch = start(store, chat_id, turn_id, tier="pro", interval="hourly")
+    before = record(store, watch["id"])
+    monkeypatch.setattr(type(agent_background), "shutting_down", property(lambda self: True))
+    due = before["next_run_at"] + timedelta(seconds=1)
+    assert asyncio.run(agent_watches.run_tick(now=due, db=store.db)) == 0
+    assert record(store, watch["id"]) == before
+
+
+def test_a_run_reads_only_the_end_of_a_long_chat(store):
+    from app.services import agent_runs
+    chat_id, _turn = proposed_chat(store)
+    for position in range(2, 131):
+        store._turn_ref(UID, chat_id, f"{position:032x}").set({
+            "question": f"Run {position}", "position": position, "execution_mode": "agent", "status": "completed",
+            "consensus": f"Quiet {position}", "client_request_id": f"r{position}"})
+    pages = []
+    read = store.history_page
+
+    def counted(*args, **kwargs):
+        page = read(*args, **kwargs)
+        pages.append(len(page["snapshots"]))
+        return page
+
+    store.history_page = counted
+    target = {"id": "f" * 32, "position": 131, "question": "Look again", "status": "pending"}
+    messages = store.messages(UID, chat_id, target, history_chars=agent_watches.HISTORY_CHARS)
+    assert sum(pages) == agent_runs.SHORT_HISTORY_TURNS
+    said = [message["content"] for message in messages]
+    assert "Quiet 130" in said and "Quiet 81" in said and "Quiet 80" not in said
+    assert agent_runs.HISTORY_OMITTED_NOTE in messages[-1]["content"]

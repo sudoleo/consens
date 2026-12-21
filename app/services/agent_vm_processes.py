@@ -538,7 +538,7 @@ class ProcessTools:
         # goes with the chat (delete_for_chat).
         for name, content in (("chat", self.vm.loop.chat_id), *temporary, ("run.sh", RUNNER),
                               ("launch.sh", launch_script(args.command, cwd, seconds)),
-                              ("command", args.command), ("reserve", f"{seconds} {agent_vm_time.day_key()}")):
+                              ("command", args.command), ("reserve", f"{seconds} {session.vm_day or agent_vm_time.day_key()}")):
             self.vm._provider("write", lambda name=name, content=content: session.backend.write_file(
                 session.name, posixpath.join(directory, name), content.encode("utf-8"), agent=False))
         code, text = self._run(start_command(directory, task_name(process_id)), cancellation, 30)

@@ -62,8 +62,8 @@ def ref(db, uid, day=None):
         "agent_vm_time_" + (day or day_key()))
 
 
-def used(db, uid):
-    return float((ref(db, uid).get().to_dict() or {}).get("seconds") or 0)
+def used(db, uid, day=None):
+    return float((ref(db, uid, day).get().to_dict() or {}).get("seconds") or 0)
 
 
 def status(db, uid):
@@ -71,15 +71,15 @@ def status(db, uid):
     return {"used_seconds": round(used(db, uid)), "limit_seconds": daily_limit(uid)}
 
 
-def charge(store, uid, seconds):
-    """Adds a message's VM time to today's account; failures are logged, never
-    the message's (the cap is cost control, not a guard). Nothing once the
-    account's deletion began: it sweeps the account's documents once, and a
-    run may end after that."""
+def charge(store, uid, seconds, day=None):
+    """Adds a message's VM time to the account of ``day`` (else today's);
+    failures are logged, never the message's (the cap is cost control, not a
+    guard). Nothing once the account's deletion began: it sweeps the account's
+    documents once, and a run may end after that."""
     from app.services import persistence_guard
     if seconds <= 0:
         return
-    day = day_key()
+    day = day or day_key()
     doc = ref(store.db, uid, day)
 
     def operation(tx):

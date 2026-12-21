@@ -1205,14 +1205,18 @@ class ChatStore:
         cursor: str,
         fields: tuple[str, ...] | None = None,
         checked: bool = False,
+        after: int = 0,
     ) -> dict:
         """``fields``: only these (and ``position``, the cursor's), not whole
         turns: an Agent turn keeps its activity next to its answer, up to
-        about a megabyte. ``checked``: the caller saw the chat live itself."""
+        about a megabyte. ``checked``: the caller saw the chat live itself.
+        ``after``: only the turns past this position."""
         chat_ref = self._chat_ref(uid, chat_id)
         if not checked and not _is_live_chat(chat_ref.get()):
             raise ChatNotFound("Chat not found")
         turns_ref = chat_ref.collection("turns")
+        if after:
+            turns_ref = turns_ref.where(filter=FieldFilter("position", ">=", after + 1))
         query = turns_ref.order_by(
             "position", direction=firestore.Query.ASCENDING
         ).order_by(

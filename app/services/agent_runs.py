@@ -39,6 +39,8 @@ FAILED_TURN_RESUME = ("[This previous turn did not finish successfully. No assis
                       "again only what you need fresh.]")
 OWNER_CONCURRENT_RUNS = 2
 RUN_LEASE_SECONDS = 300
+# The turns a short history (messages ``history_chars``) reads at most.
+SHORT_HISTORY_TURNS = 50
 # The saved activity of one turn, as UTF-8 JSON, within the turn document's
 # 1 MiB next to the answer and its review (agent_comparison: up to 600 kB).
 # Only a long VM run comes near it (one event per command, each with its
@@ -251,11 +253,12 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         key = hashlib.sha256(f"agent\0{chat_id}\0{turn_id}\0{step}".encode()).hexdigest()
         return self.db.collection("users").document(uid).collection("llm_calls").document(key)
 
-    def history_page(self, uid, chat_id, cursor="", *, checked=False):
+    def history_page(self, uid, chat_id, cursor="", *, checked=False, after=0):
         """One page of a chat's turns as messages reads them (HISTORY_FIELDS).
-        The Agent route reads the first while it creates the turn."""
+        The Agent route reads the first while it creates the turn. ``after``:
+        only the turns past this position."""
         return self._list_turn_snapshots(uid, chat_id, cursor=cursor, limit=TURN_PAGE_SIZE_MAX,
-                                         fields=HISTORY_FIELDS, checked=checked)
+                                         fields=HISTORY_FIELDS, checked=checked, after=after)
 
     @staticmethod
     def history_current(page, target, corrected=None):
@@ -292,7 +295,9 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         A chat longer than CONTEXT_CHAR_LIMIT keeps its newest messages
         (history_start) and tells the model so in this message's app context.
         ``history_chars`` keeps less: a Watch's scheduled run reads only its
-        chat's newest messages (agent_watches.HISTORY_CHARS).
+        chat's newest messages (agent_watches.HISTORY_CHARS), at most
+        SHORT_HISTORY_TURNS of them, so an hourly Watch does not read its
+        whole chat every hour.
 
         A turn that called tools is followed by its work record
         (``agent_work_record``, agent_compaction.work_record) as an app
@@ -316,13 +321,14 @@ class AgentRunStore(AgentSessionStore, ChatStore):
         # The newest saved summary of the history and its turn's position.
         saved_summary, summary_at = None, -1
         cursor = ""
+        after = max(0, target["position"] - 1 - SHORT_HISTORY_TURNS) if history_chars else 0
         while True:
             # Agent answers live on the turn itself. Do not issue an empty
             # model_answers subcollection query for every message in history.
             if not cursor and first_page is not None and self.history_current(first_page, target, corrected):
                 page = first_page
             else:
-                page = self.history_page(uid, chat_id, cursor)
+                page = self.history_page(uid, chat_id, cursor, after=after)
             for snapshot in page["snapshots"]:
                 turn = snapshot.to_dict() or {}
                 if turn["position"] >= target["position"] or not in_history(turn):
@@ -382,7 +388,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                     "partial": bool(start) or (saved_summary is not None
                                                and agent_compaction.HISTORY_SUMMARY_PARTIAL in saved_summary["content"])})
         context = context or get_agent_turn_context(model, config)
-        if start:
+        if start or after:
             # The newest message's context changes every message anyway, so
             # the note costs no cached prefix.
             context += "\n" + HISTORY_OMITTED_NOTE

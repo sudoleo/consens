@@ -596,3 +596,86 @@ def test_a_request_that_did_not_make_the_buffer_never_starts_the_run(api, runs, 
     assert runs.active() == 0 and not calls
     assert live.read(UID, chat_id, "race")["done"] is False
     assert _turn(store, chat_id)["status"] == "pending"
+
+
+# --- a new chat while its first answer is written ------------------------------
+
+def _entry(store, bookmark):
+    return store.db.collection("users").document(UID).collection("bookmarks").document(bookmark).get()
+
+
+def _listed(store, bookmark, timeout=5):
+    """The chat's sidebar entry, written beside the run."""
+    deadline = time.monotonic() + timeout
+    while not _entry(store, bookmark).exists:
+        assert time.monotonic() < deadline, "the chat never got its entry"
+        time.sleep(0.01)
+    return _entry(store, bookmark).to_dict()
+
+
+def test_a_new_chat_is_listed_while_its_first_answer_runs(api, runs, live, monkeypatch):
+    """Another device finds the chat and what it needs to follow the run;
+    the finished answer lands in the same entry."""
+    from app.api.routers import bookmarks
+    client, store, _ = api
+    gate = Gate(monkeypatch)
+    chat_id, _ = _start(client, "new-chat", bookmark="bm_new")
+    assert gate.entered.wait(5)
+    entry = _listed(store, "bm_new")
+    assert runs.active() == 1
+    assert entry["chat_id"] == chat_id and entry["query"] == "Hi" and entry["execution_mode"] == "agent"
+    assert entry["responses"]["consensus"] == ""
+    monkeypatch.setattr(bookmarks, "db_firestore", store.db)
+    monkeypatch.setattr(bookmarks, "verify_user_token", lambda token: UID)
+    page = bookmarks.load_bookmark_conversation.__wrapped__(_request(), "bm_new", cursor="", limit=50)
+    assert page["turns"] == [] and page["running"]["client_request_id"] == "new-chat"
+    gate.open.set()
+    _idle(runs)
+    done = _entry(store, "bm_new").to_dict()
+    assert done["responses"]["consensus"] and done["turn_id"] == entry["turn_id"]
+
+
+def test_an_entry_from_the_start_never_replaces_the_answers(api, runs, live, monkeypatch):
+    client, store, _ = api
+    gate = Gate(monkeypatch)
+    gate.open.set()
+    chat_id, _ = _start(client, "fast", bookmark="bm_fast")
+    _idle(runs)
+    _listed(store, "bm_fast")
+    saved = _entry(store, "bm_fast").to_dict()
+    assert saved["responses"]["consensus"]
+    # The write beside the run comes last.
+    payload = agent.AgentRequest(chat_id=chat_id, question="Hi", client_request_id="fast", bookmark_id="bm_fast")
+    turn = {**store.get_turn(UID, chat_id, _turn(store, chat_id)["id"]), "status": "pending", "consensus": ""}
+    agent._list_started_chat(UID, payload, store, turn)
+    assert _entry(store, "bm_fast").to_dict() == saved
+    # Also when it saw no entry yet and the answer's came in between.
+    original = agent.persistence_guard.write_bookmark
+    writes = []
+
+    def behind(**kwargs):
+        writes.append(kwargs["current_guard"]({"chat_id": chat_id, "agent_turn_position": 1}))
+        return original(**kwargs)
+
+    monkeypatch.setattr(agent.persistence_guard, "write_bookmark", behind)
+    other = agent.AgentRequest(chat_id=chat_id, question="Hi", client_request_id="fast", bookmark_id="bm_other")
+    agent._list_started_chat(UID, other, store, turn)
+    assert writes == [False]
+
+
+def test_a_temporary_chat_gets_no_entry_at_the_start(api, runs, live, monkeypatch):
+    client, store, _ = api
+    listed = []
+    monkeypatch.setattr(agent, "_list_started_chat", lambda *args: listed.append(args[1].bookmark_id))
+    gate = Gate(monkeypatch)
+    gate.open.set()
+    chat_id, _ = _start(client, "kept", bookmark="bm_kept")
+    _idle(runs)
+    store._chat_ref(UID, chat_id).update({"temporary": True})
+    payload = agent.AgentRequest(chat_id=chat_id, question="And?", client_request_id="temporary", bookmark_id="bm_temp")
+    agent.run_agent.__wrapped__(_request(), payload)
+    _idle(runs)
+    deadline = time.monotonic() + 5
+    while not listed and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert listed == ["bm_kept"]

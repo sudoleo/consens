@@ -252,10 +252,12 @@ class AgentRequest(BaseModel):
         return normalize_question(value)
 
 
-def _save_bookmark(uid, payload, store, turn, *, quiet=False):
+def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False):
     """The chat's sidebar entry after ``turn``. ``quiet``: a Watch's run that
     found nothing keeps the entry where it is; only a chat that has none yet
-    (one the Watches page opened, agent_watches.create) gets it."""
+    (one the Watches page opened, agent_watches.create) gets it. ``started``:
+    the turn only began, so the entry is made and never replaced: written
+    beside the run, it can come after the answer's."""
     chat = store.get_chat(uid, payload.chat_id)
     if chat["status"] != "active":
         raise ChatNotFound("Chat not found")
@@ -263,7 +265,7 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False):
     existing = ref.get()
     if existing.exists and (existing.to_dict() or {}).get("chat_id") != payload.chat_id:
         raise TurnStatusConflict("Bookmark belongs to another conversation")
-    if quiet and existing.exists:
+    if (quiet or started) and existing.exists:
         return _bookmark_meta(payload.bookmark_id, existing.to_dict())
     if existing.exists and (existing.to_dict() or {}).get("agent_turn_position", 0) > turn["position"]:
         return _bookmark_meta(payload.bookmark_id, existing.to_dict())
@@ -284,10 +286,25 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False):
         patch[chat_projects.FIELD] = payload.project_id
     bookmark = persistence_guard.write_bookmark(
         uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
-        current_guard=lambda current: not current or (
+        current_guard=lambda current: not current or (not started and
             current.get("chat_id") == payload.chat_id and current.get("agent_turn_position", 0) <= turn["position"]),
         patch=patch)
     return _bookmark_meta(payload.bookmark_id, bookmark)
+
+
+def _list_started_chat(uid, payload, store, turn):
+    """A new chat's entry while its first answer is still being written:
+    another device, or the app opened again, finds the chat and follows its
+    run (agent-chat.js followRunning). Without it the chat stands nowhere
+    until the answer is saved, and a pause there cannot be decided."""
+    try:
+        _save_bookmark(uid, payload, store, turn, started=True)
+    except persistence_guard.PersistenceConflictError:
+        # The answer's entry came first.
+        pass
+    except Exception as exc:
+        # The answer's own save makes the entry, and says so if it cannot.
+        logging.warning("Agent chat entry not made at the start category=%s", safe_exception(exc))
 
 
 def _project_exists(uid, project_id):
@@ -414,7 +431,7 @@ def available_agent_budget(request: Request):
 _TURN_READS = ThreadPoolExecutor(max_workers=24, thread_name_prefix="agent-turn-read")
 
 
-def _turn_reads(uid, payload, store):
+def _turn_reads(uid, payload, store, *, history=True):
     """Futures of what run_agent reads for a new message, all started at
     once. Each is taken where the route needs it, so a failing read
     still fails the request at that point. Only reads: the one write
@@ -439,7 +456,9 @@ def _turn_reads(uid, payload, store):
         # Before the turn exists: messages checks that it still holds
         # (AgentRunStore.history_current). Both are used only after the
         # turn's creation found the chat live.
-        "history": lambda: store.history_page(uid, chat_id, checked=True),
+        # Not for a Watch's run: it reads the chat's end, which begins at the
+        # new turn's position (messages ``history_chars``).
+        **({"history": lambda: store.history_page(uid, chat_id, checked=True)} if history else {}),
         "catalog": lambda: files.list(uid, chat_id, checked=True),
     }
     return {name: _TURN_READS.submit(job) for name, job in jobs.items()}
@@ -512,7 +531,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
     try:
         # A new message starts all its reads at once; a request that only
         # recovers a saved answer reads its turn alone.
-        reads = None if payload.recover_only else _turn_reads(uid, payload, store)
+        reads = None if payload.recover_only else _turn_reads(uid, payload, store, history=watch_run is None)
         # Read before applying today's configuration: old requests remain
         # replayable after a model/price/key change without another paid call.
         chat_data, existing = (reads["turn"].result() if reads else store.chat_and_turn(
@@ -606,6 +625,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         # A temporary chat has no bookmark: its id is the page's and unused.
         if not temporary and bookmark.exists and (bookmark.to_dict() or {}).get("chat_id") != payload.chat_id:
             raise TurnStatusConflict("Bookmark belongs to another conversation")
+        new_chat = not bookmark.exists
         from app.services.agent_files import AgentFiles, FileContext
         files = AgentFiles(db_firestore)
         file_meta = reads["files"].result()
@@ -724,7 +744,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         # A long history is summarized in the run's first step (agent_compaction "Summaries").
         history_summary = {}
         messages = store.messages(uid, payload.chat_id, turn, model=model, config=config, sources=chat_sources,
-                                  context=app_context, first_page=_first_history_page(reads["history"]),
+                                  context=app_context, first_page=_first_history_page(reads["history"]) if watch_run is None else None,
                                   history_chars=_watch_history_chars() if watch_run else None,
                                   summary=history_summary, corrected=turn.get("chat_answer_corrected"))
         cancellation = ProviderCancellation()
@@ -961,6 +981,10 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
             raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "5"}) from None
         raise
 
+    if new_chat and not temporary and watch_run is None:
+        # Beside the run, whose first step waits for no write. A Watch's run
+        # lists its chat itself, once it knows whether it found something.
+        _TURN_READS.submit(_list_started_chat, uid, payload, store, turn)
     return AgentStreamingResponse(
         agent_live.tail_sse(live, lead=SSE_PADDING), lease=lease,
         media_type="text/event-stream", headers={**SSE_HEADERS, "Cache-Control": "private, no-store, no-transform"},

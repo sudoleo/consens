@@ -486,7 +486,11 @@ class MemoryReview:
         clock reading (a lease taken minutes into the tick must not start
         out expired)."""
         counts = {"reviewed": 0, "changed": 0, "skipped": 0, "failed": 0, "retry": 0}
+        from app.services.agent_background import agent_background
         for uid in self.due(self.clock()):
+            if agent_background.shutting_down:
+                # This process ends before the review would; the next one takes it.
+                break
             try:
                 outcome = self.review(uid)
             except Exception as exc:

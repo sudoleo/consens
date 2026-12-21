@@ -7580,7 +7580,8 @@ mit `run_interrupted` (503).
 Dienstes (Standard 30 s, max. 300 s über `maxShutdownDelaySeconds`), dann
 SIGKILL. `main.py::_drain_agent_runs_on_sigterm` hängt sich in der Lifespan vor
 uvicorns Handler und ruft über die Event-Loop `agent_background.begin_shutdown`:
-keine neuen Turns (503, `Retry-After: 5`), laufende dürfen
+keine neuen Turns (503, `Retry-After: 5`) und keine fälligen Watch-, Topic- und
+Gedächtnis-Läufe mehr (`shutting_down` in deren Takten), laufende dürfen
 `AGENT_SHUTDOWN_GRACE_SECONDS` (Default 20) zu Ende rechnen, danach bekommt jeder
 verbliebene Turn `AgentRunInterrupted` („The server restarted during this
 response…“, Code `run_interrupted`) und speichert ab, bevor SIGKILL kommt. Das
@@ -7702,9 +7703,10 @@ Chat, dessen neuester Turn anderswo läuft (anderer Tab, anderes Gerät; seit
 nur einem laufenden Turn und nur, solange dieser Chat noch offen ist, mit
 denselben Einstellungen im `recover_only`-Body (sonst 409 der
 Request-Identität) und der Chat-Historie darüber (`resume(record, uid,
-{ basis })`); er legt dafür einen Pending-Eintrag an. Vorher zeigte der Chat
-nur seinen letzten gespeicherten Turn, und eine Pause lief ungesehen in die
-Frist. Bis 2026-10-26 nahm
+{ basis })`); er legt dafür einen Pending-Eintrag an. Das geht ab der ersten
+Nachricht eines Chats: `routers/agent.py _list_started_chat` schreibt den
+Listeneintrag neben dem beginnenden Lauf (nicht für temporäre Chats und
+Watch-Läufe; nur anlegen, nie ersetzen). Bis 2026-10-26 nahm
 jeder Reload einen solchen Eintrag wieder auf und schob den Startbildschirm
 weg (das Feld rutschte nach unten und zurück). Ein Follow-up öffnet danach
 seinen Bookmark ganz. Analytics:
@@ -9792,7 +9794,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `body.project-armed`, Begrüßung `.hero-greeting-project` mit `#heroProjectName`, Zeile `.is-current`);
   `agent-chat.js` liest es vor dem Lauf und schickt `project_id` mit der ersten Nachricht, die Laufzeile
   trägt `data-project-id`, und `routers/agent.py _save_bookmark` legt den Eintrag nur beim ersten Schreiben
-  im Projekt an, wenn es das Projekt gibt (Tab zu = trotzdem einsortiert). Der schlichte „New chat“, ein
+  (gleich nach dem Start des Laufs) im Projekt an, wenn es das Projekt gibt (Tab zu = trotzdem einsortiert). Der schlichte „New chat“, ein
   geöffneter Chat und ein temporärer Chat heben das auf. Compare-Läufe kennen kein Projekt.
 - **Chatliste: Erledigt und Archiv (seit 2026-12-10).** „Settle“ (deutsch „Erledigt“, Häkchen im
   Kreis) im Zeilenmenü vor Delete legt einen Chat ab, mit dem man fertig ist: `firebase.js settleBookmark`

@@ -614,3 +614,26 @@ def test_a_line_that_is_not_the_apps_is_not_read():
     for line in ("", "consens-process running 4", "consens-app running 1 2 20 chat", "consens-app running x 2 200 c"):
         with pytest.raises(ValueError):
             parse_app(line)
+
+
+def test_a_message_past_midnight_keeps_its_vm_time_on_one_day(store, fake_vm, fixed_id, monkeypatch):
+    """The process's reserve names the day its message began on; charged on
+    the next one, it took half of that day's time and no refund found it."""
+    from app.services import agent_vm_time
+    clock = {"day": "2026-12-20"}
+    monkeypatch.setattr(agent_vm_time, "day_key", lambda: clock["day"])
+    monkeypatch.setattr(agent_vm_time, "daily_limit", lambda uid: agent_vm_time.BASE_DAILY_SECONDS)
+    directory = process_dir(PID)
+    fake_vm.commands[start_command(directory, task_name(PID))] = (status("running", "Listening\n"), 0, 2.0)
+    charge = agent_vm_time.charge
+
+    def after_midnight(*args):
+        clock["day"] = "2026-12-21"
+        return charge(*args)
+
+    monkeypatch.setattr(agent_vm_time, "charge", after_midnight)
+    list(vm_loop(store, Agent([[("vm_start_process", {"command": "npm run dev"})]])).run())
+    reserve = fake_vm.vms[agent_vm.workspace_name(UID)]["files"][f"{directory}/reserve"].decode()
+    assert reserve.split()[1] == "2026-12-20"
+    assert agent_vm_time.used(store.db, UID, "2026-12-20") >= int(reserve.split()[0])
+    assert agent_vm_time.used(store.db, UID, "2026-12-21") == 0
