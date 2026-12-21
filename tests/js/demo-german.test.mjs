@@ -94,7 +94,8 @@ describe("the demo on a German page", () => {
     const body = document.querySelector(".consensus-answer-body");
     body.innerHTML = data.answer;
     // The answer itself arrived in German.
-    expect(body.textContent).toContain("Was die Rechnung annimmt");
+    expect(body.textContent).toContain("Kaufen nach 12 Jahren");
+    expect(data.corrected).toContain("Mieten nach 12 Jahren");
     const audit = { claims: data.notes.map(note => ({ anchor: note.anchor, audit: true, kind: note.kind, agree: [],
       dissent: [{ model: note.model, kind: note.kind, note: note.note, target: note.target }] })), unplaced: [], process: [] };
     expect(window.renderStoredAuditMarks(body, audit)).toBe(true);

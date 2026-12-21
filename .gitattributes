@@ -9,3 +9,6 @@ app/services/workspace_vm/** text eol=lf
 
 # Git hooks run under sh, which reads a CR as part of the command.
 .githooks/** text eol=lf
+
+# PDF offsets include the exact bytes at every line ending.
+static/demo/*.pdf binary

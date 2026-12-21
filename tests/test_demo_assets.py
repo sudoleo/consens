@@ -7,6 +7,8 @@ result. Every number the answer and the notes quote must be the model's, and
 the files the demo loads must be there.
 """
 import importlib.util
+import json
+import re
 import sys
 import zipfile
 from dataclasses import replace
@@ -32,27 +34,22 @@ def test_the_answer_and_the_notes_quote_the_model():
     assets = _assets()
     agent = assets.Inputs()
     rows = assets.years(agent)
-    # The agent's calculation: purchase costs, loan, its monthly payments.
-    assert round(assets.costs(agent)) == 17_050
-    assert "€17,050 in total" in DEMO
-    assert round(assets.loan(agent) * (agent.rate + agent.repay) / 12) == 1_200
-    assert "€1,200 for the loan" in DEMO and "€1,320 a month" in DEMO and "the other €395" in DEMO
-    # Buying pulls ahead in year 9 and leads by about €9,200 after 12 years.
+    checked = replace(agent, tax=0.055)
+    updated = assets.years(checked)
+    assert round(assets.costs(checked) - assets.costs(agent)) == 6200
+    assert "€6,200 to the purchase costs" in DEMO
+    assert round(rows[agent.stay].lead, -2) == 9200
+    assert "buying comes out about €9,200 ahead" in DEMO
     assert assets.ahead_from(rows) == 9
-    assert round(rows[agent.stay].lead, -2) == 9_200
-    assert "Buying pulls ahead in year 9, so over your 12 years it comes out about €9,200 in front." in DEMO
-    assert abs(rows[agent.stay].lead) / rows[agent.stay].buying < 0.05
-    # The wrong note: with Saxony's 5.5 % only from year 13.
-    corrected = replace(agent, tax=0.055)
-    assert round(assets.costs(corrected)) == 23_250
-    assert assets.ahead_from(assets.years(corrected)) == 13
-    assert "That makes the purchase costs €23,250, and buying only pulls ahead in year 13" in DEMO
-    # The doubtful note: with 1 % a year from year 20.
-    assert assets.ahead_from(assets.years(replace(agent, value_growth=0.01))) == 20
-    assert "with 1% a year, buying only pulls ahead in year 20" in DEMO
-    # The incomplete note: what is owed once the 15 fixed years end.
-    assert round(rows[15].debt, -3) == 157_000
-    assert "About €157,000 is still owed then" in DEMO
+    assert round(updated[agent.stay].lead) == -745
+    assert "renting comes out about €745 ahead" in DEMO
+    assert assets.ahead_from(updated) == 13
+    assert round(updated[15].debt, -3) == 161000
+    assert "about €161,000" in DEMO
+    assert assets.ahead_from(assets.years(replace(checked, value_growth=0.01))) == 26
+    assert "in year 26" in DEMO
+    shown = json.loads(re.search(r"const DEMO_LEADS = (\[[^;]+\]);", DEMO)[1])
+    assert shown == [round(row.lead) for row in updated[5:21]]
 
 
 def test_the_files_the_demo_loads_are_there():
@@ -61,15 +58,21 @@ def test_the_files_the_demo_loads_are_there():
         for ending in ("png", "pdf", "xlsx"):
             path = folder / f"buy-vs-rent.{lang}.{ending}"
             assert path.is_file() and path.stat().st_size > 1000, path
-            assert f"/static/demo/buy-vs-rent.${{lang}}.{ending}" in DEMO
+            if ending != "png":
+                assert f"/static/demo/buy-vs-rent.${{lang}}.{ending}" in DEMO
         assert (folder / f"buy-vs-rent.{lang}.pdf").read_bytes().startswith(b"%PDF")
-        # The chart's field keeps the PNG's shape until it arrives (has-size).
+        # The PDF preview embeds the chart of the checked calculation.
         with Image.open(folder / f"buy-vs-rent.{lang}.png") as chart:
-            assert f"width: {chart.width}, height: {chart.height}," in DEMO
+            assert chart.size == (1600, 1000)
         # A real spreadsheet: every part is XML, the 30 years are formulas.
         with zipfile.ZipFile(folder / f"buy-vs-rent.{lang}.xlsx") as book:
             for name in book.namelist():
                 minidom.parseString(book.read(name))
+            cells = minidom.parseString(book.read("xl/worksheets/sheet1.xml")).getElementsByTagName("c")
+            values = [float(v.firstChild.data) for c in cells if c.getAttribute("t") != "inlineStr"
+                      for v in c.getElementsByTagName("v")]
+            assert 0.055 in values and 0.035 not in values
+            assert -745 in [round(n) for n in values]
             years = book.read("xl/worksheets/sheet2.xml").decode("utf-8")
             assert years.count("<f>") > 200
 

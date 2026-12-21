@@ -3,7 +3,7 @@
 The demo (static/demo.js) plays a turn in which the agent calculates whether
 a couple should buy the flat they rent in Leipzig or keep renting and invest
 the difference. In its workspace it writes a chart and a spreadsheet; the
-answer shows the chart in its text and the spreadsheet as a row with its
+answer shows the year comparison and the spreadsheet with its chart in the
 preview (agent-workspace.js `demo`). They are real files, made here from one
 model, so every number in the answer, the chart, the preview and the
 download agrees:
@@ -16,10 +16,9 @@ chart), .pdf (the spreadsheet as the shared converter would show it) and
 assumptions, so a changed assumption recalculates), and prints the numbers
 the demo's texts quote.
 
-The agent's calculation keeps one mistake on purpose, the one its reviewers
-mark: Saxony's property transfer tax has been 5.5 % since 2023, the agent
-still uses the old 3.5 %. The files carry the agent's numbers; the printout
-also gives the corrected ones the reviewer's note quotes.
+Only the checked figures are downloadable. The worked example starts with
+a draft using 3.5 %, then applies Saxony's 5.5 % rate. The chart, spreadsheet
+and preview use the latter throughout.
 """
 from __future__ import annotations
 
@@ -554,13 +553,14 @@ def workbook(i: Inputs, lang: str, target: Path) -> None:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     agent = Inputs()
+    checked = replace(agent, tax=0.055)
     for lang in ("en", "de"):
         png = OUT / f"buy-vs-rent.{lang}.png"
-        chart(agent, lang).save(png, optimize=True)
-        spreadsheet_pdf(agent, lang, png, OUT / f"buy-vs-rent.{lang}.pdf")
-        workbook(agent, lang, OUT / f"buy-vs-rent.{lang}.xlsx")
-    for name, inputs in (("agent (3.5 %)", agent), ("corrected (5.5 %)", replace(agent, tax=0.055)),
-                         ("value +1.0 %", replace(agent, value_growth=0.01))):
+        chart(checked, lang).save(png, optimize=True)
+        spreadsheet_pdf(checked, lang, png, OUT / f"buy-vs-rent.{lang}.pdf")
+        workbook(checked, lang, OUT / f"buy-vs-rent.{lang}.xlsx")
+    for name, inputs in (("agent (3.5 %)", agent), ("corrected (5.5 %)", checked),
+                         ("value +1.0 %", replace(checked, value_growth=0.01))):
         rows = years(inputs)
         print(f"{name}: purchase costs {costs(inputs):,.0f}, loan {loan(inputs):,.0f}, "
               f"loan a month {loan(inputs) * (inputs.rate + inputs.repay) / 12:,.2f}, ahead from year {ahead_from(rows)}, "
