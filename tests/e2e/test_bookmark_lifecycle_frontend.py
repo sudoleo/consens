@@ -198,7 +198,7 @@ def test_chat_search_without_a_match_says_so(browser, phase4_server):
 
 def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
     """Pinned chats lead (the first page brings them whatever their age), the
-    rest stand under Today / Yesterday / Previous 7 days / …, Pin and Unpin
+    rest share a desktop heading and keep their dates in the drawer. Pin and Unpin
     move a chat at once, and Ctrl+K searches the names and the questions."""
     context, page = _real_firebase_page(browser, phase4_server)
     pins, errors = [], []
@@ -231,8 +231,13 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
 
         order = """() => [...document.querySelectorAll('#bookmarksContainer > :is(.bookmark, .chat-list-heading)')]
           .filter(node => node.getClientRects().length).map(node => node.dataset.id || node.textContent)"""
+        assert page.evaluate(order) == ['Pinned', 'old', 'Recent chats', 'today', 'yesterday', 'week']
+        page.set_viewport_size({'width': 1000, 'height': 800})
+        expect(page.locator('.chat-list-heading[data-group="today"]')).to_have_count(1)
         assert page.evaluate(order) == ['Pinned', 'old', 'Today', 'today', 'Yesterday', 'yesterday',
                                         'Previous 7 days', 'week']
+        page.set_viewport_size({'width': 1280, 'height': 800})
+        expect(page.locator('.chat-list-heading[data-group="recent"]')).to_be_visible()
         reader_screenshot(page, 'chat-list-groups-1280')
 
         # Pin: the latest pin leads, at once and after the server said yes.
@@ -241,12 +246,11 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
         expect(page.locator('#bookmarksContainer > .bookmark').first).to_have_attribute('data-id', 'week')
         page.wait_for_function("() => bookmarksData.find(item => item.id === 'week').pinned_at")
         assert pins == [('week', True)]
-        # Unpin: the chat goes back to its own date, under its own year.
+        # Unpin: the oldest chat returns to the end of the list.
         menu = _open_row_menu(page, page.locator('.bookmark[data-id="old"]'))
         menu.get_by_role('menuitem', name='Unpin').click()
-        year = page.evaluate(f"() => String(new Date('{ago[3]}').getFullYear())")
         expect(page.locator('#bookmarksContainer > .bookmark').last).to_have_attribute('data-id', 'old')
-        assert page.evaluate(order) == ['Pinned', 'week', 'Today', 'today', 'Yesterday', 'yesterday', year, 'old']
+        assert page.evaluate(order) == ['Pinned', 'week', 'Recent chats', 'today', 'yesterday', 'old']
         assert pins == [('week', True), ('old', False)]
 
         # Ctrl+K searches; the question counts too, empty groups say nothing.
@@ -255,7 +259,7 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
         expect(page.locator('#chatSearch')).to_be_focused()
         page.keyboard.type('old house')
         expect(page.locator('.bookmark[data-id="yesterday"]')).to_be_hidden()
-        assert page.evaluate(order) == ['Today', 'today']
+        assert page.evaluate(order) == ['Recent chats', 'today']
         assert not errors
     finally:
         context.close()

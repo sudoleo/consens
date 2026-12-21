@@ -41,10 +41,12 @@ START_BLOCK = """() => {
   const row = rows.at(-1).getBoundingClientRect();
   const arrow = getComputedStyle(rows.at(-1), '::after');
   return {
-    lefts: [left(greeting.firstElementChild),
+    greetingCenter: greeting.getBoundingClientRect().left + greeting.offsetWidth / 2,
+    fieldCenter: field.getBoundingClientRect().left + field.offsetWidth / 2,
+    lefts: [
             input.getBoundingClientRect().left + parseFloat(getComputedStyle(input).paddingLeft),
             document.querySelector('#attachTrigger svg').getBoundingClientRect().left, left(rows[0])],
-    greetingLines: [...greeting.querySelectorAll('span')].map(line => Math.round(line.getBoundingClientRect().top)),
+    greeting: greeting.innerText.trim(),
     widths: rows.map(node => node.getBoundingClientRect().width),
     tops: rows.map(node => Math.round(node.getBoundingClientRect().top)),
     heights: rows.map(node => node.getBoundingClientRect().height),
@@ -80,8 +82,9 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         expect(starters.locator('[data-starter="check"]')).to_have_count(0)
         block = page.evaluate(START_BLOCK)
         assert max(block["lefts"]) - min(block["lefts"]) < 1, block["lefts"]
-        assert len(set(block["greetingLines"])) == 2, block["greetingLines"]
-        assert len(set(block["tops"])) == 1, block["tops"]
+        assert block["greeting"] == "What should we look into?"
+        assert abs(block["greetingCenter"] - block["fieldCenter"]) < 1, block
+        assert all(b - a >= 44 for a, b in zip(block["tops"], block["tops"][1:])), block
         assert max(block["widths"]) - min(block["widths"]) < 1, block
         expect(starters.locator(".starter-icon")).to_have_count(3)
         assert min(block["heights"]) >= 44, block["heights"]
@@ -210,19 +213,20 @@ def test_an_account_with_chats_gets_predicted_questions_from_the_first_frame(bro
         page.reload(wait_until="domcontentloaded")
 
         visible = page.locator("#composerStarters .composer-starter:visible")
-        # Three predicted, in one row, without "Check an AI answer".
-        expect(visible).to_have_text([item["label"] for item in PREDICTED])
+        expect(visible).to_have_text([item["question"] for item in PREDICTED])
         assert asked == ["POST"]
-        # A solid fill from the high-contrast fallback would paint a square
-        # over the history illustration on every personal suggestion.
         icons = visible.evaluate_all("""buttons => buttons.map(button => {
-            const icon = getComputedStyle(button, '::before');
-            return [icon.backgroundImage, icon.backgroundColor, icon.maskImage];
+            const icon = button.querySelector('svg.starter-icon');
+            return [getComputedStyle(button, '::before').content, icon.getBoundingClientRect().width,
+                    icon.querySelector('path').getAttribute('d')];
         })""")
-        for image, color, mask in icons:
-            assert "ios-suggestions.svg" in image
-            assert color == "rgba(0, 0, 0, 0)"
-            assert mask == "none"
+        assert all(content == "none" and width > 0 for content, width, _ in icons)
+        assert len({path for _, _, path in icons}) == 3
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(visible).to_have_text([item["label"] for item in PREDICTED])
+        expect(visible.first.locator(".starter-icon")).to_be_hidden()
+        page.set_viewport_size({"width": 1400, "height": 900})
+        expect(visible).to_have_text([item["question"] for item in PREDICTED])
         page.locator('[data-starter="predicted"]').first.click()
         expect(page.locator("#questionInput")).to_have_value(PREDICTED[0]["question"])
         page.fill("#questionInput", "")

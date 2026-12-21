@@ -4,6 +4,7 @@
 (function () {
   const header = document.getElementById('mobileConversationActions');
   const sidebarViews = document.getElementById('mobileSidebarViews');
+  const sidebar = sidebarViews?.closest('.sidebar');
   const actions = document.getElementById('consensusFooterActions');
   const views = document.getElementById('viewSwitch');
   if (!header || !sidebarViews || !actions || !views) return;
@@ -50,7 +51,8 @@
       toggle.setAttribute('aria-label', label);
       toggle.title = label;
     }
-    const movedViews = place(views, mobile ? sidebarViews : homes.get(views).parentElement);
+    const inSidebar = mobile || (sidebar && !sidebar.classList.contains('collapsed'));
+    const movedViews = place(views, inSidebar ? sidebarViews : homes.get(views).parentElement);
     if (movedViews && focusedView && mobile) document.getElementById('toggleSidebarButton')?.focus({preventScroll:true});
     else if ((movedActions && focusedAction && !actions.hidden) || (movedViews && focusedView)) focused.focus({preventScroll:true});
     scheduleEdge();
@@ -150,6 +152,7 @@
   media.addEventListener('change', sync);
   const observer = new MutationObserver(sync);
   observer.observe(document.body, {attributes:true, attributeFilter:['class']});
+  if (sidebar) observer.observe(sidebar, {attributes:true, attributeFilter:['class']});
   if (footer) observer.observe(footer, {attributes:true, attributeFilter:['hidden']});
   if (output) observer.observe(output, {attributes:true, attributeFilter:['hidden','class']});
   if (watch) observer.observe(watch, {attributes:true, attributeFilter:['hidden']});

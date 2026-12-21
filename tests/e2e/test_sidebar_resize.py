@@ -143,17 +143,15 @@ def test_keyboard_resizing_and_collapsed_or_narrow_sidebars(app_page):
     assert _geometry(page)["sidebar"] == 480
 
 
-# Opening the sidebar, the Chat | Watches switch once jumped 130 px
-# in one frame; closing it, two panel glyphs stood side by side for about
-# 200 ms. Sampled per frame: the switch glides with the column, and there is
-# only ever one toggle.
+# Only one panel glyph may be visible during the handover. The reading
+# column glides while the switch changes between a row and the top bar.
 _FRAMES = """(ms) => new Promise(resolve => {
   const shown = el => { const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
     let o = 1; for (let n = el; n && n.nodeType === 1; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
   const x = el => el.getBoundingClientRect().x;
   const out = [], t0 = performance.now();
   const step = () => {
-    out.push({ switchX: x(document.querySelector('#viewSwitch')),
+    out.push({ columnX: x(document.querySelector('.container')),
       floatToggle: shown(document.querySelector('#toggleSidebarButton')), floatToggleX: x(document.querySelector('#toggleSidebarButton')),
       panelToggle: shown(document.querySelector('#sidebarToggleInner')), panelToggleX: x(document.querySelector('#sidebarToggleInner')) });
     if (performance.now() - t0 < ms) requestAnimationFrame(step); else resolve(out);
@@ -163,7 +161,7 @@ _FRAMES = """(ms) => new Promise(resolve => {
 
 
 def _assert_one_of_each(frames):
-    steps = [abs(b["switchX"] - a["switchX"]) for a, b in zip(frames, frames[1:])]
+    steps = [abs(b["columnX"] - a["columnX"]) for a, b in zip(frames, frames[1:])]
     assert sum(1 for s in steps if s > 0.5) >= 4, steps
     assert max(steps) < 0.6 * sum(steps), steps
     assert not [f for f in frames if f["floatToggle"] > 0 and f["panelToggle"] > 0
@@ -175,8 +173,13 @@ def test_toggle_and_switch_move_with_the_sidebar(app_page, get_console_errors):
     _open_sidebar(page)
     page.locator("#sidebarToggleInner").click()
     _assert_one_of_each(page.evaluate(_FRAMES, 700))
+    expect(page.locator(".app-mobile-header #viewSwitchWatches")).to_be_visible()
     page.locator(".app-nav-float .sidebar-toggle").click()
     _assert_one_of_each(page.evaluate(_FRAMES, 700))
+    expect(page.locator(".sidebar #viewSwitchWatches")).to_be_visible()
+    expect(page.locator(".sidebar #viewSwitchConsensus")).to_be_hidden()
+    assert page.evaluate("""() => getComputedStyle(document.querySelector('.sidebar')).backgroundColor
+        === getComputedStyle(document.body).backgroundColor""")
     assert get_console_errors() == []
 
 

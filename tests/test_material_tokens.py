@@ -147,7 +147,7 @@ def test_a_raised_surface_lifts_the_same_in_light_and_dark():
     assert abs(light - dark) <= 0.5, (light, dark)
 
 
-def test_the_sidebar_is_one_quiet_step_off_the_page():
+def test_the_overlay_drawer_is_one_quiet_step_off_the_page():
     """Darker than the white page, lighter than the black one, by the same
     seen amount, and less than a raised surface."""
     for tokens in THEMES.values():
@@ -518,11 +518,14 @@ def test_sidebar_head_stands_on_one_grid():
     rows = rule_body(desktop, ".sidebar-new-run, .sidebar-model-entry")
     for part in ("margin: 0", "column-gap: 10px", "min-height: 36px", "padding: 0 10px"):
         assert part in rows, part
-    assert "background: var(--well)" in rule_body(desktop, ".sidebar-new-run")
+    assert "--ground: inherit" in rule_body(desktop, ".sidebar")
+    assert "--sidebar-bg: var(--ground)" in rule_body(desktop, ".sidebar")
+    assert "background" not in rule_body(desktop, ".sidebar-new-run")
     titles = rule_body(desktop, ".sidebar .bookmark, .sidebar .chat-project, .sidebar .chat-project-empty")
     assert "font-size: var(--font-size-sm)" in titles
-    assert "font-weight: var(--font-weight-semibold)" in rule_body(desktop, ".chat-list-heading")
-    assert "width: 18px; height: 18px" in rule_body(desktop, ".sidebar-new-run svg, .sidebar-model-entry > svg")
+    assert "font-weight: var(--font-weight-medium)" in rule_body(desktop, ".chat-list-heading")
+    glyphs = ".sidebar-new-run svg, .sidebar-model-entry > svg, .sidebar .view-switch-btn svg"
+    assert "width: 20px; height: 20px" in rule_body(desktop, glyphs)
     assert "var(--sidebar-gutter, 0px)" in rule_body(desktop, ".sidebar > .sidebar-content")
     assert "padding-left: 10px" in rule_body(desktop, ".sidebar .bookmark")
     assert "padding: 4px 10px" in rule_body(desktop, ".chat-list-heading")

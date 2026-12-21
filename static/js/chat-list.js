@@ -3,9 +3,8 @@
 // App.chatList: the order of the chats in the sidebar. The account's
 // projects come first under "Projects" (chat-projects.js), each with its
 // chats below it, newest first; a project chat stands only there. Pinned
-// chats follow under "Pinned"; the others newest first under quiet date
-// headings: Today, Yesterday, Previous 7 days, Previous 30 days, then the
-// month, then the year.
+// chats follow under "Pinned"; the others newest first under "Recent chats"
+// on desktop or calendar headings in the overlay drawer.
 //
 // firebase.js and run-view.js add, settle and remove rows wherever a chat
 // appears; none of them knows about headings. This module watches the list
@@ -27,6 +26,8 @@
 
   const HEADING = "chat-list-heading";
   const PINNED = Object.freeze({ key: "pinned", label: "Pinned", rank: 0 });
+  const RECENT = Object.freeze({ key: "recent", label: "Recent chats" });
+  const desktop = window.matchMedia?.("(min-width: 1100px)");
   const TODAY = Object.freeze({ key: "today", label: "Today", rank: 1 });
   const YESTERDAY = Object.freeze({ key: "yesterday", label: "Yesterday", rank: 2 });
   const WEEK = Object.freeze({ key: "week", label: "Previous 7 days", rank: 3 });
@@ -188,7 +189,7 @@
       setClass(row, "is-folded", false);
     }
 
-    const groupFor = groupsAt(now);
+    const groupFor = desktop?.matches ? () => RECENT : groupsAt(now);
     const sections = [];
     if (pinned.length) sections.push({ group: PINNED, rows: pinned });
     for (const row of others) {
@@ -273,6 +274,7 @@
     const sidebar = container.closest(".sidebar");
     if (sidebar) new MutationObserver(watchMore).observe(sidebar, { attributes: true, attributeFilter: ["class"] });
     phone?.addEventListener?.("change", watchMore);
+    desktop?.addEventListener?.("change", sync);
     sync();
   }
 
