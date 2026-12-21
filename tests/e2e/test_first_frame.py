@@ -486,6 +486,7 @@ def test_the_start_field_stays_put_and_grows_downward(browser, phase4_server):
         _routes(page)
         page.goto(phase4_server + "/app")
         _settled(page)
+        expect(page.locator(".chat-input-container")).to_have_css("height", "102px")
         page.evaluate(TRACK_FIELD)
         page.locator("#questionInput").click()
         page.keyboard.type("A first line")
