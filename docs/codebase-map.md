@@ -767,30 +767,30 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe. Unter dem Film
 erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
 `.lc-credits` nennt die Quellen und die nachgestellten Teile der Demo.
 
-- `#workspace`, `#websites` und `#watch` sind eigene Abschnitte mit je einem
-  Kurzfilm. Das Jinja-Makro `reel` verbindet den Player mit den zeitgesteuerten
-  Untertiteln der jeweiligen Szene. Der optionale Link aus `live_watch_path`
-  steht beim Preisalarm. `public-nav.js` markiert den sichtbaren Abschnitt.
-  Auf der Startseite verlinkt die Leiste die Filme, auf den übrigen Seiten
-  Topics und Questions. Die Fußzeile enthält beide Links überall.
-- `request.state.language` wählt `static/landing/films/{de,en}/`. Pro Sprache
-  gibt es für `demo`, `pc`, `web` und `watch` jeweils `-light` und `-dark` als
-  MP4 mit vorangestellten Metadaten und WebP-Vorschaubild. Beide Varianten
-  eines Films haben denselben Schnitt. Beim Wechsel der Farbe behält
+- Die Sprungmarken `#websites`, `#workspace` und `#watch` öffnen die Beispiele
+  im selben Abschnitt. `static/js/landing-examples.js` setzt `data-example`
+  für `public-nav.js` und schaltet die inaktiven Ansichten per `inert` ab.
+  Im Beispielbrowser wechselt der Besucher zwischen drei Produktfotos aus
+  `static/landing/`. Die simulierte Watch behält die Farbauswahl und zeigt auf
+  Wunsch die Preismeldung. Beides läuft lokal ohne Kontozugriff oder Anfrage
+  beim Shop. Der optionale Link aus `live_watch_path` führt zur echten Watch.
+- `request.state.language` wählt `static/landing/films/{de,en}/demo` mit
+  `-light` und `-dark` als MP4 mit vorangestellten Metadaten und WebP-Vorschaubild.
+  Beide Varianten haben denselben Schnitt. Beim Wechsel der Farbe behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
   Landingpage. Die App-Einstellung bleibt unberührt.
-- Die Player setzen die Videoquelle erst beim Start. Ein IntersectionObserver
-  pausiert unsichtbare Videos. Bei reduzierter Bewegung oder aktiviertem
+- Der Player setzt die Videoquelle erst beim Start. Ein IntersectionObserver
+  pausiert den unsichtbaren Film. Bei reduzierter Bewegung oder aktiviertem
   Datensparmodus startet der Film nur auf Wunsch. Ohne JavaScript bleiben die
-  Vorschauen und direkte Videolinks. Die CSS-Dateien `landing-chat.css` und
-  `landing-scenes.css` gehören zum Bundle `home`.
-- Die verlinkte Beispielseite `/demo/sunday-ride` (deutsch mit Präfix `/de`)
-  rendert über `pages.sunday_ride` die Vorlage `sunday_ride.html`.
-  `sunday-ride.js` zeichnet das Höhenprofil aus den Beispieldaten und
-  schaltet zwischen zwei Strecken um. Es gibt keine Abfrage von Standort
-  oder Kontodaten. Die Seite verwendet die serverseitige Übersetzung und
-  ist mit `noindex` ausgezeichnet.
+  Vorschau, der direkte Film-Link und statische Beispiele sichtbar.
+- Die Startseite und die separate Beispielseite `/demo/sunday-ride` (deutsch
+  mit Präfix `/de`, `pages.sunday_ride`, `noindex`) verwenden gemeinsam
+  `partials/sunday_ride.html`, `sunday-ride.css` und `sunday-ride.js`.
+  Die Auswahl wechselt Foto und Tourdaten. Das Höhenprofil ist mit Zeiger,
+  Finger und Tastatur bedienbar. Es gibt keine Abfrage von Standort oder
+  Kontodaten. Die Startseite lädt das Stylesheet mit `landing-chat.css` und
+  `landing-scenes.css` im Bundle `home`.
 - `#models` zeigt alle Modellfamilien direkt aus `cfg.PROVIDERS`. Versionsangaben
   und Presets gehören in die App. Der Pro-Hinweis erklärt den beschränkten
   Zugang während der Testphase. `/about` und `/ai-model-comparison` nutzen

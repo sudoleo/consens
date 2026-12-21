@@ -141,7 +141,8 @@
         return box.top <= marker && box.bottom > marker;
       };
       const inDemo = inView(demo);
-      const section = scenes.find(inView)?.id || (inDemo ? "harness" : "product");
+      const scene = scenes.find(inView);
+      const section = scene?.dataset.example || scene?.id || (inDemo ? "harness" : "product");
       if (section === current) return;
       current = section;
       for (const link of links) {
@@ -156,6 +157,9 @@
       window.requestAnimationFrame(update);
     }
 
+    for (const scene of scenes) {
+      new MutationObserver(schedule).observe(scene, { attributeFilter: ["data-example"] });
+    }
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
     window.addEventListener("pageshow", update);

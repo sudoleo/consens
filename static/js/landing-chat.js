@@ -19,7 +19,6 @@
   const sample = document.querySelector(".ride-link");
   const dark = () => root.classList.contains("dark-mode");
   const source = el => dark() ? el.dataset.dark : el.dataset.light;
-  const clips = [...document.querySelectorAll(".reel")].map(setupClip);
   let shown = -1;
   let visible = false;
   let stopped = false;
@@ -138,9 +137,7 @@
   video.addEventListener("timeupdate", progress);
   video.addEventListener("playing", () => {
     figure.classList.add("lc-playing", "lc-ready");
-    for (const clip of clips) clip.media.pause();
   });
-  video.addEventListener("pause", scheduleClips);
   video.addEventListener("pause", () => figure.classList.remove("lc-playing"));
   video.addEventListener("error", () => {
     clearTimeout(timer);
@@ -200,94 +197,6 @@
     autoplay();
   });
 
-  function setupClip(container) {
-    const media = container.querySelector("video");
-    const toggle = container.querySelector(".play-clip");
-    const expandClip = container.querySelector(".expand");
-    const bar = container.querySelector("input");
-    const remaining = container.querySelector(".reel-clock");
-    const captions = [...container.querySelectorAll("[data-at]")];
-    const clip = { container, media, ratio: 0, stopped: false, poster: media.getAttribute("poster") };
-    const sync = () => {
-      const time = media.currentTime;
-      const active = captions.filter(line => at(line) <= time).pop();
-      captions.forEach(line => line.setAttribute("aria-hidden", String(line !== active)));
-      bar.value = time;
-      bar.style.setProperty("--progress", Math.min(100, 100 * time / bar.max) + "%");
-      remaining.textContent = clock(Math.ceil(Math.max(0, bar.max - time - .015)));
-      toggle.setAttribute("aria-label", media.ended ? toggle.dataset.label :
-        media.paused ? toggle.dataset.show : toggle.dataset.hide);
-      container.classList.toggle("playing", !media.paused && !media.ended);
-      container.classList.toggle("ended", media.ended);
-    };
-    function start() {
-      clip.stopped = false;
-      for (const other of clips) if (other !== clip) other.media.pause();
-      video.pause();
-      if (!media.hasAttribute("src")) media.src = source(media);
-      if (media.ended) media.currentTime = 0;
-      media.muted = true;
-      media.play().catch(sync);
-    }
-    function flip() {
-      if (media.paused) start();
-      else {
-        clip.stopped = true;
-        media.pause();
-      }
-    }
-    clip.start = start;
-    for (const event of ["play", "pause", "timeupdate", "seeked", "ended", "loadedmetadata"]) {
-      media.addEventListener(event, sync);
-    }
-    media.addEventListener("ended", scheduleClips);
-    media.addEventListener("error", () => {
-      clip.stopped = true;
-      container.classList.remove("is-ready");
-    });
-    toggle.addEventListener("click", flip);
-    media.addEventListener("click", flip);
-    bar.addEventListener("input", () => {
-      if (media.paused) clip.stopped = true;
-      if (!media.hasAttribute("src")) media.src = source(media);
-      if (!media.readyState) media.load();
-      media.currentTime = Number(bar.value);
-    });
-    expandClip.hidden = !container.requestFullscreen && !media.webkitEnterFullscreen;
-    expandClip.addEventListener("click", () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else if (container.requestFullscreen) container.requestFullscreen().catch(() => { expandClip.hidden = true; });
-      else if (media.readyState) media.webkitEnterFullscreen();
-      else {
-        media.addEventListener("loadeddata", () => media.webkitEnterFullscreen(), { once: true });
-        start();
-      }
-    });
-    document.addEventListener("fullscreenchange", () => {
-      expandClip.setAttribute("aria-pressed", String(document.fullscreenElement === container));
-    });
-    container.classList.add("is-ready");
-    sync();
-    return clip;
-  }
-
-  let clipTimer;
-  function scheduleClips() {
-    if (!clips.length) return;
-    clearTimeout(clipTimer);
-    for (const clip of clips) {
-      if (document.hidden || (clip.ratio < .35 && !document.fullscreenElement && !clip.media.webkitDisplayingFullscreen)) {
-        clip.media.pause();
-      }
-    }
-    if (motion.matches || navigator.connection?.saveData || document.hidden || document.fullscreenElement) return;
-    clipTimer = setTimeout(() => {
-      if (!video.paused || clips.some(clip => !clip.media.paused)) return;
-      const candidates = clips.filter(clip => clip.ratio >= .75 && !clip.stopped && !clip.media.ended);
-      candidates.sort((a, b) => b.ratio - a.ratio)[0]?.start();
-    }, 180);
-  }
-
   // The two colour variants share the same edit, including every cue time.
   function switchSource(media) {
     const path = source(media);
@@ -317,11 +226,6 @@
       shown = -1;
       showChapter(Math.max(0, linkedChapter()));
       enableFilm();
-    }
-    for (const clip of clips) {
-      clip.media.poster = mode ? clip.media.dataset.darkPoster : clip.poster;
-      switchSource(clip.media);
-      clip.container.classList.add("is-ready");
     }
   }
 
@@ -353,19 +257,7 @@
     }, { rootMargin: "-54px 0px 0px", threshold: [0, .45] }).observe(figure.querySelector(".lc-device"));
   }
 
-
-  if (clips.length && "IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) clips.find(clip => clip.media === entry.target).ratio = entry.intersectionRatio;
-      scheduleClips();
-    }, { threshold: [0, .35, .5, .75, .95, 1], rootMargin: "-54px 0px 0px 0px" });
-    clips.forEach(clip => observer.observe(clip.media));
-    document.addEventListener("visibilitychange", scheduleClips);
-    document.addEventListener("fullscreenchange", scheduleClips);
-  }
   motion.addEventListener("change", () => {
-    if (motion.matches) clips.forEach(clip => clip.media.pause());
-    scheduleClips();
     if (motion.matches) video.pause();
     autoplay();
   });

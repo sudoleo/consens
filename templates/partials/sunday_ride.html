@@ -1,0 +1,44 @@
+<section id="ct-page" class="ct-piece ct-route" aria-label="Sunday Ride · Morgenrot">
+  <div class="ct-banner">
+    <img src="{{ asset_url('/static/landing/lake-carezza.jpg') }}" loading="lazy" decoding="async" alt="" class="ct-scenery" width="1080" height="720">
+    <img src="{{ asset_url('/static/landing/stelvio-road.jpg') }}" loading="lazy" decoding="async" alt="" class="ct-scenery" width="1280" height="720" hidden>
+    <div class="ct-topline">
+      <div class="ct-brand" data-i18n-skip>
+        <svg viewBox="0 0 42 27" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7">
+          <path d="M1 21h40M10 25h22M4 14l-2-1M8 9 5 6m10-1-1-3m7 3V1m6 4 1-3m6 7 3-3m1 8 2-1"/>
+          <path d="M10 21a11 11 0 0 1 22 0" fill="currentColor"/>
+        </svg>Morgenrot
+      </div>
+      <div class="ct-routes" role="group" aria-label="Routes" hidden>
+        <button type="button" id="short" aria-pressed="true">Lake loop</button>
+        <button type="button" id="long" aria-pressed="false">Pass loop</button>
+      </div>
+    </div>
+    <div class="ct-caption">
+      <h3 id="ct-lake-title">Along the <em>lake</em></h3>
+      <h3 id="ct-pass-title" hidden>Over the <em>pass</em></h3>
+      <div class="ct-meet">Sunday, 9 am · Market Café</div>
+    </div>
+  </div>
+  <div class="ct-paper">
+    <div class="ct-stats" aria-live="polite">
+      <div><b id="dist">36 km</b><span>Distance</span></div>
+      <div><b id="climb">217 m</b><span>Climbing</span></div>
+      <div><b id="time">1:30 h</b><span>Ride time</span></div>
+    </div>
+    <div class="ct-chart" hidden>
+      <div class="ct-charthead"><span>Elevation</span><output id="ct-position" for="ct-distance"></output></div>
+      <div class="ct-trace">
+        <svg viewBox="0 0 420 90" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="ct-fade" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".19"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
+          <path d="M0 88H420M0 48H420M0 8H420" stroke="currentColor" opacity=".22" stroke-dasharray="2 4"/>
+          <path id="area" fill="url(#ct-fade)"/>
+          <path id="track" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+          <path id="pin" d="M0 0V88" stroke="currentColor" opacity=".7" stroke-width="1.2"/>
+        </svg>
+        <span class="ct-dot"></span>
+        <input id="ct-distance" type="range" min="0" max="36" value="19" step="1" aria-label="Distance in kilometres">
+      </div>
+    </div>
+  </div>
+</section>

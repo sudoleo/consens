@@ -1,4 +1,4 @@
-"""Localized, theme-aware films and an interactive sample site."""
+"""Localized film, interactive examples and the standalone ride."""
 import re
 from pathlib import Path
 
@@ -27,14 +27,15 @@ def home(monkeypatch):
     return TestClient(app)
 
 
-def test_five_chapters_share_the_main_player_before_the_three_clips():
+def test_five_chapters_share_the_only_player_before_the_examples():
     assert LANDING.count("<h1") == 1
     assert LANDING.index('id="product"') < LANDING.index('id="demo-video"') < LANDING.index('id="models"')
     assert LANDING.count('id="demo-video"') == LANDING.count('class="lc-device"') == 1
     assert re.findall(r'data-at="([\d.]+)" aria-controls="demo-video"', LANDING) == [
         "0", "7", "21", "31.35", "42"]
     assert LANDING.count('class="lc-caption"') == 5
-    assert re.findall(r'<section class="scene" id="(.*?)"', LANDING) == ["workspace", "websites", "watch"]
+    assert re.findall(r'class="ct-choice" data-example="(.*?)"', LANDING) == ["websites", "workspace", "watch"]
+    assert LANDING.count("<video ") == 1
     assert "Venus" not in LANDING
     assert '<details class="lc-credits">' in LANDING
     assert "sample account and simulated replies" in LANDING
@@ -128,7 +129,7 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
     page = response.text
     assert "/i18n/" not in page
     for text in ("Frage stellen", "Demo ansehen", "Hinweise", "Korrektur", "Video abspielen",
-                 "Video pausieren", "Eine Watch prüft", "Beispielseite öffnen", "Modellübersicht",
+                 "Video pausieren", "Prüf den Preis", "Beispielseite öffnen", "Modellübersicht",
                  "Ein Abo gibt es noch nicht.", "Beispielchat starten", "Eine laufende Watch ansehen"):
         assert text in page
     assert 'href="/de/#watch"' in page and 'href="/de/ai-model-comparison"' in page
@@ -136,9 +137,14 @@ def test_german_home_is_complete_without_the_client_dictionary(home):
 
 
 @pytest.mark.parametrize("prefix,route", [("", "Pass loop"), ("/de", "Passrunde")])
-def test_localized_clips_and_sample_site(home, prefix, route):
+def test_localized_examples_and_sample_site(home, prefix, route):
     html = home.get(prefix + "/").text
-    assert html.count("<video ") == 4
+    assert html.count("<video ") == 1
+    assert route in html
+    assert html.count("data-photo=") == 3
+    assert 'src="https://www.specialized.com/' not in html
+    for colour in ("black", "grey", "teal"):
+        assert f'data-photo="/static/landing/allez-{colour}.avif' in html
     assert f'href="{prefix}/demo/sunday-ride"' in html
     assert "morningstar.com/markets/" in html and "gmt8press.com/flash/" in html
     assert ("specialized.com/de/de/" if prefix else "specialized.com/ie/en/") in html
