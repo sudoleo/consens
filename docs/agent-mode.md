@@ -1247,7 +1247,20 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Stelle mit bis zu `WIDEN_SENTENCES` = 2 Nachbarsätzen derselben Zeile an
   den Agenten (`widened_place`, die folgenden zuerst; nie über eine Zeile).
   Anlass: In Max' Lauf vom 2026-11-13 blieb so der klarste Befund (falsch,
-  zwei Prüfer) unberührt. Je Befund antwortet der Agent mit dem
+  zwei Prüfer) unberührt. **Naht:** Der Satzteiler schneidet auch nach einem
+  Datum oder einer Abkürzung; eine Stelle, die nur ein Stück eines Satzes ist
+  (`_whole`: offene runde Klammer, Gedankenstrich, Kleinbuchstabe oder
+  Abkürzung an der Schnittstelle), geht ebenso mit ihren Nachbarn. Links, die
+  hinter einem Satzende zitiert sind, gehören zu diesem Satz, nicht zum
+  nächsten (`_own_edges`); lässt der Agent sie weg, bleiben sie stehen
+  (`_keeps_citations`). Der Agent bekommt, was neben der Stelle steht und
+  bleibt (`surroundings`: `before`/`after`, je bis `BESIDE_CHARS`, bei einer
+  Zelle `column` und `row`). Wiederholt der korrigierte Satz davon
+  `REPEATED_WORDS` = 5 Wörter in Folge oder eine Nachbarzelle, die er vorher
+  nicht enthielt, wird er verworfen (`repeats`), ebenso bei anders offenen
+  runden Klammern (`brackets`). Anlass: Von 92 Korrekturen auf den eigenen
+  Konten (40 Tage bis 2026-12-21) standen sechs doppelt oder zerrissen im Text;
+  die Regeln treffen im Nachspiel genau diese. Je Befund antwortet der Agent mit dem
   korrigierten Satz oder mit `stands` und einer Begründung
   (`CORRECTION_REQUEST`, `read_reply`; ein einzelner Befund darf auch ohne
   seine Liste kommen); ein Satz gilt nur, wenn er die Form hält
@@ -1325,7 +1338,7 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   `agent_failure`, `correction_outcome`; `error`, wo das Lesen einer
   Antwort brach, die Sitzung endet dann trotzdem; `rejected` {Befund: Regel aus
   `REJECTIONS`: `missing`, `empty`, `unchanged`, `line_break`, `too_long`,
-  `too_short`, `cell_border`, `sentences`, `sentence_end`, `links`,
+  `too_short`, `cell_border`, `sentences`, `sentence_end`, `repeats`, `brackets`, `links`,
   `pictures`, `markdown`, `link_not_found`, `link_unchecked`, `place`}; eine
   Anfrage, deren korrigierte Sätze alle ihre Stelle verloren (`place`), hat
   den Ausgang `rejected`, nicht `settled`; nur eine `id` als Text nennt

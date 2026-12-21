@@ -94,8 +94,18 @@ CELL_GROWTH_CHARS = 120
 # next to it on the same line goes to the agent with up to this many of them,
 # so the place it may replace opens and closes its Markdown (Max's run of
 # 2026-11-13: a quote two reviewers called wrong stayed untouched because its
-# bold text ended in the next sentence).
+# bold text ended in the next sentence). So does a marked sentence that is
+# only a piece of one (_whole): the sentence splitter also cuts after a date
+# or an abbreviation.
 WIDEN_SENTENCES = 2
+# Of the words beside a place (surroundings), what goes to the agent on each side.
+BESIDE_CHARS = 200
+# This many words in a row from beside the place, new in the corrected
+# sentence, are a repetition (_repeats): names and figures alone stay below it.
+REPEATED_WORDS = 5
+# A neighbouring cell's text counts as repeated from this length on: "Ja" or
+# "2026" may stand in two columns.
+REPEATED_CELL_CHARS = 8
 
 STATES = ("open", "checking", "corrected", "disputed")
 _SEVERITY = {"wrong": 3, "doubtful": 2, "incomplete": 1}
@@ -117,7 +127,9 @@ CORRECTION_REQUEST = (
     "wrong.]\n{findings}\n\nFor each finding, give the sentence as it should stand in your answer, in the language "
     "it is written in, or in one sentence why it stands as it is. A finding with \"place\": \"table cell\" is the "
     "text of one cell of a table: give the cell's text as it should read, about as short as before, without | or a "
-    "line break. The app replaces only those sentences and cells, and takes one only with its pictures and Markdown "
+    "line break; \"column\" is its heading, \"row\" the other cells of its row. \"before\" and \"after\" are the words "
+    "directly beside the sentence in your answer: they stay there as they are, so the sentence stands between them. "
+    "The app replaces only those sentences and cells, and takes one only with its pictures and Markdown "
     "as they were, its links too, where a link may also point to a source a reviewer named for that finding, in "
     "place of one or added, and with at most one sentence more. Reply with only this JSON object: "
     '{{"findings": [{{"id": "...", "sentence": "..."}}, {{"id": "...", "stands": "..."}}]}}')
@@ -142,6 +154,8 @@ REJECTIONS = {
     "too_long": "far more text than the sentence", "too_short": "less than half of the sentence",
     "cell_border": "a | or more than its table cell", "sentences": "more than one sentence more",
     "sentence_end": "no end of a sentence where the sentence had one",
+    "repeats": "words that already stand directly beside the sentence and stay there",
+    "brackets": "a round bracket opened or closed that the sentence did not leave so",
     "links": "a link to an address that is neither one of the sentence's nor a source a reviewer named for it, "
              "or one of its links left out",
     "pictures": "its pictures changed", "markdown": "Markdown left open",
@@ -607,6 +621,21 @@ _EMPHASIS_RUN = re.compile(r"\*+|_+")
 # range or "about" ("3~5 days", "~36 euros") and "~~~" are text.
 _STRIKE = re.compile(r"~~(?=[^\s~])[\s\S]*?[^\s~]~~(?=[^~]|$)")
 _TILDES = re.compile(r"~+")
+# Links cited after a sentence's end, alone or several, in round brackets or
+# not ("… 37,9). [Quelle](…)", "… 37,9. ([A](…), [B](…))"). The sentence
+# splitter counts them to the sentence that follows.
+_CITED_LINK = r"\[[^\[\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+\"[^\"\n]*\")?\)"
+_CITED_NEXT = r"[ \t]*(?:[,;·/][ \t]*)?"
+_CITATION = rf"(?:\({_CITED_LINK}(?:{_CITED_NEXT}{_CITED_LINK})*\)|(?<!!){_CITED_LINK})"
+_CITATIONS = re.compile(rf"[ \t]*{_CITATION}(?:{_CITED_NEXT}{_CITATION})*\.?")
+_LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?")
+# Signs a sentence may open with before its first word.
+_OPENING_SIGNS = " \t*_~`„“\"'»«›‹([¿¡"
+# The end of a piece that the next one goes on: an initial ("D.A."), or a
+# short abbreviation or a number before a number ("Okt. 2025", "8. 12.").
+_INITIAL_END = re.compile(r"(?:^|[\s.(])[^\W\d_]\.$")
+_SHORT_END = re.compile(r"(?:^|[\s.(])(?:[^\W\d_]{1,4}|\d{1,2})\.$")
+_WORD = re.compile(r"\w+")
 # Query parameters that only say where a click came from: OpenAI's search
 # hands every page out with "utm_source=openai", a model copies it or not.
 _TRACKER = re.compile(r"utm_\w+|fbclid|gclid|msclkid", re.IGNORECASE)
@@ -853,17 +882,25 @@ def correction_items(answer, findings):
 
 def widened_place(answer, spans, first, last):
     """(start, end) of a safe place for the sentences ``first`` to
-    ``last`` (numbers in ``spans``): those sentences, or where their
-    emphasis, code or formula runs on, with up to WIDEN_SENTENCES of the
-    sentences next to them on the same line, the following ones first; None
-    when no such place is safe."""
+    ``last`` (numbers in ``spans``), each with the links cited after it and
+    without those of the sentence before (_own_edges). Where they are only a
+    piece of a sentence (_whole) or their emphasis, code or formula runs on,
+    with up to WIDEN_SENTENCES of the sentences next to them on the same
+    line, the following ones first; a piece that no neighbour completes
+    stays the place it is. A table cell is one place as it stands. None when
+    no such place is safe."""
     start, end = spans[first - 1][0], spans[last - 1][1]
-    if safe_place(answer, start, end):
+    if in_table(answer, start):
+        return (start, end) if safe_place(answer, start, end) else None
+    start, end = _own_edges(answer, start, end)
+    safe = safe_place(answer, start, end)
+    if safe and _whole(answer, start, end):
         return start, end
-    if _balanced(answer[start:end]) and not _cuts_formula(answer, start, end):
+    if not safe and _balanced(answer[start:end]) and not _cuts_formula(answer, start, end):
         # Not the Markdown: a line break, a block, a length that widening
         # cannot mend.
         return None
+    closed = (start, end) if safe else None
     for before_count in range(WIDEN_SENTENCES + 1):
         for after_count in range(WIDEN_SENTENCES + 1 - before_count):
             if not before_count and not after_count:
@@ -871,9 +908,74 @@ def widened_place(answer, spans, first, last):
             if first - before_count < 1 or last + after_count > len(spans):
                 continue
             wide_start, wide_end = spans[first - before_count - 1][0], spans[last + after_count - 1][1]
-            if "\n" not in answer[wide_start:wide_end] and safe_place(answer, wide_start, wide_end):
-                return wide_start, wide_end
-    return None
+            if "\n" in answer[wide_start:wide_end]:
+                continue
+            wide_start, wide_end = _own_edges(answer, wide_start, wide_end)
+            if safe_place(answer, wide_start, wide_end):
+                if _whole(answer, wide_start, wide_end):
+                    return wide_start, wide_end
+                closed = closed or (wide_start, wide_end)
+    return closed
+
+
+def _citations_end(answer, at):
+    """Where the links cited at ``at`` for the sentence that ends there
+    stop, or ``at`` where none are. Links without brackets count only before
+    a new sentence or the line's end: "[Destatis](…) meldet …" begins one."""
+    match = _CITATIONS.match(answer, at, _line_of(answer, at, at)[1])
+    if not match:
+        return at
+    rest = answer[match.end():_line_of(answer, at, at)[1]].lstrip(_OPENING_SIGNS)
+    if match.group().lstrip().startswith("(") or not rest or rest[0].isupper():
+        return match.end()
+    return at
+
+
+def _own_edges(answer, start, end):
+    """The place without the links cited for the sentence before it, and
+    with those cited for its own last one."""
+    line_start, _ = _line_of(answer, start, end)
+    if _LIST_MARKER.sub("", answer[line_start:start]).strip():
+        own = _citations_end(answer, start)
+        while own < end and answer[own] in " \t":
+            own += 1
+        # Only citations: the sentence they belong to has to come along (_whole).
+        start = own if own < end else start
+    return start, max(end, _citations_end(answer, end))
+
+
+def _goes_on(left, right):
+    """Whether ``right`` carries on the sentence ``left`` ends in, both on
+    one line: from the signs at the cut alone, no reading of the words."""
+    left, right = left.rstrip(), right.lstrip()
+    if not left or not right:
+        return False
+    if right[0] in ")]–—-,;:.…!?/%&+=":
+        return True
+    word = right.lstrip(_OPENING_SIGNS)[:1]
+    return word.islower() or bool(_INITIAL_END.search(left)) or word.isdigit() and bool(_SHORT_END.search(left))
+
+
+def _open_brackets(text):
+    """(closed without an opening, opened without a closing) of the round
+    brackets in ``text``, those of links, code and formulas aside."""
+    closed = opened = 0
+    for char in _signs_only(text):
+        if char == "(":
+            opened += 1
+        elif char == ")":
+            closed, opened = (closed, opened - 1) if opened else (closed + 1, 0)
+    return closed, opened
+
+
+def _whole(answer, start, end):
+    """Whether the place holds whole sentences: replaced alone, a piece of
+    one leaves its other half beside a sentence that says it again."""
+    line_start, line_end = _line_of(answer, start, end)
+    lead = _LIST_MARKER.sub("", answer[line_start:start])
+    return (not any(_open_brackets(answer[start:end])) and not _goes_on(lead, answer[start:end])
+            and not (lead.strip() and _citations_end(answer, start) >= end)
+            and not _goes_on(answer[line_start:end], answer[end:line_end]))
 
 
 def table_cells(answer, items):
@@ -881,11 +983,98 @@ def table_cells(answer, items):
     return {key for key, (start, _, _) in items.items() if in_table(answer, start)}
 
 
-def correction_message(findings, items, cells=()):
+def _row_cells(line):
+    """The cells of a table row, each without the blanks around it."""
+    return [cell.strip() for cell in _CELL_BORDER.split(re.sub(r"(?<!\\)\|\s*$", "", line.strip()).removeprefix("|"))]
+
+
+def surroundings(answer, items):
+    """{id: what stands beside its place and stays}: ``before`` and
+    ``after``, the rest of its line; for a table cell ``column``, its
+    heading, and ``row``, the other cells of its row."""
+    found = {}
+    for key, (start, end, _) in items.items():
+        line_start, line_end = _line_of(answer, start, end)
+        if not in_table(answer, start):
+            found[key] = {"before": answer[line_start:start].strip(), "after": answer[end:line_end].strip()}
+            continue
+        number = len(_CELL_BORDER.findall(answer[line_start:start])) - 1
+        head = None
+        for line in reversed(answer[:line_start].split("\n")[:-1]):
+            if not _TABLE_LINE.match(line):
+                break
+            head = line
+        heads = _row_cells(head) if head is not None else []
+        cells = _row_cells(answer[line_start:line_end])
+        found[key] = {"column": heads[number] if 0 <= number < len(heads) else "",
+                      "row": [cell for index, cell in enumerate(cells) if index != number and cell]}
+    return found
+
+
+def _beside_for_agent(beside):
+    """``surroundings`` of one place as the request gives them, clipped to
+    the words next to it."""
+    before, after = beside.get("before") or "", beside.get("after") or ""
+    if len(before) > BESIDE_CHARS:
+        before = "…" + before[-BESIDE_CHARS:].partition(" ")[2]
+    if len(after) > BESIDE_CHARS:
+        after = after[:BESIDE_CHARS].rpartition(" ")[0] + "…"
+    row = [_clip(cell, BESIDE_CHARS) for cell in beside.get("row") or ()]
+    return {name: value for name, value in (("column", _clip(beside.get("column"), BESIDE_CHARS)), ("row", row),
+                                            ("before", before), ("after", after)) if value}
+
+
+def _words(text):
+    return [word.casefold() for word in _WORD.findall(_LINK_TARGET.sub("]", text))]
+
+
+def _repeats(before, after, beside):
+    """Whether ``after`` says again what stands beside its place and
+    ``before`` did not say: the answer would read it twice."""
+    old, new = _words(before), _words(after)
+
+    def runs(words):
+        return {tuple(words[at:at + REPEATED_WORDS]) for at in range(len(words) - REPEATED_WORDS + 1)}
+    fresh = runs(new) - runs(old)
+    if any(fresh & runs(_words(beside.get(side) or "")) for side in ("before", "after")):
+        return True
+    for cell in beside.get("row") or ():
+        words = _words(cell)
+        if len(" ".join(words)) >= REPEATED_CELL_CHARS and _holds(new, words) and not _holds(old, words):
+            return True
+    return False
+
+
+def _holds(words, part):
+    return any(words[at:at + len(part)] == part for at in range(len(words) - len(part) + 1))
+
+
+def _keeps_citations(before, after):
+    """``after`` with the links cited after the end of ``before``, where it
+    left them out: the agent corrects the sentence, and what it cites stays
+    unless the reply links another page in its place."""
+    end, start = len(before), None
+    for match in re.finditer(r"[.!?…:;][*_\"'”’)\]]*(?=[ \t]*[(\[])", before):
+        cited = _CITATIONS.match(before, match.end())
+        if cited and cited.end() == end:
+            start = match.end()
+            break
+    if start is None:
+        return after
+    tail = before[start:]
+    own, linked = {_page(url) for url in _urls(before)}, {_page(url) for url in _urls(after)}
+    if {_page(url) for url in _urls(tail)} & linked or len(own - linked) <= len(linked - own):
+        return after
+    return after + tail
+
+
+def correction_message(findings, items, cells=(), beside=None):
     """The app's request of the correction pass: the findings as data, each
-    sentence exactly as it stands, a table cell's marked as one (``cells``)."""
+    sentence exactly as it stands, a table cell's marked as one (``cells``),
+    with what stands ``beside`` it (surroundings)."""
     data = [{"id": finding["id"], "sentence": items[finding["id"]][2],
              **({"place": "table cell"} if finding["id"] in cells else {}),
+             **_beside_for_agent((beside or {}).get(finding["id"], {})),
              "kind": finding["kind"], "reviewers": len(finding["voices"]), "notes": _plain(finding["notes"])}
             for finding in findings if finding["id"] in items]
     return CORRECTION_REQUEST.format(findings=json.dumps({"findings": data}, ensure_ascii=False))
@@ -897,7 +1086,7 @@ def read_corrections(text, items, sources=None, cells=()):
     return read_reply(text, items, sources, cells)[0]
 
 
-def read_reply(text, items, sources=None, cells=()):
+def read_reply(text, items, sources=None, cells=(), beside=None):
     """The agent's reply as (results, rejected, fault). ``results``: {id:
     ("corrected", sentence) | ("disputed", reason)}; what it does not
     settle, or a sentence that would no longer be one (a new line, a table's
@@ -908,7 +1097,8 @@ def read_reply(text, items, sources=None, cells=()):
     {id: the addresses the reviewers named for that finding}, which a
     corrected sentence's link may point to (shape_rule; whether such a page
     exists is checked after, new_links). ``cells``: the ids whose place is a
-    table cell (shape_rule)."""
+    table cell (shape_rule). ``beside``: what stands next to each place
+    (surroundings), which a corrected sentence may not say again."""
     from app.services.agent_audit import _read_json
     data, _ = _read_json(text)
     if not isinstance(data, (dict, list)):
@@ -929,8 +1119,10 @@ def read_reply(text, items, sources=None, cells=()):
         start, end, before = items[key]
         sentence, stands = item.get("sentence"), item.get("stands")
         if isinstance(sentence, str) and sentence.strip() and sentence.strip() != before.strip():
-            sentence = sentence.strip()
+            sentence = _keeps_citations(before.strip(), sentence.strip())
             rule = shape_rule(before.strip(), sentence, (sources or {}).get(key, ()), cell=key in cells)
+            if not rule and _repeats(before, sentence, (beside or {}).get(key, {})):
+                rule = "repeats"
             if rule:
                 rejected[key] = rule
                 continue
@@ -1020,8 +1212,8 @@ def shape_rule(before, after, sources=(), cell=False):
     (REJECTIONS), or None where it can stand there: one line, neither a
     fragment nor far longer, at most one sentence more (a correction, not a
     paragraph in its place), ending as a sentence where ``before`` did (links
-    cited after its end count as ended), with its pictures and Markdown
-    closed, striking through nothing ``before`` did not, and with its links (_urls, by the page however written,
+    cited after its end count as ended), its round brackets as ``before``
+    left them, with its pictures and Markdown closed, striking through nothing ``before`` did not, and with its links (_urls, by the page however written,
     _page): each to a page it had or to one of ``sources`` (the reviewers' sources for
     this finding: a better page for the corrected figure, which new_links
     still has to find), and at most as many of its own addresses gone as
@@ -1043,8 +1235,10 @@ def shape_rule(before, after, sources=(), cell=False):
         return "sentences"
     if _CELL_BORDER.search(after) and not _CELL_BORDER.search(before):
         return "cell_border"
-    if _SENTENCE_END.search(before) and not _ends_sentence(after):
+    if _ends_sentence(before) and not _ends_sentence(after):
         return "sentence_end"
+    if _open_brackets(after) != _open_brackets(before):
+        return "brackets"
     if _RAW_LINK.search(after) and not _RAW_LINK.search(before):
         return "links"
     own, linked = {_page(url) for url in _urls(before)}, {_page(url) for url in _urls(after)}

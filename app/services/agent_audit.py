@@ -3098,11 +3098,11 @@ class AnswerAudit:
             results, skipped = {}, None
             try:
                 model = loop._routing_model()
-                cells = fb.table_cells(answer, items)
+                cells, beside = fb.table_cells(answer, items), fb.surroundings(answer, items)
                 results = self._corrections(
-                    model, fb.correction_message(due, items, cells), cancellation,
+                    model, fb.correction_message(due, items, cells, beside), cancellation,
                     fb.CORRECTION_SECONDS if left is None else min(fb.CORRECTION_SECONDS, left - REVIEW_TIME_MARGIN),
-                    items, self._finding_sources(due), cells, requests)
+                    items, self._finding_sources(due), cells, beside, requests)
                 if not results:
                     skipped = "unreadable"
             except ProviderCancelled:
@@ -3176,7 +3176,7 @@ class AnswerAudit:
                 named.update(filter(None, map(source_url, [note.get("source"), *_urls(str(note.get("note") or ""))])))
         return sources
 
-    def _corrections(self, model, message, cancellation, seconds, items, sources, cells, requests):
+    def _corrections(self, model, message, cancellation, seconds, items, sources, cells, beside, requests):
         """The pass's requests on one helper session (_correction_request)
         and what they settled ({id: result}, agent_review_feedback.read_reply;
         a new link only where its page was found within the pass's time,
@@ -3222,7 +3222,7 @@ class AnswerAudit:
                     if first_error is not None:
                         raise first_error
                     return {}
-                results, rejected, fault = fb.read_reply(value.text, items, sources, cells)
+                results, rejected, fault = fb.read_reply(value.text, items, sources, cells, beside)
                 new = fb.new_links(results, items)
                 for key, state in (fb.check_links(new, deadline - time.monotonic()) if new else {}).items():
                     # A link the sentence did not have stands only where its page was found in time.
