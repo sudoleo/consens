@@ -304,7 +304,7 @@ class AgentSessionStore:
             if agent is not None and (not agent.exists or (agent.to_dict() or {}).get("status") in {"stopped", "failed"}):
                 raise TurnStatusConflict("Worker session is not runnable")
             tokens, cost = reservation
-            daily = daily_snapshot.to_dict() or {}
+            daily = ledger = daily_snapshot.to_dict() or {}
             kind = (agent.to_dict() or {}).get("kind") if agent else None
             # The account holds the call's worst-case cost in micro-euros,
             # whatever kind of call it is (agent_quota.measured_charge).
@@ -347,7 +347,7 @@ class AgentSessionStore:
                 tx.set(active_ref, {"leases": leases})
             # The call is counted in the day's ledger it reserves from, not
             # on the user document (agent_quota.count_claim).
-            tx.set(daily_ref, agent_quota.count_claim(daily))
+            agent_quota.write_ledger(tx, self.db, daily_ref, ledger, agent_quota.count_claim(daily))
             return True
         return self._agent_transaction(uid, operation)
 

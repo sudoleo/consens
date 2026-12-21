@@ -248,6 +248,19 @@ import UniformTypeIdentifiers
                 == .pickFiles(FilePick(source: source, count: Bridge.maxPickCount, maxBytes: Bridge.maxFileBytes)))
     }
 
+    @Test func widgetAccessDecodesAsTheFixtureSays() throws {
+        let fixture = try #require(try Fixture.json("widget-access") as? [String: Any])
+        let calls = try #require(fixture["calls"] as? [[String: Any]])
+        let value = try #require(fixture["token"] as? String)
+        let token = try #require(OpsToken(value))
+        #expect(token.id == fixture["tokenId"] as? String)
+        let commands = try calls.map { call in
+            let request = try #require(call["request"])
+            return try BridgeRequest.decode(try JSONSerialization.data(withJSONObject: request)).get()
+        }
+        #expect(commands == [.widgetAccess(.status), .widgetAccess(.connect(token)), .widgetAccess(.disconnect)])
+    }
+
     @Test(arguments: try Fixture.refusals())
     func refusesWhatItCannotDo(_ refusal: Refusal) {
         #expect(BridgeRequest.decode(refusal.request) == .failure(refusal.failure), "\(refusal.why)")
@@ -266,7 +279,8 @@ import UniformTypeIdentifiers
         let fixture = try #require(try Fixture.json("replies") as? [String: NSDictionary])
         var replies: [String: BridgeReply] = [
             "done": .done(), "completed": .done(completed: true), "dismissed": .done(completed: false),
-            "refused": .refused(.tooLarge), "cancelled": .refused(.cancelled),
+            "refused": .refused(.tooLarge), "cancelled": .refused(.cancelled), "failed": .refused(.failed),
+            "disconnected": .widgetAccess(tokenId: nil),
             "picked": .picked([
                 PickedFile(name: "notes.txt", mime: "text/plain", size: 10, data: "SGFsbG8gV2VsdA=="),
                 PickedFile(name: "IMG_0001.jpeg", mime: "image/jpeg", size: 20 * 1024 * 1024, data: nil),
@@ -274,6 +288,8 @@ import UniformTypeIdentifiers
         ]
         let token = try #require(fixture["signedIn"]?["idToken"] as? String)
         replies["signedIn"] = .signedIn(idToken: token)
+        let tokenId = try #require(fixture["connected"]?["tokenId"] as? String)
+        replies["connected"] = .widgetAccess(tokenId: tokenId)
         #expect(Set(replies.keys) == Set(fixture.keys))
         for (name, reply) in replies {
             #expect(JSONSerialization.isValidJSONObject(reply.webObject))

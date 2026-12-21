@@ -1,0 +1,18 @@
+PRODUCT_NAME = ConsensWidget
+PRODUCT_BUNDLE_IDENTIFIER = io.consens.app.widget
+
+INFOPLIST_FILE = Config/ConsensWidget-Info.plist
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = consens
+CODE_SIGN_ENTITLEMENTS = Config/ConsensWidget.entitlements
+
+// WidgetKit calls the timeline provider and the refresh intent off the main
+// actor; only the views are main-actor, and SwiftUI says so itself. With
+// MainActor as the default, every provider and intent would need an opt-out.
+SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated
+
+ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME = Ground
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks

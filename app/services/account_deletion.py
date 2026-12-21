@@ -16,6 +16,7 @@ from app.services import (
     follow_challenges,
     memory_connections,
     notification_outbox,
+    ops_tokens,
     persistence_guard,
     share_snapshots,
     sign_in_links,
@@ -100,6 +101,8 @@ class FirestoreAccountDeletion:
             ("api_access", lambda: self._delete_api_access(uid)),
             # Tokens through which other AI tools read memory (routers/mcp.py).
             ("memory_connections", lambda: self._delete_memory_connections(uid)),
+            # Tokens with which an admin's iPhone widget reads the ops snapshot.
+            ("ops_tokens", lambda: self._delete_ops_tokens(uid)),
             # The account's workspace VM (agent_workspace.py): every chat's
             # folder, the browser and the sign-ins in it, before its record.
             ("agent_workspace", lambda: self._delete_agent_workspace(uid)),
@@ -245,6 +248,9 @@ class FirestoreAccountDeletion:
 
     def _delete_memory_connections(self, uid: str) -> None:
         memory_connections.delete_for_account(self._db, uid)
+
+    def _delete_ops_tokens(self, uid: str) -> None:
+        ops_tokens.delete_for_account(self._db, uid)
 
     def _delete_agent_workspace(self, uid: str) -> None:
         from app.services import agent_workspace

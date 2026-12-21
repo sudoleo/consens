@@ -2,6 +2,7 @@ PRODUCT_NAME = Consens
 PRODUCT_BUNDLE_IDENTIFIER = io.consens.app
 
 INFOPLIST_FILE = Config/Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/Consens.entitlements
 GENERATE_INFOPLIST_FILE = YES
 INFOPLIST_KEY_CFBundleDisplayName = consens
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
@@ -18,4 +19,7 @@ ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 
 LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks
+// The widget is embedded already signed; a strip while copying would break
+// that signature, so Xcode skips it with a warning. Its own build strips it.
+COPY_PHASE_STRIP = NO
 ENABLE_PREVIEWS = YES

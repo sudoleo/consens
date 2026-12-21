@@ -16,6 +16,11 @@ from app.core.observability import safe_exception
 _lock = threading.Lock()
 _health: dict[str, dict] = {}
 
+# States that need a look: /health/maintenance reports "degraded" for them
+# and the owner's widget counts them (ops_snapshot.py). "disabled" and
+# "stopped" are decisions, not faults.
+UNHEALTHY_STATES = frozenset({"failed", "restarting", "degraded"})
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()

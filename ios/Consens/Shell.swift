@@ -4,6 +4,7 @@ import Foundation
 import Observation
 import UIKit
 import WebKit
+import WidgetKit
 
 /// The one page the app shows, and what the app does for it.
 @Observable
@@ -24,6 +25,7 @@ final class Shell {
     let page: WebPage
     let chat: ChatSession
     private let launchDictation: LaunchDictation
+    private let widgetAccess: WidgetAccess
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
@@ -38,7 +40,12 @@ final class Shell {
     @ObservationIgnored private let memory: AppearanceMemory
     @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private var opening: URL?
+    /// The page the shell started on, or the one a widget opened: "Try
+    /// again" loads it again.
+    @ObservationIgnored private var entry: URL
     @ObservationIgnored private var loading: Task<Void, Never>?
+    /// Counts the loads, so that only the latest one moves the cover.
+    @ObservationIgnored private var visit = 0
     @ObservationIgnored private var watching: Task<Void, Never>?
     @ObservationIgnored private var uncovering: Task<Void, Never>?
     @ObservationIgnored private weak var webView: WKWebView?
@@ -47,10 +54,17 @@ final class Shell {
     @ObservationIgnored private var keyboardDelivery: Task<Void, Never>?
     @ObservationIgnored private var keyboardEdge: KeyboardMotion?
 
-    init(config: AppConfig, google: GoogleSignIn, memory: AppearanceMemory = AppearanceMemory()) throws {
+    init(
+        config: AppConfig, google: GoogleSignIn,
+        memory: AppearanceMemory = AppearanceMemory(store: Defaults()),
+        widgetCredentials: any OpsCredentialStore = KeychainCredentialStore(),
+        widgetSnapshots: (any OpsSnapshotCache)? = FileSnapshotCache.shared()
+    ) throws {
         self.config = config
         self.google = google
         self.memory = memory
+        entry = config.home
+        widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials, cache: widgetSnapshots)
         appearance = memory.remembered
         let relay = ShellRelay()
         let policy = HostPolicy(config: config)
@@ -106,10 +120,13 @@ final class Shell {
         }
     }
 
-    func start() {
+    /// Starts on `/app`, or on the page a widget's link named when that
+    /// link launched the app.
+    func start(at link: URL? = nil) {
         guard watching == nil else { return }
         watching = Task { [weak self] in await self?.reloadAfterCrashes() }
-        open(config.home)
+        entry = link.flatMap { AppLink.page(for: $0, at: config) } ?? config.home
+        open(entry)
         network.start { [weak self] in self?.networkReturned() }
         FilePicker.removeEarlierPicks()
     }
@@ -123,7 +140,16 @@ final class Shell {
 
     private func reconnect() {
         retrying = true
-        open(config.home)
+        open(entry)
+    }
+
+    /// A widget's link while the app runs. Only the links `AppLink` knows
+    /// open a page, and only of this origin: `HostPolicy` keeps it in the
+    /// shell.
+    func follow(_ link: URL) {
+        guard let page = AppLink.page(for: link, at: config) else { return }
+        entry = page
+        open(page)
     }
 
     /// SwiftUI's web view, once it stands in the window (ShellView).
@@ -139,17 +165,21 @@ final class Shell {
     }
 
     private func open(_ url: URL) {
-        loading?.cancel()
+        // The newer load replaces the older one in WebKit. Cancelling the
+        // older one's events would stop the page and the newer load with it
+        // (a widget's link right after the start), so they are only ignored.
+        visit += 1
+        let visit = visit
         opening = url
         let navigation = page.load(URLRequest(url: url, timeoutInterval: 15))
         loading = Task { [weak self] in
             do {
                 for try await event in navigation where event == .committed {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, self?.visit == visit else { return }
                     self?.arrived()
                 }
             } catch {
-                guard let self, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled, self.visit == visit else { return }
                 // A server that times out does not mean the phone is offline.
                 self.failed(self.network.offline ? .offline : .unavailable)
             }
@@ -354,6 +384,12 @@ final class Shell {
             return .done()
         case .pickFiles(let request):
             return await FilePicker.pick(request)
+        case .widgetAccess(let request):
+            // BridgeHandler answers only consens' own top frame: no other
+            // site can hand the widget a token or learn which one it holds.
+            let (reply, changed) = widgetAccess.handle(request)
+            if changed { WidgetCenter.shared.reloadAllTimelines() }
+            return reply
         }
     }
 
@@ -370,4 +406,18 @@ extension Bundle {
     var marketingVersion: String {
         object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
+}
+
+/// The app's remembered values in UserDefaults. In the app and not in
+/// ConsensKit: the widget links ConsensKit as well, and its privacy
+/// manifest names no UserDefaults use, because it has none.
+nonisolated final class Defaults: PreferenceStore {
+    private let defaults: UserDefaults
+
+    init(_ defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    func string(forKey key: String) -> String? { defaults.string(forKey: key) }
+    func set(_ value: Any?, forKey key: String) { defaults.set(value, forKey: key) }
 }

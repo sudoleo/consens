@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-21T14:32:05Z",
+  "answers": {
+    "running": 2,
+    "hours": [
+      {
+        "start": "2026-12-20T15:00:00Z",
+        "chats": 1,
+        "watches": 2,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T16:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T17:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T18:00:00Z",
+        "chats": 2,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T19:00:00Z",
+        "chats": 3,
+        "watches": 2,
+        "failed": 1
+      },
+      {
+        "start": "2026-12-20T20:00:00Z",
+        "chats": 1,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T21:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T22:00:00Z",
+        "chats": 0,
+        "watches": 3,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-20T23:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T00:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T01:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T02:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T03:00:00Z",
+        "chats": 0,
+        "watches": 2,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T04:00:00Z",
+        "chats": 1,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T05:00:00Z",
+        "chats": 0,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T06:00:00Z",
+        "chats": 2,
+        "watches": 4,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T07:00:00Z",
+        "chats": 4,
+        "watches": 2,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T08:00:00Z",
+        "chats": 3,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T09:00:00Z",
+        "chats": 5,
+        "watches": 1,
+        "failed": 1
+      },
+      {
+        "start": "2026-12-21T10:00:00Z",
+        "chats": 2,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T11:00:00Z",
+        "chats": 6,
+        "watches": 2,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T12:00:00Z",
+        "chats": 4,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T13:00:00Z",
+        "chats": 3,
+        "watches": 1,
+        "failed": 0
+      },
+      {
+        "start": "2026-12-21T14:00:00Z",
+        "chats": 2,
+        "watches": 1,
+        "failed": 0
+      }
+    ],
+    "previous_24h": {
+      "chats": 33,
+      "watches": 31,
+      "failed": 1
+    }
+  },
+  "people": {
+    "total": 412,
+    "active_24h": 17,
+    "signups_24h": 3,
+    "signups_7d": 11,
+    "paid": 9
+  },
+  "watches": {
+    "active": 23
+  },
+  "spend": {
+    "unit": "micro_eur",
+    "last_24h": 4210000
+  },
+  "seo": {
+    "week": {
+      "impressions": 1840,
+      "clicks": 96,
+      "position": 14.2
+    },
+    "previous_week": {
+      "impressions": 1510,
+      "clicks": 81,
+      "position": 15.0
+    }
+  },
+  "attention": [
+    {
+      "kind": "watches_failing",
+      "count": 2
+    },
+    {
+      "kind": "reported_pages",
+      "count": 1
+    }
+  ]
+}

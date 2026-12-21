@@ -452,6 +452,14 @@ def test_the_bridge_is_checked_on_both_sides(tmp_path):
         "tests/js/composer-keyboard.test.mjs": "reads ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/"}
 
 
+def test_the_widgets_snapshot_fixture_runs_the_server_test_that_must_produce_it(tmp_path):
+    root = tree(tmp_path, {"tests/test_ops_snapshot.py": "from app.services import ops_snapshot\n"})
+    plan = cc.select(root, ["ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/snapshot.json"])
+    assert plan.ios
+    assert plan.suites["backend"].files == {
+        "tests/test_ops_snapshot.py": "reads ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/"}
+
+
 def test_main_writes_the_plan_dev_ps1_runs_and_fails_without_the_base(repo, tmp_path, monkeypatch, capsys):
     tree(repo, {"scripts/check_changed.py": "", "tests/test_kept.py": "import app.kept\n", "tests/js/a.test.mjs": ""})
     _git(repo, "add", ".")

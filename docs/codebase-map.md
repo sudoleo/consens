@@ -478,6 +478,15 @@ synthetisiert daraus einen **Consensus** plus eine strukturierte
   App bleibt bei Fehlern weiterer Anfragen bedienbar. `ConsensUITests` prüft
   Kaltstart, erneutes Fokussieren und die erste Eingabe nach einem HTTP 503
   im Simulator auf einer lokalen Testseite. `dev.ps1 check ios` und der CI-Job `ios` führen den Test aus.
+  Das Widget „Übersicht“ (`ios/ConsensWidget`, WidgetKit; klein, mittel,
+  groß und drei Plätze auf dem Sperrbildschirm) liest
+  `GET /api/admin/ops-snapshot` mit einem eigenen Token aus dem
+  Schlüsselbund der App-Gruppe `group.io.consens.app`, nie mit der Sitzung
+  der Seite. Tippen öffnet `consens://admin`; die App lädt `/admin`, auch
+  beim Kaltstart (`WidgetLinkTests`). Die Logik liegt in `ConsensKit`
+  (`OpsSnapshot`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
+  `WidgetAccess`, `AppLink`); Details in [ios-app.md](ios-app.md) „Das
+  Widget“.
 - **Hosting**: Render. Der tägliche Render-Restart setzt weiterhin flüchtigen
   Prozess-State zurück; Retention/Cleanup läuft davon unabhängig periodisch
   im überwachten Background-Task (siehe §7).
@@ -668,7 +677,7 @@ entfernt.
 
 | Router | Zweck (Auswahl an Pfaden) |
 |---|---|
-| `admin.py` | `/api/admin/shares` (Filter `reported` = `reports_count > 0` nach Report-Anzahl bzw. `all` = neueste zuerst, jeweils in der Firestore-Abfrage vor dem Limit; `cursor`/`limit`, Antwort mit `has_more`/`next_cursor`, UI mit „Load more“), `/api/admin/shares/{id}/moderate`, `DELETE /api/admin/shares/{id}` (sofortiger Hard-Delete inklusive Watch/History/Followern), `/api/admin/models` (GET/POST; enthält auch die validierte `memory_edit`-Konfiguration), API-Key-Ausgabe/-Liste/-Widerruf unter `/api/admin/api-keys`, Kontostufen unter `/api/admin/account-tier` (GET Lookup per UID/E-Mail, PUT setzen) und `/api/admin/account-tiers` (Liste + Audit), `/api/admin/watches` (cursor-paginierte Diagnose-Liste mit `limit`, `next_cursor`, `has_more`; im API-Tab zusätzlich als gefilterte Liste „Former Publisher pages“ der Legacy-Publisher-Watches), `/api/admin/watches/{id}/run` (fällig stellen + Scheduler sofort wecken), `POST /api/admin/watches/{id}/status` (`{status: active|paused}` über `watch_service.set_watch_status_admin`; „Pause watch“/„Resume watch“/„Pause all watches“ in derselben Liste), `/api/admin/watches/test-email` (SMTP-Test an die verifizierte Admin-Adresse), SEO-Puls unter `GET /api/admin/seo` (Status aus einem Dokument), `PUT /api/admin/seo/config` (`{enabled}`), `POST /api/admin/seo/run` (erzwungener Lauf, 6/Stunde, 409 bei laufendem Lease) und `POST /api/admin/seo/shares/{share_id}/keep` (wieder indexieren + von späteren Sweeps ausnehmen; siehe §4 „SEO-Puls“; die beiden Watch-Listen teilen sich beim Laden einen `/api/admin/watches`-Request), `/api/admin/benchmark/runs` (Liste) + `/api/admin/benchmark/runs/{run_id}` (Detail, liest Firestore-publizierte kompakte Benchmark-Reports mit lokalem Disk-Fallback über `benchmark/report_reader.py`). Alle hinter `is_user_admin`. |
+| `admin.py` | `/api/admin/shares` (Filter `reported` = `reports_count > 0` nach Report-Anzahl bzw. `all` = neueste zuerst, jeweils in der Firestore-Abfrage vor dem Limit; `cursor`/`limit`, Antwort mit `has_more`/`next_cursor`, UI mit „Load more“), `/api/admin/shares/{id}/moderate`, `DELETE /api/admin/shares/{id}` (sofortiger Hard-Delete inklusive Watch/History/Followern), `/api/admin/models` (GET/POST; enthält auch die validierte `memory_edit`-Konfiguration), API-Key-Ausgabe/-Liste/-Widerruf unter `/api/admin/api-keys`, Kontostufen unter `/api/admin/account-tier` (GET Lookup per UID/E-Mail, PUT setzen) und `/api/admin/account-tiers` (Liste + Audit), `/api/admin/watches` (cursor-paginierte Diagnose-Liste mit `limit`, `next_cursor`, `has_more`; im API-Tab zusätzlich als gefilterte Liste „Former Publisher pages“ der Legacy-Publisher-Watches), `/api/admin/watches/{id}/run` (fällig stellen + Scheduler sofort wecken), `POST /api/admin/watches/{id}/status` (`{status: active|paused}` über `watch_service.set_watch_status_admin`; „Pause watch“/„Resume watch“/„Pause all watches“ in derselben Liste), `/api/admin/watches/test-email` (SMTP-Test an die verifizierte Admin-Adresse), SEO-Puls unter `GET /api/admin/seo` (Status aus einem Dokument), `PUT /api/admin/seo/config` (`{enabled}`), `POST /api/admin/seo/run` (erzwungener Lauf, 6/Stunde, 409 bei laufendem Lease) und `POST /api/admin/seo/shares/{share_id}/keep` (wieder indexieren + von späteren Sweeps ausnehmen; siehe §4 „SEO-Puls“; die beiden Watch-Listen teilen sich beim Laden einen `/api/admin/watches`-Request), `/api/admin/benchmark/runs` (Liste) + `/api/admin/benchmark/runs/{run_id}` (Detail, liest Firestore-publizierte kompakte Benchmark-Reports mit lokalem Disk-Fallback über `benchmark/report_reader.py`), `GET /api/admin/overview` (`{agent_days, attention}`: die Agent-Turns der letzten 14 Tage und „Needs you“ als `[{kind, count}]`, frisch gelesen über `ops_snapshot.read_attention`), `GET /api/admin/agent-watches` (jede Agent-Watch mit Besitzer-Adresse und den Urteilen `failing`/`overdue` des Servers), Widget-Tokens unter `POST`/`GET /api/admin/ops-tokens` und `DELETE /api/admin/ops-tokens/{id}` (seit 2026-12-21, nur die eigenen). Alle hinter `is_user_admin`; einzig `GET /api/admin/ops-snapshot` (seit 2026-12-21) nimmt statt des Firebase-Logins einen Widget-Token `cns_ops_…`, dessen Konto bei jeder Anfrage noch Admin sein muss (§4 „Das Widget des Inhabers“). |
 
 **Zentrale Templates** (`templates/`, gerendert mit `Jinja2Templates`):
 `landing.html` (Marketing), `index.html` (die App — Haupt-Markup; die
@@ -12266,6 +12275,127 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Widerruf, Kontolöschung, Endpunkte), `tests/test_memory_mcp.py` (Rundläufe
   beider Revisionen, pausiert/leer, Auth, Limits, Origin, Body, Logs).
 
+### Das Widget des Inhabers (iPhone, seit 2026-12-21)
+- Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem
+  Inhaber, was gerade bei consens los ist, alle 15 bis 60 Minuten neu. Die
+  App-Seite (Widget, Schlüsselbund, Abruf) steht in `docs/ios-app.md`; hier
+  steht, was der Server liefert und wer den Zugang ausgibt.
+- Wer ausgibt: Ein Admin öffnet `/admin` in der iPhone-App. Overview ›
+  „iPhone widget“ (`static/js/admin-ops-widget.js`) fragt die App über die
+  Brücke (`App.native.widgetAccess`, Fähigkeit `widget-access`;
+  `templates/admin.html` lädt dafür `native-bridge.js`), ob das Widget
+  verbunden ist. „Show on this iPhone“ prägt mit
+  `POST /api/admin/ops-tokens` `{label: "iPhone widget"}` einen Token und
+  gibt ihn der App (`{action: "connect", token}`). Behält die App ihn nicht
+  (Fehler, `connected` falsch, eine andere `tokenId`), löscht die Seite ihn
+  sofort wieder: Ein Token, den niemand hält, bleibt nicht gültig.
+  „Disconnect“ lässt die App den Token vergessen und widerruft ihn auf dem
+  Server. Die Liste darunter (Name, angelegt, zuletzt benutzt, „This
+  iPhone“, „Revoke“) gibt es überall; im Browser ohne Token sagt ein Satz,
+  dass das Widget aus der iPhone-App heraus verbunden wird. Hält die App
+  einen Token, den der Server nicht mehr kennt, bietet die Seite das
+  Verbinden neu an. Von `/app` führt kein Link nach `/admin`; in die
+  Admin-Seite der App kommt man über den Link des Widgets
+  (`consens://admin`, §1 „iPhone-App“).
+- Tokens (`app/services/ops_tokens.py`): `cns_ops_` + 43 Zeichen base64url
+  (256 Bit), nur in der Antwort auf `POST` (201 `{id, token, label,
+  created_at, last_used_at}`). Gespeichert wird nur der SHA-256 als
+  Dokument-ID; dieselbe Zahl ist die öffentliche `id`, die auch die App aus
+  ihrem Token rechnet, um „this iPhone“ zu markieren. Höchstens 5 je Konto
+  (409 `limit_reached`, gehalten über `ops_token_slots/{uid}` in derselben
+  Transaktion wie der Lösch-Tombstone; im Löschauftrag 403), Name 1–60
+  Zeichen nach Trimmen und Entfernen von Steuerzeichen (422
+  `invalid_label`), fremde oder unbekannte ID 404 `not_found`. `GET` →
+  `{tokens: [{id, label, created_at, last_used_at}]}` des eigenen Kontos,
+  nie ein Token. Widerruf löscht das Dokument; die nächste Anfrage damit ist
+  401. `last_used_at` höchstens alle 5 Minuten, per `update`. Limits: `POST`
+  10/min je IP und 20/h je Konto, `GET` 30/min, `DELETE` 20/min.
+  `cns_ops_` steht in `agent_memory._SECRET_PATTERNS`; Kontolöschung:
+  Bereich `ops_tokens` direkt nach `memory_connections`.
+- Wer liest: `GET /api/admin/ops-snapshot` mit `Authorization: Bearer
+  cns_ops_…`, ohne Query-Parameter. Der Token sagt nur, wessen er ist; ob
+  das Konto noch Admin ist, fragt jede Anfrage neu (`is_user_admin`, 60 s
+  Cache). Antworten (Form `main.error_body`, `{error, code, error_code}`):
+  ohne Bearer 401 `token_required` mit `WWW-Authenticate: Bearer
+  realm="consens.io"`; unbekannt, falsch geformt oder widerrufen 401
+  `invalid_token` mit `…, error="invalid_token"`; Konto kein Admin mehr 403
+  `not_admin`; zu oft 429 `rate_limited` mit `retry_after` und
+  `Retry-After`; Token- oder Rollenspeicher nicht lesbar und Zahlen nicht
+  lesbar 503 `unavailable`, ohne Ausnahmetext. Limits: 30/min je IP, 20/min
+  je Token, 40/min je Konto.
+- Inhalt (`app/services/ops_snapshot.py`, `schema: 1`, nur Summen, nie eine
+  Adresse, UID, ein Text oder Titel): `generated_at` (UTC, Sekunden, `Z`);
+  `answers.running` (Turns, die gerade laufen, `agent_background.active()`:
+  Produktion hat eine Instanz), `answers.hours` (genau 24 Stunden, älteste
+  zuerst, die letzte ist die laufende UTC-Stunde: `chats` fertige Antworten
+  auf eine Nachricht, `watches` fertige Läufe einer Watch, `failed`
+  gescheiterte beider Arten; abgebrochene und gelöschte zählen nicht),
+  `answers.previous_24h` (`chats`, `watches`, `failed` als Summen der 24
+  Stunden direkt davor, also 47 bis 24 Stunden vor der laufenden Stunde,
+  nach derselben Regel gezählt, damit „mehr oder weniger als am Vortag“
+  Gleiches vergleicht; eine Stunde ohne Zähler zählt null, so auch jede
+  Stunde, bevor es die Stundenzähler gab: In den ersten zwei Tagen nach dem
+  Deploy vergleicht das Widget gegen zu wenig);
+  `people` (`total`, `active_24h`, `signups_24h`, `signups_7d`, `paid`:
+  Firebase-Auth-Konten ohne gesperrte, ohne Admins und ohne Konten ohne
+  Anmeldeweg; aktiv heißt letzte Anmeldung oder Token-Erneuerung in den
+  letzten 24 Stunden; bezahlt sind Plus und Pro samt dem alten `premium`);
+  `watches.active`; `spend` und `seo` (unten); `attention` als
+  `[{kind, count}]`, nur Zahlen über null, in fester Reihenfolge:
+  `tasks_unhealthy` (Hintergrund-Tasks in `failed`, `restarting` oder
+  `degraded`, `background_tasks.UNHEALTHY_STATES`), `watches_failing`
+  (laufende Watches, deren letzter Blick `failed`, `not_started` oder
+  `cannot_run` war), `watches_overdue` (laufend, gerade kein Blick, nächster
+  Lauf mehr als `LATE_AFTER` plus eine Stunde, also drei Stunden, vorbei),
+  `reported_pages` (gemeldet, nicht geprüft, nicht gesperrt),
+  `topics_failing` (aktive Topics mit `last_run_status` `failed`),
+  `seo_pulse_failed` (der letzte SEO-Puls trägt einen Fehler). Die Regeln
+  für Watches stehen einmal in `agent_watches.failing`/`overdue`; Overview
+  und Menüzahlen der Admin-Seite zeigen dieselbe Liste
+  (`GET /api/admin/overview`).
+- `spend`: `{unit: "micro_eur", last_24h}` ist, was die Tageskonten aller
+  Konten in den letzten 24 Stunden gebucht haben (laufende Stunde und die
+  23 davor), gemessen und geschätzt, in Mikro-Euro. Reservierungen laufender
+  Aufrufe zählen erst mit ihrer Buchung; eine Messung, die eine höhere
+  Schätzung ersetzt, zählt in ihrer Stunde negativ. Was gebucht ist, zählt,
+  Admin-Konten eingeschlossen; Aufrufe, die kein Konto bezahlt (Topics,
+  Hintergrundarbeit ohne Konto), sind nicht darin: Es ist keine
+  Anbieterrechnung. Genau ist die Zahl, weil jeder Schreibzugriff auf ein
+  Tageskonto durch `agent_quota.write_ledger` geht und die Änderung von
+  `spent_amount` in derselben Transaktion auf `ops_metrics/spend-{Tag}`
+  addiert; in Test- und Mock-Profilen zählt nichts. Gezählt wird ab dem
+  Deploy dieser Änderung. `null` nur, wenn die zwei Tagesdokumente nicht
+  lesbar sind.
+- `seo`: `{week, previous_week}` mit `impressions`, `clicks`, `position`
+  (Kommazahl oder `null` ohne Impressionen) aus dem letzten SEO-Puls
+  (`app_config/seo_pulse`, ein Read für `seo` und `seo_pulse_failed`).
+  `null`, wenn es keinen Bericht gibt, er einen Fehler trägt oder er älter
+  als 10 Tage ist (`last_run_at`, mit dem Bericht im selben Schreibzugriff
+  gesetzt; der Puls läuft montags, ältere Zahlen hieße ein ausgefallener
+  Lauf).
+- Verträglichkeit: Die App übergeht Arten in `attention`, die sie nicht
+  kennt; eine neue Art braucht kein neues Schema (Satz dazu in `admin.js`
+  `ATTENTION_KINDS`, ein Test hält beide Listen gleich). Wer eine Art oder
+  ein Feld entfernt oder umbenennt, braucht `schema: 2`.
+- Lesen und Cache: alles ohne zusammengesetzten oder Collection-Group-Index.
+  Je Aufbau: die Tagesdokumente `ops_metrics/agent-audit-{Tag}`, die die
+  letzten 48 Stunden halten (drei, ab 23:00 UTC zwei; `day_span`), zwei
+  `ops_metrics/spend-{Tag}`, ein `count()` der laufenden Watches, die
+  laufenden Watches selbst (höchstens 300, für `failing`/`overdue`), die
+  zur Prüfung markierten Seiten (`needs_review == true`, höchstens 500), ein
+  `count()` der scheiternden Topics (nur Gleichheit), `app_config/seo_pulse`.
+  Die Konten kommen aus der Firebase-Auth-Liste (kein Firestore-Read, dazu
+  die Admins `users.role == "admin"` und die bezahlten Konten,
+  `account_tier.elevated_uids`), höchstens alle 15 Minuten. Der ganze
+  Snapshot gilt 60 Sekunden (ein Lock; mehrere Widgets teilen ihn), ein
+  Fehler wird nie gespeichert. `GET /api/admin/overview` liest „Needs you“
+  ohne diesen Cache, damit eine geprüfte Seite sofort verschwindet.
+- Tests: `tests/test_ops_snapshot.py` (Zusammenbau gleich der Fixture der
+  App, keine Personendaten, Cache, Regeln mit Grenzen, Route),
+  `tests/test_ops_tokens.py` (Lebenszyklus, Limit, Widerruf, Kontolöschung,
+  Endpunkte), `tests/test_ops_spend.py` (jeder Schreibweg eines Tageskontos
+  hält Zähler und Konten gleich), `tests/js/admin-ops-widget.test.mjs`.
+
 ### Sharing
 - Vorschaukarten (`app/services/og_image.py`, seit 2026-10-18 in einer
   Sprache): heller Grund, darüber leise das Datum („Answered Oct 12, 2026“
@@ -12907,7 +13037,7 @@ direkt zur Codestelle. Betreiber-Anleitung: [`error-alerts.md`](error-alerts.md)
 ```
 main.py                      App-Entry, Middleware, Router-Registrierung, lifespan
 app/core/
-  background_tasks.py        Supervisor, Restart-Backoff, Alerts und Task-Health
+  background_tasks.py        Supervisor, Restart-Backoff, Alerts und Task-Health; UNHEALTHY_STATES (failed, restarting, degraded) für /health/maintenance und das Widget
   config.py                  Modell-Kataloge, Tier-Limits, Firestore-Sync (load_models_from_db)
   entitlements.py            Die drei Kontostufen free/plus/pro: normalize_tier + Entitlements
   site.py                    Validierte kanonische PUBLIC_SITE_URL ohne Router-Abhängigkeit
@@ -12950,18 +13080,20 @@ app/services/
   chat_projects.py           Projekte der Sidebar (seit 2026-11-19): Liste in chat_state/projects (create/rename/delete in einer Transaktion mit Löschsperre, MAX_PROJECTS 100), project_id am Bookmark, clear_bookmarks nach dem Löschen
   agent_memory.py            Agent-Memory: Einzel-Erinnerungen mit Gruppe (ein Dokument), Umzug der Kurzfelder (migrate_profile), Verlauf (list_changes), Opt-in-Fence, update_memory ohne Belegzitat (AuditMemoryChange; seit 2026-10-28 im Audit, seit 2026-10-31 überall, evidence_matches/user_words nur noch für Einstellungen und Links), Secret-Prüfung, Undo-Log, Prompt-Fakten AUDIT_MEMORY_*
   memory_connections.py      Zugangstokens für andere KI-Tools (seit 2026-12-10): cns_mem_, nur SHA-256, höchstens 10 je Konto über memory_connection_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
+  ops_tokens.py              Widget-Tokens des Inhabers (seit 2026-12-21): cns_ops_, nur SHA-256 als Dokument-ID und öffentliche id, Scope ops:read, höchstens 5 je Konto über ops_token_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
+  ops_snapshot.py            Der Snapshot für das iPhone-Widget (seit 2026-12-21, schema 1): assemble (rein, gleich der Fixture der App), people_stats/account_facts, spend_last_24h, seo_summary, attention_list; read_attention (auch für GET /api/admin/overview); snapshot mit 60-s-Cache, Konten 15 min
   memory_import.py           Erinnerungen aus eingefügtem Text oder der Notiz (seit 2026-12-10): prepare (Secrets vor dem Senden raus, PASTED_TEXT-Rahmen), Quelle imported_from (CODING_RULES für Claude Code/Codex), ein Terra-Aufruf, proposals (Duplikate/Secrets gezählt), FirestoreImportBudget (20/Konto/Tag, 2.000 global, ein Aufruf zugleich), commit als eine Änderung mit clear_note
   memory_mcp.py              Read-only MCP-Protokoll ohne I/O (seit 2026-12-10): 2026-07-28 und die 2025er-Revisionen, ein Tool get_memory, memory_view (ok/empty/paused)
   memory_review.py           Tägliche Gedächtnis-Pflege (seit 2026-11-06): memory_reviews/{uid} fällig per mark_due (Sortieren ohne Gruppe per mark_sort_due, ein Luna-Aufruf), Lifespan-Task memory-review, ein Terra-Aufruf (query_openrouter_json) über die Chats seit der letzten Pflege, eine Änderung mit source="review", last_review für Settings
   agent_watch.py             prepare_watch: Watch-Vorschlag am Turn (agent_watch), Prompt-Block AUDIT_PROMPT, Hinweise im Toolergebnis (INSTRUCTIONS); startet nie eine Watch. Im geplanten Lauf WatchRunTools: report_finding (nur mit Beleg aus diesem Lauf), finish_watch (nur bei einer Watch mit Ziel) und pause_watch (Auftrag so nicht machbar, ohne Beleg), run_prompt (RUN_PROMPT, mit Ziel RUN_FINISH)/RUN_NOTE (seit 2026-11-03)
-  agent_watches.py           Watches, die den Agenten laufen lassen (seit 2026-11-03): Limits/Intervalle je Stufe, Zeitplan (next_run, daily/weekly über watch_service), create aus dem gespeicherten Vorschlag, stop, due/claim (verspätet > 2 h = übersprungen, Tagesgrenzen für Server und Konto, ein Intervall, das die Stufe nicht mehr erlaubt, wird beim Lauf angepasst), start_run (routers/agent.start_agent_turn mit watch_run; Chatmodell, Reasoning und Prüfer wie zuletzt im Chat, run_models: agent_selection am Chat aus chat_store.create_turn, sonst der Turn des Vorschlags, was das Konto nicht mehr darf, läuft mit dem Standard; 409/429/503 = in 10 min noch mal als derselbe Lauf (`retry_of`, zählt nicht, verschiebt nichts), 404 = Chat weg, 403/422 = Watch endet mit `google_data`/`cannot_run`), run_tick (aus watch_scheduler_loop, je Konto ein Lauf, höchstens 3 parallel, liest bis zu 100 fällige, Gleichstand nach längster Wartezeit seit dem letzten Lauf; jedes Laufende weckt den Takt, wartende Läufe sonst nach BLOCKED_RECHECK = 5 min), turn_ended (last_run, Ende beim Ziel, ungelesen, Mail und Telegram über notification_outbox je nach email_enabled/telegram_enabled), pause/resume/seen/set_channels, Anlegen mit eigenem Auftrag auch in einem eigenen Chat (chat_title), unsubscribe_token/stop_emails (Link „Stop emails“), PICTURES (Bild der Watch: beim Anlegen ein Foto des Gegenstands über watch_scheduler.picture_words → consensus_engine.pick_watch_picture_words und picture_search (Brave), sonst die Seiten des Chats; nach Läufen die Seiten, die sie öffneten, über watch_images.find_image; gespeichert unter watch_images/{id}, eigener Thread, höchstens 3 Versuche), Löschen mit Chat/Konto samt Bild
+  agent_watches.py           Watches, die den Agenten laufen lassen (seit 2026-11-03): Limits/Intervalle je Stufe, Zeitplan (next_run, daily/weekly über watch_service), create aus dem gespeicherten Vorschlag, stop, due/claim (verspätet > 2 h = übersprungen, Tagesgrenzen für Server und Konto, ein Intervall, das die Stufe nicht mehr erlaubt, wird beim Lauf angepasst), start_run (routers/agent.start_agent_turn mit watch_run; Chatmodell, Reasoning und Prüfer wie zuletzt im Chat, run_models: agent_selection am Chat aus chat_store.create_turn, sonst der Turn des Vorschlags, was das Konto nicht mehr darf, läuft mit dem Standard; 409/429/503 = in 10 min noch mal als derselbe Lauf (`retry_of`, zählt nicht, verschiebt nichts), 404 = Chat weg, 403/422 = Watch endet mit `google_data`/`cannot_run`), run_tick (aus watch_scheduler_loop, je Konto ein Lauf, höchstens 3 parallel, liest bis zu 100 fällige, Gleichstand nach längster Wartezeit seit dem letzten Lauf; jedes Laufende weckt den Takt, wartende Läufe sonst nach BLOCKED_RECHECK = 5 min), turn_ended (last_run, Ende beim Ziel, ungelesen, Mail und Telegram über notification_outbox je nach email_enabled/telegram_enabled), pause/resume/seen/set_channels, Anlegen mit eigenem Auftrag auch in einem eigenen Chat (chat_title), unsubscribe_token/stop_emails (Link „Stop emails“), PICTURES (Bild der Watch: beim Anlegen ein Foto des Gegenstands über watch_scheduler.picture_words → consensus_engine.pick_watch_picture_words und picture_search (Brave), sonst die Seiten des Chats; nach Läufen die Seiten, die sie öffneten, über watch_images.find_image; gespeichert unter watch_images/{id}, eigener Thread, höchstens 3 Versuche), Löschen mit Chat/Konto samt Bild; failing/overdue (seit 2026-12-21) sind die eine Regel für „Needs you“ der Admin-Seite und das Widget (FAILED_LOOKS, OVERDUE_AFTER = LATE_AFTER + 1 h), list_all trägt beide je Watch
   agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos nach Titel, Startdatum, letzter Frage finden (mit erster Frage) und einen per chat_id mit Fragen und Antworten lesen; nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; seit 2026-11-01 auch Fakten über consens.io), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
   agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt
   agent_audit.py             Die Prüfer jedes Agent-Laufs (seit 2026-10-25 als Audit, seit 2026-10-31 der eine Modus für jedes Konto): AGENT_SEARCH_ROUNDS des Agenten; AnswerAudit lässt die gewählten Modelle dem Arbeitsprotokoll in Live-Runden folgen (ReviewerSession je Prüfer, round_message, work_goes_on) und die fixierte Antwort in einer Schlussrunde prüfen, je mit eigener Websuche (review_system_prompt, parse_review: quote/entry/kind/note/source, wrong ohne http(s)-Quelle = doubtful), place_marks findet die Zitate (toleranter Locator), legt sie je Satz als Claims zusammen und Befunde zur Arbeit in process; compare_models-Ergebnisse strukturiert (COMPARISON_ENTRY_CHARS, ROUND_TIERS, BRIEF_TOOLS); Fehler kosten nur Marken (Runde, Frist, Stop, Speicherbudget); seit 2026-10-27 Gate-Runden vor Außenwirkung (Gate, open_gate/ready_gate/gate_result/gate_hold, parse_gate); seit 2026-10-29 eigene Cancellation je Live-/Gate-Runde (cut_round, RoundCut), Schlussrunde mit Hedging und Frist (FinalRequest, final_hedge_seconds, FINAL_ROUND_SECONDS), Gate-Frist GATE_SECONDS und gate_trace
-  agent_audit_metrics.py     Anonyme Tageszähler der Audit-Turns (seit 2026-10-29, A-M1): capture kopiert am Turn-Ende Zeiten des Arbeitsprotokolls und Holds der Aktivität, ein Daemon-Thread liest den Turn einmal und schreibt ops_metrics/agent-audit-{Tag} als ein Merge aus Increments (turn_counters), Fehler nur geloggt; seit 2026-10-30 auch jeder Turn mit Arbeitsplatz (workspace_counters: ws_*, wrap_up); mit findings_to_agent der Korrekturdurchgang (correction_counters: correction, Gründe je Anfrage und Regel, je Agent-Modell)
+  agent_audit_metrics.py     Anonyme Tageszähler der Audit-Turns (seit 2026-10-29, A-M1): capture kopiert am Turn-Ende Zeiten des Arbeitsprotokolls und Holds der Aktivität, ein Daemon-Thread liest den Turn einmal und schreibt ops_metrics/agent-audit-{Tag} als ein Merge aus Increments (turn_counters), Fehler nur geloggt; seit 2026-12-21 je Turn auch hours.{HH} (chats, watches, failed; hour_counters) und day_documents für ops_snapshot; seit 2026-10-30 auch jeder Turn mit Arbeitsplatz (workspace_counters: ws_*, wrap_up); mit findings_to_agent der Korrekturdurchgang (correction_counters: correction, Gründe je Anfrage und Regel, je Agent-Modell)
   agent_final_rounds.py      Schlussrunden der Prüfer je Modell und Endpunkt, über Deploys hinweg (seit 2026-11-15): record/rounds halten je Modell die letzten 50 Schlussrunden (Ende, Sekunden, Endpunkt; nach 14 Tagen zählt eine nicht mehr), slow_endpoints nennt die Endpunkte, die ein Prüfer meidet (Median ab 3 Runden mindestens das 1,75-Fache und 4 s über dem schnellsten Endpunkt des Modells, höchstens 3), seconds die Zeiten ohne sie für die Hedge-Zeit (agent_audit.final_hedge_seconds); load liest ops_metrics/agent-final-rounds einmal je Prozess, save schreibt es nach den Schlussrunden einer Prüfung (liest vorher und führt zusammen), beides in Daemon-Threads, nie in Tests oder mit MOCK_LLM
   agent_gate.py              Vorab-Prüfung (2026-10-27 bis 2026-11-04): outward erkannte nach Werkzeug und typisierten Argumenten die Aufrufe, die erst nach dem Go aller Prüfer liefen (zuletzt request_domain; update_memory mit Fremdinhalt im Blick bis 2026-11-02); seit dem offenen Netz des Arbeitsplatzes keiner mehr, das Gate selbst (agent_audit.open_gate, DelegationLoop._gate_wait) bleibt
   agent_ask.py               ask_user (seit 2026-10-29): der Agent übergibt dem Nutzer den Browser (browser, Fortsetzung bei Rückgabe), bittet um einen Key (secret: Name, der Wert geht über POST .../secret an die Werkbank, agent_secrets.py) oder fragt vor einem Schritt in seinem Namen (confirm), seit 2026-10-30 auch mit 2–4 Antworten als Knöpfen (choices → choice, chosen()); hold(), requested(), ANSWERS, TAKEOVER_TIMEOUT; AskTools neben dem Browser in VMTools.tools() (VMTools.browser_tools: nach handed_back liefert ask das Bild bzw. die Seite mit, BrowserTools.look; Protokoll-Herkunft web); der Ablauf in DelegationLoop._ask_wait/_takeover_wait/_user_hold/_handed_back
@@ -12990,7 +13122,7 @@ app/services/
   picture_search.py          Brave Image Search für search_pictures (seit 2026-10-31): enabled() mit BRAVE_SEARCH_API_KEY, aus mit AGENT_PICTURE_SEARCH=0; search() fragt /res/v1/images/search mit safesearch strict und 12 Treffern, pictures() macht daraus {picture, thumbnail, page, title, width, height} (nur http(s) ohne Zugangsdaten, mit Seite, jedes Bild einmal, Braves Kopie, wo das Original fehlt)
   usage_repository.py        Run-Belege auf dem Tageskonto (admission/authorize_operation/reserve/consume/release/book_operation/get_run/context-target-binding)
   run_metering.py            OperationBooking: Meter um eine Pipeline-Operation binden, Summe genau einmal buchen
-  agent_quota.py             Gemeinsames UTC-Tageskonto in Mikro-Euro (Agent-Reserve/Settle, Pipeline-Admission/Holds/Buchung, account_tier)
+  agent_quota.py             Gemeinsames UTC-Tageskonto in Mikro-Euro (Agent-Reserve/Settle, Pipeline-Admission/Holds/Buchung, account_tier); write_ledger ist der einzige Schreibweg eines Tageskontos und addiert die Änderung von spent_amount in derselben Transaktion auf ops_metrics/spend-{Tag} (seit 2026-12-21)
   agent_background.py        Agent-Turns auf eigenem Thread statt an der Verbindung (start/stop per Request oder Turn, Stop-vor-Start-Marke, Drain bei SIGTERM, run_loop für Entscheidungen im Prozess)
   agent_live.py              Prozesslokale Frames je laufendem Turn (SSE-Tail für POST /agent, JSON für /live, reset bei Fensterverlust)
   agent_warmup.py            Vorwärmen beim Serverstart: baut einmal den Lauf einer ersten Nachricht (Module, Tokenizer, Werkzeug-Schemas, Katalog, HTTP-Client), ohne Datenbank und Modellaufruf
@@ -13279,6 +13411,14 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 - `memory_connection_slots/{uid}` — `uid`, `connections {connection_id:
   token_hash}`, `updated_at`: hält das Limit von 10 Verbindungen auch bei
   parallelen Anlagen; gelöscht mit dem Konto.
+- `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,
+  §4 „Das Widget des Inhabers“): `schema_version`, `uid`, `label`,
+  `scope="ops:read"`, `created_at`, `last_used_at`. Die Dokument-ID ist auch
+  die öffentliche `id` des Tokens. Kein Klartext-Token; Widerruf und
+  Kontolöschung löschen das Dokument. Nur der Server liest und schreibt
+  (Rules: kein Client-Zugriff, Test in `tests/rules/`).
+- `ops_token_slots/{uid}` — `uid`, `tokens [id]`, `updated_at`: hält das
+  Limit von 5 Tokens auch bei parallelen Anlagen; gelöscht mit dem Konto.
 - `api_consensus_account_blocks/{uid}` — temporärer fail-closed Tombstone bei
   Account-Löschung (`blocked`, `cleanup_pending`, Fehler-/Audit-Zeitstempel).
   Er wird vor jeder Löschkaskade geschrieben, von HTTP und Worker geprüft und
@@ -13628,8 +13768,30 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   `failures.{turn|reviewer|review}.{code}`), seit 2026-10-30 dazu `wrap_up.{grund}`
   und je Turn mit Arbeitsplatz `ws_turns`, `ws_steps`,
   `ws_active_s`, `ws_first_call_s.{browser|vm}`, `ws_first_result_s`,
-  `ws_failures.{code}`; ohne UID, Chat, Turn oder Text;
+  `ws_failures.{code}`; seit 2026-12-21 `hours.{HH}.{chats|watches|failed}`
+  (die UTC-Stunde, in der der Turn endete, im selben Merge: fertige Antworten
+  auf eine Nachricht, fertige Watch-Läufe, gescheiterte beider Arten; für das
+  Widget, `ops_snapshot.py`); ohne UID, Chat, Turn oder Text;
   übersteht das Löschen der Chats. Nur Server (Rules deny-all), kein Index.
+- `ops_metrics/spend-{YYYY-MM-DD}` (seit 2026-12-21) — was alle Konten
+  zusammen gebucht haben: `day`, `hours.{HH}` (Mikro-Euro, Increment, nach
+  der UTC-Stunde der Buchung, nicht nach dem Tag des Kontos; negativ, wo eine
+  Messung eine höhere Schätzung ersetzte). Geschrieben nur von
+  `agent_quota.write_ledger` in der Transaktion, die ein Tageskonto ändert,
+  nie in Test- oder Mock-Profilen; über alle Tage gleich der Summe von
+  `spent_amount` aller je gebuchten Tageskonten. Das Dokument nimmt die
+  Buchungen aller Konten (Firestore trägt etwa einen Schreibzugriff je
+  Sekunde und Dokument dauerhaft; consens liegt weit darunter). Nur Server
+  (Rules deny-all), kein Index.
+- `ops_metrics/workspace-view-{YYYY-MM-DD}` (seit 2026-10-30) — anonyme
+  Tageszähler der Live-Ansicht und des Terminals eines Arbeitsplatzes
+  (`routers/agent_workspace.py`): je `view` und `terminal` `opened`,
+  `failed` (die Ansicht auch `failed_stuck`), `refused_{grund}`
+  (`ended`, `replaced`, `no_time`, `too_many`, `forbidden`, `guarded`,
+  `locked`, `stuck`), `end_{wer}` (Grund des Endes oder `browser`, `relay`,
+  `provider`, `unknown`), `seconds` (offene Zeit) und `open_le10` bis
+  `open_over3600`; dazu `day`, `updated_at`. Ohne UID oder Text, nie in
+  Tests oder mit `MOCK_LLM`. Nur Server (Rules deny-all), kein Index.
 - `ops_metrics/agent-final-rounds` (seit 2026-11-15) — ein Dokument: je
   Modell die letzten 50 Schlussrunden der Prüfer (`models[].rounds[]` mit
   `at`, `s`, `e`: Ende, Sekunden, Endpunkt), woraus `agent_final_rounds` die
@@ -14275,14 +14437,20 @@ dort (`SECTION_PAGES`: `#seo`/`#shares` → Pages, `#api` → Accounts,
 weiter auf `/admin#seo`). **Overview** (Startseite) baut sich aus dem, was die
 anderen Seiten ohnehin laden, plus `GET /api/admin/overview`
 (`agent_audit_metrics.recent_days`: Agent-Turns je Status der letzten 14
-UTC-Tage aus `ops_metrics/agent-audit-{Tag}`, ein Read je Tag): „Needs you“
-nennt ungeprüfte gemeldete Seiten, laufende Agent-Watches, deren letzter Blick
-fehlschlug (`failed`, `not_started`, `cannot_run`) oder die eine Stunde über
-`agent_watches.LATE_AFTER` fällig sind, einen fehlgeschlagenen SEO-Puls und
-Teile, die nicht geladen haben; dazu Agent-Antworten je Tag,
-Suche der Woche, Zahl der Plus-/Pro-Konten und ein Suchfeld, das ein Konto auf
-Accounts öffnet. Die Zahlen am Menü (Pages, Watches) kommen aus derselben
-Rechnung. **Accounts**: Suche per E-Mail/UID, Plan als Segmentwahl mit
+UTC-Tage aus `ops_metrics/agent-audit-{Tag}`, ein Read je Tag; dazu
+`attention`, frisch gelesen über `ops_snapshot.read_attention`): „Needs you“
+ist die Liste des Servers, dieselbe wie im iPhone-Widget (§4 „Das Widget des
+Inhabers“): Hintergrund-Tasks, die einen Blick brauchen, laufende
+Agent-Watches, deren letzter Blick fehlschlug oder die überfällig sind,
+ungeprüfte gemeldete Seiten, scheiternde Topics, ein fehlgeschlagener
+SEO-Puls; eine Art, die die Seite nicht kennt, lässt sie aus. Dazu Teile,
+die nicht geladen haben, Agent-Antworten je Tag, Suche der Woche, Zahl der
+Plus-/Pro-Konten, ein Suchfeld, das ein Konto auf Accounts öffnet, und
+„iPhone widget“ (Widget verbinden und trennen in der iPhone-App, überall die
+Tokens mit „Revoke“). Die Zahl am Menü Pages kommt aus `attention`, die an
+Watches aus den Urteilen `failing`/`overdue` der Watch-Liste (eine Watch,
+die beides ist, zählt einmal). Nach Prüfen oder Löschen einer Seite fragt
+die Seite `GET /api/admin/overview` neu. **Accounts**: Suche per E-Mail/UID, Plan als Segmentwahl mit
 „Save plan“ (sendet die UID des angezeigten Kontos, aktiv nur bei geändertem
 Plan), Liste Plus/Pro mit E-Mail (`account_tier.emails_of`: Firebase Auth
 `get_users` in 100er-Batches, kein Firestore-Read; ein Fehler lässt die UID
@@ -15211,7 +15379,10 @@ zählen nicht):
   mit `detail.tab`), `chat-controls` (Zustand der Chat-Bedienung),
   `chat-header` (native Kopfzeile ohne Eingabefeld),
   `chat-menus` (Systemmenüs), `chat-voice` (Aufnahmetasten),
-  `launch-dictation` (`status`, `enable`, `disable`, `begin`)
+  `launch-dictation` (`status`, `enable`, `disable`, `begin`),
+  `widget-access` (`status`, `connect` mit einem Token `cns_ops_…`,
+  `disconnect`; Antwort `{connected, tokenId}`, `tokenId` ist der SHA-256
+  des Tokens, nie der Token; nur die eigene Seite im obersten Frame)
   und `keyboard` (die App sendet
   `consens-native:keyboard`). Für jedes Layout stehen `App.haptic(kind)`,
   `App.share(...)` → `Promise<boolean>` und, von `composer-keyboard.js`,
@@ -15665,6 +15836,15 @@ Commit/PR**, wenn sich Folgendes ändert:
 - **Sichtbarer Text**: neuer oder geänderter englischer Text braucht seinen
   Eintrag in `app/i18n/de/*.json` (`scripts/i18n.py missing`, docs/i18n.md);
   `tests/test_i18n.py` bricht sonst ab.
+- **Widget-Snapshot** (`ops_snapshot.py`): ein neues Feld oder eine neue
+  `attention`-Art kommt zugleich in die Fixture der App
+  (`ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/`, an der
+  `tests/test_ops_snapshot.py` den Zusammenbau misst); eine neue Art braucht
+  ihren Satz in `admin.js` `ATTENTION_KINDS`. Entfernen oder Umbenennen heißt
+  `schema: 2` (§4 „Das Widget des Inhabers“).
+- **Tageskonto**: Ein neuer Schreibweg eines Tageskontos geht durch
+  `agent_quota.write_ledger` und kommt in `tests/test_ops_spend.py`, sonst
+  stimmt `spend` des Widgets nicht mehr.
 - **Cache-Busting (immer, auch bei Kleinständerungen)**: Nach **jeder** Änderung
   an Dateien unter `static/`:
   - **`/app`**: `npm run build` laufen lassen und `static/dist/` mitcommitten.

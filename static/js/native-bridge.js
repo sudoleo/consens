@@ -79,6 +79,14 @@
       pickFiles: ({ source, count, maxBytes }) =>
         post("pick-files", { source, count, maxBytes }, "The files couldn’t be opened. Try again.")
           .then(reply => (Array.isArray(reply.files) ? reply.files : []).map(pickedFile)),
+      // The owner's home-screen widget, from the admin page: {action:
+      // "status"}, {action: "connect", token} or {action: "disconnect"}.
+      // Resolves with {ok, connected, tokenId}; tokenId is the SHA-256 the
+      // server knows the token by, as the app never hands a token back.
+      // Rejects with "invalid" for a token that is none, "failed" when the
+      // phone's keychain refused.
+      widgetAccess: ({ action, token } = {}) =>
+        post("widget-access", token === undefined ? { action } : { action, token }, ""),
     });
   }
 

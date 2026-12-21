@@ -126,6 +126,7 @@ READ_FROM_IOS = {
         "tests/js/native-bridge.test.mjs",
         "tests/js/composer-keyboard.test.mjs",
     ),
+    "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/ops-snapshot/": ("tests/test_ops_snapshot.py",),
 }
 
 SUITES = ("backend", "frontend", "browser", "rules")

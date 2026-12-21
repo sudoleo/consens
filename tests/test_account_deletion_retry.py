@@ -87,6 +87,7 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
         "agent_watches": 0,
         "sign_in_links": 0,
         "memory_connections": 0,
+        "ops_tokens": 0,
     }
 
     monkeypatch.setattr(
@@ -103,6 +104,11 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
         service,
         "_delete_memory_connections",
         lambda uid: calls.__setitem__("memory_connections", calls["memory_connections"] + 1),
+    )
+    monkeypatch.setattr(
+        service,
+        "_delete_ops_tokens",
+        lambda uid: calls.__setitem__("ops_tokens", calls["ops_tokens"] + 1),
     )
     monkeypatch.setattr(
         service,
@@ -196,6 +202,8 @@ def test_failed_area_remains_pending_and_only_that_area_is_retried(monkeypatch):
     assert calls["api"] == 1
     # Tokens through which other AI tools read memory (memory_connections.py).
     assert calls["memory_connections"] == 1
+    # Tokens of an admin's iPhone widget (ops_tokens.py).
+    assert calls["ops_tokens"] == 1
     assert calls["subcollections"] == 1
     # The account's workspace VM (agent_workspace.py) goes with it, once.
     assert calls["workspace"] == 1

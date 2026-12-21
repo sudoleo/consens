@@ -27,6 +27,7 @@ estimate for it exactly once. Calls that provably never started are
 settled as a measured zero and release everything. There is no day-long lock.
 """
 import math
+import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -273,6 +274,46 @@ def held_amount(data, now=None):
 def spent_amount(data):
     """Measured plus estimated consumption of both modes; holds excluded."""
     return data.get("used", 0) + data.get("estimated", 0) + data.get("pipeline_estimated", 0)
+
+
+# What all accounts spent together, for the owner's widget (ops_snapshot.py):
+# one document per UTC day, ``hours.{HH}`` the micro-euros booked in that
+# hour (write_ledger).
+SPEND_COLLECTION = "ops_metrics"
+
+
+def spend_ref(db, day):
+    return db.collection(SPEND_COLLECTION).document("spend-" + day)
+
+
+def _counts_spend():
+    # Test and mock profiles share the real Firestore locally: what their
+    # ledgers book is no spending (as agent_audit_metrics._enabled).
+    return not any(os.getenv(key) == "1" for key in ("UNIT_TEST_MODE", "E2E_TEST_MODE", "MOCK_LLM"))
+
+
+def write_ledger(tx, db, ref, before, after, *, now=None):
+    """Every write of a day's ledger goes through here: ``after`` replaces
+    the ledger the transaction read as ``before``. What that changes of the
+    account's spent_amount (negative when a measurement replaces a higher
+    estimate) is added to the global counter (spend_ref) in the same
+    transaction, so over all time the counter is the sum of what every
+    ledger spent, whichever path wrote it.
+
+    The counter takes the bookings of all accounts where a ledger takes one
+    account's. Firestore sustains about one write per second per document;
+    consens books far fewer, a write that spends nothing (a claim, an
+    admission, a release) leaves the counter alone, and nobody reads it in a
+    transaction, so a short burst only queues those commits."""
+    tx.set(ref, after)
+    delta = spent_amount(after or {}) - spent_amount(before or {})
+    if delta and _counts_spend():
+        from firebase_admin import firestore
+        moment = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        day = moment.strftime("%Y-%m-%d")
+        tx.set(spend_ref(db, day), {"day": day, "hours": {f"{moment.hour:02d}": firestore.Increment(delta)}},
+               merge=True)
+    return after
 
 
 def _remaining(data, limit, now=None):

@@ -511,6 +511,10 @@ button.admin-row {
 .overview-bar { flex: 1; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--line); }
 .overview-bar:last-child { background: var(--ink); }
 .overview-card .admin-find { width: 100%; margin-top: 8px; }
+/* The iPhone widget: one line of state, then its tokens. */
+.ops-widget { margin-top: 18px; }
+.ops-widget .admin-muted { margin-bottom: 4px; }
+.ops-widget .admin-muted:empty { display: none; }
 
 /* ---------- Accounts ---------- */
 .account-card {

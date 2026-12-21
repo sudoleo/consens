@@ -85,6 +85,11 @@ DEFAULT_RUN_TIME = "08:00"
 
 # A run this far behind its time waits for the next one instead.
 LATE_AFTER = timedelta(hours=2)
+# The scheduler skips a late morning run on purpose (claim), so a running
+# Watch only counts as overdue for the admin (``overdue``) an hour past that.
+OVERDUE_AFTER = LATE_AFTER + timedelta(hours=1)
+# Outcomes of a look that went wrong: its last one makes the Watch ``failing``.
+FAILED_LOOKS = frozenset({"failed", "not_started", "cannot_run"})
 # The chat had a turn running: the run tries again this much later.
 BUSY_RETRY = timedelta(minutes=10)
 # Due runs that wait for room (their account's run, MAX_PARALLEL_RUNS) are
@@ -276,11 +281,28 @@ def _looks_view(data: dict) -> list[dict]:
              "summary": str(item.get("summary") or "")} for item in looks[-LOOKS_KEPT:]]
 
 
-def _looking(data: dict) -> bool:
+def _looking(data: dict, now: datetime | None = None) -> bool:
     running = data.get("running") if isinstance(data.get("running"), dict) else {}
     started = running.get("started_at")
     return (data.get("status") == STATUS_ACTIVE and isinstance(started, datetime)
-            and utcnow() - started < RUN_STALE_AFTER)
+            and (now or utcnow()) - started < RUN_STALE_AFTER)
+
+
+# The admin's two signs of trouble, the one rule for the Watches page, its
+# Overview and the owner's widget (ops_snapshot.py): read from the stored
+# Watch, never from what a browser computed.
+def failing(data: dict) -> bool:
+    """A running Watch whose last look went wrong (FAILED_LOOKS)."""
+    looks = _looks_view(data)
+    return data.get("status") == STATUS_ACTIVE and bool(looks) and looks[-1]["outcome"] in FAILED_LOOKS
+
+
+def overdue(data: dict, *, now: datetime) -> bool:
+    """A running Watch, not looking right now, whose next run is more than
+    OVERDUE_AFTER behind."""
+    scheduled = data.get("next_run_at")
+    return (data.get("status") == STATUS_ACTIVE and not _looking(data, now)
+            and isinstance(scheduled, datetime) and now - scheduled > OVERDUE_AFTER)
 
 
 def outlook(uid: str, chat_id: str, tier, *, db=None) -> dict:
@@ -743,12 +765,13 @@ _days_purged = None  # the date of this process's last purge_days
 ADMIN_LIST_LIMIT = 300
 
 
-def list_all(*, db=None, limit: int = ADMIN_LIST_LIMIT) -> list[dict]:
+def list_all(*, db=None, limit: int = ADMIN_LIST_LIMIT, now: datetime | None = None) -> list[dict]:
     """Every account's Watches for the admin, running ones first by their
-    next run, then paused, then ended: one read per Watch. Read status by
-    status, so ended Watches piling up past ``limit`` never push a running
-    or failing one off the list."""
+    next run, then paused, then ended: one read per Watch, each with its
+    ``failing`` and ``overdue``. Read status by status, so ended Watches
+    piling up past ``limit`` never push a running or failing one off the list."""
     db = _db(db)
+    now = now or utcnow()
     watches = []
     for status in (STATUS_ACTIVE, STATUS_PAUSED, STATUS_DONE):
         if len(watches) >= limit:
@@ -756,7 +779,8 @@ def list_all(*, db=None, limit: int = ADMIN_LIST_LIMIT) -> list[dict]:
         query = db.collection(COLLECTION).where(filter=FieldFilter("status", "==", status))
         for snapshot in query.limit(limit - len(watches)).stream():
             data = snapshot.to_dict() or {}
-            watches.append({**serialize(snapshot.id, data), "uid": str(data.get("uid") or "")})
+            watches.append({**serialize(snapshot.id, data), "uid": str(data.get("uid") or ""),
+                            "failing": failing(data), "overdue": overdue(data, now=now)})
     order = {STATUS_ACTIVE: 0, STATUS_PAUSED: 1}
     watches.sort(key=lambda watch: (order.get(watch["status"], 2), watch["next_run_at"] or "~"))
     return watches

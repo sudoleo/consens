@@ -36,6 +36,12 @@ and that its limits cut, and ``correction`` how its correction pass went
 finding left with the rule it broke, by the agent's model.
 ``reviewer_instructions`` counts the turns whose reviewers read the account's
 own instructions (user_settings.py), never their words.
+
+``hours.{HH}`` (the UTC hour the turn ended, in the same day's document and
+the same merge) holds what the owner's iPhone widget draws
+(ops_snapshot.py): ``chats`` (completed turns a person started), ``watches``
+(completed runs of a Watch) and ``failed`` (failed turns of either); a
+cancelled or deleted turn is in none of them.
 """
 from __future__ import annotations
 
@@ -119,7 +125,10 @@ def capture(loop):
     holds = [{key: item.get(key) for key in ("halt", "gate", "ask", "domain", "state")}
              for item in loop.completion.activity or [] if item.get("kind") == "hold"]
     captured = {"entries": entries, "holds": holds, "reviewers": len(loop.comparison.auditor.reviewers),
-                "review_setting": loop.comparison.auditor.setting, "ended_at": datetime.now(timezone.utc)}
+                "review_setting": loop.comparison.auditor.setting, "ended_at": datetime.now(timezone.utc),
+                # A scheduled run of a Watch (DelegationLoop.watch_run) or a
+                # person's message: the widget's hours tell them apart.
+                "origin": "watch" if getattr(loop, "watch_run", None) else "chat"}
     if loop.comparison.auditor.instructions:
         # The account's reviewer_instructions were in the reviewers' prompt.
         captured["instructed"] = True
@@ -205,6 +214,23 @@ def workspace_counters(turn, captured, counters):
     return counters
 
 
+def hour_counters(status, captured, counters):
+    """The turn in its hour (``hours.{HH}``): a completed one as ``chats`` or
+    ``watches`` by its origin, a failed one as ``failed``; added to
+    ``counters``. Without an end time or with another status, nothing."""
+    ended = _time(captured.get("ended_at"))
+    if ended is None:
+        return counters
+    if status == "failed":
+        kind = "failed"
+    elif status == "completed":
+        kind = "watches" if captured.get("origin") == "watch" else "chats"
+    else:
+        return counters
+    _add(counters, "hours", f"{ended.astimezone(timezone.utc).hour:02d}", kind)
+    return counters
+
+
 def correction_counters(correction, counters):
     """The correction pass of a turn with findings_to_agent, added to
     ``counters`` under ``correction``: why it was skipped or kept nothing
@@ -242,6 +268,7 @@ def turn_counters(turn, captured):
     workspace_counters(turn, captured, counters)
     status = _status(turn)
     _add(counters, "turns", label(status))
+    hour_counters(status, captured, counters)
     if captured.get("workspace"):
         _add(counters, "workspace", label(captured["workspace"]))
     review = turn.get("agent_review") or {}
@@ -340,20 +367,30 @@ def write(db, turn_ref, captured):
     return counters
 
 
+def day_documents(db, days=14, today=None):
+    """The counters of the last ``days`` UTC days as ``{"YYYY-MM-DD": data}``,
+    one read per day in one round trip; a day without a document is absent."""
+    today = today or datetime.now(timezone.utc).date()
+    dates = [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
+    by_id = {document_id(day): day for day in dates}
+    refs = [db.collection(COLLECTION).document(doc_id) for doc_id in by_id]
+    return {by_id[snapshot.id]: snapshot.to_dict() or {} for snapshot in db.get_all(refs)
+            if snapshot.exists and snapshot.id in by_id}
+
+
 def recent_days(db, days=14, today=None):
     """The turns of the last ``days`` UTC days by status, oldest first, as
     ``[{"day": "YYYY-MM-DD", "turns": {status: n}}]``: one read per day, for
     the admin's overview. A day without a document counts no turn."""
     today = today or datetime.now(timezone.utc).date()
-    dates = [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
-    refs = [db.collection(COLLECTION).document(document_id(day.isoformat())) for day in dates]
-    found = {}
-    for snapshot in db.get_all(refs):
-        if snapshot.exists:
-            turns = (snapshot.to_dict() or {}).get("turns")
-            found[snapshot.id] = {str(key): int(value) for key, value in (turns or {}).items()
-                                  if isinstance(value, (int, float)) and not isinstance(value, bool)}
-    return [{"day": day.isoformat(), "turns": found.get(document_id(day.isoformat()), {})} for day in dates]
+    found = day_documents(db, days, today)
+    dates = [(today - timedelta(days=offset)).isoformat() for offset in range(days - 1, -1, -1)]
+
+    def turns(day):
+        counts = (found.get(day) or {}).get("turns") or {}
+        return {str(key): int(value) for key, value in counts.items()
+                if isinstance(value, (int, float)) and not isinstance(value, bool)}
+    return [{"day": day, "turns": turns(day)} for day in dates]
 
 
 def _enabled():

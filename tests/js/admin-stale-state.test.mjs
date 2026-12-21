@@ -1,8 +1,9 @@
 /**
  * What the admin page shows after an action is what is true after it.
  *
- * The count of reported pages was only recounted under the filter Reported:
- * reviewed under All, the Overview kept asking for a review that was done.
+ * The count of reported pages comes from the server and is asked anew after
+ * every review or deletion, under any filter: the Overview never asks for a
+ * review that was done.
  * And a preset pick redrew the whole Models tab, because the guard looked for
  * a select the preset's own redraw had already taken off the page.
  *
@@ -36,54 +37,99 @@ function boot(body, lines) {
     return dom.window;
 }
 
-const REPORTED = { share_id: "A", needs_review: true, status: "live" };
+// "Needs you" and the menu's counts are the server's (GET /api/admin/overview,
+// the list the owner's iPhone widget shows); the page draws what it says.
+const OVERVIEW = [
+    '<span class="admin-tab-count" data-count="pages"></span><span class="admin-tab-count" data-count="watches"></span>',
+    '<p id="overviewDate"></p><ul id="overviewAttention"></ul><div id="overviewAgentBars"></div>',
+    '<strong id="overviewAgentToday"></strong><p id="overviewAgentNote"></p>',
+].join("");
+const OVERVIEW_STUBS = [
+    "var modelsLoadError = null; var elevatedAccounts = null; var agentWatchList = null;",
+    "const agentWatchFailing = watch => watch.failing === true; const agentWatchOverdue = watch => watch.overdue === true;",
+    "function activateTab(page) { window.opened = page; } function formatAdminDay(day) { return day; }",
+];
 
 describe("reported pages on the Overview", () => {
     function bootShares() {
-        return boot('<button id="loadReportedSharesBtn"></button><button id="loadAllSharesBtn"></button><p id="sharesStatus"></p>', [
-            "window.requests = []; window.counts = []; window.reported = [];",
-            "var overviewErrors = new Map();",
-            "function overviewFailed() {}",
-            "function renderOverview() { window.counts.push(unreviewedShares); }",
+        return boot('<button id="loadReportedSharesBtn"></button><button id="loadAllSharesBtn"></button>'
+            + '<p id="sharesStatus"></p>' + OVERVIEW, [
+            "window.requests = []; window.reported = 1;",
+            ...OVERVIEW_STUBS,
             "function renderShares() {}",
             "async function loadAdminWatches() {}",
             "window.confirm = () => true;",
             "async function shareAdminRequest(method, url) {",
             "    window.requests.push(`${method} ${url}`);",
-            "    if (method !== 'GET') { window.reported = []; return {}; }",
-            "    return { shares: url.includes('filter=reported') ? window.reported : window.reported.concat([{ share_id: 'B' }]) };",
+            "    if (method !== 'GET') { window.reported = 0; return {}; }",
+            "    if (url === '/api/admin/overview') {",
+            "        return { agent_days: [], attention: window.reported ? [{ kind: 'reported_pages', count: window.reported }] : [] };",
+            "    }",
+            "    return { shares: [] };",
             "}",
             section("// === Shared pages ===", "function formatAdminDay"),
-            "window.loadShares = loadShares; window.moderateShare = moderateShare; window.deleteShare = deleteShare;",
+            section("// === Overview ===", "document.getElementById('overviewFindForm')"),
+            "window.loadShares = loadShares; window.loadOverview = loadOverview;",
+            "window.moderateShare = moderateShare; window.deleteShare = deleteShare;",
         ]);
     }
+    const pages = window => window.document.querySelector('[data-count="pages"]').textContent;
 
     it.each([
-        ["reviewed", window => window.moderateShare("A", { indexed: false })],
-        ["deleted", window => window.deleteShare("A", "A question")],
-    ])("are counted anew when one is %s under All", async (_what, act) => {
+        ["reviewed", "all", window => window.moderateShare("A", { indexed: false })],
+        ["deleted", "all", window => window.deleteShare("A", "A question")],
+        ["reviewed", "reported", window => window.moderateShare("A", { indexed: false })],
+    ])("are counted anew by the server when one is %s under %s", async (_what, filter, act) => {
         const window = bootShares();
-        window.reported = [REPORTED];
-        await window.loadShares("reported");
-        expect(window.counts.at(-1)).toBe(1);
-        await window.loadShares("all");
+        await window.loadOverview();
+        expect(pages(window)).toBe("1");
+        await window.loadShares(filter);
 
         await act(window);
-        expect(window.requests.at(-1)).toBe("GET /api/admin/shares?filter=reported");
-        expect(window.counts.at(-1)).toBe(0);
+        expect(window.requests.at(-1)).toBe("GET /api/admin/overview");
+        expect(pages(window)).toBe("");
+        expect(window.document.getElementById("overviewAttention").textContent).toContain("Nothing needs you.");
+    });
+});
+
+describe("Needs you", () => {
+    function bootOverview(answer) {
+        return boot(OVERVIEW, [
+            ...OVERVIEW_STUBS,
+            `async function shareAdminRequest() { ${answer} }`,
+            section("// === Overview ===", "document.getElementById('overviewFindForm')"),
+            "window.loadOverview = loadOverview; window.setWatches = list => { agentWatchList = list; renderOverview(); };",
+        ]);
+    }
+    const items = window => [...window.document.querySelectorAll("#overviewAttention li")].map(item => item.textContent);
+
+    it("says what the server counted, in its order, and leaves out kinds it does not know", async () => {
+        const window = bootOverview("return { agent_days: [], attention: ["
+            + "{ kind: 'tasks_unhealthy', count: 2 }, { kind: 'watches_failing', count: 1 },"
+            + "{ kind: 'watches_overdue', count: 3 }, { kind: 'reported_pages', count: 1 },"
+            + "{ kind: 'topics_failing', count: 2 }, { kind: 'seo_pulse_failed', count: 1 },"
+            + "{ kind: 'a_kind_from_later', count: 5 }] };");
+        await window.loadOverview();
+        expect(items(window)).toEqual([
+            "2 background tasks need a look",
+            "The last look of 1 Watch failedOpen",
+            "3 Watches are overdueOpen",
+            "1 reported page waits for reviewOpen",
+            "The last run of 2 Topics failedOpen",
+            "The last SEO pulse failedOpen",
+        ]);
+        window.document.querySelectorAll("#overviewAttention button")[3].click();
+        expect(window.opened).toBe("topics");
+        // The menu counts a Watch both failing and overdue once, by the server's flags.
+        window.setWatches([{ failing: true, overdue: true }, { overdue: true }, { failing: false }]);
+        expect(window.document.querySelector('[data-count="watches"]').textContent).toBe("2");
     });
 
-    it("need no second request under Reported", async () => {
-        const window = bootShares();
-        window.reported = [REPORTED];
-        await window.loadShares("reported");
-        await window.moderateShare("A", { indexed: false });
-        expect(window.requests).toEqual([
-            "GET /api/admin/shares?filter=reported",
-            "POST /api/admin/shares/A/moderate",
-            "GET /api/admin/shares?filter=reported",
-        ]);
-        expect(window.counts.at(-1)).toBe(0);
+    it("says when it could not ask instead of claiming nothing needs you", async () => {
+        const window = bootOverview("throw new Error('The overview could not be loaded.');");
+        await window.loadOverview();
+        expect(items(window)).toEqual(["What needs you did not load"]);
+        expect(window.document.getElementById("overviewAgentNote").textContent).toBe("The overview could not be loaded.");
     });
 });
 

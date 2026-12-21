@@ -44,7 +44,8 @@ from app.core import i18n  # noqa: E402
 SKIP_TEMPLATES = {"templates/admin.html", "templates/admin_benchmark.html", "templates/partials/admin_prompt_config.html"}
 SKIP_SCRIPTS = {
     "static/js/admin.js", "static/js/admin-api.js", "static/js/admin-benchmark.js", "static/js/admin-config.js",
-    "static/js/admin-prompt-config.js", "static/js/admin-agent-budget.js", "static/js/error-reporter.js",
+    "static/js/admin-prompt-config.js", "static/js/admin-agent-budget.js", "static/js/admin-ops-widget.js",
+    "static/js/error-reporter.js",
     "static/js/i18n.js",
 }
 

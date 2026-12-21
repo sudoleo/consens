@@ -23,6 +23,9 @@ struct ConsensApp: App {
 /// touch on a field. Deferring just the navigation is not sufficient.
 struct ShellScene: View {
     @State private var shell: Shell?
+    /// A widget's link that arrived before the shell existed (a cold start
+    /// from the widget): the shell starts on its page instead of `/app`.
+    @State private var link: URL?
 
     var body: some View {
         Group {
@@ -36,7 +39,15 @@ struct ShellScene: View {
             guard shell == nil else { return }
             let instance = Shell.launch()
             shell = instance
-            instance.start()
+            instance.start(at: link)
+            link = nil
+        }
+        .onOpenURL { url in
+            if let shell {
+                shell.follow(url)
+            } else {
+                link = url
+            }
         }
     }
 }

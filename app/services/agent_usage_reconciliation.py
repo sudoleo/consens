@@ -148,7 +148,7 @@ def _apply(db, uid, receipt_ref, *, actual, now, retry=False) -> bool:
         daily_ref = agent_quota.quota_ref(db, uid, day) if day and closes else None
         daily = (daily_ref.get(transaction=tx).to_dict() or {}) if daily_ref else None
         if daily and actual is None:
-            tx.update(daily_ref, {"estimates_pending": agent_quota.estimate_closed(daily)["estimates_pending"]})
+            agent_quota.write_ledger(tx, db, daily_ref, daily, agent_quota.estimate_closed(daily))
         if retry:
             tx.update(receipt_ref, {"quota_reconcile_attempts": attempts,
                                     **({"quota_reconcile": FINAL} if attempts >= MAX_ATTEMPTS else {})})
@@ -163,7 +163,7 @@ def _apply(db, uid, receipt_ref, *, actual, now, retry=False) -> bool:
             totals = dict(reconciled.get("agent_usage") or {})
             totals["reconciled_calls"] = totals.get("reconciled_calls", 0) + 1
             totals["reconciled_micro_eur"] = totals.get("reconciled_micro_eur", 0) + charged
-            tx.set(daily_ref, {**reconciled, "agent_usage": totals})
+            agent_quota.write_ledger(tx, db, daily_ref, daily, {**reconciled, "agent_usage": totals})
         tx.update(receipt_ref, {"quota_reconcile": MEASURED, "quota_measured": charged,
                                 "quota_reconciled_at": now})
         return True

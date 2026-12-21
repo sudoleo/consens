@@ -9,7 +9,7 @@ public struct AppearanceMemory {
     static let key = "consens.appearance.v1"
     private let store: any PreferenceStore
 
-    public init(store: any PreferenceStore = UserDefaults.standard) {
+    public init(store: any PreferenceStore) {
         self.store = store
     }
 
@@ -30,5 +30,3 @@ public protocol PreferenceStore: AnyObject {
     func string(forKey key: String) -> String?
     func set(_ value: Any?, forKey key: String)
 }
-
-extension UserDefaults: PreferenceStore {}
