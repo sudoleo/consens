@@ -3,14 +3,16 @@
  * question, what is put before them (holds.mjs), and what is refused. Whatever
  * is not named here is refused, also what a newer provider program may think of.
  *
- * `hold(request, withdrawn)` resolves to `{action, text, picked}`.
+ * `hold(request, withdrawn)` resolves to `{action, text, picked}`. `there()`
+ * says whether the chat may still work in its folder and that is still the same
+ * one. It is asked last, right before every yes.
  */
 import fs from "node:fs";
 import path from "node:path";
 
-import { realFolder, within } from "./places.mjs";
+import { plainName, realFolder, within } from "./places.mjs";
 import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
-import { inside, readsOnly, script } from "./quiet.mjs";
+import { readsOnly, script } from "./quiet.mjs";
 
 const NOT_HERE = "This is not available here. Go on without it.";
 const NO_ANSWER = "The person did not answer. Do what is possible without it and say what is left.";
@@ -32,10 +34,20 @@ const optionsOf = (given) => (Array.isArray(given) ? given : []).slice(0, 10)
   .map((option) => (typeof option === "string" ? { label: option, description: "" } : { label: String(option?.label || ""), description: String(option?.description || "") }))
   .filter(({ label }) => label);
 
+/** Claude Code's tools for writing a file. */
+const WRITING = new Set(["Edit", "Write"]);
+
+/** An address can carry away what the AI has read, so where that are the person's files they are asked about each new host. */
+function pageHost(address) {
+  if (typeof address !== "string" || !URL.canParse(address)) return null;
+  const { protocol, host, username, password } = new URL(address);
+  return ["http:", "https:"].includes(protocol) && host && !username && !password ? { host, page: true } : null;
+}
+
 /** Claude Code's `can_use_tool`. */
-export async function claudePermission({ tool_name: tool, input = {} }, { access, commands, hold, withdrawn }) {
-  const yes = (updatedInput = input) => ({ behavior: "allow", updatedInput });
+export async function claudePermission({ tool_name: tool, input = {} }, { access, commands, folder = "", there, hold, withdrawn }) {
   const no = (message) => ({ behavior: "deny", message });
+  const yes = (updatedInput = input) => (there() ? { behavior: "allow", updatedInput } : no(NOT_HERE));
   if (tool === "AskUserQuestion") {
     const answers = {};
     for (const { question, options, multiSelect } of (Array.isArray(input.questions) ? input.questions : []).slice(0, 4)) {
@@ -47,9 +59,11 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
     return Object.keys(answers).length ? yes({ ...input, answers }) : no(NO_ANSWER);
   }
   if (access === "all") return yes();
+  if (WRITING.has(tool) && access === "folder") return mayWrite(folder, input.file_path) ? yes() : no(NOT_HERE);
   let request = null;
   if (tool === "Bash" && typeof input.command === "string" && (commands === "asks" || (access === "folder" && commands))) request = { command: input.command, why: input.description, folder: "" };
   if (tool === "SandboxNetworkAccess" && access === "folder" && typeof input.host === "string") request = { host: input.host };
+  if (tool === "WebFetch" && access === "folder") request = pageHost(input.url);
   if (!request) return no(NOT_HERE);
   const said = await hold(request, withdrawn);
   return said.action === "continue" ? yes() : no(refusal(said));
@@ -68,28 +82,48 @@ export const ASK_USER = {
   },
 };
 
-const LOCKED = new Set([...STEERING_FILES, ...GIT_FILES].map((name) => name.toLowerCase()));
+const LOCKED = new Set([...STEERING_FILES, ...GIT_FILES].map(plainName));
 
 /** Whether a part of a path names something locked. Windows knows a file by more names than its own: a short one, one with dots or spaces behind it, one with a stream. None of them is needed to write a file. */
 export function lockedName(part, platform = process.platform) {
-  return LOCKED.has(part.toLowerCase()) || (platform === "win32" && /~\d|:|[. ]$/.test(part));
+  return LOCKED.has(plainName(part)) || (platform === "win32" && /~\d|:|[. ]$/.test(part));
 }
 
-/** Whether git would take a folder for a repository, whatever it is called. */
-const repository = (folder) => ["HEAD", "objects"].every((name) => fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }));
+const lstat = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
 
-/** Whether a file of the folder may be written: it really lies in there, and nothing that steers later answers or git. */
+/** Whether git would take a folder for a repository, whatever it is called. */
+const repository = (folder) => ["HEAD", "objects"].every((name) => lstat(path.join(folder, name)));
+
+/** Nothing on the way to a file steers later answers or git. */
+function harmless(folder, file) {
+  if (path.relative(folder, file).split(path.sep).some((part) => lockedName(part))) return false;
+  // Without a HEAD no folder is a repository, and this is the only way to get one.
+  if (plainName(path.basename(file)) === "head") return false;
+  for (let above = path.dirname(file); within(folder, above); above = path.dirname(above)) if (repository(above)) return false;
+  return true;
+}
+
+/** Where a file really lies or would lie, with every link on the way resolved. */
+function real(file) {
+  const rest = [];
+  let there = file;
+  for (; !lstat(there); there = path.dirname(there)) rest.unshift(path.basename(there));
+  return path.join(fs.realpathSync.native(there), ...rest);
+}
+
+/** Whether a file of the folder may be written: it really lies in there, and neither the name given nor the real one is locked. */
 export function mayWrite(given, file) {
   if (typeof file !== "string" || !path.isAbsolute(file) || path.normalize(file) !== file) return false;
-  const folder = [given, realFolder(given)].find((name) => name && within(name, file));
-  if (!folder || path.relative(folder, file).split(path.sep).some((part) => lockedName(part))) return false;
-  // Without a HEAD no folder is a repository, and this is the only way to get one.
-  if (path.basename(file).toLowerCase() === "head") return false;
-  for (let above = path.dirname(file); within(folder, above); above = path.dirname(above)) if (repository(above)) return false;
-  if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
-  let parent = path.dirname(file);
-  while (!fs.lstatSync(parent, { throwIfNoEntry: false })) parent = path.dirname(parent);
-  return inside(folder, parent);
+  const whole = realFolder(given);
+  const folder = [given, whole].find((name) => name && within(name, file));
+  if (!folder || !harmless(folder, file)) return false;
+  try {
+    if (lstat(file)?.isSymbolicLink()) return false;
+    const place = real(file);
+    return within(whole, place) && harmless(whole, place);
+  } catch {
+    return false;
+  }
 }
 
 /** Relative in the folder, the whole path outside: the page gets only the first. */
@@ -101,14 +135,14 @@ const placeOf = (folder, cwd) => (within(folder, cwd) ? { folder: path.relative(
  * before; the question itself names none. `tell` says something to the model
  * where a no has no room for words.
  */
-export async function codexRequest(method, params, { folder, commands, patches, hold, withdrawn, tell }) {
+export async function codexRequest(method, params, { folder, commands, patches, there, hold, withdrawn, tell }) {
   if (method === "item/tool/call") {
     if (params.tool !== ASK_USER.name) return null;
     const { question, options, multiple } = params.arguments || {};
     const answer = question ? await word(hold, { question: String(question), options: optionsOf(options), multiple: multiple === true }, withdrawn) : "";
     return { contentItems: [{ type: "inputText", text: answer ? `The person's answer: ${answer}` : NO_ANSWER }], success: Boolean(answer) };
   }
-  const answer = (yes) => ({ decision: yes ? "accept" : "decline" });
+  const answer = (yes) => ({ decision: yes && there() ? "accept" : "decline" });
   if (method === "item/fileChange/requestApproval") {
     if (commands === "free") return answer(true);
     const files = (patches.get(params.itemId) || []).flatMap(({ path: file, kind }) => [file, ...(kind?.move_path ? [kind.move_path] : [])]);

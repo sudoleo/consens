@@ -166,7 +166,8 @@ test("a refused address is not asked for again in the same answer", async () => 
 
 test("Claude's requests: only the known ones reach the person, everything else is a no", async () => {
   const asked = [];
-  const permit = (access, commands, request) => claudePermission(request, { access, commands, hold: async (what) => { asked.push(what); return { action: "continue" }; } });
+  const folder = tempDir();
+  const permit = (access, commands, request, more = {}) => claudePermission(request, { access, commands, folder, there: () => true, ...more, hold: async (what) => { asked.push(what); return { action: "continue" }; } });
   const bash = { tool_name: "Bash", input: { command: "git push", description: "why" } };
   const net = { tool_name: "SandboxNetworkAccess", input: { host: "a.example" } };
   assert.deepEqual(await permit("folder", "contained", bash), { behavior: "allow", updatedInput: bash.input });
@@ -178,6 +179,50 @@ test("Claude's requests: only the known ones reach the person, everything else i
     ["folder", "contained", { tool_name: "NewTool", input: {} }], ["folder", "asks", { tool_name: "Bash", input: {} }], ["own", "contained", { tool_name: "WebFetch", input: { url: "http://10.0.0.1" } }],
   ]) assert.equal((await permit(access, commands, request)).behavior, "deny", request.tool_name);
   assert.equal(asked.length, 3);
+  // Every file is looked at here, and none is put before the person.
+  for (const tool of ["Write", "Edit"]) for (const [name, said] of [["a.txt", "allow"], ["AGENTS.md", "deny"], ["AGENTſ.md", "deny"]]) assert.equal((await permit("folder", "contained", { tool_name: tool, input: { file_path: path.join(folder, name) } })).behavior, said, name);
+  assert.equal(asked.length, 3);
+  // The folder can be another one by the time the person says yes.
+  for (const request of [bash, net, { tool_name: "Write", input: { file_path: path.join(folder, "a.txt") } }]) assert.equal((await permit("folder", "asks", request, { there: () => false })).behavior, "deny");
+});
+
+test("a page is opened where the person's files are only after a yes for its host", async (t) => {
+  const asked = [];
+  const open = (url, access = "folder", action = "continue") => claudePermission({ tool_name: "WebFetch", input: { url } }, { access, commands: "contained", folder: "/x", there: () => true, hold: async (what) => { asked.push(what); return { action }; } });
+  assert.equal((await open("https://Docs.Example.org/a?b=c")).behavior, "allow");
+  assert.equal((await open("https://docs.example.org:8443/", "folder", "deny")).behavior, "deny");
+  assert.deepEqual(asked, [{ host: "docs.example.org", page: true }, { host: "docs.example.org:8443", page: true }]);
+  for (const url of ["file:///etc/hosts", "ftp://a.example", "https://me:secret@a.example/", "x", undefined]) assert.equal((await open(url)).behavior, "deny", url);
+  assert.equal(asked.length, 2);
+  assert.equal((await open("https://a.example", "all")).behavior, "allow");
+
+  const { server, browser, folder, app } = await granted(t);
+  const chat = await newChat(server);
+  const first = await asking(server, chat, "page", { browser, folder });
+  assert.deepEqual(first.hold.access, { kind: "network", host: "example.org", page: true });
+  assert.deepEqual(shownHold(first.hold).access, { kind: "network", host: "example.org", page: true });
+  assert.equal((await browser.send(server, `POST ${first.address}`, { id: first.hold.id, action: "always" })).status, 200);
+  assert.match((await response(first.answer)).response, /"action":"continue"/);
+  assert.deepEqual(app.store.get(chat).allowed, { pages: ["example.org"] });
+  const again = await browser.send(server, "POST /agent", question(chat, "page", { project: { id: folder, access: "folder" } }));
+  assert.match(again.frames.at(-1).data.response, /"action":"continue"/, "asked once for each host");
+  // What the AI may read is not what a command may reach.
+  const command = await asking(server, chat, "host", { browser, folder });
+  assert.deepEqual(command.hold.access, { kind: "network", host: "example.org" });
+  await server.ask("POST", command.address, { id: command.hold.id, action: "deny" });
+  await response(command.answer);
+});
+
+test("no other spelling of a name and no link leads to what steers later answers or git", async () => {
+  const folder = tempDir();
+  for (const dir of [".husky", ".git/hooks", "src"]) fs.mkdirSync(path.join(folder, dir), { recursive: true });
+  const link = (to, name) => fs.symlinkSync(path.join(folder, to), path.join(folder, name), "junction");
+  link(".husky", "h");
+  link(".git/hooks", "gh");
+  link("src", "s");
+  const at = (name) => path.join(folder, ...name.split("/"));
+  for (const name of ["AGENTſ.md", "src/agentſ.MD", ".huſky/pre-commit", ".husKy/pre-commit", ".husky/pre-commit", "h/pre-commit", "h/new/x", "gh/pre-commit", "ｈead", "CLAUDE.ＭＤ", ".ｇit/config"]) assert.equal(mayWrite(folder, at(name)), false, name);
+  for (const name of ["s/a.txt", "src/new/a.txt", "straße.txt", "Kelvin.txt"]) assert.equal(mayWrite(folder, at(name)), true, name);
 });
 
 test("Codex' requests: a file only inside, a command only after a yes, the rest never", posix, async () => {
@@ -195,13 +240,18 @@ test("Codex' requests: a file only inside, a command only after a yes, the rest 
   for (const file of [outside, "a.txt", `${folder}-other/x`, undefined]) assert.equal(mayWrite(folder, file), false);
 
   const asked = [];
+  let here = true;
   const patches = new Map([["f", [{ path: path.join(folder, "a.txt"), kind: { type: "update", move_path: path.join(outside, "a.txt") } }]], ["g", [{ path: path.join(folder, "a.txt"), kind: { type: "update" } }]]]);
-  const request = (method, params, commands = "asks", action = "continue") => codexRequest(method, params, { folder, commands, patches, tell: () => {}, hold: async (what) => { asked.push(what); return { action }; } });
+  const request = (method, params, commands = "asks", action = "continue") => codexRequest(method, params, { folder, commands, patches, there: () => here, tell: () => {}, hold: async (what) => { asked.push(what); return { action }; } });
   assert.deepEqual(await request("item/fileChange/requestApproval", { itemId: "g" }), { decision: "accept" });
   for (const params of [{ itemId: "f" }, { itemId: "unannounced" }, { itemId: "g", grantRoot: "/" }]) assert.deepEqual(await request("item/fileChange/requestApproval", params), { decision: "decline" });
   const command = { command: "/bin/zsh -c 'git push'", cwd: folder, reason: "r" };
   assert.deepEqual(await request("item/commandExecution/requestApproval", command), { decision: "accept" });
   assert.deepEqual(asked, [{ command: "git push", why: "r", folder: "" }]);
+  here = false;
+  assert.deepEqual([await request("item/commandExecution/requestApproval", command), await request("item/fileChange/requestApproval", { itemId: "g" })], [{ decision: "decline" }, { decision: "decline" }]);
+  here = true;
+  asked.length = 1;
   for (const action of ["deny", "steer", "timeout", "over"]) assert.deepEqual(await request("item/commandExecution/requestApproval", command, "asks", action), { decision: "decline" });
   asked.length = 0;
   await request("item/commandExecution/requestApproval", { ...command, cwd: path.join(folder, "src") });

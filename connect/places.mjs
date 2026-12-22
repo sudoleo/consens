@@ -22,7 +22,9 @@ const USERS = { darwin: "/Users", linux: "/home", win32: path.dirname(process.en
 /** Everybody's: no folder for a chat as a whole, but one in it is like any other. */
 const SHARED = { darwin: ["/private/tmp"], linux: ["/tmp", "/var/tmp", "/dev/shm"] }[process.platform] || [];
 /** The first name below the user's folder: programs and what they keep, not documents. */
-const PROGRAMS = new Set(["library", "appdata", "application data", "applications", "snap"]);
+const PROGRAMS = new Set(["library", "appdata", "application data", "applications", "snap", "bin"]);
+/** Where Go puts the programs it builds. The sources beside it are documents like any other. */
+const GO = ["go", "bin"];
 /** Whoever may write there decides what the user's own programs do, or reads their keys. */
 const KEYS = new Set([".ssh", ".aws", ".gnupg", ".consens", ".claude", ".codex", ".kube", ".docker", ".git"]);
 const MARKS_OF_A_HOME = [".ssh", ".aws", ".gnupg", ".consens"];
@@ -32,6 +34,13 @@ const REMOTE = /^(smbfs|nfs|afpfs|webdav|ftp|cifs|smb3|nfs4|fuse\.sshfs|9p\.remo
 
 const caseless = process.platform !== "linux";
 const fold = (value) => (caseless ? value.normalize("NFC").toLowerCase() : value);
+
+/**
+ * What a name is compared by where it must not slip through in another
+ * spelling. A Mac's disk takes "ſ" for "s", the Kelvin sign for "k" and "ß" for
+ * "ss", which small letters alone do not show. For a path it goes part by part.
+ */
+export const plainName = (name) => name.normalize("NFKC").toUpperCase().toLowerCase().normalize("NFKC");
 
 /** Whether `inner` is `outer` or lies in it. */
 export function within(outer, inner) {
@@ -83,10 +92,10 @@ export function blocked(real, { home = os.homedir(), own = [] } = {}) {
   if ([...SYSTEM[process.platform] || [], ...SHARED, temporary].some((folder) => folder && within(real, folder))) return true;
   if (USERS && (samePath(real, USERS) || samePath(path.dirname(real), USERS))) return true;
   if (driveRoot(real) || ours.some((folder) => within(real, folder)) || ours.slice(1).some((folder) => within(folder, real))) return true;
-  if (real.split(path.sep).some((part) => KEYS.has(part.toLowerCase()))) return true;
+  if (real.split(path.sep).some((part) => KEYS.has(plainName(part)))) return true;
   if (within(ours[0], real)) {
-    const parts = path.relative(fold(ours[0]), fold(real)).split(path.sep);
-    if (cloudRoot(parts)) return true;
+    const parts = path.relative(fold(ours[0]), fold(real)).split(path.sep).map(plainName);
+    if (cloudRoot(parts) || parts.slice(0, GO.length).every((part, index) => part === GO[index])) return true;
     if (parts[0].startsWith(".") || (PROGRAMS.has(parts[0]) && parts[0] !== "library")) return true;
   } else if (!within(temporary, real) && SYSTEM[process.platform]?.some((folder) => within(folder, real))) return true;
   return MARKS_OF_A_HOME.some((name) => fs.lstatSync(path.join(real, name), { throwIfNoEntry: false }));

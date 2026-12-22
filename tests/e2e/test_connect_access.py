@@ -38,6 +38,7 @@ COMMAND = {"id": "b00000000001", "timeout_seconds": 43200, "kind": "access", "pr
 OUTSIDE = {**COMMAND, "id": "b00000000005", "access": {**COMMAND["access"], "command": "brew install imagemagick", "why": "", "outside": True}}
 INSIDE = {**COMMAND, "id": "b00000000006", "access": {**COMMAND["access"], "command": "rm -rf *", "why": "", "folder": "src/pages"}}
 NETWORK = {"id": "b00000000002", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "network", "host": "registry.npmjs.org"}}
+PAGE = {**NETWORK, "id": "b00000000005", "access": {"kind": "network", "host": "developer.mozilla.org", "page": True}}
 PLAIN = {"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
          "request": "Soll das Formular auch eine Kopie an den Absender schicken?", "choices": ["Ja", "Nein", "Nur auf Wunsch"], "options": []}
 ROWS = {**PLAIN, "id": "b00000000004", "request": "Welche Seiten soll ich anpassen?", "multiple": True, "choices": ["Start", "Kontakt", "Impressum"],
@@ -220,8 +221,8 @@ def test_the_level_in_the_menu(browser, phase4_server, view):
 
 
 @VIEWS
-@pytest.mark.parametrize("hold, name", [(COMMAND, "2-befehl"), (NETWORK, "2b-adresse"), (PLAIN, "2c-frage"), (ROWS, "2d-frage-mehrere")],
-                         ids=["command", "network", "plain", "rows"])
+@pytest.mark.parametrize("hold, name", [(COMMAND, "2-befehl"), (NETWORK, "2b-adresse"), (PAGE, "2g-seite"), (PLAIN, "2c-frage"), (ROWS, "2d-frage-mehrere")],
+                         ids=["command", "network", "page", "plain", "rows"])
 def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, name):
     context, page, station = start(browser, phase4_server, view)
     try:
@@ -240,7 +241,11 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         if hold is COMMAND:
             card.locator(".agent-hold-continue").click()
         elif hold is NETWORK:
+            expect(card.locator(".agent-hold-title")).to_have_text("Darf Claude mit einem Befehl auf registry.npmjs.org zugreifen?")
             card.locator(".agent-hold-deny").click()
+        elif hold is PAGE:
+            expect(card.locator(".agent-hold-title")).to_have_text("Darf Claude Seiten von developer.mozilla.org lesen?")
+            card.get_by_role("button", name="Für diesen Chat erlauben").click()
         elif hold is PLAIN:
             card.locator(".agent-ask-choice").nth(2).click()
         else:
@@ -254,7 +259,7 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         assert said["id"] == hold["id"]
         assert (line in station.signed) == (hold is not NETWORK)
         assert {name: said[name] for name in ("action", "choice", "choices") if name in said} == {
-            "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000003": {"action": "choose", "choice": 2},
+            "b00000000001": {"action": "continue"}, "b00000000002": {"action": "deny"}, "b00000000005": {"action": "continue"}, "b00000000003": {"action": "choose", "choice": 2},
             "b00000000004": {"action": "choose", "choices": [0, 2]}}[hold["id"]]
     finally:
         context.close()

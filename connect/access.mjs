@@ -6,11 +6,12 @@
  *
  * Every route that begins work or tells running work something calls `admit`.
  */
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { readJson, writeJson } from "./paths.mjs";
+import { locked, readJson, writeJson } from "./paths.mjs";
 import { blocked, realFolder, remote, samePath } from "./places.mjs";
 import { drawCode, plainText, readBrowser, signedBy, takeProof } from "./proof.mjs";
 
@@ -74,56 +75,84 @@ export class Access {
   /**
    * `device` is this computer's id at consens, `own` the folders of this
    * program. `onChange` hears of every change, `onLess` when something may no
-   * longer be done, so that answers doing it end.
+   * longer be done, so that answers doing it end. `replaced` says whether the
+   * computer was connected anew since: then nothing may be done here any more.
    */
-  constructor({ file, device = "", home = os.homedir(), own = [], clock = Date.now, onChange = () => {}, onLess = () => {} }) {
-    Object.assign(this, { file, device, home, own, clock, onChange, onLess });
+  constructor({ file, device = "", home = os.homedir(), own = [], clock = Date.now, onChange = () => {}, onLess = () => {}, replaced = () => false }) {
+    Object.assign(this, { file, device, home, own, clock, onChange, onLess, replaced });
     this.waiting = new Map();
     this.question = null;
-    // Read now, or a program that needs it only after the computer was connected anew would take itself for the new one.
     try {
-      this.known = this.state;
+      this.load();
     } catch { /* Whoever asks for it hears why. */ }
   }
 
-  /** Read once, then this program is the only one that writes it. A damaged file grants nothing; one that cannot be read now is an error, not an empty one. */
+  /**
+   * What the file says now: a terminal or the program of a newer connection may
+   * have written it. A damaged file grants nothing; one that cannot be read is
+   * an error, unless it is known what it said last.
+   */
   get state() {
-    if (!this.known) {
-      const found = this.read();
-      this.base = madeFor(found);
-      const ours = !this.base || !this.device || this.base === this.device;
-      const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
-      this.known = {
-        ...EMPTY, connection: this.base, most: ours && LEVELS.includes(found?.most) ? found.most : "",
-        folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
-        devices: list(ours && found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
-        nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
-        floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
-        chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
-        declined: Array.isArray(found?.declined) ? found.declined.filter(Number.isSafeInteger) : [],
-      };
+    if (!this.known || this.stamp !== stampOf(this.file)) {
+      const before = this.known;
+      try {
+        this.load();
+      } catch (error) {
+        if (!before) throw error;
+      }
+      if (before) this.changed();
     }
-    return this.known;
+    return this.mine ? this.known : { ...this.known, most: "", devices: [] };
   }
 
-  read() { return readJson(this.file, {}, { damaged: {} }); }
+  /** The file belongs to one connection, and only pairing changes to which. */
+  get mine() { return (!this.known.connection || !this.device || this.known.connection === this.device) && !this.replaced(); }
+
+  load() {
+    // Before it is read: whatever is written meanwhile is read once more.
+    const stamp = stampOf(this.file);
+    const found = readJson(this.file, {}, { damaged: {} });
+    const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
+    this.known = {
+      ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
+      folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
+      devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
+      nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
+      floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
+      chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
+      declined: Array.isArray(found?.declined) ? found.declined.filter(Number.isSafeInteger) : [],
+    };
+    this.stamp = stamp;
+  }
+
+  /** Somebody else wrote it. Not at once: whoever just asks may be in the middle of something. */
+  changed() {
+    if (this.telling) return;
+    this.telling = true;
+    queueMicrotask(() => {
+      this.telling = false;
+      this.onLess();
+      this.onChange();
+    });
+  }
 
   /**
-   * On the disk first: what is not written down did not happen. The file
-   * belongs to one connection. When the computer was connected anew, a program
-   * still working for the one before must not write its own state over it, and
-   * may do nothing more either.
+   * On the disk first: what is not written down did not happen. `change` gets
+   * what the file says once no other program can write it, and returns only
+   * what is to be different, so that nothing somebody else took away comes
+   * back. A program still working for an earlier connection writes nothing.
    */
-  save(change) {
-    const next = { ...this.state, ...change, connection: this.device || this.state.connection };
-    if (madeFor(this.read()) !== this.base) {
-      this.known = { ...EMPTY };
-      this.onLess();
-      no(409, "access_denied");
-    }
-    writeJson(this.file, next);
-    this.base = next.connection;
-    this.known = next;
+  save(change, { anew = false } = {}) {
+    locked(this.file, (held) => {
+      const before = this.stamp;
+      this.load();
+      if (before !== this.stamp) this.changed();
+      if (!anew && !this.mine) no(409, "access_denied");
+      const next = { ...this.known, ...change(this.known), connection: this.device || this.known.connection };
+      writeJson(this.file, next, held);
+      this.known = next;
+      this.stamp = stampOf(this.file);
+    });
     this.onChange();
   }
 
@@ -177,7 +206,9 @@ export class Access {
   /** The open question at the computer, for the page. */
   get asking() {
     this.asked();
-    return this.question?.what || (this.waiting.size ? "device" : "");
+    // What a terminal here asks for is none of the page's.
+    const what = this.question?.what;
+    return what && what !== "commands" ? what : this.waiting.size ? "device" : "";
   }
 
   /** Browsers waiting for a yes. Old ones and an old question go on the way. */
@@ -196,11 +227,31 @@ export class Access {
 
   ask(what) {
     if (!["access", "folder"].includes(what)) no(422, "invalid_request");
-    if (this.asking) no(409, "busy");
+    if (this.asking || this.question) no(409, "busy");
     this.mayAsk();
     this.question = { what, at: this.clock() };
     this.onChange();
     return what;
+  }
+
+  /** A terminal at this computer wants commands of these providers to run (`consens-connect commands on`). The yes to it comes from the window. */
+  askCommands(ids) {
+    this.asked();
+    if (this.question) no(409, "busy");
+    this.mayAsk();
+    this.question = { what: "commands", ids, at: this.clock() };
+    this.onChange();
+  }
+
+  /** Whose commands that question is about, [] when nobody asks. */
+  get commands() {
+    this.asked();
+    return this.question?.ids || [];
+  }
+
+  commandsGiven() {
+    this.question = null;
+    this.save(() => ({ declined: [] }));
   }
 
   /** A browser asks to be approved. Its signature shows that it has the key and does not only repeat somebody's. */
@@ -224,14 +275,14 @@ export class Access {
     const { folders } = this.state;
     if (!folders.some((folder) => folder.id === id && !folder.removed)) no(404, "folder_unknown");
     // The id stays with the path: chosen again at the computer, its chats go on.
-    this.save({ folders: folders.map((folder) => (folder.id === id ? { ...folder, removed: true } : folder)) });
+    this.save(({ folders: now }) => ({ folders: now.map((folder) => (folder.id === id ? { ...folder, removed: true } : folder)) }));
     this.onLess();
   }
 
   removeDevice(id) {
     if (this.waiting.delete(id)) this.onChange();
     if (this.state.devices.some((device) => device.id === id)) {
-      this.save({ devices: this.state.devices.filter((device) => device.id !== id) });
+      this.save(({ devices }) => ({ devices: devices.filter((device) => device.id !== id) }));
       this.onLess();
     }
   }
@@ -244,6 +295,7 @@ export class Access {
    * by something else.
    */
   place(chat, wanted) {
+    if (!this.connected) no(409, "access_denied");
     const before = chat.project || OWN;
     if (wanted === undefined) {
       if (before.access !== "own") no(409, "access_changed", { project: publicProject(chat) });
@@ -265,6 +317,12 @@ export class Access {
   /** Where a folder of the list lies, "" for one that is not on it. */
   path(id) { return this.state.folders.find((folder) => folder.id === id && !folder.removed)?.path || ""; }
 
+  /** Whether this program still works for the connection this computer has. */
+  get connected() {
+    void this.state;
+    return this.mine;
+  }
+
   grants(level) {
     return Boolean(this.most) && !above(level, this.most);
   }
@@ -276,12 +334,14 @@ export class Access {
   admit(request, { access = "own", folder = "", always = false } = {}) {
     if (access === "own" && !always) return "";
     const { key } = takeProof(request.json)?.proof || no(403, "proof_required");
-    const device = this.state.devices.find(({ id }) => id === key) || no(403, "device_unknown");
-    this.verify(request, device);
-    const now = this.clock();
-    this.use(request.json.proof, {
-      devices: this.state.devices.map((other) => (other === device ? { ...other, used_at: now } : other)),
-      ...(folder ? { folders: this.state.folders.map((other) => (other.id === folder ? { ...other, used_at: now } : other)) } : {}),
+    const { spki } = this.state.devices.find(({ id }) => id === key) || no(403, "device_unknown");
+    this.verify(request, { id: key, spki });
+    const at = this.clock();
+    const used = (id) => (other) => (other.id === id ? { ...other, used_at: at } : other);
+    // Under the lock once more: another program may have used it up or taken the device away.
+    this.save((now) => {
+      if (!now.devices.some(({ id }) => id === key)) no(403, "device_unknown");
+      return { devices: now.devices.map(used(key)), ...(folder ? { folders: now.folders.map(used(folder)) } : {}), ...this.use(request.json.proof, now) };
     });
     return key;
   }
@@ -311,15 +371,17 @@ export class Access {
   }
 
   /** Written down before anything happens with it, so that no restart makes it new. */
-  use({ nonce, at }, change = {}) {
-    const all = [...Object.entries(this.state.nonces), [nonce, at]].sort((a, b) => a[1] - b[1]);
-    let { floor } = this.state;
-    while (all.length && (all[0][1] < this.now() - WINDOW || all.length > NONCES)) floor = Math.max(floor, all.shift()[1]);
-    this.save({ ...change, nonces: Object.fromEntries(all), floor });
+  use({ nonce, at }, { nonces, floor }) {
+    if (at <= floor || Object.hasOwn(nonces, nonce)) no(403, "proof_expired", { now: this.now() });
+    const all = [...Object.entries(nonces), [nonce, at]].sort((a, b) => a[1] - b[1]);
+    let lowest = floor;
+    while (all.length && (all[0][1] < this.now() - WINDOW || all.length > NONCES)) lowest = Math.max(lowest, all.shift()[1]);
+    return { nonces: Object.fromEntries(all), floor: lowest };
   }
 
   /** Whether what began with these rights may go on. */
   still({ access, id = "", device = "" }) {
+    if (!this.connected) return false;
     if (device && !this.state.devices.some((entry) => entry.id === device)) return false;
     if (access === "own") return true;
     return this.grants(access) && (!id || this.state.folders.some((folder) => folder.id === id && !folder.removed));
@@ -329,18 +391,21 @@ export class Access {
 
   grant(level) {
     if (!LEVELS.includes(level)) return false;
-    const less = this.most && above(this.most, level);
+    let less = false;
     if (this.question?.what === "access") this.question = null;
-    this.save({ most: level, declined: [] });
+    this.save(({ most }) => {
+      less = Boolean(most) && above(most, level);
+      return { most: level, declined: [] };
+    });
     if (less) this.onLess();
     return true;
   }
 
-  /** Connected anew: whoever was approved under the old connection has to ask again. */
+  /** Only pairing calls this: from now on the file belongs to this connection. Whoever was approved under the old one has to ask again. */
   begin(level, browser) {
     const given = readBrowser(browser);
     const now = this.clock();
-    this.save({ most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], declined: [] });
+    this.save(() => ({ most: LEVELS.includes(level) ? level : "", devices: given ? [{ ...given, added_at: now, used_at: now }] : [], declined: [] }), { anew: true });
   }
 
   /** Resolves to "" when the folder was taken, or why not: "missing", "blocked", "remote". */
@@ -350,11 +415,12 @@ export class Access {
     if (blocked(real, { home: this.home, own: this.own })) return "blocked";
     if (await remote(real)) return "remote";
     const now = this.clock();
-    const { folders } = this.state;
-    const known = folders.find((folder) => samePath(folder.path, real));
-    const entry = { id: known?.id || randomBytes(6).toString("hex"), path: real, added_at: now, used_at: now };
     if (this.question?.what === "folder") this.question = null;
-    this.save({ folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] });
+    this.save(({ folders }) => {
+      const known = folders.find((folder) => samePath(folder.path, real));
+      const entry = { id: known?.id || randomBytes(6).toString("hex"), path: real, added_at: now, used_at: now };
+      return { folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] };
+    });
     return "";
   }
 
@@ -364,8 +430,10 @@ export class Access {
     this.waiting.delete(id);
     const now = this.clock();
     const { name, spki } = browser;
-    const others = [...this.state.devices].sort((a, b) => b.used_at - a.used_at).slice(0, DEVICES - 1);
-    this.save({ devices: [{ id, name, spki, added_at: now, used_at: now }, ...others], declined: [] });
+    this.save(({ devices }) => {
+      const others = devices.filter((device) => device.id !== id).sort((a, b) => b.used_at - a.used_at).slice(0, DEVICES - 1);
+      return { devices: [{ id, name, spki, added_at: now, used_at: now }, ...others], declined: [] };
+    });
     return true;
   }
 
@@ -373,14 +441,14 @@ export class Access {
   decline(id = "") {
     if (id ? !this.waiting.delete(id) : !this.question) return false;
     if (!id) this.question = null;
-    this.save({ declined: [...this.state.declined, this.clock()].slice(-2) });
+    this.save(({ declined }) => ({ declined: [...declined, this.clock()].slice(-2) }));
     return true;
   }
 
   /** Everything a window or a terminal shows, with the full paths that never leave this computer. */
   local() {
     return {
-      most: this.most, question: this.asking && this.question ? this.question.what : "",
+      most: this.most, question: this.asked() && this.question ? this.question.what : "", commands: this.commands,
       folders: this.state.folders.filter((folder) => !folder.removed).map(({ id, path: place }) => ({ id, path: plainText(place, 500) })),
       devices: this.state.devices.map(({ id, name }) => ({ id, name: plainText(name) })),
       waiting: this.asked().map(({ id, name, code }) => ({ id, name, code })),
@@ -388,7 +456,14 @@ export class Access {
   }
 }
 
-/** Whose connection wrote the file, "" for none. */
-const madeFor = (found) => (typeof found?.connection === "string" ? found.connection : "");
+/** Another one after every change, "" where there is no file or nobody can say. */
+function stampOf(file) {
+  try {
+    const { ino, size, mtimeNs, ctimeNs } = fs.statSync(file, { bigint: true });
+    return `${ino} ${size} ${mtimeNs} ${ctimeNs}`;
+  } catch {
+    return "";
+  }
+}
 
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);

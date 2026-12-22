@@ -87,7 +87,7 @@ function reads(command, folder, cwd) {
 }
 
 /** Where it really is, whatever links lead there. */
-export function inside(folder, file) {
+function inside(folder, file) {
   try {
     return within(realFolder(folder) || folder, fs.realpathSync.native(file));
   } catch {

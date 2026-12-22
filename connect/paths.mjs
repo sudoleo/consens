@@ -28,7 +28,7 @@ const temporaryName = (file) => `${file}.${process.pid}.${randomBytes(4).toStrin
 
 /** What this program and its installers put into `home`. Whole names only: other tools and the user keep something there as well. */
 export function ownNames({ home, files: _, ...paths }) {
-  const own = new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "connect.log.1", "connect.sock", "connect.sock.claim"]);
+  const own = new Set([...Object.values(paths).map((file) => path.basename(file)), "node", "device.json.lock", "settings.json.lock", "connect.log.1", "connect.sock", "connect.sock.claim"]);
   return fs.readdirSync(home).filter((name) => own.has(name) || own.has(/^(.+)\.\d+\.[0-9a-f]{8}$/.exec(name)?.[1]));
 }
 
@@ -95,7 +95,13 @@ export function dropTmp(paths) {
   sweep(paths.tmp);
 }
 
-export function writePrivate(file, content) {
+/** `change` gets what the settings are now and returns what they are to be, while no other program changes them. */
+export function changeSettings(paths, change) {
+  locked(paths.settings, (held) => writeJson(paths.settings, change(readJson(paths.settings, {}) || {}), held));
+}
+
+/** `ready` is asked right before the new content takes its place. */
+export function writePrivate(file, content, ready = () => true) {
   privateDir(path.dirname(file));
   const temporary = temporaryName(file);
   let handle = fs.openSync(temporary, "wx", 0o600);
@@ -104,6 +110,7 @@ export function writePrivate(file, content) {
     fs.fsyncSync(handle);
     fs.closeSync(handle);
     handle = null;
+    if (!ready()) throw Object.assign(new Error("lock"), { code: "lock" });
     replace(temporary, file);
   } catch (error) {
     // On a full disk every attempt would leave one more behind.
@@ -113,7 +120,7 @@ export function writePrivate(file, content) {
   }
 }
 
-const encode = (value) => `${JSON.stringify(value, null, 1)}\n`;
+export const encode = (value) => `${JSON.stringify(value, null, 1)}\n`;
 
 /** In place, because a full disk still takes that: nothing new is made. JSON does not mind spaces at its end. */
 function overwrite(file, value) {
@@ -129,6 +136,73 @@ function overwrite(file, value) {
   }
 }
 
+const LOCK_STALE = 3000;
+const LOCK_WAIT = 4000;
+
+/** Whether the program that holds a lock is gone. One with our own number is, for here nothing else runs meanwhile. */
+function dead(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (pid === process.pid) return true;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error.code === "ESRCH";
+  }
+}
+
+/**
+ * `work` changes `file` while no other program does. It must not wait for
+ * anything. A lock whose program is gone counts for nothing, nor does one far
+ * older than any change takes; whoever slept that long finds out through
+ * `held`, which `work` gets and asks last. On a full disk there is no room for
+ * a lock, and hardly for a change.
+ */
+export function locked(file, work) {
+  const lock = `${file}.lock`;
+  const mine = `${process.pid} ${randomBytes(8).toString("hex")}`;
+  const owner = () => {
+    try {
+      return fs.readFileSync(lock, "utf8");
+    } catch {
+      return null;
+    }
+  };
+  privateDir(path.dirname(file));
+  for (const end = Date.now() + LOCK_WAIT; ;) {
+    try {
+      fs.writeFileSync(lock, mine, { flag: "wx", mode: 0o600 });
+      break;
+    } catch (error) {
+      if (noSpace(error)) {
+        if (owner() === "") sweep(lock);
+        return work(() => true);
+      }
+      // Windows says so of one that is just going.
+      if (error.code !== "EEXIST" && !(process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(error.code))) throw error;
+    }
+    const other = owner();
+    const since = fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
+    if (other !== null && since !== undefined && (dead(Number(other.split(" ")[0])) || Math.abs(Date.now() - since) > LOCK_STALE)) {
+      const away = temporaryName(lock);
+      try {
+        fs.renameSync(lock, away);
+        // Somebody was faster, and this is already the lock of the next one.
+        if (fs.readFileSync(away, "utf8") !== other) fs.linkSync(away, lock);
+      } catch { /* gone, or taken again */ }
+      sweep(away);
+      continue;
+    }
+    if (Date.now() > end) throw Object.assign(new Error("lock"), { code: "lock" });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  try {
+    return work(() => owner() === mine);
+  } finally {
+    if (owner() === mine) sweep(lock);
+  }
+}
+
 const ROOM = 64 * 1024;
 
 /**
@@ -137,13 +211,13 @@ const ROOM = 64 * 1024;
  * writing another one does not do; APFS gives its room back only later.
  * `write` keeps the value in `temporary`, `settle` puts it in its place.
  */
-export function reserve(file, temporary = temporaryName(file)) {
+export function reserve(file, temporary = temporaryName(file), room = ROOM) {
   privateDir(path.dirname(file));
   const drop = () => fs.rmSync(temporary, { force: true });
   try {
     const handle = fs.openSync(temporary, "w", 0o600);
     try {
-      fs.writeFileSync(handle, " ".repeat(ROOM));
+      fs.writeFileSync(handle, " ".repeat(room));
       fs.fsyncSync(handle);
     } finally {
       fs.closeSync(handle);
@@ -166,8 +240,8 @@ export function forgetIn(file, value) {
 
 export const noSpace = (error) => ["ENOSPC", "EDQUOT"].includes(error?.code);
 
-export function writeJson(file, value) {
-  writePrivate(file, encode(value));
+export function writeJson(file, value, ready) {
+  writePrivate(file, encode(value), ready);
 }
 
 /**
