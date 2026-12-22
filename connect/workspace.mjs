@@ -12,6 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
+import { identityOf, sameFolder } from "./identity.mjs";
+
 /** What the line carries in either direction. A larger result stays in the folder. */
 export const MAX_FILE = 5 * 1024 * 1024;
 /** Darwin's O_NOFOLLOW_ANY, which Node does not name: no part of the path may be a link. */
@@ -34,17 +36,20 @@ export function createWorkspace(root, title) {
   return folder;
 }
 
-/** The folder must still be the one made here: not moved away, not a link to somewhere else. */
-export function openWorkspace(root, folder) {
+/** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */
+export function openWorkspace(root, folder, at = "") {
   try {
-    return path.dirname(folder) === fs.realpathSync(root) && fs.lstatSync(folder).isDirectory() && fs.realpathSync(folder) === folder;
+    return path.dirname(folder) === fs.realpathSync(root) && fs.lstatSync(folder).isDirectory() && fs.realpathSync(folder) === folder
+      && (!at || sameFolder(at, identityOf(folder)));
   } catch {
     return false;
   }
 }
 
-export function removeEmptyWorkspace(folder) {
-  if (!folder) return true;
+/** Returns whether nothing is left there. Another folder at its place is left alone. */
+export function removeEmptyWorkspace(root, folder, at) {
+  if (!folder || !fs.lstatSync(folder, { throwIfNoEntry: false })) return true;
+  if (!openWorkspace(root, folder, at)) return false;
   // Claude Code leaves these two behind, empty.
   for (const dir of [path.join(folder, ".claude", ".cc-writes"), path.join(folder, ".claude")]) {
     try {

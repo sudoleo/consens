@@ -27,9 +27,9 @@ test("two chats with one title get two folders", (t) => {
   if (process.platform !== "win32") for (const place of [root, a]) assert.equal(fs.statSync(place).mode & 0o777, 0o700);
   assert.ok(!openWorkspace(root, path.dirname(root)));
   fs.mkdirSync(path.join(a, ".claude", ".cc-writes"), { recursive: true });
-  assert.ok(removeEmptyWorkspace(a));
+  assert.ok(removeEmptyWorkspace(root, a));
   fs.writeFileSync(path.join(b, "x"), "");
-  assert.ok(!removeEmptyWorkspace(b));
+  assert.ok(!removeEmptyWorkspace(root, b));
 });
 
 test("a folder swapped for a link is not used any more", posix, (t) => {

@@ -54,10 +54,10 @@ const TOOLS = {
   head: { flags: /^-\d{1,9}$/, valued: { "-n": NUMBER, "-c": NUMBER } },
   tail: { flags: /^-\d{1,9}$/, valued: { "-n": /^\+?\d{1,9}$/, "-c": NUMBER } },
   sed: { flags: /^-n$/, first: /^\d{1,9}(,(\d{1,9}|\$))?p$/, must: "-n" },
-  grep: { flags: /^-[nivlcwFEoqshHr]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
+  grep: { flags: /^-[nivlcwFEoqshH]+$/, valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER }, first: /^/ },
   rg: {
     flags: /^(-[nivlcwFoSsHNu]+|--(hidden|no-heading|line-number|ignore-case|files-with-matches|fixed-strings|smart-case|count|no-ignore|with-filename|heading|word-regexp))$/,
-    valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ }, first: /^/, alone: true, list: "--files",
+    valued: { "-A": NUMBER, "-B": NUMBER, "-C": NUMBER, "-m": NUMBER, "-g": /^/, "--glob": /^/, "-t": /^\w+$/, "--type": /^\w+$/ }, first: /^/, list: "--files",
   },
 };
 
@@ -66,11 +66,14 @@ function reads(command, folders, cwd) {
   const tool = Object.hasOwn(TOOLS, name) ? TOOLS[name] : null;
   if (!tool) return false;
   const files = [];
+  let lists = false;
   let { first } = tool;
   for (let i = 0; i < rest.length; i += 1) {
     const word = rest[i];
-    if (tool.list === word && !files.length) first = null;
-    else if (word.startsWith("-")) {
+    if (tool.list === word && !files.length) {
+      first = null;
+      lists = true;
+    } else if (word.startsWith("-")) {
       const value = tool.valued && Object.hasOwn(tool.valued, word) ? tool.valued[word] : null;
       if (value) {
         i += 1;
@@ -83,16 +86,18 @@ function reads(command, folders, cwd) {
   }
   if (first || files.length > (tool.most ?? Infinity) || (tool.must && !rest.includes(tool.must))) return false;
   // Without a file it reads what comes in from the command before, or waits for somebody to type.
-  if (!files.length && !command.piped && !tool.alone && tool.most !== 0) return false;
-  return files.every((file) => inside(folders, path.resolve(cwd, file)));
+  if (!files.length && !command.piped && !tool.alone && !lists && tool.most !== 0) return false;
+  // What a search finds below a folder nobody has looked at one by one, and a file there may have a second name.
+  const whole = tool.alone || lists;
+  return files.every((file) => inside(folders, path.resolve(cwd, file), whole));
 }
 
 /** Where it really is, whatever links lead there. A file with a second name may lie elsewhere just as well. */
-function inside(folders, file) {
+function inside(folders, file, whole = true) {
   try {
     const real = fs.realpathSync.native(file);
     const stat = fs.statSync(real);
-    return !(stat.isFile() && stat.nlink > 1) && folders.some((folder) => lies(folder, real));
+    return (whole || stat.isFile()) && !(stat.isFile() && stat.nlink > 1) && folders.some((folder) => lies(folder, real));
   } catch {
     return false;
   }

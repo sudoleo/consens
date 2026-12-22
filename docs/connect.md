@@ -660,7 +660,12 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 
 - Arbeitsordner je Chat: `~/consens/<Titel>-<Zufall>`, die Zufallskennung würfelt
   der Rechner. Der Titel wird für den Ordner bereinigt. Auch Dateinamen aus Anhängen und Ergebnissen
-  bestimmen nie einen Pfad. Schreiben nur dort.
+  bestimmen nie einen Pfad. Schreiben nur dort. Der Rechner merkt sich, welcher Ordner es ist
+  (`folder_at`, siehe `connect/identity.mjs`): Liegt dort später ein anderer, fasst das Programm ihn
+  nicht an und legt für den Chat einen neuen an. Bei älteren Chats trägt es das bei der nächsten
+  Antwort nach. Wer Ordner auf einen neuen Computer umzieht, bekommt ebenfalls neue.
+- Mit einem Chat gehen aus den Aufzeichnungen von Claude Code nur die Sitzungen, die das Programm
+  zu ihm notiert hat, einzeln. Eigene Sitzungen des Nutzers im selben Ordner bleiben.
 - `~/.consens` (Programm, Chats, Zugänge) hat Rechte 0700, Dateien darin 0600.
   Chats liegen je consens-Konto getrennt; ein anderes Konto sieht sie nie.
 - Die Sandbox gilt für den Anbieter, nicht für das Programm selbst. Deshalb öffnet
@@ -791,7 +796,7 @@ eigenen Ordner des Chats unter `~/consens`. Den darf die Antwort lesen, auch mit
 nie beschreiben. Die KI erfährt, wo er liegt, und kopiert eine Datei auf Wunsch selbst ins
 Projekt. Weitere Ordner zum Lesen nennt nur das Programm (`reads` in `runs.start`), nie eine
 Nachricht. Es gehen nur Ordner, die es selbst für einen seiner Chats angelegt hat, geprüft bei jeder
-Antwort (`readable` in `connect/runs.mjs`).
+Antwort (`readable` in `connect/runs.mjs`) und danach zusammen mit dem Arbeitsordner, auch alle 30 s.
 
 **Seiten auf `folder`:** Claude fragt vor der ersten Seite einer Adresse, denn eine Adresse kann
 forttragen, was die KI gelesen hat. Ein Ja gilt für diese Adresse in diesem Chat. Ausgenommen sind
@@ -820,7 +825,9 @@ wurde: Mit jedem Wechsel der Stufe und nach jedem neuen Verbinden beginnt die Li
 **Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
 hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
 führt genau diesen aus. Bloßes Lesen im Ordner des Chats (`ls`, `cat`, `rg` ohne
-Umleitung und Ersetzung, `connect/quiet.mjs`) geht auch dort ohne Frage. `commands` in `GET /access` sagt, was gilt:
+Umleitung und Ersetzung, `connect/quiet.mjs`) geht auch dort ohne Frage. Eine Suche in einem ganzen
+Ordner (`rg x`, `grep -r`) fragt, denn dabei sieht das Programm die einzelnen Dateien nicht an.
+`commands` in `GET /access` sagt, was gilt:
 
 | | `own` | `folder` | `all` |
 |---|---|---|---|
@@ -1123,8 +1130,13 @@ alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächst
 
 Für das Vorher kopiert das Programm zu Beginn der Antwort Textdateien nach `~/.consens/changes`:
 bis 1 MB je Datei, 100 MB je Ordner, die zuletzt bearbeiteten zuerst, für höchstens drei Ordner und
-einen Tag. Beginn und Ende einer Antwort, auch nach Stopp, hält das je höchstens gut eine Sekunde
-auf. Was zu groß, keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
+einen Tag. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind. Alles geschieht in
+einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
+die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
+Vergleich. Danach geht es ohne Liste oder mit einer unvollständigen weiter. Gemessen am Mac mit
+20 000 Dateien: 0,2 bis 0,3 s vorher, 0,1 s am Ende, und das übrige Programm stand nie länger als
+3 ms. Endet eine Antwort, weil das Programm beendet wird, hat sie keine Liste. Was zu groß,
+keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
 mit `lines: false` da. Die gezeigten Zeilen (bis 1 MB je Antwort) liegen beim Chat und gehen mit ihm.
 
 Nicht in der Liste stehen Ordner für sich allein, `.git`, `node_modules`, `venv`, Zwischenspeicher,
@@ -1140,9 +1152,11 @@ bleiben leer und stehen nicht in der Liste.
 **Schreibt eine andere Stelle des Programms** eine Antwort in einem Ordner, bekommt sie die Liste so:
 
 ```
-job = changes.begin({chat, turn, folder, over})  // folder: echter Pfad; over(): die Antwort ist zu Ende; wirft nie
+job = changes.begin({chat, turn, folder})   // folder: echter Pfad; wirft nie
+await job.ready                             // bevor jemand dort schreiben darf
 … das Anbieterprogramm arbeiten lassen …
-turn.changes = changes.finish(job)               // immer aufrufen; null, wenn alles beim Alten blieb
+turn.changes = await changes.finish(job)    // null, wenn alles beim Alten blieb oder es zu lange dauert
+changes.drop(job)                           // stattdessen, wenn niemand mehr warten kann
 ```
 
 ### Lange Chats

@@ -143,11 +143,11 @@ export class Api {
   async deleteChat(id) {
     await this.runs.release(id);
     const chat = this.store.get(id) || {};
-    const { folder } = chat;
+    const { folder, folder_at: at } = chat;
     // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
     this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);
-    return !removeEmptyWorkspace(folder);
+    return !removeEmptyWorkspace(this.runs.files, folder, at);
   }
 
   /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */

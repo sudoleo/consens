@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 import { Access } from "../../connect/access.mjs";
+import { identityOf } from "../../connect/identity.mjs";
 import { accessOf, beginAccess } from "../../connect/app.mjs";
 import { chatMeta } from "../../connect/frames.mjs";
 import { forgetToken, readDevice } from "../../connect/pair.mjs";
@@ -806,4 +807,52 @@ test("this program puts nothing into a folder of the person's own: attachments l
   // Nothing of the kind comes in over the line.
   await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { reads: [app.paths.home] }));
   assert.deepEqual(drivers.claude.log.at(-1).reads, [desk]);
+});
+
+test("a chat's own folder counts only as long as it is the one that was made for it", async (t) => {
+  const { server, app, browser, folder, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
+  const ask = async () => { assert.equal((await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }))).status, 200); return drivers.claude.log.at(-1).reads; };
+  const [first] = await ask();
+  assert.equal(app.store.get(chat).folder_at, identityOf(first));
+  // One from before that was written down is noted with the next answer.
+  app.store.save({ ...app.store.get(chat), folder_at: undefined });
+  assert.deepEqual([await ask(), app.store.get(chat).folder_at], [[first], identityOf(first)]);
+  const swap = (dir) => { fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
+  // While the program waits for the next question.
+  assert.ok(app.runs.warm);
+  swap(first);
+  app.runs.enforce();
+  assert.equal(app.runs.warm, null);
+  fs.writeFileSync(path.join(first, "foreign.txt"), "x");
+  const [second] = await ask();
+  assert.notEqual(second, first);
+  assert.deepEqual([fs.readdirSync(first), fs.readdirSync(second).length], [["foreign.txt"], 1]);
+  // While an answer runs.
+  const answer = server.request("POST", "/agent", await browser.sign("POST /agent", inFolder(chat, "slow", folder)));
+  await until(() => answer.text().includes("event: delta"));
+  swap(second);
+  app.runs.enforce();
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "folder_gone");
+  // Not even an empty one goes when it is another one.
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true);
+  assert.ok(fs.existsSync(second));
+});
+
+test("what is chosen while connecting anew is written down in one go, with the computer's lock held", () => {
+  const paths = locate({ CONSENS_HOME: tempDir() });
+  connected(paths, { id: "a", token: `cns_dev_${"a".repeat(43)}` });
+  beginAccess(paths, readDevice(paths), "all", null);
+  connected(paths, { id: "b", token: `cns_dev_${"b".repeat(43)}` });
+  const { begin } = Access.prototype;
+  const begun = [];
+  Access.prototype.begin = function (level, ...rest) { begun.push([level, fs.existsSync(`${paths.device}.lock`)]); const result = begin.call(this, level, ...rest); begun.push(fs.existsSync(`${paths.device}.lock`)); return result; };
+  try {
+    assert.equal(beginAccess(paths, readDevice(paths), "folder", null), true);
+  } finally {
+    Access.prototype.begin = begin;
+  }
+  assert.deepEqual(begun, [["folder", true], true]);
 });

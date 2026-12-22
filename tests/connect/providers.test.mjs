@@ -366,14 +366,20 @@ test("Claude Code says that the plan is used up, and a Stop does not hide it", p
   }
 });
 
-test("only Claude Code's record of our own folder is ever deleted", (t) => {
+test("with a chat go only the sessions of it that were written down, also in its own folder", (t) => {
   const home = tempDir(t);
-  const make = (name) => { const dir = path.join(home, ".claude", "projects", name); fs.mkdirSync(dir, { recursive: true }); return dir; };
-  const ours = make("-u-consens-Chat-0a1b2c3d");
-  const users = make("-u-project");
+  const records = path.join(home, ".claude", "projects");
+  const [ours, theirs, codex] = ["1", "2", "3"].map((digit) => `${digit.repeat(8)}-1111-4111-8111-${"1".repeat(12)}`);
+  const make = (name, ...ids) => { const dir = path.join(records, name); fs.mkdirSync(dir, { recursive: true }); for (const id of ids) fs.writeFileSync(path.join(dir, `${id}.jsonl`), "{}"); };
+  make("-u-consens-Chat-0a1b2c3d", ours, theirs, codex);
+  make("-u-consens-Plan-0a1b2c3d", ours);
+  make("-u-project");
   const driver = new RealClaude({ paths: {} });
-  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, [], home);
-  assert.ok(!fs.existsSync(ours) && fs.existsSync(users));
+  const sessions = (origin) => [{ provider: "claude", id: ours, origin }, { provider: "chatgpt", id: codex, origin }];
+  for (const name of ["Chat", "Plan"]) driver.forget(`/u/consens/${name}-0a1b2c3d`, sessions(`/u/consens/${name}-0a1b2c3d`), home);
+  for (const folder of ["/u/project", "/u/../../x", ""]) driver.forget(folder, [], home);
+  assert.deepEqual(fs.readdirSync(records).sort(), ["-u-consens-Chat-0a1b2c3d", "-u-project"], "an empty one of ours goes");
+  assert.deepEqual(fs.readdirSync(path.join(records, "-u-consens-Chat-0a1b2c3d")).sort(), [theirs, codex].map((id) => `${id}.jsonl`));
 });
 
 test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it before it starts", posix, async (t) => {

@@ -293,10 +293,12 @@ test("without a question run only commands that can do nothing but read in the f
   fs.writeFileSync(path.join(folder, "a.txt"), "x");
   fs.symlinkSync("/etc", path.join(folder, "link"));
   const quiet = (command, cwd = folder) => readsOnly(`/bin/zsh -c '${command.replaceAll("'", "'\\''")}'`, { folder, cwd });
-  for (const command of ["ls -la src", "cat a.txt | head -5", "sed -n 1,20p a.txt && rg -n \"foo|bar\" src", "rg --files -g '*.js'", "grep -rn x src", "pwd", "nl -ba a.txt | sed -n '1,5p'"]) assert.equal(quiet(command), true, command);
+  for (const command of ["ls -la src", "cat a.txt | head -5", "sed -n 1,20p a.txt && rg -n \"foo|bar\" a.txt", "cat a.txt | rg x", "rg --files -g '*.js' src", "grep -n x a.txt", "pwd", "nl -ba a.txt | sed -n '1,5p'"]) assert.equal(quiet(command), true, command);
   for (const command of [
     "cat link/passwd", "ls link", "cat /etc/passwd", "cat ../x", "cat a.txt > b", "cat $HOME/x", "cat `ls`", "cat $(ls)", "rg x --pre sh", "rg --pre=sh x", "sed -i s/a/b/ a.txt", "sed -n '1,2w x' a.txt", "sed -n '1e id' a.txt",
-    "cat a.txt & ls", "cat a.txt\nrm a.txt", "cat a.txt\rrm a.txt", "cat ~/x", "cat =ls", "ls -L src", "tail -f a.txt", "grep -R x src", "cat", "find . -delete", "git status", "cat a.txt || rm x", "cat {a.txt,/etc/passwd}", "cat *", "A=b cat a.txt",
+    "cat a.txt & ls", "cat a.txt\nrm a.txt", "cat a.txt\rrm a.txt", "cat ~/x", "cat =ls", "ls -L src", "tail -f a.txt", "grep -R x src", "cat",
+    // What lies below was not looked at.
+    "rg x src", "rg x", "rg x a.txt .", "rg x src --files", "grep -rn x src", "grep -r x", "cat a.txt | grep -r x", "grep x src", "find . -delete", "git status", "cat a.txt || rm x", "cat {a.txt,/etc/passwd}", "cat *", "A=b cat a.txt",
     "cat a.txt'/../../x'", "cat missing", "./ls", "/tmp/ls", "command ls", "env ls", "ls;rm x", "cat \"a\\\"b\"", "cat \"$HOME\"", "",
   ]) assert.equal(quiet(command), false, command);
   assert.equal(quiet("ls", "/etc"), false);

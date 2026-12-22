@@ -3,9 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { Worker } from "node:worker_threads";
 
-import { Changes } from "../../connect/changes.mjs";
+import { EventEmitter } from "node:events";
+
+import { Changes, LIMITS, compare, copy, list, tidy } from "../../connect/changes.mjs";
 import { lineDiff } from "../../connect/diff.mjs";
+import { bundle } from "../../scripts/build_connect.mjs";
+import { identityOf } from "../../connect/identity.mjs";
 import { computer, fullDisk, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -23,11 +28,20 @@ function place(files, limits) {
     folder, dir, chat, changes, at, write, logged,
     async answer(change, turn = TURN) {
       const job = changes.begin({ chat: CHAT, turn, folder });
+      await job.ready;
       await change(job);
       return changes.finish(job);
     },
     lines: (index, turn = TURN) => changes.lines(CHAT, turn, index),
   };
+}
+/** The same without a thread, for what has to happen in between. */
+function byHand({ folder, dir, chat }, more = {}) {
+  const limits = { ...LIMITS, ...more };
+  const errors = [];
+  const job = { folder, at: identityOf(folder), place: path.join(dir, "0".repeat(32)), begun: Date.now(), shown: path.join(chat, "changes", `${TURN}.json`), log: ({ code }) => errors.push(code) };
+  job.before = list(folder, { limits });
+  return { job, errors, copy: () => copy(job, { limits }), finish: (over) => compare(job, { limits, over }) };
 }
 const kinds = (changes) => Object.fromEntries(changes.files.map(({ path: name, kind, lines }) => [name, lines ? kind : `${kind}, no lines`]));
 
@@ -109,8 +123,13 @@ test("what is too large, too much or takes too long costs lines, never the answe
   await sleep(20);
   const changes = await many.answer(() => { fs.rmSync(many.at("a.txt")); many.write("b.txt", "22"); });
   assert.deepEqual(kinds(changes), { "b.txt": "changed" });
-  const late = place({ "a.txt": "1" }, { time: -1 });
-  assert.equal(await late.answer(() => late.write("a.txt", "2")), null);
+  const late = place({ "a.txt": "1", "b.txt": "1" });
+  const slow = byHand(late);
+  slow.copy();
+  late.write("a.txt", "2");
+  assert.equal(slow.finish(() => true), null, "nothing was looked at any more");
+  let looks = 0;
+  assert.deepEqual(kinds(slow.finish(() => { looks += 1; return looks > 2; })), { "a.txt": "changed, no lines" });
   const shown = place({ "a.txt": "1\n", "b.txt": "1\n" }, { shown: 3 });
   assert.deepEqual(kinds(await shown.answer(() => { shown.write("a.txt", "2\n"); shown.write("b.txt", "2\n"); })), { "a.txt": "changed", "b.txt": "changed, no lines" });
   const lots = place({});
@@ -118,16 +137,18 @@ test("what is too large, too much or takes too long costs lines, never the answe
   assert.deepEqual([listed.files.length, listed.more], [200, 5]);
 });
 
-test("a file that changed before it was copied has no lines from before", async () => {
-  const { answer, changes, at, folder, write } = place({ "a.txt": "1\n" });
-  // As if the copying had not come to it yet.
-  const { copy } = changes;
-  changes.copy = async (job, over) => { fs.appendFileSync(at("a.txt"), "the answer\n"); await copy.call(changes, job, over); };
-  assert.deepEqual(kinds(await answer(() => {})), { "a.txt": "changed, no lines" });
+test("a file that changed before it was copied has no lines from before", () => {
+  const here = place({ "a.txt": "1\n" });
+  const early = byHand(here);
+  fs.appendFileSync(here.at("a.txt"), "the answer\n");
+  early.copy();
+  assert.deepEqual(kinds(early.finish()), { "a.txt": "changed, no lines" });
   // Nor one the disk took only half of.
-  changes.copy = async (job, over) => { await copy.call(changes, job, over); for (const name of fs.readdirSync(job.place)) fs.truncateSync(path.join(job.place, name), 1); };
-  assert.deepEqual(kinds(await answer(() => write("a.txt", "2\n"))), { "a.txt": "changed, no lines" });
-  assert.ok(folder);
+  const half = byHand(here);
+  half.copy();
+  for (const name of fs.readdirSync(half.job.place)) fs.truncateSync(path.join(half.job.place, name), 1);
+  here.write("a.txt", "2\n");
+  assert.deepEqual(kinds(half.finish()), { "a.txt": "changed, no lines" });
 });
 
 test("copies are made once, go with the file and the day, and only the last folders have any", async () => {
@@ -138,21 +159,82 @@ test("copies are made once, go with the file and the day, and only the last fold
   await answer(() => write("a.txt", "2\n"), NEXT);
   assert.deepEqual(copies().sort(), before.sort(), "nothing had changed since");
   await answer(() => {}, NEXT);
-  assert.deepEqual([copies().length, copies().filter((name) => before.includes(name)).length], [2, 1]);
-  for (let i = 0; i < 4; i += 1) changes.finish(changes.begin({ chat: CHAT, turn: NEXT, folder: tempDir() }));
+  await until(() => copies().length === 2);
+  assert.equal(copies().filter((name) => before.includes(name)).length, 1);
+  for (let i = 0; i < 4; i += 1) {
+    const job = changes.begin({ chat: CHAT, turn: NEXT, folder: tempDir() });
+    await job.ready;
+    await changes.finish(job);
+  }
   changes.clean();
-  assert.equal(fs.readdirSync(dir).length, 3);
+  await until(() => fs.readdirSync(dir).length === 3);
   for (const name of fs.readdirSync(dir)) fs.utimesSync(path.join(dir, name), 1, 1);
   changes.clean();
-  assert.deepEqual(fs.readdirSync(dir), []);
+  await until(() => !fs.readdirSync(dir).length);
+});
+
+test("only our own copies are cleaned away, and nothing that goes wrong there gets out", posix, async (t) => {
+  const { changes, dir, logged } = place({});
+  const [old, link] = ["1", "2"].map((letter) => path.join(dir, letter.repeat(32)));
+  const [notes, elsewhere] = [path.join(dir, "Notes"), tempDir()];
+  for (const made of [old, notes]) fs.mkdirSync(made, { recursive: true });
+  const mine = path.join(old, "3".repeat(32));
+  for (const file of [mine, path.join(old, "mine.txt"), path.join(notes, "a.txt"), path.join(elsewhere, "4".repeat(32))]) fs.writeFileSync(file, "x");
+  fs.symlinkSync(elsewhere, link);
+  for (const made of [old, notes, elsewhere]) fs.utimesSync(made, 1, 1);
+  changes.clean();
+  await until(() => !fs.existsSync(mine));
+  tidy(link);
+  assert.deepEqual([fs.readdirSync(old), fs.readdirSync(notes), fs.readdirSync(elsewhere)], [["mine.txt"], ["a.txt"], ["4".repeat(32)]]);
+  // The whole place is a link: nothing is cleaned and nothing copied there.
+  const far = place({ "a.txt": "1\n" });
+  fs.symlinkSync(elsewhere, far.dir);
+  assert.deepEqual(kinds(await far.answer(() => far.write("a.txt", "2\n"))), { "a.txt": "changed, no lines" });
+  far.changes.clean();
+  assert.deepEqual(fs.readdirSync(elsewhere), ["4".repeat(32)]);
+  const { lstatSync } = fs;
+  t.after(() => { fs.lstatSync = lstatSync; });
+  fs.lstatSync = () => { throw Object.assign(new Error("disk"), { code: "EIO" }); };
+  changes.clean();
+  fs.lstatSync = lstatSync;
+  assert.deepEqual(logged, ["EIO"]);
+});
+
+test("20,000 files hold up nothing else here, and a thread that does not answer costs only the list", async () => {
+  const many = place({});
+  for (let i = 0; i < 20; i += 1) fs.mkdirSync(many.at(`${i}`));
+  for (let i = 0; i < 20_000; i += 1) fs.writeFileSync(many.at(`${i % 20}/${i}.txt`), `${i}\n`);
+  let [last, longest] = [performance.now(), 0];
+  const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 1);
+  const took = {};
+  const timed = async (name, work) => { const begun = performance.now(); const result = await work(); took[name] = Math.round(performance.now() - begun); return result; };
+  const job = many.changes.begin({ chat: CHAT, turn: TURN, folder: many.folder });
+  await timed("before", () => job.ready);
+  many.write("0/0.txt", "new\n");
+  const changes = await timed("after", () => many.changes.finish(job));
+  clearInterval(beat);
+  console.log(`20,000 files: ${JSON.stringify({ ...took, longest: Math.round(longest) })} ms`);
+  assert.ok(took.before < LIMITS.before + 500 && took.after < LIMITS.after + 500, JSON.stringify(took));
+  // On a slow computer of the CI the list may be missing, but nothing wrong is in it.
+  if (changes) assert.deepEqual(changes.files.map((file) => file.path), ["0/0.txt"]);
+  const deaf = () => Object.assign(new EventEmitter(), { postMessage() {}, unref() {}, terminate() {} });
+  const silent = new Changes({ dir: tempDir(), kept: () => tempDir(), limits: { before: 30, after: 20 }, start: deaf });
+  const waiting = silent.begin({ chat: CHAT, turn: TURN, folder: tempDir() });
+  assert.deepEqual([await waiting.ready, await silent.finish(waiting), await silent.finish(waiting)], [null, null, null]);
+  const none = new Changes({ dir: tempDir(), kept: () => tempDir(), start: () => { throw new Error("no thread"); } });
+  assert.equal(await none.finish(none.begin({ chat: CHAT, turn: TURN, folder: tempDir() })), null);
 });
 
 test("on a full disk and in a folder that is another one by then there is no list, and no error", async (t) => {
-  const { answer, write, logged, folder, chat } = place({ "a.txt": "1\n" });
-  let free;
-  const changes = await answer((job) => { write("a.txt", "2\n"); free = fullDisk(t); assert.ok(job); });
+  const here = place({ "a.txt": "1\n" });
+  const { answer, write, folder, chat } = here;
+  const full = byHand(here);
+  full.copy();
+  write("a.txt", "2\n");
+  const free = fullDisk(t);
+  const changes = full.finish();
   free();
-  assert.deepEqual([kinds(changes), logged], [{ "a.txt": "changed, no lines" }, ["ENOSPC"]]);
+  assert.deepEqual([kinds(changes), full.errors], [{ "a.txt": "changed, no lines" }, ["ENOSPC"]]);
   assert.equal(await answer(() => { fs.renameSync(folder, `${folder}-old`); fs.mkdirSync(folder); fs.writeFileSync(path.join(folder, "other"), "x"); }), null);
   // The chat was deleted meanwhile, and nothing of it comes back.
   const gone = place({ "a.txt": "1\n" });
@@ -187,19 +269,39 @@ test("over the line: the list with the answer, the lines on request, and nothing
   assert.deepEqual(everything(project), before);
 });
 
-test("an answer that is stopped has its list as well, and Stop does not wait for the copies", async (t) => {
+test("an answer that is stopped has its list as well, and Stop waits for it only so long", async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);
   await server.ask("POST", "/agent", question(chat, "hi"));
   fs.writeFileSync(path.join(app.store.get(chat).folder, "alt.txt"), "x\n");
-  let copying = false;
-  app.changes.copy = () => { copying = true; return new Promise(() => {}); };
+  // Its thread hears of the end and says nothing.
+  const { start } = app.changes;
+  let deaf = false;
+  app.changes.start = (data) => { const worker = start(data); const { postMessage } = worker; worker.postMessage = (message) => { if (!deaf) postMessage.call(worker, message); }; return worker; };
   const asked = question(chat, "edit slow");
   const answer = server.request("POST", "/agent", asked);
   await until(() => answer.text().includes("event: delta"));
   await server.ask("POST", `/agent/chats/${chat}/requests/${asked.client_request_id}/stop`, {});
-  const { code } = (await answer.finish()).frames.at(-1).data;
-  assert.deepEqual([copying, code], [true, "cancelled"]);
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "cancelled");
   const { turns } = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json;
-  assert.deepEqual(kinds(turns[1].changes), { "alt.txt": "deleted, no lines", "new/neu.txt": "added", "notes.txt": "added" });
+  assert.deepEqual(kinds(turns[1].changes), { "alt.txt": "deleted", "new/neu.txt": "added", "notes.txt": "added" });
+  deaf = true;
+  const again = question(chat, "slow");
+  const second = server.request("POST", "/agent", again);
+  await until(() => second.text().includes("event: delta"));
+  const begun = Date.now();
+  await server.ask("POST", `/agent/chats/${chat}/requests/${again.client_request_id}/stop`, {});
+  assert.equal((await second.finish()).frames.at(-1).data.code, "cancelled");
+  assert.ok(Date.now() - begun < 2000);
+});
+
+test("built into one file, the thread does its work and nothing else of the program begins in it", async () => {
+  const { folder, dir, chat, at } = place({ "a.txt": "1\n" });
+  const file = path.join(tempDir(), "consens connect.mjs");
+  fs.writeFileSync(file, await bundle());
+  const changes = new Changes({ dir, kept: () => path.join(chat, "changes"), limits: { before: 10_000, after: 10_000 }, start: (workerData) => new Worker(file, { workerData }) });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder });
+  assert.equal(await job.ready, true);
+  fs.writeFileSync(at("a.txt"), "2\n");
+  assert.deepEqual(kinds(await changes.finish(job)), { "a.txt": "changed" });
 });

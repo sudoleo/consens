@@ -298,7 +298,6 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
     writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
     writeJson(paths.device, { token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: "https://consens.example" });
   };
-  const forgotten = [];
   const gone = [];
   let there = true;
   const told = [];
@@ -308,7 +307,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
     return new Response(null, { status: 204 });
   };
   const parts = {
-    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir, sessions) => { forgotten.push(dir); sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)); } },
+    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (_dir, sessions) => sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)) },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();
@@ -316,14 +315,13 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true, listed: false });
   assert.deepEqual(told, [["DELETE", "https://consens.example/connect/device", `Bearer ${TOKEN}`]]);
   assert.deepEqual(fs.readdirSync(paths.home), ["accounts"]);
-  assert.deepEqual(forgotten, []);
+  assert.deepEqual(gone, []);
   seed();
   there = false;
   assert.equal((await uninstall({ ...parts, chats: true })).listed, true);
   assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
   assert.deepEqual(gone, ["s1 /u/shop", `s2 ${folder}`]);
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
-  assert.deepEqual(forgotten.sort(), [empty, folder].sort());
 });
 
 test("the sleep setting is read as each system prints it", async () => {

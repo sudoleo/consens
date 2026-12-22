@@ -79,24 +79,21 @@ export class RealClaude {
 
   /**
    * Claude Code keeps its own record of every session, in a folder named after
-   * the working folder. Ours ends in the random part this program chose, so
-   * nothing the user did elsewhere can be in it.
+   * the working folder. The user may have worked in any of them with Claude Code
+   * themselves, also in a chat's own, so only the sessions this program wrote
+   * down go, one by one, and the folder of a chat's own once nothing is left.
    */
   forget(workspace, sessions = [], home = os.homedir()) {
     for (const session of sessions) this.forgetOne(session, home);
-    if (!workspace) return;
-    const name = recordsOf(workspace);
-    if (name.length > 200 || !/-[0-9a-f]{8}$/.test(name)) return;
-    const folder = path.join(home, ".claude", "projects", name);
+    if (!/-[0-9a-f]{8}$/.test(workspace)) return;
     try {
-      if (fs.lstatSync(folder).isDirectory()) fs.rmSync(folder, { recursive: true, force: true });
-    } catch { /* Claude Code never ran there */ }
+      fs.rmdirSync(path.join(home, ".claude", "projects", recordsOf(workspace)));
+    } catch { /* never there, or something of the user's in it */ }
   }
 
-  /** In a folder of the user's own their sessions lie beside ours, so there only the one file with our session's id goes. */
   forgetOne(session, home) {
-    const { id = "", origin = "" } = session || {};
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path.isAbsolute(origin)) return;
+    const { provider = "claude", id = "", origin = "" } = session || {};
+    if (provider !== "claude" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path.isAbsolute(origin)) return;
     const file = path.join(home, ".claude", "projects", recordsOf(origin), id);
     try {
       if (fs.lstatSync(`${file}.jsonl`).isFile()) for (const own of [`${file}.jsonl`, file]) fs.rmSync(own, { recursive: true, force: true });

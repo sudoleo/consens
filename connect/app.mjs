@@ -21,9 +21,13 @@ const CLEAN_EVERY = 10 * 60_000;
 const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
-/** What the chats of `device`'s account may do here. */
+const openAccess = (paths, device, more = {}) => new Access({
+  file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced: () => !connectedAs(paths, device), ...more,
+});
+
+/** What the chats of `device`'s account may do here. Takes the lock of the device, so never call it where that is held. */
 export function accessOf(paths, device, more = {}) {
-  const access = new Access({ file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced: () => !connectedAs(paths, device), ...more });
+  const access = openAccess(paths, device, more);
   // Connected, and cut off before the file knew of it. Nothing of what the connection before was allowed counts, and nobody is locked out.
   try {
     if (!access.connected) whileConnected(paths, device, () => { if (!access.connected) access.begin("", null); });
@@ -41,7 +45,7 @@ function whileConnected(paths, device, work) {
 }
 
 /** What the person chose while this very `device`, as `pair` returned it, was being connected. Returns false when the computer has another connection by now: then the choice counts for nothing. */
-export const beginAccess = (paths, device, level, browser) => whileConnected(paths, device, () => accessOf(paths, device).begin(level, browser));
+export const beginAccess = (paths, device, level, browser) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser));
 
 export class App {
   /**

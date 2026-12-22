@@ -118,8 +118,9 @@ export class Runs {
       remember: (more) => { const now = this.store.get(chatId); if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } }); },
     });
     run.halted = new Promise((resolve) => { run.halt = resolve; });
-    run.work = () => this.drive(run).catch((error) => {
+    run.work = () => this.drive(run).catch(async (error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
+      await this.compared(run);
       this.end(run, { k: "failed", code: run.stopping || (noSpace(error) ? "disk_full" : error?.code) });
     });
     writer.accepted();
@@ -148,14 +149,13 @@ export class Runs {
       const { turn, place } = run;
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
-      run.at ||= identityOf(folder);
-      const ended = () => Boolean(run.stopping || run.over);
+      run.at ||= this.store.get(run.chat).folder_at;
       this.intact(run);
       // This program writes nothing in a folder of the person's own. There, attachments lie in the chat's folder all the same.
       const attached = turn.attachments || [];
       const desk = attached.length && place.path ? this.folder(run.chat) : folder;
       for (const file of attached) file.placed = placeAttachment(desk, file, this.store.path(run.chat, "files", file.id));
-      run.changing = this.changes?.begin({ chat: run.chat, turn: turn.id, folder, over: ended });
+      run.changing = this.changes?.begin({ chat: run.chat, turn: turn.id, folder });
       const before = place.path ? null : snapshot(folder);
       let result = await this.ask(run, folder);
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
@@ -170,6 +170,7 @@ export class Runs {
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
       if (before) this.collect(run, folder, before);
+      await this.compared(run);
       return this.end(run, result);
     } finally {
       clearInterval(saving);
@@ -177,11 +178,17 @@ export class Runs {
     }
   }
 
-  /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder can be another one, and the right to it or the device gone. */
-  intact({ place, device, folder, at }) {
+  /** What the answer changed in its folder, for the turn. */
+  async compared(run) {
+    const changes = run.changing && !run.over && await this.changes.finish(run.changing);
+    if (changes) run.turn.changes = changes;
+  }
+
+  /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
+  intact({ place, device, folder, at, reading = [] }) {
     if (!this.access.still({ ...place, device })) throw Object.assign(new Error("access"), { code: "cancelled" });
     const there = place.path ? this.access.intact(place) : openWorkspace(this.files, folder);
-    if (!there || !sameFolder(at, identityOf(folder))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+    if (!there || !sameFolder(at, identityOf(folder)) || !reading.every((dir) => this.made(dir))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
   }
 
   /** The same as a question. */
@@ -255,15 +262,22 @@ export class Runs {
   /**
    * What an answer may read besides the folder it works in: in a folder of the
    * person's the chat's own one with its attachments, and what `start` was
-   * told. Looked at anew for every answer, and only a folder this program made
-   * for one of its chats counts, never the one they all lie in.
+   * told. Looked at anew for every answer and while it runs (`intact`), and
+   * only a folder this program made for one of its chats counts, never the one
+   * they all lie in.
    */
   readable({ chat, place, reads }) {
-    const made = new Set([...this.store.chats.values()].map(({ folder }) => folder));
-    const ours = (folder) => Boolean(folder) && made.has(folder) && openWorkspace(this.files, folder);
-    if (!reads.every(ours)) throw Object.assign(new Error("reads"), { code: "folder_gone" });
+    if (!reads.every((dir) => this.made(dir))) throw Object.assign(new Error("reads"), { code: "folder_gone" });
     const { folder } = this.store.get(chat);
-    return [...new Set([...(place.path && ours(folder) ? [folder] : []), ...reads])];
+    return [...new Set([...(place.path && this.made(folder) ? [folder] : []), ...reads])];
+  }
+
+  /** Whether this is still the very folder this program made for one of its chats. Of one from before that was written down it is noted now. */
+  made(folder) {
+    const chat = folder ? [...this.store.chats.values()].find((other) => other.folder === folder) : null;
+    if (!chat || !openWorkspace(this.files, folder, chat.folder_at)) return false;
+    if (!chat.folder_at) this.store.keep({ ...chat, folder_at: identityOf(folder) });
+    return true;
   }
 
   /** A chat goes down to `access`, at once. */
@@ -283,12 +297,12 @@ export class Runs {
 
   folder(chatId) {
     const chat = this.store.get(chatId);
-    if (chat.folder && openWorkspace(this.files, chat.folder)) return chat.folder;
+    if (this.made(chat.folder)) return chat.folder;
     const folder = createWorkspace(this.files, chat.title);
     // A provider's session belongs to the folder it began in. One that says so itself is asked for it (`ask`).
     this.closeWarm();
     const now = this.store.get(chatId);
-    this.store.save({ ...now, folder, sessions: Object.fromEntries(Object.entries(now.sessions).filter(([, session]) => session?.origin)), past: sessionsOf(now) });
+    this.store.save({ ...now, folder, folder_at: identityOf(folder), sessions: Object.fromEntries(Object.entries(now.sessions).filter(([, session]) => session?.origin)), past: sessionsOf(now) });
     return folder;
   }
 
@@ -321,6 +335,7 @@ export class Runs {
     const { chat: chatId, provider, model, effort, turn, place } = run;
     const commands = this.commands(provider, place.access);
     const reads = this.readable(run);
+    run.reading = reads;
     const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, place.access, folder, reads]);
     const origin = this.origin(provider, folder, commands);
     const { sessions, folder: own } = this.store.get(chatId);
@@ -340,7 +355,7 @@ export class Runs {
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
-      entry = { key, chat: chatId, provider, tmp, place, folder, at: run.at, memory: Boolean(profile.memory) || Boolean(known && this.recalls(provider, known)), session: null };
+      entry = { key, chat: chatId, provider, tmp, place, folder, at: run.at, reading: reads, memory: Boolean(profile.memory) || Boolean(known && this.recalls(provider, known)), session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, reads, tmp, model, effort, commands, access: place.access, session: known?.id || "",
         instructions: instructions({ profile, commands, access: place.access, reads, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }), home: this.store.path(chatId),
@@ -361,6 +376,8 @@ export class Runs {
         return { k: "failed", code: run.stopping };
       }
     }
+    // Whatever the answer changes must not be taken for what was there before.
+    await Promise.race([run.changing?.ready, run.halted]);
     // Ended while the program opened (shutdown): no one else would close it.
     if (run.over) {
       this.discard(entry);
@@ -474,8 +491,7 @@ export class Runs {
     if (run.over) return;
     run.over = true;
     run.holds.close();
-    const changes = run.changing && this.changes.finish(run.changing);
-    if (changes) run.turn.changes = changes;
+    if (run.changing) this.changes.drop(run.changing);
     // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
     try {
       this.conclude(run, result);

@@ -15,15 +15,15 @@ function forgetChats(paths, claude) {
   for (const account of folders(paths.accounts)) {
     for (const chat of folders(path.join(paths.accounts, account, "chats"))) {
       let folder = "";
+      let at = "";
       let sessions = [];
       try {
         const kept = readJson(path.join(paths.accounts, account, "chats", chat, "chat.json")) || {};
-        ({ folder = "" } = kept);
+        ({ folder = "", folder_at: at = "" } = kept);
         sessions = sessionsOf(kept);
       } catch { /* one that cannot be read must not keep the others */ }
       claude.forget(folder, sessions);
-      if (!folder) continue;
-      removeEmptyWorkspace(folder);
+      removeEmptyWorkspace(paths.files, folder, at);
     }
   }
 }
