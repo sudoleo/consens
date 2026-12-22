@@ -198,7 +198,6 @@ export class Reviews {
       const { review, pass } = this.mender.prepare(run.turn, this.ended(run.turn.agent_review, result, run.turn, run.log, run.watch?.marks), run.watch?.findings);
       run.turn.agent_review = review;
       if (!pass) {
-        run.log = null;
         this.end(run);
         return;
       }
@@ -238,7 +237,6 @@ export class Reviews {
     const release = this.runs.awake();
     try {
       const { text, review } = await this.mender.mend(run, run.turn, run.turn.agent_review, pass, () => reviewRequest(run.turn, this.before(run.turn), run.log));
-      run.log = null;
       if (run.over) return;
       Object.assign(run.turn, { assistant_response: text, agent_review: review });
       this.end(run);
@@ -345,6 +343,9 @@ export class Reviews {
   end(run) {
     if (run.over) return;
     run.over = true;
+    // However it ends, nothing of the work outlives the check.
+    run.log = null;
+    run.watch = null;
     const { runs } = this;
     this.keep(run);
     const { failure: failed } = run.turn.agent_review.audit.reviewers.length === 1 ? run.turn.agent_review.audit.reviewers[0] : {};

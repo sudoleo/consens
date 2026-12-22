@@ -84,5 +84,7 @@ export class Checks {
     if (status === "completed") this.reviews.mender.answered(run);
     if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch });
     else watch?.close();
+    run.log = null;
+    run.watch = null;
   }
 }

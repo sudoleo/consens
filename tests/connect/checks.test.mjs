@@ -237,6 +237,37 @@ test("this program ends during the check or the correction: what was found stays
   assert.ok(again.app.runs.idle && !again.drivers.chatgpt.log.length && !again.drivers.claude.log.length);
 });
 
+test("the record of the work goes with the check, however that ends", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const kept = [];
+  const { launch } = app.runs;
+  app.runs.launch = function watched(key, run) { kept.push(run); return launch.call(this, key, run); };
+  const held = () => kept.filter(({ log, watch }) => log || watch).length;
+  const deep = (depth) => wish({ depth });
+  const stop = (chat, request) => server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {});
+  for (const depth of ["work", "along"]) {
+    await (await asked(server, "command hi", deep(depth))).done();
+    await (await asked(server, "command clean", deep(depth))).done();
+    await (await asked(server, "command logout", deep(depth))).done();
+    const checking = await asked(server, "command pause", deep(depth));
+    assert.equal(held(), 1, "while it is read");
+    await stop(checking.chat, checking.turn.agent_review.request_id);
+    await checking.done();
+    drivers.claude.mends = "pause";
+    const correcting = await asked(server, "command hi", deep(depth));
+    await correcting.until(mending);
+    await stop(correcting.chat, correcting.turn.agent_review.request_id);
+    await correcting.done();
+    drivers.claude.mends = undefined;
+    await server.ask("POST", "/agent", question(await newChat(server), "command crash", deep(depth)));
+    assert.equal(held(), 0, depth);
+  }
+  await asked(server, "command pause", deep("along"));
+  assert.equal(held(), 1);
+  await app.stop();
+  assert.equal(held(), 0);
+});
+
 test("a crash in the middle reads as cut off, not as running", async (t) => {
   const { server, drivers, app } = await computer(t);
   drivers.claude.mends = "pause";

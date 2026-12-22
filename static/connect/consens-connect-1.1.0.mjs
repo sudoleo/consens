@@ -4270,7 +4270,6 @@ var Reviews = class {
       const { review, pass } = this.mender.prepare(run2.turn, this.ended(run2.turn.agent_review, result, run2.turn, run2.log, run2.watch?.marks), run2.watch?.findings);
       run2.turn.agent_review = review;
       if (!pass) {
-        run2.log = null;
         this.end(run2);
         return;
       }
@@ -4309,7 +4308,6 @@ var Reviews = class {
     const release2 = this.runs.awake();
     try {
       const { text: text3, review } = await this.mender.mend(run2, run2.turn, run2.turn.agent_review, pass, () => reviewRequest(run2.turn, this.before(run2.turn), run2.log));
-      run2.log = null;
       if (run2.over) return;
       Object.assign(run2.turn, { assistant_response: text3, agent_review: review });
       this.end(run2);
@@ -4433,6 +4431,8 @@ var Reviews = class {
   end(run2) {
     if (run2.over) return;
     run2.over = true;
+    run2.log = null;
+    run2.watch = null;
     const { runs: runs2 } = this;
     this.keep(run2);
     const { failure: failed } = run2.turn.agent_review.audit.reviewers.length === 1 ? run2.turn.agent_review.audit.reviewers[0] : {};
@@ -5576,6 +5576,8 @@ var Checks = class {
     if (status === "completed") this.reviews.mender.answered(run2);
     if (status === "completed" && review?.status === "running") this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: log?.worked ? log : null, watch });
     else watch?.close();
+    run2.log = null;
+    run2.watch = null;
   }
 };
 
