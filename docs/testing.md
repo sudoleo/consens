@@ -193,7 +193,8 @@ Benutzerordner aus dem Ordnerdialog ist dabei der, den das Programm ablehnt). Mi
 Ende klickt es nicht und zeigt nur drei Fenster für ein paar Sekunden. `rehearse.mjs move` spielt am Mac ersten Start, Update und
 ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Hat GitHub keinen Mac mit Apple-Chip frei („not acquired by
 Runner“), prüft `gh workflow run desktop.yml -f mac=macos-26-intel` nur den Mac-Teil mit
-der Fassung für Intel: dieselbe Logik samt Umzug, aber nicht das Paket für Apple-Chips. Ein Fenster zeichnet `consens --picture pair light
+der Fassung für Intel. Als Beleg taugt dort der Umzug; der Rechner ist so langsam, dass
+Rechenzeit und Ordnerdialog dort nichts aussagen. Ein Fenster zeichnet `consens --picture pair light
 <Datei>` unsichtbar (gebaut mit `--features picture`). Die Seite darin prüft
 `tests/js/connect-desktop-window.test.mjs`.
 
