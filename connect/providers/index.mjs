@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { iso } from "../frames.mjs";
+import { Guard, ownProxy } from "../guard.mjs";
 import { readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandsByDefault, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
@@ -43,7 +44,7 @@ function claudeMarks(home = os.homedir()) {
 
 export class RealClaude {
   constructor({ paths, log = () => {} }) {
-    Object.assign(this, { paths, log, program: null });
+    Object.assign(this, { paths, log, program: null, guard: new Guard() });
   }
 
   async look() {
@@ -54,6 +55,7 @@ export class RealClaude {
     if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
     const status = await claudeStatus(this.program.command);
     const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];
+    if (!models) return { ...EMPTY, state: "signed_out", detail: "signed_out" };
     return { ...EMPTY, ...status, models };
   }
 
@@ -63,7 +65,8 @@ export class RealClaude {
 
   async open({ workspace, tmp, model, effort, commands, session, instructions }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions });
+    const proxy = ownProxy() ? "" : await this.guard.address().catch(() => "");
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions, proxy });
   }
 
   /**

@@ -12,7 +12,7 @@ import { locate, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
-import { FakeServer, sleep, tempDir, until } from "./helpers.mjs";
+import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const CLI = path.resolve("connect/cli.mjs");
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -164,8 +164,7 @@ test("from the code to the running program and away again, in the program as it 
   assert.match(paired, /someone@example\.com/);
   assert.equal(readDevice(paths)?.id, "d1", paired);
 
-  const running = spawn(process.execPath, [CLI, "run"], { env, stdio: "ignore" });
-  t.after(() => running.kill("SIGKILL"));
+  const running = tied(t, process.execPath, [CLI, "run"], { env });
   await until(async () => (await tell(paths, "status"))?.online, 15_000);
   assert.equal(server.headers.at(-1).authorization, `Bearer ${TOKEN}`);
   const status = spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" });
@@ -179,8 +178,7 @@ test("from the code to the running program and away again, in the program as it 
   assert.equal(await new Promise((resolve) => { running.once("exit", resolve); }), 1);
 
   // Removed on the page: the program ends, forgets its token and says what to do.
-  const last = spawn(process.execPath, [CLI, "run"], { env, stdio: "ignore" });
-  t.after(() => last.kill("SIGKILL"));
+  const last = tied(t, process.execPath, [CLI, "run"], { env });
   await until(async () => (await tell(paths, "status"))?.online, 15_000);
   server.tell({ t: "bye", reason: "revoked" });
   assert.equal(await new Promise((resolve) => { last.once("exit", resolve); }), 0);

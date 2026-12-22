@@ -10,7 +10,7 @@ import { tell } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
 import { bundle, describe } from "../../scripts/build_connect.mjs";
-import { FakeServer, sleep, tempDir, until } from "./helpers.mjs";
+import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const posix = { skip: process.platform === "win32", timeout: 90_000 };
@@ -115,7 +115,7 @@ function installed(t, base) {
   fs.mkdirSync(path.join(paths.home, "node", "bin"), { recursive: true });
   const pinned = /node_version=(\S+)/.exec(fs.readFileSync("static/connect/install.sh", "utf8"))[1];
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
-  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
+  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
     const child = spawn("/bin/sh", ["static/connect/install.sh", ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
@@ -155,9 +155,8 @@ test("the running program replaces itself, and comes back when the new one never
   const { paths, env, install } = installed(t, server.base);
   await install("K7QXM-3PRTA");
   writeJson(paths.device, { id: "d", token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: server.base, name: "Test" });
-  const running = spawn(path.join(paths.home, "bin", "consens-connect"), ["run"], { env, stdio: "ignore" });
+  const running = tied(t, path.join(paths.home, "bin", "consens-connect"), ["run"], { env });
   const ended = new Promise((resolve) => { running.once("exit", resolve); });
-  t.after(() => running.kill("SIGKILL"));
   const version = async () => { const live = await tell(paths, "status"); return live?.online && live.version; };
   await until(async () => await version() === "1.0.0", 15_000);
 

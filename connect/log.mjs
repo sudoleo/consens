@@ -14,3 +14,8 @@ export function logger(paths) {
     } catch { /* a full disk must not end an answer */ }
   };
 }
+
+/** One broken answer must not take the others down with it. The text of an error may hold content, so only its kind is noted. */
+export function survive(log) {
+  for (const event of ["unhandledRejection", "uncaughtException"]) process.on(event, (error) => log("error", { error: error?.code || error?.name }));
+}

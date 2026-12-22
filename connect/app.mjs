@@ -10,6 +10,7 @@ import { ChatStore } from "./store.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
+const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
 
 export class App {
@@ -52,7 +53,7 @@ export class App {
     this.runs.recover();
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => this.checkLink(), Math.min(30_000, this.unlinkedLimit));
+    this.guard = setInterval(() => { this.checkLink(); this.store.flush(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
   }
@@ -94,10 +95,14 @@ export class App {
     this.note();
   }
 
-  /** For `consens-connect status`, which is another process. */
+  /** For `consens-connect status`, which is another process. A full disk must not end the program over it. */
   note(reason = "") {
     const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
-    writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
+    try {
+      writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
     this.onChange();
   }
 
@@ -107,7 +112,7 @@ export class App {
   }
 
   clean() {
-    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id);
+    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
 
   async profile() {
@@ -117,13 +122,19 @@ export class App {
     return response.ok ? response.json() : null;
   }
 
+  /** Resolves when the provider programs are gone, or a moment later if one will not go. */
   stop() {
     clearInterval(this.cleaner);
     clearInterval(this.guard);
     this.providers.stop();
-    this.runs.shutdown();
-    dropTmp(this.paths);
+    const gone = this.runs.shutdown();
     this.link.stop();
     this.note("stopped");
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, LAST_WAIT); });
+    return Promise.race([gone, late]).then(() => {
+      clearTimeout(timer);
+      dropTmp(this.paths);
+    });
   }
 }

@@ -188,10 +188,11 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   fs.writeFileSync(path.join(dir, "a.txt"), "words");
   fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
   fs.writeFileSync(path.join(dir, "c.png"), "x");
-  const { images, text: inlined } = attachmentsFor(dir, ["a.txt", "b.bin", "c.png"], { commands: false });
-  assert.deepEqual(images, [path.join(dir, "c.png")]);
+  const files = ["a.txt", "b.bin", "c.png"].map((name) => ({ name, source: path.join(dir, name) }));
+  const { images, text: inlined } = attachmentsFor(files, { commands: false });
+  assert.deepEqual(images, [`data:image/png;base64,${Buffer.from("x").toString("base64")}`]);
   assert.equal(inlined, "\n\n<file name=\"a.txt\">\nwords\n</file>");
-  assert.equal(attachmentsFor(dir, ["a.txt"], { commands: true }).text, "");
+  assert.equal(attachmentsFor(files, { commands: true }).text, "");
 });
 
 test("ChatGPT's models and windows are cut to what the page can show", async () => {

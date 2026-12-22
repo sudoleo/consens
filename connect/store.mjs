@@ -35,6 +35,7 @@ export class ChatStore {
   constructor(dir) {
     this.dir = privateDir(path.join(dir, "chats"));
     this.chats = new Map();
+    this.late = new Map();
     for (const id of fs.readdirSync(this.dir)) {
       const chat = ID.test(id) && readJson(path.join(this.dir, id, "chat.json"));
       if (chat?.id === id) this.chats.set(id, chat);
@@ -60,13 +61,42 @@ export class ChatStore {
     return chat;
   }
 
+  write(file, value) {
+    writeJson(file, value);
+    this.late.delete(file);
+  }
+
   save(chat) {
-    writeJson(this.path(chat.id, "chat.json"), chat);
+    this.write(this.path(chat.id, "chat.json"), chat);
     this.chats.set(chat.id, chat);
+  }
+
+  /**
+   * For what must not fail: the end of an answer. What the disk does not take
+   * stays here, is what everybody reads, and is written once there is room.
+   * Returns the error, or null.
+   */
+  keep(chat, turn = null) {
+    if (turn) this.late.set(this.turnFile(chat.id, turn.position), turn);
+    this.late.set(this.path(chat.id, "chat.json"), chat);
+    this.chats.set(chat.id, chat);
+    return this.flush();
+  }
+
+  flush() {
+    for (const [file, value] of this.late) {
+      try {
+        this.write(file, value);
+      } catch (error) {
+        return error;
+      }
+    }
+    return null;
   }
 
   delete(id) {
     this.chats.delete(id);
+    for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path.sep)) this.late.delete(file);
     fs.rmSync(this.path(id), { recursive: true, force: true });
   }
 
@@ -75,11 +105,12 @@ export class ChatStore {
   }
 
   saveTurn(turn) {
-    writeJson(this.turnFile(turn.chat_id, turn.position), turn);
+    this.write(this.turnFile(turn.chat_id, turn.position), turn);
   }
 
   turn(id, position) {
-    return readJson(this.turnFile(id, position));
+    const file = this.turnFile(id, position);
+    return this.late.get(file) || readJson(file);
   }
 
   /** Newest first: the one asked for is nearly always the last. */
@@ -141,16 +172,6 @@ export class ChatStore {
   saveFile(id, file, bytes) {
     writePrivate(this.path(id, "files", file.id), bytes);
     writeJson(this.path(id, "files", `${file.id}.json`), file);
-  }
-
-  /** Several hundred megabytes of results are cloned by the file system where it can, not copied. */
-  adoptFile(id, file, source) {
-    const target = this.path(id, "files", file.id);
-    privateDir(path.dirname(target));
-    file.size = fs.statSync(source).size;
-    fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
-    fs.chmodSync(target, 0o600);
-    writeJson(`${target}.json`, file);
   }
 
   dropFile(id, fileId) {

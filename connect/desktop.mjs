@@ -17,7 +17,7 @@ import readline from "node:readline";
 import { App } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
 import { listen, tell } from "./control.mjs";
-import { logger } from "./log.mjs";
+import { logger, survive } from "./log.mjs";
 import { checkBase, forgetToken, pair, readDevice } from "./pair.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { run } from "./process.mjs";
@@ -41,6 +41,7 @@ export class Desktop {
     this.attempt = null;
     this.outdated = false;
     this.newest = "";
+    this.shown = 0;
     this.revoked = false;
     this.said = "";
     this.ended = new Promise((resolve) => { this.finish = resolve; });
@@ -50,7 +51,11 @@ export class Desktop {
   /** Resolves to false when another desktop app is at work here already. */
   async start() {
     const other = await tell(this.paths, "status", { timeout: 3000 });
-    if (other?.host === "desktop") return false;
+    if (other?.host === "desktop") {
+      // Whoever starts the app a second time wants to see the one that runs.
+      await tell(this.paths, "show", { timeout: 3000 });
+      return false;
+    }
     // An installation from the terminal: from now on the app does its work, with the same chats and the same connection.
     if (this.service.ours()) await this.service.remove();
     if (other) {
@@ -64,6 +69,7 @@ export class Desktop {
       refresh: async () => { await this.app?.providers.seen(); return {}; },
       // `consens-connect pair` in a terminal has written another connection.
       reload: async () => { await this.close(); this.begin(); return {}; },
+      show: () => { this.shown += 1; this.tell(); return {}; },
       stop: () => { setTimeout(() => this.finish(0), 50); return {}; },
     });
     if (!this.door) return false;
@@ -107,7 +113,7 @@ export class Desktop {
     for (let i = 0; i < 60 && !app.runs.idle; i += 1) await new Promise((resolve) => { setTimeout(resolve, 50); });
     await new Promise((resolve) => { setTimeout(resolve, 100); });
     app.onChange = () => {};
-    app.stop();
+    await app.stop();
     this.app = null;
   }
 
@@ -168,7 +174,7 @@ export class Desktop {
       }),
       limited: connection !== "limited" ? null : this.limit(),
       pairing: attempt && { step: attempt.step, account: attempt.account, error: attempt.error },
-      newest: this.newest,
+      newest: this.newest, shown: this.shown,
     };
   }
 
@@ -297,7 +303,7 @@ export class Desktop {
   }
 
   folder() {
-    fs.mkdirSync(this.paths.files, { recursive: true });
+    fs.mkdirSync(this.paths.files, { recursive: true, mode: 0o700 });
     return this.open(this.paths.files);
   }
 
@@ -316,7 +322,7 @@ export class Desktop {
   async stop() {
     clearTimeout(this.later);
     this.attempt?.arrival.settle({ over: true });
-    this.app?.stop();
+    await this.app?.stop();
     this.door?.close();
   }
 }
@@ -328,10 +334,10 @@ export async function desktop({ input = process.stdin, output = process.stdout, 
   output.on("error", () => {});
   if (!await program.start()) return ALREADY;
   const lines = readline.createInterface({ input });
-  lines.on("line", (line) => Promise.resolve(program.receive(line)).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
+  lines.on("line", (line) => (async () => program.receive(line))().catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
   lines.on("close", () => program.finish(0));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => program.finish(0));
-  process.on("unhandledRejection", (error) => program.log("error", { error: error?.code || error?.name }));
+  survive(program.log);
   const code = await program.ended;
   await program.stop();
   program.log("ended", { code });

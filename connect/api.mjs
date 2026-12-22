@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicTurn, turnId } from "./frames.mjs";
+import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { ID, deriveTitle } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
@@ -75,7 +76,7 @@ export class Api {
     } catch (error) {
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
       this.log("request_failed", { route: route.pattern, error: error.code || error.name });
-      return refuse(500, error.code === "ENOSPC" ? "too_large" : "provider_error");
+      return refuse(500, noSpace(error) ? "disk_full" : "provider_error");
     }
   }
 

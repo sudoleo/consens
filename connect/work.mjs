@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 
 import { App } from "./app.mjs";
 import { listen } from "./control.mjs";
-import { logger } from "./log.mjs";
+import { logger, survive } from "./log.mjs";
 import { system } from "./process.mjs";
 import { forgetToken, readDevice } from "./pair.mjs";
 import { CodexProgram } from "./programs.mjs";
@@ -105,13 +105,14 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     },
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
-  // One broken answer must not take the others down with it; the text of an error may hold content.
-  process.on("unhandledRejection", (error) => log("error", { error: error?.code || error?.name }));
+  // The supervisor was ended the hard way. Without it nobody could stop or replace this program.
+  if (process.connected) process.once("disconnect", () => finish(0));
+  survive(log);
   log("started", { version: VERSION });
   await app.start();
   const code = await ended;
   clearTimeout(timer);
-  app.stop();
+  await app.stop();
   door.close();
   log("ended", { code });
   return code;

@@ -7,6 +7,8 @@
 import http from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
+import { readAddress } from "./control.mjs";
+
 const LIFETIME = 10 * 60_000;
 const POLL = 25_000;
 const GOODBYE = 3000;
@@ -49,9 +51,9 @@ export class Arrival {
   }
 
   answer(request, response) {
-    const url = new URL(request.url, "http://127.0.0.1");
+    const url = readAddress(request.url, "http://127.0.0.1");
     // Another host name in front of our address is a web page that rebound its own name to this computer.
-    const ours = request.method === "GET" && request.headers.host === this.host;
+    const ours = url && request.method === "GET" && request.headers.host === this.host;
     if (ours && url.pathname === "/pair" && !this.taken && !this.end && same(url.searchParams.get("state"), this.state)) {
       this.taken = true;
       this.take(url.searchParams.get("code") || "");
