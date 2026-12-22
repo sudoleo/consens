@@ -767,7 +767,14 @@ Webs, die OpenAI selbst hält, und kennt deshalb nicht immer das Neueste. `web_s
 „live“ (gemessen, 0.179.0). Deshalb steht am Anbieter dazu `external_web_access = false`.
 
 **Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
-Nach dem Hochstufen fehlt es in den Anweisungen, nach dem Herunterstufen bleibt es weg.
+Nach dem Hochstufen steht es in keiner Anfrage mehr, nach dem Herunterstufen bleibt es weg:
+- Claude Code schickt beim Fortsetzen sonst die Anweisungen vom Anfang der Sitzung wieder mit.
+  `--system-prompt-snapshot off` lässt immer die gelten, die dieser Start mitbringt.
+- Codex behält sie im Thread. War das Gedächtnis dabei (`memory` an der Sitzung des Chats),
+  beginnt ein neuer mit dem Verlauf aus der Ablage hier. Sonst läuft der Thread weiter.
+
+Was die KI im Chat selbst daraus gesagt hat, bleibt im Verlauf. `desktop/tests/levels.mjs`
+prüft das an den Anfragen der echten Programme.
 
 **Ein „Immer“** gilt auf der Stufe und in dem Ordner, in dem es gesagt wurde: Mit jedem Wechsel
 der Stufe beginnt die Liste von vorn.

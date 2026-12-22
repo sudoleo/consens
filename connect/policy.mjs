@@ -184,6 +184,8 @@ export function claudeArgs({ settingsFile, promptFile, model, effort, session, c
     "--tools", tools.join(","),
     "--settings", settingsFile,
     ...(promptFile ? ["--append-system-prompt-file", promptFile] : []),
+    // Else a resumed session goes on with the text it began with, its level, model and the person's memory included.
+    "--system-prompt-snapshot", "off",
     "--model", model,
     ...(effort ? ["--effort", effort] : []),
     ...(session ? ["--resume", session] : []),
@@ -273,9 +275,9 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
+  const cached = review || access === "folder";
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
-  const cached = review || access === "folder";
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
 web_search = "${cached ? "cached" : "live"}"

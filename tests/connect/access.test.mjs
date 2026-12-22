@@ -14,6 +14,7 @@ import { locate, locked, writeJson } from "../../connect/paths.mjs";
 import { blocked } from "../../connect/places.mjs";
 import { plainText, visible } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
+import { setCommands } from "../../connect/providers/index.mjs";
 import { computer, granted, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const codeOf = ({ status, json }) => [status, json?.code];
@@ -408,6 +409,39 @@ test("what was allowed for good holds for one folder on one level, and the memor
   allow();
   assert.equal(await send({ id: folder, access: "own" }), false, "nor after it went down again: the next message may be on another level");
   assert.equal(app.store.get(chat).allowed, undefined, "and down");
+});
+
+test("a thread of ChatGPT that was told the memory does not go on above the chat's own folder, any other does", async (t) => {
+  const { server, app, browser, drivers, paths } = await granted(t);
+  // The same rules on every level, so nothing else begins a new thread.
+  setCommands(paths, "chatgpt", false);
+  const { log } = drivers.chatgpt;
+  const send = async (chat, text, access) => {
+    const answer = await browser.send(server, "POST /agent", question(chat, text, { model_id: "plan:chatgpt:gpt-test", project: { id: "", access } }));
+    assert.equal(answer.frames.at(-1).data.turn?.status, "completed", answer.text);
+    return log.at(-1);
+  };
+  app.runs.known = { at: Date.now(), value: { memory: "I like tea." } };
+  const chat = await newChat(server);
+  const { id } = await send(chat, "first", "own");
+  app.runs.closeWarm();
+  assert.equal((await send(chat, "second", "own")).session, id, "on its own level it goes on");
+  const raised = await send(chat, "third", "all");
+  assert.equal(raised.session, "");
+  assert.ok(raised.text.includes("Person: first") && raised.text.includes("Person: second") && !raised.instructions.includes("I like tea"));
+  app.runs.closeWarm();
+  const later = await send(chat, "fourth", "all");
+  assert.deepEqual([later.session, later.text], [raised.id, "fourth"], "once is enough");
+  assert.equal((await send(chat, "fifth", "own")).session, raised.id);
+  // An older record does not say whether it was told.
+  const { memory, ...before } = app.store.get(chat).sessions.chatgpt;
+  assert.equal(memory, false);
+  app.store.save({ ...app.store.get(chat), sessions: { chatgpt: before } });
+  assert.equal((await send(chat, "sixth", "all")).session, "");
+  app.runs.known = { at: Date.now(), value: {} };
+  const without = await newChat(server);
+  const begun = await send(without, "first", "own");
+  assert.equal((await send(without, "second", "all")).session, begun.id, "nothing to forget");
 });
 
 test("a folder that is exchanged between the question and the start is not worked in", async (t) => {

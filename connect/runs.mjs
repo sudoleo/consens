@@ -293,6 +293,14 @@ export class Runs {
     if (chat && !past.some((known) => known.id === id && known.origin === origin)) this.store.keep({ ...chat, past: [...past, { provider, id, origin }] });
   }
 
+  /**
+   * Codex keeps in a thread what it was told when that began. One that got the
+   * person's saved memory does not go on where a chat may not have it. Nor does
+   * one of which nobody wrote down whether it did. Claude Code is told anew
+   * with every start.
+   */
+  recalls(provider, session) { return provider === "chatgpt" && session.memory !== false; }
+
   async ask(run, folder) {
     const { chat: chatId, provider, model, effort, turn, place } = run;
     const commands = this.commands(provider, place.access);
@@ -301,7 +309,8 @@ export class Runs {
     const { sessions, folder: own } = this.store.get(chatId);
     const before = sessions[provider];
     // One without a place was made when every chat had only its own folder.
-    const known = before && (before.origin ?? this.origin(provider, own, commands === "asks" ? "none" : commands)) === origin ? before : null;
+    const may = place.access === "own" && !keyed(this.store.get(chatId));
+    const known = before && (before.origin ?? this.origin(provider, own, commands === "asks" ? "none" : commands)) === origin && (may || !this.recalls(provider, before)) ? before : null;
     let entry = this.warm?.key === key && this.warm.session.alive && sameFolder(this.warm.at, run.at) ? this.warm : null;
     if (entry) {
       clearTimeout(entry.timer);
@@ -310,11 +319,11 @@ export class Runs {
       this.closeWarm();
       const { memory, ...rest } = await this.readProfile();
       // It comes from the server. Whoever has the account must not talk to an agent in the person's own files that way, nor through what it remembers of it.
-      const profile = { ...rest, ...(keyed(this.store.get(chatId)) || place.access !== "own" ? {} : { memory }), ...(run.timezone ? { timezone: run.timezone } : {}) };
+      const profile = { ...rest, ...(may ? { memory } : {}), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
-      entry = { key, chat: chatId, provider, tmp, place, at: run.at, session: null };
+      entry = { key, chat: chatId, provider, tmp, place, at: run.at, memory: Boolean(profile.memory) || Boolean(known && this.recalls(provider, known)), session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, tmp, model, effort, commands, access: place.access, session: known?.id || "",
         instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }), home: this.store.path(chatId),
@@ -379,7 +388,7 @@ export class Runs {
     if (result.session) {
       this.began(chatId, provider, result.session, folder);
       const read = result.k === "done" || result.code === "cancelled";
-      this.remember(chatId, provider, { id: result.session, origin, seen: read ? turn.position : known?.seen || 0 });
+      this.remember(chatId, provider, { id: result.session, origin, memory: entry.memory, seen: read ? turn.position : known?.seen || 0 });
     }
     return result;
   }

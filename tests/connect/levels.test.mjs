@@ -53,6 +53,8 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   assert.equal(all.settings.permissions.defaultMode, "bypassPermissions");
   assert.ok(!all.args.includes("--restricted"));
   for (const { settings, args } of [claude("folder", "contained"), all]) {
+    // What a session was told at its beginning must not hold on another level.
+    assert.equal(args[args.indexOf("--system-prompt-snapshot") + 1], "off");
     assert.deepEqual([settings.disableAllHooks, settings.autoMemoryEnabled], [true, false]);
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
@@ -73,14 +75,14 @@ test("Codex: where commands ask, it has to say so itself", () => {
   assert.ok(!contained.includes("danger-full-access") && !contained.includes("SSH_AUTH_SOCK"));
   const asks = codex("folder", "asks");
   assert.match(asks, /approvals_reviewer = "user"/);
-  assert.ok(!asks.includes("approval_policy"), "Codex takes the policy only with the thread");
-  assert.match(asks, /GIT_CONFIG_GLOBAL = "\/c\/gitconfig"/);
   // In a folder of the user's the search opens no address. Codex takes "cached" alone for "live" where commands ask.
   for (const [access, commands, cached] of [["own", "asks", false], ["own", "", false], ["folder", "asks", true], ["folder", "", true], ["all", "free", false]]) {
     const config = codex(access, commands);
     assert.ok(config.includes(`web_search = "${cached ? "cached" : "live"}"\n`), `${access} ${commands}`);
     assert.equal(config.includes("[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n"), cached, `${access} ${commands}`);
   }
+  assert.ok(!asks.includes("approval_policy"), "Codex takes the policy only with the thread");
+  assert.match(asks, /GIT_CONFIG_GLOBAL = "\/c\/gitconfig"/);
   for (const text of [contained, asks, codex("all", "free")]) {
     for (const line of ["project_doc_max_bytes = 0", "allow_login_shell = false", "hooks = false", "apps = false", 'exclude = ["*TOKEN*", "*SECRET*", "*KEY*"']) assert.ok(text.includes(line), line);
   }
