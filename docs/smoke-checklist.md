@@ -1724,6 +1724,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       Anbieter stimmen mit der Auswahl überein. Nach dem Ausschalten
       steht „Prüfer aus“ dort. Modell, Denkstufe und Plus öffnen
       Systemmenüs. Plus › Beispielfragen füllt nur den Entwurf.
+- [ ] In einem langen iPhone-Chat Plus › Im Chat suchen: Die Pfeile springen
+      nur zu Stellen, die man sieht. Schließen, tippen und scrollen wie zuvor.
 - [ ] Auf dem iPhone als Gast „Anmelden“ einmal antippen und zwischen
       Anmeldung und Registrierung wechseln. Die Demo starten und mit
       „Zur Antwort“ vorspulen. Markierungen, Tabelle und Diagramm bleiben

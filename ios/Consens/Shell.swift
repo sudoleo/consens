@@ -545,6 +545,11 @@ final class Shell {
             uncover()
             selectionMenu?.activate()
             return .done()
+        case .find:
+            guard phase == .ready, let find = webView?.findInteraction else { return .refused(.failed) }
+            chat.endEditing()
+            find.presentFindNavigator(showingReplace: false)
+            return .done()
         case .pickFiles(let request):
             return await FilePicker.pick(request)
         case .widgetAccess(let request):

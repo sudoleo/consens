@@ -69,6 +69,15 @@
       : App.t("{first} and {last} cross-check", { first: names[0], last: names[1] });
   }
 
+  // The page still holds the chat's first question where nobody sees it: in
+  // the drawer beside the screen and in a heading for VoiceOver. iOS would
+  // count and jump to those. They are back with the next touch.
+  function find() {
+    root.classList.add("is-finding");
+    document.addEventListener("pointerdown", () => root.classList.remove("is-finding"), { once: true, capture: true });
+    App.native.find().catch(() => root.classList.remove("is-finding"));
+  }
+
   function optionsMenu(model) {
     const items = [];
     const choice = (button, symbol) => ({
@@ -125,6 +134,9 @@
       if (model.reviewers) tools.push(model.reviewers);
     }
     if (tools.length) items.push({ section: true, children: tools });
+    if (!App.composer.isStartScreen() && App.native.can("find")) {
+      items.push({ title: App.t("Find in chat"), symbol: "magnifyingglass", run: find });
+    }
     return items;
   }
 

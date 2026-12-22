@@ -249,6 +249,31 @@ describe("the iPhone chat editor", () => {
     expect(ahead()).toBeNull();
   });
 
+  it("finds words with iOS' own search in a chat, not on the start screen", async () => {
+    const p = await phone();
+    let start = true;
+    p.window.App.composer.isStartScreen = () => start;
+    p.window.App.native.find = vi.fn(async () => {});
+    p.window.App.nativeModelMenu = () => ({});
+    const options = async () => {
+      p.chat.sync();
+      await p.frame();
+      const { key, json } = await p.chat.menu({ kind: "options", channel: p.last().channel, revision: p.last().revision });
+      return { key, rows: JSON.parse(json) };
+    };
+    expect((await options()).rows.map(row => row.title)).not.toContain("Find in chat");
+    start = false;
+    const { key, rows } = await options();
+    const row = rows.find(({ title }) => title === "Find in chat");
+    expect(p.command("choice", { key, index: row.run })).toBe(true);
+    expect(p.window.App.native.find).toHaveBeenCalledOnce();
+    // Words outside the screen are no hits, until the page is touched again.
+    const { classList } = p.document.documentElement;
+    expect(classList.contains("is-finding")).toBe(true);
+    p.document.body.dispatchEvent(new p.window.Event("pointerdown", { bubbles: true }));
+    expect(classList.contains("is-finding")).toBe(false);
+  });
+
   it("keeps another account, a selected conversation and a restored draft isolated", async () => {
     const p = await phone();
     const previous = p.last();

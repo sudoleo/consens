@@ -806,6 +806,8 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & #composerModelPicker,
     & #composerStarters { display: none !important; }
   }
+  /* iOS' search over the page is open (native-chat.js, find). */
+  html.is-finding :is(.sidebar:not(.active), #appHeading) { visibility: hidden; }
   html.native-chat {
     & .chat-scroll-latest,
     & .app-mobile-header > :not(.app-mobile-header-edge),

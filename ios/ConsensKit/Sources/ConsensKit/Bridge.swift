@@ -39,6 +39,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case chatMenus = "chat-menus"
     /// The recorder stays in the page. Only its three buttons are native.
     case chatVoice = "chat-voice"
+    /// iOS' own search in the page: the bar above the keyboard, its count
+    /// and its marks.
+    case find
     case haptics
     /// Not a request: the app tells the page about its keyboard before it
     /// moves (`KeyboardMotion`), as a `consens-native:keyboard` event.
@@ -105,6 +108,7 @@ public enum BridgeCommand: Equatable, Sendable {
     /// Text and a link for iOS's share sheet.
     case share(SharedContent)
     /// The page stands as it will stay: the cover over it can go.
+    case find
     case ready
     /// One of the app's pickers at once, the files read for the page.
     case pickFiles(FilePick)
@@ -327,6 +331,9 @@ public enum BridgeRequest {
         case Capability.ready.rawValue:
             guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
             return .success(.ready)
+        case Capability.find.rawValue:
+            guard (try? decoder.decode(Body<Nothing>.self, from: json)) != nil else { return .failure(.invalid) }
+            return .success(.find)
         case Capability.pickFiles.rawValue:
             guard let payload = try? decoder.decode(Body<PickFilesPayload>.self, from: json).payload else {
                 return .failure(.invalid)

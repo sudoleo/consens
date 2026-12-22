@@ -1357,6 +1357,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Start zeigt `StartMark` und die aktuelle Prüferzeile aus `#composerModelLabel`
   und `#composerModelIcons`. Im Plus-Menü stehen nur die aktiven Beispielfragen.
   Ersetzt eine Vorhersage die Vorschläge, verfallen ihre ausgeblendeten Einträge.
+  In einem Chat steht dort „Find in chat“ (`find`, iOS' Suche über der Seite).
   `ChatSession.prepareMenus` holt alle Menüs vorab über
   `App.nativeChat.menusAhead` (150 ms nach jeder Änderung an `chat-controls`),
   damit `ChatMenu.swift` sie im ersten Bild gefüllt zeigt. Beim Öffnen fragt

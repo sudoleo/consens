@@ -437,6 +437,10 @@ Antwort, ein älteres Web), lädt die App die passende Adresse
   Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich. Ein Symbol,
   das eine ältere App nicht mitbringt, zeigt das Zeichen des Webs: Die Maske
   gilt nur, wo ihre Variable steht (`@container style(--symbol)`).
+- **+ › Im Chat suchen** (nur in einem Chat, Fähigkeit `find`) zeigt iOS' eigene
+  Suche über der Tastatur, mit Trefferzahl und Pfeilen; eine Tastatur am iPhone
+  öffnet sie mit ⌘F. Solange sie offen ist (`html.is-finding`), zählen Schublade
+  und verborgene Überschrift nicht mit.
 - Fragt der Agent mit einer Karte nach, bleibt das native Feld stehen.
   Nur eine Karte mit eigenem Textfeld übernimmt es (`surface: "web"`).
 - Der kleine Chat neben dem Chat und Hinweise sitzen über Feld und Tastatur:
@@ -638,6 +642,7 @@ App-Version**.
 | `open-external` | `{url}` (nur `http(s)`) | `{}` | Safari-Sheet statt `window.open` (Integrations-App, Telegram) |
 | `appearance` | `{scheme}` | `{}` | `App.windowColour` meldet das Theme der Seite |
 | `appearance-system` | keine eigene Anfrage | keine | `appearance` nimmt auch `scheme: "system"` an; ohne sie meldet die Seite das aufgelöste Theme |
+| `find` | `{}` | `{}` | `App.native.find()` öffnet iOS' Suche über der Seite: **+ › Im Chat suchen** (`native-chat.js`) |
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
