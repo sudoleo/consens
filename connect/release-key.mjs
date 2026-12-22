@@ -1,6 +1,7 @@
 /**
  * The public half of the key that signs releases (raw Ed25519, base64). Empty
- * until the operator has made one with `node scripts/build_connect.mjs
- * --new-key <file>`; until then this program never updates itself.
+ * means that this program never updates itself. A new pair comes from
+ * `node scripts/build_connect.mjs --new-key <file>`; programs already installed
+ * keep trusting the key they were built with.
  */
-export const RELEASE_KEY = "";
+export const RELEASE_KEY = "gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=";

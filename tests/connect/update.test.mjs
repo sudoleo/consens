@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { tell } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
+import { VERSION } from "../../connect/version.mjs";
 import { bundle, describe } from "../../scripts/build_connect.mjs";
 import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
 
@@ -137,7 +138,7 @@ test("the install script checks the program and changes nothing when it is damag
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
   assert.ok(!fs.existsSync(paths.device));
   assert.equal(fs.statSync(paths.home).mode & 0o777, 0o700);
-  pages["/static/connect/consens-connect-1.0.0.mjs"] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
+  pages[`/static/connect/consens-connect-${VERSION}.mjs`] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
   const second = await install("K7QXM-3PRTA");
   assert.match(second.text, /Es wurde nichts verändert/);
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
@@ -148,9 +149,9 @@ test("the install script checks the program and changes nothing when it is damag
 
 test("the running program replaces itself, and comes back when the new one never arrives", posix, async (t) => {
   const own = key(tempDir(t));
-  const withKey = (bytes) => Buffer.from(String(bytes).replace(/RELEASE_KEY = ""/, `RELEASE_KEY = "${own.key}"`));
-  const [now, next, broken] = [withKey(await bundle()), withKey(await bundle("1.0.1")), Buffer.from("process.exit(1);")];
-  const pages = { ...shop(describe(now, "1.0.0", own.file), now), "/connect/profile": () => [200, {}] };
+  const withKey = (bytes) => Buffer.from(String(bytes).replace(/RELEASE_KEY = "[^"]*"/, `RELEASE_KEY = "${own.key}"`));
+  const [now, next, broken] = [withKey(await bundle()), withKey(await bundle("99.0.1")), Buffer.from("process.exit(1);")];
+  const pages = { ...shop(describe(now, VERSION, own.file), now), "/connect/profile": () => [200, {}] };
   const server = await FakeServer.open(t, { pages, providers: [] });
   const { paths, env, install } = installed(t, server.base);
   await install("K7QXM-3PRTA");
@@ -158,20 +159,20 @@ test("the running program replaces itself, and comes back when the new one never
   const running = tied(t, path.join(paths.home, "bin", "consens-connect"), ["run"], { env });
   const ended = new Promise((resolve) => { running.once("exit", resolve); });
   const version = async () => { const live = await tell(paths, "status"); return live?.online && live.version; };
-  await until(async () => await version() === "1.0.0", 15_000);
+  await until(async () => await version() === VERSION, 15_000);
 
-  Object.assign(pages, shop(describe(next, "1.0.1", own.file), next));
-  server.welcome({ version: "1.0.1" });
-  await until(async () => await version() === "1.0.1", 15_000);
+  Object.assign(pages, shop(describe(next, "99.0.1", own.file), next));
+  server.welcome({ version: "99.0.1" });
+  await until(async () => await version() === "99.0.1", 15_000);
   await until(() => !readJson(path.join(paths.app, "current.json")).trial);
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(next));
 
-  Object.assign(pages, shop(describe(broken, "1.0.2", own.file), broken));
-  server.welcome({ version: "1.0.2" });
-  await until(() => readJson(path.join(paths.app, "current.json")).refused === "1.0.2", 15_000);
-  await until(async () => await version() === "1.0.1", 15_000);
+  Object.assign(pages, shop(describe(broken, "99.0.2", own.file), broken));
+  server.welcome({ version: "99.0.2" });
+  await until(() => readJson(path.join(paths.app, "current.json")).refused === "99.0.2", 15_000);
+  await until(async () => await version() === "99.0.1", 15_000);
   await sleep(300);
-  assert.equal(await version(), "1.0.1");
+  assert.equal(await version(), "99.0.1");
   // A normal end stays an end: the service only brings back what crashed.
   running.kill("SIGTERM");
   assert.equal(await ended, 0);

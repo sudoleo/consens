@@ -3229,7 +3229,7 @@ var Awake = class {
 import fs7 from "node:fs";
 
 // connect/version.mjs
-var VERSION = "1.0.0";
+var VERSION = "1.0.1";
 var PROTOCOL = 2;
 
 // connect/link.mjs
@@ -5694,7 +5694,7 @@ import path14 from "node:path";
 import { createHash as createHash7, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
 
 // connect/release-key.mjs
-var RELEASE_KEY = "";
+var RELEASE_KEY = "gx6qUm1vMJdLW3GSgPNOSSbLGm+vz0Y5/VhXT6QGk3Q=";
 
 // connect/update.mjs
 var MAX_BUNDLE = 10 * 1024 * 1024;
