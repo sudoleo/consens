@@ -431,7 +431,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-menu:not([data-sheet]):has(.model-picker-checker-start) .model-picker-preset-option:not(:has(.model-picker-pro-badge)) .model-picker-preset-hint { display: none; }
 .model-picker-menu:not([data-sheet]) .model-picker-checker-depth:has(+ .model-picker-checker-start) { margin-top: 3px; padding-top: 6px; }
 [data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { max-height: min(var(--sheet-max), 620px) !important; }
-@media (max-height: 700px) { [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-panel .model-picker-plan-models .model-picker-option { min-height: 44px; padding-block: 8px; } }
+@media (max-height: 700px) { [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-panel .model-picker-plan-models .model-picker-option { min-height: 44px !important; padding-block: 6px !important; } }
 .model-picker-checker-model { margin-left: 3px; color: var(--ink-3); font-weight: var(--font-weight-regular); }
 /* The one button under the list: as high as a row, so that it leads without shouting. */
 .model-picker-menu:not([data-sheet]) .model-picker-checker-start .connect-btn { min-height: 38px; height: 38px; font-size: var(--font-size-ui); }

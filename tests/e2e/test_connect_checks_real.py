@@ -175,7 +175,7 @@ def ask(page, question):
 
 
 # The panel scrolls on a computer, the sheet itself on a phone.
-IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].every(box => box.scrollHeight <= box.clientHeight + 1)"
+IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].filter(box => box.scrollHeight > box.clientHeight + 1).map(box => [box.className, box.scrollHeight, box.clientHeight])"
 
 
 def choose(page, view, source, terms, name):
@@ -188,7 +188,7 @@ def choose(page, view, source, terms, name):
     menu.locator(f'[data-picker-level="checker:{source}"]').click()
     assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == terms
     snap(page, name)
-    assert menu.evaluate(IN_VIEW), "nothing to scroll to before agreeing"
+    assert menu.evaluate(IN_VIEW) == [], "nothing to scroll to before agreeing"
     menu.locator('[data-focus-key="checker-start"]').click()
     page.mouse.click(200, 90 if view[0] < 700 else 700)
 

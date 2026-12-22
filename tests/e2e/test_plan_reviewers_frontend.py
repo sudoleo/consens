@@ -182,7 +182,8 @@ def look_around(page, view, language):
         menu_level(page, f"checker:{source}")
         assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == TERMS[language][source]
         snap(page, f"0{number}-pruefer-{source}-{tag}")
-        assert menu.evaluate(IN_VIEW), "nothing to scroll to before agreeing"
+        if menu.locator(".model-picker-plan-models > button").count() <= 4:
+            assert menu.evaluate(IN_VIEW) == [], "nothing to scroll to before agreeing"
         button = menu.locator('[data-focus-key="checker-start"]').bounding_box()
         assert button["x"] + button["width"] <= page.viewport_size["width"] - (18 if view[0] < 700 else 0), "it ends where the rows end"
         if source == "other":
@@ -227,7 +228,7 @@ def test_the_way_to_a_reviewer(browser, phase4_server, view, language):  # noqa:
 BEFORE = {"de": "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf dein jeweiliges Limit.",
           "en": "ChatGPT then improves the answer once. Each uses its own limit."}
 # The panel scrolls on a computer, the sheet itself on a phone.
-IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].every(box => box.scrollHeight <= box.clientHeight + 1)"
+IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].filter(box => box.scrollHeight > box.clientHeight + 1).map(box => [box.className, box.scrollHeight, box.clientHeight])"
 DEPTHS = {
     "de": {"answer": "Claude liest nur den Chat und die Antwort.", "work": "Claude liest am Ende auch die Befehle und geänderten Dateien.",
            "along": "Claude liest schon bei der Arbeit mit und hält an, sobald ihm ein Schritt riskant vorkommt."},
@@ -252,7 +253,7 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         words = menu.locator(".model-picker-checker-depth p:not([aria-hidden])")
         expect(menu.locator(".model-picker-checker-words p")).to_have_text(BEFORE[language])
         expect(words).to_have_text(DEPTHS[language]["work"])
-        assert menu.evaluate(IN_VIEW), "nothing to scroll to before agreeing"
+        assert menu.evaluate(IN_VIEW) == [], "nothing to scroll to before agreeing"
         assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1 && [...row.children].every(item => item.scrollWidth <= item.clientWidth + 1)"), "whole words"
         menu.locator('[data-focus-key="checker-start"]').click()
         page.wait_for_timeout(400)

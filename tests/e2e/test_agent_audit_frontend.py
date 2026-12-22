@@ -1591,8 +1591,9 @@ def test_a_reviewers_pause_asks_the_user_above_the_field(browser, phase4_server,
         expect(card.locator(".agent-hold-evidence-text")).to_contain_text("httpbin.org/post")
         # The family of the agent's questions (UX audit 2026-10-29 C2): the
         # glyph hangs left, title, reason, evidence and the button share one edge.
+        # On a phone the buttons take the whole width.
         edges = card.evaluate("""el => [...el.querySelectorAll(
-            '.agent-hold-title, .agent-hold-reason, .agent-hold-evidence-text, .agent-hold-actions > button:first-child')]
+            '.agent-hold-title, .agent-hold-reason, .agent-hold-evidence-text' + (innerWidth > 640 ? ', .agent-hold-actions > button:first-child' : ''))]
             .map(n => Math.round(n.getBoundingClientRect().x))""")
         glyph = card.locator(".agent-hold-glyph").bounding_box()
         assert len(set(edges)) == 1 and edges[0] > glyph["x"] + glyph["width"], edges
