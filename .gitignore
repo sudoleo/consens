@@ -31,6 +31,7 @@ data/benchmark/runs/
 # Testfixtures gehoeren ins Repo – ohne sie ist der Test in jedem frischen
 # Clone rot, ebenfalls trotz der globalen *json-Regel oben.
 !tests/fixtures/*.json
+!tests/connect/measure_checks.json
 
 # Frontend-Toolchain (esbuild/vitest). Erneut gegen die globale *json-Regel:
 # ohne package.json ist in einem frischen Clone weder Build noch Test moeglich.
