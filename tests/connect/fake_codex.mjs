@@ -9,15 +9,46 @@ fs.appendFileSync(path.join(here, "seen.jsonl"), `${JSON.stringify({ args: proce
 const say = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const tell = (method, params) => say({ method, params: { threadId: "t-1", ...params } });
 let turns = 0;
+/** What each request to the program was answered with. */
+const waiting = new Map();
+let requests = 900;
+const inquire = (method, params) => new Promise((resolve) => {
+  requests += 1;
+  waiting.set(requests, resolve);
+  say({ id: requests, method, params: { threadId: "t-1", ...params } });
+});
 let open = "";
 const end = (status, error = null) => {
   tell("turn/completed", { turn: { id: open, status, error } });
   open = "";
 };
+const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 const failure = (message, codexErrorInfo) => end("failed", { message, codexErrorInfo });
 
+/** "run <command>", "patch <file>" and "unknown" in a question, each answered in the text. */
+async function work(asked) {
+  const cwd = process.cwd();
+  const [, command] = /run `([^`]*)`/.exec(asked) || [];
+  const [, file] = /patch `([^`]*)`/.exec(asked) || [];
+  let answer;
+  if (command) answer = await inquire("item/commandExecution/requestApproval", { itemId: "c1", kind: "command", command: `/bin/zsh -c '${command}'`, cwd, reason: "because" });
+  if (file) {
+    tell("item/started", { item: { type: "fileChange", id: "f1", status: "inProgress", changes: [{ path: path.resolve(cwd, file), kind: { type: "add" } }] } });
+    answer = await inquire("item/fileChange/requestApproval", { itemId: "f1" });
+  }
+  if (asked.includes("unknown")) answer = await inquire("item/permissions/requestApproval", { permissions: ["all"] });
+  if (asked.includes("choose")) answer = await inquire("item/tool/call", { tool: "ask_user", callId: "a1", arguments: { question: "Which?", options: [{ label: "Blue" }, { label: "Red" }] } });
+  if (asked.includes("compact")) {
+    tell("item/started", { item: { type: "contextCompaction", id: "x1" } });
+    tell("item/completed", { item: { type: "contextCompaction", id: "x1" } });
+  }
+  tell("item/agentMessage/delta", { itemId: "m1", delta: JSON.stringify(answer?.result || answer?.error || "hello") });
+  end("completed");
+}
+
 for await (const line of readline.createInterface({ input: process.stdin })) {
-  const { id, method, params } = JSON.parse(line);
+  const { id, method, params, ...rest } = JSON.parse(line);
+  if (!method && waiting.has(id)) waiting.get(id)(rest);
   fs.appendFileSync(path.join(here, "said.jsonl"), `${line}\n`);
   if (method === "initialize") {
     const cache = path.join(process.env.CODEX_HOME, "models_cache.json");
@@ -28,8 +59,8 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   else if (method === "thread/start") {
     // A request for permission nobody may answer with yes.
     say({ id: 900, method: "item/commandExecution/requestApproval", params: {} });
-    say({ id, result: { thread: { id: "t-1" } } });
-  } else if (method === "thread/resume") say(params.threadId === "t-1" ? { id, result: {} } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
+    say({ id, result: { thread: { id: "t-1" }, ...agreed(params) } });
+  } else if (method === "thread/resume") say(params.threadId === "t-1" ? { id, result: agreed(params) } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
   else if (method === "turn/start") {
     turns += 1;
     open = `u-${turns}`;
@@ -40,6 +71,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });
     else if (asked.includes("die")) process.exit(1);
+    else if (/run `|patch `|unknown|choose|compact/.test(asked)) work(asked);
     else {
       tell("item/agentMessage/delta", { itemId: "m1", delta: "hello" });
       if (!asked.includes("hang")) end("completed");

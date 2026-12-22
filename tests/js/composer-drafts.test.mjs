@@ -551,6 +551,8 @@ describe("a message to an agent that waits for the user", () => {
     app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div>');
     app.runs[0].handlers.hold.receive({ hold: { id: "a1b2c3d4e5f6", reviewer: "Claude", kind: "harm", reason: "Deletes it.",
       step: "rm", step_kind: "step", at: new Date().toISOString(), timeout_seconds: 1800 } });
+    // A card takes no answer in its first moment (agent-chat.js settle).
+    await vi.waitFor(() => expect(app.document.querySelector("#agentHold [data-settling]")).toBe(null));
     app.type("Keep the folder");
     const sending = app.window.sendQuestion();
     await vi.waitFor(() => expect(decide).not.toBe(null));
@@ -721,6 +723,12 @@ describe("after a reload", () => {
     app.type("sk-not-for-the-store");
     expect(app.leave()).toBe(null);
     app.document.getElementById("agentHold").hidden = true;
+    // The card can time out or be answered in another tab before pagehide.
+    expect(app.leave()).toBe(null);
+    app.show("beta");
+    expect(app.leave()).toBe(null);
+    app.show("alpha");
+    expect(app.input.value).toBe("sk-not-for-the-store");
     app.type("Something else");
     expect(app.leave()).toContain("Something else");
   });

@@ -156,6 +156,8 @@ async function performLogout() {
     await settingsSent;
     await deletesSent;
     await temporaryLeft;
+    // This browser is no longer allowed on the user's computers.
+    await Promise.race([window.App?.connectAccess?.leave?.(), new Promise(resolve => setTimeout(resolve, 3000))]);
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();

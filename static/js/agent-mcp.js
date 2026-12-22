@@ -280,7 +280,10 @@
       form.inert = true;
       status.textContent = 'Connecting…';
       try {
-        const server = await api('', 'POST', {name: name.value.trim(), address: address.value.trim(),
+        let endpoint;
+        try { endpoint = new URL(address.value.trim()); }
+        catch { throw new Error('Enter a public HTTPS address.'); }
+        const server = await api('', 'POST', {name: name.value.trim(), address: endpoint.href,
           key: key.value.trim(), header: header.value.trim()});
         key.value = '';
         if (!form.isConnected) return;
@@ -315,6 +318,9 @@
     new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) load(); }).observe(settings);
   } else settings.addEventListener('focusin', load);
   App.agentMcp = {sync, load, draft: temporary => active() ? drafts.get(temporary) : undefined,
-    sent: temporary => drafts.delete(temporary)};
+    sent(temporary, sent) {
+      // Creating one chat can finish after the next draft made its choice.
+      if (drafts.get(temporary) === sent) drafts.delete(temporary);
+    }};
   sync();
 })();

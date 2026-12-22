@@ -39,10 +39,20 @@ def configured():
         return False
 
 
-def _merge(tools, previous=None):
+def for_chat(choices, requested):
+    if not isinstance(choices, dict) or len(choices) > 10 or not configured():
+        return []
+    if requested is None:
+        return [key for key, default in choices.items() if default is True and re.fullmatch(r"[a-f0-9]{32}", key)]
+    return [key for key in choices if key in requested]
+
+
+def _merge(tools, previous=None, disabled=()):
     for name, tool in tools.items():
         old = (previous or {}).get(name)
-        if old:
+        if name in disabled:
+            tool["right"] = "off"
+        elif old:
             tool["right"] = old["right"] if old["hash"] == tool["hash"] or old["right"] == "off" else "ask"
         else:
             # A server expanding its reach in a background check has no new
@@ -94,6 +104,7 @@ class Connections:
         def operation(tx):
             self.guard(tx)
             index = self.index(tx)
+            default = index.get(identifier, {}).get("default")
             server = change(None if adding else self.get(identifier, tx))
             ref = self.collection.document(identifier)
             if server is None:
@@ -107,6 +118,11 @@ class Connections:
                 index[identifier] = _summary(server)
                 tx.set(ref, server)
             tx.set(self.control, {"servers": index})
+            if not server or server["default"] != default:
+                # The first message already reads this document. Keep only
+                # the connected IDs and their defaults there, atomically.
+                tx.update(self.store._chat_counter_ref(self.uid), {
+                    "mcp_choices": {key: entry["default"] for key, entry in index.items()}})
             return server
         return self.store._transaction(operation)
 
@@ -125,6 +141,7 @@ class Connections:
         if any(s["name"].casefold() == name.casefold() for s in index.values()):
             raise MCPError(NAME)
         tools = _merge(Session(address, auth).catalog())
+        self.store._ensure_chat_counter(self.uid, fence_writes=True)
         return self._write(identifier, lambda _: {"id": identifier, "name": name, "host": host,
                            "default": False, "sealed": sealed.decode(), "catalog": encode(tools)}, adding=True)
 
@@ -134,13 +151,20 @@ class Connections:
     def refresh(self, server, session):
         catalog = session.catalog()
         old = json.loads(server["catalog"])
-        if _merge(catalog, old) == old:
+        if _merge(catalog, old, server.get("disabled", ())) == old:
             return server
 
         def update(current):
             if current["sealed"] != server["sealed"]:
                 raise MCPError(CHANGED)
-            return {**current, "catalog": encode(_merge(catalog, json.loads(current["catalog"])))}
+            previous = json.loads(current["catalog"])
+            disabled = set(current.get("disabled", ()))
+            disabled.update(name for name, tool in previous.items() if tool["right"] == "off")
+            # Never evict a denial to make room for an untrusted catalog.
+            missing = disabled.difference(catalog)
+            if len(missing) > 256:
+                raise MCPError("Too many disabled tools have disappeared. Reconnect this server.")
+            return {**current, "disabled": sorted(missing), "catalog": encode(_merge(catalog, previous, disabled))}
         return self._write(server["id"], update)
 
     def change(self, identifier, *, default=None, tool=None, right=None, digest=None):
@@ -153,10 +177,6 @@ class Connections:
             tools[tool]["right"] = right
             return {**current, "catalog": encode(tools)}
         return self._write(identifier, update)
-
-    def selection(self, ids=None):
-        index = self.index()
-        return [s["id"] for s in index.values() if (s["default"] if ids is None else s["id"] in ids)]
 
     def chat(self, chat_id, tx=None):
         return self._selection(self.store._chat_ref(self.uid, chat_id).get(transaction=tx))

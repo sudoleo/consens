@@ -585,9 +585,8 @@ class DelegationLoop(AgentLoop):
         self.search_remaining = self.policy.max_searches
         self.closed = threading.Event()
         self.watch_error = None
-        # Set once outside content is in view: after the step's own web
-        # search or a batch with a result of a tool not in OWN_CONTENT_TOOLS.
-        # A settings change then needs the user's words (agent_settings).
+        # With outside content in view a settings change needs the user's
+        # words (agent_settings), even for an inventory in the first step.
         self.outside_in_view = False
         self.budget = AnalysisBudget(seconds=self.policy.seconds, max_calls=self.policy.max_calls,
                                      unlimited=self.policy.account_budget_only)
@@ -801,6 +800,7 @@ class DelegationLoop(AgentLoop):
             self.remote_tools = agent_mcp.RemoteTools(self, mcp_servers)
             self.messages[0]["content"] += "\n\n" + agent_mcp.AUDIT_PROMPT
             self._app_context(agent_mcp.context(mcp_servers))
+            self.outside_in_view = True
             self.registry = ToolRegistry([*self.registry.tools.values(), *self.remote_tools.tools()],
                                          argument_limit=self.registry.argument_limit)
         # The agent's own Linux VM (Agent VM, admins; agent_vm_tools.py): on
@@ -2988,7 +2988,7 @@ class DelegationLoop(AgentLoop):
                 return None
             return dict(self.hold)
 
-    def decide_unsaved(self, hold_id, action, text="", choice=None, revision=None):
+    def decide_unsaved(self, hold_id, action, text="", choice=None, revision=None, mcp_hash=None):
         """The user's decision on that hold, from the decision endpoint of
         this process (POST .../hold, .../secret): True when taken. A message
         ("steer") is the user's note, as decide_hold would have saved it.
@@ -2998,7 +2998,7 @@ class DelegationLoop(AgentLoop):
             hold = self.unsaved_hold()
             if hold is None or hold["id"] != hold_id:
                 return False
-            check_answer(hold, action, choice)
+            check_answer(hold, action, choice, mcp_hash)
             if action == "steer":
                 note = {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
                         "at": datetime.now(timezone.utc).isoformat()}
@@ -3113,6 +3113,11 @@ class DelegationLoop(AgentLoop):
         with self.condition:
             if self.hold is not None and self.hold_decision is None and decision.get("id") == self.hold["id"]:
                 self.hold_decision, self.hold_decided = decision.get("action"), self.clock()
+                # A worker on an older deployment can still write a generic
+                # "continue". It cannot attest to the arguments on this card.
+                if self.hold_decision == "continue" and "mcp" in self.hold:
+                    if not decision.get("mcp_hash") or decision["mcp_hash"] != self.hold["mcp"].get("hash"):
+                        self.hold_decision = "deny"
                 self.hold_choice = decision.get("choice")
                 self.hold_seen = decision.get("revision")
                 self.condition.notify_all()

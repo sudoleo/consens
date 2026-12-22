@@ -650,7 +650,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
   .agent-ask-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 @media (pointer: coarse) { .agent-ask-choice { min-height: 44px; } }
-.agent-hold-card button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:is(.agent-hold-card, .agent-hold-card button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-hold-card button:disabled { opacity: .5; cursor: default; }
 /* The pressed button says the decision is on its way, in its place (a
    line "Sending…" grew the card by 25px). */
@@ -743,7 +743,7 @@ body.single-agent-active .thread-history:not([hidden]):has(+ .thread-ask:not([hi
    or the keyboard is on it, as a code block's Copy does (base.css); under
    a finger, which has no hover, always. 44px for the finger, the drawn
    square stays 32px. */
-#threadAsk .thread-ask-bubble { position: relative; }
+:is(#threadAsk, .thread-history-question) .thread-ask-bubble { position: relative; }
 .thread-ask-edit {
   position: absolute; right: 100%; bottom: calc(11px + var(--line-height-reading) * var(--font-size-base) / 2 - 16px);
   display: grid; place-items: center; width: 32px; height: 32px; margin-right: var(--space-1); padding: 0;
@@ -754,11 +754,11 @@ body.single-agent-active .thread-history:not([hidden]):has(+ .thread-ask:not([hi
 .thread-ask-edit[hidden], body.thread-message-pending .thread-ask-edit, .thread-ask.is-watch-run .thread-ask-edit { display: none; }
 /* A message with files has none: the pencil gives back words, not files,
    and a message of files alone reads as their names. */
-.thread-ask:has(> .message-attachments:not([hidden]) > *) .thread-ask-edit { display: none; }
+:is(.thread-ask, .thread-history-question):has(> .message-attachments:not([hidden]) > *) .thread-ask-edit { display: none; }
 .thread-ask-edit svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) and (pointer: fine) {
   .thread-ask-edit { opacity: 0; }
-  .thread-ask:hover .thread-ask-edit, .thread-ask-edit:focus-visible { opacity: 1; }
+  :is(.thread-ask, .thread-history-question):hover .thread-ask-edit, .thread-ask-edit:focus-visible { opacity: 1; }
   .thread-ask-edit:hover { background: var(--raise); color: var(--ink); }
 }
 .thread-ask-edit:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }

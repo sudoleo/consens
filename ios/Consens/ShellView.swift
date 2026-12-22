@@ -69,13 +69,21 @@ struct ShellView: View {
             .ignoresSafeArea(.keyboard)
             .animation(fade, value: voice?.phase)
         }
-        .preferredColorScheme(appearance.map { $0 == .dark ? .dark : .light })
+        .preferredColorScheme(scheme)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { shell?.leftForeground() }
         }
     }
 
     private var fade: Animation? { reduceMotion ? nil : .easeOut(duration: 0.12) }
+
+    private var scheme: ColorScheme? {
+        switch appearance {
+        case .light: .light
+        case .dark: .dark
+        case .system, nil: nil
+        }
+    }
 
     /// What hides the page fades by itself. The same animation around all
     /// of the view would also move controls that arrive with the page.

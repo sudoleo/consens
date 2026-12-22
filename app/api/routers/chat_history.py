@@ -167,12 +167,8 @@ def create_chat(
     from app.api.routers.agent import require_agent_access
     require_agent_access(uid)
     try:
-        options = {}
-        if mcp_connections.configured():
-            ids = payload.mcp_servers if payload else None
-            options["mcp_servers"] = mcp_connections.Connections(db_firestore, uid).selection(ids)
         chat = _store().create_chat(uid, title=(payload.title if payload else "") or "", execution_mode="agent",
-                                    temporary=temporary, **options)
+                                    temporary=temporary, mcp_servers=payload.mcp_servers if payload else None)
         return {"status": "success", "chat": chat}
     except Exception as exc:
         _raise_store_error(exc, operation="create chat", uid=uid)

@@ -106,7 +106,7 @@ def test_connect_select_approve_and_finish(browser, phase4_server, width, dark, 
               const send = (kind, data) => c.enqueue(encoder.encode('event: ' + kind + '\ndata: ' + JSON.stringify(data) + '\n\n'));
               send('accepted', {chat_id,turn_id});
               send('hold', {hold:{id:'ab1234567890',ask:'confirm',kind:'ask',request:'Studio · create_task',
-                mcp:{host:'studio.example',title:'Create task',arguments:'{\n  "title": "Review the draft",\n  "due": "Friday"\n}'},
+                mcp:{host:'studio.example',hash:'5'.repeat(64),arguments:'{\n  "title": "Review the draft",\n  "due": "Friday"\n}'},
                 timeout_seconds:1800,at:new Date().toISOString()}});
               window.finishCall = () => {
                 const activity = {version:1,step_id:'completion:0',id:'call1',kind:'tool',status:'succeeded',
@@ -134,6 +134,7 @@ def test_connect_select_approve_and_finish(browser, phase4_server, width, dark, 
         capture(page, "tools-approval-" + mode)
         card.locator(".agent-hold-continue").click()
         page.wait_for_function("() => window.decision?.action === 'continue'")
+        assert page.evaluate("window.decision.mcp_hash") == "5" * 64
         page.evaluate("() => window.finishCall()")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Review the draft")
         expect(card).to_have_count(0)

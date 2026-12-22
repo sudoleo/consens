@@ -2,12 +2,17 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { once } from "node:events";
 
 import { App } from "../../connect/app.mjs";
-import { dropTmp, locate } from "../../connect/paths.mjs";
+import { identityOf } from "../../connect/identity.mjs";
+import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
+import { readDevice } from "../../connect/pair.mjs";
+import { realFolder } from "../../connect/places.mjs";
+import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
 const { WebSocketServer } = createRequire(import.meta.url)("ws");
@@ -32,6 +37,15 @@ process.once("exit", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Linux knows for sure when a folder was made once it has changed at a later tick of its clock (identity.mjs). */
+export async function settled(folder) {
+  while (identityOf(folder).endsWith("?")) {
+    await sleep(5);
+    fs.writeFileSync(path.join(folder, ".tick"), "");
+    fs.rmSync(path.join(folder, ".tick"));
+  }
+}
 
 export function tempDir() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));
@@ -183,13 +197,21 @@ export function frames(text) {
   }).filter(Boolean);
 }
 
-export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, ...options } = {}) {
+/** Writes down a connection as `pair` does. Returns it as the program reads it. */
+export function connected(paths, more = {}) {
+  writeJson(paths.device, { id: "0011223344556677", token: "cns_dev_test", account: "a@example.com", key: "a".repeat(24), base: "https://example.com", name: "Test", ...more });
+  return readDevice(paths);
+}
+
+export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, userHome, ...options } = {}) {
   const line = server || await FakeServer.open(t);
   const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
   const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };
+  const before = readDevice(paths);
+  const device = before?.base === line.base ? before : connected(paths, { base: line.base });
   const app = new App({
-    paths, device: { base: line.base, token: "cns_dev_test", name: "Test", dir: path.join(home, "accounts", "a") }, drivers,
-    awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
+    paths, device, drivers,
+    home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
   });
   app.runs.mayWarm = async () => true;
   app.runs.known = { at: Date.now(), value: {} };
@@ -199,6 +221,21 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
     await until(() => app.link.up);
   }
   return { app, server: line, drivers, paths, home };
+}
+
+/** A computer that granted everything, with a folder of the user's and an approved browser. */
+export async function granted(t, { most = "all", ...options } = {}) {
+  const user = tempDir();
+  const project = path.join(user, "Projekte", "shop");
+  fs.mkdirSync(project, { recursive: true });
+  const setup = await computer(t, { userHome: user, ...options });
+  const { app } = setup;
+  app.access.grant(most);
+  assert.equal(await app.access.addFolder(project), "");
+  const browser = await (await Browser.make()).approved(app);
+  const [folder] = app.access.shown("", {}).folders;
+  // `given` is what the person chose, `project` where it really is: on Windows a folder has a short name as well.
+  return { ...setup, user, project: realFolder(project), given: project, browser, folder: folder.id };
 }
 
 export async function newChat(server, body = {}) {

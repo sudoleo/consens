@@ -709,6 +709,7 @@ body:not(.dark-mode) .chat-input-container::before {
    Input-Container überlaufen UND wird über die darunterliegende Mode-Explainer-
    Sektion gehoben, damit das nach unten öffnende Popover sichtbar bleibt. */
 .chat-input-container.attach-menu-open,
+.chat-input-container:has(> .slash-menu:not([hidden])),
 .chat-input-container:has(.model-picker-menu.is-open) {
   overflow: visible;
   z-index: 60;

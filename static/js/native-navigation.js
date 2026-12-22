@@ -100,6 +100,10 @@
     }
     // The app has already ticked, under the tap or at each stop of a slide.
     if (!previewed) App.haptic("selection");
+    return go(target);
+  }
+
+  function go(target) {
     if (settings.open) App.modalDialog.close(settings);
     if (drawer.classList.contains("active")) {
       // How History goes depends on what comes (native-navigation.css).
@@ -119,6 +123,14 @@
     }
     sync();
     return current() === target;
+  }
+
+  // From anywhere in the page, as native-entry.js asks. A sheet or a dialog
+  // that waits for an answer is never closed for it.
+  function reach(target) {
+    if (covered()) return false;
+    App.popover?.closeAll();
+    return target === current() || go(target);
   }
 
   function connect() {
@@ -149,6 +161,7 @@
     }
     if (!hasTabs) return;
     App.nativeNavigation = {
+      current, reach,
       // The app's own field and header would float over a history that the
       // finger is pulling in from the edge.
       chatInFront: () => current() === "chat" && !covered() && !drawer.classList.contains("is-dragging"),

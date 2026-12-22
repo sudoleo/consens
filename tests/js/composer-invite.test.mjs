@@ -42,6 +42,18 @@ function boot({ guest = true, pending = null, basis = null } = {}) {
 const tick = window => new Promise(resolve => window.setTimeout(resolve, 5));
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
+describe("a question asked outside the app", () => {
+  it("joins a draft instead of replacing it", () => {
+    const { App, input } = boot({ guest: false });
+    App.questionLink = { showStart() {} };
+    App.composerInvite.ask(" 1 + 1 & more? ");
+    expect(input.value).toBe("1 + 1 & more?");
+    App.composerInvite.ask("And why?");
+    expect(input.value).toBe("1 + 1 & more?\n\nAnd why?");
+    expect(App.composerInvite.takeAskContext().source).toBe("link");
+  });
+});
+
 describe("a guest's Send", () => {
   it("is not handled for an account", () => {
     const { App, calls } = boot({ guest: false });

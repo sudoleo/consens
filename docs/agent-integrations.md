@@ -31,17 +31,26 @@ also clears the index. Saved activity follows the chat's retention rules.
 
 Only connect servers you trust. The server supplies its own read-only hints.
 At connection time an explicit `readOnlyHint: true` means Allowed. Other
-tools ask first. Off stays off. A changed definition (name, description,
+tools ask first. Off survives disappearance and return under the same name.
+Up to 256 absent disabled names are kept per server. Beyond that limit a
+refresh fails closed until the catalog shrinks or the owner reconnects.
+A changed definition (name, description,
 input schema, annotations) or a tool discovered later needs permission.
 Test connection refreshes the list. A rights change includes the hash shown
 to the user. An approval card names the destination, tool and exact arguments.
-Denying it, steering instead, letting it expire or disconnecting sends no
-tool call. An uncertain write is never retried by the transport.
+For a stored Ask first permission even the handshake waits for approval.
+The confirming page must return the card's hash over server ID, tool name,
+definition hash and displayed JSON. An older page can always decline.
+The executing session's definition and a fresh read of the rights must
+both match. An uncertain write is never retried by the transport.
 
 The plus menu chooses servers for this chat. On in new chats defaults to off
-and applies only at creation. Temporary chats support these tools. Google
+and applies only at creation. The chat counter carries the IDs and defaults
+in the existing transaction. Creating a chat needs no MCP index read. An
+explicit empty selection survives a failed creation. Temporary chats support these tools. Google
 data, side questions, helpers and scheduled Watch runs exclude them. The
 agent sees a short inventory in the current message and two fixed schemas.
+The inventory already counts as outside content for settings changes.
 The stored catalog supplies descriptions without contacting a server. Calls
 check the catalog live and refresh it on change, including after a pause.
 The work log records arguments and bounded results as external data for
@@ -50,9 +59,12 @@ reviewers. Only the tool arguments go to the server.
 The [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 accepts JSON and SSE, negotiates versions 2025-11-25, 2025-06-18 and
 2025-03-26 and carries the session ID through paginated discovery and use.
-Only HTTPS on port 443 is accepted. Redirects require 307 or 308 and the
+Only HTTPS on port 443 with ASCII hostnames is accepted. The browser converts
+internationalized names to Punycode. Redirects require 307 or 308 and the
 same origin. Each hop resolves and pins a public IP with the source reader's
-guard. No cookies or proxies. Discovery and execution each have a 12-second
+guard. Per process MCP has four network slots, four dedicated DNS slots
+and four dedicated workers for adding and testing servers. Full pools
+refuse new work immediately. No cookies or proxies. Discovery and execution each have a 12-second
 deadline. Limits are 10 servers, 64 tools per server, 384,000 raw bytes per
 response, 256,000 bytes per catalog, 2,000 description and 12,000 schema
 characters per tool, 12,000 characters per call and 24,000 result characters.

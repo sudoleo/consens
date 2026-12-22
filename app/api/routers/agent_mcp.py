@@ -1,4 +1,8 @@
 """Remote MCP connections belong to the signed-in user, never to an agent tool."""
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from threading import BoundedSemaphore
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -9,10 +13,12 @@ from app.api.routers.agent import require_agent_access
 from app.api.routers.chat_history import _chat_uid
 from app.core.rate_limit import limiter
 from app.core.security import db_firestore
-from app.services.mcp_client import MCPError
+from app.services.mcp_client import BUSY, CAPACITY, MCPError
 from app.services.mcp_connections import Connections, OFF, Selection, ServerId, configured, public
 
 router = APIRouter(prefix="/agent/mcp")
+_workers = ThreadPoolExecutor(max_workers=CAPACITY, thread_name_prefix="mcp-api")
+_slots = BoundedSemaphore(CAPACITY)
 
 
 class Strict(BaseModel):
@@ -55,6 +61,20 @@ def invoke(request, action, *, manage=False):
         raise HTTPException(503, OFF) from None
 
 
+async def remote(request, action):
+    # Keep slow servers out of FastAPI's shared worker pool. No queue, and
+    # even if the request is cancelled the worker owns its slot until done.
+    if not _slots.acquire(blocking=False):
+        raise HTTPException(429, BUSY)
+    try:
+        work = _workers.submit(copy_context().run, invoke, request, action)
+    except Exception:
+        _slots.release()
+        raise
+    work.add_done_callback(lambda _: _slots.release())
+    return await asyncio.wrap_future(work)
+
+
 @router.get("")
 @limiter.limit("60/minute")
 def servers(request: Request, chat: ServerId | None = None):
@@ -69,8 +89,8 @@ def servers(request: Request, chat: ServerId | None = None):
 
 @router.post("")
 @limiter.limit("10/minute")
-def add(request: Request, payload: Add):
-    return invoke(request, lambda store: public(store.add(**payload.model_dump())))
+async def add(request: Request, payload: Add):
+    return await remote(request, lambda store: public(store.add(**payload.model_dump())))
 
 
 @router.get("/{identifier}")
@@ -81,11 +101,11 @@ def details(request: Request, identifier: ServerId):
 
 @router.post("/{identifier}/test")
 @limiter.limit("10/minute")
-def refresh(request: Request, identifier: ServerId):
+async def refresh(request: Request, identifier: ServerId):
     def test(store):
         server = store.get(identifier)
         return public(store.refresh(server, store.session(server)))
-    return invoke(request, test)
+    return await remote(request, test)
 
 
 @router.patch("/{identifier}")

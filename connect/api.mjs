@@ -4,14 +4,17 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { LEVELS, Refusal, above, keyed, publicProject } from "./access.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
-import { ID, deriveTitle } from "./store.mjs";
+import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
 export const JSON_LIMIT = 1024 * 1024;
+const KEY = /^[0-9a-f]{32}$/;
+const ACTIONS = ["continue", "always", "deny", "choose", "steer"];
 const REQUEST = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const NOTE = /^[0-9a-f]{12,32}$/;
 const QUESTION_CHARS = 200_000;
@@ -31,8 +34,9 @@ const page = (query, standard, most) => {
 };
 
 export class Api {
-  constructor({ store, live, runs, reviews, providers, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, providers, forgetSessions, log });
+  /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
+  constructor({ store, live, runs, reviews, providers, access, changes, terminal = false, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, providers, access, changes, terminal, forgetSessions, log });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -53,6 +57,14 @@ export class Api {
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download],
+      ["GET", "/access", this.shownAccess],
+      ["POST", "/access/ask", this.askAccess],
+      ["POST", "/access/devices", this.askDevice],
+      ["DELETE", "/access/devices/(?<key>[0-9a-f]{32})", this.removeDevice],
+      ["DELETE", "/access/folders/(?<folder>[0-9a-f]{12})", this.removeFolder],
+      ["PATCH", `/chats/${chat}/access`, this.lower],
+      ["POST", `/agent/chats/${chat}/requests/${part}/hold`, this.decide],
+      ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
   }
 
@@ -61,14 +73,14 @@ export class Api {
     const path = `/${String(address).replace(/^\//, "")}`;
     for (const route of this.routes) {
       const found = route.method === method && route.path.exec(path);
-      if (found) return { ...route, params: found.slice(1), bytes: method === "PUT" ? MAX_FILE : method === "GET" ? 0 : JSON_LIMIT };
+      if (found) return { ...route, action: `${method} ${path}`, named: found.groups, params: found.slice(1), bytes: method === "PUT" ? MAX_FILE : method === "GET" ? 0 : JSON_LIMIT };
     }
     return null;
   }
 
   async handle({ route, query = {}, body = Buffer.alloc(0) }) {
-    const [chat, ...rest] = route.params;
-    const request = { query: new URLSearchParams(query && typeof query === "object" ? query : {}), body };
+    const [chat, ...rest] = route.named ? [] : route.params;
+    const request = { action: route.action, ...route.named, query: new URLSearchParams(query && typeof query === "object" ? query : {}), body };
     if (["POST", "PATCH"].includes(route.method)) {
       try {
         request.json = body.length ? JSON.parse(body.toString("utf8")) : {};
@@ -79,6 +91,7 @@ export class Api {
       if (chat && !this.store.get(chat)) return missing();
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
+      if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
       if (error.code === "invalid_cursor") return refuse(400, "invalid_cursor");
       this.log("request_failed", { route: route.pattern, error: error.code || error.name });
       return refuse(500, noSpace(error) ? "disk_full" : "provider_error");
@@ -98,7 +111,8 @@ export class Api {
       running: running ? {
         id: running.id, question: running.question, client_request_id: running.client_request_id, position: running.position,
         attachments: publicTurn(running).attachments || [],
-        agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids },
+        agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project },
+        hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
     });
   }
@@ -128,10 +142,13 @@ export class Api {
   /** Resolves to whether the chat's folder stayed because the user's files are in it. */
   async deleteChat(id) {
     await this.runs.release(id);
-    const { folder } = this.store.get(id) || {};
+    const chat = this.store.get(id) || {};
+    const { folder } = chat;
+    const at = this.runs.made(folder) ? this.store.get(id).folder_at : "";
+    // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
+    this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);
-    if (folder) this.forgetSessions(folder);
-    return !removeEmptyWorkspace(folder);
+    return !removeEmptyWorkspace(this.runs.files, folder, at);
   }
 
   /** Somebody opened the overview. What the plans say arrives as an ordinary state of the providers. */
@@ -140,7 +157,8 @@ export class Api {
     return success({});
   }
 
-  async ask({ json: body }) {
+  async ask(asked) {
+    const { json: body } = asked;
     const id = ID.test(body.chat_id) ? body.chat_id : "";
     const chat = this.store.get(id);
     if (!chat) return missing();
@@ -164,14 +182,18 @@ export class Api {
     if (this.providers.refusal(provider, model) === "signed_out") {
       await this.providers.seen(provider);
       if (!this.store.get(id)) return missing();
-      // The same request sent again while this one waited may be through by now.
+      // The same question may have come once more meanwhile. From here on nothing waits until it has its turn.
       const meanwhile = this.store.findTurn(id, turnId(id, request));
-      if (meanwhile) return this.repeat(chat, meanwhile, question, false);
+      if (meanwhile) return this.repeat(this.store.get(id), meanwhile, question, false);
     }
     const refusal = this.runs.refusal(id, request) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
+    // Nothing waits between here and the start, so what is checked is what begins.
+    const place = this.access.place(this.store.get(id), body.project);
+    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
+      place, device, signed,
       request, question, provider, model, label: this.providers.label(provider, model), files,
       effort: effortId === "default" ? "" : effortId, modelId: body.model_id, effortId,
       timezone: typeof body.timezone === "string" ? body.timezone : "",
@@ -251,7 +273,8 @@ export class Api {
     return json(200, { status: "not_running" });
   }
 
-  async note({ json: body }, id, request) {
+  async note(asked, id, request) {
+    const { json: body } = asked;
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const note = body.note_id === undefined ? randomBytes(6).toString("hex") : body.note_id;
     if (!text) return refuse(422, "invalid_request", "Write a message first.");
@@ -259,6 +282,8 @@ export class Api {
     if (text.length > NOTE_CHARS) return refuse(413, "too_large");
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
+    const { place } = this.runs.of(id).find((run) => run.request === request) || {};
+    if (place && !this.access.enter(asked, { access: place.access, always: keyed(this.store.get(id)) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) return json(200, { status: "added", id: note });
     // A repeat whose first delivery the finished answer already took in.
     const turn = this.store.findTurn(id, turnId(id, request));
@@ -270,6 +295,61 @@ export class Api {
   hurry(_request, id, request, note) {
     return this.runs.knowsNote(id, request, note) ? json(200, { status: "now" })
       : refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
+  }
+
+  shownAccess({ query }) {
+    const key = query.get("key") || "";
+    const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
+    return json(200, this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }));
+  }
+
+  /** What a person at the computer has to type where no window opens. */
+  typed(command) {
+    return this.terminal ? { command: `consens-connect ${command}` } : {};
+  }
+
+  askAccess({ json: { what } }) {
+    return json(202, { asking: this.access.ask(what), ...this.typed(what) });
+  }
+
+  askDevice(asked) {
+    return json(202, { ...this.access.requestDevice(asked), ...this.typed("asks") });
+  }
+
+  removeDevice({ key }) {
+    this.access.removeDevice(key);
+    return success({});
+  }
+
+  removeFolder({ folder }) {
+    this.access.removeFolder(folder);
+    return success({});
+  }
+
+  /** Down only, and from anywhere: taking something away needs no proof. */
+  lower({ json: { access } }, id) {
+    if (!LEVELS.includes(access)) return refuse(422, "invalid_request");
+    const project = publicProject(this.store.get(id));
+    if (above(access, project.access)) throw new Refusal(409, "access_denied");
+    if (access === "folder" && !project.id) throw new Refusal(409, "folder_needed", { project });
+    this.runs.lower(id, access);
+    return json(200, { project: publicProject(this.store.get(id)) });
+  }
+
+  decide(asked, id, request) {
+    const { json: body } = asked;
+    if (!REQUEST.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse(422, "invalid_request");
+    const hold = this.runs.running.get(id)?.holds?.hold;
+    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof }).signed) this.runs.unsigned(id);
+    const wrong = this.runs.decide(id, request, body.id, body);
+    if (wrong === "gone") return refuse(409, "not_running", "This response is no longer running.");
+    if (wrong === "over") return refuse(409, "hold_over", "This question is over.");
+    return wrong ? refuse(422, "invalid_request") : json(200, { status: "decided" });
+  }
+
+  changedLines(_request, id, turn, index) {
+    const found = this.changes.lines(id, turn, Number(index));
+    return found ? json(200, found) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 
   files(_request, id) {

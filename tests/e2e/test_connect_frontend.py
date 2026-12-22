@@ -952,6 +952,28 @@ def test_claude_code_is_missing_or_too_old(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("copied", [False, True], ids=["closed", "copied"])
+def test_a_line_nobody_took_along_is_dropped(browser, phase4_server, copied):
+    computer = Computer(apps=APPS)
+    context, page = open_app(browser, phase4_server, computer, before="Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })")
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        copy = dialog.get_by_role("button", name="Zeile kopieren")
+        expect(copy).to_be_enabled()
+        if copied:
+            copy.click()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        page.wait_for_timeout(300)
+        assert [path for method, path in computer.calls if method == "DELETE"] == ([] if copied else ["/agent/connect/pairings/p1"])
+        # The next window has a line that works.
+        open_setup(page, "{ terminal: true }")
+        expect(copy).to_be_enabled()
+        assert len([1 for method, path in computer.calls if method == "POST" and path.endswith("/pairings")]) == (1 if copied else 2)
+    finally:
+        context.close()
+
+
 def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer())
     try:
@@ -1337,7 +1359,7 @@ CARDS = {
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
-    "sandbox_unavailable": ("Kein geschützter Ordner auf diesem Computer", ["Anderes Modell wählen"]),
+    "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
     "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei.", ["Noch einmal versuchen"]),
     "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
@@ -1537,6 +1559,46 @@ def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_serve
         expect(link).to_have_text("Nutzung ansehen")
         expect(link).to_have_attribute("href", "https://chatgpt.com/settings/usage")
         expect(link).to_be_in_viewport(ratio=0.99)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_search_and_the_side_chat_know_what_lives_on_the_computer(browser, phase4_server, view):
+    """The server has no text of these chats: the search says so where it finds
+    nothing, and nothing of consens' own chats is offered beside them."""
+    row = CHATS[0]
+    turns = [turn(1, "Was steht in Paragraf 3?", "Die Kaution beträgt drei Monatsmieten.", "claude"),
+             turn(2, "Und in Paragraf 4?", "Die Miete ist am dritten Werktag fällig.", "claude")]
+    computer = Computer(device(), chats=CHATS, turns={row["id"]: turns})
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700,
+                             extra=lambda page: page.route("**/bookmarks/search", lambda route: _json(route, {"results": []})))
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        else:
+            page.locator("#bookmarkSearchTrigger").click()
+        field, empty = page.locator("#chatSearch"), page.locator("#bookmarksSearchEmpty")
+        field.fill("kaution")
+        expect(empty).to_have_text("Keine Chats zu „kaution“Chats auf deinem Computer findest du nur über ihren Namen.")
+        page.wait_for_timeout(300)
+        shot(page, f"suche-{suffix(view)}")
+        field.fill("mietvertrag")
+        expect(empty).to_be_hidden()
+        seen = leaks(page)
+        page.locator(".sidebar .bookmark:visible").first.click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+        expect(page.locator("#threadHistory .thread-history-turn")).to_have_count(1)
+        expect(page.locator("#sideChatButton")).to_be_hidden()
+        page.evaluate("""() => { const range = document.createRange(), words = document.querySelector('#agentAnswerBody p');
+          range.selectNodeContents(words); getSelection().removeAllRanges(); getSelection().addRange(range);
+          words.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); }""")
+        page.wait_for_timeout(400)
+        expect(page.locator(".agent-branch-pill, .agent-side-pill, [data-selection-action='side']:visible")).to_have_count(0)
+        if view[0] > 700:
+            expect(page.locator("#memorySelectionMenu [data-selection-action='ask']")).to_be_visible()
+        assert not [path for _, path, _ in seen if row["id"] in path and not path.startswith("/connect/")]
+        assert not [path for _, path, body in seen if "Kaution" in body or "Werktag" in body]
     finally:
         context.close()
 

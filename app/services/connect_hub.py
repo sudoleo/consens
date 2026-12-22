@@ -46,7 +46,7 @@ MOST_LINES = 300
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
-    "disk_full",
+    "disk_full", "folder_gone",
 })
 
 
@@ -187,6 +187,7 @@ class Line:
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
         self.providers: dict = {}
+        self.access = 0
         # What the computer said and Firestore does not know yet.
         self.unsaved: dict = {}
         self.heard = self.checked = time.monotonic()
@@ -195,7 +196,7 @@ class Line:
         self.closed = asyncio.Event()
         self._number = 0
         self._sending = asyncio.Lock()
-        self._ending: asyncio.Task | None = None
+        self.ending: asyncio.Task | None = None
 
     async def send(self, message: dict):
         """Whole messages in order. A computer that takes none for a while is gone."""
@@ -229,9 +230,9 @@ class Line:
 
     def end(self, reason: str):
         """Close with a reason (docs/connect.md ``bye``), from the line's own loop."""
-        if self._ending is None:
-            self._ending = asyncio.ensure_future(self._end(reason))
-        return self._ending
+        if self.ending is None:
+            self.ending = asyncio.ensure_future(self._end(reason))
+        return self.ending
 
     async def _end(self, reason: str):
         try:
@@ -240,7 +241,7 @@ class Line:
             pass
         self.lost()
         try:
-            await self.websocket.close(code=1000)
+            await asyncio.wait_for(self.websocket.close(code=1000), SEND_SECONDS)
         except Exception as exc:
             logging.debug("Connect line close category=%s", safe_exception(exc))
 
@@ -264,7 +265,8 @@ class Line:
             exchange.arrived(data)
         elif kind == "end":
             error = message.get("error")
-            exchange.finished(None if error in (None, "") else error if error in ERROR_CODES else "provider_error")
+            known = isinstance(error, str) and error in ERROR_CODES
+            exchange.finished(None if error in (None, "") else error if known else "provider_error")
         elif kind == "pull":
             size = message.get("bytes")
             if type(size) is not int or not 0 < size <= 64 * 1024 * 1024:
@@ -385,14 +387,16 @@ class Hub:
         """End a computer's line, from any thread, also one about to open."""
         with self._lock:
             self._remember((uid, device_id), reason)
-        line = self.get(uid, device_id)
+            # The profile trusts a registered line. A blocked WebSocket write
+            # can delay the goodbye well past the revocation.
+            line = self._lines.pop((uid, device_id), None)
         if line is not None:
             self._end(line, reason)
 
     def drop_account(self, uid: str, reason: str = "revoked") -> None:
         with self._lock:
             self._remember((uid, ""), reason)
-            lines = [line for (owner, _), line in self._lines.items() if owner == uid]
+            lines = [self._lines.pop(key) for key in list(self._lines) if key[0] == uid]
         for line in lines:
             self._end(line, reason)
 

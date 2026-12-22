@@ -7,13 +7,14 @@ import net from "node:net";
 import path from "node:path";
 import { createHash } from "node:crypto";
 
-import { noSpace } from "./paths.mjs";
+import { noSpace, readJson } from "./paths.mjs";
 
 /** What a browser or anybody else on this computer asked for, or null: "//" is no address, and URL throws on it. */
 export const readAddress = (text, base) => (URL.canParse(text, base) ? new URL(text, base) : null);
 
 const CLAIM_STALE = 15_000;
 const ASK_AGAIN = 10_000;
+const LINE = 20_000;
 
 export function address(paths) {
   const key = createHash("sha256").update(paths.home).digest("hex").slice(0, 16);
@@ -21,6 +22,12 @@ export function address(paths) {
   const file = path.join(paths.home, "connect.sock");
   // The system cuts longer addresses off. TMPDIR differs between a terminal and the service.
   return Buffer.byteLength(file) < 100 ? file : `/tmp/consens-${key}.sock`;
+}
+
+/** Whether this computer has the desktop app: then a yes is given in its window and nowhere else, also while it does not run. It leaves its own place in the settings, and without the app that is gone. */
+export function appSetUp(paths) {
+  const { app } = readJson(paths.settings, {}, { damaged: {} }) || {};
+  return typeof app === "string" && app !== "" && fs.existsSync(app);
 }
 
 /** Resolves to the answer, or null when no program is running. */
@@ -47,36 +54,34 @@ export function tell(paths, command, { timeout = 60_000 } = {}) {
   });
 }
 
-/** Whether a program holds the place, also one that does not answer. What a crash left behind takes no connection. */
+const NOBODY = new Set(["ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
+const REACHED = 3000;
+
+/** Whether a program holds the place, also one that does not answer. What a crash left behind takes no connection; anything else that goes wrong is no proof that nobody is there. */
 export function taken(paths) {
   return new Promise((resolve) => {
     const socket = net.connect(address(paths));
     const over = (there) => { socket.destroy(); resolve(there); };
+    socket.setTimeout(REACHED, () => over(true));
     socket.on("connect", () => over(true));
-    socket.on("error", () => over(false));
+    socket.on("error", (error) => over(!NOBODY.has(error.code)));
   });
 }
 
 /**
  * Resolves to the open door, or null when another program already answers. A
- * full disk has no room for the socket either. The chats matter more than the
- * lock then, so the program goes on and takes it once it can, or ends if
- * somebody else has it by that time.
+ * full disk has no room for the socket either. Without it nobody knows whether
+ * this is the only program, so it waits for room before anything begins.
  */
 export async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
-  let door;
-  let timer;
-  const attempt = async () => {
+  for (;;) {
     try {
-      door = await open(paths, commands);
-      return Boolean(door);
+      return await open(paths, commands);
     } catch (error) {
       if (!noSpace(error)) throw error;
-      timer = setTimeout(async () => { if (!await attempt().catch(() => false)) commands.stop?.(); }, again);
-      return true;
+      await new Promise((resolve) => { setTimeout(resolve, again); });
     }
-  };
-  return await attempt() ? { close: () => { clearTimeout(timer); door?.close(); } } : null;
+  }
 }
 
 /** Resolves to the server, or null when another program has the place. Throws when there is no room or no way into the folder. */
@@ -92,11 +97,12 @@ async function open(paths, commands) {
       socket.on("data", async (chunk) => {
         text += chunk;
         const end = text.indexOf("\n");
-        if (text.length > 100) socket.destroy();
+        if (text.length > LINE) socket.destroy();
         if (end < 0) return;
-        const command = text.slice(0, end);
+        // A word, and for some after it what goes with it as JSON.
+        const [, command, more] = /^(\S*) ?(.*)$/s.exec(text.slice(0, end));
         text = "";
-        const answer = Object.hasOwn(commands, command) ? await (async () => commands[command]())().catch(() => ({ error: true })) : { error: true };
+        const answer = Object.hasOwn(commands, command) ? await (async () => commands[command](more && JSON.parse(more)))().catch(() => ({ error: true })) : { error: true };
         socket.end(`${JSON.stringify(answer ?? {})}\n`);
       });
     });
@@ -114,7 +120,7 @@ async function open(paths, commands) {
     } catch (error) {
       if (noSpace(error)) throw error;
       // A pipe on Windows is gone with its program, so there one is still there.
-      if (error.code !== "EADDRINUSE" || process.platform === "win32" || await tell(paths, "status", { timeout: 3000 })) return null;
+      if (error.code !== "EADDRINUSE" || process.platform === "win32" || await taken(paths)) return null;
     }
     try {
       fs.writeFileSync(claim, "", { flag: "wx", mode: 0o600 });
@@ -126,7 +132,7 @@ async function open(paths, commands) {
       continue;
     }
     try {
-      // Whoever held the claim before may have begun to serve in the meantime.
+      // Whoever held the claim before may have begun to serve in the meantime, and one that is only slow goes on writing.
       if (await taken(paths)) return null;
       fs.rmSync(place, { force: true });
       return await serve();

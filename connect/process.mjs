@@ -101,10 +101,11 @@ export async function endStrays(session, execute) {
 /**
  * A provider program that speaks one JSON object per line in both directions.
  * `gone` resolves when it has ended and, where commands ran in `tmp`, nothing
- * of them is left either.
+ * of them is left either. Without `orphans` it looks only for `tmp`: in a folder
+ * of the user's own, a program without a parent may be theirs.
  */
 export class JsonLines {
-  constructor(command, args, { cwd, env, tmp = "", onMessage, onExit }) {
+  constructor(command, args, { cwd, env, tmp = "", orphans = true, onMessage, onExit }) {
     this.alive = true;
     const since = Date.now();
     this.stderr = "";
@@ -148,7 +149,7 @@ export class JsonLines {
       ended = true;
       this.alive = false;
       onExit(code, this.stderr);
-      if (tmp) endStrays({ tmp, workspace: cwd, since }).then(left);
+      if (tmp) endStrays({ tmp, workspace: orphans ? cwd : "", since }).then(left);
       else left();
     };
     this.child.on("error", () => finish(-1));

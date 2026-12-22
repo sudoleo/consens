@@ -15,12 +15,16 @@ on:
       - 'package-lock.json'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
+    inputs:
+      mac:
+        description: "Only the Mac, on this Intel machine (macos-26-intel, macos-15-intel), when none with an Apple chip is to be had"
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}-${{ inputs.mac }}
   cancel-in-progress: true
 
 env:
@@ -31,8 +35,10 @@ env:
 # Later steps run after a failed one as well: a run on two systems should tell all it can.
 jobs:
   mac:
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
+    timeout-minutes: 60
+    env:
+      APP: desktop/target/app/${{ inputs.mac && 'x64' || 'arm64' }}/consens.app
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,7 +54,7 @@ jobs:
             desktop/target/*/release/deps
             desktop/target/*/release/.fingerprint
             desktop/target/*/release/build
-          key: desktop-mac-${{ hashFiles('desktop/Cargo.lock') }}
+          key: desktop-mac${{ inputs.mac }}-${{ hashFiles('desktop/Cargo.lock') }}
       - name: Rust
         working-directory: desktop
         run: |
@@ -68,13 +74,16 @@ jobs:
           node scripts/build_desktop.mjs --arch x64 --pack
       - name: Budget for memory, processor and disk
         if: ${{ !cancelled() }}
-        run: node desktop/tests/rehearse.mjs budget desktop/target/app/arm64/consens.app/Contents/MacOS/consens
+        run: node desktop/tests/rehearse.mjs budget "$APP"/Contents/MacOS/consens
       - name: Connect as a person would
         if: ${{ !cancelled() }}
-        run: node desktop/tests/rehearse.mjs pair desktop/target/app/arm64/consens.app/Contents/MacOS/consens desktop/target/pictures
+        run: node desktop/tests/rehearse.mjs pair "$APP"/Contents/MacOS/consens desktop/target/pictures
+      - name: Every window that opens by itself
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/rehearse.mjs ask "$APP"/Contents/MacOS/consens desktop/target/pictures/ask
       - name: Move to the applications, update, and come back from a broken update
         if: ${{ !cancelled() }}
-        run: node desktop/tests/rehearse.mjs move desktop/target/app/arm64/consens.app
+        run: node desktop/tests/rehearse.mjs move "$APP"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -88,6 +97,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    if: ${{ !inputs.mac }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -149,6 +159,9 @@ jobs:
       - name: Connect as a person would
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs pair desktop/target/app/x64/consens/consens.exe desktop/target/pictures
+      - name: Every window that opens by itself
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/rehearse.mjs ask desktop/target/app/x64/consens/consens.exe desktop/target/pictures/ask
       # As the Store delivers it: installed, started by Windows, with an identity.
       - name: The package, installed, connects as well
         if: ${{ !cancelled() }}

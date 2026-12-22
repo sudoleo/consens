@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { PLATFORM } from "./app.mjs";
-import { accountDir, forgetIn, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
+import { accountDir, forgetIn, locked, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
+import { pairingNumber, readBrowser } from "./proof.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
 
@@ -61,6 +62,8 @@ export async function askTerminal(question) {
   }
 }
 
+export const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
+
 async function post(base, address, body, request) {
   let response;
   try {
@@ -79,7 +82,7 @@ async function post(base, address, body, request) {
 /** What went wrong, in words the person can do something about. */
 export const PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
 
-const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
+export const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
 
 /**
  * Takes the computer off the list at consens, asked once and not for long: here
@@ -103,28 +106,33 @@ const ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "");
 
 /**
- * Resolves to the device, or null when the person said no. A window asks with
- * `confirm`, which gets the account and resolves to true; a terminal with `ask`.
+ * Resolves to the device, or null when the person said no; `browser` in it is
+ * for `Access.begin` and not written down. A window asks with `confirm`, which
+ * gets the account and the browser's name and resolves to true; it opened that
+ * browser itself. A terminal asks with `ask`, and for the browser once more
+ * with a number to compare, since anybody can send somebody a line to run.
  * `verifier` proves that the code was asked for by this very program (arrival.mjs).
  */
 export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
   const server = checkBase(base);
-  let wanted = cleanCode(code);
-  while (!wanted) {
-    const typed = await ask(say("pair.code", lang));
-    if (typed === null || !typed.trim()) return null;
-    wanted = cleanCode(typed);
-    if (!wanted) print(say("pair.code_form", lang));
-  }
-  const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request)).account);
+  const wanted = await askCode({ code, ask, print, lang });
+  if (!wanted) return null;
+  const said = await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request);
+  const account = plainAddress(said.account);
+  // The browser the code was asked for in. It may work here from the start (access.mjs).
+  let browser = readBrowser(said.key);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
   if (confirm) {
-    if (await confirm(account) !== true) return null;
+    if (await confirm(account, browser?.name || "") !== true) return null;
   } else {
     const before = readJson(paths.device, null, { damaged: null });
     if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
     const answer = await ask(say("pair.confirm", lang, { account }));
-    if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
+    if (!yes(answer)) return null;
+    if (browser && !yes(await ask(say("pair.browser", lang, { name: browser.name, number: pairingNumber(wanted, browser.id) })))) {
+      browser = null;
+      print(say("pair.browser_no", lang));
+    }
   }
   let room;
   try {
@@ -142,16 +150,28 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
     const device = { id, token, account, key, base: server, name: computerName() };
     try {
       room.write(device);
-      room.settle();
+      locked(paths.device, () => room.settle());
     } catch (error) {
       await release(device, request);
       throw unwritten(error);
     }
     sweep(paths.left);
-    return device;
+    return { ...device, dir: accountDir(paths, key), browser };
   } finally {
     room.drop();
   }
+}
+
+/** The code as it was given or typed, "" when nobody has one. */
+export async function askCode({ code, ask, print, lang }) {
+  let wanted = cleanCode(code);
+  while (!wanted) {
+    const typed = await ask(say("pair.code", lang));
+    if (typed === null || !typed.trim()) return "";
+    wanted = cleanCode(typed);
+    if (!wanted) print(say("pair.code_form", lang));
+  }
+  return wanted;
 }
 
 const print = (token) => createHash("sha256").update(token).digest("hex");
@@ -160,20 +180,24 @@ const print = (token) => createHash("sha256").update(token).digest("hex");
  * This computer connects no more, whatever happens next. Whose it was stays
  * known, for `status`. Another program may hold the file; then `left.json`
  * remembers which token is over, and `readDevice` does not give it out again.
- * Returns whether the token itself is gone, and throws when neither can be
- * written.
+ * With `over` only that token goes: the computer may have been connected anew
+ * since. Returns whether the token itself is gone, and throws when neither can
+ * be written.
  */
-export function forgetToken(paths) {
-  const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
-  try {
-    forgetIn(paths.device, { account, base, name, revoked: true });
-  } catch (error) {
-    if (!token) throw error;
-    writeJson(paths.left, { token: print(token) });
-    return false;
-  }
-  sweep(paths.left);
-  return true;
+export function forgetToken(paths, over) {
+  return locked(paths.device, () => {
+    const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
+    if (over && token && token !== over) return true;
+    try {
+      forgetIn(paths.device, { account, base, name, revoked: true });
+    } catch (error) {
+      if (!token) throw error;
+      writeJson(paths.left, { token: print(token) });
+      return false;
+    }
+    sweep(paths.left);
+    return true;
+  });
 }
 
 export const wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
@@ -188,6 +212,25 @@ function readBoth(paths) {
 export function readDevice(paths) {
   const [device, left] = readBoth(paths);
   return device && !left && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
+}
+
+const HELD_FOR = 200;
+
+/**
+ * Whether this is still the connection the computer has. Everything that asks
+ * for that asks here. Where nobody can say, it is not: a virus scanner holds a
+ * file for a moment, but whatever takes longer stops the work.
+ */
+export function connectedAs(paths, { token } = {}) {
+  for (const end = Date.now() + HELD_FOR; token;) {
+    try {
+      return readDevice(paths)?.token === token;
+    } catch {
+      if (Date.now() > end) return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  return false;
 }
 
 /** A connection that is over while its token could not be taken out yet. */

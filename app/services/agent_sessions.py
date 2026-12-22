@@ -74,7 +74,7 @@ class NotesFull(TurnStatusConflict):
 
 
 class HoldActionRefused(ValueError):
-    """"deny" on a hold it is no answer to (decide_hold, deniable)."""
+    """The decision doesn't match the card or what the client saw."""
 
 
 def deniable(hold):
@@ -86,12 +86,16 @@ def deniable(hold):
     return bool(hold.get("domain")) or hold.get("ask") in {"confirm", "secret"}
 
 
-def check_answer(hold, action, choice=None):
+def check_answer(hold, action, choice=None, mcp_hash=None):
     """HoldActionRefused when ``action`` is no answer to ``hold``: "deny"
     where it does not decline (deniable), "choose" without one of a choice
     card's answers, and on a choice card (agent_ask.py) anything but a pick,
     a message or Stop."""
     from app.services.agent_ask import chosen
+    # Older tabs know "confirm" but never showed the actual arguments.
+    if action == "continue" and "mcp" in (hold or {}):
+        if not mcp_hash or mcp_hash != (hold["mcp"] or {}).get("hash"):
+            raise HoldActionRefused("Reload the page to review and allow this tool call.")
     if action == "deny" and not deniable(hold):
         raise HoldActionRefused(HOLD_CHOOSE if (hold or {}).get("ask") == "choice" else HOLD_NOT_DENIABLE)
     if action == "choose" and chosen(hold, choice) is None:
@@ -672,7 +676,7 @@ class AgentSessionStore:
             return None
         return hold
 
-    def decide_hold(self, uid, chat_id, turn_id, hold_id, action, text="", choice=None, revision=None):
+    def decide_hold(self, uid, chat_id, turn_id, hold_id, action, text="", choice=None, revision=None, mcp_hash=None):
         """The user's decision on an open hold: "continue", "stop" or "steer"
         (continue with ``text`` as their message into the run, like a note),
         "deny" where it declines, "choose" with the ``choice`` (an index) on a
@@ -691,8 +695,9 @@ class AgentSessionStore:
                 raise TurnStatusConflict("This response is no longer running.")
             if (data.get("hold") or {}).get("id") != hold_id or (data.get("hold_decision") or {}).get("id") == hold_id:
                 raise TurnStatusConflict("This pause is already over.")
-            check_answer(data.get("hold"), action, choice)
+            check_answer(data.get("hold"), action, choice, mcp_hash)
             update = {"hold_decision": {"id": hold_id, "action": action,
+                                        **({"mcp_hash": mcp_hash} if action == "continue" and mcp_hash else {}),
                                         **({"choice": choice} if action == "choose" else {}),
                                         **({"revision": revision} if revision is not None else {})}}
             if action == "steer":
@@ -706,7 +711,7 @@ class AgentSessionStore:
             return update
         return self._agent_transaction(uid, operation)
 
-    def add_user_note(self, uid, chat_id, turn_id, text, *, now=False):
+    def add_user_note(self, uid, chat_id, turn_id, text, *, now=False, note_id=None):
         """A message of the user into the running response (DelegationLoop
         takes it before its next step; ``now``: it breaks off what runs, see
         DelegationLoop._hurry). At most USER_NOTES_MAX per response."""
@@ -719,9 +724,15 @@ class AgentSessionStore:
             if data.get("run_status") != "running" or data.get("cancel_requested"):
                 raise TurnStatusConflict("This response is no longer running. Send your message as a new one.")
             notes = list(data.get("user_notes") or [])
+            if note_id:
+                for saved in notes:
+                    if saved.get("id") == note_id:
+                        if saved.get("text") != text:
+                            raise TurnStatusConflict("This message ID is already in use.")
+                        return saved
             if len(notes) >= USER_NOTES_MAX:
                 raise TurnStatusConflict("This response already has the most messages it takes while it runs.")
-            note = {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
+            note = {"id": note_id or uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
                     "at": datetime.now(timezone.utc).isoformat(), **({"now": True} if now else {})}
             tx.update(ref, {"user_notes": [*notes, note]})
             return note

@@ -66,11 +66,12 @@ describe('Your tools', () => {
     await api.load();
     find('#mcpAdd').click();
     find('.mcp-form input').value = 'Studio';
-    find('input[type=url]').value = 'https://example.org/mcp';
+    find('input[type=url]').value = 'https://faß.de/mcp';
     find('input[type=password]').value = 'private-test';
     find('.mcp-form button[type=submit]').click();
     await flush();
     expect(find('input[type=password]')).toBeNull();
+    expect(state.writes[0].body.address).toBe('https://xn--fa-hia.de/mcp');
     expect(find('#mcpList img, #mcpList b')).toBeNull();
     expect(find('#mcpList').textContent).toContain(server.name);
     const select = find('select');

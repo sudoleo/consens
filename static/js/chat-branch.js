@@ -10,6 +10,10 @@
 //   button(answerBody, { turnId, eligible })  after App.answerShare.button
 //   start({ chatId, turnId, kept })           copies and opens; rejects with
 //                                             the reason (kept: a side chat)
+//   pencil(bubble)                            the pencil at an earlier question:
+//                                             the chat up to it in a new one, the
+//                                             question back in the field
+//   edit(bubble)                              the same (a phone's menu)
 // =====================================================================
 (function () {
   "use strict";
@@ -26,10 +30,11 @@
     return { chatId: basis?.chatId || "", bookmarkId: basis?.bookmarkId || "" };
   }
 
-  let starting = null;
+  const starting = new Map();
   function start({ chatId, turnId = "", kept = false } = {}) {
-    starting = starting || copy({ chatId, turnId, kept }).finally(() => { starting = null; });
-    return starting;
+    const key = JSON.stringify([window.auth?.currentUser?.uid, chatId, turnId, kept]);
+    if (!starting.has(key)) starting.set(key, copy({ chatId, turnId, kept }).finally(() => starting.delete(key)));
+    return starting.get(key);
   }
   async function copy({ chatId, turnId, kept }) {
     const user = window.auth?.currentUser;
@@ -53,10 +58,48 @@
     App.bookmarkUi?.added?.(data.bookmark_meta);
     App.trackAppEvent?.("app_chat_branched", { kept });
     // Another chat was opened while the server copied: the new one waits in the list.
-    if (visibleChat().chatId !== shown.chatId) return;
+    if (visibleChat().chatId !== shown.chatId) return false;
     await window.openBookmark?.(data.bookmark_meta.id);
     App.toast?.({ message: kept ? "Kept as its own chat" : "New chat from here. The other one stays as it was." });
     if (window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) App.quote?.focusComposer?.();
+    return true;
+  }
+
+  // --- An earlier question, asked again ------------------------------------
+  // The answers after it rest on it, so they stay where they are and the
+  // question goes on in a copy that ends right before it.
+  let editing = false;
+  async function edit(bubble) {
+    const turn = bubble?.closest(".thread-history-turn");
+    const question = bubble?.querySelector("[data-question]")?.dataset.question || "";
+    if (!turn || !question.trim() || editing) return;
+    let before = turn.previousElementSibling;
+    while (before && !before.matches(".thread-history-turn[data-turn-id]")) before = before.previousElementSibling;
+    editing = true;
+    try {
+      if (!before) document.getElementById("newRunButton")?.click();
+      else if (!await start({ chatId: visibleChat().chatId, turnId: before.dataset.turnId })) return;
+      const input = document.getElementById("questionInput");
+      input.value = question;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      App.quote?.focusComposer?.();
+      App.trackAppEvent?.("app_message_edit", { earlier: true });
+    } catch (error) {
+      App.toast?.({ message: App.userError(error, { fallback: "The new chat couldn’t be created. Try again." }), tone: "error" });
+    } finally {
+      editing = false;
+    }
+  }
+  function pencil(bubble) {
+    if (!bubble || bubble.querySelector(".thread-ask-edit")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "thread-ask-edit";
+    button.title = "Edit in a new chat";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.2 4.8a2.1 2.1 0 0 1 3 3L8.4 18.6 4 20l1.4-4.4ZM14.4 6.6l3 3"></path></svg>';
+    button.addEventListener("click", () => edit(bubble));
+    bubble.append(button);
   }
 
   function pill(className, glyph, word, title, run) {
@@ -109,15 +152,16 @@
   }
   function sync(answerBody, { turnId = "", eligible = false } = {}) {
     if (!answerBody) return;
-    if (!eligible || !turnId) { drop(answerBody, "_sidePill"); drop(answerBody, "_branchPill"); return; }
+    if (!eligible || !turnId) { ["_sidePill", "_listenPill", "_branchPill"].forEach(key => drop(answerBody, key)); return; }
     const button = place(answerBody, "_branchPill", () => pill("agent-branch-pill", BRANCH_ICON, "Continue in a new chat",
       "Continue from here in a new chat", branch));
     if (button) button._turnId = turnId;
+    if (App.readAloud?.can()) place(answerBody, "_listenPill", () => App.readAloud.cell(answerBody));
     if (App.nativeChat) {
       place(answerBody, "_sidePill", () => pill("agent-side-pill", SIDE_ICON, "Ask on the side", "Ask on the side",
         own => App.sideChat?.open?.({ trigger: App.answerCopy?.opener?.(own) || own })));
     }
   }
 
-  App.chatBranch = { button: sync, start };
+  App.chatBranch = { button: sync, start, pencil, edit };
 })();

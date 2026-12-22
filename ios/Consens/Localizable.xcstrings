@@ -11,6 +11,26 @@
         }
       }
     },
+    "Ask consens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frag consens"
+          }
+        }
+      }
+    },
+    "Ask consens ${question}" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frag consens ${question}"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "de" : {
@@ -87,6 +107,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entwurf verkleinern"
+          }
+        }
+      }
+    },
+    "consens is unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "consens ist nicht erreichbar"
           }
         }
       }
@@ -201,6 +231,26 @@
         }
       }
     },
+    "Opens a new chat with your question in the field." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet einen neuen Chat mit deiner Frage im Feld."
+          }
+        }
+      }
+    },
+    "Opens an empty chat." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet einen leeren Chat."
+          }
+        }
+      }
+    },
     "Photo Library" : {
       "localizations" : {
         "de" : {
@@ -217,6 +267,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Profil"
+          }
+        }
+      }
+    },
+    "Question" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frage"
           }
         }
       }
@@ -381,12 +441,12 @@
         }
       }
     },
-    "consens is unavailable" : {
+    "What would you like to ask?" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "consens ist nicht erreichbar"
+            "value" : "Was möchtest du fragen?"
           }
         }
       }

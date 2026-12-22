@@ -131,6 +131,40 @@ test("no objection, a used-up plan, a sign-in that ended and a reply that is non
   assert.equal((await read("logout")).frame.data.code, "signed_out");
 });
 
+test("a used-up plan holds for reviews and answers alike", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const { chatgpt } = drivers;
+  const wait = () => {
+    let open;
+    chatgpt.before = () => { chatgpt.before = null; return new Promise((resolve) => { open = resolve; }); };
+    return until(() => open).then(() => open);
+  };
+  const other = await newChat(server);
+  const [one, stopped] = [await answered(server), await answered(server, "quota pause")];
+  let ready = wait();
+  const review = server.request("POST", one.address, click());
+  let open = await ready;
+  await server.ask("POST", "/agent", question(other, "limit", { model_id: CHATGPT }));
+  open();
+  assert.equal(last(await review.finish()).data.code, "limit_reached");
+  assert.equal(chatgpt.log.length, 1, "the review was not asked in vain");
+  // The other way round, and a Stop does not hide what the provider said.
+  await server.ask("POST", "/agent", question(other, "hi", { model_id: CHATGPT }));
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  app.runs.closeWarm();
+  ready = wait();
+  const answer = server.request("POST", "/agent", question(other, "hi", { model_id: CHATGPT }));
+  open = await ready;
+  const pressed = click();
+  const reading = server.request("POST", stopped.address, pressed);
+  await until(() => app.providers.states.chatgpt.state === "limited");
+  open();
+  assert.equal(last(await answer.finish()).data.code, "limit_reached");
+  await server.ask("POST", `/agent/chats/${stopped.chat}/requests/${pressed.client_request_id}/stop`, {});
+  assert.equal(last(await reading.finish()).data.code, "cancelled");
+  assert.deepEqual([chatgpt.log.length, app.providers.states.chatgpt.state], [3, "limited"]);
+});
+
 test("only a finished answer of the other plan, and only with both plans", async (t) => {
   const { server, app, drivers } = await computer(t);
   const { chat, address } = await answered(server);

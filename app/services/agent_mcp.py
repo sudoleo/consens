@@ -1,6 +1,7 @@
 """One pair of tools for the root agent. A grant covers one exact invocation."""
 from __future__ import annotations
 
+import hashlib
 import json
 import unicodedata
 
@@ -83,8 +84,13 @@ class RemoteTools:
         try:
             server = self._checked(args)
             old = json.loads(server["catalog"]).get(args.tool)
-            if old and old["right"] == "off":
+            if (old and old["right"] == "off") or args.tool in server.get("disabled", ()):
                 raise MCPError(DISABLED)
+            if old and old["right"] == "ask":
+                # Even initialization reveals the connection and sends its
+                # key. A declined request must stay entirely local.
+                self.title = old["title"] or args.tool
+                return None, old
             session = self.store.session(server)
             current = self.store.refresh(server, session)
             tool = _tool(current, args.tool)
@@ -119,7 +125,10 @@ class RemoteTools:
         decision = None
         if tool["right"] == "ask":
             details = agent_ask.hold("confirm", f"{args.server} · {args.tool}")
-            details["mcp"] = {"host": self.servers[args.server]["host"], "arguments": arguments}
+            server = self.servers[args.server]
+            approved = encode([server["id"], args.tool, tool["hash"], arguments])
+            details["mcp"] = {"host": server["host"], "arguments": arguments,
+                              "hash": hashlib.sha256(approved.encode()).hexdigest()}
             decision = (yield from self.loop._user_hold(details)) or "deny"
         self.pending = (args, session, tool["hash"], decision)
         return decision
@@ -135,10 +144,14 @@ class RemoteTools:
             return {"status": "declined", "note": "The user did not approve this call. Nothing was sent."}
         server = self._checked(args)
         if decision == "continue":
-            # The user can leave a card open for half an hour. Its consent
-            # never follows a changed definition, nor a removed connection.
+            if _tool(server, args.tool)["hash"] != digest:
+                raise MCPError(CHANGED)
             session = self.store.session(server)
-            self.store.refresh(server, session)
+            # Another session may put the old definition back between this
+            # refresh and the final permissions read. Both must match.
+            live = self.store.refresh(server, session)
+            if json.loads(live["catalog"]).get(args.tool, {}).get("hash") != digest:
+                raise MCPError(CHANGED)
             server = self._checked(args)
         tool = _tool(server, args.tool)
         if digest != tool["hash"] or (tool["right"] == "ask" and decision != "continue"):

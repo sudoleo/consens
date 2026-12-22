@@ -957,7 +957,8 @@ def test_native_submission_review_and_quoted_follow_up(browser, phase4_server):
         menu = page.get_by_role("menu", name="More actions")
         expect(menu).to_be_visible()
         expect(menu.get_by_role("menuitem")).to_have_text([
-            "Copy answer", "Share publicly", "Notes 4", "Start Watch",
+            "Copy answer", "Read aloud", "Share publicly", "Notes 4", "Start Watch", "Continue in a new chat",
+            "Ask on the side",
         ])
         menu.get_by_role("menuitem", name="4 notes").tap()
         expect(page.locator("#claimPopover .cx-sheet-title")).to_have_text("Notes")
@@ -1045,7 +1046,7 @@ def test_native_activity_keeps_the_update_above_the_step_and_review_in_one_line(
         expect(row.locator(".agent-review-status")).to_be_hidden()
         expect(row.locator(".agent-copy-pill")).to_be_visible()
         expect(row.locator(".agent-share-pill")).to_be_visible()
-        expect(row.locator(".agent-more-pill")).to_be_hidden()
+        expect(row.locator(".agent-more-pill")).to_be_visible()
         stack = host.locator("summary .agent-model-stack")
         expect(stack.locator(".agent-inline-model")).to_be_visible()
         assert min(stack.bounding_box()[dim] for dim in ("width", "height")) >= 44

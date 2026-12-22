@@ -132,7 +132,9 @@ describe("native bridge", () => {
     await window.App.native.haptic(haptic.call.kind);
     await expect(window.App.native.share(shared.call)).resolves.toBe(true);
     await window.App.native.ready();
-    expect(postMessage.mock.calls.map(([message]) => message)).toEqual([haptic.request, shared.request, ready.request]);
+    await window.App.native.find();
+    expect(postMessage.mock.calls.map(([message]) => message))
+      .toEqual([haptic.request, shared.request, ready.request, fixture("find").request]);
   });
 
   it("says it stands once the page has run and painted, once", async () => {

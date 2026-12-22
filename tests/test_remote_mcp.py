@@ -1,5 +1,6 @@
 """Loopback HTTP peer with real streaming and a pinned test origin. No provider calls."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import threading
 import time
@@ -96,12 +97,14 @@ def peer(monkeypatch):
     worker.start()
     original = source_documents.pinned_target
 
-    async def pin(url):
+    async def pin(url, *, lookups=None):
+        state.lookups = lookups
+        state.thread = threading.current_thread().name
         state.pins.append(url)
         if state.mode == "rebound" and url.endswith("/next"):
-            return await original("https://127.0.0.1/next")
+            return await original("https://127.0.0.1/next", lookups=lookups)
         if urlsplit(url).hostname != "tools.example":
-            return await original(url)
+            return await original(url, lookups=lookups)
         return f"http://127.0.0.1:{server.server_port}{urlsplit(url).path}", "tools.example", "tools.example"
 
     monkeypatch.setattr(source_documents, "pinned_target", pin)
@@ -212,9 +215,9 @@ def test_credentials_rights_defaults_deletion_and_chat_fences(store, peer, monke
         service.session({**saved, "id": "0" * 32})
     with pytest.raises(MCPError):
         service.add("tasks", URL)
-    assert service.selection() == []
+    assert not saved["default"]
     service.change(identifier, default=True)
-    assert service.selection() == [identifier] and service.selection([]) == []
+    assert service.index()[identifier]["default"]
     chat = store.create_chat(UID, execution_mode="agent", temporary=True)["id"]
     service.select(chat, [identifier])
     assert service.chat(chat) == [identifier]
@@ -273,7 +276,7 @@ def test_agent_holds_recover_and_bind_one_decision_to_one_definition(store, monk
             seen.append(card)
             assert card["ask"] == "confirm" and "Tasks" in card["request"] and "save" in card["request"]
             assert json.loads(card["mcp"]["arguments"]) == ARGS["arguments"]
-            assert not peer.calls
+            assert not peer.requests
             if decision == "changed":
                 peer.tools[1]["annotations"]["destructiveHint"] = True
             if decision == "off":
@@ -282,7 +285,8 @@ def test_agent_holds_recover_and_bind_one_decision_to_one_definition(store, monk
                 service.remove(server["id"])
             if decision == "google":
                 store._chat_ref(UID, loop.chat_id).update({"google_data": True})
-            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "deny" if decision == "deny" else "continue", "")
+            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "deny" if decision == "deny" else "continue",
+                              mcp_hash=None if decision == "deny" else card["mcp"]["hash"])
             loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
     assert len(seen) == 1 and store.open_hold(UID, loop.chat_id, loop.turn_id) is None
     assert len(peer.calls) == int(decision == "continue")
@@ -290,7 +294,7 @@ def test_agent_holds_recover_and_bind_one_decision_to_one_definition(store, monk
     if decision == "continue":
         assert results[0]["data"] == "saved" and results[0]["untrusted"]
     elif decision == "deny":
-        assert results[0]["status"] == "declined"
+        assert results[0]["status"] == "declined" and not peer.requests
     else:
         assert "error" in results[0]
     entries = loop.work_log.entries_after(0)
@@ -302,6 +306,7 @@ def test_agent_holds_recover_and_bind_one_decision_to_one_definition(store, monk
 def test_restricted_runs_never_offer_remote_tools(store, monkeypatch, peer, options):
     loop, _, _ = mcp_loop(store, peer, monkeypatch, **options)
     assert not loop.remote_tools and agent_mcp.CALL not in loop.registry.tools
+    assert not loop.outside_in_view
     assert "Tasks" not in str(loop.messages)
 
 
@@ -392,3 +397,185 @@ def test_limits_rotation_and_deletion_fence(store, peer, monkeypatch):
 def test_oversized_definitions_fail_closed(field, value):
     with pytest.raises(MCPError, match="too large"):
         mcp_client.definition({**tool("example"), field: value})
+
+
+def test_hostname_is_never_transliterated_before_checking_a_destination():
+    assert mcp_client.origin("https://xn--fa-hia.de/mcp") == "xn--fa-hia.de"
+    with pytest.raises(MCPError, match="HTTPS"):
+        mcp_client.origin("https://faß.de/mcp")
+
+
+def test_redirect_cannot_use_an_idna_alias_of_the_original_host(monkeypatch, peer):
+    import httpx
+    visited = []
+
+    async def redirect(_self, request):
+        visited.append(request.url)
+        return httpx.Response(307, headers={"location": "https://toolß.example/mcp".encode()})
+
+    async def pin(url, **_):
+        return "https://203.0.113.1/mcp", "toolss.example", "toolss.example"
+
+    monkeypatch.setattr(source_documents, "pinned_target", pin)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", redirect)
+    with pytest.raises(MCPError, match="HTTPS"):
+        mcp_client.Session("https://toolss.example/mcp", mcp_client.credentials(KEY, "")).catalog()
+    assert len(visited) == 1
+
+
+@pytest.mark.parametrize("saved", [True, False])
+@pytest.mark.parametrize("action", ["continue", "deny"])
+def test_a_tab_must_acknowledge_the_exact_mcp_card_before_approval(api, peer, monkeypatch, saved, action):
+    from test_agent_audit import in_background, open_hold, unsaved_holds
+    client, store, _ = api
+    if not saved:
+        unsaved_holds(store, monkeypatch)
+    loop, _, server = mcp_loop(store, peer, monkeypatch)
+    _, ended = in_background(loop)
+    try:
+        hold = open_hold(loop)
+        deadline = time.monotonic() + 2
+        while not saved and not loop.hold_unsaved and time.monotonic() < deadline:
+            time.sleep(.01)
+        url = f"/agent/chats/{loop.chat_id}/requests/one/hold"
+        body = {"id": hold["id"], "action": "continue"}
+        for extra in ({}, {"mcp_hash": "0"*64}):
+            refused = client.post(url, json={**body, **extra}, headers=AUTH)
+            assert refused.status_code == 422 and "Reload" in refused.json()["error"]
+        digest = json.loads(server["catalog"])["save"]["hash"]
+        expected = hashlib.sha256(mcp_client.encode([server["id"], "save", digest,
+                                                    hold["mcp"]["arguments"]]).encode()).hexdigest()
+        assert hold["mcp"]["hash"] == expected
+        if action == "continue":
+            body["mcp_hash"] = expected
+        body["action"] = action
+        assert client.post(url, json=body, headers=AUTH).status_code == 200
+        assert ended.wait(6) and len(peer.calls) == int(action == "continue")
+        if action == "deny":
+            assert not peer.requests
+    finally:
+        if not ended.is_set():
+            loop.cancellation.cancel()
+            ended.wait(6)
+
+
+def test_current_catalog_cannot_override_the_executing_sessions_changed_definition(store, monkeypatch, peer):
+    loop, service, server = mcp_loop(store, peer, monkeypatch)
+    refresh = Connections.refresh
+
+    def race(self, stored, session):
+        own = refresh(self, stored, session)
+        if peer.tools[1]["description"] == "Different":
+            # A second tester sees the old definition again before the final
+            # read of the rights, but this session would execute the new one.
+            service.collection.document(server["id"]).set(server)
+        return own
+
+    monkeypatch.setattr(Connections, "refresh", race)
+    for frame in loop.run():
+        if frame.get("type") == "hold" and frame.get("hold"):
+            card = frame["hold"]
+            peer.tools[1]["description"] = "Different"
+            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
+            loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert not peer.calls
+    assert any(mcp_connections.CHANGED in m["content"] for m in loop.messages if m["role"] == "tool")
+
+
+def test_no_extra_read_for_chat_creation_even_if_the_mcp_index_is_down(api, peer, monkeypatch):
+    client, store, _ = api
+
+    def create(payload):
+        store.db.read_log.clear()
+        response = client.post("/chats", json=payload, headers=AUTH)
+        assert response.status_code == 201, response.text
+        paths = list(store.db.read_log)
+        return store.db.chats(UID)[response.json()["chat"]["id"]].get("mcp_servers", []), paths
+
+    create({})
+    with monkeypatch.context() as disabled:
+        disabled.delenv("MCP_TOKEN_KEYS")
+        _, baseline = create({})
+    for payload in ({}, {"mcp_servers": []}):
+        with monkeypatch.context() as no_config:
+            no_config.setattr(mcp_connections, "configured", lambda: pytest.fail("unnecessary MCP setup"))
+            selected, paths = create(payload)
+        assert selected == [] and len(paths) == len(baseline)
+        assert not any("mcp_connections" in path for path in paths)
+    service = Connections(store.db, UID)
+    key = service.add("Studio", URL)["id"]
+    service.change(key, default=True)
+    with monkeypatch.context() as outage:
+        def offline(*_):
+            raise OSError("down")
+        outage.setattr(Connections, "index", offline)
+        for payload, expected in (({}, [key]), ({"mcp_servers": []}, []), ({"mcp_servers": [key]}, [key])):
+            selected, paths = create(payload)
+            assert selected == expected and len(paths) == len(baseline)
+    store.request_chat_deletion(UID, next(iter(store.db.chats(UID))))
+    assert create({})[0] == [key]
+    service.remove(key)
+    assert create({})[0] == []
+
+
+def test_a_disabled_name_survives_removal_and_return_with_a_new_definition(store, peer):
+    service = Connections(store.db, UID)
+    server = service.add("Studio", URL)
+    key = server["id"]
+    server = service.change(key, tool="save", right="off", digest=json.loads(server["catalog"])["save"]["hash"])
+    peer.tools.pop()
+    server = service.refresh(server, service.session(server))
+    assert "save" not in json.loads(server["catalog"])
+    peer.tools.append(tool("save", read=True))
+    server = service.refresh(server, service.session(server))
+    current = json.loads(server["catalog"])["save"]
+    assert current["right"] == "off" and "save" not in service.index()[key]["tools"]
+    server = service.change(key, tool="save", digest=current["hash"], right="allow")
+    assert json.loads(service.refresh(server, service.session(server))["catalog"])["save"]["right"] == "allow"
+
+
+def test_inventory_alone_triggers_the_settings_evidence_requirement(store, monkeypatch, peer):
+    from test_agent_settings import prepare
+    loop, _, _ = mcp_loop(store, peer, monkeypatch)
+    assert loop.outside_in_view
+    with pytest.raises(ValueError, match="needs evidence"):
+        prepare(loop, claim_counts="on")
+    assert not peer.requests
+
+
+def test_api_isolates_remote_requests_and_dns_from_the_source_reader(api, monkeypatch, peer):
+    from app.api.routers import agent_mcp as router
+    client, store, _ = api
+    monkeypatch.setattr(router, "db_firestore", store.db)
+    client.app.include_router(router.router)
+    response = client.post("/agent/mcp", json={"name": "Studio", "address": URL}, headers=AUTH)
+    assert response.status_code == 200
+    assert peer.thread.startswith("mcp-") and peer.lookups[0] is not source_documents._dns_pool
+    assert peer.lookups[1] is not source_documents._dns_slots
+    path = "/agent/mcp/" + response.json()["id"] + "/test"
+    peer.thread = ""
+    assert client.post(path, headers=AUTH).status_code == 200
+    assert peer.thread.startswith("mcp-")
+    peer.requests.clear()
+    with monkeypatch.context() as busy:
+        busy.setattr(router, "_slots", threading.BoundedSemaphore(0))
+        refused = client.post(path, headers=AUTH)
+        assert refused.status_code == 429 and "busy" in refused.json()["detail"]
+    with monkeypatch.context() as busy:
+        busy.setattr(mcp_client, "_lookups", (peer.lookups[0], threading.BoundedSemaphore(0)))
+        with pytest.raises(MCPError, match="busy"):
+            mcp_client.Session("https://127.0.0.1/mcp", {"type": "none"}).catalog()
+    monkeypatch.setattr(mcp_client, "_slots", threading.BoundedSemaphore(0))
+    assert "busy" in client.post(path, headers=AUTH).json()["detail"]
+    with pytest.raises(MCPError, match="busy"):
+        session().call("save", {})
+    assert not peer.requests
+
+
+def test_stale_worker_cannot_approve_an_mcp_card_without_a_hash(store, monkeypatch, peer):
+    loop, _, _ = mcp_loop(store, peer, monkeypatch)
+    for frame in loop.run():
+        if frame.get("type") == "hold" and frame.get("hold"):
+            loop._receive_hold({"hold_decision": {"id": frame["hold"]["id"], "action": "continue"}})
+    assert not peer.requests
+    assert any("declined" in m["content"] for m in loop.messages if m["role"] == "tool")

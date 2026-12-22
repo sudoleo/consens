@@ -5,6 +5,8 @@ import asyncio
 import hashlib
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -24,6 +26,13 @@ FAILED = "The tool failed. Check the result on the server before trying again."
 LARGE = "The server’s response is too large."
 ADDRESS = "Enter a public HTTPS address."
 HEADER = "Enter a valid header name and key."
+BUSY = "Your tools are busy. Try again in a moment."
+
+# A timed-out DNS query may outlive its request. It must not take any
+# lookup slots from source pages or pictures.
+CAPACITY = 4
+_slots = BoundedSemaphore(CAPACITY)
+_lookups = (ThreadPoolExecutor(max_workers=CAPACITY, thread_name_prefix="mcp-dns"), BoundedSemaphore(CAPACITY))
 
 
 class MCPError(ValueError):
@@ -33,10 +42,13 @@ class MCPError(ValueError):
 def origin(url):
     try:
         parts = urlsplit(url)
-        if (len(url) <= 2048 and parts.scheme == "https" and parts.hostname and not parts.fragment
+        # IDNA 2003 would silently send faß.de's key to fass.de. The browser
+        # supplies the ASCII spelling of the origin the user actually chose.
+        if (len(url) <= 2048 and parts.scheme == "https" and parts.hostname and parts.netloc.isascii()
+                and not parts.fragment
                 and parts.username is None and parts.port in (None, 443) and "%" not in parts.netloc
                 and not re.search(r"[\\\s\x00-\x1f\x7f]", url)):
-            return parts.hostname.encode("idna").decode("ascii")
+            return parts.hostname
     except ValueError:
         pass
     raise MCPError(ADDRESS)
@@ -131,7 +143,7 @@ class Session:
             # Neither a key nor the agent's arguments may follow an origin change.
             if origin(url) != origin(self.address):
                 raise MCPError(ADDRESS)
-            target, host, hostname = await source_documents.pinned_target(url)
+            target, host, hostname = await source_documents.pinned_target(url, lookups=_lookups)
             request = httpx.Request("POST", target, headers={**self.headers, "Host": host},
                                     json=body, extensions={"sni_hostname": hostname})
             # No client cookie jar or httpx request log (URLs can contain secrets).
@@ -212,6 +224,8 @@ class Session:
         raise MCPError(LARGE)
 
     async def _run(self, call):
+        if not _slots.acquire(blocking=False):
+            raise MCPError(BUSY)
         try:
             async with asyncio.timeout(SECONDS), httpx.AsyncHTTPTransport(trust_env=False) as transport:
                 if call is None:
@@ -226,11 +240,15 @@ class Session:
         except MCPError:
             raise
         except ValueError as exc:
+            if str(exc) == "dns_busy":
+                raise MCPError(BUSY) from None
             raise MCPError(ADDRESS if str(exc) in {"unsafe_url", "unsafe_address"} else INVALID) from None
         except (KeyError, TypeError, RecursionError, AttributeError, OverflowError):
             raise MCPError(INVALID) from None
         except (OSError, TimeoutError, httpx.HTTPError):
             raise MCPError(UNREACHABLE) from None
+        finally:
+            _slots.release()
 
     def catalog(self):
         return asyncio.run(self._run(None))

@@ -3,8 +3,8 @@ import Foundation
 /// The page's last theme, kept across starts. The page says its theme only
 /// once it runs; until then the cover, the status bar and the window show
 /// this one, so a dark page never opens on a white screen (or a light one
-/// on a black). The page keeps its choice itself (it stores the system's
-/// on the first visit), so the last one it said is the one it will say.
+/// on a black). The page keeps its choice itself, so the last one it said
+/// is the one it will say.
 public struct AppearanceMemory {
     static let key = "consens.appearance.v1"
     private let store: any PreferenceStore

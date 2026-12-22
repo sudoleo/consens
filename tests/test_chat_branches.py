@@ -302,3 +302,101 @@ def test_a_side_chat_beside_a_temporary_chat_is_not_kept(store):
     answered(store, side, "Beside", "Words")
     with pytest.raises(TurnStatusConflict):
         chat_branches.branch(store, UID, side)
+
+
+def test_simultaneous_first_side_questions_share_the_same_chat(store, monkeypatch):
+    main, _ = chat(store, ("One", "First"))
+    create = store.create_chat
+    opened = []
+
+    def other_tab(*args, **kwargs):
+        monkeypatch.setattr(store, "create_chat", create)
+        opened.append(chat_branches.open_side(store, UID, main)[0])
+        answered(store, opened[0], "Beside", "First side answer")
+        return create(*args, **kwargs)
+
+    monkeypatch.setattr(store, "create_chat", other_tab)
+    side, replaced = chat_branches.open_side(store, UID, main)
+    assert (side, replaced) == (opened[0], None)
+    assert said(store, side) == [("Beside", "First side answer")]
+    assert len([p for p in store.db.documents if len(p) == 4 and p[2] == "chats"]) == 2
+
+
+def test_branch_carries_google_mark_when_data_arrives_during_copy(store, monkeypatch):
+    source, _ = chat(store, ("One", "First"))
+    read_turns = chat_branches._turns
+
+    def with_google(*args):
+        store._chat_ref(UID, source).update({"google_data": True})
+        answered(store, source, "Mail", "Private words")
+        return read_turns(*args)
+
+    monkeypatch.setattr(chat_branches, "_turns", with_google)
+    made, _ = chat_branches.branch(store, UID, source)
+    assert said(store, made["id"])[-1] == ("Mail", "Private words")
+    assert store._chat_ref(UID, made["id"]).get().to_dict().get("google_data")
+
+
+def test_side_question_checks_google_mark_after_reading_the_parent(client, monkeypatch):
+    http, store, calls = client
+    main, _ = chat(store, ("One", "First"))
+    side, _ = chat_branches.open_side(store, UID, main)
+    page = type(store).history_page
+
+    def with_google(self, uid, chat_id, *args, **kwargs):
+        if chat_id == main:
+            store._chat_ref(UID, main).update({"google_data": True})
+            answered(store, main, "Mail", "Private words")
+        return page(self, uid, chat_id, *args, **kwargs)
+
+    monkeypatch.setattr(type(store), "history_page", with_google)
+    response = ask(http, side, "What happened?", "side")
+    assert response.status_code == 422 and not calls
+
+
+def test_a_branch_freezes_a_handed_over_answer_without_its_running_review(store):
+    from datetime import datetime, timezone
+    source, _ = chat(store)
+    fixed = datetime.now(timezone.utc)
+    turn = answered(store, source, "One", "Already answered", status="pending", agent_answer_fixed_at=fixed,
+                    agent_review={"status": "running"})
+    made, _ = chat_branches.branch(store, UID, source, turn)
+    copy = store.get_turn(UID, made["id"], turn)
+    assert copy["status"] == "completed" and copy["consensus"] == "Already answered"
+    assert copy["agent_review"]["status"] == "failed"
+    assert store.get_turn(UID, source, turn)["status"] == "pending"
+
+
+def test_reopening_a_long_side_chat_includes_the_running_question(store, monkeypatch):
+    monkeypatch.setattr(chat_branches, "TURN_PAGE_SIZE_MAX", 2)
+    main, _ = chat(store, ("One", "First"))
+    side, _ = chat_branches.open_side(store, UID, main)
+    answered(store, side, "One", "First")
+    answered(store, side, "Two", "Second")
+    pending(store, chat_id=side, question="Still running", request_id="side3")
+    result = chat_branches.side_view(store, UID, main)
+    assert [turn["question"] for turn in result["turns"]] == ["Two", "Still running"]
+    assert result["turns"][-1]["client_request_id"] == "side3"
+
+
+def test_side_deletion_stops_the_pending_run_and_archive_keeps_it(client, monkeypatch):
+    from app.api.routers import bookmarks
+    from app.services.agent_background import agent_background
+    http, store, _ = client
+    http.app.include_router(bookmarks.router)
+    monkeypatch.setattr(bookmarks, "db_firestore", store.db)
+    monkeypatch.setattr(bookmarks, "verify_user_token", lambda token: UID)
+    stops = []
+    monkeypatch.setattr(agent_background, "stop_chat", lambda uid, chat_id: stops.append(chat_id))
+    main, _ = chat(store, ("One", "First"))
+    entry = store.db.collection("users").document(UID).collection("bookmarks").document("b_archive")
+    entry.set({"chat_id": main, "execution_mode": "agent", "mode": "Agent"})
+    side, _ = chat_branches.open_side(store, UID, main)
+    pending(store, chat_id=side, question="Still running", request_id="side3")
+    result = http.patch("/bookmarks/b_archive/archive", json={"archived": True}, headers=AUTH)
+    assert result.status_code == 200 and not stops
+    assert chat_branches.side_view(store, UID, main)["turns"][-1]["status"] == "pending"
+    store.request_chat_deletion(UID, main)
+    assert set(stops) == {main, side}
+    assert store.run_chat_deletion(UID, main)
+    assert not store._chat_ref(UID, side).get().exists

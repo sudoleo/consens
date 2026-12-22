@@ -211,7 +211,7 @@
         <span>New chat</span>
       </button>
       <button id="bookmarkSearchTrigger" class="sidebar-search-trigger" type="button"
-              aria-label="Search chats" aria-expanded="false" aria-controls="chatSearch"
+              aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="chatSearch"
               aria-disabled="true" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="10.8" cy="10.8" r="6.8"></circle>
@@ -547,6 +547,10 @@
             <span class="attach-menu-label">Workspace</span><span class="attach-menu-value" aria-hidden="true"></span>
           </button>
           <span id="attachWorkspaceHint" hidden>Watch and steer the agent’s browser</span>
+          <button type="button" id="attachPromptsOption" class="attach-menu-item" aria-haspopup="dialog" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4Z"/></svg>
+            <span class="attach-menu-label">Your prompts</span>
+          </button>
           <!-- Reasoning: in Agent the chat model's level (it opens the chip's
                menu, where the level also stands grey beside the model), in
                Compare the switch below. -->

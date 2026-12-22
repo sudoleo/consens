@@ -235,6 +235,12 @@ import UniformTypeIdentifiers
         #expect(BridgeRequest.decode(request) == .failure(.tooLarge))
     }
 
+    @Test func findDecodesAsTheFixtureExpects() throws {
+        let fixture = try #require(try Fixture.json("find") as? [String: Any])
+        let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))
+        #expect(try BridgeRequest.decode(request).get() == .find)
+    }
+
     @Test func readyDecodesAsTheFixtureExpects() throws {
         let fixture = try #require(try Fixture.json("ready") as? [String: Any])
         let request = try JSONSerialization.data(withJSONObject: try #require(fixture["request"]))

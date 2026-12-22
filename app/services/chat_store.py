@@ -21,7 +21,7 @@ import time
 import unicodedata
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
-from typing import Callable, TypeVar
+from typing import Callable, Sequence, TypeVar
 
 from firebase_admin import firestore
 from google.api_core.datetime_helpers import DatetimeWithNanoseconds
@@ -650,7 +650,7 @@ class ChatStore:
 
     def create_chat(self, uid: str, *, title: str = "", execution_mode: str = "consensus",
                     temporary: bool = False, side_of: str | None = None,
-                    mcp_servers: list[str] | None = None) -> dict:
+                    mcp_servers: Sequence[str] | None = ()) -> dict:
         """``side_of``: the chat a temporary one is asked beside (chat_branches.py)."""
         if execution_mode not in {"consensus", "agent"}:
             raise ValueError("Invalid execution mode")
@@ -676,8 +676,6 @@ class ChatStore:
             document["temporary"] = True
         if side_of:
             document["side_of"] = side_of
-        elif mcp_servers and execution_mode == "agent":
-            document["mcp_servers"] = mcp_servers
 
         def operation(transaction):
             tombstone, counter_snapshot, existing_snapshot = read_together(
@@ -691,6 +689,15 @@ class ChatStore:
             if existing_snapshot.exists:
                 raise ChatStoreError("Chat ID collision")
             counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
+            # Only the composer opts in to defaults (None). An explicit
+            # empty list and internal callers such as Watches keep them off.
+            choices = (counter or {}).get("mcp_choices")
+            document.pop("mcp_servers", None)
+            if choices and not side_of and execution_mode == "agent" and (mcp_servers is None or mcp_servers):
+                from app.services.mcp_connections import for_chat
+                selected = for_chat(choices, mcp_servers)
+                if selected:
+                    document["mcp_servers"] = selected
             count = _safe_non_negative_int((counter or {}).get("active_count"))
             if count >= MAX_CHATS_PER_OWNER:
                 raise ChatQuotaExceeded(
@@ -702,7 +709,7 @@ class ChatStore:
                 "schema_version": 1,
                 "active_count": count + 1,
                 "updated_at": firestore.SERVER_TIMESTAMP,
-            })
+            }, merge=True)
             if temporary:
                 self._expire_later(transaction, uid, chat_id)
 
@@ -1435,7 +1442,7 @@ class ChatStore:
                 "schema_version": 1,
                 "active_count": max(0, count - 1),
                 "updated_at": firestore.SERVER_TIMESTAMP,
-            })
+            }, merge=True)
 
         self._transaction(mark_deleting)
         self._purge_chat(uid, chat_id)
@@ -1484,7 +1491,7 @@ class ChatStore:
                 "schema_version": 1,
                 "active_count": max(0, count - 1),
                 "updated_at": firestore.SERVER_TIMESTAMP,
-            })
+            }, merge=True)
             transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
             return chat.get("side_chat_id")
 
