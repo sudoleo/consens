@@ -8,7 +8,8 @@ import { claudePermission } from "../asking.mjs";
 import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
-import { accessEnv, childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, gitIdentity, validEffort, validModel } from "../policy.mjs";
+import { realFolder } from "../places.mjs";
+import { accessEnv, childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
 import { claudeWrote } from "../wrote.mjs";
@@ -267,9 +268,9 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace, tmp, commands, access })));
-    const gitFile = path.join(tmp, "gitconfig");
-    if (access === "folder") writePrivate(gitFile, gitIdentity());
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace: realFolder(workspace) || workspace, tmp, commands, access })));
+    const gitFile = path.join(tmp, GIT_CONFIG);
+    if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions);
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
       : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });

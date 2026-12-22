@@ -7,8 +7,9 @@
  * A step is `{path, was?, text}` for a whole file (null: there is none),
  * `{path, was?, hunks}` for lines in it, and `from` where it was moved.
  */
-import fs from "node:fs";
 import path from "node:path";
+
+import { realFolder } from "./places.mjs";
 
 const HELD = 64 * 1024 * 1024;
 const MAX_STEPS = 5000;
@@ -85,19 +86,19 @@ const plain = (text) => text.replaceAll("\r\n", "\n");
 
 export class Wrote {
   constructor(folder) {
-    this.folder = folder;
+    this.folder = realFolder(folder) || folder;
     this.steps = [];
     this.held = 0;
   }
 
-  /** The name in the folder, also where the program wrote it with a link in front (/tmp on a Mac). */
+  /** The name in the folder, also where the program wrote it with a link in front (/tmp on a Mac) or with a short name (Windows). */
   name(file) {
     if (typeof file !== "string" || !file) return "";
-    let full = path.resolve(this.folder, file);
-    try {
-      full = path.join(fs.realpathSync(path.dirname(full)), path.basename(full));
-    } catch { /* its folder went as well */ }
-    return path.relative(this.folder, full);
+    const full = path.resolve(this.folder, file);
+    // Its own folder may have gone as well.
+    let there = path.dirname(full);
+    while (!realFolder(there) && path.dirname(there) !== there) there = path.dirname(there);
+    return path.relative(this.folder, path.join(realFolder(there) || there, path.relative(there, full)));
   }
 
   add(steps) {

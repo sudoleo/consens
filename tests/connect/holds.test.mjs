@@ -6,7 +6,7 @@ import os from "node:os";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 
-import { claudePermission, codexRequest, mayWrite } from "../../connect/asking.mjs";
+import { claudePermission, codexRequest, lockedName, mayWrite } from "../../connect/asking.mjs";
 import { Holds } from "../../connect/holds.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
@@ -315,15 +315,24 @@ test("git takes no folder for a repository that is not called one", { skip: spaw
   const dir = tempDir();
   const work = path.join(dir, "work");
   const file = path.join(dir, "gitconfig");
+  const empty = path.join(dir, "empty");
   const ran = path.join(dir, "ran");
   fs.mkdirSync(work);
+  fs.writeFileSync(empty, "");
   fs.writeFileSync(file, gitIdentity(dir));
   const git = (args, config) => spawnSync("git", args, { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: config } });
-  assert.equal(git(["init", "--bare", "."], os.devNull).status, 0);
-  fs.appendFileSync(path.join(work, "config"), `[alias]\n\tprobe = "!touch '${ran}'"\n`);
-  assert.equal(git(["probe"], os.devNull).status, 0);
+  const made = git(["init", "--bare", "."], empty);
+  assert.equal(made.status, 0, made.stderr);
+  fs.appendFileSync(path.join(work, "config"), `[alias]\n\tprobe = "!echo x > '${ran.split(path.sep).join("/")}'"\n`);
+  assert.equal(git(["probe"], empty).status, 0);
   assert.ok(fs.existsSync(ran), "the danger is there without it");
   fs.rmSync(ran);
   assert.notEqual(git(["probe"], file).status, 0);
   assert.ok(!fs.existsSync(ran));
+});
+
+test("what Windows takes for the same name is locked as well", () => {
+  for (const name of [".git", ".GIT", ".git.", ".git ", "GIT~1", ".git::$INDEX_ALLOCATION", "CLAUDE~1.MD"]) assert.equal(lockedName(name, "win32"), true, name);
+  for (const name of ["a.txt", "src", ".gitignore", "a~b.txt"]) assert.equal(lockedName(name, "win32"), false, name);
+  assert.equal(lockedName("a:b.", "darwin"), false);
 });

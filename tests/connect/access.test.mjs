@@ -241,11 +241,11 @@ test("a program that still works for the connection before can write and grant n
   assert.equal(new Access({ file, device: "ffeeddccbbaa9988" }).most, "folder");
 });
 
-test("a folder that is exchanged between the question and the start is not worked in", { skip: process.platform === "win32" }, async (t) => {
+test("a folder that is exchanged between the question and the start is not worked in", async (t) => {
   const { server, app, browser, folder, project, user, drivers } = await granted(t);
   const foreign = path.join(user, "Foreign");
   fs.mkdirSync(foreign);
-  const swap = () => { fs.renameSync(project, `${project}-old`); fs.symlinkSync(foreign, project); };
+  const swap = () => { fs.renameSync(project, `${project}-old`); fs.symlinkSync(foreign, project, "junction"); };
   const back = () => { fs.unlinkSync(project); fs.renameSync(`${project}-old`, project); };
   const send = async (text, more) => (await browser.send(server, "POST /agent", inFolder(await newChat(server), text, folder, more))).frames.at(-1).data.code;
   const { begin } = app.undo;

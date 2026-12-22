@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { within } from "./places.mjs";
+import { realFolder, within } from "./places.mjs";
 import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
 import { inside, readsOnly, script } from "./quiet.mjs";
 
@@ -70,13 +70,19 @@ export const ASK_USER = {
 
 const LOCKED = new Set([...STEERING_FILES, ...GIT_FILES].map((name) => name.toLowerCase()));
 
+/** Whether a part of a path names something locked. Windows knows a file by more names than its own: a short one, one with dots or spaces behind it, one with a stream. None of them is needed to write a file. */
+export function lockedName(part, platform = process.platform) {
+  return LOCKED.has(part.toLowerCase()) || (platform === "win32" && /~\d|:|[. ]$/.test(part));
+}
+
 /** Whether git would take a folder for a repository, whatever it is called. */
 const repository = (folder) => ["HEAD", "objects"].every((name) => fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }));
 
 /** Whether a file of the folder may be written: it really lies in there, and nothing that steers later answers or git. */
-export function mayWrite(folder, file) {
-  if (typeof file !== "string" || !path.isAbsolute(file) || path.normalize(file) !== file || !within(folder, file)) return false;
-  if (path.relative(folder, file).split(path.sep).some((part) => LOCKED.has(part.toLowerCase()))) return false;
+export function mayWrite(given, file) {
+  if (typeof file !== "string" || !path.isAbsolute(file) || path.normalize(file) !== file) return false;
+  const folder = [given, realFolder(given)].find((name) => name && within(name, file));
+  if (!folder || path.relative(folder, file).split(path.sep).some((part) => lockedName(part))) return false;
   // Without a HEAD no folder is a repository, and this is the only way to get one.
   if (path.basename(file).toLowerCase() === "head") return false;
   for (let above = path.dirname(file); within(folder, above); above = path.dirname(above)) if (repository(above)) return false;
