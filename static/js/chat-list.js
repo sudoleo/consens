@@ -188,6 +188,24 @@
       setClass(row, "is-folded", false);
     }
 
+    // The chats on the user's own computers (connect-chats.js) load in
+    // pages of their own. One older than what consens has loaded waits, so
+    // that "Load more" never puts a newer chat below it.
+    let planMore = null;
+    if (App.connectChats) {
+      const waiting = children.some(node => node.classList.contains("bookmarks-skeleton"));
+      const loaded = document.getElementById("bookmarksLoadMore")
+        ? others.filter(row => !App.connectChats.dress(row)).map(row => Number(row.dataset.listTime)) : [];
+      const oldest = loaded.length ? Math.min(...loaded) : -Infinity;
+      for (const row of free) {
+        if (!App.connectChats.dress(row)) continue;
+        const pin = metas.get(row.dataset.id)?.pinned === true;
+        setHidden(row, waiting || (!term && !pin && Number(row.dataset.listTime) < oldest));
+      }
+      planMore = App.connectChats.moreButton(waiting);
+      App.connectChats.keep();
+    }
+
     const groupFor = groupsAt(now);
     const sections = [];
     if (pinned.length) sections.push({ group: PINNED, rows: pinned });
@@ -215,6 +233,7 @@
         if (headings.has(node.dataset.group)) node.remove();
         else headings.set(node.dataset.group, node);
       } else if (node.id === "bookmarksLoadMore") trailing.push(node);
+      else if (node.id === "planChatsLoadMore") { if (node !== planMore) node.remove(); }
       else leading.push(node);
     }
 
@@ -235,7 +254,7 @@
       if (heading.hidden !== hidden) heading.hidden = hidden;
       desired.push(heading, ...members);
     }
-    desired.push(...trailing);
+    desired.push(...trailing, ...(planMore ? [planMore] : []));
     headings.forEach(node => node.remove());
 
     // Only what is out of place moves. Moving a node takes focus from it,

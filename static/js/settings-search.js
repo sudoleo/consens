@@ -165,7 +165,7 @@
     const shared = [heading?.textContent || "", panel.dataset.settingsKeywords || ""].map(piece);
     // A row the page hides (one that does not apply now) is no match.
     const rows = Array.from(panel.querySelectorAll(".settings-group > .settings-section"));
-    return rows.filter(row => !row.hidden && !row.closest("body:not(.viewer-has-workspace) .workspace-only")).map(row => ({
+    return rows.filter(row => !row.hidden && !row.closest("body:not(.viewer-has-workspace) .workspace-only, body:not(.viewer-has-plans) .plans-only")).map(row => ({
       row,
       pieces: shared.concat(textNodes(row).map(node => piece(node.data)),
         [piece(row.dataset.settingsKeywords || "")]),

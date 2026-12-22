@@ -5,6 +5,7 @@ import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
 import { dropTmp, freshTmp, privateDir, writeJson } from "./paths.mjs";
 import { Providers } from "./providers/index.mjs";
+import { Reviews } from "./review.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { ChatStore } from "./store.mjs";
 import { VERSION } from "./version.mjs";
@@ -32,7 +33,7 @@ export class App {
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, providers: this.providers, log,
+      store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, log,
       forgetSessions: (folder) => Object.values(drivers).forEach((driver) => driver.forget?.(folder)),
     });
     this.link = new Link({
@@ -115,7 +116,7 @@ export class App {
   }
 
   clean() {
-    for (const chat of this.store.expired()) if (!this.runs.running.has(chat.id)) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
+    for (const chat of this.store.expired()) if (!this.runs.of(chat.id).length) this.api.deleteChat(chat.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
   }
 
   async profile() {

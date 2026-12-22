@@ -392,6 +392,11 @@ def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server,
     for wrong in (None, "claude-opus", "plan:gemini:x", ["plan:chatgpt:gpt-6"]):
         refused = server.ask(computer, "POST", "agent", json=message(model_id=wrong)).result(5)
         assert (refused.status_code, refused.json()["code"]) == (422, "model_unavailable")
+    # What Claude wrote does not go to ChatGPT either while Claude is closed.
+    review = f"agent/chats/{CHAT}/turns/{FILE}/review"
+    for model in ("plan:chatgpt:gpt-6", "plan:claude:opus"):
+        refused = server.ask(computer, "POST", review, json=message(model_id=model)).result(5)
+        assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
     assert server.client.get("/agent/connect", headers=headers()).json()["devices"][0]["providers"].keys() == {"chatgpt"}
     # None of them reached it: the next request is this one.
     asked = server.ask(computer, "GET", "bookmarks")
@@ -623,6 +628,8 @@ def test_a_program_that_repeats_itself_writes_nothing(server, monkeypatch):
     ("GET", f"agent/chats/{CHAT}/live?request_id=r%3A1&after=7", None),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/stop", None), ("POST", f"agent/chats/{CHAT}/requests/r.1/notes", {"text": "x"}),
     ("POST", f"agent/chats/{CHAT}/requests/r-1/notes/{NOTE}/now", None), ("GET", f"files/{CHAT}", None),
+    ("POST", f"agent/chats/{CHAT}/turns/{FILE}/review", {"model_id": "plan:claude:opus", "client_request_id": "r1"}),
+    ("PATCH", f"agent/chats/{CHAT}/turns/{FILE}/review", {"request_id": "r1"}),
     ("POST", "usage", {}),
 ])
 def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
@@ -646,6 +653,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     ("POST", "bookmarks"), ("GET", "agent"), ("GET", "device.json"), ("POST", f"agent/chats/{CHAT}/requests/a..b/stop"),
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
+    ("GET", f"agent/chats/{CHAT}/turns/{FILE}/review"), ("POST", f"agent/chats/{CHAT}/turns/r1/review"),
 ])
 def test_everything_else_is_404_and_never_reaches_the_computer(server, method, path):
     computer = server.connected()
@@ -1002,6 +1010,10 @@ def test_nothing_that_passes_is_stored_or_logged(server, caplog):
     asked = server.ask(computer, "GET", f"files/{CHAT}")
     computer.answer(computer.request()[0], {"files": [{"id": FILE, "name": MARKER}]})
     assert asked.result(5).json()["files"][0]["name"] == MARKER
+
+    asked = server.ask(computer, "POST", f"agent/chats/{CHAT}/turns/{FILE}/review", json=message(note=MARKER))
+    computer.answer(computer.request()[0], {"review": {"audit": MARKER}})
+    assert asked.result(5).json()["review"]["audit"] == MARKER
 
     broken = [dict(t="res", status=MARKER, type=MARKER), dict(t="res", status=200, type=f"text/{MARKER}"),
               dict(t="end", error=MARKER), dict(t="chunk", data=MARKER)]

@@ -131,7 +131,8 @@
     if (!user) throw new Error('Log in to open files.');
     const token = await user.getIdToken();
     if (window.auth?.currentUser?.uid !== user.uid) throw new Error('Account changed.');
-    const response = await fetch(path, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } });
+    const sent = { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } };
+    const response = await (App.connect?.fetch?.(path, sent) ?? fetch(path, sent));
     if (window.auth?.currentUser?.uid !== user.uid) throw new Error('Account changed.');
     if (!response.ok) throw App.httpError(response, await App.readJson(response).catch(() => ({})));
     return response;

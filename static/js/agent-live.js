@@ -217,7 +217,8 @@
           cursor = Math.max(cursor, Number(cursorOf()) || 0);
           const headers = await headersOf();
           const url = `/agent/chats/${encodeURIComponent(chatId)}/live?request_id=${encodeURIComponent(requestId)}&after=${cursor}`;
-          const response = await fetch(url, { headers, signal: controller.signal, cache: 'no-store' });
+          const options = { headers, signal: controller.signal, cache: 'no-store' };
+          const response = await (App.connect?.fetch?.(url, options) ?? fetch(url, options));
           busy = response.status === 429;
           data = response.ok ? await response.json() : null;
         } finally { clearTimeout(timer); }

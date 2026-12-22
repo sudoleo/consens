@@ -83,9 +83,9 @@
       if (pause) await new Promise(resolve => setTimeout(resolve, pause));
       try {
         const token = await user.getIdToken();
-        const response = await fetch(`/chats/${encodeURIComponent(chatId)}`, {
-          method: "DELETE", keepalive: true, headers: { Authorization: `Bearer ${token}` },
-        });
+        const path = `/chats/${encodeURIComponent(chatId)}`;
+        const options = { method: "DELETE", keepalive: true, headers: { Authorization: `Bearer ${token}` } };
+        const response = await (App.connect?.fetch?.(path, options) ?? fetch(path, options));
         if (response.ok || response.status === 404) return true;
         // A refusal for good (not the owner): no further attempt helps.
         if (response.status < 500 && response.status !== 429 && response.status !== 408) return false;

@@ -71,10 +71,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, tmp, model, effort, commands, session, instructions }) {
+  async open({ workspace, tmp, model, effort, commands, session, instructions, review }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
-    const proxy = ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions, proxy });
+    const proxy = review || ownProxy() ? "" : await this.guard.address().catch(() => "");
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions, review, proxy });
   }
 
   /**
@@ -148,14 +148,14 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, tmp, model, effort, commands, session, instructions, home }) {
+  async open({ workspace, tmp, model, effort, commands, session, instructions, home, review }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
     const codexHome = path.join(home, "codex");
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, session, instructions, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, session, instructions, review, tokenCommand: this.tokenCommand });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;
   }
@@ -350,12 +350,19 @@ export class Providers {
     } else if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
   }
 
-  /** null, or why this model cannot be asked. A used-up plan may be tried: only the provider knows when it is free. */
-  refusal(id, model) {
+  /** null, or why this plan cannot be used. A used-up one may be tried: only the provider knows when it is free. */
+  unready(id) {
     if (!this.allowed.includes(id)) return "not_eligible";
-    const { state, detail, models } = this.states[id];
+    const { state, detail } = this.states[id];
     if (state === "error") return detail || "provider_error";
-    if (!["ready", "limited"].includes(state)) return "signed_out";
+    return ["ready", "limited"].includes(state) ? null : "signed_out";
+  }
+
+  /** null, or why this model cannot be asked. */
+  refusal(id, model) {
+    const reason = this.unready(id);
+    if (reason) return reason;
+    const { models } = this.states[id];
     if (!validModel(model) || (models.length && !models.some((entry) => entry.id === model))) return "model_unavailable";
     return null;
   }

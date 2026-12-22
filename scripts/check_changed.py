@@ -135,7 +135,8 @@ READ_FROM_IOS = {
 }
 
 # The program on the user's computer: its sources, what is built from them, its tests.
-CONNECT = ("connect/", "static/connect/", "tests/connect/", "scripts/build_connect.mjs", "tests/fixtures/connect_shapes.json")
+CONNECT = ("connect/", "static/connect/", "tests/connect/", "scripts/build_connect.mjs", "tests/fixtures/connect_shapes.json",
+           "tests/fixtures/connect_marks.json")
 DESKTOP = ("desktop/", "scripts/build_desktop.mjs", ".github/workflows/desktop.yml")
 
 SUITES = ("backend", "frontend", "browser", "rules")

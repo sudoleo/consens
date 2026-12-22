@@ -1,0 +1,855 @@
+// App.connect: the user's own Claude and ChatGPT plans (docs/connect.md).
+// What this browser knows of the connected computers, and what every other
+// surface asks for it: the plans' side of the model picker (agent-chat.js,
+// model-picker.js), the words at the composer (agent-mode.js), the card of a
+// message that stopped at the plan (agent-chat.js). connect-setup.js draws
+// the set-up dialog and the rows in Settings, connect-chats.js the chats in
+// the sidebar.
+//
+// A plan is never swapped for another one, nor for consens models, without
+// the user's own pick: a pick that cannot run stays the pick, with its reason.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+
+  // How the two are named and signed in to. `family` is their place in the
+  // model registry (marks); names of products are not translated.
+  const PROVIDERS = Object.freeze({
+    claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
+      title: "Claude, through your plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", join: "Connect a Claude plan" }),
+    chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
+      // The words OpenAI asks for wherever its models answer on a plan.
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", join: "Connect a ChatGPT plan" }),
+  });
+  const ORDER = Object.keys(PROVIDERS);
+  const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
+  const PICK_KEY = "consensio.planPick.v1";
+  const FRESH_MS = 15000;
+
+  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, help: false, loadedAt: 0 };
+  // Counts accounts: an answer for the one before never lands on the next.
+  let generation = 0;
+  let loading = null;
+  let timer = 0;
+  // Counts what this module knows: a surface draws again when it moved on.
+  let version = 0;
+  const listeners = new Set();
+
+  const t = (text, vars) => (typeof App.t === "function" ? App.t(text, vars)
+    : text.replace(/\{(\w+)\}/g, (whole, name) => vars?.[name] ?? whole));
+
+  function text(value, limit = 200) {
+    return typeof value === "string" ? value.trim().slice(0, limit) : "";
+  }
+
+  // --- What the server says -------------------------------------------------
+
+  function readProvider(raw) {
+    const models = (Array.isArray(raw?.models) ? raw.models : []).filter(model => text(model?.id)).slice(0, 30)
+      // Beside the mark of Claude its name stands once.
+      .map(model => ({ id: text(model.id), label: text(model.label).replace(/^Claude (?=\S)/, "") || text(model.id), first: model.default === true,
+        efforts: (Array.isArray(model.efforts) ? model.efforts : []).filter(effort => typeof effort === "string" && effort) }));
+    const usage = (Array.isArray(raw?.usage) ? raw.usage : [])
+      .filter(item => ["five_hour", "seven_day"].includes(item?.window) && Number.isFinite(item.used))
+      .map(item => ({ window: item.window, left: Math.min(1, Math.max(0, 1 - item.used)), resetsAt: text(item.resets_at) }));
+    return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
+      account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
+  }
+
+  function readDevice(raw) {
+    if (!text(raw?.id)) return null;
+    const providers = {};
+    for (const id of state.allowed) providers[id] = readProvider(raw.providers?.[id]);
+    return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
+      online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true, providers };
+  }
+
+  function user() {
+    const current = window.auth?.currentUser;
+    return current && current.uid === state.uid ? current : null;
+  }
+
+  async function request(method, path, body) {
+    const current = user();
+    if (!current) throw new Error("Log in first.");
+    const asked = generation;
+    return App.withRequestDeadline(async signal => {
+      const token = await current.getIdToken();
+      const response = await fetch(path, { method, signal, headers: { Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const data = await App.readJson(response);
+      if (asked !== generation) throw Object.assign(new Error("Account changed"), { name: "AbortError" }); // i18n-ignore
+      if (!response.ok) throw App.httpError(response, data);
+      return data;
+    });
+  }
+
+  function emit() {
+    version++;
+    for (const listener of Array.from(listeners)) {
+      try { listener(); } catch (error) { console.error("Drawing the own plans failed:", error); }
+    }
+    App.agentChat?.render?.();
+    schedule();
+  }
+
+  function load({ force = false } = {}) {
+    if (!state.allowed.length || !user()) return Promise.resolve(false);
+    if (loading) return loading;
+    if (!force && state.status === "ready" && Date.now() - state.loadedAt < FRESH_MS) return Promise.resolve(true);
+    const asked = generation;
+    if (state.status !== "ready") state.status = "loading";
+    const running = request("GET", "/agent/connect").then(data => {
+      if (asked !== generation) return false;
+      state.devices = (Array.isArray(data?.devices) ? data.devices : []).map(readDevice).filter(Boolean);
+      state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
+      state.help = data?.help === true;
+      state.status = "ready";
+      state.loadedAt = Date.now();
+      return true;
+    }, () => {
+      if (asked === generation && state.status !== "ready") state.status = "failed";
+      return false;
+    }).then(ok => {
+      if (loading === running) loading = null;
+      if (asked === generation) emit();
+      return ok;
+    });
+    loading = running;
+    return running;
+  }
+
+  // The guide's place for a case (an error code or a section), "" while the
+  // page is not open to this account.
+  const guide = (place = "") => (state.help ? `/help/connect${place && `#${place}`}` : "");
+
+  // Where the consens program for this system can be downloaded; "" while
+  // there is none. `mac` is the one for Apple chips, `mac_intel` the other:
+  // the browser does not say which one a Mac has. The one switch between the download and the line for the
+  // terminal: every surface asks here.
+  function app(platform) {
+    const address = text(state.apps[platform], 500);
+    return /^https:\/\/[^\s/]/.test(address) || /^\/[^/\\]/.test(address) ? address : "";
+  }
+
+  // What a computer reports as its system, as one of the three we know.
+  const systemOf = platform => (/^(mac|darwin)/i.test(platform) ? "mac" : /^win/i.test(platform) ? "windows" : "linux");
+
+  // While the chosen plan cannot run (computer asleep, a sign-in under way)
+  // the page looks again by itself, so the way is free the moment it is.
+  function schedule() {
+    clearTimeout(timer);
+    timer = 0;
+    const picked = entry(App.agentChat?.pick?.());
+    if (!picked || !picked.reason || !state.allowed.length) return;
+    timer = setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      load({ force: true });
+    }, 20000);
+  }
+
+  function comeBack() {
+    if (document.visibilityState === "hidden" || !state.devices.length) return;
+    load();
+  }
+
+  // firebase.js, from /user_status: {claude: bool, chatgpt: bool}, or nothing
+  // for an account without them.
+  function setAccess(uid, plans) {
+    const allowed = uid && plans && typeof plans === "object" ? ORDER.filter(id => plans[id] === true) : [];
+    const same = uid === state.uid && allowed.join() === state.allowed.join();
+    state.known = true;
+    document.body.classList.toggle("viewer-has-plans", allowed.length > 0);
+    if (same) return;
+    generation++;
+    version++;
+    loading = null;
+    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, loadedAt: 0 });
+    for (const listener of Array.from(listeners)) listener({ account: true });
+    schedule();
+    if (allowed.length) load();
+  }
+
+  // --- The pick -------------------------------------------------------------
+
+  // {uid, device: {provider: id}, label: {model_id: words}}: which computer a
+  // plan was last used on in this browser, and what its model is called while
+  // the list has not come yet. The account setting holds the model alone.
+  function remembered() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PICK_KEY) || "null");
+      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label } };
+    } catch (_) { /* no storage, or not ours */ }
+    return { uid: state.uid, device: {}, label: {} };
+  }
+
+  function remember(value) {
+    const found = entry(value);
+    if (!found?.device) return;
+    const saved = remembered();
+    saved.device[found.plan] = found.device.id;
+    saved.label = { [found.model_id]: found.label };
+    try { localStorage.setItem(PICK_KEY, JSON.stringify(saved)); } catch (_) { /* no storage */ }
+  }
+
+  function parse(id) {
+    const match = /^plan:(claude|chatgpt):([^#]+)(?:#(.+))?$/.exec(String(id || ""));
+    return match ? { plan: match[1], model: match[2], device: match[3] || "", model_id: `plan:${match[1]}:${match[2]}` } : null;
+  }
+
+  function owns(id) {
+    const parsed = parse(id);
+    return Boolean(parsed && state.allowed.includes(parsed.plan));
+  }
+
+  function known(device, plan) {
+    const provider = device.providers[plan];
+    return Boolean(provider && (provider.models.length || provider.state === "ready" || provider.state === "limited"));
+  }
+
+  // The computer a plan runs on. One that was named stays named, also once it
+  // is gone: another computer may be signed in with another account.
+  function deviceFor(plan, wanted) {
+    const having = state.devices.filter(device => known(device, plan));
+    if (wanted) return state.devices.find(device => device.id === wanted) || null;
+    const last = remembered().device[plan];
+    const rank = device => (device.id === last ? 4 : 0) + (device.online ? 2 : 0) + (device.providers[plan].state === "ready" ? 1 : 0);
+    return having.sort((a, b) => rank(b) - rank(a) || String(b.lastSeen).localeCompare(String(a.lastSeen)))[0] || null;
+  }
+
+  // The moment a used-up window is free again: the latest one that is empty.
+  function resetOf(provider) {
+    const times = (provider?.usage || []).filter(item => item.left <= 0.001).map(item => Date.parse(item.resetsAt)).filter(Number.isFinite);
+    return times.length ? Math.max(...times) : 0;
+  }
+
+  // The reasons the set-up can end.
+  const SETUP = new Set(["signed_out", "signing_in", "not_eligible", "missing", "outdated"]);
+
+  // Why a plan cannot answer now; "" when it can. {kind, words}
+  function blocked(device, plan) {
+    const name = PROVIDERS[plan].name;
+    if (!device) return { kind: "gone", words: t("This computer is no longer connected.") };
+    const provider = device.providers[plan];
+    if (!device.online) return { kind: "offline", words: t("{computer} isn’t reachable.", { computer: device.name }) };
+    if (device.updateRequired) return { kind: "update", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
+    if (provider.state === "limited") {
+      const reset = resetOf(provider);
+      if (reset && reset <= Date.now()) return null;
+      return { kind: "limited", words: reset ? t("Used up until {time}.", { time: App.format.upcoming(reset) }) : t("Used up for now.") };
+    }
+    if (provider.state === "ready") return null;
+    if (provider.state === "installing" || provider.state === "signing_in") {
+      return { kind: "signing_in", words: t("{provider} is being set up on {computer}.", { provider: name, computer: device.name }) };
+    }
+    // Only Claude Code is the user's own program to install and to update; the
+    // ChatGPT one comes with the sign-in.
+    if (plan === "claude" && provider.state === "absent") {
+      return { kind: "missing", words: t("Claude Code isn’t installed on {computer}.", { computer: device.name }) };
+    }
+    if (plan === "claude" && provider.detail === "update_required") {
+      return { kind: "outdated", words: t("Claude Code on {computer} is out of date.", { computer: device.name }) };
+    }
+    if (provider.detail === "not_eligible") return { kind: "not_eligible", words: t("This {provider} plan can’t be used here.", { provider: name }) };
+    return { kind: "signed_out", words: t("{provider} is signed out on {computer}.", { provider: name, computer: device.name }) };
+  }
+
+  function several(plan) {
+    return state.devices.filter(device => known(device, plan)).length > 1;
+  }
+
+  function entryOf(device, plan, model, { label = "", wanted = "" } = {}) {
+    const why = blocked(device, plan);
+    const model_id = `plan:${plan}:${model.id}`;
+    const device_id = device?.id || wanted;
+    return { id: `${model_id}#${device_id}`, model_id, device_id, device, plan,
+      label: model.label || label, provider: `plan:${plan}#${device_id}`, provider_label: PROVIDERS[plan].name,
+      reasoning_efforts: ["default", ...(model.efforts || []).filter(effort => effort !== "default")],
+      reasoning_available: Boolean(model.efforts?.length), available: !why, reason: why?.kind || "", unavailable_reason: why?.words || "" };
+  }
+
+  // The picker's view of a pick ({model_id, device_id}, or a key of the
+  // picker "plan:chatgpt:gpt#device"); null for every other model.
+  function entry(value) {
+    const parsed = parse(typeof value === "string" ? value : value?.model_id);
+    if (!parsed || !state.allowed.includes(parsed.plan)) return null;
+    const wanted = parsed.device || value?.device_id || "";
+    const device = deviceFor(parsed.plan, wanted);
+    const model = device?.providers[parsed.plan].models.find(item => item.id === parsed.model);
+    const found = entryOf(device, parsed.plan, model || { id: parsed.model, efforts: [] },
+      { label: remembered().label[parsed.model_id] || parsed.model, wanted });
+    if (state.status === "idle" || state.status === "loading") {
+      return { ...found, available: false, reason: "loading", unavailable_reason: "" };
+    }
+    if (!device && state.status === "failed") {
+      return { ...found, available: false, reason: "unknown", unavailable_reason: t("Your computers could not be loaded.") };
+    }
+    if (!model && device && found.available) {
+      return { ...found, available: false, reason: "model", unavailable_reason: t("This model is no longer part of your plan.") };
+    }
+    return found;
+  }
+
+  // The group "Your plans": one part per plan and computer.
+  function groups() {
+    const parts = [];
+    for (const plan of state.allowed) {
+      const many = several(plan);
+      for (const device of state.devices) {
+        if (!known(device, plan)) continue;
+        const models = device.providers[plan].models.map(model => entryOf(device, plan, model));
+        if (!models.length) continue;
+        parts.push({ key: `plan:${plan}#${device.id}`, plan, family: PROVIDERS[plan].family, label: PROVIDERS[plan].name,
+          summary: PROVIDERS[plan].plan, computer: many ? device.name : "", kind: blocked(device, plan)?.kind || "",
+          reason: blocked(device, plan)?.words || "", models });
+      }
+    }
+    return parts;
+  }
+
+  // Rows of the group that lead to the set-up: nothing connected yet, or a
+  // plan that was in use and is signed out without a list of models. `help`
+  // does the same for a plan whose models are listed but wait for the user.
+  function rows() {
+    if (!state.allowed.length || state.status !== "ready") return [];
+    if (!state.devices.length) {
+      return [{ key: "connect", label: connectLabel(), hint: "", run: opener => App.connectSetup?.open({ opener }) }];
+    }
+    const result = [];
+    for (const plan of state.allowed) {
+      if (state.devices.some(device => known(device, plan))) continue;
+      const device = state.devices.find(item => item.online) || state.devices[0];
+      if (device) {
+        result.push({ key: `connect:${plan}`, plan, device: device.id, family: PROVIDERS[plan].family, label: PROVIDERS[plan].name,
+          hint: blocked(device, plan)?.words || "", run: opener => App.connectSetup?.open({ opener, plan, device: device.id }) });
+      }
+    }
+    if (!result.length && !groups().length) {
+      result.push({ key: "connect", label: connectLabel(), hint: "", run: opener => App.connectSetup?.open({ opener }) });
+    }
+    return result;
+  }
+
+  function help(part) {
+    if (part.kind === "update") return () => App.connectSetup?.update(part.models[0].device_id);
+    if (!SETUP.has(part.kind)) return null;
+    return opener => App.connectSetup?.open({ opener, plan: part.plan, device: part.models[0].device_id });
+  }
+
+  function connectLabel() {
+    return state.allowed.length > 1 ? "Connect Claude or ChatGPT" : state.allowed[0] === "claude" ? "Connect Claude" : "Connect ChatGPT";
+  }
+
+  // --- What is left ---------------------------------------------------------
+
+  // Asks a computer for a fresh state of its limits, at most once a minute;
+  // what comes of it is its ordinary state, a moment later. A program that
+  // does not know the question says 404: then the last state stands. Resolves
+  // to whether one of them took it.
+  const ASK_MS = 60000;
+  const askedAt = new Map();
+  async function askUsage() {
+    const now = Date.now();
+    const due = state.devices.filter(device => device.online && now - (askedAt.get(device.id) || 0) >= ASK_MS
+      && state.allowed.some(plan => known(device, plan)));
+    const answers = await Promise.all(due.map(device => {
+      askedAt.set(device.id, now);
+      return request("POST", `/connect/d/${encodeURIComponent(device.id)}/usage`, {}).then(() => true, () => false);
+    }));
+    return answers.includes(true);
+  }
+
+  // What is left of the chosen plan, for the iPhone's menu.
+  function usageLines() {
+    const pick = entry(App.agentChat?.pick?.());
+    return usage(pick?.device, pick?.plan).filter(item => !item.over).map(item =>
+      [t("{window}: {share} left", { window: t(item.name), share: item.left }), item.full].filter(Boolean).join(" · "));
+  }
+
+  function percent(share) {
+    // Rounded down: "0 %" is said only when nothing is left, "1 %" before.
+    return t("{share}%", { share: App.format.number(share > 0 ? Math.max(1, Math.floor(share * 100 + 1e-6)) : 0) });
+  }
+
+  const WINDOWS = { five_hour: "Five-hour limit", seven_day: "Weekly limit" };
+
+  function usage(device, plan) {
+    return (device?.providers[plan]?.usage || []).map(item => ({ window: item.window, name: WINDOWS[item.window], left: percent(item.left), share: item.left, resetsAt: item.resetsAt,
+      // Refilled since: the number is of the window before.
+      over: Date.parse(item.resetsAt) <= Date.now(), full: fullAgain(Date.parse(item.resetsAt)) }));
+  }
+
+  // When a window is full again: today the time alone, else the day with it.
+  function fullAgain(at) {
+    if (!(at > Date.now())) return "";
+    return new Date(at).toDateString() === new Date().toDateString()
+      ? t("Full again at {time}", { time: App.format.time(at) }) : t("Full again {time}", { time: App.format.upcoming(at) });
+  }
+
+  // One side of the model picker (model-picker.js): a plan's models under
+  // each computer it runs on, or the way to connect it.
+  function side(plan) {
+    const provider = PROVIDERS[plan];
+    const parts = groups().filter(part => part.plan === plan).map(part => {
+      const device = part.models[0].device;
+      return { ...part, device, tone: toneOf(part.kind), help: help(part),
+        words: part.reason ? part.reason.replace(/\.$/, "") : t("Runs on {computer}", { computer: device.name }) };
+    });
+    const row = parts.length ? null : rows().find(item => !item.plan || item.plan === plan);
+    return { plan, title: (parts.length && provider.using) || provider.title, usage: provider.usage, parts, loading: ["idle", "loading"].includes(state.status),
+      failed: state.status === "failed",
+      connect: row && { label: provider.connect, hint: row.hint, run: opener => App.connectSetup?.open({ opener, plan, device: row.device || "" }) } };
+  }
+
+  // Green: it answers now. Amber: the user can do something. Grey: it is away.
+  const toneOf = kind => (!kind ? "on" : ["offline", "gone"].includes(kind) ? "away" : "off");
+
+  // What is left at a glance: the window that ends first.
+  function leftOf(device, plan) {
+    const tightest = usage(device, plan).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
+    return tightest ? { words: t("{share} left", { share: tightest.left }), full: tightest.full } : null;
+  }
+
+  // How many rows of models the longest side of the menu shows: the menu
+  // takes its height from it and stands still from one side to the next.
+  function menuRows() {
+    const rows = state.allowed.map(plan => {
+      const parts = groups().filter(part => part.plan === plan);
+      return parts.reduce((sum, part) => sum + part.models.length, 0) + Math.max(0, parts.length - 1) * 2;
+    });
+    return Math.min(6, Math.max(2, ...rows));
+  }
+
+  // A title: the plan's name never breaks at its hyphen or its space.
+  function title(element, words) {
+    element.replaceChildren(...t(words).split(/((?:Claude|ChatGPT)[- ](?:Abo|plans?)(?![\w-]))/).filter(Boolean).map((part, index, all) => {
+      if (all.length === 1 || !/^(?:Claude|ChatGPT)[- ](?:Abo|plan)/.test(part)) return document.createTextNode(part);
+      const whole = document.createElement("span");
+      whole.className = "connect-keep";
+      whole.textContent = part;
+      return whole;
+    }));
+    return element;
+  }
+
+  // Whose plan answers the next message, for the model's chip: its mark, and
+  // in words the plan and the computer. `away`: it cannot answer now.
+  function composer() {
+    // Until the page knows better, what the last visit ended with.
+    const before = App.firstFrame?.plan?.() || null;
+    if (!state.known) return before;
+    const pick = entry(App.agentChat?.pick?.());
+    if (!pick) return null;
+    const provider = PROVIDERS[pick.plan];
+    const away = !pick.available && pick.reason !== "loading";
+    return { plan: pick.plan, family: provider.family, away, device: pick.device?.id || "", computer: pick.device?.name || "",
+      words: away ? pick.unavailable_reason : t(provider.where, { computer: pick.device?.name || t("your computer") }) };
+  }
+
+  // --- A message that stopped at the plan -----------------------------------
+
+  // The card's words and ways out. `failure`: {code, plan, device_name,
+  // resets_at} of the turn; `device`: the computer the chat lives on. An
+  // action is [action, label] or {href, label}; the first is the main one.
+  // `unsent`: the message never left and is back in the field.
+  function card(failure, { retry = true, answered = false, unsent = false, device = "" } = {}) {
+    const view = cardOf(failure, { retry, answered, device });
+    if (view) view.help = guide(failure.code || failure.error_code);
+    if (view && unsent) view.body = [view.body, t("Your message is back in the field.")].filter(Boolean).join(" ");
+    return view;
+  }
+
+  function cardOf(failure, { retry, answered, device }) {
+    const code = failure?.code || failure?.error_code || "";
+    const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
+    if (!plan || !code) return null;
+    const provider = PROVIDERS[plan];
+    const computer = text(failure.device_name) || t("Your computer");
+    const vars = { provider: provider.name, computer };
+    const other = ["choose-model", "Choose another model"];
+    const again = retry ? [["retry", "Try again"]] : [];
+    if (code === "limit_reached") {
+      const reset = Date.parse(failure.resets_at || "");
+      const free = Number.isFinite(reset) && reset <= Date.now();
+      const next = retry ? continueWith(plan, device) : [other];
+      return { title: "Usage limit reached", tone: "partial",
+        body: free ? t("Your {provider} plan was used up. It is free again now.", vars)
+          : Number.isFinite(reset) ? t("Your {provider} plan is used up. It is free again {time}.", { ...vars, time: App.format.upcoming(reset) })
+            : t("Your {provider} plan is used up for now.", vars),
+        actions: [...(free ? again : []), { href: provider.usage, label: "Manage usage" }, ...next] };
+    }
+    if (code === "device_offline") {
+      return { title: "Your computer isn’t reachable", tone: "partial",
+        body: t("{computer} is asleep, switched off or offline. Wake it up, then try again.", vars), actions: [...again, other] };
+    }
+    if (code === "signed_out") {
+      return { title: t("{provider} is signed out", vars), tone: "partial",
+        body: t("Sign in to {provider} on {computer}, then send your message again.", vars),
+        actions: [[`connect:${plan}`, "Show how"], ...again, other] };
+    }
+    if (code === "not_eligible") {
+      return { title: t("This {provider} plan can’t be used here", vars), tone: "dispute",
+        body: t("{provider} doesn’t allow this plan in other apps. An account from work or school may need an administrator’s approval.", vars),
+        actions: [other] };
+    }
+    if (code === "sandbox_unavailable") {
+      return { title: "No protected folder on this computer", tone: "dispute",
+        body: t("On {computer}, programs can’t be kept inside this chat’s folder. That is why nothing was run.", vars), actions: [other] };
+    }
+    if (code === "update_required") {
+      return { title: "The consens app is out of date", tone: "partial",
+        body: t("Update it on {computer}, then try again. Your chats stay.", vars),
+        actions: [["connect-update", "Show how"], ...again, other] };
+    }
+    if (code === "interrupted") {
+      return { title: "The answer was interrupted", tone: "partial",
+        body: answered ? t("The consens app on {computer} stopped in the middle. The text above stays. It is unclear how far it got, so nothing starts again by itself.", vars)
+          : t("The consens app on {computer} stopped in the middle. It is unclear how far it got, so nothing starts again by itself.", vars),
+        actions: [...(retry ? [["continue", "Continue"]] : []), other] };
+    }
+    const simple = {
+      model_unavailable: ["This model isn’t available in your plan", [other]],
+      provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
+      provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
+      busy: [t("{computer} is busy right now", vars), again],
+      disabled: ["Your own plans aren’t available right now", [other]],
+      not_found: ["This computer is no longer connected", [other]],
+      disk_full: [diskFull(device), again],
+      too_large: [t("This message is too large for {provider}", vars), [other]],
+    }[code];
+    return simple ? { title: simple[0], tone: "partial", body: "", actions: simple[1] } : null;
+  }
+
+  // The computer has no room left. What was written stays readable, and the
+  // program saves it as soon as there is room again.
+  function diskFull(id) {
+    const device = state.devices.find(item => item.id === id);
+    return { mac: "There is no storage space left on your Mac.", windows: "There is no storage space left on your PC." }[device && systemOf(device.platform)]
+      || "There is no storage space left on your computer.";
+  }
+
+  // What a message can go on with once a plan is used up. The other plan
+  // answers in the same chat, so it has to be ready on the same computer; a
+  // consens model starts a new chat with the question in the field.
+  function continueWith(plan, wanted) {
+    const actions = [];
+    for (const id of state.allowed) {
+      const device = id === plan ? null : deviceFor(id, wanted);
+      const ready = device && !blocked(device, id) && firstModel(device, id);
+      if (ready) actions.push([`send-with:${entryOf(device, id, ready).id}`, t("Continue with {provider}", { provider: PROVIDERS[id].name })]);
+    }
+    actions.push(["ask-consens", "Ask a consens model"]);
+    return actions;
+  }
+
+  function firstModel(device, plan) {
+    const { models } = device.providers[plan];
+    return models.find(item => item.first) || models[0];
+  }
+
+  // What stands in the way of the next message. `field`: the reason alone, for
+  // the empty field; once something is written the line under it says it.
+  function sendBlocker(value) {
+    const pick = entry(value);
+    if (!pick || pick.available) return null;
+    if (pick.reason === "loading") return { message: "Loading your plans…", loading: true };
+    const field = pick.unavailable_reason;
+    const message = pick.reason === "offline" ? `${field} ${t("It may be asleep or switched off.")}` : field;
+    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { field, message, action: `connect:${pick.plan}`, label: "Show how" };
+    if (pick.reason === "update") return { field, message, action: "connect-update", label: "Show how" };
+    if (pick.reason === "unknown") return { field, message, action: "plans-reload", label: "Try again" };
+    return { field, message, action: "choose-model", label: "Choose another model" };
+  }
+
+  // --- Chats on the user's computer -------------------------------------------
+  // A plan's chat lives on the computer, not at consens. Here its id is
+  // "pc_<device>_<chat>"; this is the one place that turns it into an address
+  // under /connect/d/<device>/ and back. Every caller asks
+  // `App.connect?.fetch?.(url, options) ?? fetch(url, options)`: null means
+  // "not one of these chats", and the call goes out as it always did. A plan
+  // chat never falls through to consens: a path that is not in ROUTES is
+  // answered with 404 here, without a request.
+
+  // Which plan answered last in a chat, for its mark in the sidebar.
+  const authors = new Map();
+  // Temporary chats: nothing of them is written down in this browser.
+  const temporaryChats = new Set();
+
+  const FILE_LIMIT = 5 * 1024 * 1024;
+  const CHAT_ID = /^pc_(.+)_([0-9a-f]{32})$/;
+
+  function chat(id) {
+    const match = CHAT_ID.exec(String(id || ""));
+    return match ? { device: match[1], chat: match[2] } : null;
+  }
+
+  function chatId(device, id) {
+    return /^[0-9a-f]{32}$/.test(String(id || "")) ? `pc_${device}_${id}` : "";
+  }
+
+  // What goes to the computer: named fields alone, so nothing of the consens
+  // account (a token in a body, another chat's settings) travels along.
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone"];
+  const ROUTES = [
+    { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
+    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
+    { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/pin$/, to: id => `/bookmarks/${id}/pin`, body: ["pinned"] },
+    { method: "DELETE", path: /^\/chats\/([^/]+)$/, to: id => `/chats/${id}` },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
+      to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
+    { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
+  ];
+
+  const only = (value, names) => Object.fromEntries(names.filter(name => value?.[name] !== undefined).map(name => [name, value[name]]));
+
+  function bodyOf(options) {
+    if (options.body && typeof options.body === "object") return options.body;
+    try { return JSON.parse(options.body || "null") || {}; } catch (_) { return {}; }
+  }
+
+  const refusal = (status, code) => ({ ok: false, status, headers: { get: () => null },
+    json: async () => ({ code }), text: async () => JSON.stringify({ code }), blob: async () => new Blob([]) });
+
+  // {url, options, device, read} of a plan chat's request, a ready answer
+  // ({answer}), or null for every other request.
+  function route(url, options = {}) {
+    const method = String(options.method || "GET").toUpperCase();
+    const [path, query = ""] = String(url).split("?");
+    const base = device => `/connect/d/${encodeURIComponent(device)}`;
+    if (path === "/agent" && method === "POST") {
+      const body = bodyOf(options);
+      const own = chat(body.chat_id);
+      if (!own) return null;
+      if (parse(body.model_id)) authors.set(body.chat_id, parse(body.model_id).plan);
+      return { device: own.device, url: `${base(own.device)}/agent`,
+        options: { ...options, body: JSON.stringify({ ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat }) } };
+    }
+    const segment = path.split("/").map(part => { try { return decodeURIComponent(part); } catch (_) { return part; } })
+      .find(part => part.startsWith("pc_"));
+    if (!segment) return null;
+    const own = chat(segment);
+    if (!own) return { answer: refusal(404, "chat_not_found") };
+    if (method === "GET" && new RegExp("^/bookmarks/[^/]+$").test(path)) return { answer: detail(segment) };
+    if (method === "POST" && /^\/agent\/chats\/[^/]+\/files$/.test(path)) return upload(own, options, base(own.device));
+    for (const entry of ROUTES) {
+      const match = entry.method === method && entry.path.exec(path);
+      if (!match) continue;
+      const parts = match.slice(1);
+      parts[0] = own.chat;
+      return { device: own.device, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
+        options: { ...options, ...(entry.body ? { body: JSON.stringify(only(bodyOf(options), entry.body)) } : {}) } };
+    }
+    return { answer: refusal(404, "not_available") };
+  }
+
+  // The saved chat as the page opens it: the computer keeps one entry a chat,
+  // which came with the list, and its turns are read beside it.
+  function detail(id) {
+    const meta = (window.bookmarksData || []).find(item => item?.id === id) || {};
+    const bookmark = { id, chat_id: id, query: meta.query || meta.title || "", title: meta.title || "",
+      title_source: "user", timestamp: meta.timestamp || null, mode: "Agent", execution_mode: "agent", responses: {} };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ bookmark }), text: async () => JSON.stringify({ bookmark }) };
+  }
+
+  // A file goes as its bytes under an id made here. Its name stands in a header:
+  // addresses end up in the logs of proxies.
+  function upload(own, options, base) {
+    const file = bodyOf(options);
+    const id = crypto.randomUUID().replaceAll("-", "");
+    const bytes = Uint8Array.from(atob(String(file.data || "").split(",").pop()), char => char.charCodeAt(0));
+    const headers = { ...options.headers, "Content-Type": "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name || "") };
+    return { device: own.device, url: `${base}/files/${own.chat}/${id}`,
+      options: { ...options, method: "PUT", headers, body: bytes } };
+  }
+
+  // --- What comes back ---
+  // The computer is believed as little as a model's answer. Only what a plan
+  // chat has is taken over; nothing that would show a consens control (a
+  // Watch, a pull request, a settings change, helpers) or move the consens
+  // allowance. Ids become this page's ids.
+  const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
+    "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
+    "client_request_id", "agent_answer_fixed_at", "unread_notes"];
+  const FAILURE = ["code", "error_code", "resets_at", "retry_after"];
+  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error"]);
+
+  const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+  function readFailure(value, device, plan) {
+    return { ...only(value, FAILURE), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
+  }
+
+  function readTurn(raw, device, chatId) {
+    if (!record(raw)) return null;
+    // `plan_chat`: where a check of this answer is asked for (plan-review.js).
+    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: chatId };
+    const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
+    if (review) turn.agent_review = review;
+    const settings = record(raw.agent_settings) ? raw.agent_settings : {};
+    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), device_id: device,
+      // What a tab that follows this turn asks for again (agent-chat.js followRunning).
+      selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
+    if (record(raw.agent_failure)) {
+      turn.agent_failure = readFailure(raw.agent_failure, device, parse(turn.agent_settings.model_id)?.plan || "");
+    }
+    if (Array.isArray(turn.agent_activity)) turn.agent_activity = turn.agent_activity.filter(record).map(item => readActivity(item, device));
+    return turn;
+  }
+
+  function readActivity(item, device) {
+    const { settings, ...rest } = item;
+    return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device } } : rest;
+  }
+
+  function readEntry(raw, device) {
+    const id = chatId(device, raw?.id);
+    if (!id) return null;
+    if (PROVIDERS[raw.provider]) authors.set(id, raw.provider);
+    return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
+      timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
+      pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null };
+  }
+
+  function readData(raw, device) {
+    if (!record(raw)) return raw;
+    const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
+      "has_more", "next_cursor", "file", "files", "seq", "text", "kind", ...FAILURE]);
+    if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
+    if (record(raw.chat)) data.chat = { id: chatId(device, raw.chat.id) };
+    for (const name of ["bookmark", "bookmark_meta"]) if (record(raw[name])) data[name] = readEntry(raw[name], device);
+    for (const name of ["bookmarks", "pinned"]) {
+      if (Array.isArray(raw[name])) data[name] = raw[name].map(item => readEntry(item, device)).filter(Boolean);
+    }
+    if (record(raw.turn)) data.turn = readTurn(raw.turn, device, data.chat_id);
+    if (record(raw.running)) data.running = readTurn(raw.running, device, data.chat_id);
+    if (Array.isArray(raw.turns)) data.turns = raw.turns.map(turn => readTurn(turn, device, data.chat_id)).filter(Boolean);
+    if (record(raw.saved_answer)) data.saved_answer = readData(raw.saved_answer, device);
+    if (Array.isArray(raw.events)) data.events = readFrames(raw.events, device);
+    if (record(raw.reset)) {
+      data.reset = { ...only(raw.reset, ["seq", "text"]), ...(Array.isArray(raw.reset.frames) ? { frames: readFrames(raw.reset.frames, device) } : {}) };
+    }
+    if (typeof raw.id === "string") data.id = raw.id;
+    if (raw.error || data.code) {
+      // Words come from the code; the computer's own sentence is not shown.
+      const failure = readFailure(raw, device, "");
+      data.error = failureWords(failure, device);
+      data.device_name = failure.device_name;
+    }
+    return data;
+  }
+
+  function readFrame(type, data, device) {
+    if (!FRAMES.has(type) || !record(data)) return null;
+    return type === "activity" ? readActivity(data, device) : readData(data, device);
+  }
+
+  function readFrames(frames, device) {
+    return frames.filter(record).map(frame => {
+      const data = readFrame(frame.type, frame.data, device);
+      return data && { type: frame.type, seq: frame.seq, data };
+    }).filter(Boolean);
+  }
+
+  function failureWords(failure, device) {
+    if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
+    const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
+    return view && (failure.plan || failure.code === "disk_full") ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+  }
+
+  function readResponse(response, device) {
+    const json = async () => readData(await App.readJson(response), device);
+    return { ok: response.ok, status: response.status, headers: response.headers, body: response.body,
+      json, text: async () => JSON.stringify(await json()), blob: () => response.blob() };
+  }
+
+  function planFetch(url, options) {
+    const own = route(url, options);
+    if (!own) return null;
+    if (own.answer) return Promise.resolve(own.answer);
+    return fetch(own.url, own.options).then(response => {
+      // A program that keeps no list of files has none to show.
+      if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
+      return readResponse(response, own.device);
+    });
+  }
+
+  // The same for the one request that streams (markdown-stream.js): where it
+  // goes, and what each frame may say.
+  function stream(url, payload) {
+    const own = route(url, { method: "POST", body: payload });
+    if (!own?.url) return null;
+    return { url: own.url, payload: JSON.parse(own.options.body), response: response => readResponse(response, own.device),
+      frame: (type, data) => readFrame(type, data, own.device) };
+  }
+
+  // One page of a computer's list, newest first.
+  async function chatPage(device, { limit = 20, cursor = "" } = {}) {
+    const response = await request("GET", `/connect/d/${encodeURIComponent(device)}/bookmarks?limit=${limit}`
+      + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""));
+    return readData(response, device);
+  }
+
+  function deviceName(id) {
+    return state.devices.find(device => device.id === id)?.name || t("your computer");
+  }
+
+  function chatComputer(id) {
+    return deviceName(chat(id)?.device);
+  }
+
+  // A new chat on a computer (agent-chat.js, instead of POST /chats).
+  async function startChat(device, { title = "", temporary = false, headers = {}, signal } = {}) {
+    const response = await fetch(`/connect/d/${encodeURIComponent(device)}/chats`, { method: "POST", signal,
+      headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title, temporary }) });
+    const answer = readResponse(response, device);
+    if (!temporary) return answer;
+    const data = await answer.json();
+    if (data?.chat?.id) temporaryChats.add(data.chat.id);
+    return { ...answer, json: async () => data };
+  }
+
+  // /user_status can answer before this file has run (firebase.js).
+  if (App.planAccess) setTimeout(() => setAccess(App.planAccess.uid, App.planAccess.plans), 0);
+  document.addEventListener("visibilitychange", comeBack);
+  window.addEventListener("focus", comeBack);
+  window.addEventListener("online", comeBack);
+
+  App.connect = {
+    PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
+    isTemporary: id => temporaryChats.has(id),
+    reset() { setAccess("", null); App.connectChats?.clear(); },
+    load, request,
+    // Chats on a computer: `chat(id)` tells one from its id.
+    chat, chatId, fetch: planFetch, stream, startChat, chatPage, chatComputer,
+    deviceName, version: () => version,
+    // Whether the state is recent enough to act on without asking again.
+    fresh: () => state.status === "ready" && Date.now() - state.loadedAt < 5000,
+    // Any model of a computer, whether it can answer now or not: what a chat
+    // that lives there goes on with.
+    firstKnown(id) {
+      const device = state.devices.find(item => item.id === id);
+      const plan = device && state.allowed.find(name => firstModel(device, name));
+      return plan ? entryOf(device, plan, firstModel(device, plan)) : null;
+    },
+    allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    planOf: id => parse(id)?.plan || "", owns, entry, remember, groups, rows, help, blocked, usage, usageLines, askUsage, composer, card, sendBlocker, connectLabel,
+    // The first model of a plan that can answer now, its own default first.
+    firstReady(plans = state.allowed, wanted = "") {
+      for (const plan of plans) {
+        const device = deviceFor(plan, wanted);
+        if (!device || blocked(device, plan)) continue;
+        const model = firstModel(device, plan);
+        if (model) return entryOf(device, plan, model);
+      }
+      return null;
+    },
+  };
+})();

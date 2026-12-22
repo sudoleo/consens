@@ -381,6 +381,10 @@
     // Agent, reviewer-instructions.js). agent-chat.js sends them with each
     // message whose work is reviewed.
     reviewer_instructions: reviewerInstructions,
+
+    // Set once a check by consens' models of an own plan's answer is through:
+    // the sentence about what it sends is known then (plan-review.js).
+    plan_check_explained: booleanSetting("consensio.planCheckExplained.v1"),
   });
   const NAMES = Object.freeze(Object.keys(DEFINITIONS));
 

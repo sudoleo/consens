@@ -661,6 +661,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `firebase_auth_proxy.py` | Same-Origin-Proxy für Firebases Sign-in-Helfer: `GET/HEAD/POST /__/auth/*` und `GET /__/firebase/init.json` werden transparent an `https://<FIREBASE_PROJECT_ID>.firebaseapp.com` (überschreibbar per `FIREBASE_AUTH_PROXY_UPSTREAM`) weitergereicht (Firebase „redirect best practices“, Proxy-Option). Weitergereicht werden nur Request-Zeile, Content-Negotiation-Header und der Handler-Body, nie Cookies/Authorization; zurück nur Inhalts-/Cache-Header, kein `Set-Cookie`. `CustomSecurityMiddleware` lässt auf diesen Pfaden die App-CSP weg und setzt `X-Frame-Options: SAMEORIGIN` (das `/__/auth/iframe` rahmt die App selbst). Wirksam erst, wenn `FIREBASE_AUTH_DOMAIN` den App-Host nennt (siehe §7). Ohne Projekt-ID 404, Upstream-Fehler neutral 502. Unter `/__/auth/` nur schlichte Helfernamen (Segmente aus `[A-Za-z0-9_.-]`, kein `.`/`..`), sonst 404: Der Server dekodiert `%2F`, httpx löst Punkt-Segmente auf, `..%2F` holte sonst jede Seite der Hosting-Site ohne CSP. |
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen und An-/Abmelden bei ChatGPT, `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
+| `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -2324,33 +2325,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ungefähre Anteil eines typischen Laufs („≈ 8 %"). Feuert
   `consensio:token-budget`. Agent (`agent-chat.js::receiveBudget`) speist
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
-- **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) + Panel
-  `#sidebarQuota`, für alle Modi dieselbe Ansicht von `App.tokenBudget`
-  (seit 2026-10-01). Dieselbe Ansicht steht in Settings › Account
-  (`#settingsQuota`, `pageParts` über Klassen statt IDs). Am Desktop ist sie
-  direkt zu sehen, am Handy auf einer eigenen Seite. Der Ring ist ein ruhiges 20-px-Glyph mit 2-px-Strich und
-  **ohne Zahl im Inneren** (`pathLength=100`, Offset = verbrauchter Anteil);
-  Prozentwert und Reset stehen im `title`/`aria-label` und im Panel. Panel:
-  Kopf „Today's allowance" + Plan, eine Hauptzahl (`#quotaPercent` „62 %
-  left today"), dünner Balken `#quotaTrack` (`role=meter`), Reset-Zeile, eine
-  Detailzeile (`#quotaDetail`: „€0.62 of €1.00 · A Compare run uses
-  about 6 %", die Euro nur für Admins, bzw. in Agent „Agent books each model
-  call"), Watches als
-  eigene kleine Zeile (aus `#watchUsageDisplay`, eigenes Kontingent) und nur
-  bei Bedarf eine Fußnote (Holds laufender Arbeit, Schätzungen, leeres Konto,
-  veralteter Stand). Ampelfarbe nur auf Ring-Bogen und Balkenfüllung
-  (`--partial` ≤ 25 %, `--dispute` leer), nie auf einer Fläche. Bus:
-  `window.App.sidebarQuota.{sync,setOpen}`; `runs()`/`deep()` und die
-  Run-/Deep-Think-Zeilen gibt es nicht mehr. Der Lauf-Hinweis nennt bei
-  eingeschaltetem `#reasoningToggle` den „Reasoning run" (Schätzungs-Key
-  `deep_think`).
-  Seit 2026-07-27 trägt der Panel-Kopf auch den **Plan**: `#quotaPlanLabel`
-  („Free") bzw. `#proBadge` — das Badge sass vorher neben „New
-  comparison" und konkurrierte dort mit der einzigen Aktion der Kopfzeile.
-  Plus und Pro zeigen nur das Badge (`planLabel.hidden`), nie „Pro Pro"; das
-  Badge trägt den Namen der Stufe. Plus erbt die Textfarbe der Zeile
-  (`.pro-badge.is-plus`). Für Pro verwenden Modellauswahl, Kontingent,
-  Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
+- **`limits.js`** (`App.limits`): was von den eigenen Abos übrig ist, als Zahlen und
+  Worte, ohne DOM. `plans()` liefert die Quellen (ChatGPT, Claude; je Konto einmal) und
+  die Zeilen zum Verbinden, `ring()` den Stand des Abos für den Ring, `pace()` rechnet,
+  ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
+- **`sidebar-quota.js`** — Ring im Sidebar-Footer (`#quotaTrigger`) und Fenster „Limits“
+  (`#sidebarQuota`, `role=dialog`, neben der Seitenleiste im Dokument, weil sie es
+  abschneiden würde und am Handy geschlossen `inert` ist). Ein Modell füllt beide Orte:
+  `#quotaSources` und `#settingsQuotaSources` (Settings › Account › Limits). Gezeichnet
+  wird nur bei Änderung (`data-limits`). Erst consens („Heute“ aus `App.tokenBudget`,
+  Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
+  Schätzungen, veralteter Stand; Beträge nur `.admin-only`), dann `App.limits.plans()`.
+  Der Ring zeigt die Quelle der nächsten Nachricht: das Tageskontingent oder das
+  knappste Fenster des gewählten Abos, in einem Satz im `title`/`aria-label`, nie als
+  Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
+  `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),showPage}`; die
+  Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
+  Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
+  Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
   `.pro-badge` ist überall nur das Wort, ohne Fläche, Rand und
   Schatten, in Größe und Zeilenhöhe des Umfelds (wie Zusatztext am Zeilenende
   in Apples Listen); Plus steht da wie „Free“. Im Modellmenü endet es an der
@@ -2495,7 +2487,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   regulären Einstellungen und die eigene Schließen-Taste.
   Die gemeinsame Kontoseite (`#accountSettingsSection`) zeigt oben
   `#settingsAccountIdentity` (Kürzel, Name, Adresse), dann `#settingsPlanRow`
-  (Stufe als Wert, öffnet `App.showAccessInfo`), „Daily allowance“
+  (Stufe als Wert, öffnet `App.showAccessInfo`), „Limits“
   (`#settingsQuota`, eine Seite der Ebene 2, die `sidebar-quota.js` wie die
   Karte füllt; die Zeile zeigt die Prozent), `#settingsArchiveRow`
   (`App.chatArchive.open`; ein dort geöffneter Chat schließt Settings mit),
@@ -12067,7 +12059,10 @@ getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
 `off` aus; die Seite schickt den Text mit jeder geprüften Nachricht
 (`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
 nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
-nie; siehe „Anweisung an die Prüfer“ in §4).
+nie; siehe „Anweisung an die Prüfer“ in §4),
+`plan_check_explained` (keine Wahl, steht nicht in Settings: `plan-review.js` setzt sie
+nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
+dem Knopf weg).
 **Ausgemustert (2026-10-31):** `agent_preferences` (Antworttiefe, Antwortstart,
 Agent-Freiheit, Antwortprüfung, Way of working, VM) mit dem Vergleichsmodus des
 Agenten: ein alter Tab, der sie noch schickt, bekommt sie einzeln in
@@ -12531,11 +12526,59 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   schickt einen Marker durch alle Wege und sucht ihn danach.
 - `RequestBodyLimitMiddleware` lässt auf `PUT …/files/…` rohe Bytes zu
   (`RAW_BODY_ROUTE`); jede andere Route weist Nullbytes weiter ab.
+- Gegenprüfung durch das zweite eigene Abo (`POST …/turns/{turn}/review`,
+  `Route.both_plans`): Der Server lässt sie nur durch, wenn beide Anbieter für das
+  Konto offen sind. Prüfen und Marken setzen geschieht auf dem Rechner. Vertrag für
+  beide Wege: `docs/connect.md` „Gegenprüfung“.
+- Gegenprüfung durch consens-Modelle (`connect_review.py`, `routers/connect_reviews.py`:
+  `POST /agent/connect/reviews`, `GET`/`DELETE …/{id}`, `POST …/{id}/stop`): läuft in
+  `agent_background` auf einem Platz von `agent_capacity`, fragt jeden Prüfer einmal
+  (`AgentCompletion`, je ein Thread) und bucht wie ein Compare-Lauf über
+  `usage_repository` (`connect-review:<id>`, je Prüfer eine Operation). Ergebnis nur im
+  Prozessspeicher, eine Stunde nach dem Ende. Der Beleg bekommt keinen Fingerabdruck des
+  Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg und füllt ohne eigene
+  Auswahl auf `DEFAULT_REVIEWERS` (zwei Hersteller, Gemini zuerst, nie Premium) auf; das
+  Standard-Preset gilt nicht als Auswahl, `plan-review.js` lässt `comparison_models` dann
+  weg. Kontolöschung: `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
+- Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
+  `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
+  `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
+  `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
+  `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
+  zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
+  Zeile der Antwort. Tests: `tests/js/plan-review.test.mjs`,
+  `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.
 - Tests: `tests/test_connect_devices.py`, `tests/test_connect_line.py` (echter
   uvicorn und echter WebSocket gegen das Datenbank-Double).
+
+**Die Oberfläche** (nur Konten mit offenem Anbieter: `/user_status.connect` →
+`App.connect.setAccess` in `firebase.js`, Klasse `viewer-has-plans` am `body`):
+
+- `connect.js` (`App.connect`): Stand der Computer (`GET /agent/connect`), Auswahl und
+  Gründe (`entry`, `blocked`, `sendBlocker`), Karten im Verlauf (`card`), Verbrauch. Kein
+  Takt im Hintergrund: Es lädt beim Zurückkommen in den Tab und alle 20 s, solange das
+  gewählte Abo nicht antworten kann.
+- Abo-Chats heißen `pc_<device>_<chat>`. `App.connect.fetch` und `.stream` machen daraus
+  die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
+  steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.
+  Jeder Aufruf mit einer Chat-ID fragt deshalb zuerst dort. Zurück kommt nur, was in
+  `TURN` und `readData` genannt ist; ein neues Feld im Vertrag muss dort hinein.
+- `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
+  Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
+- `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›
+  Connections; `connect-scene.js` zeichnet dazu. `connect-desktop.js` nimmt
+  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
+- `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true})`
+  (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
+  zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+- Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
+  und `sidebar-quota.js`, Stile in `static/css/connect.css`.
+- Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
+  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
+  (Endpunkte nachgestellt).
 
 **Das Programm auf dem Computer** (`connect/`, reines ESM, Node ab 22, keine
 Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
@@ -12549,6 +12592,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
+- `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
+  `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
+  Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
+  zieht `marks.mjs` nach: `tests/test_connect_marks.py` vergleicht über
+  `tests/fixtures/connect_marks.json`. `foreign_review.mjs` kürzt, was die Seite vom Weg
+  über consens zurückbringt, auf die bekannten Felder.
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
@@ -13384,6 +13433,7 @@ app/services/
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_paths.py           Positivliste aus Methode, Pfad und Query, erlaubte Status und Typen
   connect_relay.py           Antworten des Rechners an den Browser: JSON, Dateien, Live-Frames; Ablehnungen (REFUSALS)
+  connect_review.py          Gegenprüfung durch consens-Modelle: Besetzung ohne Familie der Antwort, Lauf, Buchung, Ergebnis nur im Speicher
   memory_connections.py      Zugangstokens für andere KI-Tools (seit 2026-12-10): cns_mem_, nur SHA-256, höchstens 10 je Konto über memory_connection_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
   ops_tokens.py              Widget-Tokens des Inhabers (seit 2026-12-21): cns_ops_, nur SHA-256 als Dokument-ID und öffentliche id, Scope ops:read, höchstens 5 je Konto über ops_token_slots, Widerruf löscht, last_used_at alle 5 min, delete_for_account
   ops_snapshot.py            Der Snapshot für das iPhone-Widget (seit 2026-12-21, schema 1): assemble (rein, gleich der Fixture der App), people_stats/account_facts, spend_last_24h, seo_summary, attention_list; read_attention (auch für GET /api/admin/overview); snapshot mit 60-s-Cache, Konten 15 min

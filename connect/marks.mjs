@@ -1,0 +1,512 @@
+/**
+ * Reads a review and finds its quotes in the answer, exactly as consens' own
+ * reviewers do on the server (app/services/agent_audit.py parse_review,
+ * place_marks; consensus_engine.py _enumerate_consensus_sentences), so that the
+ * page draws the marks of both the same way. It is a second copy only because
+ * nothing of a chat here is handed to consens to be worked on:
+ * tests/fixtures/connect_marks.json is written by the server's code and holds
+ * this file to it (tests/test_connect_marks.py says how to renew it).
+ */
+const MAX_MARKS = 20;
+const QUOTE_CHARS = 400;
+const NOTE_CHARS = 600;
+const SOURCE_CHARS = 1000;
+const TARGET_CHARS = 200;
+const ANCHOR_CHARS = 280;
+const MIN_QUOTE_CHARS = 4;
+const MAX_MARK_SENTENCES = 3;
+const MIN_SENTENCE_WORDS = 3;
+const CELL_PART_CHARS = 12;
+
+export const KINDS = ["wrong", "doubtful", "incomplete"];
+const severity = (kind) => KINDS.length - KINDS.indexOf(kind);
+const KIND_WORDS = {
+  wrong: ["wrong", "false", "incorrect", "inaccurate", "error"],
+  doubtful: ["doubtful", "doubt", "questionable", "uncertain", "unsupported", "unverified", "outdated", "overstated", "misleading"],
+  incomplete: ["incomplete", "missing", "omission", "omitted", "gap"],
+};
+const KIND_OF = new Map(Object.entries(KIND_WORDS).flatMap(([kind, words]) => words.map((word) => [word, kind])));
+
+/** The server counts characters, JavaScript halves of them. */
+const shorten = (text, limit, end) => {
+  if (text.length <= limit) return text;
+  const chars = Array.from(text);
+  return chars.length <= limit ? text : chars.slice(0, limit - end.length).join("").trimEnd() + end;
+};
+
+// --- Reading the reply --------------------------------------------------------
+
+/** What follows a quote mark that ends a string; anything else makes it one left unescaped inside. */
+const STRING_END = /\s*(?:[}\]:]|,\s*(?:["{[}\]\d-]|$)|$)/y;
+const TRAILING_COMMA = /,\s*[}\]]/y;
+const matchesAt = (pattern, text, at) => {
+  pattern.lastIndex = at;
+  return pattern.test(text);
+};
+
+/** Two slips models make in JSON undone: an unescaped quote mark in a string and a comma before a closing bracket. */
+function mended(text) {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  let last = "";
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') {
+        if (matchesAt(STRING_END, text, at + 1)) inString = false;
+        else out += "\\";
+      }
+    } else if (char === '"') inString = true;
+    else if (char === "," && !["", "[", "{", ",", ":"].includes(last) && matchesAt(TRAILING_COMMA, text, at)) continue;
+    out += char;
+    if (/\S/.test(char)) last = char;
+  }
+  return out;
+}
+
+/** JSON.parse takes no line break in a string and nothing behind the value; a reply may have both. */
+function valueAt(text, start) {
+  let depth = 0;
+  let inString = false;
+  let out = "";
+  for (let at = start; at < text.length; at += 1) {
+    const char = text[at];
+    if (inString) {
+      if (char === "\\") {
+        out += char + (text[at + 1] ?? "");
+        at += 1;
+        continue;
+      }
+      if (char === '"') inString = false;
+      out += char < " " ? `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}` : char;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === "{" || char === "[") depth += 1;
+    else if (char === "}" || char === "]") depth -= 1;
+    out += char;
+    if (depth === 0) {
+      try {
+        return { value: JSON.parse(out), end: at + 1 };
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** A second object behind the first is no answer: which of the two counts is unclear. */
+function single(text) {
+  const found = valueAt(text, 0);
+  if (!found) return null;
+  for (let at = text.indexOf("{", found.end); at >= 0; at = text.indexOf("{", at + 1)) if (valueAt(text, at)) return null;
+  return found.value;
+}
+
+function readReply(text) {
+  const raw = text.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
+  const first = raw.indexOf("{");
+  for (const candidate of [raw, first < 0 ? "" : raw.slice(first, raw.lastIndexOf("}") + 1)]) {
+    try {
+      return JSON.parse(candidate);
+    } catch { /* tried more gently below */ }
+  }
+  for (const start of [...(raw.startsWith("[") ? [0] : []), ...(first < 0 ? [] : [first])]) {
+    const value = single(raw.slice(start)) ?? single(mended(raw.slice(start)));
+    if (value) return value;
+  }
+  return null;
+}
+
+const WRAPPERS = ["<>", "()", "[]", '""', "''", "“”"];
+
+/** An http(s) address without credentials, or "". Only wrappers that close are taken off: "…/Mercury_(planet)" keeps its own. */
+export function sourceUrl(value) {
+  if (Array.isArray(value)) return value.map(sourceUrl).find(Boolean) || "";
+  if (typeof value !== "string") return "";
+  let text = value.trim();
+  text = /^\[[^\]\n]*\]\((.+)\)$/.exec(text)?.[1].trim() ?? text;
+  while (text.length >= 2 && WRAPPERS.includes(text[0] + text.at(-1))) text = text.slice(1, -1).trim();
+  const count = (sign) => text.split(sign).length;
+  while (text.endsWith(")") && count(")") > count("(")) text = text.slice(0, -1);
+  if (!text || text.length > SOURCE_CHARS || /\s/.test(text) || !/^https?:\/\/[^/?#]/i.test(text)) return "";
+  try {
+    const url = new URL(text);
+    return url.hostname && !url.username && !url.password ? text : "";
+  } catch {
+    return "";
+  }
+}
+
+const line = (value, limit) => (typeof value === "string" ? shorten(value.split(/\s+/).filter(Boolean).join(" "), limit, "…") : "");
+
+/** The marks of a reply, or null when it holds no review. A "wrong" without a source counts as doubtful. */
+export function readMarks(text) {
+  const data = readReply(String(text || ""));
+  const given = Array.isArray(data) ? data : data?.marks;
+  if (!Array.isArray(given)) return null;
+  const marks = [];
+  const seen = new Set();
+  for (const item of given) {
+    if (!item || typeof item !== "object") continue;
+    const quote = line(item.quote, QUOTE_CHARS);
+    const note = line(item.note, NOTE_CHARS);
+    let kind = typeof item.kind === "string" ? KIND_OF.get(item.kind.trim().replace(/^["']+|["']+$/g, "").toLowerCase()) : "";
+    if (!quote || !note || !kind) continue;
+    const source = sourceUrl(item.source);
+    if (kind === "wrong" && !source) kind = "doubtful";
+    const key = JSON.stringify([quote, kind, note, source]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    marks.push({ quote, kind, note, ...(source ? { source } : {}) });
+    if (marks.length === MAX_MARKS) break;
+  }
+  return marks;
+}
+
+// --- Finding a quote ----------------------------------------------------------
+
+const SAME = new Map([..."“”„«»"].map((char) => [char, '"']).concat([..."‘’‚"].map((char) => [char, "'"]), [..."–—"].map((char) => [char, "-"]), [["\u00a0", " "]]));
+/** Markdown and invisible characters: an answer writes "**Yes**," where a reviewer quotes "Yes,". */
+const SKIPPED = new Set("*`#>_\u200b\u200c\u200d\u2060\ufeff");
+const BULLETS = new Set("-+*•");
+const EDGES = " \\t\\r\\n\"'“”„«»‘’…";
+const trimEdges = (text) => text.replace(new RegExp(`^[${EDGES}]+|[${EDGES}]+$`, "g"), "");
+const OPENERS = new Set("\n:\"'“„«‘(");
+const COMBINING = /^\p{Mn}$/u;
+const WORD = /^[\p{L}\p{N}]$/u;
+
+/** Upper case first, as "ß" and "SS" are the same word; the dotless "ı" is a letter of its own. */
+const fold = (text) => text.replace(/[^ı]/gu, (char) => char.toUpperCase().toLowerCase());
+
+/** `text` without case, Markdown and kinds of quotes or spaces, and for each of its characters where it came from. */
+function searchForm(text) {
+  const chars = Array.from(text);
+  const starts = [];
+  chars.reduce((at, char) => { starts.push(at); return at + char.length; }, 0);
+  let form = "";
+  const origin = [];
+  let lineStart = true;
+  for (let index = 0; index < chars.length;) {
+    const char = chars[index];
+    const start = starts[index];
+    index += 1;
+    // A letter and its accents are one unit, as a quote normalized as a whole has them.
+    let unit = SAME.get(char) || char;
+    while (index < chars.length && COMBINING.test(chars[index])) {
+      unit += chars[index];
+      index += 1;
+    }
+    if (char === "\n") lineStart = true;
+    if (SKIPPED.has(char) || (lineStart && BULLETS.has(char) && /^\s$/.test(chars[index] || ""))) continue;
+    if (/\s/.test(char)) {
+      if (form && !form.endsWith(" ")) {
+        form += " ";
+        origin.push(start);
+      }
+      continue;
+    }
+    lineStart = false;
+    const folded = fold(unit.normalize("NFKC"));
+    form += folded;
+    for (let i = 0; i < folded.length; i += 1) origin.push(start);
+  }
+  return { form, origin };
+}
+
+function anchorForm(anchor) {
+  const text = trimEdges(String(anchor || "").normalize("NFKC")).replace(/^\.\.\./, "").replace(/\.\.\.$/, "");
+  return searchForm(trimEdges(text)).form.trim();
+}
+
+const charAt = (text, at) => String.fromCodePoint(text.codePointAt(at));
+const charBefore = (text, at) => (at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) ? text.slice(at - 2, at) : text[at - 1]);
+
+function locateIn(message, start, end) {
+  const { form, origin } = searchForm(message);
+  const opens = (at) => {
+    const before = message.slice(0, origin[at]).replace(/[ \t]+$/, "");
+    return !before || OPENERS.has(before.at(-1));
+  };
+  const places = [];
+  for (let at = form.indexOf(start); at >= 0; at = form.indexOf(start, at + 1)) places.push(at);
+  for (const first of [...places.filter(opens), ...places.filter((at) => !opens(at))]) {
+    let last = form.indexOf(end, first);
+    while (last >= 0 && last + end.length < first + start.length) last = form.indexOf(end, last + 1);
+    if (last < 0) continue;
+    let from = origin[first];
+    let to = origin[last + end.length - 1];
+    to += charAt(message, to).length;
+    while (to < message.length && COMBINING.test(charAt(message, to))) to += charAt(message, to).length;
+    // Whole words with the Markdown around them, and the end of the sentence if only that is missing.
+    const belongs = (char) => WORD.test(char) || "_*`".includes(char);
+    while (from > 0 && belongs(charBefore(message, from))) from -= charBefore(message, from).length;
+    while (to < message.length && belongs(charAt(message, to))) to += charAt(message, to).length;
+    while (to < message.length && ".!?…\"'“”»’)".includes(message[to])) to += 1;
+    return [from, to];
+  }
+  return null;
+}
+
+const LINK = /\[([^\]\n]+)\]\((?:https?:\/\/|www\.)[^)\s]*\)/g;
+
+/** A reviewer may quote a link by its words, as the reader sees it. */
+function visible(text) {
+  let shown = "";
+  const origin = [];
+  const take = (from, to) => {
+    shown += text.slice(from, to);
+    for (let at = from; at < to; at += 1) origin.push(at);
+  };
+  let cursor = 0;
+  for (const link of text.matchAll(LINK)) {
+    take(cursor, link.index);
+    take(link.index + 1, link.index + 1 + link[1].length);
+    cursor = link.index + link[0].length;
+  }
+  take(cursor, text.length);
+  return { shown, origin };
+}
+
+/** Where the quoted passage stands in the answer, or null. Words it holds more than once name no passage. */
+export function locateQuote(answer, quote) {
+  const needle = anchorForm(quote);
+  if (Array.from(needle).length < MIN_QUOTE_CHARS) return null;
+  const parts = quote.split(/\s*(?:\.\.\.|…)\s*/).map(anchorForm).filter(Boolean);
+  const labelled = visible(answer);
+  for (const [text, origin] of [[answer, null], [labelled.shown, labelled.origin]]) {
+    const { form } = searchForm(text);
+    const first = form.indexOf(needle);
+    if (first >= 0 && form.indexOf(needle, first + 1) >= 0) {
+      // A link's address may hold the words once more; what the reader sees decides.
+      if (!origin) continue;
+      return null;
+    }
+    let span = null;
+    if (first >= 0) span = locateIn(text, needle, needle);
+    else if (parts.length >= 2 && Math.min(Array.from(parts[0]).length, Array.from(parts.at(-1)).length) >= MIN_QUOTE_CHARS) span = locateIn(text, parts[0], parts.at(-1));
+    if (!span || span[1] <= span[0]) continue;
+    if (!origin) return span;
+    let from = origin[span[0]];
+    let to = origin[span[1] - 1] + 1;
+    for (const link of answer.matchAll(LINK)) {
+      const end = link.index + link[0].length;
+      if (link.index <= from && from < end) from = link.index;
+      if (link.index < to && to <= end) to = end;
+    }
+    return [from, to];
+  }
+  return null;
+}
+
+// --- Tables -------------------------------------------------------------------
+
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Where each cell's text begins and ends, between the borders that are not escaped. */
+function cellTexts(row, offset) {
+  const cells = [];
+  let begin = 0;
+  for (const border of [...[...row.matchAll(/(?<!\\)\|/g)].map((match) => match.index), row.length]) {
+    const part = row.slice(begin, border);
+    if (part.trim()) {
+      const from = offset + begin + part.length - part.trimStart().length;
+      cells.push([from, from + part.trim().length]);
+    }
+    begin = border + 1;
+  }
+  return cells;
+}
+
+/**
+ * The cells a quoted table row names. Reviewers quote its label and the cell
+ * they mean and leave out those between; no such text stands in the answer.
+ * Two rows that fit name none.
+ */
+function locateCells(answer, quote) {
+  const wanted = quote.split(/(?<!\\)\|/).map(anchorForm).filter(Boolean);
+  if (wanted.length < 2) return [];
+  const rows = [];
+  let offset = 0;
+  for (const row of answer.split("\n")) {
+    if (row.trimStart().startsWith("|") && !TABLE_RULE.test(row)) {
+      const cells = cellTexts(row, offset);
+      const forms = cells.map(([from, to]) => anchorForm(answer.slice(from, to)));
+      const picked = [];
+      for (const part of wanted) {
+        const index = forms.findIndex((form, i) => i > (picked.at(-1) ?? -1) && (form === part || (Array.from(part).length >= CELL_PART_CHARS && form.includes(part))));
+        if (index < 0) break;
+        picked.push(index);
+      }
+      if (picked.length === wanted.length) rows.push((picked[0] === 0 ? picked.slice(1) : picked).map((index) => cells[index]));
+    }
+    offset += row.length + 1;
+  }
+  return rows.length === 1 ? rows[0] : [];
+}
+
+// --- The answer's sentences ---------------------------------------------------
+
+const LINE_PREFIX = /^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
+/** A source tag may stand between the end of a sentence and the space; it belongs to neither sentence. */
+const SENTENCE_SPLIT = /(?<=[.!?…])(["'”’»)\]]*)(?:\[S?\d+(?:\s*,\s*S?\d+)*\])*[ \t]+/gi;
+const PICTURES = /^(?:!\[[^\]\n]*\]\(picture:[A-Za-z0-9_-]{1,64}\)\s*)+$/;
+const FORMULA_OPENS = /^(?:\$\$|\\\[)/;
+const FORMULA_ENDS = /(?:\$\$|\\\])[ \t]*$/;
+const ABBREVIATIONS = new Set(("z.b u.a d.h u.u i.d.r ggf bzw ca etc usw vgl evtl inkl exkl nr abb tab bspw dr prof "
+  + "mr mrs ms st vs approx e.g i.e cf fig no inc ltd co al jr sr ph.d").split(" "));
+const QUANTITIES = new Set("tsd mio mill mrd bn bln".split(" "));
+const CURRENCY = /^\s*(?:[$€£¥₹₽₩₺₫₴₦₱₪]|(?:USD|EUR|GBP|CHF|JPY|CNY|RMB|CAD|AUD|NZD|SEK|NOK|DKK|PLN|CZK|HUF|INR)(?![\p{L}\p{N}_]))/iu;
+/** "am 10. Oktober", "der 3. Platz": after a short number these words go on with the sentence. */
+const ORDINAL_FOLLOWERS = new Set(("januar jänner februar märz marts april mai maj juni juli august september oktober november dezember december "
+  + "jan feb mär mrz apr jun jul aug sep sept okt nov dez jahrhundert jahrhunderts jahrtausend platz rang stelle mal "
+  + "klasse liga runde etappe spieltag tag woche quartal auflage stock stockwerk etage geburtstag jahrestag lauf").split(" "));
+const words = (text) => text.split(/\s+/).filter(Boolean).length;
+
+/** Whether the full stop that ends `fragment` ends no sentence: an abbreviation, an initial, an ordinal. */
+function goesOn(fragment, following) {
+  const text = fragment.trimEnd();
+  if (!text.endsWith(".")) return false;
+  const token = /\S+$/.exec(text.slice(0, -1))?.[0].toLowerCase().replace(/^[("'“„«]+|[("'“„«]+$/g, "");
+  if (!token) return false;
+  if (/^\p{L}$/u.test(token)) return true;
+  const word = token.replace(/^\.+|\.+$/g, "");
+  if (ABBREVIATIONS.has(word)) return true;
+  const next = /^[\s*_~]*(\p{L}+)/u.exec(following)?.[1].toLowerCase();
+  if (/^\d{1,3}$/.test(word.replace(/^[*_~]+|[*_~]+$/g, "")) && ORDINAL_FOLLOWERS.has(next)) return true;
+  return QUANTITIES.has(word) && CURRENCY.test(following);
+}
+
+function sentenceSpans(text) {
+  const raw = [];
+  let start = 0;
+  for (const match of text.matchAll(SENTENCE_SPLIT)) {
+    const end = match.index + match[0].length;
+    if (end < text.length && /^\p{Lowercase}/u.test(text.slice(end))) continue;
+    raw.push([start, match.index + match[1].length]);
+    start = end;
+  }
+  if (start < text.length) raw.push([start, text.length]);
+  const spans = [];
+  for (const span of raw) {
+    const before = spans.at(-1);
+    if (before && (goesOn(text.slice(...before), text.slice(span[0])) || words(text.slice(...span)) < MIN_SENTENCE_WORDS)) before[1] = span[1];
+    else spans.push([...span]);
+  }
+  return spans;
+}
+
+function tableCells(row) {
+  const borders = [-1];
+  for (let at = 0; at < row.length; at += 1) if (row[at] === "|" && /\\*$/.exec(row.slice(0, at))[0].length % 2 === 0) borders.push(at);
+  if (borders.length === 1) return [];
+  const spans = [...borders, row.length].slice(0, -1).map((border, index) => [border + 1, borders[index + 1] ?? row.length]);
+  if (!row.slice(...spans[0]).trim()) spans.shift();
+  if (spans.length && !row.slice(...spans.at(-1)).trim()) spans.pop();
+  return spans;
+}
+
+const isRule = (row, cells) => cells.every((cell) => /^:?-+:?$/.test(row.slice(...cell).trim()));
+
+/** Every sentence and table cell that can carry a mark, as [start, end]. Headings, code and formulas cannot. */
+export function sentencesOf(answer) {
+  const spans = [];
+  const lines = answer.split("\n");
+  let fenced = false;
+  let formula = false;
+  let columns = 0;
+  let next = 0;
+  const add = (from, text) => {
+    const begin = from + text.length - text.trimStart().length;
+    spans.push([begin, begin + text.trim().length]);
+  };
+  lines.forEach((row, index) => {
+    const start = next;
+    next += row.length + 1;
+    const text = row.trim();
+    if (/^(?:```|~~~)/.test(text)) {
+      fenced = !fenced;
+      return;
+    }
+    if (formula) {
+      formula = !FORMULA_ENDS.test(text);
+      return;
+    }
+    if (!fenced && FORMULA_OPENS.test(text)) {
+      formula = !FORMULA_ENDS.test(text.slice(2));
+      return;
+    }
+    if (!fenced && text) {
+      const cells = tableCells(row);
+      const below = lines[index + 1] ?? "";
+      const rule = tableCells(below);
+      if (cells.length && cells.length === rule.length && isRule(below, rule)) {
+        columns = cells.length;
+        return;
+      }
+      if (columns && cells.length) {
+        if (!isRule(row, cells)) for (const [from, to] of cells.slice(0, columns)) if (row.slice(from, to).trim()) add(start + from, row.slice(from, to));
+        return;
+      }
+    }
+    columns = 0;
+    if (fenced || !text || /^[#|]/.test(text) || /^[-*_\s]{3,}$/.test(text) || PICTURES.test(text)) return;
+    const prefix = LINE_PREFIX.exec(row)[0].length;
+    const content = row.slice(prefix);
+    for (const [from, to] of sentenceSpans(content)) if (words(content.slice(from, to)) >= MIN_SENTENCE_WORDS) add(start + prefix + from, content.slice(from, to));
+  });
+  return spans;
+}
+
+/** A sentence as the page shows it, for telling which of several equal ones is meant. */
+const shownSentence = (text) => text.trim()
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+  .replace(/\*\*\*|\*\*|___|__|~~|`/g, "").replaceAll("*", "")
+  .replace(/(^|[\s(["'])_([^_\n]+)_(?=$|[\s).,;:!?\]"'])/g, "$1$2")
+  .replace(/\[S?\d+(?:\s*,\s*S?\d+)*\]/gi, " ")
+  .replace(/\s+([.,;:!?])/g, "$1")
+  .replace(/[“”„‘’«»]/g, '"').toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+
+const clip = (text, limit) => shorten(text.trim(), limit, "...");
+
+/**
+ * One reviewer's marks on the sentences of `answer`, in the page's shape:
+ * `claims`, one per marked sentence, and `unplaced`, the marks whose words the
+ * answer does not hold, holds twice or only where nothing can be marked.
+ */
+export function placeMarks(answer, model, marks) {
+  const spans = sentencesOf(answer);
+  const anchors = spans.map(([from, to]) => clip(answer.slice(from, to), ANCHOR_CHARS));
+  const claims = new Map();
+  const unplaced = [];
+  marks.forEach((mark, at) => {
+    const found = locateQuote(answer, mark.quote);
+    const places = found ? [found] : mark.quote.includes("|") ? locateCells(answer, mark.quote) : [];
+    const hits = spans.flatMap(([from, to], index) => places.filter((place) => from < place[1] && place[0] < to).map((place) => ({ index, from, to, place })));
+    const item = { model, kind: mark.kind, note: mark.note, ...(mark.source ? { source: mark.source } : {}), mark: at + 1 };
+    if (!hits.length || hits.length > MAX_MARK_SENTENCES) {
+      unplaced.push({ ...item, quote: mark.quote });
+      return;
+    }
+    for (const { index, from, to, place } of hits) {
+      if (!claims.has(index)) {
+        const shown = shownSentence(anchors[index]);
+        claims.set(index, {
+          anchor: anchors[index], audit: true, kind: mark.kind, agree: [], dissent: [],
+          sentence_id: index + 1, anchor_occurrence: anchors.slice(0, index).filter((other) => shownSentence(other) === shown).length,
+        });
+      }
+      const claim = claims.get(index);
+      const target = clip(answer.slice(Math.max(place[0], from), Math.min(place[1], to)).replace(LINK, "$1"), TARGET_CHARS);
+      const said = { ...item, ...(target ? { target } : {}) };
+      // Two cells of one row may read alike.
+      if (!claim.dissent.some((other) => other.mark === said.mark && other.target === said.target)) claim.dissent.push(said);
+      if (severity(mark.kind) > severity(claim.kind)) claim.kind = mark.kind;
+    }
+  });
+  return { claims: [...claims.keys()].sort((a, b) => a - b).map((index) => claims.get(index)), unplaced };
+}

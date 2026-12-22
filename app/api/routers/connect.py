@@ -735,6 +735,8 @@ async def pass_through(request: Request, device_id: str, path: str):
         return refuse("too_large")
     if route.answer == "stream":
         reason = _model_allowed(body, providers)
+        if route.both_plans and not reason and len(providers) < len(connect_access.PROVIDERS):
+            reason = "disabled"
         if reason:
             return refuse(reason)
     if line is None:

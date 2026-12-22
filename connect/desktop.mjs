@@ -223,7 +223,7 @@ export class Desktop {
   receive(line) {
     const [command, value] = String(line).trim().split(" ");
     if (command === "stop_run" && CHAT.test(value || "")) {
-      const answer = this.app?.runs.running.get(value);
+      const [answer] = this.app?.runs.of(value) || [];
       if (answer) this.app.runs.stop(value, answer.request);
     } else if (command === "power") setPower(value === "mains");
     else if (COMMANDS.includes(command)) return this[command]();

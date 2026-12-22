@@ -1,0 +1,118 @@
+// App.limits: what is left of each of the user's own plans, as the Limits
+// window shows it (sidebar-quota.js draws it, also for the ring). Numbers in,
+// words out; nothing here touches the page or asks a computer.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const t = (text, vars) => App.t(text, vars);
+  const MINUTE = 60000;
+  const HOUR = 60 * MINUTE;
+  // A state older than this is said with its time and drawn in grey.
+  const OLD_MS = 15 * MINUTE;
+  const LENGTH = { five_hour: 5 * HOUR, seven_day: 7 * 24 * HOUR };
+  const NAME = { five_hour: "5 hours", seven_day: "Week" };
+  // ChatGPT first: the order the window keeps, whatever is connected.
+  const ORDER = ["chatgpt", "claude"];
+
+  const stateOf = share => (share <= 0 ? "out" : share <= 0.25 ? "low" : "ok");
+
+  // When a window runs empty if the use goes on as it did since it began, or
+  // 0 when there is nothing to warn of. `left`: the share left at `at`.
+  // Early in a window, or after little use, a pace says nothing yet; and an
+  // end shortly before the refill is no news.
+  function pace({ left, at, resetsAt, length }) {
+    const start = resetsAt - length;
+    const elapsed = at - start;
+    const used = 1 - left;
+    if (!(length > 0) || !(at < resetsAt) || !(left > 0) || elapsed < 0.15 * length || used < 0.15 - 1e-9) return 0;
+    const empty = start + elapsed / used;
+    return resetsAt - empty >= 0.1 * length ? empty : 0;
+  }
+
+  // Said as roughly as it is known: the quarter of an hour for a window of
+  // five hours, else the day.
+  function paceWords(empty, length, now = Date.now()) {
+    if (!empty || empty <= now) return "";
+    const clock = () => App.format.time(Math.round(empty / (15 * MINUTE)) * 15 * MINUTE);
+    if (length <= LENGTH.five_hour) return t("At this pace, lasts until {time}", { time: clock() });
+    const day = new Date(empty);
+    if (day.toDateString() !== new Date(now).toDateString()) return t("At this pace, lasts until {day}", { day: App.format.weekday(empty) });
+    return day.getHours() >= 17 ? t("At this pace, lasts until this evening") : t("At this pace, lasts until {time}", { time: clock() });
+  }
+
+  function asOf(at, now) {
+    if (!at) return "";
+    const day = new Date(at);
+    return day.toDateString() === new Date(now).toDateString() ? t("as of {time}", { time: App.format.time(at) })
+      : t("as of {time}", { time: App.format.dateTime(at) });
+  }
+
+  function rowsOf(device, plan, at, old, now) {
+    return App.connect.usage(device, plan).map(item => {
+      const length = LENGTH[item.window];
+      const row = { id: item.window, name: NAME[item.window], full: item.full };
+      // Refilled since the last state: the old number no longer holds.
+      if (item.over) return { ...row, over: true, full: "" };
+      const empty = old ? 0 : pace({ left: item.share, at: at || now, resetsAt: Date.parse(item.resetsAt), length });
+      return { ...row, share: item.share, left: item.left, state: old ? "old" : stateOf(item.share), pace: paceWords(empty, length, now) };
+    });
+  }
+
+  function stateTime(device, plan) {
+    return Date.parse(device.providers[plan]?.usageAt || device.lastSeen) || 0;
+  }
+
+  // One entry per account: the same account on two computers has one state,
+  // the newer one. Accounts that differ carry their computer's name.
+  function accounts(plan, now) {
+    const found = new Map();
+    for (const device of App.connect.devices()) {
+      const provider = device.providers[plan];
+      if (!provider || !["ready", "limited"].includes(provider.state)) continue;
+      const at = stateTime(device, plan);
+      const key = provider.account || device.id;
+      const known = found.get(key);
+      if (!known || at > known.at || (at === known.at && device.online && !known.device.online)) found.set(key, { device, provider, at });
+    }
+    const list = [...found.values()];
+    return list.map(({ device, provider, at }) => {
+      const old = !device.online || !at || now - at > OLD_MS;
+      // Only an answer brings ChatGPT's state: it always says from when it is.
+      const dated = rows => rows.length && (old || (plan === "chatgpt" && provider.usageAt));
+      const tariff = provider.plan.replace(/^\w/, letter => letter.toUpperCase());
+      const rows = rowsOf(device, plan, at, old, now);
+      return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
+        about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
+        manage: App.connect.PROVIDERS[plan].usage, rows };
+    });
+  }
+
+  // { sources, joins }: the connected plans, then those still to connect.
+  function plans(now = Date.now()) {
+    const { connect } = App;
+    const allowed = connect?.allowed?.() || [];
+    const sources = [], joins = [];
+    for (const plan of ORDER.filter(id => allowed.includes(id))) {
+      const own = accounts(plan, now);
+      sources.push(...own);
+      if (!own.length && ["ready", "failed"].includes(connect.status())) joins.push({ plan, label: connect.PROVIDERS[plan].join });
+    }
+    return { sources, joins };
+  }
+
+  // What the ring shows while a plan answers the next message: its window
+  // that ends first. `share` is null as long as nobody knows.
+  function ring(plan, device, now = Date.now()) {
+    const provider = App.connect.PROVIDERS[plan].name;
+    const found = device && App.connect.devices().find(item => item.id === device);
+    const at = found ? stateTime(found, plan) : 0;
+    const old = !found?.online || !at || now - at > OLD_MS;
+    const row = (found ? rowsOf(found, plan, at, old, now) : []).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
+    if (!row) return { share: null, state: "old", label: t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
+    const vars = { provider, share: row.left };
+    return { share: row.share, state: row.state, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
+      : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
+  }
+
+  App.limits = Object.freeze({ pace, paceWords, stateOf, plans, ring, LENGTH });
+})();

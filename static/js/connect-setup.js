@@ -1,0 +1,1019 @@
+// App.connectSetup: how the user's own Claude or ChatGPT plan comes into
+// consens (docs/connect.md). Three things to look at, one knowledge
+// (connect.js):
+//
+//   open()    the set-up: one window that goes from picture to picture by
+//             itself as the computer reports. Closing it loses nothing;
+//   usage()   what is left of the plan the next message uses, from the line
+//             at the composer;
+//   Settings › Connections: the computers with their plans.
+//
+// The page never handles a sign-in. For ChatGPT it asks the computer to open
+// OpenAI's own page there; for Claude it only links to Anthropic's guide.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const connect = App.connect;
+  const scene = App.connectScene;
+  if (!connect || !scene) return;
+  const { PROVIDERS } = connect;
+  const WELCOME_KEY = "consensio.planWelcome.v1";
+  const CLAUDE_SETUP = "https://code.claude.com/docs/en/setup";
+  const CLAUDE_SIGN_IN = "https://code.claude.com/docs/en/authentication";
+  // A line's life counts from its arrival: against `expires_at`, a computer
+  // whose clock runs fast would see every new line as over.
+  const LINE_LASTS = 10 * 60000;
+  const POLL_MS = 2500;
+  const REST_POLL_MS = 6000;
+  // A program that has just connected needs a moment for its line to consens.
+  const ARRIVAL_MS = 30000;
+  // How long a closed window still looks for the computer after a download.
+  const DOWNLOAD_MS = 15 * 60 * 1000;
+  const t = (text, vars) => App.t(text, vars);
+
+  const PLATFORMS = [["mac", "Mac"], ["windows", "Windows"], ["linux", "Linux"]];
+  // Whole sentences per system: "your Mac" and "your PC" do not take the same
+  // words around them in every language.
+  const WORDS = {
+    mac: {
+      lead: "A small app on your Mac connects it. You can write from anywhere.",
+      download: "Download for Mac", other: "Download for Windows", here: "Connect this Mac",
+      what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
+      get: "Open consens in your downloads", open: "Confirm your account there. Then it goes on here by itself.", again: "Download again",
+      update: "Update consens on your Mac", newer: "Download the new version and open it. Your chats and sign-ins stay.",
+      waiting: "Waiting for your Mac", connected: "Your Mac is connected", joining: "Your Mac is being connected",
+      confirm: "Confirm your account in consens on your Mac.",
+      awake: "Your Mac has to be on and awake for this.",
+      keys: "Your sign-ins stay on your Mac", running: "The menu bar shows what is running.",
+      signing: "Sign-in open on your Mac", line: "Connect your Mac in the terminal",
+      where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and confirm your account.",
+    },
+    windows: {
+      lead: "A small app on your PC connects it. You can write from anywhere.",
+      download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC",
+      what: "What happens on my PC?", whatTitle: "What happens on your PC",
+      get: "Install consens from the Microsoft Store", open: "Open it there and confirm your account. Then it goes on here by itself.", again: "Open the Store again",
+      update: "Update consens on your PC", newer: "The new version is in the Microsoft Store. Your chats and sign-ins stay.",
+      waiting: "Waiting for your PC", connected: "Your PC is connected", joining: "Your PC is being connected",
+      confirm: "Confirm your account in consens on your PC.",
+      awake: "Your PC has to be on and awake for this.",
+      keys: "Your sign-ins stay on your PC", running: "The taskbar shows what is running.",
+      signing: "Sign-in open on your PC", line: "Connect your PC with PowerShell",
+      where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and confirm your account.",
+    },
+    linux: {
+      lead: "A small app on your computer connects it. You can write from anywhere.",
+      download: "", other: "", here: "Connect this computer",
+      what: "What happens on my computer?", whatTitle: "What happens on your computer",
+      get: "", open: "", again: "", update: "Update consens on your computer", newer: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
+      confirm: "Confirm your account in consens on your computer.",
+      awake: "Your computer has to be on and awake for this.",
+      keys: "Your sign-ins stay on your computer", running: "",
+      signing: "Sign-in open on the computer", line: "Connect your computer in the terminal",
+      where: "Open a terminal, paste this line, press Enter and confirm your account.",
+    },
+  };
+
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+  // Names, addresses and commands are never translated.
+  function data(tag, className, text) {
+    const element = node(tag, className, text);
+    element.translate = false;
+    element.setAttribute("data-i18n-skip", "");
+    return element;
+  }
+  function button(className, text, run) {
+    const element = node("button", className, text);
+    element.type = "button";
+    if (run) element.addEventListener("click", run);
+    return element;
+  }
+  function link(className, text, href) {
+    const element = node("a", className, text);
+    Object.assign(element, { href, target: "_blank", rel: "noopener" });
+    return element;
+  }
+  function write(element, text) {
+    if (element.textContent !== t(text)) element.textContent = text;
+  }
+  function mark(plan) {
+    const holder = node("span", "connect-mark");
+    holder.setAttribute("aria-hidden", "true");
+    const logo = App.createModelMark?.(PROVIDERS[plan].family);
+    if (logo) holder.append(logo);
+    return holder;
+  }
+  // A coloured dot and quiet words: the one way a state is shown here.
+  function stateLine(tone, words) {
+    const line = node("p", "connect-state");
+    line.dataset.tone = tone;
+    const dot = node("span", "connect-dot");
+    dot.setAttribute("aria-hidden", "true");
+    line.append(dot, node("span", "", words));
+    return line;
+  }
+  const spinner = () => {
+    const turning = node("span", "connect-spin");
+    turning.setAttribute("aria-hidden", "true");
+    return turning;
+  };
+  const planName = value => String(value || "").replace(/^\w/, letter => letter.toUpperCase());
+
+  // Until a key is used: also a window the program on the computer opened.
+  let byPointer = true;
+  document.addEventListener("pointerdown", () => { byPointer = true; }, { capture: true, passive: true });
+  document.addEventListener("keydown", () => { byPointer = false; }, { capture: true });
+
+  const agent = navigator.userAgent || "";
+  const handheld = () => /iPhone|iPad|iPod|Android/i.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1);
+  const platformHere = () => (/Windows/i.test(agent) ? "windows" : /Linux|X11|CrOS/i.test(agent) ? "linux" : "mac");
+  const site = () => String(window.APP_SITE_URL || window.location.origin).replace(/\/+$/, "");
+
+  // --- The set-up --------------------------------------------------------------
+
+  // `view`: the picture the user chose (invite, what, wait, line); what the
+  // computer reports goes over it. `known`: the computers that stood there
+  // when another one was asked for. `arrived`: when the computer came.
+  const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, error: "", update: "", welcome: false,
+    started: false, arrived: 0, loadedAt: 0, handing: null };
+  // `build`: the program that was downloaded last, a key of connect.app().
+  const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
+  let ui = null;
+  let timer = 0;
+
+  const computer = () => connect.devices().find(device => device.id === flow.device) || null;
+  const planState = plan => computer()?.providers[plan] || { state: "absent", detail: "", plan: "" };
+  const usable = plan => ["ready", "limited"].includes(planState(plan).state);
+  // The plan that was asked for comes first.
+  const order = () => [flow.plan, ...connect.allowed()].filter((plan, index, all) => plan && all.indexOf(plan) === index);
+  const system = () => (computer() ? connect.systemOf(computer().platform) : flow.platform);
+  const say = () => WORDS[system()];
+
+  // Which picture is due follows from what is known, never from a counter.
+  function viewNow() {
+    if (flow.handing) return "joining";
+    if (flow.update) return handheld() ? "elsewhere" : flow.view === "wait" ? "wait" : connect.app(flow.platform) ? "update" : "line";
+    const device = computer();
+    if (device) {
+      if (flow.welcome) return "welcome";
+      if (device.online) return "connected";
+      return Date.now() - flow.arrived < ARRIVAL_MS ? "joining" : "away";
+    }
+    return handheld() ? "phone" : flow.view;
+  }
+
+  // The computer the set-up goes on with: the one named, else one that is
+  // reachable; none while another one is to be added.
+  function adoptComputer() {
+    const devices = connect.devices();
+    if (flow.device && connect.status() === "ready" && !devices.some(device => device.id === flow.device)) flow.device = "";
+    if (flow.device || flow.update) return;
+    const found = flow.known ? devices.find(device => !flow.known.includes(device.id)) : devices.find(device => device.online);
+    if (found) flow.device = found.id;
+  }
+
+  function build() {
+    if (ui) return;
+    const dialog = node("dialog", "modal connect-dialog");
+    dialog.id = "connectDialog";
+    dialog.setAttribute("aria-labelledby", "connectTitle");
+    const sheet = node("div", "modal-content connect-sheet");
+    const close = button("connect-round connect-close", undefined, () => App.modalDialog.close(dialog));
+    close.setAttribute("aria-label", "Close");
+    close.append(scene.icon("close"));
+    const back = button("connect-round connect-back", undefined, () => go(flow.from || "invite"));
+    back.setAttribute("aria-label", "Back");
+    back.append(scene.icon("back"));
+    const frame = node("div", "connect-frame");
+    const live = node("p", "visually-hidden");
+    live.setAttribute("role", "status");
+    sheet.append(back, frame, close, live);
+    dialog.append(sheet);
+    document.body.append(dialog);
+    ui = { dialog, sheet, frame, back, close, live, view: null, key: "", name: "" };
+    App.modalDialog.bind(dialog, { onClose: closed });
+    dialog.addEventListener("keydown", () => delete dialog.dataset.byPointer, { capture: true });
+    dialog.addEventListener("pointerdown", () => { dialog.dataset.byPointer = ""; }, { capture: true, passive: true });
+  }
+
+  function go(view) {
+    flow.from = view === "what" || view === "line" ? viewNow() : "";
+    flow.view = view;
+    flow.error = "";
+    if (view === "line") pair();
+    draw();
+    poll();
+  }
+
+  // The new picture appears over the old one, which stands until it is
+  // covered: the laptop and the button are in the same place in both, so
+  // only what differs is seen to change.
+  function show(view) {
+    const old = ui.view;
+    for (const left of Array.from(ui.frame.children)) if (left !== old) left.remove();
+    ui.frame.append(view);
+    ui.view = view;
+    if (!old) return;
+    old.inert = true;
+    old.setAttribute("aria-hidden", "true");
+    old.querySelector("#connectTitle")?.removeAttribute("id");
+    if (!ui.dialog.open || App.motion?.reduced?.() || typeof view.animate !== "function") { old.remove(); return; }
+    const motion = view.animate([{ opacity: 0 }, { opacity: 1 }],
+      { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") ?? "ease-out" });
+    motion.finished.then(() => old.remove(), () => old.remove());
+  }
+
+  function draw() {
+    if (!ui) return;
+    adoptComputer();
+    const name = viewNow();
+    const view = VIEWS[name];
+    const key = `${name} ${JSON.stringify(view.key?.() ?? "")}`;
+    ui.back.hidden = !(name === "what" || (name === "line" && flow.from));
+    if (ui.key !== key) {
+      const active = document.activeElement;
+      const held = ui.dialog.contains(active) && active !== ui.dialog && active !== ui.close;
+      const focus = held ? active.dataset.focus || "" : "";
+      const moved = ui.name !== name;
+      ui.key = key;
+      ui.name = name;
+      ui.dialog.dataset.view = name;
+      const element = node("div", "connect-view");
+      element.append(...view.draw());
+      show(element);
+      if (ui.dialog.open) {
+        if (held || document.activeElement === document.body) {
+          (focus && element.querySelector(`[data-focus="${focus}"]`) || focusTarget())?.focus({ preventScroll: true });
+        }
+        if (moved) ui.live.textContent = element.querySelector("#connectTitle")?.textContent || "";
+      }
+    }
+    view.refresh?.(ui.view);
+  }
+
+  function focusTarget() {
+    return ui.view?.querySelector("[data-main]:not([disabled]):not([hidden])") || ui.view?.querySelector("button:not([disabled]):not([hidden]), a[href]") || ui.close;
+  }
+
+  // --- The parts of a picture
+
+  const headline = text => {
+    const title = connect.title(node("h2", "connect-title"), text);
+    title.id = "connectTitle";
+    return title;
+  };
+  const lead = text => node("p", "connect-lead", text);
+  function big(label, run, { icon = "", logo = "", light = false, href = "", focus = "main" } = {}) {
+    const press = href ? toProgram(node("a", "connect-btn"), href) : button("connect-btn");
+    if (run) press.addEventListener("click", run);
+    press.classList.toggle("is-light", light);
+    if (!light) press.dataset.main = "";
+    press.dataset.focus = focus;
+    if (icon) press.append(scene.icon(icon));
+    if (logo) press.append(mark(logo));
+    press.append(node("span", "", label));
+    return press;
+  }
+  function waiting(label) {
+    const pill = node("p", "connect-wait");
+    pill.append(spinner(), node("span", "", label));
+    return pill;
+  }
+  function foot(...parts) {
+    const line = node("p", "connect-foot");
+    line.append(...parts.filter(Boolean));
+    return line;
+  }
+  const quiet = (label, run, focus) => {
+    const press = button("connect-link", label, run);
+    press.dataset.focus = focus;
+    return press;
+  };
+  // The end of a picture always stands at the bottom of the window.
+  function end(...parts) {
+    const block = node("div", "connect-end");
+    block.append(...parts.filter(Boolean));
+    return block;
+  }
+  function body(...parts) {
+    const block = node("div", "connect-body");
+    block.append(...parts.filter(Boolean));
+    return block;
+  }
+
+  function invitation() {
+    const plans = connect.allowed();
+    return plans.length > 1 ? "Use your Claude and ChatGPT plans in consens"
+      : plans[0] === "claude" ? "Use your Claude plan in consens" : "Use your ChatGPT plan in consens";
+  }
+
+  // A file for the Mac; for Windows a page of the Store, which stands beside
+  // this one.
+  function toProgram(anchor, href) {
+    return Object.assign(anchor, flow.platform === "windows" ? { href, target: "_blank", rel: "noopener" } : { href, download: "" });
+  }
+
+  const programs = () => ["mac", "mac_intel", "windows"].map(system => connect.app(system));
+
+  // The one main way for this system: the download where there is a program
+  // for it, else the line for the terminal.
+  function wayIn() {
+    const words = say(), href = connect.app(flow.platform);
+    return href ? big(words.download, () => downloading(flow.platform), { icon: "download", href }) : big(words.here, () => go("line"));
+  }
+  // The other Mac program; whoever took the wrong one finds it while waiting.
+  function otherMac() {
+    if (flow.platform !== "mac") return null;
+    const build = flow.view === "wait" && flow.build === "mac_intel" ? "mac" : "mac_intel";
+    const href = connect.app(build);
+    if (!href || !connect.app("mac")) return null;
+    const other = toProgram(node("a", "connect-link", build === "mac" ? "Mac with Apple chip" : "Mac with Intel processor"), href);
+    other.dataset.focus = "other-mac";
+    other.addEventListener("click", () => downloading(build));
+    return other;
+  }
+  function downloading(build) {
+    flow.build = build;
+    flow.loadedAt = Date.now();
+    App.trackAppEvent?.("app_connect_download");
+    // The click itself starts the download first.
+    setTimeout(() => go("wait"), 0);
+  }
+
+  function sendLink(address) {
+    const canShare = App.native?.can?.("share") || typeof navigator.share === "function";
+    const main = canShare ? big("Send the link to my computer", () => App.share({ title: "consens.io", url: address }))
+      : big("Copy the link", () => App.userMemory.copy(address, main.lastChild));
+    return main;
+  }
+
+  function plansOnScreen() {
+    const ready = connect.allowed().filter(usable);
+    return computer() ? ready : connect.allowed();
+  }
+
+  const VIEWS = {
+    invite: {
+      key: () => [connect.allowed(), flow.platform, programs()],
+      draw() {
+        const words = say();
+        const other = { mac: "windows", windows: "mac" }[flow.platform];
+        return [scene.stage({ platform: flow.platform, plans: connect.allowed() }), body(headline(invitation()), lead(words.lead),
+          end(wayIn(), foot(otherMac(), quiet(words.what, () => go("what"), "what"),
+            other && !otherMac() && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
+      },
+    },
+    what: {
+      key: () => [flow.platform, connect.app(flow.platform), connect.guide()],
+      draw() {
+        const words = say(), app = connect.app(flow.platform);
+        const facts = node("ul", "connect-facts");
+        for (const [icon, title, text] of [
+          ["folder", "A folder of its own", "consens works only there, not in your other files."],
+          ["lock", words.keys, "consens.io never gets to see them."],
+          ["pause", "Stop at any time", app && words.running ? words.running : "You can disconnect the computer in Settings."],
+          // Measured for the program that is downloaded, which stands for it.
+          ...(app ? [["light", "Hardly noticeable", "In the background it needs less memory than a browser tab."]] : []),
+        ]) {
+          const fact = node("li", "connect-fact"), said = node("div");
+          said.append(node("h3", "", title), node("p", "", text));
+          fact.append(scene.icon(icon), said);
+          facts.append(fact);
+        }
+        return [body(headline(words.whatTitle), facts, end(wayIn(), foot(node("span", "", words.awake), connect.guide() && link("connect-link", "More about this", connect.guide()))))];
+      },
+    },
+    wait: {
+      key: () => [flow.platform, flow.build, programs()],
+      draw() {
+        const words = say();
+        const again = toProgram(node("a", "connect-link", words.again), connect.app(flow.build) || connect.app(flow.platform));
+        again.dataset.focus = "again";
+        return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
+          lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
+          end(waiting(words.waiting), foot(again, otherMac())))];
+      },
+    },
+    line: { key: () => [flow.update], draw: drawLine, refresh: refreshLine },
+    update: {
+      key: () => [flow.platform, programs()],
+      draw: () => [scene.stage({ platform: flow.platform }), body(headline(say().update), lead(say().newer), end(wayIn(), foot(otherMac())))],
+    },
+    // On a phone there is nothing to download: the link goes to the computer.
+    elsewhere: {
+      key: () => [flow.platform],
+      draw: () => [scene.stage({ platform: flow.platform }), body(headline(say().update), lead("Open this link there. Your chats and sign-ins stay."),
+        end(sendLink(`${site()}/app?connect=desktop-update`)))],
+    },
+    phone: {
+      key: () => [connect.allowed()],
+      draw() {
+        return [scene.stage({ platform: "", plans: connect.allowed() }), body(headline(invitation()),
+          lead("Set it up once on your computer, then you can write from here too."), end(sendLink(`${site()}/app#connect`), foot(node("span", "", "Or open consens.io there"))))];
+      },
+    },
+    joining: {
+      key: () => [system(), flow.error],
+      draw() {
+        const words = say();
+        return [scene.stage({ platform: system() }), body(headline(words.joining), lead(flow.error || (flow.handing ? words.confirm : "One moment, then it goes on.")),
+          end(flow.error ? big("Try again", () => handOver(flow.handing)) : waiting(words.waiting)))];
+      },
+    },
+    away: {
+      key: () => [computer()?.name, connect.guide()],
+      draw: () => [scene.stage({ platform: system(), plans: connect.allowed(), away: true }),
+        body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."),
+          end(waiting(say().waiting), connect.guide() && foot(link("connect-link", "More about this", connect.guide("device_offline")))))],
+    },
+    connected: {
+      key: () => [flow.device, flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = planState(plan); return [plan, state, detail, tariff]; })],
+      draw: drawConnected,
+    },
+    // OpenAI asks for one message after the first sign-in: whose plan this is
+    // and where its usage is managed.
+    welcome: {
+      draw: () => [scene.stage({ platform: system(), plans: ["chatgpt"], check: true }), body(headline("You’re using your ChatGPT plan"),
+        lead("Messages to ChatGPT count towards your own plan and leave your consens allowance alone."),
+        end(big("Got it", () => App.modalDialog.close(ui.dialog)), foot(link("connect-link", "Manage usage", PROVIDERS.chatgpt.usage))))],
+    },
+  };
+
+  // --- Connected: one row per plan, one main button
+
+  function planRowIn(plan, hint, right) {
+    const row = node("li", "connect-plan");
+    row.append(...planCells(plan, hint, right));
+    return row;
+  }
+  function planCells(plan, hint, right) {
+    const words = node("span", "connect-plan-words");
+    words.append(data("strong", "", PROVIDERS[plan].name), node("small", "", hint));
+    return [scene.logo(plan), words, right];
+  }
+
+  // Claude signs in on its own: a quiet word and the way to its guide.
+  function claudeRowIn(provider) {
+    const [hint, href] = claudeRow(provider);
+    const guide = href ? link("connect-link connect-plan-link", "Show how", href) : node("span");
+    if (href) guide.setAttribute("aria-label", [PROVIDERS.claude.name, t("Show how")].join(": "));
+    return planRowIn("claude", hint, guide);
+  }
+  function claudeRow({ state, detail }) {
+    if (detail === "not_eligible") return ["Not with this account", null];
+    if (state === "absent") return ["Claude Code is missing", CLAUDE_SETUP];
+    if (detail === "update_required") return ["Claude Code is out of date", CLAUDE_SETUP];
+    if (state === "error") return ["Doesn’t work right now", null];
+    return ["Not signed in yet", CLAUDE_SIGN_IN];
+  }
+
+  function drawConnected() {
+    const words = say();
+    const plans = connect.allowed();
+    const ready = plans.filter(usable);
+    const rows = node("ul", "connect-plans");
+    let signIn = null, note = flow.error;
+    for (const plan of plans) {
+      const { state, detail, plan: tariff } = planState(plan);
+      if (usable(plan)) {
+        const done = node("span", "connect-ready");
+        done.append(scene.icon("ready"), node("span", "", state === "limited" ? "Used up" : "Ready to use"));
+        done.classList.toggle("is-limited", state === "limited");
+        rows.append(planRowIn(plan, tariff ? t("{plan} plan", { plan: planName(tariff) }) : "Signed in", done));
+      } else if (plan === "claude") rows.append(claudeRowIn(planState(plan)));
+      else if (state === "installing") rows.append(planRowIn(plan, "Being set up", spinner()));
+      else if (state === "signing_in" || flow.asked[plan]) rows.append(planRowIn(plan, words.signing, quiet("Open again", () => login(plan, flow.device), "login")));
+      else if (detail === "not_eligible") rows.append(planRowIn(plan, "Not with this account", quiet("Other account", () => login(plan, flow.device), "login")));
+      else {
+        signIn = big("Continue with ChatGPT", () => login(plan, flow.device), { logo: plan, light: ready.length > 0, focus: "login" });
+        if (state === "error" && !note) note = "That didn’t work. Try again.";
+      }
+    }
+    const said = note ? foot(node("span", "is-error", note)) : foot(node("span", "", words.awake));
+    return [scene.stage({ platform: system(), plans: plansOnScreen(), check: true }),
+      body(headline(ready.length > 1 && ready.length === plans.length ? "Everything is ready" : words.connected),
+        rows.childElementCount ? rows : lead("Sign in with your ChatGPT account, then you can start."), ready.length ? signIn : null,
+        end(ready.length ? big("Get started", start) : signIn, said))];
+  }
+
+  function start() {
+    flow.started = true;
+    if (usable("chatgpt") && !welcomed()) { markWelcomed(); flow.welcome = true; draw(); return; }
+    App.modalDialog.close(ui.dialog);
+  }
+
+  async function login(plan, device) {
+    flow.error = "";
+    flow.asked[plan] = true;
+    draw();
+    try {
+      await connect.request("POST", `/agent/connect/devices/${encodeURIComponent(device)}/providers/${plan}/login`);
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      flow.asked[plan] = false;
+      flow.error = refusal(error);
+    }
+    draw();
+    poll(POLL_MS);
+  }
+
+  function refusal(error) {
+    if (error?.code === "too_many_computers") return "You can connect up to five computers. Disconnect one in Settings first.";
+    if (error?.code === "device_offline") return "Your computer isn’t reachable. Wake it up, then try again.";
+    return App.userError(error, { fallback: "That didn’t work. Try again." });
+  }
+
+  // --- The line for the terminal ----------------------------------------------------
+
+  let line = null;
+  function drawLine() {
+    const tabs = node("div", "memory-segmented connect-platforms");
+    tabs.setAttribute("role", "radiogroup");
+    tabs.setAttribute("aria-label", "Your computer’s system");
+    const thumb = node("span", "memory-segmented-thumb");
+    thumb.setAttribute("aria-hidden", "true");
+    tabs.append(thumb);
+    const choose = id => { flow.platform = id; draw(); };
+    const radios = PLATFORMS.map(([id, name], index) => {
+      const radio = button("", undefined, () => choose(id));
+      radio.append(data("span", "", name));
+      radio.setAttribute("role", "radio");
+      radio.dataset.focus = `platform-${id}`;
+      radio.addEventListener("keydown", event => {
+        const move = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+        if (!move) return;
+        event.preventDefault();
+        const next = PLATFORMS[(index + move + PLATFORMS.length) % PLATFORMS.length][0];
+        choose(next);
+        tabs.querySelector(`[data-focus="platform-${next}"]`)?.focus();
+      });
+      tabs.append(radio);
+      return radio;
+    });
+    const title = headline("");
+    const where = lead("");
+    const snippet = node("div", "memory-snippet connect-command");
+    const code = data("code");
+    snippet.append(code);
+    const copy = big("Copy the line", () => App.userMemory.copy(code.textContent, copy.lastChild), { focus: "copy" });
+    const again = big("Get a new line", () => { pair(); draw(); focusTarget()?.focus({ preventScroll: true }); }, { focus: "copy" });
+    const state = stateLine("waiting", "");
+    state.lastChild.setAttribute("data-i18n-skip", "");
+    line = { tabs, radios, title, where, snippet, code, copy, again, state };
+    return [body(title, tabs, where, snippet, end(copy, again, state))];
+  }
+
+  function refreshLine() {
+    const { tabs, radios, title, where, snippet, code, copy, again, state } = line;
+    const index = PLATFORMS.findIndex(([id]) => id === flow.platform);
+    tabs.style.setProperty("--segment", String(index));
+    radios.forEach((radio, at) => { radio.setAttribute("aria-checked", String(at === index)); radio.tabIndex = at === index ? 0 : -1; });
+    write(title, flow.update ? WORDS[flow.platform].update : WORDS[flow.platform].line);
+    write(where, WORDS[flow.platform].where);
+    const command = flow.pairing?.commands?.[flow.platform] || "";
+    const over = expired();
+    // The place of the line is kept while the first one is on its way.
+    code.textContent = command || " ";
+    snippet.classList.toggle("is-over", over);
+    copy.hidden = over || Boolean(flow.error);
+    copy.disabled = !command;
+    again.hidden = !over && !flow.error;
+    state.dataset.tone = flow.error || over ? "off" : "waiting";
+    const minutes = flow.pairing ? Math.max(1, Math.ceil((flow.pairing.ends - Date.now()) / 60000)) : 0;
+    const text = flow.error ? t(flow.error) : over ? t("This line is no longer valid.")
+      : !command ? t("Preparing your line…")
+        : minutes === 1 ? t("The line is valid for one more minute.")
+          : t("The line is valid for {minutes} more minutes.", { minutes });
+    if (state.lastChild.textContent !== text) state.lastChild.textContent = text;
+  }
+
+  const expired = () => Boolean(flow.pairing) && flow.pairing.ends <= Date.now();
+
+  // A code that is still valid serves again when the window comes back.
+  async function pair() {
+    if (flow.making || (flow.pairing && !expired())) return;
+    flow.making = true;
+    flow.error = "";
+    flow.pairing = null;
+    try {
+      const made = await connect.request("POST", "/agent/connect/pairings", {});
+      if (!made?.pairing_id || !made.commands) throw new Error("That didn’t work. Try again.");
+      flow.pairing = { ...made, ends: Date.now() + LINE_LASTS };
+    } catch (error) {
+      if (error?.name !== "AbortError") flow.error = refusal(error);
+    } finally {
+      flow.making = false;
+    }
+    draw();
+    poll(POLL_MS);
+  }
+
+  // --- Looking after what is awaited ---------------------------------------------------
+
+  const settled = () => Boolean(computer()?.online) && connect.allowed().every(usable);
+  const codeOut = () => viewNow() === "line" && Boolean(flow.pairing) && !expired();
+
+  // While the window is open; closed, only for what the user has started.
+  function poll(wait = null) {
+    clearTimeout(timer);
+    timer = 0;
+    if (!ui || flow.handing || (settled() && !flow.update)) return;
+    const open = ui.dialog.open;
+    const started = codeOut() || Object.values(flow.asked).some(Boolean) || (!flow.device && Date.now() - flow.loadedAt < DOWNLOAD_MS);
+    if (!open && !started) return;
+    timer = setTimeout(look, wait ?? (open ? POLL_MS : REST_POLL_MS));
+  }
+
+  async function look() {
+    // Nobody looks: comeBack() asks again with the first look.
+    if (document.visibilityState === "hidden") return;
+    const had = flow.device;
+    const pairing = flow.pairing;
+    if (codeOut()) {
+      try {
+        const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
+        if (pairing !== flow.pairing) return;
+        if (found?.status === "expired") pairing.ends = 0;
+        if (found?.status === "connected") {
+          await connect.load({ force: true });
+          Object.assign(flow, { pairing: null, known: null, update: "", view: "invite", from: "", device: found.device_id || "" });
+        }
+      } catch (error) { if (error?.name === "AbortError") return; }
+    } else await connect.load({ force: true });
+    // The new version is there: the window goes on with this computer.
+    const updated = flow.update && connect.devices().find(device => device.id === flow.update && device.online && !device.updateRequired);
+    if (updated) Object.assign(flow, { update: "", view: "invite", device: updated.id });
+    adoptComputer();
+    if (!had && flow.device) came();
+    draw();
+    poll();
+  }
+
+  function came() {
+    Object.assign(flow, { arrived: Date.now(), loadedAt: 0, known: null });
+    App.trackAppEvent?.("app_connect_computer");
+    App.haptic?.("success");
+    if (ui.dialog.open) return;
+    App.toast?.({ message: t("{computer} is connected", { computer: computer()?.name || t("Your computer") }),
+      action: { label: "Continue", onAction: () => open({ device: flow.device }) } });
+  }
+
+  function closed() {
+    const first = flow.started && connect.firstReady(order(), flow.device);
+    if (flow.started || flow.update || flow.handing) Object.assign(flow, FRESH, { asked: {} });
+    if (first) {
+      App.agentChat?.choosePlan?.(first);
+      document.getElementById("questionInput")?.focus({ preventScroll: true });
+    }
+    poll();
+  }
+
+  function appear(opener = null) {
+    ui.dialog.toggleAttribute("data-by-pointer", byPointer);
+    draw();
+    return App.modalDialog.open(ui.dialog, { opener, focus: focusTarget });
+  }
+
+  // `plan`: the one asked for; `device`: the computer it runs on; `another`:
+  // a further computer; `terminal`: the line instead of the download; `fresh`:
+  // the program has just connected and came back here.
+  function open({ opener = null, plan = "", device = "", another = false, terminal = false, fresh = false } = {}) {
+    if (!connect.allowed().length || !App.modalDialog) return false;
+    build();
+    Object.assign(flow, { plan, device: device || "", known: another ? connect.devices().map(item => item.id) : null, welcome: false, started: false,
+      update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
+    if (flow.view === "what") flow.view = "invite";
+    if (terminal) Object.assign(flow, { view: "line", from: "" });
+    // The download of a moment ago is still what is waited for.
+    if (flow.view === "wait" && Date.now() - flow.loadedAt > DOWNLOAD_MS) flow.view = "invite";
+    adoptComputer();
+    if (viewNow() === "line") pair();
+    App.trackAppEvent?.("app_connect_opened");
+    const shown = appear(opener);
+    connect.load({ force: true }).then(() => { draw(); poll(); });
+    return shown;
+  }
+
+  // `device`: the one that is out of date; without it the program on this
+  // very computer has asked, which is one of the same system.
+  function update(device) {
+    if (!connect.allowed().length || !App.modalDialog) return false;
+    build();
+    const here = connect.devices().filter(item => item.updateRequired && connect.systemOf(item.platform) === platformHere());
+    const stale = connect.devices().find(item => item.id === device) || (!device && here.length === 1 && here[0]);
+    Object.assign(flow, FRESH, { asked: {}, update: device || stale?.id || "update", platform: stale ? connect.systemOf(stale.platform) : platformHere() });
+    if (viewNow() === "line") pair();
+    return appear();
+  }
+
+  // The program on this computer asks for its code (connect-desktop.js): the
+  // window says so while `run` gets one and leads there.
+  async function handOver(run) {
+    if (!connect.allowed().length || !App.modalDialog) return;
+    build();
+    Object.assign(flow, FRESH, { asked: {}, handing: run, platform: platformHere() });
+    if (ui.dialog.open) draw(); else appear();
+    try { await run(); } catch (error) {
+      if (error?.name === "AbortError") return;
+      flow.error = refusal(error);
+      draw();
+    }
+  }
+
+  // --- Said once: whose plan this is ----------------------------------------------
+  // At the end of the set-up; a sign-in that finished while the window was
+  // closed gets it here.
+
+  function welcomed() {
+    try { return localStorage.getItem(WELCOME_KEY) === window.auth?.currentUser?.uid; } catch (_) { return true; }
+  }
+  function markWelcomed() {
+    try { localStorage.setItem(WELCOME_KEY, window.auth?.currentUser?.uid || ""); } catch (_) { /* no storage */ }
+  }
+  function welcome() {
+    if (!ui || ui.dialog.open || !flow.asked.chatgpt || welcomed() || !usable("chatgpt") || document.querySelector("dialog[open]")) return;
+    markWelcomed();
+    Object.assign(flow, { welcome: true, started: true, plan: "chatgpt", asked: {} });
+    appear();
+  }
+
+  // --- Settings › Connections ----------------------------------------------------------
+  // One quiet group per computer, built from the rows of the set-up. A row says
+  // the one thing that matters; what is behind it opens under it.
+
+  const settings = { busy: "", renaming: "", error: "", open: "" };
+
+  function renderSettings() {
+    const host = document.getElementById("ownPlansSettings");
+    if (!host || !connect.allowed().length) return;
+    const devices = connect.devices();
+    host.dataset.connected = String(devices.length > 0);
+    // Not while a name is being typed.
+    if (settings.renaming && host.querySelector(".connect-rename")) return;
+    const focused = host.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+    let slot = host.querySelector(".connect-settings");
+    if (!slot) { slot = node("div", "connect-settings"); host.append(slot); }
+    const list = node("ul", "connect-devices");
+    list.append(...devices.map(deviceRow));
+    const note = settings.error || (connect.status() === "failed" ? "Your computers could not be loaded." : "");
+    const begin = event => open({ opener: event.currentTarget, another: devices.length > 0 });
+    const more = devices.length ? button("connect-add", undefined, begin) : button("connect-btn is-small", connect.connectLabel(), begin);
+    if (devices.length) more.append(scene.icon("plus"), node("span", "", "Connect another computer"));
+    more.dataset.focus = "connect";
+    // Without a program to download the main way is that line already.
+    const terminal = !handheld() && connect.app(platformHere()) ? button("connect-link", "Rather in the terminal",
+      event => open({ opener: event.currentTarget, another: devices.length > 0, terminal: true })) : null;
+    if (terminal) terminal.dataset.focus = "terminal";
+    const ways = node("div", "connect-ways");
+    ways.append(...[more, terminal].filter(Boolean));
+    slot.replaceChildren(...[devices.length ? list : null, note ? stateLine("off", note) : null, ways].filter(Boolean));
+    if (focused) slot.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    App.settingsPhone?.refresh?.();
+  }
+
+  function deviceRow(device) {
+    const item = node("li", "connect-device");
+    item.classList.toggle("is-away", !device.online);
+    const head = node("div", "connect-device-head");
+    const words = node("div", "connect-device-words");
+    if (settings.renaming === device.id) words.append(renameField(device));
+    else words.append(data("h5", "connect-device-name", device.name));
+    const seen = Date.parse(device.lastSeen);
+    const line = stateLine(device.updateRequired ? "off" : device.online ? "on" : "away", device.updateRequired ? "Out of date" : device.online ? "Reachable"
+      : Number.isFinite(seen) ? t("Last reachable {when}", { when: App.format.relative(seen) }) : "Not reachable");
+    if (device.updateRequired) line.append(action(device, "update", "Update", () => update(device.id)));
+    words.append(line);
+    const more = button("connect-more", undefined, event => showMenu(event.currentTarget, device));
+    more.append(scene.icon("more"));
+    more.dataset.focus = `more-${device.id}`;
+    more.disabled = settings.busy === device.id;
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-label", t("Options for {computer}", { computer: device.name }));
+    head.append(words, more);
+    const plans = node("ul", "connect-plans");
+    plans.append(...connect.allowed().map(plan => planItem(device, plan)));
+    item.append(head, plans);
+    return item;
+  }
+
+  function action(device, name, label, run, look = "connect-link") {
+    const press = button(look, label, run);
+    press.dataset.focus = `${name}-${device.id}`;
+    press.disabled = settings.busy === device.id;
+    press.setAttribute("aria-label", `${t(label)}: ${device.name}`);
+    return press;
+  }
+
+  // Ready: the row opens its details. Otherwise it names what is missing and
+  // the one way on. While the computer is away nobody knows what is left.
+  function planItem(device, plan) {
+    const provider = device.providers[plan];
+    const { state, detail } = provider;
+    const signedIn = ["ready", "limited"].includes(state);
+    const tariff = provider.plan ? t("{plan} plan", { plan: planName(provider.plan) }) : "Signed in";
+    if (!device.online || device.updateRequired) return planRowIn(plan, signedIn ? tariff : "Not signed in yet", node("span"));
+    if (signedIn) return openRow(device, plan, tariff);
+    if (plan === "claude") return claudeRowIn(provider);
+    const way = label => action(device, "login-chatgpt", label, event => open({ opener: event.currentTarget, plan, device: device.id }),
+      "connect-btn is-light is-small");
+    if (state === "installing") return planRowIn(plan, "Being set up", spinner());
+    if (state === "signing_in") return planRowIn(plan, "Waiting for your sign-in", way("Open again"));
+    if (detail === "not_eligible") return planRowIn(plan, "Not with this account", way("Other account"));
+    return planRowIn(plan, "Not signed in yet", way("Sign in"));
+  }
+
+  function openRow(device, plan, tariff) {
+    const key = `${device.id}-${plan}`;
+    const shown = settings.open === key;
+    const provider = device.providers[plan];
+    const left = connect.leftOf(device, plan);
+    const item = node("li", "connect-plan-item");
+    const row = button("connect-plan", undefined, () => {
+      settings.open = settings.open === key ? "" : key;
+      renderSettings();
+    });
+    row.dataset.focus = `plan-${key}`;
+    row.setAttribute("aria-expanded", String(shown));
+    const value = node("span", "connect-plan-value");
+    value.append(node("span", "", left?.words || (provider.state === "limited" ? "Used up" : "")), scene.icon("chevron"));
+    row.append(...planCells(plan, tariff, value));
+    item.append(row);
+    if (!shown) return item;
+    const details = node("div", "connect-plan-details");
+    details.id = `connect-details-${key}`;
+    row.setAttribute("aria-controls", details.id);
+    const facts = node("dl", "connect-usage-rows");
+    if (provider.account) {
+      const line = node("div", "connect-usage-row");
+      line.append(node("dt", "", "Account"), data("dd", "", provider.account));
+      facts.append(line);
+    }
+    const ways = node("div", "connect-plan-ways");
+    ways.append(link("connect-link", "Manage usage", PROVIDERS[plan].usage));
+    if (plan === "chatgpt") ways.append(action(device, "logout", "Sign out", () => signOut(device)));
+    details.append(...[facts.childElementCount ? facts : null, ways].filter(Boolean));
+    item.append(details);
+    return item;
+  }
+
+  // --- The computer's menu: the chat menu's material and keyboard (layout.css .bookmark-menu)
+
+  let menuOpen = null;
+
+  function closeMenu({ focus = false } = {}) {
+    if (!menuOpen) return;
+    const { menu, device } = menuOpen;
+    menuOpen = null;
+    const trigger = document.querySelector(`[data-focus="more-${CSS.escape(device)}"]`);
+    trigger?.setAttribute("aria-expanded", "false");
+    if (App.popover) App.popover.leave(menu, () => { App.popover.unregister(menu); menu.remove(); });
+    else menu.remove();
+    if (focus) trigger?.focus({ preventScroll: true });
+  }
+
+  function showMenu(trigger, device) {
+    const again = menuOpen?.device === device.id;
+    closeMenu();
+    if (again) return;
+    const menu = node("div", "bookmark-menu connect-menu");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", trigger.getAttribute("aria-label"));
+    menu.tabIndex = -1;
+    const item = (icon, label, run) => {
+      const press = button("bookmark-menu-item", undefined, () => { closeMenu(); run(); });
+      press.setAttribute("role", "menuitem");
+      press.tabIndex = -1;
+      press.append(...scene.icon(icon).childNodes, node("span", "", label));
+      return press;
+    };
+    const remove = item("unlink", "Disconnect", () => disconnect(device));
+    remove.classList.add("is-destructive");
+    menu.append(item("pencil", "Rename", () => { settings.renaming = device.id; renderSettings(); }), remove);
+    if (device.version) menu.append(data("p", "connect-menu-version", t("Version {version}", { version: device.version })));
+    menuOpen = { menu, device: device.id };
+    App.popover?.register(menu, { close: closeMenu });
+    App.popover?.opened(menu, { trigger });
+    App.popover?.menuKeys?.(menu, { items: () => [...menu.querySelectorAll(".bookmark-menu-item")], close: closeMenu,
+      opener: () => document.querySelector(`[data-focus="more-${CSS.escape(device.id)}"]`) });
+    // On <body> it would sit under the dialog's top layer.
+    (trigger.closest("dialog") || document.body).append(menu);
+    trigger.setAttribute("aria-expanded", "true");
+    if (!menu.hasAttribute("data-sheet")) {
+      const from = trigger.getBoundingClientRect();
+      const below = from.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8;
+      Object.assign(menu.style, { left: `${Math.max(8, from.right - menu.offsetWidth)}px`,
+        top: `${below ? from.bottom + 4 : Math.max(8, from.top - 4 - menu.offsetHeight)}px` });
+    }
+    menu.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", event => {
+    if (menuOpen && !menuOpen.menu.contains(event.target) && !event.target.closest?.(".connect-more")) closeMenu();
+  }, { passive: true, capture: true });
+  document.addEventListener("scroll", event => {
+    if (menuOpen && !menuOpen.menu.contains(event.target) && !menuOpen.menu.hasAttribute("data-sheet")) closeMenu();
+  }, { passive: true, capture: true });
+
+  function renameField(device) {
+    const field = node("input", "connect-rename");
+    field.type = "text";
+    field.maxLength = 60;
+    field.value = device.name;
+    field.setAttribute("aria-label", "Name of this computer");
+    let done = false;
+    const finish = async save => {
+      if (done) return;
+      done = true;
+      const name = field.value.replace(/\s+/g, " ").trim();
+      settings.renaming = "";
+      if (save && name && name !== device.name) {
+        await change(device, "PATCH", "", { name }, "The name couldn’t be saved. Try again.");
+      } else renderSettings();
+      document.querySelector(`[data-focus="more-${device.id}"]`)?.focus({ preventScroll: true });
+    };
+    field.addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); finish(true); }
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(false); }
+    });
+    field.addEventListener("blur", () => finish(true));
+    requestAnimationFrame(() => { field.focus(); field.select(); });
+    return field;
+  }
+
+  async function change(device, method, path, body, fallback) {
+    settings.busy = device.id;
+    settings.error = "";
+    renderSettings();
+    try {
+      await connect.request(method, `/agent/connect/devices/${encodeURIComponent(device.id)}${path}`, body);
+    } catch (error) {
+      if (error?.name !== "AbortError") settings.error = App.userError(error, { fallback });
+    }
+    settings.busy = "";
+    await connect.load({ force: true });
+    renderSettings();
+    return !settings.error;
+  }
+
+  async function disconnect(device) {
+    const guide = connect.guide("remove");
+    const agreed = await App.confirm({ title: t("Disconnect {computer}?", { computer: device.name }), danger: true, confirmLabel: "Disconnect",
+      body: "Its chats disappear from this list and stay on the computer. A running answer stops.",
+      ...(guide && { link: { href: guide, label: "Remove the app" } }) });
+    if (agreed && await change(device, "DELETE", "", undefined, "The computer couldn’t be disconnected. Try again.")) {
+      App.toast?.({ message: t("{computer} is disconnected", { computer: device.name }) });
+    }
+  }
+
+  async function signOut(device) {
+    const agreed = await App.confirm({ title: "Sign out of ChatGPT?", confirmLabel: "Sign out",
+      body: t("ChatGPT models are then no longer available through {computer}. Your chats stay.", { computer: device.name }) });
+    if (agreed) await change(device, "POST", "/providers/chatgpt/logout", undefined, "Signing out didn’t work. Try again.");
+  }
+
+  // --- Wiring ----------------------------------------------------------------------------
+
+  connect.subscribe(event => {
+    if (event?.account) {
+      clearTimeout(timer);
+      Object.assign(flow, FRESH, { asked: {}, pairing: null });
+      Object.assign(settings, { busy: "", renaming: "", error: "", open: "" });
+      closeMenu();
+      if (ui?.dialog.open) App.modalDialog.close(ui.dialog);
+    }
+    renderSettings();
+    if (ui?.dialog.open) draw();
+    else welcome();
+    openFromAddress();
+  });
+
+  // The link a phone hands over opens the set-up on the computer.
+  function openFromAddress() {
+    if (window.location.hash !== "#connect" || !connect.allowed().length || connect.status() !== "ready") return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    open();
+  }
+
+  function comeBack() {
+    if (document.visibilityState !== "hidden") poll(200);
+  }
+  document.addEventListener("visibilitychange", comeBack);
+  window.addEventListener("focus", comeBack);
+  // Settings read the list again when their rows come into view.
+  function watch() {
+    const host = document.getElementById("ownPlansSettings");
+    if (!host || typeof IntersectionObserver !== "function") return;
+    new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) connect.load();
+    }).observe(host);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
+  else watch();
+
+  App.connectSetup = Object.freeze({ open, update, handOver });
+})();

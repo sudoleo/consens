@@ -31,7 +31,7 @@ STATUSES = frozenset({200, 201, 202, 204, 400, 403, 404, 409, 410, 413, 415, 422
 FILE_NAME = re.compile(r"[A-Za-z0-9._~!*'()%-]{0,900}")
 
 _ID = r"[0-9a-f]{32}"
-_PARTS = {"chat": _ID, "file": _ID, "note": r"[0-9a-f]{12,32}",
+_PARTS = {"chat": _ID, "file": _ID, "turn": _ID, "note": r"[0-9a-f]{12,32}",
           # The browser's own request identity (AgentRequest.client_request_id).
           "request": r"[A-Za-z0-9](?:[A-Za-z0-9_:-]|\.(?!\.)){0,127}"}
 _CURSOR, _NUMBER = re.compile(r"[A-Za-z0-9_=.:-]{0,512}"), re.compile(r"[0-9]{1,16}")
@@ -45,6 +45,7 @@ class Route:
     query: dict = field(default_factory=dict)
     body: str = ""            # "json", "file" or none
     answer: str = "json"      # "json", "stream" (or JSON) or "file"
+    both_plans: bool = False  # what one plan wrote goes to the other
 
     @property
     def regex(self):
@@ -71,6 +72,8 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/requests/{request}/stop", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes", body="json"),
     Route("POST", "agent/chats/{chat}/requests/{request}/notes/{note}/now", body="json"),
+    Route("POST", "agent/chats/{chat}/turns/{turn}/review", body="json", answer="stream", both_plans=True),
+    Route("PATCH", "agent/chats/{chat}/turns/{turn}/review", body="json"),
     Route("POST", "usage", body="json"),
     Route("GET", "files/{chat}"),
     Route("PUT", "files/{chat}/{file}", body="file"),

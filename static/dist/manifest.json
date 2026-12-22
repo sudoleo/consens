@@ -1,5 +1,5 @@
 {
-  "sources": "a1743d4eec8e",
+  "sources": "49d0d2df82ba",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -34,6 +34,7 @@
     "static/css/composer-attachments.css",
     "static/css/composer.css",
     "static/css/connect-guide.css",
+    "static/css/connect.css",
     "static/css/consensus-engine.css",
     "static/css/demo-action.css",
     "static/css/diagram.css",
@@ -53,6 +54,7 @@
     "static/css/native-navigation.css",
     "static/css/native-passages.css",
     "static/css/overlays.css",
+    "static/css/plan-review.css",
     "static/css/product-base.css",
     "static/css/public-nav.css",
     "static/css/public-pages.css",
@@ -117,6 +119,11 @@
     "static/js/composer-quote.js",
     "static/js/composer-starters.js",
     "static/js/confirm-dialog.js",
+    "static/js/connect-chats.js",
+    "static/js/connect-desktop.js",
+    "static/js/connect-scene.js",
+    "static/js/connect-setup.js",
+    "static/js/connect.js",
     "static/js/consensus-actions.js",
     "static/js/consensus-anchor.js",
     "static/js/consensus-footer.js",
@@ -132,6 +139,7 @@
     "static/js/first-run.js",
     "static/js/image-zoom.js",
     "static/js/letter-clouds.js",
+    "static/js/limits.js",
     "static/js/markdown-stream.js",
     "static/js/math-render.js",
     "static/js/memory-connections.js",
@@ -150,6 +158,7 @@
     "static/js/native-quote.js",
     "static/js/notices.js",
     "static/js/passage-check.js",
+    "static/js/plan-review.js",
     "static/js/popover.js",
     "static/js/query-send.js",
     "static/js/request-deadline.js",
@@ -617,19 +626,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.713d5c452642.js",
+      "src": "/static/dist/head.ed2758d36989.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.e9bf0023b509.js",
+      "src": "/static/dist/auth.c77b510b2c5c.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.2e96e55631cf.js",
+      "src": "/static/dist/firebase.262b8abef43d.js",
       "module": true,
       "defer": false
     },
@@ -641,13 +650,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.1d1a0e826a8f.js",
+      "src": "/static/dist/app.f288aa5c919a.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.2dc6b8ae750e.css",
+    "app": "/static/dist/app.b029402f0004.css",
     "home": "/static/dist/home.0e9b33a29032.css",
     "landing": "/static/dist/landing.d4f6c0d074a8.css",
     "public": "/static/dist/public.3fce4dc7957f.css"
@@ -655,7 +664,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a66af844106a",
+      "hash": "1afbd0ffdcb0",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -679,6 +688,7 @@
         "static/css/components-watch.css",
         "static/css/composer-attachments.css",
         "static/css/composer.css",
+        "static/css/connect.css",
         "static/css/demo-action.css",
         "static/css/diagram.css",
         "static/css/file-viewer.css",
@@ -692,6 +702,7 @@
         "static/css/native-navigation.css",
         "static/css/native-passages.css",
         "static/css/overlays.css",
+        "static/css/plan-review.css",
         "static/css/raw-display.css",
         "static/css/select.css",
         "static/css/send-glow.css",
@@ -756,18 +767,18 @@
     }
   },
   "previous_assets": [
+    "app.2dc6b8ae750e.css",
     "app.c2fcc86179d0.css",
-    "app.b00d9390f6d8.css",
+    "app.1d1a0e826a8f.js",
     "app.1151e4324dce.js",
-    "app.497b61d26781.js",
+    "auth.e9bf0023b509.js",
     "auth.d22edc884385.js",
-    "auth.089255ffbe51.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
+    "firebase.2e96e55631cf.js",
     "firebase.ab4f56c20f58.js",
-    "firebase.4bcc24886c90.js",
+    "head.713d5c452642.js",
     "head.905bcc47fe4e.js",
-    "head.54638bc6065a.js",
     "home.d5181af61759.css",
     "home.be498aa9fa55.css",
     "landing.b6f879720ff3.css",

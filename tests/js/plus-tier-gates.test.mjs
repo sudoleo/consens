@@ -26,7 +26,6 @@ const BODY = `
   <div id="attachMenu" hidden><button id="attachUploadOption"></button></div>
   <input id="attachFileInput" type="file">
 </div>
-<span id="proBadge" class="pro-badge"></span>
 <a id="upgradeLink"></a>
 <label class="switch attach-menu-switch"><input type="checkbox" id="reasoningToggle"></label>
 <dialog id="loginModal" class="modal"><input id="loginEmail"></dialog>
@@ -116,18 +115,16 @@ describe("attachment gate per tier", () => {
     expect(asked).toEqual([["login", harness.document.getElementById("attachTrigger"), "attachments", { lead: "Log in to add files." }]]);
   });
 
-  it("names the tier on the badge and drops the Free-only upgrade link", () => {
+  it("shows the upgrade link to Free accounts only", () => {
     const { window, document } = boot();
 
     window.updateUserTierUI("plus", true);
-    expect(document.getElementById("proBadge").textContent).toBe("Plus");
     expect(document.getElementById("upgradeLink").style.display).toBe("none");
 
     window.updateUserTierUI("pro", true);
-    expect(document.getElementById("proBadge").textContent).toBe("Pro");
+    expect(document.getElementById("upgradeLink").style.display).toBe("none");
 
     window.updateUserTierUI("free", true);
-    expect(document.getElementById("proBadge").style.display).toBe("none");
     expect(document.getElementById("upgradeLink").style.display).toBe("inline");
   });
 

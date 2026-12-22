@@ -206,8 +206,8 @@ export class ChatStore {
     while (position < last && turns.length < limit) {
       const next = position + 1;
       const turn = this.shown(() => this.turn(id, next));
-      // The text goes out twice, under its two names.
-      room -= turn ? Buffer.byteLength(JSON.stringify(turn)) + Buffer.byteLength(turn.assistant_response) : 0;
+      // The text goes out twice, under its two names, and once more with a review of it.
+      room -= turn ? Buffer.byteLength(JSON.stringify(turn)) + Buffer.byteLength(turn.assistant_response) * (turn.agent_review ? 2 : 1) : 0;
       if (turns.length && room < 0) break;
       position += 1;
       if (turn) turns.push(turn);

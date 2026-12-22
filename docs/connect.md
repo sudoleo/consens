@@ -17,7 +17,9 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
 - **Der Rechner führt die Chats.** Verlauf, Titel, laufende Antworten und Dateien
   liegen dort. Der Server reicht Anfragen des angemeldeten Besitzers durch,
   speichert und protokolliert ihren Inhalt nicht und stößt selbst nie eine
-  Nachricht an.
+  Nachricht an. Lesen darf consens.io aus einem solchen Chat nur, was der Nutzer mit
+  einem eigenen Klick zur [Gegenprüfung](#gegenprüfung) durch consens-Modelle schickt.
+  Auch das kommt in keine Datenbank und kein Log.
 - **Zugänge verlassen den Rechner nie.** Weder Token noch Anmeldecode noch
   Anmeldeadresse laufen über consens.io, stehen in Logs oder im Protokoll
   unten. „Continue with ChatGPT“ öffnet OpenAIs Seite auf dem Rechner. **Für Claude
@@ -28,7 +30,9 @@ Nichts hier darf ein Konto des Nutzers bei Anthropic oder OpenAI gefährden.
   eines Abos zwischen Personen, keine automatische Wiederholung nach „Limit
   erreicht“ oder „nicht berechtigt“.
 - **Kein stiller Wechsel der Kasse.** Eine Nachricht an ein Abo-Modell läuft
-  nie von selbst über das consens-Kontingent und umgekehrt.
+  nie von selbst über das consens-Kontingent und umgekehrt. Für die Gegenprüfung
+  gilt dasselbe: Der Knopf nennt, wer prüft, und ist dieser Weg gerade zu, springt
+  kein anderer ein.
 
 Quellen (gelesen am 2026-12-22):
 [Claude Code, Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
@@ -159,8 +163,15 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
    Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
    nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
-   Seite baut die Adresse selbst und leitet nirgendwo anders hin.
+   Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
+   `connect=mac` nimmt sie weiter an.
 4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+
+Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
+darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
+Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
+Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
+weiter. Am Handy gibt es dort nur den Link zum Verschicken.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
@@ -287,7 +298,7 @@ unbekannter.
 - **Status**: 200, 201, 202, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
   503. Jeder andere wird 502 `provider_error`; 401 würde den Nutzer bei consens
   abmelden.
-- **Typ**: `application/json`, für `POST /agent` auch `text/event-stream`. Dateien:
+- **Typ**: `application/json`, für `POST /agent` und die Gegenprüfung auch `text/event-stream`. Dateien:
   PNG, JPEG, WebP, GIF, PDF, Text, CSV, Markdown; alles andere geht als
   `application/octet-stream` hinaus, auch HTML und SVG.
 - **Dateiname**: Der Browser schickt ihn in der Kopfzeile `X-File-Name`
@@ -295,6 +306,7 @@ unbekannter.
   der Proxys. Beim Rechner kommt er als `query.name` an, weiter prozentkodiert.
 - **`POST /agent`**: Der Server liest aus dem Körper nur `model_id`. Kein
   Abo-Modell: 422 `model_unavailable`; Anbieter geschlossen: 403 `disabled`.
+  Ebenso bei der Gegenprüfung, dort müssen **beide** Anbieter offen sein.
 - **Reißt die Leitung mitten in einer Live-Antwort**, endet sie mit `event: error`
   und `{error, code: "device_offline", recoverable: true, recovery_state:
   "running"}`. Eine halbe Datei bricht als Übertragung ab, nie als ganze Datei.
@@ -330,6 +342,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
+- `POST /agent/chats/{chat}/turns/{turn}/review`: [Gegenprüfung](#gegenprüfung)
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `PUT /files/{chat}/{file}` (Name in `query.name`), `GET /files/{chat}/{file}`.
@@ -366,7 +379,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+too_large | disk_full | review_unreadable`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
@@ -376,6 +389,169 @@ schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
 durch denselben Markdown-Weg, Adressen nur http/https, Dateien öffnen über
 dieselbe abgesicherte Vorschau.
+
+## Gegenprüfung
+
+Eine Antwort aus einem Abo-Chat liest auf Klick ein anderes Modell gegen. Es gibt
+zwei Wege und einen Platz für den Knopf: in der Zeile mit „Kopieren“, dort, wo danach
+das Ergebnis steht, damit vom Knopf über „Antwort wird geprüft…“ bis zum Ergebnis
+nichts springt.
+
+| | Zweites eigenes Abo | Modelle von consens |
+|---|---|---|
+| Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“ | „Von anderen KIs prüfen lassen“ |
+| Englisch | „Have Claude check this“ / „Have ChatGPT check this“ | „Have other AIs check this“ |
+| Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen | sonst |
+| Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
+| Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
+| Inhalt | geht durch die Leitung wie jede Nachricht | der Chat bis zu dieser Antwort (Gespräch bis 60.000 Zeichen, Seitenadressen, Dateinamen) geht an consens und von dort an die Prüfer |
+
+Für beide gilt:
+- **Nur auf Klick, je Antwort.** Keine Automatik, keine Einstellung dafür, keine
+  Wiederholung nach Limit oder Fehler.
+- **Kein Wechsel von selbst.** Ist das zweite Abo am Limit, sagt der Knopf, wann es
+  wieder geht. Der Weg über consens steht dann als eigener, benannter Klick daneben.
+- Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
+- Ohne Befund steht dort „Keine Einwände“, auch am Handy in Worten.
+- **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
+  daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
+  (Rechner aus), gibt es keinen Knopf.
+- **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
+  Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
+  über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie
+  dort, fragt sie den Rechner. Eine neue Prüfung beginnt dabei nie.
+- **Das Ergebnis liegt beim Chat auf dem Rechner**, im Turn unter `agent_review`, in
+  der Form der vorhandenen Prüfer (`mode: "audit"`). Dieselben Bausteine zeichnen es,
+  auf jedem Gerät. Es gehört zu genau diesem Text (`answer_hash`); eine neu erzeugte
+  Antwort ist ein neuer Turn ohne Prüfung.
+
+`review` = `{version, mode: "audit", status, source, request_id, answer_hash,
+answer_version, versions, comparisons, created_at, completed_at?, audit}`
+- `status`: `running | succeeded | partial | failed | cancelled`. `partial` gibt es nur
+  über consens: Einige Prüfer wurden fertig, andere nicht
+- `source`: `plan | consens`
+- `audit`: `{reviewers: [{provider, provider_label, model: {model, label}, status,
+  failure?}], claims, unplaced, process}`. `failure` = `{code, error, resets_at?}`.
+  `claims` und `unplaced` gibt es, sobald ein Prüfer fertig ist; beide leer heißt:
+  nichts zu beanstanden.
+- `versions` (der geprüfte Text) steht nicht in der Datei, das Programm ergänzt ihn
+  bei der Ausgabe. Solange die Oberfläche bei consens abholt, ergänzt sie ihn selbst.
+
+### Durch das zweite eigene Abo
+
+`POST /agent/chats/{chat}/turns/{turn}/review
+{model_id: "plan:<provider>:<model>", reasoning_effort, client_request_id}` → SSE:
+- `accepted {chat_id, turn_id, review}`, sobald die Prüfung auf der Platte steht
+- `final {chat_id, turn_id, review}` oder
+  `error {code, error, resets_at?, chat_id, turn_id, review}`
+
+Zwischenstände gibt es nicht: Marken erscheinen zusammen, wenn der Prüfer fertig ist.
+Läuft schon eine Prüfung dieser Antwort, ist sie fertig oder war dieselbe
+`client_request_id` schon da, kommt 200 mit `{chat_id, turn_id, review}` als JSON, und
+nichts startet. Nach `failed` und `cancelled` startet ein neuer Klick mit neuer
+Kennung eine neue. Nachholen und Stoppen gehen über die vorhandenen Wege `/live` und
+`…/requests/{request}/stop`; die Kennung steht in `review.request_id`.
+
+Ablehnungen, bevor etwas läuft: 422 `model_unavailable` (auch: Prüfer und Verfasser
+sind derselbe Anbieter), 404/409 `answer_unavailable` (Antwort fehlt, läuft noch oder
+ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_large`
+(Antwort über 100.000 Zeichen), 500 `disk_full`. Später zusätzlich `limit_reached`,
+`interrupted` (Programm endete mittendrin), `provider_error` (auch nach 10 Minuten) und
+`review_unreadable` (die Ausgabe des Prüfers war nicht zu lesen).
+
+- **Eine Prüfung zählt wie jeder andere Lauf:** Wie viele zugleich laufen dürfen,
+  entscheidet allein `runs.mjs` (`refusal`, `launch`); eine eigene Grenze oder
+  Warteschlange hat sie nicht. Sie hält den Rechner wach, und Trennen, Pause und ein
+  geschlossener Anbieter beenden sie.
+- **Was der Prüfer bekommt:** ein JSON-Objekt mit Frage, Antwort, früherem Gespräch
+  (bis 60.000 Zeichen, das Älteste fällt zuerst weg), den Seiten der Antwort und den
+  Namen ihrer Dateien. Die Dateien selbst und die Ausgaben von Befehlen sieht er
+  nicht. Der Auftrag steht in `connect/review.mjs`; was eine Marke bedeutet, ist
+  wörtlich der Text der Prüfer im Agent.
+- **Was er darf:** nur suchen. Die Sitzung ist frisch, arbeitet in einem leeren
+  Ordner, wird nicht aufgehoben und endet samt Prozess und Ordner mit der Prüfung.
+  Claude Code bekommt als einziges Werkzeug `WebSearch` und öffnet keine Seiten.
+  Codex sucht nur im Zwischenspeicher von OpenAI (`web_search = "cached"`), ohne Netz
+  und Schreibrecht; `apply_patch` lässt sich dort nicht abschalten, scheitert aber an
+  der Sandbox.
+- **Das Zitat im Text findet das Programm** (`connect/marks.mjs`), nicht der Server,
+  weil der den Inhalt nicht bearbeiten soll. Die Regeln sind die von `parse_review`,
+  `place_marks` und `locate_quote` in `agent_audit.py`. `tests/test_connect_marks.py`
+  schreibt aus dem Servercode `tests/fixtures/connect_marks.json`, und
+  `tests/connect/marks.test.mjs` misst das Programm daran. Wer die Regeln am Server
+  ändert, erneuert die Datei mit
+  `CONNECT_MARKS_WRITE=1 venv/bin/python -m pytest tests/test_connect_marks.py`.
+- **Gemessen am 2026-12-22** mit echtem Claude-Abo (Haiku, kurze Antwort mit falschem
+  Datum in einer Tabelle und einer eingeschleusten Anweisung an den Prüfer): 6 s, das
+  Datum als `wrong` markiert, die Anweisung nicht befolgt. ChatGPT ist nur gegen einen
+  nachgestellten OpenAI-Server geprüft.
+
+### Durch die Modelle von consens
+
+Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
+Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht dafür
+an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
+to consens for this. The check uses your daily allowance.“). Der Satz bleibt während
+dieser Prüfung stehen und kommt nach der ersten fertigen nie wieder; gemerkt wird das am
+Konto (`plan_check_explained`). Ist das
+Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
+KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
+
+1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id}`
+   → `{chat_id, turn_id, review, request}`. Der Rechner legt die Prüfung als `running`
+   mit `source: "consens"` ab und baut `request` = `{earlier, question, answer,
+   web_pages, files}`, gekürzt wie für das eigene Abo. Scheitert das, geht nichts an
+   consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist. Läuft
+   schon eine andere oder ist eine fertig, kommt nur deren `review` ohne `request`.
+   Lehnt consens danach ab (Kontingent, Zustimmung, kein Platz), nimmt
+   `PATCH {request_id, code: "not_started"}` die Vormerkung zurück (`review: null`).
+2. **Starten:** `POST /agent/connect/reviews {review_id, written_by, request,
+   comparison_models?, reviewer_instructions?, timezone?}` → 202 `{review}`.
+   `review_id` ist die `request_id`, `written_by` der Verfasser (`claude | chatgpt`).
+   Der Körper hat höchstens 1 MiB, die Antwort höchstens 100.000 Zeichen.
+3. **Abholen:** `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit
+   den Marken der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
+4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`. Danach räumt
+   `DELETE /agent/connect/reviews/{review_id}` den Server sofort auf.
+
+- **Besetzung:** nie die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell
+  von OpenAI, eine von Claude keines von Anthropic, sonst stimmt „andere KIs“ nicht.
+  - Ohne eigene Auswahl (Standard-Preset; `comparison_models` fehlt) prüfen mindestens
+    zwei Modelle verschiedener Hersteller: was vom Standard-Preset übrig ist, dann das
+    Standardmodell von Gemini, dann die übrigen Presets der Reihe nach, nie ein
+    Premium-Modell.
+  - Eine eigene Auswahl (anderes Preset oder eigene Modelle; `comparison_models`) wird nie
+    aufgefüllt, auch wenn nur ein Prüfer übrig bleibt. Bleibt keiner, springt einer ein.
+
+  Fällt einer aus, steht das an
+  seinem Namen, und die anderen zählen. `failed` ist die Prüfung nur, wenn keiner fertig
+  wird. Niemand wird ein zweites Mal gefragt.
+- **Buchung:** auf das Tageskonto wie jeder andere Lauf, unter `review_id`: vorab
+  zugelassen, je Prüfer mit den gemessenen Kosten gebucht. Reicht das Kontingent nicht,
+  kommt vor jedem Modellaufruf 403 `token_budget_exhausted` wie sonst auch.
+- **Kein doppeltes Bezahlen:** Dieselbe `review_id` startet nie zweimal. Die Prüfung
+  läuft weiter, wenn die Leitung zum Browser reißt. Der Server hält das Ergebnis nach
+  dem Ende bis zu eine Stunde im Arbeitsspeicher, nur für dieses Konto; bis dahin holt
+  es jedes Gerät ab. Ist es dort weg (Neustart, Zeit vorbei), antwortet er 404
+  `interrupted`. Dann legt die Oberfläche mit `PATCH {request_id, code: "interrupted"}`
+  den Fehler ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas. Ein
+  anderes Gerät wartet damit eine Minute nach `created_at`, denn zwischen Vormerken und
+  Starten kennt der Server die Kennung noch nicht. Kommt das Ergebnis doch noch, ersetzt
+  es diesen Fehler.
+- **Auftrag:** derselbe Text wie für das eigene Abo (`app/services/connect_review.py`,
+  verglichen über `tests/fixtures/connect_marks.json`), dazu die eigenen Anweisungen des
+  Kontos an seine Prüfer. Gelesen und gesetzt werden die Marken mit `parse_review` und
+  `place_marks`. Jeder Prüfer sucht höchstens in drei Runden.
+- **Grenzen:** Eine Prüfung belegt einen Platz wie eine Agent-Antwort
+  (`AGENT_MAX_CONCURRENT_RUNS`); ist keiner frei, kommt 429 `busy`. Keine eigene
+  Warteschlange. Jeder Prüfer hat 10 Minuten.
+- **Inhalt:** nie in Datenbank, Logs oder Ausnahmen, auch nicht als Prüfsumme. Frage und
+  Antwort hält der Server nur, solange die Prüfer lesen, danach nur noch das Ergebnis.
+  Gespeichert wird die Buchung: Kennung, Anbieter, Kosten, Zeit.
+- **Der Rechner prüft das Ergebnis** wie jede fremde Eingabe: nur zur vorgemerkten
+  `request_id`, nur bekannte Felder in begrenzter Länge, Adressen nur http/https. Passt
+  `answer_hash` nicht zur Antwort oder ist die Prüfung nicht mehr vorgemerkt, ist es 409
+  `answer_unavailable`.
 
 ## Was auf dem Rechner erlaubt ist
 
@@ -524,7 +700,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 - Modellauswahl für Konten mit offenem Anbieter: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
-  und Verbrauch. Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
+  und das knappste Limit („39 % übrig“, öffnet die Übersicht „Limits“). Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
   Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
   Auswahl samt Prüfern. Konten ohne offenen Anbieter sehen die Auswahl wie bisher.
   Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Nicht
@@ -538,19 +714,34 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum, mit dem Zeichen
   des Anbieters, der zuletzt geantwortet hat (`provider` im Listeneintrag). Keine
   eigene Gruppe. Der Browser merkt sich je Konto die letzten 50 Einträge (Kennung,
-  Titel, Zeit, Anbieter), damit die Liste beim Laden nicht springt und bei
+  Titel, Zeit, Anbieter, angeheftet), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
 - Teilen, Watches, Helfer, Projekte und Google-Daten gibt es für Abo-Chats nicht.
-- Am Eingabefeld steht, was gleich arbeitet: Punkt, „Claude-Abo auf MacBook Pro“,
-  daneben Zeichen und Modell. Ist der Rechner weg: grauer Punkt, „MacBook Pro ist
-  nicht erreichbar“. Ein Klick darauf zeigt den Verbrauch und den Link zur
-  Verbrauchsseite des Anbieters (Vorgabe von OpenAI).
+- Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
+  Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
+  grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“).
+- **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
+  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
+  Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
+  Rechnern steht einmal da, mit dem frischeren Stand. Ist er älter als 15 Minuten oder
+  der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
+  da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
+  (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
+  steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
+  mindestens ein Zehntel der Dauer vor dem Auffüllen endet.
+- Vor der ersten Abo-Nachricht fragt die Oberfläche dieselbe Einwilligung ab wie bei
+  jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
+- Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
+  schickt.
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
-- Prüfer sind bei Abo-Nachrichten aus: Sie liefen auf Kosten des Betreibers.
+- Prüfer laufen bei Abo-Nachrichten nie von selbst mit. Eine Prüfung gibt es je
+  Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe
+  stehen in `static/js/plan-review.js` und `static/css/plan-review.css`, das Ergebnis
+  zeichnet `agent-review.js` wie jede Prüfung.
 
 ## Betrieb
 
@@ -588,5 +779,7 @@ in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`.
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.
 - Der Computer bekommt von consens zu Beginn einer Nachricht die Sprache und, wenn
   es eingeschaltet ist, das Gedächtnis.
+- Gegenprüfung durch das zweite Abo: Frage, Gesprächsverlauf, Antwort und ihre
+  Quellen gehen vom Computer an den anderen Anbieter, nur auf Klick.
 - In Logs: Kennung des Rechners, Art der Anfrage, Status, Dauer.
 - „Trennen“ löscht den Datensatz und das Token sofort, die Kontolöschung alle.
