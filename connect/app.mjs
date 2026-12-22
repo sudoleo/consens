@@ -1,11 +1,9 @@
 /** The program itself: chats, provider programs and the line to consens, put together. */
-import fs from "node:fs";
-
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
-import { privateDir, writeJson } from "./paths.mjs";
+import { dropTmp, freshTmp, privateDir, writeJson } from "./paths.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { ChatStore } from "./store.mjs";
@@ -22,13 +20,12 @@ export class App {
   constructor({ paths, device, drivers, log = () => {}, awake = new Awake(), onWelcome = () => {}, onBye = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, unlinkedLimit });
     // What a crash left behind; no answer of a former process can still use it.
-    fs.rmSync(paths.tmp, { recursive: true, force: true });
-    privateDir(paths.tmp);
+    const tmp = freshTmp(paths);
     this.store = new ChatStore(privateDir(device.dir));
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
     this.runs = new Runs({
-      store: this.store, live: this.live, drivers, files: paths.files, tmp: paths.tmp, log, awake: () => awake.hold(),
+      store: this.store, live: this.live, drivers, files: paths.files, tmp, log, awake: () => awake.hold(),
       profile: () => this.profile(), commands: (id) => this.providers.commands(id),
       onOutcome: (id, result) => this.providers.outcome(id, result),
     });
@@ -122,6 +119,7 @@ export class App {
     clearInterval(this.guard);
     this.providers.stop();
     this.runs.shutdown();
+    dropTmp(this.paths);
     this.link.stop();
     this.note("stopped");
   }

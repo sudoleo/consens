@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
 import { tempDir } from "./helpers.mjs";
 
@@ -23,6 +24,7 @@ test("two chats with one title get two folders", (t) => {
   assert.match(path.relative(root, a), /^Plan-[0-9a-f]{8}$/);
   assert.ok(openWorkspace(root, a));
   assert.ok(!openWorkspace(root, path.dirname(root)));
+  fs.mkdirSync(path.join(a, ".claude", ".cc-writes"), { recursive: true });
   assert.ok(removeEmptyWorkspace(a));
   fs.writeFileSync(path.join(b, "x"), "");
   assert.ok(!removeEmptyWorkspace(b));
@@ -87,4 +89,19 @@ test("a file swapped while it is copied is dropped again", posix, (t) => {
     return () => { dropped = true; };
   }), null);
   assert.ok(dropped);
+});
+
+test("the providers' temporary folder stays short under any user name and is taken away again", { skip: process.platform === "win32" }, (t) => {
+  const paths = locate({ CONSENS_HOME: path.join(tempDir(t), "a.very.long.name.of.a.person", ".consens") });
+  const first = freshTmp(paths);
+  assert.ok(path.join(first, "ab12").length <= 26);
+  assert.equal(fs.statSync(first).mode & 0o777, 0o700);
+  const second = freshTmp(paths);
+  assert.ok(!fs.existsSync(first) && fs.existsSync(second));
+  dropTmp(paths);
+  assert.ok(!fs.existsSync(second) && !fs.existsSync(paths.tmp));
+  const mine = tempDir(t);
+  fs.symlinkSync(mine, paths.tmp);
+  dropTmp(paths);
+  assert.ok(fs.existsSync(mine));
 });

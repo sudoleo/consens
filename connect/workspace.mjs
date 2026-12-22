@@ -38,6 +38,12 @@ export function openWorkspace(root, folder) {
 
 export function removeEmptyWorkspace(folder) {
   if (!folder) return true;
+  // Claude Code leaves these two behind, empty.
+  for (const dir of [path.join(folder, ".claude", ".cc-writes"), path.join(folder, ".claude")]) {
+    try {
+      fs.rmdirSync(dir);
+    } catch { /* not there, or something in it */ }
+  }
   try {
     fs.rmdirSync(folder);
     return true;

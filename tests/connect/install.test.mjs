@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { address, listen, tell } from "../../connect/control.mjs";
 import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
 import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
-import { locate, writeJson } from "../../connect/paths.mjs";
+import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
@@ -163,6 +163,7 @@ test("from the code to the running program and away again, in the program as it 
   process.kill(pid, "SIGKILL");
   assert.equal(await new Promise((resolve) => { running.once("exit", resolve); }), 1);
 
+  dropTmp(paths);
   const log = fs.readFileSync(paths.log, "utf8");
   assert.ok(!log.includes("someone") && !log.includes("cns_dev"));
 });

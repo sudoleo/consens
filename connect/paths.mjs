@@ -34,6 +34,30 @@ export function privateDir(dir) {
   return dir;
 }
 
+/**
+ * The provider programs' folder for sockets and temporary files. Claude Code
+ * silently turns to a shared one, which its own sandbox then forbids, when this
+ * path has more than 33 characters; a long user name is enough for that. So it
+ * lies in /tmp under a random name, and `paths.tmp` is a link that remembers it.
+ */
+export function freshTmp(paths) {
+  dropTmp(paths);
+  if (process.platform === "win32") return privateDir(paths.tmp);
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "c-"));
+  privateDir(paths.home);
+  fs.symlinkSync(dir, paths.tmp);
+  return dir;
+}
+
+export function dropTmp(paths) {
+  let target = "";
+  try {
+    target = fs.readlinkSync(paths.tmp);
+  } catch { /* none, or a folder on Windows */ }
+  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) fs.rmSync(target, { recursive: true, force: true });
+  fs.rmSync(paths.tmp, { recursive: true, force: true });
+}
+
 export function writePrivate(file, content) {
   privateDir(path.dirname(file));
   const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;

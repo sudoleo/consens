@@ -23,9 +23,13 @@ export async function until(check, limit = 5000) {
   }
 }
 
-export function tempDir(t) {
+const folders = [];
+process.once("exit", () => folders.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+
+/** Folders go at the very end: programs still ending write into them. */
+export function tempDir() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  folders.push(dir);
   return dir;
 }
 

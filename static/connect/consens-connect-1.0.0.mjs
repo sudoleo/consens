@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // connect/cli.mjs
-import fs18 from "node:fs";
+import fs17 from "node:fs";
 import path16 from "node:path";
 import { spawn as spawn5 } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -79,14 +79,11 @@ async function listen(paths, commands) {
 import os6 from "node:os";
 
 // connect/pair.mjs
-import fs12 from "node:fs";
+import fs11 from "node:fs";
 import os5 from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
 import { spawnSync as spawnSync3 } from "node:child_process";
-
-// connect/app.mjs
-import fs11 from "node:fs";
 
 // connect/api.mjs
 import { randomBytes as randomBytes4 } from "node:crypto";
@@ -667,6 +664,23 @@ function privateDir(dir) {
   if (process.platform !== "win32") fs2.chmodSync(dir, 448);
   return dir;
 }
+function freshTmp(paths) {
+  dropTmp(paths);
+  if (process.platform === "win32") return privateDir(paths.tmp);
+  const dir = fs2.mkdtempSync(path3.join(fs2.realpathSync("/tmp"), "c-"));
+  privateDir(paths.home);
+  fs2.symlinkSync(dir, paths.tmp);
+  return dir;
+}
+function dropTmp(paths) {
+  let target = "";
+  try {
+    target = fs2.readlinkSync(paths.tmp);
+  } catch {
+  }
+  if (/^(\/private)?\/tmp\/c-\w{6}$/.test(target)) fs2.rmSync(target, { recursive: true, force: true });
+  fs2.rmSync(paths.tmp, { recursive: true, force: true });
+}
 function writePrivate(file, content) {
   privateDir(path3.dirname(file));
   const temporary = `${file}.${process.pid}.${randomBytes(4).toString("hex")}`;
@@ -871,6 +885,12 @@ function openWorkspace(root, folder) {
 }
 function removeEmptyWorkspace(folder) {
   if (!folder) return true;
+  for (const dir of [path5.join(folder, ".claude", ".cc-writes"), path5.join(folder, ".claude")]) {
+    try {
+      fs4.rmdirSync(dir);
+    } catch {
+    }
+  }
   try {
     fs4.rmdirSync(folder);
     return true;
@@ -2941,6 +2961,12 @@ var RealClaude = class {
     }
   }
 };
+function passOn(from, to) {
+  const [ours, theirs] = [from, to].map((file) => fs9.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
+  if (ours <= theirs) return;
+  writePrivate(to, fs9.readFileSync(from));
+  fs9.utimesSync(to, new Date(ours), new Date(ours));
+}
 var RealChatGPT = class {
   constructor({ paths, program, tokenCommand, openPage: openPage2, log = () => {
   } }) {
@@ -2979,18 +3005,13 @@ var RealChatGPT = class {
   async open({ workspace, tmp, model, effort, commands, session, instructions: instructions2, home }) {
     const command2 = await this.program.ensure();
     await this.account.accessToken();
-    return new ChatGPTSession({
-      command: command2,
-      codexHome: path9.join(home, "codex"),
-      workspace,
-      tmp,
-      model,
-      effort,
-      commands,
-      session,
-      instructions: instructions2,
-      tokenCommand: this.tokenCommand
+    const codexHome = path9.join(home, "codex");
+    const shared = path9.join(this.paths.chatgpt, "models_cache.json");
+    passOn(shared, path9.join(codexHome, "models_cache.json"));
+    const opened = new ChatGPTSession({ command: command2, codexHome, workspace, tmp, model, effort, commands, session, instructions: instructions2, tokenCommand: this.tokenCommand });
+    opened.ready.then(() => passOn(path9.join(codexHome, "models_cache.json"), shared), () => {
     });
+    return opened;
   }
   forget() {
   }
@@ -3330,7 +3351,7 @@ var Runs = class {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...run2.timezone ? { timezone: run2.timezone } : {} };
       if (run2.stopping) return { k: "failed", code: run2.stopping };
-      const tmp = privateDir(path10.join(this.tmp, randomBytes6(4).toString("hex")));
+      const tmp = privateDir(path10.join(this.tmp, randomBytes6(2).toString("hex")));
       entry = {
         key,
         chat: chatId,
@@ -3534,8 +3555,7 @@ var App = class {
   }, onBye = () => {
   }, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, unlinkedLimit });
-    fs11.rmSync(paths.tmp, { recursive: true, force: true });
-    privateDir(paths.tmp);
+    const tmp = freshTmp(paths);
     this.store = new ChatStore(privateDir(device.dir));
     this.live = new LiveRuns();
     this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
@@ -3544,7 +3564,7 @@ var App = class {
       live: this.live,
       drivers,
       files: paths.files,
-      tmp: paths.tmp,
+      tmp,
       log,
       awake: () => awake.hold(),
       profile: () => this.profile(),
@@ -3646,6 +3666,7 @@ var App = class {
     clearInterval(this.guard);
     this.providers.stop();
     this.runs.shutdown();
+    dropTmp(this.paths);
     this.link.stop();
     this.note("stopped");
   }
@@ -3675,7 +3696,7 @@ async function askTerminal(question) {
   let opened = false;
   if (!input.isTTY) {
     try {
-      input = new tty.ReadStream(fs12.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
+      input = new tty.ReadStream(fs11.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
       opened = true;
     } catch {
       return null;
@@ -3743,7 +3764,7 @@ function readDevice(paths) {
 }
 
 // connect/programs.mjs
-import fs13 from "node:fs";
+import fs12 from "node:fs";
 import path11 from "node:path";
 import { createHash as createHash5 } from "node:crypto";
 import { Transform } from "node:stream";
@@ -3759,10 +3780,10 @@ var CODEX = {
     "win32-x64": ["x86_64-pc-windows-msvc", "+5PWoSzczP4pq5IiBTSSyQme0kbpYBRYqKbpZ8lxkH3InEa93WlHhYEAJ/yWem1zE2/YboHeF4hgoSC8Aj+mdg=="]
   }
 };
-var RETRY_FROM = [0, 1e3, 4e3];
+var PAUSES = [0, 1e3, 4e3];
 var CodexProgram = class {
-  constructor(dir, { pins = CODEX, platform = `${process.platform}-${process.arch}`, registry = "https://registry.npmjs.org", fetch: request = globalThis.fetch } = {}) {
-    Object.assign(this, { dir, pins, platform, registry, request });
+  constructor(dir, { pins = CODEX, platform = `${process.platform}-${process.arch}`, registry = "https://registry.npmjs.org", fetch: request = globalThis.fetch, pauses = PAUSES } = {}) {
+    Object.assign(this, { dir, pins, platform, registry, request, pauses });
     this.working = null;
   }
   get folder() {
@@ -3771,7 +3792,7 @@ var CodexProgram = class {
   get command() {
     const [triple] = this.pins.packages[this.platform] || [];
     const file = triple && path11.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
-    return file && fs13.existsSync(file) ? file : null;
+    return file && fs12.existsSync(file) ? file : null;
   }
   /** The program's path. The first call downloads it, about 150 MB. */
   ensure() {
@@ -3785,28 +3806,28 @@ var CodexProgram = class {
     const [, checksum] = this.pins.packages[this.platform] || [];
     if (!checksum) throw Object.assign(new Error("platform"), { code: "provider_error" });
     privateDir(this.dir);
-    const work2 = fs13.mkdtempSync(path11.join(this.dir, "new-"));
+    const work2 = fs12.mkdtempSync(path11.join(this.dir, "new-"));
     try {
       const archive = path11.join(work2, "codex.tgz");
       await this.download(archive, checksum);
       const folder = privateDir(path11.join(work2, "content"));
       const { code } = await run("tar", ["-xzf", archive, "-C", folder], { timeout: 18e4 });
       if (code !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
-      fs13.rmSync(this.folder, { recursive: true, force: true });
-      fs13.renameSync(folder, this.folder);
+      fs12.rmSync(this.folder, { recursive: true, force: true });
+      fs12.renameSync(folder, this.folder);
       if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
-      for (const name of fs13.readdirSync(this.dir)) {
-        if (name.startsWith("codex-") && path11.join(this.dir, name) !== this.folder) fs13.rmSync(path11.join(this.dir, name), { recursive: true, force: true });
+      for (const name of fs12.readdirSync(this.dir)) {
+        if (name.startsWith("codex-") && path11.join(this.dir, name) !== this.folder) fs12.rmSync(path11.join(this.dir, name), { recursive: true, force: true });
       }
       return this.command;
     } finally {
-      fs13.rmSync(work2, { recursive: true, force: true });
+      fs12.rmSync(work2, { recursive: true, force: true });
     }
   }
   async download(target, checksum) {
     const url = `${this.registry}/@openai/codex/-/codex-${this.pins.version}-${this.platform}.tgz`;
     let failure;
-    for (const pause of RETRY_FROM) {
+    for (const pause of this.pauses) {
       if (pause) await new Promise((resolve) => {
         setTimeout(resolve, pause);
       });
@@ -3820,7 +3841,7 @@ var CodexProgram = class {
             done(null, chunk);
           }
         });
-        await pipeline(response.body, measure, fs13.createWriteStream(target, { mode: 384 }));
+        await pipeline(response.body, measure, fs12.createWriteStream(target, { mode: 384 }));
         if (hash.digest("base64") === checksum) return;
         failure = new Error("checksum");
       } catch (error) {
@@ -3887,14 +3908,14 @@ function describe2(id, { state, detail, account }) {
 }
 
 // connect/log.mjs
-import fs14 from "node:fs";
+import fs13 from "node:fs";
 var LIMIT = 1024 * 1024;
 function logger(paths) {
   privateDir(paths.home);
   return (event, data = {}) => {
     try {
-      if ((fs14.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs14.renameSync(paths.log, `${paths.log}.1`);
-      fs14.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
+      if ((fs13.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs13.renameSync(paths.log, `${paths.log}.1`);
+      fs13.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
 `, { mode: 384 });
     } catch {
     }
@@ -3902,7 +3923,7 @@ function logger(paths) {
 }
 
 // connect/service.mjs
-import fs15 from "node:fs";
+import fs14 from "node:fs";
 import os7 from "node:os";
 import path12 from "node:path";
 var LABEL = "io.consens.connect";
@@ -3980,9 +4001,9 @@ var Service = class {
   /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
   async install() {
     const options2 = { command: this.command, home: this.paths.home };
-    fs15.mkdirSync(path12.dirname(this.file), { recursive: true });
+    fs14.mkdirSync(path12.dirname(this.file), { recursive: true });
     if (this.platform === "darwin") {
-      fs15.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
+      fs14.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
       await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
       for (let i = 0; i < 10; i += 1) {
         if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
@@ -3993,11 +4014,11 @@ var Service = class {
       return false;
     }
     if (this.platform === "linux") {
-      fs15.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
+      fs14.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
       return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
     }
     const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os7.userInfo().username}` : os7.userInfo().username;
-    fs15.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
+    fs14.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
     await this.call("schtasks", "/End", "/TN", TASK);
     return await this.call("schtasks", "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call("schtasks", "/Run", "/TN", TASK);
   }
@@ -4008,16 +4029,16 @@ var Service = class {
       await this.call("schtasks", "/End", "/TN", TASK);
       await this.call("schtasks", "/Delete", "/TN", TASK, "/F");
     }
-    fs15.rmSync(this.file, { force: true });
+    fs14.rmSync(this.file, { force: true });
     if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
   }
   installed() {
-    return fs15.existsSync(this.file);
+    return fs14.existsSync(this.file);
   }
 };
 
 // connect/uninstall.mjs
-import fs16 from "node:fs";
+import fs15 from "node:fs";
 import path13 from "node:path";
 import { spawn as spawn3 } from "node:child_process";
 function forgetChats(paths, claude) {
@@ -4032,7 +4053,7 @@ function forgetChats(paths, claude) {
 }
 var folders = (dir) => {
   try {
-    return fs16.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    return fs15.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   } catch {
     return [];
   }
@@ -4047,16 +4068,17 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   const signedIn = Boolean(account.record()?.refresh_token);
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
   if (chats) forgetChats(paths, claude);
+  dropTmp(paths);
   const left = [];
-  for (const name of fs16.existsSync(paths.home) ? fs16.readdirSync(paths.home) : []) {
+  for (const name of fs15.existsSync(paths.home) ? fs15.readdirSync(paths.home) : []) {
     if (!chats && name === path13.basename(paths.accounts)) continue;
     try {
-      fs16.rmSync(path13.join(paths.home, name), { recursive: true, force: true });
+      fs15.rmSync(path13.join(paths.home, name), { recursive: true, force: true });
     } catch {
       left.push(path13.join(paths.home, name));
     }
   }
-  if (!left.length && chats) fs16.rmSync(paths.home, { recursive: true, force: true });
+  if (!left.length && chats) fs15.rmSync(paths.home, { recursive: true, force: true });
   if (left.length && platform === "win32") {
     const list = left.concat(chats ? [paths.home] : []).map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
     start("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
@@ -4065,7 +4087,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
 }
 
 // connect/update.mjs
-import fs17 from "node:fs";
+import fs16 from "node:fs";
 import path14 from "node:path";
 import { createHash as createHash6, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
 
@@ -4147,9 +4169,9 @@ var Updater = class {
     const { state } = this;
     if (!state.trial || state.version !== this.version) return;
     writeJson(this.stateFile, { version: state.version, previous: state.previous });
-    writePrivate(path14.join(this.dir, "consens-connect.mjs"), fs17.readFileSync(this.file(state.version)));
-    for (const name of fs17.readdirSync(path14.join(this.dir, "versions"))) {
-      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs17.rmSync(path14.join(this.dir, "versions", name), { force: true });
+    writePrivate(path14.join(this.dir, "consens-connect.mjs"), fs16.readFileSync(this.file(state.version)));
+    for (const name of fs16.readdirSync(path14.join(this.dir, "versions"))) {
+      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs16.rmSync(path14.join(this.dir, "versions", name), { force: true });
     }
   }
   back() {
@@ -4163,7 +4185,7 @@ var Updater = class {
 async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
   for (; ; ) {
     const { version, trial } = updater.state;
-    const own = version && fs17.existsSync(updater.file(version)) ? version : null;
+    const own = version && fs16.existsSync(updater.file(version)) ? version : null;
     const child = start(own);
     let timer;
     const late = trial && own ? new Promise((resolve) => {
@@ -4314,9 +4336,9 @@ var Cli = class {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
     Object.assign(this, { flags, print, ask, env, lang: language(env) });
     const installed = path16.join(this.paths.app, "consens-connect.mjs");
-    this.entry = fs18.existsSync(installed) ? installed : fs18.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
+    this.entry = fs17.existsSync(installed) ? installed : fs17.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
     const short = path16.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
-    this.name = fs18.existsSync(short) ? short : `node ${this.entry}`;
+    this.name = fs17.existsSync(short) ? short : `node ${this.entry}`;
     this.service = new Service({ paths: this.paths, command: [process.execPath, this.entry, "run"] });
   }
   say(key, values = {}) {
@@ -4393,7 +4415,7 @@ var Cli = class {
     });
   }
   work() {
-    return work({ paths: this.paths, entry: fs18.realpathSync(process.argv[1]) });
+    return work({ paths: this.paths, entry: fs17.realpathSync(process.argv[1]) });
   }
   async status() {
     const device = readDevice(this.paths);
@@ -4495,7 +4517,7 @@ var Cli = class {
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
-    if (fs18.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
+    if (fs17.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     this.say("uninstall.site");
     return 0;
   }
@@ -4529,7 +4551,7 @@ async function main(argv, more = {}) {
   }
   return cli[command2](rest);
 }
-var started = process.argv[1] && fs18.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+var started = process.argv[1] && fs17.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
   const code = await main(process.argv.slice(2));
   process.stdout.write("", () => process.exit(code));

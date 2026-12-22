@@ -141,7 +141,7 @@ export class Runs {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping) return { k: "failed", code: run.stopping };
-      const tmp = privateDir(path.join(this.tmp, randomBytes(4).toString("hex")));
+      const tmp = privateDir(path.join(this.tmp, randomBytes(2).toString("hex")));
       entry = {
         key, chat: chatId, tmp, session: await this.drivers[provider].open({
           chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",

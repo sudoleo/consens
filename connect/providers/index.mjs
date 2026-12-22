@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { iso } from "../frames.mjs";
-import { readJson, writeJson } from "../paths.mjs";
+import { readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandsByDefault, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
@@ -81,6 +81,17 @@ export class RealClaude {
   }
 }
 
+/**
+ * Codex asks OpenAI for its model list before the first word and keeps it for
+ * minutes, but per CODEX_HOME, of which every chat has its own.
+ */
+function passOn(from, to) {
+  const [ours, theirs] = [from, to].map((file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
+  if (ours <= theirs) return;
+  writePrivate(to, fs.readFileSync(from));
+  fs.utimesSync(to, new Date(ours), new Date(ours));
+}
+
 export class RealChatGPT {
   constructor({ paths, program, tokenCommand, openPage, log = () => {} }) {
     Object.assign(this, { paths, program, tokenCommand, openPage, log });
@@ -125,9 +136,12 @@ export class RealChatGPT {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
-    return new ChatGPTSession({
-      command, codexHome: path.join(home, "codex"), workspace, tmp, model, effort, commands, session, instructions, tokenCommand: this.tokenCommand,
-    });
+    const codexHome = path.join(home, "codex");
+    const shared = path.join(this.paths.chatgpt, "models_cache.json");
+    passOn(shared, path.join(codexHome, "models_cache.json"));
+    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, session, instructions, tokenCommand: this.tokenCommand });
+    opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
+    return opened;
   }
 
   forget() { /* its records lie in the chat's own folder and went with it */ }

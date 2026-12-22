@@ -24,11 +24,11 @@ export const CODEX = {
   },
 };
 
-const RETRY_FROM = [0, 1000, 4000];
+const PAUSES = [0, 1000, 4000];
 
 export class CodexProgram {
-  constructor(dir, { pins = CODEX, platform = `${process.platform}-${process.arch}`, registry = "https://registry.npmjs.org", fetch: request = globalThis.fetch } = {}) {
-    Object.assign(this, { dir, pins, platform, registry, request });
+  constructor(dir, { pins = CODEX, platform = `${process.platform}-${process.arch}`, registry = "https://registry.npmjs.org", fetch: request = globalThis.fetch, pauses = PAUSES } = {}) {
+    Object.assign(this, { dir, pins, platform, registry, request, pauses });
     this.working = null;
   }
 
@@ -75,7 +75,7 @@ export class CodexProgram {
   async download(target, checksum) {
     const url = `${this.registry}/@openai/codex/-/codex-${this.pins.version}-${this.platform}.tgz`;
     let failure;
-    for (const pause of RETRY_FROM) {
+    for (const pause of this.pauses) {
       if (pause) await new Promise((resolve) => { setTimeout(resolve, pause); });
       try {
         const response = await this.request(url, { signal: AbortSignal.timeout(15 * 60_000) });

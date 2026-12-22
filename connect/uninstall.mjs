@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { tell } from "./control.mjs";
-import { readJson } from "./paths.mjs";
+import { dropTmp, readJson } from "./paths.mjs";
 import { removeEmptyWorkspace } from "./workspace.mjs";
 
 /** Claude Code's own records of our chats lie outside our folder and have to be forgotten one by one. */
@@ -36,6 +36,7 @@ export async function uninstall({ paths, service, account, claude, chats, platfo
   const signedIn = Boolean(account.record()?.refresh_token);
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
   if (chats) forgetChats(paths, claude);
+  dropTmp(paths);
   const left = [];
   for (const name of fs.existsSync(paths.home) ? fs.readdirSync(paths.home) : []) {
     if (!chats && name === path.basename(paths.accounts)) continue;
