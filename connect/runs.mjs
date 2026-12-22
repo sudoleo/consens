@@ -26,8 +26,8 @@ export class Runs {
    * `drivers[provider].open(options)` starts a provider program for one chat
    * and returns `{ alive, ask, note, stop, close }`.
    */
-  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, log = () => {}, warmFor = WARM }) {
-    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, log, warmFor });
+  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM }) {
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onChange, log, warmFor });
     this.running = new Map();
     this.warm = null;
     this.stopped = new Map();
@@ -80,6 +80,7 @@ export class Runs {
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now() };
     this.running.set(chatId, run);
     writer.accepted();
+    this.onChange();
     run.finished = this.drive(run).catch((error) => {
       this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
       this.end(run, { k: "failed", code: run.stopping || error?.code });
@@ -216,6 +217,7 @@ export class Runs {
       run.live.record(result.k === "done" ? "final" : "error", (result.k === "done" ? finalFrame : errorFrame)(saved, run.turn));
     } else run.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
     this.running.delete(run.chat);
+    this.onChange();
     this.live.finish(run.chat, run.request);
     this.keepWarm(run);
     this.onOutcome(run.provider, result);

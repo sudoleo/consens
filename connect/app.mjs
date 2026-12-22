@@ -17,8 +17,8 @@ export class App {
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake(), onWelcome = () => {}, onBye = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
-    Object.assign(this, { paths, device, log, onWelcome, onBye, unlinkedLimit });
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake(), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
+    Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
     // What a crash left behind; no answer of a former process can still use it.
     const tmp = freshTmp(paths);
     this.store = new ChatStore(privateDir(device.dir));
@@ -27,7 +27,7 @@ export class App {
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp, log, awake: () => awake.hold(),
       profile: () => this.profile(), commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result),
+      onOutcome: (id, result) => this.providers.outcome(id, result), onChange: () => this.onChange(),
     });
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, providers: this.providers, log,
@@ -98,6 +98,7 @@ export class App {
   note(reason = "") {
     const providers = Object.fromEntries(Object.entries(this.providers?.states || {}).map(([id, { state, detail, account, plan }]) => [id, { state, detail, account, plan }]));
     writeJson(this.paths.status, { pid: process.pid, version: VERSION, online: Boolean(this.link?.up), reason, at: new Date().toISOString(), providers });
+    this.onChange();
   }
 
   /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */

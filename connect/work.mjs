@@ -28,12 +28,18 @@ export function openPage(url, start = spawn) {
 }
 
 /** What launchd and systemd leave out of PATH, and where people keep Python and Git. */
-function widenPath() {
+export function widenPath() {
   if (process.platform === "win32") return;
   const more = ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
   const known = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known, ...more.filter((dir) => !known.includes(dir))].join(":");
 }
+
+/** `entry` is the file Codex calls for a token. */
+export const realDrivers = ({ paths, log, entry }) => ({
+  claude: new RealClaude({ paths, log }),
+  chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
+});
 
 export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
   widenPath();
@@ -76,10 +82,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
 
   app = new App({
     paths, device, log,
-    drivers: drivers || {
-      claude: new RealClaude({ paths, log }),
-      chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
-    },
+    drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       updater.settle();
       if (newer(version, VERSION)) update();

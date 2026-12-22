@@ -78,8 +78,11 @@ async function post(base, address, body, request) {
 /** The account's own characters only: nothing that could rewrite the line it stands in. */
 export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "");
 
-/** Resolves to the device, or null when the person said no. */
-export async function pair({ paths, code, base = BASE, ask = askTerminal, print = console.log, request = globalThis.fetch, lang }) {
+/**
+ * Resolves to the device, or null when the person said no. A window asks with
+ * `confirm`, which gets the account and resolves to true; a terminal with `ask`.
+ */
+export async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
   const server = checkBase(base);
   let wanted = cleanCode(code);
   while (!wanted) {
@@ -90,10 +93,14 @@ export async function pair({ paths, code, base = BASE, ask = askTerminal, print 
   }
   const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
-  const before = readJson(paths.device);
-  if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
-  const answer = await ask(say("pair.confirm", lang, { account }));
-  if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
+  if (confirm) {
+    if (await confirm(account) !== true) return null;
+  } else {
+    const before = readJson(paths.device);
+    if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
+    const answer = await ask(say("pair.confirm", lang, { account }));
+    if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
+  }
   const { device_id: id, token } = await post(server, "/connect/pair", {
     code: wanted, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
   }, request);
