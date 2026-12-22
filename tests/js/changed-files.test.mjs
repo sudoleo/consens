@@ -95,6 +95,16 @@ describe('new files the answer shows itself', () => {
   });
 });
 
+describe('a file that did not go back', () => {
+  it.each([['linked', 'One file stayed as it is because it also exists under a second name.'], ['other', 'One file was not undone.']])(
+    'says so and never looks undone (%s)', (kept, words) => {
+      const { box } = boot({ files: [file('a.js'), file('b.js', { kept })], undo: 'undone' });
+      const [gone, stayed] = box().querySelectorAll('.changed-files-item');
+      expect([gone.querySelector('.changed-files-kind'), stayed.querySelector('.changed-files-kind').textContent]).toEqual([null, 'Kept']);
+      expect(box().querySelector('.changed-files-note').textContent).toBe(words);
+    });
+});
+
 describe('a difference', () => {
   it('is fetched once and numbered as the file is now', async () => {
     const { box, given } = boot();
@@ -145,7 +155,7 @@ describe('undoing', () => {
     }
 
     it('are asked about once, none picked, and named to the computer', async () => {
-      const { given, rows, go } = asked([file('a'), unsure('src/b'), unsure('c'), unsure('huge', { kept: 'large' })]);
+      const { given, rows, go } = asked([file('a'), unsure('src/b'), unsure('c'), unsure('huge', { kept: 'large' }), unsure('twin', { kept: 'linked' }), unsure('odd', { kept: 'other' })]);
       expect(given.onUndo).not.toHaveBeenCalled();
       expect(rows.map(row => [row.textContent, row.getAttribute('aria-checked')])).toEqual([['Select all', 'false'], ['bsrc', 'false'], ['c', 'false']]);
       expect(go.textContent).toBe('Undo 1 file');

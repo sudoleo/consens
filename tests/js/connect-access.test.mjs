@@ -246,6 +246,11 @@ describe('what an answer changed', () => {
     expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
   });
 
+  it('keeps why a file stays, also for a reason it does not know', async () => {
+    const { view } = await drawn({ files: [file('a', { kept: 'linked' }), file('b', { kept: 'frozen' }), file('c')] });
+    expect(view.files.map(item => item.kept)).toEqual(['linked', 'other', undefined]);
+  });
+
   it('names what the user picked, and nothing where there was no question', async () => {
     const { view, calls, turn } = await drawn({ files: [file('a', { sure: false, rights: ['644', '755'] })],
       answer: path => (path.endsWith('/undo') ? [200, { changes: { files: [file('a', { kept: 'unsure' })], more: 0, undo: 'undone' } }] : null) });
