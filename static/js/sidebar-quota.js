@@ -223,17 +223,22 @@
     group.dataset.source = source.id;
     var head = node("div", "limits-head");
     head.append(mark(source.plan), data("b", "", source.name), data("span", "limits-about", source.about));
+    var externalUsage = source.plan === "chatgpt" && !source.rows.length;
     if (source.manage) {
       var manage = node("a", "limits-manage");
       Object.assign(manage, { href: source.manage, target: "_blank", rel: "noopener" });
       manage.dataset.key = "manage:" + source.id;
-      manage.setAttribute("aria-label", source.name + ": " + window.App.t("Manage usage"));
-      manage.append(node("span", "", "Manage"), icon('<path d="M4.5 3H11v6.5M11 3l-7.5 7.5"/>'));
+      manage.setAttribute("aria-label", source.name + ": " + (externalUsage ? window.App.t("View usage") : window.App.t("Manage usage")));
+      manage.append(node("span", "", externalUsage ? "View usage" : "Manage"), icon('<path d="M4.5 3H11v6.5M11 3l-7.5 7.5"/>'));
       head.append(manage);
     }
     group.append(head);
     source.rows.forEach(function (row) { group.append(drawRow(row)); });
-    if (source.plan !== "consens" && !source.rows.length) group.append(node("span", "limits-notes", "No details yet"));
+    if (source.plan !== "consens" && !source.rows.length) {
+      var message = source.limited ? "Usage limit reached"
+        : externalUsage ? "Check your remaining allowance in ChatGPT settings." : "No details yet";
+      group.append(node("span", "limits-notes", message));
+    }
     if (source.watches) {
       var watches = node("div", "limits-watches");
       watches.append(node("span", "", "Watches"), data("span", "limits-watches-value", source.watches));

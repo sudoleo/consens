@@ -214,10 +214,10 @@ def test_the_document_of_a_written_page_is_one_script_of_ours_that_frames_what_i
     assert "if(shown||parent===window||e.source!==parent)return;" in script
     assert "frame.setAttribute('sandbox','allow-scripts')" in script and 'allow-same-origin' not in script
     assert "frame.srcdoc=source+'\\n'+" in script
-    # The lines that keep a link from emptying the frame go after the code,
-    # as a string of the script that does not end it.
-    literal = re.search(r"frame\.srcdoc=source\+'\\n'\+(\".*\");document\.body\.appendChild", script, re.S).group(1)
-    assert '<' not in literal and json.loads(literal) == html_page._STAY
+    # Only the inline frame needs height messages. Neither literal may close the host script.
+    stay, fit = re.search(r"""frame\.srcdoc=source\+'\\n'\+(".*")\+\(said\.fit===true\?(".*"):''\);""", script, re.S).groups()
+    assert '<' not in stay + fit
+    assert (json.loads(stay), json.loads(fit)) == (html_page._STAY, html_page._FIT)
     # Its address is no address of a shared page.
     with pytest.raises(agent_pages.InvalidToken):
         agent_pages.read(html_page.WRITTEN_PATH.removeprefix(html_page.PATH_PREFIX))

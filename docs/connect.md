@@ -783,7 +783,10 @@ Schlüssel passend zu einem Code suchen kann. Die Anfrage gilt 15 Minuten, höch
 drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
 `declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, ist gleich freigegeben: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
-gibt es dem Programm mit `account` zurück.
+gibt es dem Programm mit `account` zurück. `DELETE /agent/connect/pairings/{pairing_id}`
+bricht ab und löscht Code, Schlüssel und Browsernamen sofort (200, auch wenn es sie nicht mehr
+gibt); die Seite ruft es, wenn jemand das Koppeln schließt. Ein abgelaufener Code
+verschwindet, sobald die Seite nach ihm fragt oder das Konto den nächsten holt.
 
 ### Der Chat: `project`
 
@@ -800,6 +803,13 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   Nachricht, nie nur im Chat.
 - Der Ordner steht mit der ersten Nachricht fest. Ein anderer: 409 `project_fixed`,
   die Seite beginnt dafür einen neuen Chat.
+- Ein Chat, der ohne Ordner begonnen hat, hat auch später keinen: `folder` ist dann 409
+  `folder_needed`, bei `POST /agent` und bei `PATCH …/access`. Die Seite bietet einen
+  neuen Chat mit Ordnerwahl an.
+- Hochstufen geht nur, wenn jede Nachricht und Notiz in diesem Chat unterschrieben war,
+  auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
+  Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
+  Chats aus der Zeit davor gelten als nicht unterschrieben.
 - Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.
@@ -838,17 +848,23 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
   "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
 
 `POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, proof?}`
-→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`:
+→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`. Dieselbe Antwort noch
+einmal ist wieder 200; hat ein anderes Fenster anders entschieden, auch nur mit einer
+anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`:
 
 | `action` | Für | Wirkung |
 |---|---|---|
 | `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
 | `always` | Befehl | genau dieser Befehl fragt in diesem Chat nicht mehr |
-| `deny` | alle | nein, die KI macht ohne weiter |
+| `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
 | `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
 
-**Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort. Danach
+**Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort: 40 Minuten
+(`HOLD_SECONDS` in `connect/holds.mjs`). Sie liegt unter dem, was gemessen ist (2026-12-22,
+Mac, Claude Code 2.1.355 und Codex 0.179.0, nachgestellte Schnittstelle): Beide hielten
+eine offene Rückfrage 46 Minuten, dann endete die Messung, nicht die Rückfrage; ein Ja
+nach 12 Minuten führte den Befehl bei beiden aus. Danach
 `timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
 „Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
 neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.
@@ -923,14 +939,32 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 die Antwort dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, kept?: "large" | "newer"}],
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"],
+          sure?: false, kept?: "large" | "newer" | "unsure" | "failed"}],
  more: 0, undo: "ready" | "undone" | "", note?: "large" | "space" | "shared"}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
 `added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
-`kept`: Diese Datei bleibt beim Zurücknehmen, wie sie ist (zu groß zum Sichern oder
-seither geändert). `undo` ist leer, wenn es keinen Weg zurück gibt, `note` sagt, warum.
+`rights`: Die Rechte der Datei vorher und nachher, wenn sie andere sind; eine Datei, an
+der sich nur das geändert hat, steht mit 0 Zeilen da. Rechte von Ordnern zählen nicht.
+`undo` ist leer, wenn es keinen Weg zurück gibt, `note` sagt, warum.
+
+**`sure: false`** heißt: Diese Datei hat sich während der Antwort geändert, aber nichts
+belegt, dass die KI es war. Belegt ist eine Änderung, wenn die gemeldeten Dateiwerkzeuge
+des Anbieterprogramms, der Reihe nach auf die gesicherte Fassung angewandt, genau die
+Datei ergeben, die am Ende dasteht (`connect/wrote.mjs`). Was ein Befehl geschrieben hat
+oder jemand am Computer gespeichert hat, ist nicht belegt, auch nicht, wenn die KI
+dieselbe Datei ebenfalls bearbeitet hat. Solche Dateien bleiben beim Zurücknehmen, wie sie
+sind, außer der Mensch nennt sie. Die Seite fragt deshalb vorher einmal, zeigt sie
+mit Namen und schickt die gewählten in `also`.
+
+| `kept` | Diese Datei bleibt, wie sie ist, denn |
+|---|---|
+| `large` | sie ist zu groß zum Sichern (steht schon vor dem Zurücknehmen da) |
+| `newer` | jemand hat sie seither geändert |
+| `unsure` | sie ist nicht belegt und stand nicht in `also` |
+| `failed` | sie ließ sich nicht schreiben (keine Rechte, von einem Programm gesperrt) |
 
 `shared`: Zur selben Zeit hat noch eine Antwort in diesem Ordner, darüber oder darin
 gearbeitet. Beide Listen zeigen, was sich dort in ihrer Zeit geändert hat, und keine
@@ -941,9 +975,19 @@ nicht geraten. Die nächste Antwort, die dort allein arbeitet, hat wieder einen 
 - `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
   [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
   alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten
-- `POST /chats/{chat}/turns/{turn}/undo` und `…/redo` → 200 `{changes}`. 409 `busy`,
-  solange in diesem Ordner eine Antwort läuft, 409 `undo_unavailable`, wenn es die Sicherung
-  nicht mehr gibt. Eine Datei, die seither jemand geändert hat, bleibt und trägt `kept: "newer"`.
+- `POST /chats/{chat}/turns/{turn}/undo {also: [Pfade]}` und `…/redo {}` → 200 `{changes}`.
+  `also` nennt Pfade aus `files` und darf fehlen; ein anderer Pfad ist 422
+  `invalid_request`. Was über die 200 Einträge hinausgeht und nicht belegt ist, bleibt.
+  `redo` braucht kein `also`: Es bringt nur wieder, was zurückgenommen wurde.
+- 409 `busy`, solange in diesem Ordner eine Antwort läuft; 409 `undo_unavailable`, wenn es
+  die Sicherung nicht mehr gibt.
+- 409 `undo_failed`, dazu `changes`: Es ging nicht oder nicht ganz. `undo` steht darin
+  weiter auf dem alten Stand, und derselbe Knopf versucht es noch einmal. Dateien mit
+  `kept: "failed"` blieben liegen, die anderen sind schon zurück. Trägt keine das, ist
+  nichts geändert, meist weil der Platz auf der Platte fehlt.
+- Geschrieben wird zuerst alles in neue Dateien daneben, dann wird umbenannt: Eine Datei
+  ist immer ganz die alte oder ganz die neue. Was gewollt ist, steht vorher auf der
+  Platte; bricht es mittendrin ab, bringt es der nächste Start oder der nächste Aufruf zu Ende.
 
 Gesichert wird vor jeder Antwort unter `~/.consens/undo`: Dateien bis 20 MB, zusammen
 500 MB, ohne Links, `.git`, `node_modules`, `venv` und Bauordner; die letzten zehn Antworten
@@ -958,6 +1002,7 @@ job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only
 changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
 ```
 
+- Was in `only` steht, gilt als belegt (`sure`), denn das Programm schreibt es selbst.
 - `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
   gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
 - `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und
@@ -984,15 +1029,28 @@ id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
 
-**Verbrauch.** Jede Antwort bringt den Stand ihres Abos mit; Fenster, die der Anbieter
-dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
+**Modell und Dateien.** Die Anweisungen jeder Sitzung nennen das ausgewählte
+Modell mit Anzeigenamen und Kennung des Anbieters. Ändert sich einer der beiden
+Werte, bekommt auch ein fortgesetzter Chat die passende Angabe. Dateien aus
+dem Chatordner erscheinen nach der Antwort am zugehörigen Turn. Die Oberfläche
+erkennt auch bei älteren Chats SVGs am MIME-Typ und zeichnet sie als Bilder.
+HTML-Dateien bis 2 MiB öffnet sie im isolierten Rahmen für HTML aus Antworten.
+Die Seite erhält den Inhalt im Browser per Nachricht. Die Leitung liefert SVG
+und HTML nur als Download. Einzelne Dateien kann die Oberfläche auf dem
+Computer nicht löschen.
+
+**Verbrauch.** Eine Antwort kann den Stand ihres Abos mitbringen. Fenster, die
+der Anbieter dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
 nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
 selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
 als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
 dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
 verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
-verweist auf die Seite „Usage“ in den ChatGPT-Einstellungen. Der Stand ist dort der der
-letzten Antwort.
+verweist auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
+Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
+Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
+des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
+Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
 
 **Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
 endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
@@ -1092,7 +1150,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
   am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
   Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
-  Rechnern steht einmal da, mit dem frischeren Stand. Ist er älter als 15 Minuten oder
+  Rechnern steht einmal da, mit dem jüngsten gemeldeten Messwert. Ist er älter als 15 Minuten oder
   der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
   da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“

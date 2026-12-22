@@ -204,6 +204,13 @@ test("both plans work in one chat and tell each other what happened", async (t) 
   assert.ok(four.text.includes("Person: third") && !four.text.includes("Person: second"));
   assert.equal(four.session, one.id, "Claude goes on in its own session");
   assert.equal(one.workspace, three.workspace);
+  assert.match(three.instructions, /"GPT Test" \(model ID: gpt-test\)/);
+  assert.match(four.instructions, /"Claude Opus" \(model ID: opus\)/);
+  await ask("fifth", "plan:claude:sonnet");
+  const fifth = drivers.claude.log.at(-1);
+  assert.equal(fifth.session, one.id);
+  assert.match(fifth.instructions, /"Claude Sonnet" \(model ID: sonnet\)/);
+  assert.doesNotMatch(fifth.instructions, /Claude Opus|gpt-test/);
 });
 
 test("a session the provider lost is rebuilt from the chat here", async (t) => {

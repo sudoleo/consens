@@ -46,7 +46,7 @@ test("a command waits for a signed yes, and a no needs none", async (t) => {
   assert.deepEqual(codeOf(await browser.send(server, `POST ${address}`, yes)), [409, "not_running"]);
 
   const second = await asking(server, chat, "allow");
-  assert.equal((await server.ask("POST", second.address, { id: second.hold.id, action: "deny" })).status, 200);
+  assert.equal((await server.ask("POST", second.address, { id: second.hold.id, action: "deny", text: "Do it anyway" })).status, 200);
   assert.match((await response(second.answer)).response, /allow=\{"action":"deny"\}/);
 });
 

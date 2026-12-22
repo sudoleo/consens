@@ -346,10 +346,8 @@
   let carried = 0, carriedTo = 0;
   let ride = null;
 
-  // The floor under the newest question (chat-scroll.js) ends the page a
-  // viewport below it with this room in it. Both change between the same two
-  // layouts: a page laid out with only one of them is shorter for that
-  // moment, which would clamp the offset and drop the thread.
+  // Count keyboard room towards the minimum viewport height in the same
+  // layout, so a short chat never scrolls an extra keyboard height.
   function setRoom(px) {
     const next = Math.max(0, Math.round(px));
     if (next === room) return;
@@ -396,7 +394,7 @@
     if (edge === null || end > edge + delta + 1) return null;
     if (delta > 0) return end > edge ? window.scrollY + Math.min(delta, end - edge) : null;
     if (end < edge + delta - 1) return null;
-    return Math.max(0, window.scrollY + delta, window.App.chatScroll?.floorTop?.() ?? 0);
+    return Math.max(0, window.scrollY + delta);
   }
 
   // At rest the field already clears the home indicator.
@@ -409,11 +407,8 @@
     carried = Math.max(0, carried - Math.max(0, carriedTo - top));
     const delta = travel(was, safe);
     if (delta > 0) return null;
-    // Back down by what rode up, and at least as far as the room that
-    // goes away demands; the floor under the newest question keeps it at
-    // the top (chat-scroll.js floorTop).
-    const last = Math.max(root.scrollHeight - window.innerHeight - (room - appCover),
-      window.App.chatScroll?.floorTop?.() ?? 0);
+    // A follow-up near the bottom can only stay as high as the content allows.
+    const last = root.scrollHeight - window.innerHeight - (room - appCover);
     return Math.max(0, Math.min(top - Math.min(carried, -delta), last));
   }
 
