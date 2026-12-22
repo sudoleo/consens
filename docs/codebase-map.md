@@ -8016,7 +8016,13 @@ lässt den alten stehen). Sie behält Zeichen und Schimmer und blendet weich üb
 (`fade`). **Die ersten Sekunden:** Ab dem Klick heißt die Zeile „Analyzing your
 message…“, bis das Modell sein erstes eigenes Zeichen gibt (`opening`: kein
 Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
-Antwort nehmen die Zeilen ohnehin weg). „Thinking…“ steht erst in den Pausen
+Antwort nehmen die Zeilen ohnehin weg). Bleibt danach Text stehen, etwa
+während ein verbundenes Modell eine Datei schreibt, zeigt `.is-answering`
+die vier Punkte `.agent-answer-pending` unter der Antwort, außerhalb des
+Markdown. Sie bleiben bei weiteren Textstücken im selben Element, bei
+reduzierter Bewegung oder erzwungenen Farben stehen sie still. Eine eigene
+Fortschrittszeile, Warten, Prüfen oder Laufende lösen sie ab.
+„Thinking…“ steht erst in den Pausen
 danach. Max 2026-11-11: „‚Denkt nach‘ ist kein Feedback, jeder User weiß, dass
 dann nichts passiert“; ein Balken und live einlaufende Gedanken waren
 angeboten, er wollte es schlicht („sowas wie ‚wird analysiert‘ instant nach

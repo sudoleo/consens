@@ -2,8 +2,68 @@
 import pytest
 from playwright.sync_api import expect
 
-from test_connect_frontend import MAC, DESKTOP, PHONE, SOL, Computer, ask, device, frame, open_app, pick, turn
+from test_connect_frontend import MAC, DESKTOP, PHONE, PHONE_DARK, SOL, Computer, ask, device, frame, open_app, pick, shot, suffix, turn
 from test_phase4_frontend import phase4_server, _json  # noqa: F401
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK])
+def test_work_continues_after_the_first_words_while_the_computer_draws(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.emulate_media(reduced_motion="no-preference")
+        pick(page, SOL)
+        ask(page, "Zeichne einen Pelikan auf einem Fahrrad als SVG.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        dots = page.locator("#agentAnswer .agent-answer-pending")
+        expect(dots).to_be_hidden()
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "delta", text="Ich zeichne den Pelikan als Vektorillustration.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Vektorillustration")
+        expect(dots).to_be_visible()
+        expect(dots).to_have_css("opacity", "1")
+        expect(dots).to_be_in_viewport()
+        expect(dots).to_have_attribute("aria-hidden", "true")
+        assert dots.evaluate("""el => {
+          const text = document.getElementById('agentAnswerBody').getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          const animations = el.getAnimations({subtree:true}).filter(a => a.animationName === 'consensusLoaderDots');
+          window.firstDot = animations[0];
+          return box.top >= text.bottom && Math.abs(box.left - text.left) < 2 && animations.length === 4
+            && animations.every(a => a.playState === 'running');
+        }""")
+        shot(page, f"zeichnung-{suffix(view)}")
+        frame(page, "delta", text=" Das Fahrrad wird mintgrün.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("mintgrün")
+        assert dots.evaluate("el => el.getAnimations({subtree:true}).includes(window.firstDot)")
+        for mode, colors in [("reduce", "none"), ("no-preference", "active")]:
+            page.emulate_media(reduced_motion=mode, forced_colors=colors)
+            expect(dots.locator("span").first).to_have_css("animation-name", "none")
+            expect(dots).to_be_visible()
+        page.emulate_media(reduced_motion="no-preference", forced_colors="none")
+        # Connect moves the preamble into history when the tool starts.
+        frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/retract",
+              status="working", clear_response=True)
+        frame(page, "activity", version=1, step_id="completion:0", kind="progress", id="completion:0/note",
+              text="Ich zeichne den Pelikan als Vektorillustration. Das Fahrrad wird mintgrün.")
+        tool = dict(version=1, step_id="completion:0:draw", kind="tool", id="completion:0:draw/tool",
+                    name="vm_write_file", path="pelikan.svg")
+        frame(page, "activity", **tool, status="running")
+        expect(dots).to_be_hidden()
+        expect(page.locator("#agentAnswerActivity .agent-current-status")).to_contain_text("pelikan.svg")
+        frame(page, "activity", **tool, status="succeeded")
+        frame(page, "delta", text="Hier ist")
+        expect(dots).to_be_visible()
+        answer = turn(1, body["question"], "Hier ist die Zeichnung.", id="d" * 32, client_request_id=body["client_request_id"])
+        computer.turns[chat] = [answer]
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hier ist die Zeichnung.")
+        expect(dots).to_be_hidden()
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE])

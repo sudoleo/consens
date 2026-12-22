@@ -33,6 +33,35 @@ const tool = fields => ({ version: 1, kind: "tool", id: "completion:1:call_1/too
 const note = (id, text) => ({ version: 1, kind: "progress", id: `${id}/note`, step_id: id, text });
 
 describe("the calm live view", () => {
+  it("keeps a sign of work after the first sentence only while the answer is still in progress", () => {
+    const { host, render, activity, events, preview } = setup();
+    const pending = spec => {
+      render({ answerText: "I’ll draw it.", ...spec });
+      return Boolean(host.querySelector(".agent-activity.is-answering"));
+    };
+    expect(pending({ answerText: " " })).toBe(false);
+    expect(pending()).toBe(true);
+    expect(preview().hidden).toBe(true);
+    expect(pending({ reconnecting: true })).toBe(false);
+    expect(preview().textContent).toBe("Reconnecting…");
+    expect(pending()).toBe(true);
+    expect(preview().hidden).toBe(true);
+    expect(pending({ review: { mode: "audit", status: "running" } })).toBe(false);
+    expect(pending({ review: { status: "completed" } })).toBe(false);
+    expect(pending({ events: [{ kind: "status", status: "waiting" }] })).toBe(false);
+    expect(preview().textContent).toBe("Waiting for available tokens…");
+    expect(pending({ events: [{ kind: "hold", halt: "harm", state: "waiting" }] })).toBe(false);
+    activity.receive(events, tool({ name: "vm_write_file", status: "running", path: "pelican.svg" }));
+    expect(pending()).toBe(false);
+    expect(preview().hidden).toBe(false);
+    activity.receive(events, tool({ name: "vm_write_file", status: "succeeded", path: "pelican.svg" }));
+    for (const status of ["succeeded", "cancelled", "failed"]) {
+      expect(pending()).toBe(true);
+      expect(pending({ running: false, status })).toBe(false);
+    }
+    activity.dispose(host);
+  });
+
   it("never flashes a note on a quick turn and cancels all future updates on handoff", () => {
     const { activity, host, events, preview, render, wait } = setup();
     activity.receive(events, note("completion:0", "I’ll check the time."));
