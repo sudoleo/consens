@@ -4,25 +4,13 @@ import { loadScripts } from './helpers/appWindow.mjs';
 const MARKUP = `
   <div id="usageDisplay"><span id="watchUsageDisplay"><strong>3 / 5</strong></span><span id="countdownDisplay"></span></div>
   <input type="checkbox" id="reasoningToggle">
-  <section id="sidebarQuota">
-    <span id="quotaPlanLabel">Free</span>
-    <div id="quotaPrimary" hidden><span id="quotaPercent"></span>
-      <div id="quotaTrack"><i></i></div><p id="quotaReset"></p></div>
-    <p id="quotaDetail" hidden></p>
-    <div id="quotaRowWatch" hidden><span id="quotaWatchValue"></span></div>
-    <p id="quotaFoot" hidden></p>
-  </section>
-  <button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button>`;
+  <section id="sidebarQuota" tabindex="-1"><h2 id="quotaHeading">Limits</h2><div id="quotaSources"></div></section>
+  <div class="sidebar-settings"><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div>`;
 
-// The phone's page in Settings › Account: the card's parts by their classes.
-const PAGE = `
-  <section id="settingsQuota">
-    <div class="quota-primary" hidden><span class="quota-figure-value"></span>
-      <div class="quota-track"><i></i></div><p class="quota-reset"></p></div>
-    <p class="quota-detail" hidden></p>
-    <div class="quota-row" hidden><span class="quota-row-value"></span></div>
-    <p class="sidebar-quota-foot" hidden></p>
-  </section>`;
+// The phone's page in Settings › Account.
+const PAGE = '<section id="settingsQuota"><div id="settingsQuotaSources"></div></section>';
+const row = (d, host = 'quotaSources') => d.querySelector(`#${host} [data-source="consens"] .limit`);
+const notes = (d, host = 'quotaSources') => d.querySelector(`#${host} .limits-notes`);
 
 function boot({ mode = 'compare', page = false } = {}) {
   const ctx = loadScripts(['static/js/token-budget.js', 'static/js/sidebar-quota.js'], {
@@ -51,27 +39,27 @@ it('shows one quiet ring for the shared account, the value only in label and pan
   expect(trigger.hidden).toBe(false);
   // No text inside the ring at all.
   expect(trigger.textContent.trim()).toBe('');
-  expect(trigger.getAttribute('aria-label')).toMatch(/^62% of today’s allowance left · resets /);
+  expect(trigger.getAttribute('aria-label')).toMatch(/^62% of today’s allowance left, full again at \d\d:\d\d$/);
   expect(d.getElementById('quotaRingArc').getAttribute('stroke')).toBe('var(--ink-2)');
   expect(d.getElementById('quotaRingArc').getAttribute('stroke-dashoffset')).toBe('38.00');
 
-  expect(d.getElementById('quotaPrimary').hidden).toBe(false);
-  expect(d.getElementById('quotaPercent').textContent).toBe('62%');
-  expect(d.getElementById('quotaReset').textContent).toMatch(/^Resets at .+ · in /);
+  expect(row(d).querySelector('.limit-name').textContent).toBe('Today');
+  expect(row(d).querySelector('.limit-left').textContent).toBe('62% left');
+  expect(row(d).querySelector('.limit-bar').getAttribute('aria-valuenow')).toBe('62');
+  expect(row(d).querySelector('.limit-sub').textContent).toMatch(/^Full again at \d\d:\d\d$/);
   // The euro figures are the operator's: they stand in an admin-only part
   // (style.css hides .admin-only without body.viewer-is-admin).
-  expect(d.getElementById('quotaDetail').textContent).toBe('€0.62 of €1.00 · A Compare run uses about 6%.');
-  expect(d.querySelector('#quotaDetail .admin-only').textContent).toBe('€0.62 of €1.00 · ');
-  expect(d.querySelector('#quotaDetail .quota-detail-words').textContent).toBe('A Compare run uses about 6%.');
+  expect(notes(d).querySelector('.admin-only').textContent).toBe('€0.62 of €1.00');
+  expect(notes(d).textContent).toBe('€0.62 of €1.00A Compare run uses about 6%.');
+  expect(notes(d).classList.contains('admin-only')).toBe(false);
   // The Reasoning switch shows its own (larger) run, under its new name.
   const reasoning = d.getElementById('reasoningToggle');
   reasoning.checked = true;
   w.App.sidebarQuota.sync();
-  expect(d.querySelector('#quotaDetail .quota-detail-words').textContent).toBe('A Reasoning run uses about 20%.');
+  expect(notes(d).textContent).toContain('A Reasoning run uses about 20%.');
   reasoning.checked = false;
   w.App.sidebarQuota.sync();
-  expect(d.getElementById('quotaWatchValue').textContent).toBe('3 / 5');
-  expect(d.getElementById('quotaFoot').hidden).toBe(true);
+  expect(d.querySelector('.limits-watches-value').textContent).toBe('3 of 5');
   dom.window.close();
 });
 
@@ -79,20 +67,20 @@ it('turns only the arc and the bar amber or red, and explains holds and estimate
   const { d, w, dom } = boot();
   w.App.tokenBudget.apply({ limit: 660000, used: 500000, estimated: 10000, reserved: 55000, remaining: 95000,
     revision: 4, day: '2026-10-01', run_estimates: estimates });
-  expect(d.getElementById('quotaPercent').textContent).toBe('22%');
+  expect(row(d).querySelector('b').textContent).toBe('22%');
   expect(d.getElementById('quotaRingArc').getAttribute('stroke')).toBe('var(--partial)');
-  expect(d.getElementById('quotaTrack').dataset.state).toBe('low');
-  expect(d.getElementById('quotaFoot').textContent).toContain('8% is held for a message still running.');
-  expect(d.getElementById('quotaFoot').textContent).toContain('2% is an estimate until the exact use is known.');
-  expect(d.getElementById('quotaFoot').textContent).not.toMatch(/\d+k|tokens/);
+  expect(row(d).dataset.state).toBe('low');
+  expect(notes(d).textContent).toContain('8% is held for a message still running.');
+  expect(notes(d).textContent).toContain('2% is an estimate until the exact use is known.');
+  expect(notes(d).lastChild.textContent).not.toMatch(/\d+k|tokens/);
 
   // Small remainders are "<1%", an overdrawn account is 0% and red.
   w.App.tokenBudget.apply({ limit: 660000, used: 657700, remaining: 2300, revision: 5, day: '2026-10-01' });
-  expect(d.getElementById('quotaPercent').textContent).toBe('<1%');
+  expect(row(d).querySelector('b').textContent).toBe('<1%');
   w.App.tokenBudget.apply({ limit: 660000, used: 700000, remaining: 0, revision: 6, day: '2026-10-01' });
-  expect(d.getElementById('quotaPercent').textContent).toBe('0%');
+  expect(row(d).querySelector('b').textContent).toBe('0%');
   expect(d.getElementById('quotaRingArc').getAttribute('stroke')).toBe('var(--dispute)');
-  expect(d.getElementById('quotaFoot').textContent).toContain('share this allowance');
+  expect(notes(d).textContent).toContain('share this allowance');
   dom.window.close();
 });
 
@@ -152,7 +140,7 @@ it('writes nothing when the account has not changed', () => {
   w.App.tokenBudget.apply({ limit: 660000, used: 300000, estimated: 0, reserved: 0, remaining: 360000,
     revision: 4, day: '2026-10-01', run_estimates: estimates });
   expect(observer.takeRecords().length).toBeGreaterThan(0);
-  expect(d.getElementById('quotaPercent').textContent).toBe('54%');
+  expect(row(d).querySelector('b').textContent).toBe('54%');
   observer.disconnect();
   dom.window.close();
 });
@@ -161,15 +149,12 @@ it('draws the same allowance on the page a phone shows in Settings', () => {
   const { d, w, dom } = boot({ page: true });
   const page = d.getElementById('settingsQuota');
   w.App.sidebarQuota.sync();
-  expect(page.querySelector('.quota-primary').hidden).toBe(true);
-  expect(page.querySelector('.sidebar-quota-foot').textContent).toBe('Loading your allowance…');
+  expect(row(d, 'settingsQuotaSources')).toBe(null);
+  expect(notes(d, 'settingsQuotaSources').textContent).toBe('Loading your allowance…');
   w.App.tokenBudget.apply({ limit: 660000, used: 500000, estimated: 0, reserved: 55000, remaining: 105000,
     revision: 4, day: '2026-10-01', run_estimates: estimates });
-  expect(page.querySelector('.quota-primary').hidden).toBe(false);
-  expect(page.querySelector('.quota-figure-value').textContent).toBe(d.getElementById('quotaPercent').textContent);
-  expect(page.querySelector('.quota-track').dataset.state).toBe('low');
-  expect(page.querySelector('.quota-reset').textContent).toMatch(/^Resets at .+ · in /);
-  expect(page.querySelector('.sidebar-quota-foot').textContent).toContain('is held for a message still running.');
-  expect(page.querySelector('.quota-row-value').textContent).toBe('3 / 5');
+  expect(page.querySelector('#settingsQuotaSources').innerHTML).toBe(d.getElementById('quotaSources').innerHTML);
+  expect(row(d, 'settingsQuotaSources').dataset.state).toBe('low');
+  expect(notes(d, 'settingsQuotaSources').textContent).toContain('is held for a message still running.');
   dom.window.close();
 });

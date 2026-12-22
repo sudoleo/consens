@@ -30,6 +30,7 @@ def _iso(**delta):
     return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
 
 
+BUDGET = {"limit": 660000, "used": 251000, "remaining": 409000}
 MODELS = {
     "claude": [
         {"id": "opus", "label": "Claude Opus 5.6", "efforts": ["low", "medium", "high"], "default": True},
@@ -208,8 +209,8 @@ class Screen:
 def open_app(browser, server, computer, view=DESKTOP, *, language="de", handheld=False, agent="", before="", path="/app", extra=None,
              ready="() => App.connect?.fresh() === true"):
     def routes(page):
-        page.route("**/agent/models", lambda route: _json(route, agent_model_options()))
-        page.route("**/agent/budget", lambda route: _json(route, {"token_budget": {"limit": 660000, "used": 0, "remaining": 660000}}))
+        page.route("**/agent/models", lambda route: _json(route, {**agent_model_options(), "token_budget": BUDGET}))
+        page.route("**/agent/budget", lambda route: _json(route, {"token_budget": BUDGET}))
         page.route("**/agent/watches*", lambda route: _json(route, {"watches": [], "intervals": ["daily"], "active_count": 0, "active_limit": 2}))
         page.route("**/agent/google/connections", lambda route: _json(route, {"configured": False, "connections": []}))
         for pattern, handler in computer.routes().items():
@@ -280,6 +281,7 @@ def leaks(page):
 
 BESIDE = ":is(#composerModelPicker, #composerReviewers):visible"
 MENU = ".model-picker-menu.is-open"
+LIMITS = "#sidebarQuota.is-open"
 
 
 def open_models(page):
@@ -306,7 +308,7 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         side(page, "Claude, über dein Abo").click()
         expect(menu.locator(".model-picker-status")).to_have_text("Läuft auf MacBook Pro")
         expect(menu.get_by_role("option")).to_have_text(["Opus 5.6", "Sonnet 5.2"])
-        left = menu.locator('[data-picker-level="usage"]')
+        left = menu.locator('[data-picker-level="limits"]')
         expect(left).to_contain_text("39 % übrig")
         expect(left).to_contain_text(re.compile("Wieder voll "))
         page.wait_for_timeout(400)
@@ -329,10 +331,6 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         expect(side(page, "Claude, über dein Abo")).to_have_attribute("aria-selected", "true")
         expect(menu).to_contain_text("Nachdenken")
         shot(page, f"menue-claude-{suffix(view)}")
-        menu.locator('[data-picker-level="usage"]').click()
-        expect(menu).to_contain_text("Fünf-Stunden-Limit")
-        expect(menu.get_by_role("link", name="Nutzung verwalten")).to_have_attribute("href", re.compile("^https://claude.ai/"))
-        shot(page, f"menue-uebrig-{suffix(view)}")
         side(page, "ChatGPT, über dein Abo").click()
         expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 Sol")
         expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein ChatGPT-Abo")
@@ -354,12 +352,14 @@ def test_model_menu_by_keyboard(browser, phase4_server):
         page.wait_for_function(f"() => ({focused})() === 'Opus 5.6'")
         for key, wanted in (("ArrowDown", "Sonnet 5.2"), ("ArrowLeft", "side:claude"), ("ArrowDown", "side:chatgpt"),
                             ("ArrowRight", "GPT-5.6 Sol"), ("ArrowLeft", "side:chatgpt"), ("ArrowDown", "side:consens"),
-                            ("ArrowUp", "side:chatgpt"), ("ArrowUp", "side:claude"), ("Tab", "Opus 5.6"), ("End", "level:usage"),
-                            ("ArrowRight", "back:overview"), ("ArrowLeft", "level:usage")):
+                            ("ArrowUp", "side:chatgpt"), ("ArrowUp", "side:claude"), ("Tab", "Opus 5.6"), ("End", "level:limits")):
             page.keyboard.press(key)
             assert page.evaluate(focused) == wanted, key
-        page.keyboard.press("Escape")
+        page.keyboard.press("Enter")
         expect(page.locator(MENU)).to_have_count(0)
+        expect(page.locator(LIMITS)).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(page.locator(LIMITS)).to_have_count(0)
         expect(chip).to_be_focused()
     finally:
         context.close()
@@ -986,6 +986,171 @@ def test_settings_name_the_one_way_on(browser, phase4_server):
         expect(more).to_be_focused()
         rows.last.get_by_role("button", name=re.compile("Anmelden")).click()
         expect(page.locator("#connectDialog")).to_be_visible()
+    finally:
+        context.close()
+
+
+def limits(page):
+    """The window's lines as one reads them, group by group."""
+    return page.evaluate("""() => [...document.querySelectorAll('#sidebarQuota .limits-source')].map(group =>
+      [...group.querySelectorAll('.limits-head b, .limits-about, .limit-name, .limit-left, .limit-sub > span, .limits-watches, .limits-notes > :not(.admin-only)')]
+        .map(part => part.textContent.trim()))""")
+
+
+def open_limits(page):
+    """From the ring where there is one, on a phone from the model menu."""
+    if page.viewport_size["width"] > 700:
+        page.locator("#quotaTrigger").click()
+    else:
+        open_models(page)
+        side(page, "ChatGPT, über dein Abo").click()
+        page.locator(MENU).locator('[data-picker-level="limits"]').click()
+    expect(page.locator(LIMITS)).to_be_visible()
+
+
+@VIEWS
+def test_limits_have_one_window(browser, phase4_server, view):
+    computer = Computer(device(), chats=CHATS)
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        open_limits(page)
+        window = page.locator(LIMITS)
+        expect(window.locator(".limits-head b")).to_have_text(["consens", "ChatGPT", "Claude"])
+        own, chatgpt, _claude = limits(page)
+        assert own[:4] == ["consens", "Free", "Heute", "61 % übrig"]
+        assert chatgpt[:4] == ["ChatGPT", "Plus", "5 Stunden", "62 % übrig"]
+        assert re.match(r"Wieder voll um \d\d:\d\d", chatgpt[4])
+        assert chatgpt[5:7] == ["Woche", "39 % übrig"]
+        assert "€" not in window.inner_text()
+        link = window.get_by_role("link", name="ChatGPT: Nutzung verwalten")
+        expect(link).to_have_attribute("href", re.compile("^https://chatgpt.com/"))
+        assert ("POST", f"/connect/d/{MAC}/usage") in computer.calls
+        shot(page, f"limits-{suffix(view)}")
+        bars = window.locator(".limit-bar").evaluate_all("els => els.map(el => { const r = el.getBoundingClientRect(); return [r.left, r.right]; })")
+        assert len({tuple(round(side) for side in bar) for bar in bars}) == 1, "the bars line up over all groups"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_limits_warn_only_where_it_gets_tight(browser, phase4_server, view):
+    """Colour for a quarter and less and for nothing left, a pace only where
+    it ends clearly before the refill."""
+    tight = provider("chatgpt", used=(0.1, 0.71))
+    tight["usage"][0]["resets_at"], tight["usage"][1]["resets_at"] = _iso(hours=4, minutes=30), _iso(days=4)
+    empty = provider("claude", "limited", used=(1, 0.8))
+    computer = Computer(device(chatgpt=tight, claude=empty))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        open_limits(page)
+        states = page.locator(LIMITS).locator(".limit").evaluate_all("els => els.map(el => el.dataset.state)")
+        assert states == ["ok", "ok", "ok", "out", "low"]
+        paces = page.locator(LIMITS).locator(".limit-pace")
+        expect(paces.first).to_have_text(re.compile("^Reicht so bis "))
+        shot(page, f"limits-knapp-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def _usage_refused(page):
+    page.route("**/connect/d/*/usage", lambda route: _json(route, {"error": "x", "code": "not_found"}, 404))
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_limits_say_from_when_they_are(browser, phase4_server, view):
+    """Away: grey with its time; filled up since: no old number. A program
+    that does not know the question changes nothing."""
+    computer = Computer(device(online=False))
+    computer.devices[0]["providers"]["claude"]["usage"][0]["resets_at"] = _iso(minutes=-30)
+    context, page = open_app(browser, phase4_server, computer, view, extra=_usage_refused)
+    try:
+        if view[0] > 700:
+            open_limits(page)
+        else:
+            page.evaluate("() => App.sidebarQuota.setOpen(true, { trigger: document.querySelector('.agent-model-picker .model-picker-display') })")
+        _own, chatgpt, claude = limits(page)
+        assert re.match(r"Plus · Stand ", chatgpt[1])
+        assert claude[2:4] == ["5 Stunden", "Wieder voll"]
+        assert page.locator(LIMITS).locator(".limit").evaluate_all("els => els.map(el => el.dataset.state)") == ["ok", "old", "old", "over", "old"]
+        shot(page, f"limits-computer-aus-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def test_limits_scroll_inside_a_low_window(browser, phase4_server):
+    second = device("b" * 16, "Studio-PC", chatgpt={**provider("chatgpt"), "account": "w…k@f…a.com"})
+    context, page = open_app(browser, phase4_server, Computer(device(), second), (1280, 600, "light"))
+    try:
+        open_limits(page)
+        window = page.locator(LIMITS)
+        box = window.bounding_box()
+        assert box["y"] >= 8 and box["y"] + box["height"] <= 600
+        assert window.evaluate("el => el.scrollHeight > el.clientHeight || el.firstElementChild.getBoundingClientRect().top >= 8")
+        assert [group[1] for group in limits(page)[1:3]] == ["Plus · MacBook Pro", "Plus · Studio-PC"]
+        shot(page, "limits-1280x600-desktop-hell")
+        # Over the chat: the sidebar does not cut it.
+        assert page.evaluate("""() => { const box = document.querySelector('#sidebarQuota').getBoundingClientRect();
+          return document.querySelector('#sidebarQuota').contains(document.elementFromPoint(box.right - 12, box.top + box.height / 2)); }""")
+    finally:
+        context.close()
+
+
+def test_limits_lead_to_the_set_up(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device(chatgpt=provider("chatgpt", "signed_out", "signed_out"))))
+    try:
+        open_limits(page)
+        shot(page, "limits-verbinden-desktop-hell")
+        page.locator(LIMITS).get_by_role("button", name="ChatGPT-Abo verbinden").click()
+        expect(page.locator(LIMITS)).to_have_count(0)
+        expect(page.locator("#connectDialog")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_limits_without_a_plan_are_the_ones_of_consens(browser, phase4_server):
+    context, page = _plain(browser, phase4_server)
+    try:
+        open_limits(page)
+        expect(page.locator(LIMITS).locator(".limits-source")).to_have_count(1)
+        expect(page.locator(LIMITS).locator(".limits-join")).to_have_count(0)
+        assert "Abo" not in page.locator(LIMITS).inner_text()
+        shot(page, "limits-ohne-abo-desktop-hell")
+    finally:
+        context.close()
+
+
+def test_the_ring_follows_the_model_of_the_next_message(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device(chatgpt=provider("chatgpt", used=(0.2, 0.9)))))
+    ring = page.locator("#quotaTrigger")
+    try:
+        expect(ring).to_have_accessible_name(re.compile("^61 % des heutigen Kontingents übrig, wieder voll um "))
+        pick(page, SOL)
+        expect(ring).to_have_accessible_name("Dein ChatGPT-Abo hat noch 10 % vom Wochenlimit übrig.")
+        expect(ring).to_have_attribute("data-state", "low")
+        shot(page, "limits-ring-desktop-hell")
+        # Without the sidebar the model menu leads to the same window.
+        page.locator("#sidebarToggleInner").click()
+        expect(ring).not_to_be_in_viewport()
+        open_models(page)
+        page.locator(MENU).locator('[data-picker-level="limits"]').click()
+        expect(page.locator(LIMITS)).to_be_visible()
+        shot(page, "limits-aus-menue-desktop-hell")
+    finally:
+        context.close()
+
+
+def test_limits_have_a_page_in_the_settings_of_a_phone(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device()), PHONE)
+    try:
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsAccountRow").click()
+        row = page.locator('[data-settings-open-page="settingsQuota"]')
+        expect(row).to_contain_text("Limits")
+        row.click()
+        expect(page.locator("#settingsQuotaSources .limits-head b")).to_have_text(["consens", "ChatGPT", "Claude"])
+        shot(page, "limits-einstellungen-handy-hell")
     finally:
         context.close()
 

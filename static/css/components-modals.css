@@ -2242,25 +2242,6 @@ span.settings-row-chevron {
   @media (hover: hover) and (pointer: fine) {
     .settings-account-action:hover { background: var(--hover); }
   }
-
-  .settings-quota-page:not(.is-search-miss) {
-    display: grid;
-    gap: 10px;
-  }
-
-  .settings-quota-page .quota-figure {
-    color: var(--ink) !important;
-  }
-
-  .settings-quota-page :is(.quota-row, .sidebar-quota-foot) {
-    font-size: var(--font-size-xs);
-  }
-
-  .settings-quota-page p {
-    margin: 0;
-    border: 0;
-    padding: 0;
-  }
 }
 
 .settings-choice-menu {
@@ -3315,54 +3296,8 @@ span.settings-row-chevron {
     margin-inline: 0;
   }
 
-  /* The allowance as a page: the figure large, the bar, when it returns,
-     then the quiet lines. */
   #systemPromptModal[data-presentation="page"] .settings-body[data-settings-focus] .settings-quota-page.is-settings-page {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
     padding: 24px 20px 0;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-primary:not([hidden]) {
-    gap: 12px;
-  }
-
-  /* The figure is a <p> in a .settings-section, whose rule mutes every
-     paragraph with !important. */
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-figure {
-    gap: 8px;
-    color: var(--ink) !important;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-figure-value {
-    font-size: 34px;
-    letter-spacing: -0.02em;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-figure-unit,
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-reset {
-    color: var(--ink-3);
-    font-size: 15px;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-track {
-    height: 6px;
-    border-radius: 3px;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page :is(.quota-detail, .quota-row, .sidebar-quota-foot) {
-    font-size: 15px;
-    line-height: 1.45;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-detail {
-    margin-top: 8px;
-    padding-top: 16px;
-  }
-
-  #systemPromptModal[data-presentation="page"] .settings-quota-page .quota-row-value {
-    color: var(--ink);
   }
 
   /* A setting reached from the search lights up once: it holds while the

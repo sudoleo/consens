@@ -288,6 +288,10 @@
           "file": "static/js/native-quote.js",
           "note": "On iPhone a left drag brings an answer paragraph to the same quote slot as the selection menu."
         },
+        {
+          "file": "static/js/limits.js",
+          "note": "App.limits: what is left of the user's own plans, as numbers and words. Before sidebar-quota.js, which draws it."
+        },
         "static/js/sidebar-quota.js",
         {
           "file": "static/js/usage-limit.js",

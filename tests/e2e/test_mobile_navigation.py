@@ -666,8 +666,8 @@ def test_phone_drawer_ends_with_settings_and_settings_holds_the_account(browser,
         expect(quota).to_contain_text('62%')
         quota.click()
         expect(dialog).to_have_attribute('data-settings-level', '2')
-        expect(page.locator('#settingsQuota .quota-figure-value')).to_have_text('62%')
-        bar_width = page.locator('#settingsQuota .quota-track').evaluate('el => el.clientWidth')
+        expect(page.locator('#settingsQuota .limit-left')).to_have_text('62% left')
+        bar_width = page.locator('#settingsQuota .limit-bar').evaluate('el => el.clientWidth')
         assert 0 < bar_width <= width - 32
         page.locator('#settingsBackButton').click()
         page.locator('#settingsArchiveRow').click()
@@ -1131,8 +1131,8 @@ def test_blocked_comparison_opens_the_allowance_and_keeps_the_question(browser, 
         page.click("#sendButton")
         expect(page.locator("#runBlocked")).to_be_visible()
         page.locator("#runBlockedActions button").last.click()
-        expect(page.locator("#settingsQuota .quota-figure-value")).to_have_text("<1%")
-        expect(page.locator("#settingsQuota .quota-detail-words")).to_contain_text("5%")
+        expect(page.locator("#settingsQuota .limit-left")).to_have_text("<1% left")
+        expect(page.locator("#settingsQuota .limits-notes")).to_contain_text("5%")
         for _ in range(2):
             page.locator("#settingsBackButton").click()
         page.locator("#closeSystemPromptModal").click()

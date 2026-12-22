@@ -1151,7 +1151,7 @@
     const part = currentPart(select, side);
     if (part) {
       const left = window.App.connect.leftOf(part.device, side.plan);
-      foot.append(left ? valueRow(left.words, '', 'usage', () => enterOwnLevel(select, state, 'usage'), left.full) : usageLink(side.usage));
+      foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
     }
     if (foot.childElementCount) state.menu.append(foot);
     syncCustomModelPicker(select);
@@ -1176,19 +1176,18 @@
     row.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();
       onEnter();
-      focusPickerMenu(getModelPickerState(document.getElementById('agentModelDropdown')));
+      if (expandedModelPicker) focusPickerMenu(getModelPickerState(document.getElementById('agentModelDropdown')));
     });
     return row;
   }
 
-  function drawPlanUsage(select, state) {
-    const side = window.App.connect.side(state.side);
-    renderBackRow(select, state, 'Left of your plan', 'overview', select, 'level:usage');
-    const part = currentPart(select, side);
-    const rows = part && window.App.connectSetup?.usageRows(part.device, side.plan);
-    if (rows) state.menu.append(rows);
-    state.menu.append(usageLink(side.usage));
-    syncCustomModelPicker(select);
+  // Every limit has one place (sidebar-quota.js); the menu gives way to it.
+  function openLimits() {
+    const select = document.getElementById('agentModelDropdown');
+    const { displayButton } = getModelPickerState(select);
+    collapseExpandedModelPicker(select);
+    window.App.sidebarQuota.setOpen(true, { trigger: displayButton });
+    document.getElementById('sidebarQuota')?.focus({ preventScroll: true });
   }
 
   // What the page learns about the computers reaches an open menu too, once
@@ -1422,10 +1421,10 @@
     if (!target) return result;
     const planned = !state.presets && window.App.connect?.composer?.();
     if (planned) {
-      const { usage, lines } = window.App.connect.usageOf();
+      const lines = window.App.connect.usageLines();
       result.reviewers = { title: planned.words, symbol: "gauge", detail: lines[0] || "",
         children: [...lines.map(title => ({ title, disabled: true })),
-          { title: t("Manage usage"), symbol: "arrow.up.right", run: () => window.open(usage, "_blank", "noopener") }] };
+          { title: t("Limits"), symbol: "gauge", run: openLimits }] };
       return result;
     }
     const active = getActiveConsensusPresetId();
@@ -1618,7 +1617,6 @@
     const owner = getModelPickerState(primary);
     if (primary !== select || !owner.side) owner.side = 'consens';
     if (owner.side === 'consens' || state.view === 'secondary') drawOwnLevel(select, state);
-    else if (state.view === 'usage') drawPlanUsage(select, state);
     else { state.view = 'overview'; drawPlanSide(select, state); }
     setInRail(primary, owner);
   }

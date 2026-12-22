@@ -37,7 +37,7 @@
   // words around them in every language.
   const WORDS = {
     mac: {
-      lead: "A small program on your Mac connects it. You can write from anywhere.",
+      lead: "A small app on your Mac connects it. You can write from anywhere.",
       download: "Download for Mac", other: "Download for Windows", here: "Connect this Mac",
       what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
       open: "Confirm your account there. Then it goes on here by itself.",
@@ -49,7 +49,7 @@
       where: "Open Terminal: press Command and Space, type “Terminal”, press Return. Paste this line there, press Return and confirm your account.",
     },
     windows: {
-      lead: "A small program on your PC connects it. You can write from anywhere.",
+      lead: "A small app on your PC connects it. You can write from anywhere.",
       download: "Download for Windows", other: "Download for Mac", here: "Connect this PC",
       what: "What happens on my PC?", whatTitle: "What happens on your PC",
       open: "It installs and opens itself then. Confirm your account there, and it goes on here by itself.",
@@ -61,7 +61,7 @@
       where: "Open PowerShell: press the Windows key, type “PowerShell”, press Enter. Paste this line there, press Enter and confirm your account.",
     },
     linux: {
-      lead: "A small program on your computer connects it. You can write from anywhere.",
+      lead: "A small app on your computer connects it. You can write from anywhere.",
       download: "", other: "", here: "Connect this computer",
       what: "What happens on my computer?", whatTitle: "What happens on your computer",
       open: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
@@ -705,20 +705,6 @@
     appear();
   }
 
-  // What is left of a plan, one row per window (model-picker.js).
-  function usageRows(device, plan) {
-    const windows = connect.usage(device, plan);
-    if (!windows.length) return null;
-    const rows = node("dl", "connect-usage-rows");
-    for (const item of windows) {
-      const row = node("div", "connect-usage-row");
-      row.append(node("dt", "", item.name), node("dd", "", t("{share} left", { share: item.left })));
-      if (item.full) row.append(node("dd", "connect-usage-reset", item.full));
-      rows.append(row);
-    }
-    return rows;
-  }
-
   // --- Settings › Connections ----------------------------------------------------------
   // One quiet group per computer, built from the rows of the set-up. A row says
   // the one thing that matters; what is behind it opens under it.
@@ -991,5 +977,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, usageRows });
+  App.connectSetup = Object.freeze({ open, update, handOver });
 })();
