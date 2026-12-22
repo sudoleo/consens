@@ -200,11 +200,13 @@
   // The number of pages a card learned from its thumbnail, so a card drawn
   // again says it at once.
   const pageCounts = new Map();
+  // The computer offers file reads and uploads, but no DELETE route.
+  const removable = (chatId, file) => !demoFiles.has(file.id) && !App.connect?.chat?.(chatId);
   function previewItem(chatId, file, extra = {}) {
     return { key: file.id, name: file.name, title: extra.title, mime: file.mime, preview: file.preview, kind: file.kind,
       family: extra.family, load: () => openPreview(file.id),
       downloads: extra.downloads || [{ label: extension(file), run: () => download(chatId, file) }],
-      remove: extra.remove === false || demoFiles.has(file.id) ? null : () => removeFile(file.id) };
+      remove: extra.remove === false || !removable(chatId, file) ? null : () => removeFile(file.id) };
   }
   // A card's mark becomes its first page; under its name its type and pages.
   function previewMark(mark, meta, item, extra = []) {
@@ -268,15 +270,18 @@
     }
     return [...groups.values()];
   }
+  const sharedFile = activity => Array.isArray(activity) && activity.some(item => item?.name === 'vm_share_file' && item.status === 'succeeded');
   function currentTurn() {
     const registry = App.runRegistry;
     const context = registry?.visible?.();
     if (context && context.config?.executionMode === 'agent') {
       return { id: context.consensus?.completedTurn?.id || context.metadata?.agentTurnId || '',
+        shared: Boolean(error) && sharedFile(context.consensus?.completedTurn?.agent_activity || context.metadata?.agentActivity),
         fileIds: context.metadata?.fileIds || context.consensus?.completedTurn?.agent_settings?.file_ids || [] };
     }
     const basis = registry?.getSelectedConversationBasis?.({ includeHistory: false });
-    return { id: basis?.turnId || basis?.currentTurn?.id || '', fileIds: basis?.currentTurn?.agent_settings?.file_ids || [] };
+    return { id: basis?.turnId || basis?.currentTurn?.id || '',
+      shared: Boolean(error) && sharedFile(basis?.currentTurn?.agent_activity), fileIds: basis?.currentTurn?.agent_settings?.file_ids || [] };
   }
 
   // ---- menus and confirmation -------------------------------------------------
@@ -503,7 +508,7 @@
     for (const warning of file.warnings || []) main.append(node('span', 'agent-file-warning', warning));
     const actions = node('div', 'agent-file-actions');
     actions.append(downloadChip(chatId, file, '', false));
-    if (!demoFiles.has(file.id)) {
+    if (removable(chatId, file)) {
       actions.append(overflow(key, `More actions for ${file.name}`, [{ label: 'Remove…', danger: true,
         run: () => askToRemove(key) }]));
     }
@@ -788,7 +793,7 @@
     }
     // The viewer pages through the pictures of the same line or of the
     // pictures under the answer, as through a gallery (attachments.js).
-    const own = !demoFiles.has(file.id);
+    const own = removable(chatId, file);
     figure._picture = { fileId: file.id, name: file.name, mime: file.mime, size: file.size, title: name,
       page: web?.page || '', host: web?.host || '', ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
@@ -900,6 +905,8 @@
     const stage = node('div', 'agent-page-stage is-loading');
     const frame = pageFrame(file.name, 'agent-page-frame');
     stage.append(frame);
+    const local = Boolean(App.connect?.chat?.(chatId));
+    let source = null;
     let until = 0, loads = 0;
     // fitted: the height the place has from the page, 0 for the starting
     // place. bound: the page keeps the starting place. later: a height the
@@ -962,10 +969,23 @@
       note.append(node('span', '', 'Page couldn’t load'), ' · ', retry);
       stage.append(note);
     };
-    const load = () => pageAddress(file.id, chatId).then(address => {
-      until = address.until;
-      frame.src = address.url;
-    }).catch(failed);
+    const load = async () => {
+      try {
+        if (local) {
+          // Only the fixed, sandboxed host receives the source, as for an
+          // HTML block in a reply. No chat bytes go to the page server.
+          const blob = await (await request(`/agent/chats/${chatId}/files/${file.id}`)).blob();
+          if (blob.size > 2 * 1024 * 1024) return failed();
+          source = await blob.text();
+          open.disabled = false;
+          frame.src = '/agent/pages/written';
+        } else {
+          const address = await pageAddress(file.id, chatId);
+          until = address.until;
+          frame.src = address.url;
+        }
+      } catch { failed(); }
+    };
     // The page anew, as it was shared: after a failure, after the user
     // changed what it shows, or when it got stuck ("Reload page" in its menu).
     const reload = () => {
@@ -982,21 +1002,23 @@
       // The frame loads again when its answer moves in the page (the live
       // answer joining the history). Past its address's time that load
       // found nothing: it gets a new address.
-      if (loads++ && Date.now() > until) load();
+      if (local) frame.contentWindow?.postMessage({ consensPage: { source, fit: true } }, '*');
+      else if (loads++ && Date.now() > until) load();
     });
-    whenNear(figure, load);
     const caption = node('figcaption', 'agent-vm-picture-caption');
     const name = node('span', 'agent-file-name', file.name);
     name.setAttribute('data-i18n-skip', '');
     caption.append(name);
     const open = node('button', 'agent-files-icon-btn agent-page-open'); open.type = 'button';
+    open.disabled = local;
+    whenNear(figure, load);
     open.setAttribute('aria-label', `Open ${file.name} larger`); open.title = 'Open larger';
     open.append(icon('expand'));
     open.addEventListener('click', () => App.attachments?.openStored?.({ fileId: file.id, name: file.name,
-      mime: file.mime, size: file.size, title: file.name, htmlPage: true }));
-    caption.append(open, downloadChip(chatId, file, '', false),
-      overflow(key, `More actions for ${file.name}`, [{ label: 'Reload page', run: reload },
-        { label: 'Remove…', danger: true, run: () => askToRemove(key) }]));
+      mime: file.mime, size: file.size, title: file.name, htmlPage: true, ...(local ? { htmlSource: source, removable: false } : {}) }));
+    const actions = [{ label: 'Reload page', run: reload }];
+    if (!local) actions.push({ label: 'Remove…', danger: true, run: () => askToRemove(key) });
+    caption.append(open, downloadChip(chatId, file, '', false), overflow(key, `More actions for ${file.name}`, actions));
     figure.append(stage, caption);
     const sync = () => {
       const box = [...figure.children].find(child => child.classList.contains('agent-files-confirm'));
@@ -1020,7 +1042,7 @@
 
   function signature(turnInfo) {
     const origins = (data?.files || []).filter(file => file.origin?.message_id).map(mailOrigin);
-    return JSON.stringify([chat, revision, turnInfo.id, turnInfo.fileIds, error, confirmKey, origins, answerWriting(),
+    return JSON.stringify([chat, revision, turnInfo.id, turnInfo.fileIds, turnInfo.shared, error, confirmKey, origins, answerWriting(),
       historyRows().map(row => row.dataset.agentTurnResources)]);
   }
   // The live answer is still being written: its Agent run executes.
@@ -1100,9 +1122,8 @@
       const selected = new Set(turnInfo.fileIds || []);
       const readable = files.filter(file => selected.has(file.id) && partial(file));
       if (readable.length) resources.append(partialNotice(readable));
-      if (error && selected.size) {
-        // Only worth a line when this answer's own files are missing: one
-        // quiet line, no surface and no technical reason, Retry as the text link.
+      if (error && (selected.size || turnInfo.shared || historyRows().some(row => row._sharedFile))) {
+        // One retry covers the whole list, including earlier answers.
         const notice = node('p', 'agent-files-error');
         notice.append(node('span', '', 'Files couldn’t load'), ' · ');
         const retry = node('button', 'text-link', 'Retry'); retry.type = 'button';
@@ -1125,10 +1146,10 @@
       const body = await App.readJson(response);
       if (seq !== generation || chatId !== chat || uid !== window.auth?.currentUser?.uid) return;
       data = { files: Array.isArray(body.files) ? body.files : [] }; error = ''; revision++;
-      clearTimeout(retryTimer); retryTimer = null;
+      clearTimeout(retryTimer); retryTimer = null; retried = false;
     } catch (failure) {
       if (seq !== generation || failure.name === 'AbortError' || chatId !== chat) return;
-      if (!data && !retried) {
+      if (!retried && (!data || App.connect?.chat?.(chatId))) {
         // One silent retry: a chat that never used files should not flash an error.
         retried = true;
         retryTimer = setTimeout(() => { retryTimer = null; if (chat === chatId) refresh(chatId, true); }, RETRY_MS);
@@ -1268,10 +1289,11 @@
   }
   // Archived turns ask for their resources row while the thread renders; it
   // fills from the cached list now and again whenever the list changes.
-  function renderTurnResources(row, turnId) {
+  function renderTurnResources(row, turnId, activity) {
     if (!row || !/^[a-f0-9]{32}$/.test(String(turnId || ''))) return;
     row.classList.add('agent-resources', 'agent-turn-resources');
     row.dataset.agentTurnResources = turnId;
+    row._sharedFile = sharedFile(activity);
     row.hidden = true;
     if (row.isConnected) fillHistoryRow(row);
     rendered = '';

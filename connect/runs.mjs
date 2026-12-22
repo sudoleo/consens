@@ -257,7 +257,7 @@ export class Runs {
   async ask(run, folder) {
     const { chat: chatId, provider, model, effort, turn, place } = run;
     const commands = this.commands(provider, place.access);
-    const key = JSON.stringify([chatId, provider, model, effort, commands, place.access, folder]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, place.access, folder]);
     const origin = this.origin(provider, folder, commands);
     const { sessions, folder: own } = this.store.get(chatId);
     const before = sessions[provider];
@@ -275,7 +275,13 @@ export class Runs {
       entry = { key, chat: chatId, provider, tmp, place, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, tmp, model, effort, commands, access: place.access, session: known?.id || "",
-        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [] }), home: this.store.path(chatId),
+        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }), home: this.store.path(chatId),
+        // A final usage notice can share the stdout chunk with turn/completed,
+        // before the promise continuation moves the session into warm.
+        onIdleLimits: (windows) => {
+          const active = this.running.get(chatId);
+          if (this.warm === entry || (active?.entry === entry && !active.stopping)) this.onLimits(provider, windows);
+        },
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
       await Promise.race([opening, run.halted]).catch((error) => {

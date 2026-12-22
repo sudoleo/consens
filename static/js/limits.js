@@ -63,7 +63,7 @@
   }
 
   // One entry per account: the same account on two computers has one state,
-  // the newer one. Accounts that differ carry their computer's name.
+  // the newest measured one. A heartbeat with no usage is not a reading.
   function accounts(plan, now) {
     const found = new Map();
     for (const device of App.connect.devices()) {
@@ -72,7 +72,11 @@
       const at = stateTime(device, plan);
       const key = provider.account || device.id;
       const known = found.get(key);
-      if (!known || at > known.at || (at === known.at && device.online && !known.device.online)) found.set(key, { device, provider, at });
+      const measured = provider.usage.length > 0;
+      if (known && known.measured !== measured) {
+        if (!measured) continue;
+      } else if (known && (at < known.at || (at === known.at && (!device.online || known.device.online)))) continue;
+      found.set(key, { device, provider, at, measured });
     }
     const list = [...found.values()];
     return list.map(({ device, provider, at }) => {
@@ -83,7 +87,7 @@
       const rows = rowsOf(device, plan, at, old, now);
       return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
         about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
-        manage: App.connect.PROVIDERS[plan].usage, rows };
+        manage: App.connect.PROVIDERS[plan].usage, limited: provider.state === "limited", rows };
     });
   }
 

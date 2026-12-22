@@ -1511,6 +1511,35 @@ def open_limits(page):
     expect(page.locator(LIMITS)).to_be_visible()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE])
+def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_server, view):
+    computer = Computer(device(chatgpt={**provider("chatgpt"), "plan": "", "usage": [], "usage_at": ""}))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        if view == PHONE:
+            open_models(page)
+            side(page, "ChatGPT, über dein Abo").click()
+            expect(page.locator(MENU).locator(".model-picker-usage-link")).to_have_attribute("href", "https://chatgpt.com/settings/usage")
+            page.keyboard.press("Escape")
+            page.locator("#toggleSidebarButton").click(timeout=5000)
+            page.locator("#editSystemPromptBtn").click()
+            page.locator("#settingsAccountRow").click()
+            page.locator('[data-settings-open-page="settingsQuota"]').click()
+            host = "#settingsQuotaSources"
+        else:
+            open_limits(page)
+            host = LIMITS
+        group = page.locator(host).locator('[data-source^="chatgpt:"]')
+        expect(group.locator(".limit-bar")).to_have_count(0)
+        expect(group.locator(".limits-notes")).to_contain_text("ChatGPT-Einstellungen")
+        link = group.locator(".limits-manage")
+        expect(link).to_have_text("Nutzung ansehen")
+        expect(link).to_have_attribute("href", "https://chatgpt.com/settings/usage")
+        expect(link).to_be_in_viewport(ratio=0.99)
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_limits_have_one_window(browser, phase4_server, view):
     computer = Computer(device(), chats=CHATS)

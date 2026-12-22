@@ -712,6 +712,12 @@
       });
       frame.src = WRITTEN_PAGE;
       viewerBody.appendChild(frame);
+      // A file from a linked computer must download byte-for-byte, even if
+      // decoding the preview removed a BOM.
+      if (att.fileId) {
+        viewerBody.appendChild(storedFileActions(att, null));
+        return;
+      }
       const row = document.createElement("div");
       row.className = "attachment-viewer-actions";
       // What the page asks for elsewhere stays out (the policy of its

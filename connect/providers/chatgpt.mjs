@@ -109,8 +109,7 @@ export class ChatGPTTurn {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
     } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
     else if (method === "account/rateLimits/updated") {
-      mergeLimits(this.limits, params.rateLimits);
-      this.emit({ k: "limits", windows: planWindows(this.limits) });
+      if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }
     else if (method === "error" && !params.willRetry) this.error = params.error;
     else if (method === "turn/completed") this.completed(params.turn || {});
@@ -166,11 +165,15 @@ export class ChatGPTTurn {
  * about the plan.
  */
 export function mergeLimits(known, update) {
-  if (update?.limitId && update.limitId !== "codex") return;
+  if (update?.limitId && update.limitId !== "codex") return false;
+  let measured = false;
   for (const slot of ["primary", "secondary"]) {
     const change = Object.entries(update?.[slot] || {}).filter(([, value]) => value !== null);
     if (change.length) known[slot] = { ...known[slot], ...Object.fromEntries(change) };
+    // Empty snapshots must not give an old percentage a fresh timestamp.
+    if (change.length && Number.isFinite(known[slot].usedPercent) && [300, 10080].includes(known[slot].windowDurationMins)) measured = true;
   }
+  return measured;
 }
 
 export function planWindows(limits) {
@@ -186,8 +189,8 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions, commands, review, thread: session || "" });
+  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+    Object.assign(this, { workspace, model, effort, instructions, commands, review, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
@@ -237,6 +240,9 @@ export class ChatGPTSession {
       if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
       else call?.resolve(message.result || {});
     } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
+    else if (message.method === "account/rateLimits/updated" && mergeLimits(this.limits, message.params?.rateLimits)) {
+      this.onIdleLimits(planWindows(this.limits));
+    }
     // Work nobody asked for would use up the plan unseen.
     else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
   }

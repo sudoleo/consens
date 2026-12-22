@@ -170,8 +170,11 @@ test("Claude Code is found where people have it, and an old one is named as old"
 
 test("ChatGPT answers, takes a note, stops, resumes and refuses every request for permission", posix, async (t) => {
   const fake = program(t, "codex");
-  const session = chatgpt(t, fake);
+  const idle = [];
+  const session = chatgpt(t, fake, { onIdleLimits: windows => idle.push(windows) });
   assert.deepEqual(await session.ask("hi", collect()), { k: "done", text: "hello", model: "gpt-test", session: "t-1" });
+  session.message({ method: "account/rateLimits/updated", params: { rateLimits: { primary: { usedPercent: 35 } } } });
+  assert.deepEqual(idle, [[{ window: "five_hour", used: 0.35, resets_at: 1900000000 }]]);
   const second = collect();
   const answer = session.ask("hang", second);
   await until(() => second.text());

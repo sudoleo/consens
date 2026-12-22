@@ -96,7 +96,7 @@ def test_agent_review_and_completion_keep_visible_answer_still(browser, phase4_s
 
 
 @pytest.mark.parametrize("width,reduced", [(1280, False), (390, False), (390, True)])
-def test_agent_send_brings_the_question_to_the_top_and_streaming_never_moves_the_reader(browser, phase4_server, width, reduced):
+def test_agent_send_follows_until_the_question_reaches_the_top(browser, phase4_server, width, reduced):
     context, page = _real_firebase_page(browser, phase4_server)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -135,25 +135,29 @@ def test_agent_send_brings_the_question_to_the_top_and_streaming_never_moves_the
         landing = page.evaluate("__askTop()")
         assert 0 < landing < 120
 
-        # A new message brings its question to the top, even from old history.
+        # Even from old history, a follow-up stops at the actual end.
         page.mouse.move(width // 2, 200)
         page.mouse.wheel(0, 900)
         page.wait_for_timeout(300)
         page.evaluate("""() => { const input = document.getElementById('questionInput'); input.value = 'Next message';
           window.__sending = App.agentChat.send(); }""")
         page.wait_for_function("() => !!window.__streamHandlers")
-        page.wait_for_function(f"() => scrollY > 500 && Math.abs(__askTop() - {landing}) < 3")
-        # The ride passes the landing on its way up; where it stops counts.
-        # Below the history the question once lost its top margin and
-        # stopped 8px higher than the first one.
-        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-following')")
-        assert abs(page.evaluate("__askTop()") - landing) < 3, (page.evaluate("__askTop()"), landing)
+        page.wait_for_function("""() => scrollY > 500 && !document.body.classList.contains('chat-scroll-following')
+          && document.documentElement.scrollHeight - innerHeight - scrollY < 3""")
         assert page.evaluate("document.getElementById('threadAskText').textContent").startswith("Next message")
-        before = page.evaluate("scrollY")
+        assert page.evaluate("__askTop()") > 400
+        page.evaluate("__streamHandlers.delta.append('Short answer.')")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Short answer.")
+        page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY < 3")
+        assert page.evaluate("""() => {
+          const gap = document.querySelector('.chat-input-container').getBoundingClientRect().top
+            - document.querySelector('#agentAnswerBody').getBoundingClientRect().bottom;
+          return gap >= 0 && gap < 180;
+        }""")
+        # A long answer leaves the question at the same height as the first.
         page.evaluate("__streamHandlers.delta.append(Array.from({length:35}, (_, i) => `New answer ${i}. Text for the current turn.`).join('\\n\\n'))")
         page.wait_for_function("() => document.getElementById('agentAnswerBody').textContent.includes('New answer 34')")
-        page.wait_for_timeout(600)  # A full animation interval must not move the reader.
-        assert abs(page.evaluate("scrollY") - before) < 3
+        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-attached')")
         assert abs(page.evaluate("__askTop()") - landing) < 3
 
         latest = page.locator(".chat-scroll-latest")
@@ -263,7 +267,7 @@ def test_reasoning_lines_at_the_end_of_the_page_keep_the_chat_still(browser, pha
         page.locator("#sendButton").click()
         page.wait_for_function("() => !!window.__emitAgent")
         expect(page.locator("#agentAnswerActivity .agent-progress .agent-current-status")).to_have_text("Analyzing your message…")
-        # The question has reached the top: the page ends right below the turn.
+        # The page ends right below the live status.
         page.wait_for_function("() => !document.body.classList.contains('chat-scroll-following')")
         page.wait_for_timeout(400)
         assert page.evaluate("document.documentElement.scrollHeight - innerHeight - scrollY") < 2
@@ -351,7 +355,6 @@ def test_a_taller_moment_of_a_working_run_leaves_no_white_to_scroll_into(browser
         page.wait_for_function("() => !!window.__emitAgent")
         page.wait_for_function("() => !document.body.classList.contains('chat-scroll-following')")
         page.wait_for_timeout(400)
-        top = page.evaluate("scrollY")
         # What lies below the window: the turn fits it, so nothing.
         below = "() => document.documentElement.scrollHeight - innerHeight - scrollY"
         assert page.evaluate(below) < 2
@@ -369,8 +372,11 @@ def test_a_taller_moment_of_a_working_run_leaves_no_white_to_scroll_into(browser
                     **({"exit_code": 0, "duration_ms": 6000} if status == "succeeded" else {})})
                 page.wait_for_timeout(450)
             expect(page.locator("#agentAnswerActivity .agent-vm[data-tool='vm_exec']").last).not_to_have_attribute("open", "")
-            assert page.evaluate(below) < 2, i
+            # A status line can still be gliding into view.
+            page.wait_for_function(f"() => ({below})() < 2", timeout=2500)
+            assert page.locator(".chat-scroll-reserve").evaluate("el => el.offsetHeight") <= 64, i
         summary = page.locator("#agentAnswerActivity summary").first
+        top = page.evaluate("scrollY")
         summary.click()
         page.wait_for_timeout(500)
         # The whole history is taller than the window.

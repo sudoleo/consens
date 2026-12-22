@@ -272,7 +272,8 @@ _HOST = ("<script>(function(){var shown=0;addEventListener('message',function(e)
          "var said=e.data&&e.data.consensPage,source=said&&said.source;"
          "if(typeof source!=='string')return;shown=1;"
          "var frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');"
-         "frame.title='Page';frame.srcdoc=source+'\\n'+%s;document.body.appendChild(frame)})})()</script>")
+         "frame.title='Page';frame.srcdoc=source+'\\n'+%s+(said.fit===true?%s:'');"
+         "document.body.appendChild(frame)})})()</script>")
 
 
 def written_document() -> bytes:
@@ -281,11 +282,11 @@ def written_document() -> bytes:
     frame it makes inherits this document's policy and sandbox."""
     # A "</script>" inside the literal would end the script it stands in:
     # the literal holds no "<" at all.
-    stay = json.dumps(_STAY).replace("<", "\\u003c")
+    helpers = tuple(json.dumps(script).replace("<", "\\u003c") for script in (_STAY, _FIT))
     return (
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="color-scheme" content="light"><title>Page</title>'
         "<style>html,body{height:100%;margin:0;background:#fff}"
         "iframe{display:block;width:100%;height:100%;border:0}</style></head>"
-        "<body>" + _HOST % stay + "</body></html>\n"
+        "<body>" + _HOST % helpers + "</body></html>\n"
     ).encode("utf-8")
