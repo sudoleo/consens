@@ -7554,7 +7554,9 @@ Antwort fixiert ist:
   folgt am Laufende wie bisher.
 - Browser (`agent-chat.js`): `follow` nimmt `handover` wie ein Ende (`adopt` →
   `acceptAnswer`: Lauf `succeeded`, Basis für die nächste Nachricht, wartende
-  Nachrichten gehen sofort, `flushQueue`). Stream und Poller folgen der
+  Nachrichten gehen sofort, `flushQueue`; nach einer gescheiterten Antwort,
+  auch mit gespeichertem Teiltext, kommen sie ins Feld zurück und gehen nie von
+  selbst raus). Stream und Poller folgen der
   Prüfung weiter (`followReview`, höchstens `REVIEW_TAIL_MS`); jeder
   `review`-Frame und das Laufende landen per `reviewArrived` an der Antwort,
   im Live-Bereich oder, nachdem die nächste Nachricht ihn übernahm, am

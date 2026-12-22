@@ -1427,6 +1427,9 @@
       fileIds: [], attachmentMeta: [], googleSelection: null, googleDataConsent: App.agentGoogle?.consent?.() === true,
     } });
   }
+  // A run that failed with part of an answer saved counts as "succeeded".
+  // Nothing goes out after it by itself: a limit that is used up would be asked again.
+  const hasAnswered = context => context?.status === "succeeded" && context.consensus.completedTurn?.status !== "failed";
   function settleHandback() {
     if (!handback || registry.isExecuting(handback.runId)) return;
     const { runId, seen } = handback;
@@ -1436,7 +1439,7 @@
     // A message the user typed meanwhile goes out instead (flushQueue): their
     // own words say more. A hand-back sent first would leave the waiting
     // message to find a response running, and it would be lost.
-    if (context?.status !== "succeeded" || registry.visible()?.runId !== runId || queueOf(context).length
+    if (!hasAnswered(context) || registry.visible()?.runId !== runId || queueOf(context).length
         || usedWorkspace(later)) return;
     // After the run's own completion code: its saved turn becomes the chat's
     // basis first. A message that went out meanwhile is the next one.
@@ -2012,7 +2015,8 @@
       App.t("Not sent: “{text}”. You had opened another chat before the response ended.", { text: queueStart(queue) }),
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");
     if (!registry.onScreen(context.runId)) { elsewhere(); return; }
-    if (context.status === "succeeded" && !input.value.trim()) {
+    const answered = hasAnswered(context);
+    if (answered && !input.value.trim()) {
       setTimeout(() => {
         if (!registry.onScreen(context.runId)) { elsewhere(); return; }
         if (input.value.trim() || registry.isExecuting(registry.visible()?.runId)) return;
@@ -2028,7 +2032,7 @@
       && input.value.trim() === String(context.metadata.draftQuestion || "").trim();
     input.value = !input.value.trim() ? text : ownQuestion ? `${input.value}\n\n${text}` : `${text}\n\n${input.value}`;
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    App.showPopup?.(context.status === "succeeded" ? "Your waiting message is back in the field, before your new text."
+    App.showPopup?.(answered ? "Your waiting message is back in the field, before your new text."
       : "Your waiting message is back in the field: the response ended before it could take it.");
   }
   const queueLabels = { queued: "Sends after this response", sending: "Sending…", waiting: "Read before the next step",
