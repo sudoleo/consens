@@ -2091,6 +2091,7 @@
       field.focus({ preventScroll: true });
       return true;
     }
+    if (planRun(context) && App.connectAccess?.holdsBack(planRun(context))) return true;
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     if (openHold(context)) {

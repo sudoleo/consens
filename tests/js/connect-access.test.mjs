@@ -120,8 +120,11 @@ describe('what a message carries', () => {
 });
 
 describe('the signature', () => {
-  it.each([['folder', true], ['all', true], ['own', false]])('a message on %s is signed: %s', async (access, signed) => {
-    const { App, calls } = await boot();
+  it.each([
+    ['folder', 'allowed', true], ['all', 'allowed', true], ['own', 'allowed', true],
+    ['folder', 'unknown', true], ['own', 'unknown', false], ['own', 'waiting', false],
+  ])('a message on %s from a browser that is %s is signed: %s', async (access, key, signed) => {
+    const { App, calls } = await boot({ key });
     await App.connect.fetch('/agent', message({ project: project(access) }));
     expect('proof' in calls[0].body).toBe(signed);
     if (signed) expect(await signedWell(App, calls[0])).toBe(true);
@@ -135,7 +138,7 @@ describe('the signature', () => {
   });
 
   it('goes under a note to work on real folders and under an answer that wants it', async () => {
-    const { App, calls } = await boot();
+    const { App, calls } = await boot({ key: 'unknown' });
     const send = (path, body, sign) => App.connect.fetch(`/agent/chats/${OWN}/requests/r1/${path}`, { method: 'POST', body: JSON.stringify(body), sign });
     await send('notes', { text: 'x', note_id: 'n1' });
     App.connect.learn(OWN, project('all'));
@@ -144,6 +147,33 @@ describe('the signature', () => {
     await send('hold', { id: 'h', action: 'deny' }, false);
     expect(calls.map(call => 'proof' in call.body)).toEqual([false, true, true, false]);
     expect(await signedWell(App, calls[1]) && await signedWell(App, calls[2])).toBe(true);
+  });
+
+  it.each([
+    ['worked on the whole computer before', [project('all'), project('own')], true],
+    ['has a folder', [{ ...project('folder'), access: 'own' }], true],
+    ['is said to want it', [{ ...project('own'), keyed: true }], true],
+    ['never left its own folder', [project('own')], false],
+  ])('stays with a chat on its own level that %s: %s', async (_, known, keyed) => {
+    const { App, calls } = await boot({ key: 'unknown', chat: OWN });
+    known.forEach(item => App.connect.learn(OWN, item));
+    expect(App.connectAccess.blocker(DEVICE)?.action).toBe(keyed ? 'approve' : undefined);
+    await App.connect.fetch(`/agent/chats/${OWN}/requests/r1/notes`, { method: 'POST', body: JSON.stringify({ text: 'x', note_id: 'n1' }) });
+    expect('proof' in calls.at(-1).body).toBe(keyed);
+  });
+
+  it('is not there: such a chat goes on in a new one, a new chat in a folder of its own', async () => {
+    const { App, calls } = await boot({ key: 'unknown', chat: OWN });
+    App.connect.learn(OWN, project('all'));
+    expect(App.connectAccess.holdsBack(DEVICE)).toBe(true);
+    App.connectAccess.without(DEVICE);
+    expect(App.agentChat.anotherChat).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
+    const { App: other } = await boot({ key: 'unknown' });
+    other.connectAccess.without(DEVICE);
+    expect(other.agentChat.anotherChat).not.toHaveBeenCalled();
+    expect(await other.connectAccess.forMessage(DEVICE)).toEqual(project('own'));
   });
 
   it('takes the clock of the computer once, and not a second time', async () => {

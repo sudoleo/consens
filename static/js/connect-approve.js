@@ -59,7 +59,7 @@
     const instead = press("connect-link approve-instead", "Work in a new folder without it", () => {
       const { device } = call;
       App.modalDialog.close(dialog);
-      access.choose("own", null, device);
+      access.without(device);
     });
     const view = el("div", "approve-view");
     view.append(title, lead, code, state, again, instead, note);
@@ -83,6 +83,7 @@
     ui.state.dataset.tone = over ? "off" : "waiting";
     ui.again.hidden = !over;
     ui.instead.hidden = !call.instead;
+    ui.instead.textContent = access.keyed(call.device) ? "Continue in a new chat without it" : "Work in a new folder without it";
     ui.note.hidden = call.lasting !== false;
     ui.note.textContent = "In a private window this lasts until you close it.";
   }

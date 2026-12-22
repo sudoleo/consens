@@ -376,7 +376,7 @@ def test_the_level_by_keyboard(browser, phase4_server):
         expect(menu).to_have_count(0)
         expect(chip).to_have_count(0)
         begin(page)
-        assert asked(page)[0]["project"] == {"id": "", "access": "own"} and "proof" not in asked(page)[0]
+        assert asked(page)[0]["project"] == {"id": "", "access": "own"}
     finally:
         context.close()
 
@@ -405,16 +405,63 @@ def test_more_is_given_at_the_computer_alone(browser, phase4_server, view):
             station.asking = ""
             expect(page.locator("#composerAccess")).to_contain_text("steuer", timeout=6000)
             # The same folder again: only `chosen` tells it from a closed window.
-            for chosen, now in (({"id": WEBSITE, "at": 1}, "website"), (None, "website")):
+            page.keyboard.press("Escape")
+            for chosen, now in (({"id": WEBSITE, "at": 1}, "website"), (None, "")):
                 if chosen is None:
-                    in_folder_menu = access_menu(page)
-                    in_folder_menu.locator('[data-focus-key="access:own"]').click()
-                    now = ""
+                    access_menu(page).locator('[data-focus-key="access:own"]').click()
                 page.evaluate("id => App.connectAccess.askThere(id, 'folder')", MAC)
                 page.wait_for_function("id => App.connectAccess.of(id).asking === 'folder'", arg=MAC)
                 station.chosen, station.asking = chosen or station.chosen, ""
                 page.wait_for_function("id => App.connectAccess.of(id).asking === ''", arg=MAC)
                 expect(page.locator("#composerAccess")).to_have_text(now) if now else expect(page.locator("#composerAccess")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("access", ["folder", "own"])
+def test_an_unknown_phone_writes_into_a_project_chat_only_once_allowed(browser, phase4_server, access):
+    """`own`: turned down since. What was said before still wants a signature after it."""
+    context, page, station, row = saved(PHONE, browser, phase4_server, changed(), access=access, known="")
+    try:
+        open_saved(page)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Die Kontaktseite hat jetzt ein Formular.")
+        field = page.locator("#questionInput")
+        field.click()
+        field.fill("Mach das Formular kürzer.")
+        expect(page.locator("#sendButton")).to_be_disabled()
+        page.get_by_role("button", name="Erlauben", exact=True).click()
+        dialog = page.locator("#approveDialog")
+        expect(dialog.locator(".approve-code")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        expect(dialog.locator(".approve-instead")).to_have_text("Ohne Erlaubnis in einem neuen Chat weitermachen")
+        shot(page, f"4c-projekt-chat-{access}")
+        station.known = "allowed"
+        expect(dialog).to_be_hidden(timeout=6000)
+        assert field.input_value() == "Mach das Formular kürzer." and not asked(page)
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__asked)")
+        [body] = asked(page)
+        assert body["chat_id"] == row["id"] and body["project"] == {"id": WEBSITE, "access": access}
+        assert station.check("POST /agent", body) is None
+    finally:
+        context.close()
+
+
+def test_without_the_approval_the_words_go_to_a_new_chat(browser, phase4_server):
+    context, page, _, row = saved(PHONE, browser, phase4_server, changed(), known="")
+    try:
+        open_saved(page)
+        field = page.locator("#questionInput")
+        field.click()
+        field.fill("Mach das Formular kürzer.")
+        page.get_by_role("button", name="Erlauben", exact=True).click()
+        page.get_by_role("button", name="Ohne Erlaubnis in einem neuen Chat weitermachen").click()
+        expect(page.locator("#approveDialog")).to_be_hidden()
+        expect(page.locator(".changed-files")).to_have_count(0)
+        assert field.input_value() == "Mach das Formular kürzer."
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => Boolean(window.__asked)")
+        [body] = asked(page)
+        assert body["chat_id"] != row["id"] and body["project"] == {"id": "", "access": "own"} and "proof" not in body
     finally:
         context.close()
 
@@ -526,6 +573,7 @@ def test_two_windows_have_one_question(browser, phase4_server):
     station.reach = reach
     context, page, _ = start(browser, phase4_server, station=station)
     try:
+        page.evaluate("() => { window.__refuse = { status: 200, recovery_state: 'running' }; }")
         page.locator(".sidebar .bookmark", has_text="Kontaktseite").click()
         card = page.locator("#agentHold .agent-hold-card")
         expect(card).to_contain_text("Darf Claude diesen Befehl ausführen?")
@@ -582,7 +630,12 @@ def test_what_cannot_be_undone_says_why(browser, phase4_server):
 def test_settings_list_folders_and_devices(browser, phase4_server, view):
     context, page, station = start(browser, phase4_server, view)
     try:
-        page.evaluate("() => App.openSettings ? App.openSettings('connections') : location.assign('/app?settings=connections')")
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
         rows = page.locator(".connect-settings .connect-access-row")
         expect(rows).to_have_count(2)
         rows.nth(0).click()

@@ -647,8 +647,10 @@
     json: async () => ({ code }), text: async () => JSON.stringify({ code }), blob: async () => new Blob([]) });
 
   // Work on the user's real files begins, or is told something, only with this
-  // browser's signature.
+  // browser's signature. Once it is allowed there it signs whatever it says:
+  // the computer alone knows for sure which chat needs it.
   const reaches = project => ["folder", "all"].includes(project?.access);
+  const signs = (device, project) => reaches(project) || project?.keyed === true || App.connectAccess?.of(device)?.key.state === "allowed";
 
   // {url, options, device, chat} of a plan chat's request, with `line`, `body`
   // and `sign` where it may need a signature; a ready answer ({answer}), or
@@ -665,7 +667,7 @@
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
       if (sent.recover_only) delete sent.project;
-      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: reaches(sent.project),
+      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, sent.project),
         options: { ...options, body: JSON.stringify(sent) } };
     }
     const segment = path.split("/").map(part => { try { return decodeURIComponent(part); } catch (_) { return part; } })
@@ -682,7 +684,7 @@
       parts[0] = own.chat;
       const body = entry.body && only(bodyOf(options), entry.body);
       return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
-        ...(/\/(?:notes|hold)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? reaches(projects.get(segment)) } : {}),
+        ...(/\/(?:notes|hold)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? signs(own.device, projects.get(segment)) } : {}),
         options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
     }
     return { answer: refusal(404, "not_available") };
@@ -728,7 +730,8 @@
 
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
-    return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access };
+    return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
+      ...(raw.keyed === true ? { keyed: true } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -792,6 +795,9 @@
 
   function learn(id, raw) {
     const project = readProject(raw);
+    // Once in the user's files, a chat keeps wanting a signature (docs/connect.md
+    // "Unterschrift"), also from a page that learns of a lower level alone.
+    if (project && (project.id || reaches(project) || projects.get(id)?.keyed)) project.keyed = true;
     if (project) projects.set(id, project);
     return project;
   }

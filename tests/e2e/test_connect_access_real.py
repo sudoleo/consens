@@ -124,8 +124,11 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
     try:
         # Connected from this browser, which is allowed there from the start.
         person = Person(server, tmp_path / "home", page.evaluate("() => App.connectSetup.newPairing()")["code"])
-        page.wait_for_function("async () => { await App.connect.load({ force: true }); return App.connect.devices()[0]?.access === 1"
-                               " && App.connect.devices()[0].providers.claude?.state === 'ready'; }", timeout=30000)
+        for _ in range(100):
+            page.evaluate("() => App.connect.load({ force: true })")
+            if page.evaluate("() => App.connect.devices()[0]?.access === 1 && App.connect.devices()[0].providers.claude?.state === 'ready'"):
+                break
+            page.wait_for_timeout(200)
         choose = "id => App.agentChat.choosePlan(App.connect.entry('plan:claude:opus#' + id))"
         page.evaluate(choose, person.device)
         page.wait_for_function("id => App.connectAccess.of(id)?.key.state === 'allowed'", arg=person.device)
@@ -190,6 +193,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
 
         # Another device of the account: the same number here and there, then it may.
         phone = Device(browser, server, PHONE, pictures, "echt-handy")
+        phone.page.locator("#toggleSidebarButton").click()
         phone.rows().first.click()
         other = phone.page
         expect(other.locator(".changed-files").first).to_be_visible(timeout=20000)

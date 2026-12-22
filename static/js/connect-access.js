@@ -237,6 +237,12 @@
 
   const allowed = id => lane(id).key.state === "allowed";
 
+  // Whether the open chat takes only signed messages, on whatever level.
+  function keyed(id) {
+    const here = place();
+    return here?.device === id && connect.project(here.chat)?.keyed === true;
+  }
+
   // What stands in the way of the next message (connect.js sendBlocker).
   function blocker(id) {
     if (!able(id)) return null;
@@ -249,16 +255,26 @@
     }
     const here = place();
     const now = level(id, here?.device === id ? here.chat : "");
-    if (now.access === "own") return null;
+    if (now.access === "own" && !keyed(id)) return null;
     const say = (words, action, label) => ({ field: words, message: words, action, label });
     if (rank(now.access) > rank(own.most)) return say(t("This chat may no longer work there. Choose its access again."), "access", "Choose access");
-    if (now.id && own.folders.some(item => item.id === now.id && item.gone)) {
+    if (now.access !== "own" && now.id && own.folders.some(item => item.id === now.id && item.gone)) {
       return say(t("The folder “{folder}” is no longer there.", { folder: now.name }), "access", "Choose access");
     }
     if (!allowed(id)) return say(t("Allow this device on {computer} once.", { computer: computer(id) }), "approve", "Allow");
     return null;
   }
 
+  // Without the approval: a new chat gets a folder of its own. One that has
+  // worked in the user's files takes nothing unsigned on any level, so what
+  // stands in the field moves to a new chat.
+  function without(id) {
+    if (!keyed(id)) return choose("own", null, id);
+    remember(id, OWN);
+    App.agentChat.anotherChat?.();
+    connect.changed();
+    return undefined;
+  }
   // For the body of POST /agent; undefined where the program knows no levels.
   async function forMessage(id, chat = "") {
     if (!able(id)) return undefined;
@@ -275,6 +291,14 @@
     setTimeout(connect.changed);
   }
   const settle = chat => { picks.delete(chat); setTimeout(connect.changed); };
+
+  // Whether a word into the running answer has to wait for the approval. The
+  // window for it opens then, and the words stay in the field.
+  function holdsBack(id) {
+    if (lane(id).status !== "ready" || !keyed(id) || allowed(id)) return false;
+    App.connectApprove?.open(id);
+    return true;
+  }
 
   // Whether this browser may say yes: approved already, or once the window for it closed well.
   async function ready(id) {
@@ -533,8 +557,7 @@
     if (!own) { App.changedFiles.draw(body, null); return; }
     const base = `/chats/${own.chat}/turns/${turn.id || turn.turn_id}`;
     const turning = way => async () => {
-      const project = connect.project(turn.plan_chat);
-      const sign = Boolean(project) && project.access !== "own";
+      const sign = ["folder", "all"].includes(turn.agent_settings?.project?.access);
       if (sign && !(await ready(own.device))) return null;
       const data = await connect.ask(own.device, "POST", `${base}/${way}`, {}, { sign });
       turn.changes = connect.readChanges(data?.changes) || turn.changes;
@@ -584,7 +607,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, forMessage, sent, settle,
-    draw, value, nativeRow, visible, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose,
+    draw, value, nativeRow, visible, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
