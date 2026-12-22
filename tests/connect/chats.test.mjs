@@ -299,6 +299,77 @@ test("a used-up plan is asked by nobody else from the moment its provider says s
   assert.equal(last(await second.finish()).data.code, "limit_reached");
 });
 
+/** The next question to this plan waits right before it is asked. Resolves to what lets it go on. */
+function waiting(driver) {
+  let open;
+  driver.before = () => { driver.before = null; return new Promise((resolve) => { open = resolve; }); };
+  return until(() => open).then(() => open);
+}
+
+test("a refusal counts before the answer is over, and an answer that comes all the same lifts it", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const [waits, spent] = [await newChat(server), await newChat(server)];
+  const ready = waiting(drivers.claude);
+  const first = server.request("POST", "/agent", question(waits, "hi"));
+  const open = await ready;
+  const asked = question(spent, "limit hush");
+  const second = server.request("POST", "/agent", asked);
+  await until(() => app.providers.states.claude.state === "limited");
+  open();
+  assert.equal(last(await first.finish()).data.code, "limit_reached");
+  await server.ask("POST", `/agent/chats/${spent}/requests/${asked.client_request_id}/stop`, {});
+  assert.equal(last(await second.finish()).data.code, "cancelled");
+  assert.deepEqual([drivers.claude.log.map(({ text }) => text), app.providers.states.claude.state], [["limit hush"], "limited"]);
+  const { open: real } = drivers.claude;
+  drivers.claude.open = async (options) => Object.assign(await real.call(drivers.claude, options), {
+    ask: async (_text, emit) => { emit({ k: "spent", resets_at: 1_900_000_000 }); return { k: "done", text: "Paid otherwise.", session: "s", model: "opus" }; },
+  });
+  assert.equal(last(await server.ask("POST", "/agent", question(await newChat(server), "hi"))).type, "final");
+  assert.equal(app.providers.states.claude.state, "ready");
+});
+
+test("a question that waited while the plan was used up does not close it again", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const [waits, other] = [await newChat(server), await newChat(server)];
+  const ready = waiting(drivers.claude);
+  const first = server.request("POST", "/agent", question(waits, "hi"));
+  const open = await ready;
+  await server.ask("POST", "/agent", question(other, "limit"));
+  assert.equal(last(await server.ask("POST", "/agent", question(other, "hi"))).type, "final");
+  assert.equal(app.providers.states.claude.state, "ready");
+  open();
+  assert.equal(last(await first.finish()).data.code, "limit_reached");
+  assert.equal(app.providers.states.claude.state, "ready");
+});
+
+test("what a provider program still says after this one began to close changes nothing", async (t) => {
+  for (const result of [{ k: "failed", code: "session_lost" }, { k: "done", text: "late", session: "late", model: "opus" }]) {
+    const { app, server, drivers } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "hi"));
+    app.runs.closeWarm();
+    const { open } = drivers.claude;
+    let go;
+    drivers.claude.open = async (options) => Object.assign(await open.call(drivers.claude, options), {
+      ask: async (_text, emit) => {
+        await new Promise((resolve) => { go = resolve; });
+        for (const event of [{ k: "session", id: "late" }, { k: "text", text: "late" }]) emit(event);
+        return result;
+      },
+    });
+    server.request("POST", "/agent", question(chat, "again"));
+    await until(() => go);
+    const { finished } = app.runs.running.get(chat);
+    await app.runs.shutdown();
+    const kept = () => [app.store.get(chat), app.store.turn(chat, 2)].map((value) => JSON.stringify(value));
+    const before = kept();
+    go();
+    await finished;
+    assert.deepEqual(kept(), before);
+    assert.equal(app.store.turn(chat, 2).error_code, "interrupted");
+  }
+});
+
 test("a Stop counts until the very end of an answer", async (t) => {
   const { app, server } = await computer(t);
   const chat = await newChat(server);

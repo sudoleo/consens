@@ -158,6 +158,8 @@ export class Runs {
       run.changing = this.changes?.begin({ chat: run.chat, turn: turn.id, folder });
       const before = place.path ? null : snapshot(folder);
       let result = await this.ask(run, folder);
+      // Once this program closes, the chat may already be another one's to write.
+      if (run.over) return undefined;
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
       if (result.code === "session_lost" && !run.stopping) {
         this.remember(run.chat, run.provider, null);
@@ -420,9 +422,9 @@ export class Runs {
     const question = attached.length ? `${turn.question}\n\n[Attached files in ${where}: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
-      if (event.k === "limits") this.onLimits(provider, event.windows);
+      if (this.ofPlan(run, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
-      if (run.over || event.k === "limits" || event.k === "session") return;
+      if (run.over || event.k === "session") return;
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
     }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn), begin: () => this.hindered(run), there: () => this.may(run) });
@@ -431,7 +433,7 @@ export class Runs {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
     }));
     const result = await Promise.race([asking, given]);
-    if (result.session) {
+    if (result.session && !run.over) {
       this.began(chatId, provider, result.session, folder);
       const read = result.k === "done" || result.code === "cancelled";
       this.remember(chatId, provider, { id: result.session, origin, memory: entry.memory, seen: read ? turn.position : known?.seen || 0 });
@@ -441,6 +443,7 @@ export class Runs {
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. */
   hindered(run) {
+    if (run.over) return { k: "failed", code: "interrupted" };
     // The plan was used up meanwhile, so asking would be in vain.
     if (run.spent) return run.spent;
     const code = this.lost(run);
@@ -533,11 +536,33 @@ export class Runs {
     this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
   }
 
-  /** What the provider said last counts for its plan, whatever ends the answer itself, and at once: until the end of the answer others could still ask in vain. */
+  /**
+   * What a provider program says of its plan while it answers. Returns whether
+   * that is all the event was about. A refusal counts at once, for its end can
+   * take a while and the others would ask in vain until then.
+   */
+  ofPlan(run, event) {
+    if (event.k === "limits") this.onLimits(run.provider, event.windows);
+    else if (event.k === "spent") {
+      const said = { k: "failed", code: "limit_reached", resets_at: event.resets_at };
+      run.refused = true;
+      this.onOutcome(run.provider, said, run.startedAt);
+      this.giveUp(run.provider, said);
+    } else return false;
+    return true;
+  }
+
+  /**
+   * What the provider said last counts for its plan, whatever ends the answer
+   * itself, and at once: until the end of the answer others could still ask in
+   * vain. What it is told itself in place of asking (`spent`) is nothing new:
+   * the plan may be free again by the time a slow program is open.
+   */
   heard(run, said) {
-    if (run.said) return;
+    if (run.said || said === run.spent) return;
     run.said = said;
-    this.onOutcome(run.provider, said, run.startedAt);
+    // One that was refused and got its answer all the same shows that the plan is free.
+    this.onOutcome(run.provider, said, run.refused ? Infinity : run.startedAt);
     if (said.code === "limit_reached") this.giveUp(run.provider, said);
   }
 

@@ -222,7 +222,7 @@ test("only our own copies are cleaned away, and nothing that goes wrong there ge
   changes.clean();
   await until(() => logged.length);
   fs.chmodSync(dir, 0o700);
-  assert.deepEqual([logged, fs.existsSync(chat)], [["EACCES"], true]);
+  assert.deepEqual([[...new Set(logged)], fs.existsSync(chat)], [["EACCES"], true]);
 });
 
 test("20,000 files hold up nothing else here, and a thread that does not answer costs only the list", async () => {

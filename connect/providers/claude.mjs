@@ -220,6 +220,8 @@ export class ClaudeTurn {
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
+      // Where the person lets it go on beyond the plan, the answer does.
+      if (!info.isUsingOverage) this.emit({ k: "spent", resets_at: this.resetsAt });
     }
   }
 

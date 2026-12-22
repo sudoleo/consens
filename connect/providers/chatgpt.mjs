@@ -110,7 +110,10 @@ export class ChatGPTTurn {
     else if (method === "account/rateLimits/updated") {
       if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     }
-    else if (method === "error" && !params.willRetry) this.error = params.error;
+    else if (method === "error" && !params.willRetry) {
+      this.error = params.error;
+      if (chatgptFailure(params.error) === "limit_reached") this.emit({ k: "spent", ...this.free() });
+    }
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
 
@@ -149,13 +152,15 @@ export class ChatGPTTurn {
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
   }
 
+  /** When a used-up plan is free again, as far as Codex said. */
+  free() {
+    const full = planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
+    return full.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {};
+  }
+
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
-    this.finish({
-      k: "failed", code, session: this.thread,
-      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}),
-    });
+    this.finish({ k: "failed", code, session: this.thread, ...(code === "limit_reached" ? this.free() : {}) });
   }
 }
 

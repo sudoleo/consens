@@ -363,17 +363,18 @@ test("Claude Code says that the plan is used up, and a Stop does not hide it", p
     // One that does not listen is ended.
     if (deaf) session.close();
     assert.deepEqual(await answer, { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000 });
+    assert.deepEqual(emit.events.filter(({ k }) => k === "spent"), [{ k: "spent", resets_at: 1900000000 }], "at once");
   }
 });
 
 test("Codex says that the plan is used up, and a Stop does not hide it", () => {
   const said = [];
   for (const codexErrorInfo of ["usageLimitExceeded", "serverOverloaded"]) {
-    const turn = new ChatGPTTurn({ workspace: "", emit() {}, finish: ({ code }) => said.push(code), thread: "t", model: "gpt-test" });
-    turn.notification("error", { threadId: "t", willRetry: false, error: { codexErrorInfo } });
+    const turn = new ChatGPTTurn({ workspace: "", emit: ({ k }) => said.push(k), finish: ({ code }) => said.push(code), thread: "t", model: "gpt-test" });
+    for (const willRetry of [true, false]) turn.notification("error", { threadId: "t", willRetry, error: { codexErrorInfo } });
     turn.notification("turn/completed", { threadId: "t", turn: { status: "interrupted" } });
   }
-  assert.deepEqual(said, ["limit_reached", "cancelled"]);
+  assert.deepEqual(said, ["spent", "limit_reached", "cancelled"]);
 });
 
 test("with a chat go only the sessions of it that were written down, also in its own folder", (t) => {
