@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+/** consens-connect: what a person types, and what the service and Codex call. */
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+import { tell } from "./control.mjs";
+import { NAMES, describe, examine } from "./doctor.mjs";
+import { logger } from "./log.mjs";
+import { BASE, askTerminal, pair, readDevice } from "./pair.mjs";
+import { locate, readJson, writeJson } from "./paths.mjs";
+import { commandsByDefault } from "./policy.mjs";
+import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
+import { findClaude } from "./providers/claude.mjs";
+import { ChatGPTAccount } from "./providers/siwc.mjs";
+import { Service } from "./service.mjs";
+import { language, say } from "./text.mjs";
+import { uninstall, countChats } from "./uninstall.mjs";
+import { Updater, supervise } from "./update.mjs";
+import { VERSION } from "./version.mjs";
+import { work } from "./work.mjs";
+
+const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export function options(argv) {
+  const words = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const name = /^--(home|base)$/.exec(argv[i])?.[1];
+    if (name) {
+      flags[name] = argv[i + 1];
+      i += 1;
+    } else if (argv[i] === "--no-service") flags.service = false;
+    else if (/^(-h|--help)$/.test(argv[i])) words.unshift("help");
+    else if (argv[i] === "--version") words.unshift("version");
+    else words.push(argv[i]);
+  }
+  return { command: words[0] || "help", rest: words.slice(1), flags };
+}
+
+class Cli {
+  constructor({ flags, print = console.log, ask = askTerminal, env = process.env }) {
+    this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
+    Object.assign(this, { flags, print, ask, env, lang: language(env) });
+    const installed = path.join(this.paths.app, "consens-connect.mjs");
+    this.entry = fs.existsSync(installed) ? installed : fs.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
+    const short = path.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
+    this.name = fs.existsSync(short) ? short : `node ${this.entry}`;
+    this.service = new Service({ paths: this.paths, command: [process.execPath, this.entry, "run"] });
+  }
+
+  say(key, values = {}) {
+    this.print(say(key, this.lang, { command: this.name, ...values }));
+  }
+
+  async pair([code]) {
+    let device;
+    try {
+      device = await pair({
+        paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print,
+        ask: async (question) => {
+          const answer = await this.ask(question);
+          if (answer === null) this.unanswered = true;
+          return answer;
+        },
+      });
+    } catch (error) {
+      const known = ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code);
+      this.say(`error.${known ? error.code : "network"}`);
+      const before = readDevice(this.paths);
+      if (before) this.say("pair.still", { account: before.account });
+      return 1;
+    }
+    if (!device) {
+      this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
+      return 1;
+    }
+    // This runs in the user's own terminal, whose PATH the service will not have.
+    const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
+    if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
+    if (this.flags.service === false) return 0;
+    if (!await this.service.install()) {
+      this.say("pair.no_service");
+      return 0;
+    }
+    let live = null;
+    for (let i = 0; i < 60 && !live?.online; i += 1) {
+      await sleep(500);
+      live = await tell(this.paths, "status", { timeout: 2000 });
+    }
+    this.say(live?.online ? "pair.done" : "pair.waiting");
+    return 0;
+  }
+
+  async run() {
+    if (!readDevice(this.paths)) {
+      this.say("unpaired");
+      return 0;
+    }
+    if (await tell(this.paths, "status", { timeout: 3000 })) {
+      this.say("already");
+      return 0;
+    }
+    const updater = new Updater({ paths: this.paths, log: logger(this.paths) });
+    let child;
+    let stopping = false;
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => { stopping = true; child?.kill("SIGTERM"); });
+    return supervise({
+      updater,
+      start: (version) => {
+        child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+        const own = child;
+        const ended = new Promise((resolve) => {
+          own.once("error", () => resolve(1));
+          own.once("exit", (code) => resolve(stopping ? 0 : code ?? 1));
+        });
+        return { ended, stop: () => own.kill("SIGKILL") };
+      },
+    });
+  }
+
+  work() {
+    return work({ paths: this.paths, entry: fs.realpathSync(process.argv[1]) });
+  }
+
+  async status() {
+    const device = readDevice(this.paths);
+    if (!device) {
+      this.say("unpaired");
+      return 1;
+    }
+    const live = await tell(this.paths, "status", { timeout: 5000 });
+    if (!live) {
+      const { reason } = readJson(this.paths.status, {}) || {};
+      this.say(reason === "revoked" ? "status.revoked" : "stopped");
+      return 1;
+    }
+    const off = !live.online && readJson(this.paths.status, {})?.reason === "disabled";
+    this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
+    for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
+    return 0;
+  }
+
+  async login() {
+    let live = await tell(this.paths, "status");
+    if (!live) {
+      this.say(readDevice(this.paths) ? "stopped" : "unpaired");
+      return 1;
+    }
+    if (!live.allowed.includes("chatgpt")) {
+      this.say("login.not_offered");
+      return 1;
+    }
+    await tell(this.paths, "login");
+    let shown = "";
+    for (;;) {
+      live = await tell(this.paths, "status");
+      const { state, detail } = live?.providers.chatgpt || { state: "error", detail: "provider_error" };
+      if (state !== shown) {
+        if (state === "installing") this.say("login.first");
+        if (state === "signing_in") this.say("login.browser");
+        shown = state;
+      }
+      if (!["installing", "signing_in"].includes(state)) {
+        if (state === "ready") this.say(...describe("chatgpt", live.providers.chatgpt));
+        // Between the browser's answer and the first look at the plan it is neither.
+        else if (state === "signed_out" && !detail) {
+          await sleep(500);
+          continue;
+        } else this.say(detail === "cancelled" ? "login.cancelled" : detail === "not_eligible" ? "state.not_eligible" : "login.failed", { name: NAMES.chatgpt });
+        return state === "ready" ? 0 : 1;
+      }
+      await sleep(500);
+    }
+  }
+
+  async logout() {
+    const live = await tell(this.paths, "logout");
+    const revoked = live ? live.revoked : await new ChatGPTAccount(this.paths.chatgpt).signOut().catch(() => false);
+    this.say(revoked ? "logout.done" : "logout.local");
+    this.say("logout.claude");
+    return 0;
+  }
+
+  async commands([value, only]) {
+    const ids = only ? [only] : ["claude", "chatgpt"];
+    if ((value && !["on", "off"].includes(value)) || ids.some((id) => !NAMES[id])) {
+      this.say("commands.usage");
+      return 2;
+    }
+    const sandbox = await sandboxReady();
+    if (value) {
+      for (const id of ids) {
+        const risky = value === "on" && sandbox && !commandsByDefault(id);
+        if (risky && !yes(await this.ask(say("commands.warn", this.lang)))) continue;
+        setCommands(this.paths, id, value === "on");
+      }
+    }
+    const own = readJson(this.paths.settings, {})?.commands || {};
+    for (const id of ["claude", "chatgpt"]) {
+      const on = own[id] ?? commandsByDefault(id);
+      this.say(on && !sandbox ? "commands.none" : on ? "commands.on" : "commands.off", { name: NAMES[id] });
+    }
+    if (value) this.say("commands.next");
+    return 0;
+  }
+
+  async doctor() {
+    const lines = await examine({ paths: this.paths, service: this.service, base: this.flags.base || this.env.CONSENS_BASE || BASE });
+    for (const [good, key, values] of lines) this.print(`${good === null ? " " : good ? "✓" : "!"} ${say(key, this.lang, { command: this.name, ...values })}`);
+    return lines.some(([good]) => good === false) ? 1 : 0;
+  }
+
+  async uninstall() {
+    if (!yes(await this.ask(say("uninstall.confirm", this.lang)))) {
+      this.say("cancelled");
+      return 1;
+    }
+    const count = countChats(this.paths);
+    const chats = !count || yes(await this.ask(say("uninstall.chats", this.lang, { count })));
+    const { signedIn, revoked } = await uninstall({
+      paths: this.paths, service: this.service, account: new ChatGPTAccount(this.paths.chatgpt), claude: new RealClaude({ paths: this.paths }), chats,
+    });
+    this.say("uninstall.done");
+    if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
+    this.say("logout.claude");
+    if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
+    if (fs.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
+    this.say("uninstall.site");
+    return 0;
+  }
+
+  /** For Codex, which asks here whenever it needs a fresh token. */
+  async token() {
+    try {
+      process.stdout.write(await new ChatGPTAccount(this.paths.chatgpt).accessToken());
+      return 0;
+    } catch (error) {
+      process.stderr.write(`${error.code || "provider_error"}\n`);
+      return 1;
+    }
+  }
+
+  version() {
+    this.print(VERSION);
+    return 0;
+  }
+
+  help() {
+    this.say("help");
+    return 0;
+  }
+}
+
+const COMMANDS = ["pair", "run", "work", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
+
+export async function main(argv, more = {}) {
+  const { command, rest, flags } = options(argv);
+  const cli = new Cli({ flags, ...more });
+  if (!COMMANDS.includes(command)) {
+    cli.help();
+    return 2;
+  }
+  return cli[command](rest);
+}
+
+const started = process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+if (started) {
+  const code = await main(process.argv.slice(2));
+  // Written answers first: exit() does not wait for a pipe.
+  process.stdout.write("", () => process.exit(code));
+}

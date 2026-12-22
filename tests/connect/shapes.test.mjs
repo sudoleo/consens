@@ -34,7 +34,7 @@ test("a saved turn, a chat and its list entry", () => {
   sameShape(publicTurn(newTurn()), real.turn, { optional: ["agent_failure"] });
   assert.deepEqual(publicTurn(newTurn()).attachments, real.turn.attachments);
   sameShape(chatMeta({ ...chat, query: "" }), real.chat);
-  sameShape(bookmarkMeta(chat), real.bookmark);
+  sameShape(bookmarkMeta(chat), { ...real.bookmark, provider: "" });
   assert.ok(!JSON.stringify([publicTurn(newTurn()), chatMeta(chat), bookmarkMeta(chat)]).includes("/secret"));
 });
 

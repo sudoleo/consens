@@ -72,7 +72,7 @@ export class Runs {
     this.store.saveTurn(turn);
     chat = {
       ...chat, title: chat.title || deriveTitle(question), query: question, updated_at: now, turn_count: position, running: position,
-      model_label: label, attachment_count: files.length,
+      model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
     };
     this.store.save(chat);
     const live = this.live.open(chatId, request);
@@ -235,7 +235,7 @@ export class Runs {
       });
     } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });
     this.store.saveTurn(turn);
-    const next = { ...chat, updated_at: now, running: 0, answered: chat.answered || Boolean(turn.assistant_response) };
+    const next = { ...chat, updated_at: now, running: 0, ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
     this.store.save(next);
     return next;
   }

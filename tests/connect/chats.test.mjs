@@ -342,3 +342,16 @@ test("a result too large to download is named in the answer", async (t) => {
   assert.equal(answer.frames.filter((frame) => frame.type === "delta").map((frame) => frame.data.text).join(""), response);
   assert.deepEqual((await server.ask("GET", `/files/${chat}`)).json.files, []);
 });
+
+test("the list shows who answered last, not who is only trying", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const shown = async () => (await server.ask("GET", "/bookmarks")).json.bookmarks.find((row) => row.id === chat)?.provider;
+  const ask = async (text, model) => (await server.ask("POST", "/agent", question(chat, text, { model_id: `plan:${model}` }))).frames.at(-1);
+  const first = await ask("hello", "claude:opus");
+  assert.equal(first.data.bookmark_meta.provider, "claude");
+  const second = await ask("hello", "chatgpt:gpt-test");
+  assert.deepEqual([second.type, second.type === "final" ? second.data.bookmark_meta.provider : "", await shown()], ["final", "chatgpt", "chatgpt"]);
+  await ask("limit", "claude:opus");
+  assert.equal(await shown(), "chatgpt");
+});

@@ -1,0 +1,109 @@
+/** Connects this computer to one consens account, after the person at it has seen whose account that is. */
+import fs from "node:fs";
+import os from "node:os";
+import readline from "node:readline/promises";
+import tty from "node:tty";
+import { spawnSync } from "node:child_process";
+
+import { PLATFORM } from "./app.mjs";
+import { accountDir, readJson, writeJson } from "./paths.mjs";
+import { say } from "./text.mjs";
+import { VERSION } from "./version.mjs";
+
+export const BASE = "https://www.consens.io";
+
+/** Plain http only to this computer itself, for development. */
+export function checkBase(value) {
+  const url = new URL(value);
+  const local = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) throw new Error("https only");
+  return url.origin;
+}
+
+export const cleanCode = (value) => {
+  const code = String(value || "").replace(/[\s-]/g, "").toUpperCase();
+  return /^[0-9A-Z]{10}$/.test(code) ? `${code.slice(0, 5)}-${code.slice(5)}` : "";
+};
+
+export function computerName() {
+  if (process.platform === "darwin") {
+    const { stdout } = spawnSync("/usr/sbin/scutil", ["--get", "ComputerName"], { encoding: "utf8", timeout: 3000 });
+    if (stdout?.trim()) return stdout.trim().slice(0, 60);
+  }
+  return os.hostname().replace(/\.(local|lan|home|fritz\.box)$/i, "").slice(0, 60) || "Computer";
+}
+
+/**
+ * Asks in the terminal itself: with `curl … | sh` the standard input is the
+ * script. Returns null when there is no terminal to ask in.
+ */
+export async function askTerminal(question) {
+  let input = process.stdin;
+  let opened = false;
+  if (!input.isTTY) {
+    try {
+      input = new tty.ReadStream(fs.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
+      opened = true;
+    } catch {
+      return null;
+    }
+  }
+  const lines = readline.createInterface({ input, output: process.stdout });
+  try {
+    return await new Promise((resolve) => {
+      lines.once("close", () => resolve(null));
+      lines.question(question).then(resolve, () => resolve(null));
+    });
+  } finally {
+    lines.close();
+    if (opened) input.destroy();
+  }
+}
+
+async function post(base, address, body, request) {
+  let response;
+  try {
+    response = await request(`${base}${address}`, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(20_000),
+      headers: { "content-type": "application/json", "user-agent": `consens-connect/${VERSION}` }, body: JSON.stringify(body),
+    });
+  } catch {
+    throw Object.assign(new Error("network"), { code: "network" });
+  }
+  const answer = await response.json().catch(() => ({}));
+  if (response.ok) return answer;
+  throw Object.assign(new Error("refused"), { code: answer.code || answer.detail?.code || (response.status === 429 ? "rate_limited" : "network") });
+}
+
+/** The account's own characters only: nothing that could rewrite the line it stands in. */
+export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "");
+
+/** Resolves to the device, or null when the person said no. */
+export async function pair({ paths, code, base = BASE, ask = askTerminal, print = console.log, request = globalThis.fetch, lang }) {
+  const server = checkBase(base);
+  let wanted = cleanCode(code);
+  while (!wanted) {
+    const typed = await ask(say("pair.code", lang));
+    if (typed === null || !typed.trim()) return null;
+    wanted = cleanCode(typed);
+    if (!wanted) print(say("pair.code_form", lang));
+  }
+  const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
+  if (!account) throw Object.assign(new Error("account"), { code: "network" });
+  const before = readJson(paths.device);
+  if (before?.account && before.account !== account) print(say("pair.other", lang, { account: before.account }));
+  const answer = await ask(say("pair.confirm", lang, { account }));
+  if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
+  const { device_id: id, token } = await post(server, "/connect/pair", {
+    code: wanted, name: computerName(), platform: PLATFORM, arch: process.arch, version: VERSION,
+  }, request);
+  if (!/^cns_dev_[A-Za-z0-9_-]{43}$/.test(token || "")) throw Object.assign(new Error("token"), { code: "network" });
+  const device = { id, token, account, base: server, name: computerName() };
+  writeJson(paths.device, device);
+  return device;
+}
+
+export function readDevice(paths) {
+  const device = readJson(paths.device);
+  return device?.token && device.account ? { ...device, dir: accountDir(paths, device.account) } : null;
+}

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -32,14 +33,15 @@ export function tempDir(t) {
 export class FakeServer {
   static async open(t, options = {}) {
     const server = new FakeServer(options);
-    await once(server.wss, "listening");
+    await once(server.http, "listening");
     t.after(() => server.close());
     return server;
   }
 
-  constructor({ providers = ["claude", "chatgpt"], greet = true, window = 256 * 1024 } = {}) {
-    Object.assign(this, { providers, greet, window, lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
-    this.wss = new WebSocketServer({ host: "127.0.0.1", port: 0, maxPayload: 1024 * 1024 });
+  constructor({ providers = ["claude", "chatgpt"], greet = true, window = 256 * 1024, pages = {} } = {}) {
+    Object.assign(this, { providers, greet, window, pages, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
+    this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
+    this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });
     this.wss.on("connection", (socket, request) => {
       this.lines += 1;
       this.socket = socket;
@@ -48,7 +50,18 @@ export class FakeServer {
     });
   }
 
-  get base() { return `http://127.0.0.1:${this.wss.address().port}`; }
+  get base() { return `http://127.0.0.1:${this.http.address().port}`; }
+
+  /** Ordinary requests: `pages[path]` is a body, or a function of the sent JSON that returns [status, body]. */
+  async page(request, response) {
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    const address = request.url.split("?")[0];
+    this.asked.push(address);
+    const found = this.pages[address];
+    const [status, body] = found === undefined ? [404, "{}"] : typeof found === "function" ? found(text ? JSON.parse(text) : {}) : [200, found];
+    response.writeHead(status).end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  }
 
   tell(message) { this.socket.send(JSON.stringify(message)); }
 
@@ -103,6 +116,8 @@ export class FakeServer {
   close() {
     for (const socket of this.wss.clients) socket.terminate();
     this.wss.close();
+    this.http.close();
+    this.http.closeAllConnections();
   }
 }
 

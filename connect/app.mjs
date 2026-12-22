@@ -71,14 +71,15 @@ export class App {
     this.onWelcome({ version, minimum });
   }
 
-  /** A program that is still open would keep using the sign-in it has. */
+  /** A program that is still open would keep using the sign-in it has. Resolves to whether OpenAI confirmed the end. */
   async logout() {
     for (const run of this.runs.running.values()) if (run.provider === "chatgpt") this.runs.stop(run.chat, run.request);
     this.runs.closeWarm();
     try {
-      await this.providers.logout();
+      return await this.providers.logout();
     } catch (error) {
       this.log("logout_failed", { code: error.code || error.name });
+      return false;
     }
   }
 

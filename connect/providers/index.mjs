@@ -256,8 +256,9 @@ export class Providers {
   }
 
   async logout() {
-    await this.drivers.chatgpt.logout();
+    const revoked = await this.drivers.chatgpt.logout();
     this.set("chatgpt", { ...EMPTY, state: "signed_out" });
+    return revoked !== false;
   }
 
   /** For the line: only what the page shows, only the plans the server allows. */
