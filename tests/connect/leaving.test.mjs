@@ -342,3 +342,17 @@ test("forgetting the token keeps whose computer it was", (t) => {
   forgetToken(paths);
   assert.deepEqual(readJson(paths.device), { account: DEVICE.account, base: "https://x", name: "Test", revoked: true });
 });
+
+test("a program that ends while a question is still being prepared starts nothing any more", async (t) => {
+  const { app, server, drivers: fake, paths } = await computer(t);
+  app.runs.known = { at: 0, value: {} };
+  app.runs.profile = () => sleep(300);
+  let opened = 0;
+  fake.claude.open = async () => { opened += 1; throw new Error("late"); };
+  server.request("POST", "/agent", question(await newChat(server), "hi"));
+  await until(() => !app.runs.idle);
+  await app.stop();
+  await sleep(500);
+  assert.equal(opened, 0);
+  assert.throws(() => fs.lstatSync(paths.tmp), { code: "ENOENT" });
+});

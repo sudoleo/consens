@@ -4122,7 +4122,7 @@ var Runs = class {
     } else {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...run2.timezone ? { timezone: run2.timezone } : {} };
-      if (run2.stopping) return { k: "failed", code: run2.stopping };
+      if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       const tmp = privateDir(path12.join(this.tmp(), randomBytes7(2).toString("hex")));
       entry = { key, chat: chatId, provider, tmp, session: null };
       const opening = this.drivers[provider].open({
