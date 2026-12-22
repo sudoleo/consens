@@ -324,7 +324,7 @@ def pair_computer(request: Request, payload: PairRequest, background_tasks: Back
         raise _unavailable("pair", exc) from None
     logging.info("Connect computer paired device=%s platform=%s", device["id"], device["platform"] or "-")
     background_tasks.add_task(_mail_new_computer, uid, device["name"])
-    return {"device_id": device["id"], "token": token}
+    return {"device_id": device["id"], "token": token, "account_key": connect_state.account_key(uid)}
 
 
 def _mail_new_computer(uid: str, name: str) -> None:

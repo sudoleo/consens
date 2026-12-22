@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 /** Every path of one installation. Tests and side-by-side installs move it with CONSENS_HOME and CONSENS_FILES. */
 export function locate(env = process.env) {
@@ -22,10 +22,7 @@ export function locate(env = process.env) {
 }
 
 /** One consens account's chats. Another account paired later gets another folder and never sees them. */
-export function accountDir(paths, address) {
-  const key = createHash("sha256").update(address.trim().toLowerCase()).digest("hex").slice(0, 16);
-  return path.join(paths.accounts, key);
-}
+export const accountDir = (paths, key) => path.join(paths.accounts, key);
 
 /** mkdir's mode only applies to new folders, so an existing one is tightened as well. */
 export function privateDir(dir) {
