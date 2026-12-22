@@ -39,6 +39,7 @@ pub fn picture_of_menu(args: &[String]) {
         exit(0);
     });
     if let Some(menu) = unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() } {
+        println!("opening {}", super::now());
         menu.popUpMenuPositioningItem_atLocation_inView(None, NSPoint::new(60.0, 560.0), None);
     }
 }

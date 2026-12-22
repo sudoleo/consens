@@ -1,9 +1,9 @@
 //! The menu with what a Mac's menus can do: symbols, a state at the right edge and a line with its own button.
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{AnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::runtime::{AnyObject, NSObjectProtocol};
+use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSFontWeightSemibold, NSImage, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem, NSMutableParagraphStyle,
+    NSButton, NSColor, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSFontWeightSemibold, NSImage, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem, NSMutableParagraphStyle,
     NSParagraphStyleAttributeName, NSAttributedStringNSStringDrawing, NSTextAlignment, NSTextField, NSTextTab, NSView,
 };
 use objc2_foundation::{NSArray, NSAttributedString, NSData, NSDictionary, NSMutableAttributedString, NSPoint, NSRect, NSSize, NSString};
@@ -15,7 +15,7 @@ use crate::view::{self, Item, Work};
 /// As wide as in the design; longer addresses are cut in the middle.
 const WIDTH: f64 = 326.0;
 /// Between the text's left edge and the right end of the state.
-const TEXT: f64 = 262.0;
+const TEXT: f64 = 254.0;
 
 pub fn work_item(work: &Work, plain: &dyn Fn(&str) -> String) -> Box<dyn IsMenuItem> {
     Box::new(MenuItem::with_id(&work.stop.command, plain(&work.title), true, None))
@@ -42,6 +42,11 @@ pub fn adorn(menu: &Menu, shown: &view::Menu) {
         for entry in group {
             if let Some(item) = menu.itemAtIndex(at) {
                 item.setImage(symbol(entry.icon).as_deref());
+                // macOS 27 leaves symbols out of menus unless they are asked for; older ones do not know the question.
+                if item.respondsToSelector(sel!(setPreferredImageVisibility:)) {
+                    let visible: isize = 1;
+                    let _: () = unsafe { msg_send![&*item, setPreferredImageVisibility: visible] };
+                }
                 if !entry.dot.is_empty() {
                     item.setAttributedTitle(Some(&standing(entry)));
                 }
@@ -143,8 +148,9 @@ fn work_view(item: &NSMenuItem, work: &Work, main: MainThreadMarker) -> Retained
     button.setFrame(at(WIDTH - 46.0, 14.0, 30.0, 30.0));
     button.setBordered(false);
     button.setImage(NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str("stop.circle.fill"), Some(&NSString::from_str(&work.stop.text))).as_deref());
-    button.setSymbolConfiguration(Some(&objc2_app_kit::NSImageSymbolConfiguration::configurationWithPointSize_weight(26.0, 0.0)));
-    button.setContentTintColor(Some(&NSColor::secondaryLabelColor()));
+    let size = NSImageSymbolConfiguration::configurationWithPointSize_weight(26.0, 0.0);
+    // The square in full, its circle only as a shade.
+    button.setSymbolConfiguration(Some(&size.configurationByApplyingConfiguration(&NSImageSymbolConfiguration::configurationWithHierarchicalColor(&NSColor::labelColor()))));
     row.addSubview(&button);
     row
 }

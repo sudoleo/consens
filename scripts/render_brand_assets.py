@@ -94,6 +94,9 @@ DESKTOP_GROUND = ((29, 29, 29), (7, 7, 7))
 DESKTOP_MARK_WIDTH = 47 / 80
 DESKTOP_RADIUS = 0.25
 MAC_TILE = 824 / 1024
+# What a package for the Microsoft Store has to bring (desktop/windows/AppxManifest.xml).
+STORE_TILES = {"store-44.png": (44, 1.0), "store-50.png": (50, 1.0), "store-150.png": (150, 0.5)}
+ICO_SIZES = (16, 20, 24, 32, 48, 64, 256)
 # Twice the 18 points of a menu bar symbol, and the square of Windows'
 # notification area: width, height, width of the mark. The program tints them.
 DESKTOP_MARKS = {"mark-mac.png": (44, 36, 38), "mark-windows.png": (32, 32, 30)}
@@ -217,6 +220,13 @@ def desktop_tile(shapes, side: int, share: float = 1.0) -> Image.Image:
     return image
 
 
+def desktop_ico(shapes) -> bytes:
+    tiles = [desktop_tile(shapes, size) for size in ICO_SIZES]
+    buffer = io.BytesIO()
+    tiles[-1].save(buffer, "ICO", sizes=[(size, size) for size in ICO_SIZES], append_images=tiles[:-1])
+    return buffer.getvalue()
+
+
 def desktop_mark(shapes, width: int, height: int, mark_width: int) -> Image.Image:
     scale = mark_width / WIDTH
     image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -308,7 +318,9 @@ def rendered() -> dict[Path, bytes | str]:
     path, side = IOS_ICON
     files[path] = _png(tile(shapes, side))
     files[DESKTOP_ICONS / "mac.png"] = _png(desktop_tile(shapes, 1024, MAC_TILE))
-    files[DESKTOP_ICONS / "windows.png"] = _png(desktop_tile(shapes, 256))
+    files[DESKTOP_ICONS / "windows.ico"] = desktop_ico(shapes)
+    for name, (side, share) in STORE_TILES.items():
+        files[DESKTOP_ICONS / name] = _png(desktop_tile(shapes, side, share))
     for name, sizes in DESKTOP_MARKS.items():
         files[DESKTOP_ICONS / name] = _png(desktop_mark(shapes, *sizes))
     files[IOS_ASSETS / "Mark.imageset" / "mark.svg"] = template_svg(d)

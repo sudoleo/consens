@@ -106,7 +106,12 @@ pub fn run(kind: &str, picture: Option<system::Picture>) {
         .with_incognito(true).with_devtools(false).with_hotkeys_zoom(false).with_accept_first_mouse(false).with_general_autofill_enabled(false)
         .with_background_color(system::background())
         .build(&window);
-    let Ok(page) = built else { return };
+    let Ok(page) = built else {
+        if picture.is_none() && let Some(yes) = system::ask_plainly(&current) {
+            say(if yes { &current.button.command } else { &current.cancel.command });
+        }
+        return;
+    };
 
     let teller = events.create_proxy();
     let mut visible = false;

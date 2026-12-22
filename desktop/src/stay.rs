@@ -35,7 +35,7 @@ struct Stay {
     program: Program,
     state: State,
     tray: Option<TrayIcon>,
-    dimmed: bool,
+    look: Look,
     open: Option<Open>,
     windows: u64,
     /// The one the system may be showing right now must not go away under it.
@@ -98,12 +98,6 @@ impl Stay {
     /// Everything outside follows the state.
     fn changed(&mut self) {
         self.awake.set(!self.state.running.is_empty());
-        let dimmed = !matches!(self.state.connection.as_str(), "ready" | "limited");
-        if dimmed != self.dimmed && let Some(tray) = &self.tray {
-            let (rgba, width, height) = mark(dimmed);
-            system::repaint(tray, rgba, width, height);
-            self.dimmed = dimmed;
-        }
         match self.open.as_ref().map(|open| open.kind) {
             Some("pair") if !self.state.asks() => self.close(),
             Some(LEAVE) if self.state.account.is_empty() => self.close(),
@@ -156,7 +150,14 @@ impl Stay {
         std::thread::spawn(move || open.child.wait());
     }
 
+    /// The symbol and the menu behind it.
     fn refresh_menu(&mut self) {
+        let look = (!matches!(self.state.connection.as_str(), "ready" | "limited"), system::pale_symbol());
+        if look != self.look && let Some(tray) = &self.tray {
+            let (rgba, width, height) = mark(look);
+            system::repaint(tray, rgba, width, height);
+            self.look = look;
+        }
         self.state.autostart = system::autostart();
         let menu = menu::build(&view::menu(&self.state, system::now()));
         if let Some(tray) = &self.tray {
@@ -196,6 +197,8 @@ impl Stay {
                 self.refresh_menu();
             }
             "quit" => self.leaving = true,
+            // A line that only says something.
+            "" => {}
             command => self.program.send(command),
         }
     }
@@ -218,30 +221,38 @@ impl Stay {
     }
 }
 
-/// The mark in pixels; paler while nothing is connected.
-fn mark(dimmed: bool) -> (Vec<u8>, u32, u32) {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(system::MARK)).read_info().expect("our own picture");
-    let mut rgba = vec![0; reader.output_buffer_size().unwrap_or_default()];
-    let info = reader.next_frame(&mut rgba).expect("our own picture");
-    if dimmed {
-        rgba.iter_mut().skip(3).step_by(4).for_each(|alpha| *alpha = (u16::from(*alpha) * 2 / 5) as u8);
+/// How the symbol looks: fainter while nothing is connected, white on a dark taskbar.
+type Look = (bool, bool);
+
+fn mark((dimmed, pale): Look) -> (Vec<u8>, u32, u32) {
+    let (mut rgba, width, height) = system::pixels(system::MARK);
+    for pixel in rgba.chunks_mut(4) {
+        if pale {
+            pixel[..3].fill(255);
+        }
+        if dimmed {
+            pixel[3] = (u16::from(pixel[3]) * 2 / 5) as u8;
+        }
     }
-    (rgba, info.width, info.height)
+    (rgba, width, height)
 }
 
 pub fn run() {
+    if system::settle() {
+        return;
+    }
     let mut events = EventLoopBuilder::<News>::with_user_event().build();
     system::prepare_stay(&mut events);
     let tell = events.create_proxy();
     let clicks = tell.clone();
     let mut stay = Stay {
-        tell, program: Program::new(), state: State { language: system::language(), autostart: system::autostart(), ..State::default() }, tray: None, dimmed: true, open: None, windows: 0,
+        tell, program: Program::new(), state: State { language: system::language(), autostart: system::autostart(), ..State::default() }, tray: None, look: (true, system::pale_symbol()), open: None, windows: 0,
         menus: [None, None], begun: false, awake: Awake::default(), again: None, leaving: false,
     };
     events.run(move |event, _, flow| {
         match event {
             Event::NewEvents(StartCause::Init) => {
-                let (rgba, width, height) = mark(true);
+                let (rgba, width, height) = mark(stay.look);
                 stay.tray = system::tray(rgba, width, height, "consens");
                 let clicks = clicks.clone();
                 TrayIconEvent::set_event_handler(Some(move |event| {

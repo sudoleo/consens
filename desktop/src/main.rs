@@ -18,9 +18,9 @@ mod words;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        #[cfg(feature = "picture")]
+        #[cfg(all(feature = "picture", target_os = "macos"))]
         Some("--picture") if args.get(1).is_some_and(|kind| kind == "menu") => system::picture_of_menu(&args[2..]),
-        #[cfg(feature = "picture")]
+        #[cfg(all(feature = "picture", target_os = "macos"))]
         Some("--picture") => window::run(args.get(1).map_or("", String::as_str), Some(system::Picture::new(&args[2..]))),
         Some("--window") => window::run(args.get(1).map_or("", String::as_str), None),
         _ => stay::run(),

@@ -48,7 +48,6 @@ words! {
     newer: "Neue Version laden", "Get the new version";
     autostart: "Beim Anmelden starten", "Start at login";
     quit: "Beenden", "Quit";
-    stop: "Stoppen", "Stop";
     chat: "Chat", "Chat";
 
     ready: "Verbunden", "Connected";
@@ -77,6 +76,11 @@ impl Words {
             (false, 1..60) => format!("{provider} has been working for {minutes} min"),
             (false, _) => format!("{provider} has been working for {} h", minutes / 60),
         }
+    }
+
+    pub fn stop(&self, chat: &str) -> String {
+        let chat = if chat.is_empty() { self.chat() } else { chat.into() };
+        if self.german { format!("„{chat}“ stoppen") } else { format!("Stop “{chat}”") }
     }
 
     pub fn limit(&self, provider: &str) -> String {

@@ -75,24 +75,25 @@ fn item(icon: &'static str, text: String, command: &str) -> Item {
     Item { icon, text, command: command.into(), ..Item::default() }
 }
 
-/// What the connection is, in one line: text, dot, detail, command.
+/// What the connection is, in one line. It always leads somewhere: a line that
+/// can do nothing is drawn so faintly by the system that nobody could read it.
 fn standing(state: &State, words: &Words, now: f64) -> Item {
     let account = state.account.clone();
     let line = |text: String, dot, command: &str| Item { icon: "computer", text, dot, detail: account.clone(), command: command.into(), checked: None };
     match state.connection.as_str() {
-        "ready" => line(words.ready(), "good", ""),
-        "connecting" => line(words.connecting(), "quiet", ""),
-        "offline" => line(words.offline(), "attention", ""),
-        "paused" => line(words.paused(), "quiet", ""),
+        "ready" => line(words.ready(), "good", "web"),
+        "connecting" => line(words.connecting(), "quiet", "web"),
+        "offline" => line(words.offline(), "attention", "web"),
+        "paused" => line(words.paused(), "quiet", "resume"),
         "signed_out" => line(words.signed_out(), "attention", "signin"),
-        "disabled" => line(words.disabled(), "quiet", ""),
+        "disabled" => line(words.disabled(), "quiet", "web"),
         "update" => line(words.update(), "attention", "download"),
         "limited" => {
             let limited = state.limited.clone().unwrap_or_default();
             let detail = limited.until.map_or(String::new(), |until| words.until(system::local(until), until - now < DAY));
-            Item { detail, ..line(words.limit(name(&limited.provider)), "attention", "") }
+            Item { detail, ..line(words.limit(name(&limited.provider)), "attention", "web") }
         }
-        "disconnected" => line(if state.revoked { words.revoked() } else { words.disconnected() }, "quiet", ""),
+        "disconnected" => line(if state.revoked { words.revoked() } else { words.disconnected() }, "quiet", "connect"),
         _ => line(words.starting(), "quiet", ""),
     }
 }
@@ -104,7 +105,7 @@ pub fn menu(state: &State, now: f64) -> Menu {
         provider: run.provider.clone(),
         title: if run.title.is_empty() { words.chat() } else { run.title.clone() },
         text: words.works(name(&run.provider), ((now - run.since).max(0.0) / 60_000.0) as u64),
-        stop: Action { text: words.stop(), command: format!("stop_run {}", run.chat) },
+        stop: Action { text: words.stop(&run.title), command: format!("stop_run {}", run.chat) },
     }).collect();
 
     let mut first = vec![];
@@ -207,14 +208,15 @@ mod tests {
 
     #[test]
     fn every_connection_has_a_line_and_a_way_on() {
-        for (connection, dot, command) in [("ready", "good", ""), ("connecting", "quiet", ""), ("offline", "attention", ""), ("paused", "quiet", ""),
-            ("signed_out", "attention", "signin"), ("disabled", "quiet", ""), ("update", "attention", "download"), ("limited", "attention", ""),
-            ("disconnected", "quiet", ""), ("", "quiet", "")] {
+        for (connection, dot, command) in [("ready", "good", "web"), ("connecting", "quiet", "web"), ("offline", "attention", "web"), ("paused", "quiet", "resume"),
+            ("signed_out", "attention", "signin"), ("disabled", "quiet", "web"), ("update", "attention", "download"), ("limited", "attention", "web"),
+            ("disconnected", "quiet", "connect"), ("", "quiet", "")] {
             for language in ["de", "en"] {
                 let menu = menu(&State { connection: connection.into(), language: language.into(), ..State::default() }, 0.0);
                 let line = &menu.groups[1][0];
                 assert_eq!((line.dot, line.command.as_str()), (dot, command), "{connection}");
                 assert!(!line.text.is_empty());
+                assert_eq!(menu.groups.iter().flatten().any(|item| item.command.is_empty()), connection.is_empty());
                 let paused = menu.groups[0].iter().any(|item| item.command == "resume");
                 assert_eq!(paused, connection == "paused");
             }
