@@ -1,6 +1,6 @@
 /**
  * The program under the desktop app (desktop/). The app is only a symbol and
- * two small windows: it starts this, shows the state it is told and hands over
+ * small windows: it starts this, shows the state it is told and hands over
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change

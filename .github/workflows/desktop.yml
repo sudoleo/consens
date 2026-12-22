@@ -72,6 +72,9 @@ jobs:
       - name: Connect as a person would
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs pair desktop/target/app/arm64/consens.app/Contents/MacOS/consens desktop/target/pictures
+      - name: Every window that opens by itself
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/rehearse.mjs ask desktop/target/app/arm64/consens.app/Contents/MacOS/consens desktop/target/pictures/ask
       - name: Move to the applications, update, and come back from a broken update
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs move desktop/target/app/arm64/consens.app
@@ -149,6 +152,9 @@ jobs:
       - name: Connect as a person would
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs pair desktop/target/app/x64/consens/consens.exe desktop/target/pictures
+      - name: Every window that opens by itself
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/rehearse.mjs ask desktop/target/app/x64/consens/consens.exe desktop/target/pictures/ask
       # As the Store delivers it: installed, started by Windows, with an identity.
       - name: The package, installed, connects as well
         if: ${{ !cancelled() }}

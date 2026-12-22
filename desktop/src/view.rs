@@ -1,15 +1,24 @@
 //! From the state to what the menu and the windows show. A window's page only
 //! draws this, and may ask for nothing but the commands in it.
 use serde::Serialize;
+use serde_json::json;
 
-use crate::state::State;
+use crate::questions::person;
+use crate::state::{Asked, State, Wanted};
 use crate::system;
 use crate::words::Words;
 
 /// Handled by the app itself; everything else goes to the program.
 pub const LEAVE: &str = "leave";
+/// Opens the window for one question of an AI, "hold <id>".
+pub const HOLD: &str = "hold";
+pub const ACCESS: &str = "access";
 pub const AUTOSTART: &str = "autostart";
 pub const CLOSE: &str = "close";
+/// Windows that only the state opens.
+pub const PAIR: &str = "pair";
+pub const DEVICE: &str = "device";
+pub const FOLDER: &str = "folder";
 
 const DAY: f64 = 24.0 * 3600.0 * 1000.0;
 /// More would push the entries off a small screen.
@@ -27,17 +36,36 @@ pub struct Fact {
     pub text: String,
 }
 
+/// One of several ways to say yes. The button means the chosen one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Choice {
+    pub title: String,
+    pub text: String,
+    pub command: String,
+}
+
 /// A window with one question.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Question {
     pub title: String,
     pub text: String,
-    pub account_label: String,
-    pub account: String,
+    /// Whose account or device this is, in full.
+    pub name: String,
+    /// To be compared with the other device.
+    pub code: String,
+    /// A command or an address, exactly as it would be used.
+    pub quote: String,
+    /// Shown while the end of `quote` has not been seen.
+    pub to_the_end: String,
+    pub choices: Vec<Choice>,
     pub facts: Vec<Fact>,
     pub button: Action,
+    /// A second, wider yes.
+    pub more: Option<Action>,
     pub busy: bool,
     pub cancel: Action,
+    /// The return key does not answer it: whoever is typing must not agree by accident.
+    pub careful: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -111,8 +139,20 @@ pub fn menu(state: &State, now: f64) -> Menu {
         .map(|run| Work {
             provider: run.provider.clone(),
             title: if run.title.is_empty() { words.chat() } else { run.title.clone() },
-            text: words.works(name(&run.provider), ((now - run.since).max(0.0) / 60_000.0) as u64),
+            text: if run.waiting { words.waits(name(&run.provider)) } else { words.works(name(&run.provider), ((now - run.since).max(0.0) / 60_000.0) as u64) },
             stop: Action { text: words.stop(&run.title), command: format!("stop_run {} {}", run.chat, run.request).trim_end().into() },
+        })
+        .collect();
+
+    let holds = state.person.iter().flat_map(|person| &person.holds).take(SHOWN);
+    let waiting = holds
+        .map(|asked| {
+            let (text, command) = match &asked.hold.access {
+                Some(access) => (if access.kind == "network" { words.see_address() } else { words.see_command() }, format!("{HOLD} {}", asked.hold.id)),
+                // Answered where the rest of the conversation is.
+                None => (words.see_question(), "web".into()),
+            };
+            Item { icon: "hand", text, dot: "attention", detail: asked.title.clone(), command, checked: None }
         })
         .collect();
 
@@ -125,6 +165,9 @@ pub fn menu(state: &State, now: f64) -> Menu {
         first.push(if state.connection == "paused" { item("play", words.resume(), "resume") } else { item("pause", words.pause(), "pause") });
     }
     let mut second = vec![standing(state, &words, now)];
+    if state.person.is_some() {
+        second.push(item("lock", words.access_item(), ACCESS));
+    }
     if connected {
         second.push(item("link", words.leave_item(), LEAVE));
     } else if state.step() == "browser" {
@@ -140,7 +183,26 @@ pub fn menu(state: &State, now: f64) -> Menu {
         third.push(Item { checked: state.autostart, ..item("power", words.autostart(), AUTOSTART) });
     }
     third.push(item("close", words.quit(), "quit"));
-    Menu { works, groups: vec![first, second, third] }
+    let groups = [waiting, first, second, third].into_iter().filter(|group: &Vec<Item>| !group.is_empty()).collect();
+    Menu { works, groups }
+}
+
+/// Three ways, from the widest to the narrowest. `command` makes what each one says to the program.
+fn levels(words: &Words, command: impl Fn(&str) -> String) -> Vec<Choice> {
+    [("all", words.level_all(), words.level_all_text()), ("folder", words.level_folder(), words.level_folder_text()), ("own", words.level_own(), words.level_own_text())]
+        .map(|(level, title, text)| Choice { title, text, command: command(level) })
+        .into()
+}
+
+/// What went wrong with the answer, in one sentence.
+fn failure(words: &Words, problem: &str) -> String {
+    match problem {
+        "disk_full" => words.failed_space(),
+        "missing" => words.folder_missing(),
+        "blocked" => words.folder_blocked(),
+        "remote" => words.folder_remote(),
+        _ => words.failed_any(),
+    }
 }
 
 pub fn pair(state: &State) -> Question {
@@ -160,10 +222,10 @@ pub fn pair(state: &State) -> Question {
     }
     Question {
         title: words.connect_title(),
-        account_label: words.account(),
-        account: pairing.account,
-        facts: vec![Fact { icon: "folder", text: words.fact_folder() }, Fact { icon: "lock", text: words.fact_keys() }],
-        button: Action { text: words.connect(), command: "confirm".into() },
+        name: pairing.account,
+        choices: levels(&words, |level| format!("confirm {level}")),
+        facts: if pairing.browser.is_empty() { vec![] } else { vec![Fact { icon: "browser", text: format!("{} {}", words.also_allowed(), pairing.browser) }] },
+        button: Action { text: words.connect(), command: "confirm all".into() },
         busy: pairing.step == "connecting",
         cancel,
         ..Question::default()
@@ -181,13 +243,88 @@ pub fn leave(state: &State) -> Question {
     }
 }
 
+/// How far the chats may go. A page can ask for this window but not for a level, so what stands now is chosen until the person says otherwise.
+fn access(state: &State) -> Question {
+    let words = Words::new(&state.language);
+    let most = state.person.as_ref().map_or("", |person| &person.most);
+    let command = |level: &str| person(json!({ "do": "grant", "level": level }));
+    Question {
+        title: words.access_title(),
+        text: if state.problem.is_empty() { words.access_text() } else { failure(&words, &state.problem) },
+        choices: levels(&words, command),
+        button: Action { text: words.save(), command: command(if most.is_empty() { "all" } else { most }) },
+        cancel: Action { text: words.cancel(), command: CLOSE.into() },
+        ..Question::default()
+    }
+}
+
+fn device(state: &State) -> Question {
+    let words = Words::new(&state.language);
+    let waiting = state.person.iter().flat_map(|person| &person.waiting);
+    let Some(device) = waiting.into_iter().find(|device| device.id == state.about) else {
+        return Question { title: words.failed_title(), text: failure(&words, &state.problem), button: Action { text: words.close(), command: CLOSE.into() }, ..Question::default() };
+    };
+    Question {
+        title: words.device_title(),
+        name: device.name.clone(),
+        code: device.code.clone(),
+        text: words.device_text(),
+        button: Action { text: words.allow(), command: person(json!({ "do": "approve", "id": device.id })) },
+        cancel: Action { text: words.deny(), command: person(json!({ "do": "decline", "id": device.id })) },
+        careful: true,
+        ..Question::default()
+    }
+}
+
+fn hold(state: &State) -> Question {
+    let words = Words::new(&state.language);
+    let holds = state.person.iter().flat_map(|person| &person.holds);
+    let Some((asked, wanted)) = holds.into_iter().filter(|asked| asked.hold.id == state.about).find_map(|asked| Some((asked, asked.hold.access.as_ref()?))) else { return Question::default() };
+    let answer = |action: &str| person(json!({ "do": "decide", "chat": asked.chat, "request": asked.request, "id": asked.hold.id, "action": action }));
+    let provider = name(&asked.provider);
+    let cancel = Action { text: words.deny(), command: answer("deny") };
+    let question = Question { careful: true, cancel, facts: around(&words, provider, asked, wanted), ..Question::default() };
+    let problem = if state.problem.is_empty() { None } else { Some(failure(&words, &state.problem)) };
+    if wanted.kind == "network" {
+        return Question { title: words.may_open(provider), text: problem.unwrap_or_default(), quote: wanted.host.clone(), button: Action { text: words.for_chat(), command: answer("continue") }, ..question };
+    }
+    Question {
+        title: words.may_run(provider),
+        text: problem.unwrap_or_else(|| words.command_text()),
+        quote: wanted.command.clone(),
+        to_the_end: words.to_the_end(),
+        button: Action { text: words.once(), command: answer("continue") },
+        more: Some(Action { text: words.always(), command: answer("always") }),
+        ..question
+    }
+}
+
+/// Why, for which chat and where: beside the command, never instead of it.
+fn around(words: &Words, provider: &str, asked: &Asked, wanted: &Wanted) -> Vec<Fact> {
+    let why = if wanted.why.is_empty() { String::new() } else { words.says(provider, &wanted.why) };
+    [("chat", asked.title.clone()), ("folder", wanted.folder.clone()), ("why", why)].into_iter().filter(|(_, text)| !text.is_empty()).map(|(icon, text)| Fact { icon, text }).collect()
+}
+
+/// Above the folders in the system's own window: what is asked, or why the last one did not do.
+pub fn folder(state: &State) -> (String, String) {
+    let words = Words::new(&state.language);
+    (if state.problem.is_empty() { words.folder_title() } else { failure(&words, &state.problem) }, words.folder_choose())
+}
+
 pub fn question(kind: &str, state: &State) -> Question {
-    if kind == LEAVE { leave(state) } else { pair(state) }
+    match kind {
+        LEAVE => leave(state),
+        ACCESS => access(state),
+        DEVICE => device(state),
+        HOLD => hold(state),
+        _ => pair(state),
+    }
 }
 
 impl Question {
     pub fn allows(&self, command: &str) -> bool {
-        !self.busy && [&self.button, &self.cancel].iter().any(|action| action.command == command)
+        let offered = [&self.button, &self.cancel].into_iter().chain(&self.more).map(|action| &action.command).chain(self.choices.iter().map(|choice| &choice.command));
+        !self.busy && !command.is_empty() && offered.into_iter().any(|one| one == command)
     }
 }
 
@@ -251,12 +388,13 @@ mod tests {
 
     #[test]
     fn a_window_can_only_ask_for_what_it_shows() {
-        let asked = state(r#"{"language":"de","pairing":{"step":"confirm","account":"max@beispiel.de"}}"#);
+        let asked = state(r#"{"language":"de","pairing":{"step":"confirm","account":"max@beispiel.de","browser":"Mac, Safari"}}"#);
         let view = question("pair", &asked);
-        assert!(view.allows("confirm") && view.allows("decline"));
+        assert!(["confirm all", "confirm folder", "confirm own", "decline"].iter().all(|command| view.allows(command)));
+        assert_eq!((view.button.command.as_str(), view.facts[0].text.as_str()), ("confirm all", "Erlaubt auch diesen Browser: Mac, Safari"));
         assert!(!view.allows("disconnect") && !view.allows("quit") && !view.allows(""));
         let busy = state(r#"{"pairing":{"step":"connecting","account":"a@b.de"}}"#);
-        assert!(!question("pair", &busy).allows("confirm"));
+        assert!(!question("pair", &busy).allows("confirm all"));
         assert!(question(LEAVE, &asked).allows("disconnect"));
     }
 
@@ -286,13 +424,62 @@ mod tests {
         assert_eq!(menu(&state(r#"{"running":[{"chat":"c1"}]}"#), 0.0).works[0].stop.command, "stop_run c1");
     }
 
+    const ASKED: &str = r#"{"language":"de","connection":"ready","account":"a@b.de","about":"h1","running":[{"chat":"c1","request":"r1","provider":"claude","waiting":true}],
+        "person":{"most":"folder","waiting":[{"id":"d1","name":"iPhone, Safari","code":"2871 8768"},{"id":"d2","name":"Zweites","code":"1111 2222"}],"holds":[
+        {"chat":"c1","request":"r1","provider":"claude","title":"Kontaktseite","hold":{"id":"h1","access":{"kind":"command","command":"rm -rf <b>x</b>\n\"y\"","why":"Damit läuft es.","folder":"/Users/max/seite"}}},
+        {"chat":"c2","request":"r2","provider":"chatgpt","title":"","hold":{"id":"h2","access":{"kind":"network","host":"registry.npmjs.org"}}},
+        {"chat":"c3","request":"r3","provider":"claude","title":"Frage","hold":{"id":"h3","kind":"ask","choices":["a"]}}]}}"#;
+
+    #[test]
+    fn a_command_is_shown_whole_and_every_answer_names_exactly_this_question() {
+        let view = question(HOLD, &state(ASKED));
+        assert_eq!(view.quote, "rm -rf <b>x</b>\n\"y\"");
+        assert_eq!(view.facts.iter().map(|fact| fact.text.as_str()).collect::<Vec<_>>(), ["Kontaktseite", "/Users/max/seite", "Claude: „Damit läuft es.“"]);
+        for (action, command) in [("continue", &view.button.command), ("always", &view.more.as_ref().unwrap().command), ("deny", &view.cancel.command)] {
+            let decision: serde_json::Value = serde_json::from_str(command.strip_prefix("person ").unwrap()).unwrap();
+            assert_eq!(decision, json!({ "do": "decide", "chat": "c1", "request": "r1", "id": "h1", "action": action }));
+            assert!(!command.contains('\n') && view.allows(command));
+        }
+        assert!(view.careful && !view.allows(&view.button.command.replace("h1", "h2")));
+
+        let address = question(HOLD, &State { about: "h2".into(), ..state(ASKED) });
+        assert_eq!((address.quote.as_str(), address.more.is_none(), address.facts.len()), ("registry.npmjs.org", true, 0));
+        // Settled meanwhile: nothing is left to agree to.
+        assert!(!question(HOLD, &State { about: "h9".into(), ..state(ASKED) }).allows(""));
+    }
+
+    #[test]
+    fn a_device_is_allowed_by_its_own_id_and_never_the_next_one() {
+        let view = question(DEVICE, &State { about: "d1".into(), ..state(ASKED) });
+        assert_eq!((view.name.as_str(), view.code.as_str(), view.careful), ("iPhone, Safari", "2871 8768", true));
+        assert!(view.allows(r#"person {"do":"approve","id":"d1"}"#) && !view.allows(r#"person {"do":"approve","id":"d2"}"#));
+        let failed = question(DEVICE, &State { about: "gone".into(), problem: "disk_full".into(), ..state(ASKED) });
+        assert!(failed.code.is_empty() && failed.text.contains("Platz") && failed.button.command == CLOSE);
+    }
+
+    #[test]
+    fn the_access_window_begins_with_what_stands_now() {
+        let chosen = |most: &str| question(ACCESS, &state(&format!(r#"{{"person":{{"most":"{most}"}}}}"#))).button.command;
+        assert_eq!(chosen("folder"), r#"person {"do":"grant","level":"folder"}"#);
+        // Nobody has been asked yet.
+        assert_eq!(chosen(""), r#"person {"do":"grant","level":"all"}"#);
+    }
+
+    #[test]
+    fn what_waits_for_the_person_stands_on_top_of_the_menu() {
+        let menu = menu(&state(ASKED), 0.0);
+        assert_eq!(menu.works[0].text, "Claude wartet auf dich");
+        assert_eq!(menu.groups[0].iter().map(|item| item.command.as_str()).collect::<Vec<_>>(), ["hold h1", "hold h2", "web"]);
+        assert!(menu.groups[2].iter().any(|item| item.command == ACCESS));
+    }
+
     #[test]
     fn a_failed_attempt_says_what_to_do() {
         let mut texts = std::collections::HashSet::new();
         for error in ["network", "invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"] {
             let failed = State { pairing: Some(crate::state::Pairing { step: "failed".into(), error: error.into(), ..Default::default() }), ..State::default() };
             let question = pair(&failed);
-            assert!(!question.text.is_empty() && question.account.is_empty());
+            assert!(!question.text.is_empty() && question.name.is_empty());
             assert_eq!(question.button.command, "connect");
             assert!(texts.insert(question.text), "{error} says the same as another one");
         }

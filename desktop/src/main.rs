@@ -8,6 +8,7 @@
 
 mod menu;
 mod program;
+mod questions;
 mod state;
 mod stay;
 mod system;
@@ -21,8 +22,8 @@ fn main() {
         #[cfg(all(feature = "picture", target_os = "macos"))]
         Some("--picture") if args.get(1).is_some_and(|kind| kind == "menu") => system::picture_of_menu(&args[2..]),
         #[cfg(all(feature = "picture", target_os = "macos"))]
-        Some("--picture") => window::run(args.get(1).map_or("", String::as_str), Some(system::Picture::new(&args[2..]))),
-        Some("--window") => window::run(args.get(1).map_or("", String::as_str), None),
+        Some("--picture") => window::run(args.get(1).map_or("", String::as_str), false, Some(system::Picture::new(&args[2..]))),
+        Some("--window") => window::run(args.get(1).map_or("", String::as_str), args.get(2).is_some_and(|how| how == "quiet"), None),
         _ => stay::run(),
     }
 }

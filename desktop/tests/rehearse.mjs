@@ -4,6 +4,9 @@
  *   node desktop/tests/rehearse.mjs budget <program>            idle, already connected: memory, processor, disk. Shows only the symbol.
  *   node desktop/tests/rehearse.mjs pair <program> <pictures>   connects as a person would: browser, question, click.
  *                                                               Takes over screen and mouse, so only where nobody sits.
+ *   node desktop/tests/rehearse.mjs ask <program> <pictures> [look]
+ *                                                               every window that opens by itself, answered with one click. With
+ *                                                               "look" nobody clicks: three windows, a few seconds each.
  *   node desktop/tests/rehearse.mjs package <id> <pictures>     the same with an installed Windows package
  *   node desktop/tests/rehearse.mjs move <consens.app>          a first start from a disk image, an update and a broken update.
  *                                                               Writes to /Applications, so only on a Mac that is thrown away.
@@ -16,6 +19,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { tell } from "../../connect/control.mjs";
+import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
 import { HERE, WINDOWS, check, family, finish, hand, run, total } from "./measure.mjs";
@@ -55,10 +59,16 @@ async function stage({ port = 0, ownHome = true } = {}) {
   return { server, home, more, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
 }
 
-async function budget(program) {
-  const { server, home, paths, env } = await stage();
+/** Connected, and asked already how far the chats may go: no window opens. */
+function connected({ server, paths }) {
   fs.mkdirSync(paths.home, { recursive: true });
   fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  writeJson(path.join(readDevice(paths).dir, "access.json"), { version: 1, most: "own" });
+}
+
+async function budget(program) {
+  const { server, home, paths, env } = await stage();
+  connected({ server, paths });
   const app = spawn(program, [], { env, stdio: "ignore" });
   try {
     await until(() => server.hellos.length, 30_000);
@@ -152,6 +162,60 @@ async function pair({ server, paths, root, pictures, again }) {
   }
 }
 
+const PERSON = {
+  most: "folder", question: "", folders: [], devices: [], waiting: [{ id: "d1", name: "iPhone, Safari", code: "2871 8768" }],
+  holds: [["short", "npm test"], ["long", Array.from({ length: 40 }, (_, line) => `echo ${line}`).join("\n")]].map(([id, command]) => ({
+    chat: "c1", request: "r1", provider: "claude", title: "Reiseplan Lissabon", hold: { id, kind: "access", access: { kind: "command", command, why: "", folder: "/tmp" } },
+  })),
+};
+
+/** One window by itself, as desktop/src/stay.rs starts it. The keyboard has to stay where it is. */
+async function ask(program, pictures, { kind, about = "", press, expect, name = kind, state = {} }, look) {
+  const before = hand("front", 0);
+  const app = spawn(program, ["--window", kind, "quiet"], { stdio: ["pipe", "pipe", "ignore"] });
+  const said = [];
+  app.stdout.on("data", (part) => said.push(...String(part).split("\n").filter(Boolean)));
+  const ended = new Promise((resolve) => { app.on("exit", resolve); });
+  try {
+    app.stdin.write(`${JSON.stringify({ language: "de", connection: "ready", account: ACCOUNT, person: { ...PERSON, ...state }, about })}\n`);
+    const at = () => hand("windows", app.pid).split("\n").find(Boolean)?.trim().split(" ").map(Number);
+    const window = await until(at, 30_000).catch(() => null);
+    check(`${name}: the window opens`, Boolean(window));
+    if (!window) return;
+    await sleep(1200);
+    const front = hand("front", 0);
+    check(`${name}: the keyboard stays where it was`, front !== String(app.pid), `${before} before, ${front} now, the window is ${app.pid}`);
+    const [id, x, y, width, height] = at() || window;
+    hand("picture", id, path.join(pictures, `${name}.png`));
+    if (look) return;
+    if (press) {
+      hand("click", ...press({ x, y, width, height }));
+      await until(() => said.length, 4000).catch(() => {});
+    }
+    check(`${name}: ${expect ? "one click answers" : "the click does nothing"}`, expect ? said.length === 1 && said[0].includes(expect) : !said.length, said.join(" "));
+  } finally {
+    app.stdin.end();
+    const gone = await Promise.race([ended.then(() => true), sleep(5000)]);
+    check(`${name}: the window goes when it is not needed any more`, Boolean(gone));
+    app.kill();
+  }
+}
+
+async function asks(program, pictures, look) {
+  fs.mkdirSync(pictures, { recursive: true });
+  hand("front", 0);
+  // From the lower edge: ui/page.css.
+  const up = (points) => ({ x, y, width, height }) => [x + width / 2, y + height - points];
+  const all = [
+    { kind: "device", about: "d1", press: up(85), expect: '"do":"approve"' },
+    { kind: "hold", about: "short", press: up(121), expect: '"action":"continue"' },
+    { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
+    { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"all"' },
+    { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: '"do":"folder"' },
+  ];
+  for (const one of look ? all.filter(({ name, kind }) => !name && kind !== "access") : all) await ask(program, pictures, one, look);
+}
+
 /** Claude Code as recorded (tests/connect/fake_claude.mjs), where the settings say it is. */
 function fakeClaude({ home, paths }) {
   const bin = path.join(home, "bin");
@@ -196,8 +260,7 @@ async function pairPackage(id, pictures) {
 async function move(app) {
   if (WINDOWS || !process.env.CI) throw new Error("Only in the CI: this replaces the app of whoever sits here.");
   const { server, home, paths, more } = await stage({ ownHome: false });
-  fs.mkdirSync(paths.home, { recursive: true });
-  fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  connected({ server, paths });
   // For every app that is opened from now on: the one that moves opens the next one by itself.
   for (const [key, value] of Object.entries(more)) run("/bin/launchctl", ["setenv", key, value]);
   const there = "/Applications/consens.app";
@@ -244,13 +307,14 @@ async function move(app) {
   }
 }
 
-const [what, target, pictures] = process.argv.slice(2);
+const [what, target, pictures, how] = process.argv.slice(2);
 if (what === "budget" && target) await budget(path.resolve(target));
 else if (what === "pair" && pictures) await pairProgram(path.resolve(target), path.resolve(pictures));
+else if (what === "ask" && pictures) await asks(path.resolve(target), path.resolve(pictures), how === "look");
 else if (what === "package" && pictures) await pairPackage(target, path.resolve(pictures));
 else if (what === "move" && target) await move(path.resolve(target));
 else {
-  console.error("budget <program> | pair <program> <pictures> | package <id> <pictures> | move <consens.app>");
+  console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app>");
   process.exit(2);
 }
 finish();

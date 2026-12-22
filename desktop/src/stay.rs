@@ -11,9 +11,10 @@ use tray_icon::{TrayIcon, TrayIconEvent};
 
 use crate::menu;
 use crate::program::{self, Next, Program};
+use crate::questions::{self, Shown, Why};
 use crate::state::State;
 use crate::system::{self, Awake};
-use crate::view::{self, AUTOSTART, LEAVE};
+use crate::view::{self, ACCESS, AUTOSTART, DEVICE, FOLDER, HOLD, LEAVE, PAIR};
 
 enum News {
     Program(program::News),
@@ -25,7 +26,9 @@ enum News {
 }
 
 struct Open {
-    kind: &'static str,
+    shown: Shown,
+    /// The folder window ends with its answer.
+    answered: bool,
     id: u64,
     child: Child,
 }
@@ -38,6 +41,10 @@ struct Stay {
     look: Look,
     open: Option<Open>,
     windows: u64,
+    /// Closed by the person; the state that no longer asks is still on its way.
+    closed: Option<Shown>,
+    /// The question after an update has not been shown yet.
+    first: bool,
     /// The one the system may be showing right now must not go away under it.
     menus: [Option<Menu>; 2],
     begun: bool,
@@ -105,19 +112,37 @@ impl Stay {
     /// Everything outside follows the state.
     fn changed(&mut self) {
         self.awake.set(!self.state.running.is_empty());
-        match self.open.as_ref().map(|open| open.kind) {
-            Some("pair") if !self.state.asks() => self.close(),
-            Some(LEAVE) if self.state.account.is_empty() => self.close(),
-            Some("pair") => self.renew(),
-            _ if self.state.asks() => self.show_window("pair"),
-            Some(_) => self.renew(),
-            None => {}
-        }
+        self.windows();
         self.refresh_menu();
     }
 
+    /// One at a time. What the person has open stays; only a new connection does not wait.
+    fn windows(&mut self) {
+        if self.open.as_ref().is_some_and(|open| !open.shown.stays(&self.state)) {
+            self.close();
+        }
+        let due = questions::due(&self.state, self.first);
+        if self.closed.as_ref().is_some_and(|closed| due.as_ref().is_none_or(|due| !due.same(closed))) {
+            self.closed = None;
+        }
+        match (&mut self.open, due) {
+            (Some(open), Some(due)) if due.kind == PAIR && open.shown.kind != PAIR => self.show_window(due),
+            (None, Some(due)) if self.closed.is_none() => self.show_window(due),
+            (Some(open), due) => {
+                // The next device takes the place of the one that has its answer.
+                if let Some(due) = due.filter(|due| (due.kind, open.shown.kind) == (DEVICE, DEVICE) && open.shown.problem(&self.state).is_empty()) {
+                    open.shown = due;
+                }
+                self.renew();
+            }
+            _ => {}
+        }
+    }
+
     fn line(&self) -> String {
-        serde_json::to_string(&self.state).unwrap_or_default()
+        let Some(open) = &self.open else { return String::new() };
+        let state = State { about: open.shown.about.clone(), problem: open.shown.problem(&self.state).into(), ..self.state.clone() };
+        serde_json::to_string(&state).unwrap_or_default()
     }
 
     fn renew(&mut self) {
@@ -127,11 +152,12 @@ impl Stay {
         }
     }
 
-    fn show_window(&mut self, kind: &'static str) {
+    fn show_window(&mut self, shown: Shown) {
         self.close();
+        self.first &= shown.why != Why::First;
         let Ok(exe) = std::env::current_exe() else { return };
         let mut command = Command::new(exe);
-        command.args(["--window", kind]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        command.args(["--window", shown.kind]).args(shown.quiet().then_some("quiet")).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let Ok(mut child) = command.spawn() else { return };
         self.windows += 1;
         let (id, tell, output) = (self.windows, self.tell.clone(), child.stdout.take());
@@ -141,7 +167,7 @@ impl Stay {
             }
             let _ = tell.send_event(News::WindowEnded(id));
         });
-        self.open = Some(Open { kind, id, child });
+        self.open = Some(Open { shown, answered: false, id, child });
         self.renew();
     }
 
@@ -200,7 +226,9 @@ impl Stay {
 
     fn chosen(&mut self, command: &str) {
         match command {
-            LEAVE => self.show_window(LEAVE),
+            LEAVE => self.show_window(Shown::new(LEAVE, "", Why::Chosen, &self.state)),
+            ACCESS => self.show_window(Shown::new(ACCESS, "", Why::Chosen, &self.state)),
+            _ if command.starts_with(HOLD) => self.show_window(Shown::new(HOLD, command[HOLD.len()..].trim(), Why::Chosen, &self.state)),
             AUTOSTART => {
                 system::set_autostart(!system::autostart().unwrap_or(false));
                 if self.state.adopt {
@@ -217,19 +245,24 @@ impl Stay {
 
     /// Only from the window that is open: one that is closing has nothing to say any more.
     fn heard(&mut self, id: u64, line: &str) {
-        if self.open.as_ref().is_some_and(|open| open.id == id) {
+        if let Some(open) = self.open.as_mut().filter(|open| open.id == id) {
+            open.answered = true;
             self.program.send(line);
         }
     }
 
     fn window_ended(&mut self, id: u64) {
         let Some(open) = self.open.take_if(|open| open.id == id) else { return };
-        let kind = open.kind;
-        self.after(open);
-        // Closing the question is a no.
-        if kind == "pair" && self.state.asks() {
-            self.program.send("decline");
+        let shown = open.shown.clone();
+        if !(shown.kind == FOLDER && open.answered)
+            && let Some(command) = shown.closed(&self.state)
+        {
+            self.program.send(&command);
         }
+        self.after(open);
+        self.closed = Some(shown);
+        // Something else may have waited behind it.
+        self.windows();
     }
 }
 
@@ -265,6 +298,8 @@ pub fn run() {
         look: (true, system::pale_symbol()),
         open: None,
         windows: 0,
+        closed: None,
+        first: true,
         menus: [None, None],
         begun: false,
         awake: Awake::default(),

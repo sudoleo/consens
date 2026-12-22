@@ -182,8 +182,9 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
    (`POST /agent/connect/pairings` mit `state` als `challenge`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
-   nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+   Kontoadresse und die drei Stufen („Ganzer Computer“ ist gewählt) und koppelt erst nach
+   „Verbinden“. Den Browser, der dabei gleich freigegeben wird, nennt es mit. Das Fenster zu
+   schließen heißt nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
    Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
    `connect=mac` nimmt sie weiter an, ebenso einen anders geformten `state` älterer
@@ -205,8 +206,8 @@ Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selb
 weiter. Am Handy gibt es dort nur den Link zum Verschicken.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
-sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
-Pause, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
+sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Rückfragen einer
+KI („Befehl ansehen …“), Ordner öffnen, Pause, „Zugriff …“, Trennen. Konnte das Trennen consens nicht erreichen (`listed`), sagt das Menü, dass
 der Computer dort noch in der Liste steht. „Stopp“ gilt genau einem Lauf: Im selben Chat
 können eine Antwort und eine Gegenprüfung zugleich laufen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
 Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
@@ -890,6 +891,28 @@ fragt später) und `person <JSON>` in einer Zeile:
 `invalid`, `disk_full`, `failed`. Ein Fenster öffnet sich bei `question`, bei `waiting`
 und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
 der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
+
+**Die Fenster der App** (`desktop/src/questions.rs`, `view.rs`), immer nur eines:
+
+| Fenster | öffnet sich | Schließen heißt |
+|---|---|---|
+| Verbinden mit Stufe | nach dem Browser | nicht verbinden |
+| Zugriff | bei `question: "access"`, einmal bei leerem `most`, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
+| Ordner (Dialog des Systems) | bei `question: "folder"`; nach einem Fehler noch einmal, mit dem Grund darüber | nein |
+| Gerät mit Name und Zahl | bei `waiting` | nein |
+| Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
+
+- Steht schon eine Stufe, ist sie gewählt, nicht die weiteste: Eine Seite kann das Fenster
+  öffnen, aber keine höhere Stufe vorschlagen.
+- Was sich ohne Klick am Computer öffnet, nimmt die Tastatur nicht weg. Es liegt über den
+  anderen Fenstern, und ein Klick genügt zur Antwort. Ausnahme ist das Verbinden: Damit
+  hat der Nutzer gerade selbst begonnen.
+- Bei Gerät, Befehl und Adresse antwortet die Eingabetaste nie. In jedem Fenster zählt
+  ein Ja erst 0,6 s nach dem Öffnen oder Wechseln des Inhalts.
+- Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
+  Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches
+  Fenster des Systems, bei Befehlen über 1000 Zeichen gar nicht; dann bleibt die Seite.
+- Eine Frage der KI mit Auswahl beantwortet man auf der Seite; das Menü führt dorthin.
 
 ### Geänderte Dateien
 

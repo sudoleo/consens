@@ -288,9 +288,10 @@ class Shots:
         def say(key):
             return json.loads(f'"{words[key][0 if language == "de" else 1]}"').replace("{}", own)
 
-        view = {"title": say("connect_title"), "text": "", "account_label": say("account"), "account": "name@example.com",
-                "facts": [{"icon": "folder", "text": say("fact_folder")}, {"icon": "lock", "text": say("fact_keys")}],
-                "button": {"text": say("connect"), "command": "x"}, "busy": False, "cancel": {"text": say("cancel"), "command": "x"}}
+        view = {"title": say("connect_title"), "text": "", "name": "name@example.com", "code": "", "quote": "", "to_the_end": "",
+                "choices": [{"title": say(f"level_{level}"), "text": say(f"level_{level}_text"), "command": level} for level in ("all", "folder", "own")],
+                "facts": [], "button": {"text": say("connect"), "command": "all"}, "more": None, "busy": False, "careful": False,
+                "cancel": {"text": say("cancel"), "command": "x"}}
         context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
         try:
             page = context.new_page()

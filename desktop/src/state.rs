@@ -20,8 +20,69 @@ pub struct State {
     pub pairing: Option<Pairing>,
     pub newest: String,
     pub shown: u64,
+    /// What the person can decide here. None while nothing runs.
+    pub person: Option<Person>,
+    pub decided: Option<Decided>,
     /// Added by the app before it hands the state to a window: what only the system knows.
     pub autostart: Option<bool>,
+    /// Added as well: the one device or question the window is about, and why the last answer did not count.
+    pub about: String,
+    pub problem: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Person {
+    /// How far the chats may go: "all", "folder", "own", or empty when nobody has been asked yet.
+    pub most: String,
+    pub question: String,
+    pub waiting: Vec<Device>,
+    pub holds: Vec<Asked>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub code: String,
+}
+
+/// An AI waits for an answer. It, a page it read or a stranger may have written every word in `hold`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Asked {
+    pub chat: String,
+    pub request: String,
+    pub provider: String,
+    pub title: String,
+    pub hold: Hold,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Hold {
+    pub id: String,
+    pub access: Option<Wanted>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Wanted {
+    pub kind: String,
+    pub command: String,
+    pub why: String,
+    pub folder: String,
+    pub host: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Decided {
+    #[serde(rename = "do")]
+    pub what: String,
+    pub error: String,
+    pub count: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -34,6 +95,8 @@ pub struct Running {
     /// Milliseconds since 1970, as everywhere.
     pub since: f64,
     pub title: String,
+    /// For an answer of the person.
+    pub waiting: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -48,6 +111,8 @@ pub struct Limited {
 pub struct Pairing {
     pub step: String,
     pub account: String,
+    /// The browser that is approved together with this connection.
+    pub browser: String,
     pub error: String,
 }
 
@@ -59,6 +124,10 @@ impl State {
     /// Whether there is something only the person can answer.
     pub fn asks(&self) -> bool {
         matches!(self.step(), "confirm" | "connecting" | "failed")
+    }
+
+    pub fn count(&self) -> u64 {
+        self.decided.as_ref().map_or(0, |last| last.count)
     }
 
     /// Whether the app begins with the computer from now on. None leaves it as the person has it.

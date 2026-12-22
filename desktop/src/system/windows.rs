@@ -11,6 +11,8 @@ use tao::window::{Window, WindowBuilder};
 use tray_icon::menu::{Icon as MenuIcon, IconMenuItem, IsMenuItem, Menu};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx};
+use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};
 use windows::core::HSTRING;
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, FILETIME, RECT, SYSTEMTIME};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
@@ -22,7 +24,9 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows_sys::Win32::UI::Controls::{SetWindowThemeAttribute, WTA_NONCLIENT, WTA_OPTIONS, WTNCA_NODRAWCAPTION, WTNCA_NODRAWICON};
-use windows_sys::Win32::UI::WindowsAndMessaging::{IDOK, MB_ICONQUESTION, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW, SPI_GETWORKAREA, SystemParametersInfoW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    HWND_TOPMOST, IDOK, MB_DEFBUTTON2, MB_ICONQUESTION, MB_OKCANCEL, MB_SETFOREGROUND, MessageBoxW, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, SystemParametersInfoW,
+};
 
 use super::Local;
 use crate::view::{self, Item, Question, Work};
@@ -121,6 +125,32 @@ pub fn place<T>(window: &Window, _: &EventLoopWindowTarget<T>, _: LogicalSize<f6
     window.set_outer_position(PhysicalPosition::new((free.right - size.width as i32 - gap).max(free.left), (free.bottom - size.height as i32 - gap).max(free.top)));
 }
 
+pub fn prepare_quiet_window<T>(_: &mut EventLoop<T>) {}
+
+/// In front of the others and without the keyboard.
+pub fn show_quietly<T>(window: &Window, target: &EventLoopWindowTarget<T>, size: LogicalSize<f64>) {
+    place(window, target, size);
+    unsafe { SetWindowPos(window.hwnd() as *mut c_void, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
+}
+
+fn pick_folder(title: &str, button: &str) -> Option<PathBuf> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        dialog.SetTitle(&HSTRING::from(title)).ok()?;
+        dialog.SetOkButtonLabel(&HSTRING::from(button)).ok()?;
+        dialog.Show(None).ok()?;
+        // The process ends right after this, and its memory with it.
+        dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?.to_string().ok().map(PathBuf::from)
+    }
+}
+
+/// `done` ends the process.
+pub fn choose_folder(title: &str, button: &str, done: fn(Option<PathBuf>)) {
+    done(pick_folder(title, button));
+}
+
 /// `set_focus` has done it.
 pub fn to_front() {}
 
@@ -136,14 +166,22 @@ pub fn browser_folder() -> Option<PathBuf> {
 
 /// Where the browser engine is missing the system asks the same question.
 pub fn ask_plainly(question: &Question) -> Option<bool> {
+    // It would be cut off, and nobody may agree to half a command.
+    if question.quote.len() > 1000 {
+        return None;
+    }
+    let chosen = question.choices.iter().find(|choice| choice.command == question.button.command);
     let mut text = question.title.replace('\n', " ");
-    for part in [&question.text, &question.account].into_iter().chain(question.facts.iter().map(|fact| &fact.text)) {
+    for part in
+        [&question.name, &question.code, &question.quote, &question.text].into_iter().chain(chosen.map(|choice| &choice.title)).chain(chosen.map(|choice| &choice.text)).chain(question.facts.iter().map(|fact| &fact.text))
+    {
         if !part.is_empty() {
             text += "\n\n";
             text += part;
         }
     }
-    Some(unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("consens").as_ptr(), MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) } == IDOK)
+    let careful = if question.careful { MB_DEFBUTTON2 } else { MB_SETFOREGROUND };
+    Some(unsafe { MessageBoxW(std::ptr::null_mut(), wide(&text).as_ptr(), wide("consens").as_ptr(), MB_OKCANCEL | MB_ICONQUESTION | careful) } == IDOK)
 }
 
 #[derive(Default)]

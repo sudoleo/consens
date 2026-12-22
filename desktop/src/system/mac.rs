@@ -3,12 +3,13 @@ use std::process::Command;
 use std::ptr::NonNull;
 use std::time::Duration;
 
+use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
-use objc2_app_kit::{NSApplication, NSToolbar, NSWindow, NSWindowToolbarStyle};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSFloatingWindowLevel, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSToolbar, NSWindow, NSWindowToolbarStyle};
 use objc2_foundation::NSString;
-use tao::dpi::LogicalSize;
+use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::{EventLoop, EventLoopWindowTarget};
 use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS, WindowBuilderExtMacOS, WindowExtMacOS};
 use tao::window::{Window, WindowBuilder};
@@ -49,6 +50,46 @@ pub fn prepare_stay<T>(events: &mut EventLoop<T>) {
 pub fn prepare_window<T>(events: &mut EventLoop<T>) {
     events.set_activation_policy(ActivationPolicy::Regular);
     events.set_activate_ignoring_other_apps(true);
+}
+
+/// It has no place in the Dock and does not become the active app until somebody clicks into it.
+pub fn prepare_quiet_window<T>(events: &mut EventLoop<T>) {
+    prepare_stay(events);
+}
+
+/// Under the menu bar on the right, where the system puts what it has to say. It stays above other windows, because nothing in the Dock would bring it back.
+pub fn show_quietly<T>(window: &Window, target: &EventLoopWindowTarget<T>, size: LogicalSize<f64>) {
+    if let Some(screen) = target.primary_monitor() {
+        let (at, wide) = (screen.position().to_logical::<f64>(screen.scale_factor()), screen.size().to_logical::<f64>(screen.scale_factor()));
+        window.set_outer_position(LogicalPosition::new(at.x + wide.width - size.width - 16.0, at.y + 48.0));
+    }
+    if let Some(window) = native(window) {
+        window.setLevel(NSFloatingWindowLevel);
+        window.orderFrontRegardless();
+    }
+}
+
+/// `done` ends the process.
+pub fn choose_folder(title: &str, button: &str, done: fn(Option<PathBuf>)) {
+    let Some(main) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(main);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let panel = NSOpenPanel::openPanel(main);
+    panel.setCanChooseFiles(false);
+    panel.setCanChooseDirectories(true);
+    panel.setCanCreateDirectories(true);
+    panel.setAllowsMultipleSelection(false);
+    panel.setMessage(Some(&NSString::from_str(title)));
+    panel.setPrompt(Some(&NSString::from_str(button)));
+    panel.setLevel(NSFloatingWindowLevel);
+    let chosen = panel.clone();
+    let answer = RcBlock::new(move |answer: NSModalResponse| {
+        let path = if answer == NSModalResponseOK { chosen.URL().and_then(|url| url.path()) } else { None };
+        done(path.map(|path| PathBuf::from(path.to_string())));
+    });
+    panel.beginWithCompletionHandler(&answer);
+    panel.orderFrontRegardless();
+    app.run();
 }
 
 pub fn tray(rgba: Vec<u8>, width: u32, height: u32, tooltip: &str) -> Option<TrayIcon> {
