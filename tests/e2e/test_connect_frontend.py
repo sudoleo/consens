@@ -294,6 +294,12 @@ def open_models(page):
     page.locator(".agent-model-picker .model-picker-display").click()
 
 
+def settled(menu):
+    """Its place once it has stopped moving."""
+    menu.evaluate("el => Promise.all(el.getAnimations({ subtree: true }).map(move => move.finished.catch(() => null)))")
+    return menu.bounding_box()
+
+
 def side(page, name):
     return page.locator(MENU).get_by_role("tab", name=name)
 
@@ -308,15 +314,14 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         expect(side(page, "Modelle von consens")).to_have_attribute("aria-selected", "true")
         expect(menu).to_contain_text("Prüfer")
         shot(page, f"menue-consens-{suffix(view)}")
-        box = menu.bounding_box()
+        box = settled(menu)
         side(page, "Claude, über dein Abo").click()
         expect(menu.locator(".model-picker-status")).to_have_text("Läuft auf MacBook Pro")
         expect(menu.get_by_role("option")).to_have_text(["Opus 5.6", "Sonnet 5.2"])
         left = menu.locator('[data-picker-level="limits"]')
         expect(left).to_contain_text("39 % übrig")
         expect(left).to_contain_text(re.compile("Wieder voll "))
-        page.wait_for_timeout(400)
-        now = menu.bounding_box()
+        now = settled(menu)
         if view[0] > 700:
             field = page.locator(".chat-input-container").bounding_box()
             assert menu.locator(".model-picker-panel").evaluate("el => el.scrollHeight <= el.clientHeight"), "all of it shows"

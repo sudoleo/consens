@@ -1,9 +1,12 @@
 // App.connect (static/js/connect.js): the user's own plans. Most of all that a
 // chat on the user's computer never reaches a consens route, that a consens
 // chat's request stays untouched, and that nothing is chosen for the user.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadScripts } from './helpers/appWindow.mjs';
 
+// What the server's own agent answers; the program answers the same (tests/connect/shapes.test.mjs).
+const SHAPES = JSON.parse(readFileSync(new URL('../fixtures/connect_shapes.json', import.meta.url)));
 const DEVICE = 'dev_1';
 const CHAT = 'c'.repeat(32);
 const RUN = 'r1';
@@ -126,6 +129,25 @@ describe('what comes back from a computer', () => {
     expect(data).toMatchObject({ chat_id: OWN, bookmark_meta: { id: OWN, title: 'T' }, turn: { id: 't1', consensus: 'Yes', unread_notes: [{ id: 'n1', text: 'And the rent?' }], agent_settings: { model_id: 'plan:claude:m1', device_id: DEVICE } } });
     expect(JSON.stringify(data)).not.toMatch(/token_budget|watch|helpers|pull_request|google/);
     expect(frame('settings', { theme: 'x' })).toBe(null);
+  });
+
+  // The list of fields drops what it does not know without a word, so it is
+  // held against the agreed shapes: a name is either taken over or left out
+  // here on purpose.
+  it('takes over every field of a turn but those the page never shows', async () => {
+    const { connect } = await boot();
+    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: { ...SHAPES.turn, unread_notes: [] } });
+    expect([...Object.keys(SHAPES.turn), 'unread_notes'].filter(name => !(name in turn)).sort())
+      .toEqual(['agent_usage', 'assistant_response', 'consensus_model', 'deep_search', 'position', 'schema_version', 'selected_models']);
+  });
+
+  it.each(Object.keys(SHAPES.live))('takes over all of a running answer: %s', async name => {
+    const shape = { ...SHAPES.live[name], more: true, done: true };
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/live') ? new Response(JSON.stringify(shape)) : null) });
+    const data = await (await connect.fetch(`/agent/chats/${OWN}/live?request_id=r&after=0`)).json();
+    expect(Object.keys(data).sort()).toEqual(Object.keys(shape).sort());
+    expect(data).toMatchObject({ known: shape.known, more: true, done: true, last_seq: shape.last_seq });
+    expect(data.events.map(event => event.seq)).toEqual(shape.events.map(event => event.seq));
   });
 
   it('says its own words for a refusal, never the computer’s', async () => {
