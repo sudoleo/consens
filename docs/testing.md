@@ -462,9 +462,10 @@ kommen. Neue Schwachstellen in Python-Paketen meldet trotzdem der nächtliche
 (marked, DOMPurify, KaTeX) bleibt bei `build:check` rot, bis jemand auf dem
 PR-Branch `npm run build` ausführt und committet.
 
-`pip-audit` läuft in der CI als eigener Job (siehe unten). Stand 2026-10-15:
-keine offenen Funde, keine Ausnahmen. Eine Ausnahme bekäme `--ignore-vuln <ID>`
-im Workflow, mit Begründung im Kommentar daneben.
+`pip-audit` läuft in der CI als eigener Job (siehe unten). Eine Ausnahme steht
+als `--ignore-vuln <ID>` im Workflow, mit Begründung im Kommentar daneben, und
+geht mit der ersten reparierten Version wieder. Derzeit ist es eine: `pillow`
+13.0.0, CVE-2026-137940 (nur `ImageMath`, das hier niemand aufruft).
 
 ## Reguläre Suite
 
