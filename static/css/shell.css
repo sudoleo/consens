@@ -712,7 +712,7 @@ body.is-guest .sidebar-search-box {
 .limit[data-state="old"] .limit-bar > i { background: color-mix(in srgb, var(--ink) 34%, transparent); }
 @media (forced-colors: active) {
   .limit-bar { height: 6px; border: 1px solid CanvasText; }
-  .limit .limit-bar > i { background: CanvasText; forced-color-adjust: none; }
+  .limit .limit-bar > i, .limits-mark.is-consens { background: CanvasText; forced-color-adjust: none; }
 }
 .limit[data-state="old"] .limit-left > b { color: var(--ink-3); }
 .limit[data-state="over"] .limit-left { grid-column: 2 / 4; }

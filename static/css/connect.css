@@ -586,5 +586,5 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   .connect-btn, .connect-round, .connect-wait { border: 1px solid ButtonText; }
   .connect-stage, .connect-logo { forced-color-adjust: none; }
   .model-picker-side[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
-  .plan-card { border: 1px solid CanvasText; }
+  .plan-card, dialog.modal.connect-dialog > .modal-content.connect-sheet { border: 1px solid CanvasText; }
 }

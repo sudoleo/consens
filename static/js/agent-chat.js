@@ -1980,7 +1980,7 @@
     const record = list.find(entry => entry.body.client_request_id === context.requestIdentity);
     if (!record) return;
     const queue = queueOf(context).map(item => ({ text: item.text, state: item.state,
-      ...(item.noteId ? { noteId: item.noteId } : {}) }));
+      ...(item.id ? { id: item.id } : {}), ...(item.noteId ? { noteId: item.noteId } : {}) }));
     if (JSON.stringify(record.queue || []) === JSON.stringify(queue)) return;
     if (queue.length) record.queue = queue;
     else delete record.queue;
@@ -1996,7 +1996,7 @@
         const noteId = typeof item.noteId === "string" && item.noteId ? item.noteId : null;
         const unsure = item.state === "sending";
         return { key: ++queueSerial, text: item.text, state: noteId || unsure ? "waiting" : "queued",
-          ...(noteId ? { noteId } : {}), ...(unsure && !noteId ? { unsure: true } : {}) };
+          ...(typeof item.id === "string" ? { id: item.id } : {}), ...(noteId ? { noteId } : {}), ...(unsure && !noteId ? { unsure: true } : {}) };
       });
   }
   // Once the answer is fixed (a version under review) the run takes no more
@@ -2073,12 +2073,15 @@
     if (!context.metadata.chatId || !context.metadata.runActive || item.tried) return;
     item.tried = true;
     item.state = "sending";
+    // Named here for the user's computer: its turn can name the message before
+    // this page has the POST's answer, or without that answer (flushQueue).
+    if (planRun(context)) item.id ||= crypto.randomUUID().replaceAll("-", "");
     persistQueue(context);
     renderQueue();
     try {
       const token = await window.auth.currentUser.getIdToken();
       const response = await chatFetch(notesUrl(context), { method: "POST",
-        body: JSON.stringify({ text: item.text, ...(item.now ? { now: true } : {}) }),
+        body: JSON.stringify({ text: item.text, ...(item.id ? { note_id: item.id } : {}), ...(item.now ? { now: true } : {}) }),
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
       const data = await response.json().catch(() => ({}));
       // Read before this answer arrived (delivered): done, never sent again.
@@ -2144,7 +2147,7 @@
     const match = typeof event?.id === "string" ? /(?:^|\/)note-([^/]+)$/.exec(event.id) : null;
     if (!event?.from_user || !match) return;
     const queue = queueOf(context);
-    let index = queue.findIndex(item => item.noteId === match[1]);
+    let index = queue.findIndex(item => [item.noteId, item.id].includes(match[1]));
     // A message whose POST had no answer (a reload, a lost connection): its words.
     if (index < 0) index = queue.findIndex(item => item.unsure && item.text === String(event.text || "").trim());
     if (index >= 0) { queue.splice(index, 1); persistQueue(context); renderQueue(); }
@@ -2186,10 +2189,11 @@
     if (fresh.length) try { localStorage.setItem(RETURNED_NOTES_KEY, JSON.stringify([...known, ...fresh].slice(-200))); } catch (_) { /* no storage */ }
     return fresh;
   }
-  function takeUnread(turn, waiting = []) {
+  function takeUnread(turn, queue = []) {
     const notes = (Array.isArray(turn?.unread_notes) ? turn.unread_notes : [])
       .filter(note => typeof note?.id === "string" && typeof note.text === "string" && note.text.trim());
-    const here = waiting.map(item => item.noteId);
+    for (const item of queue) if (!item.noteId && notes.some(note => note.id === item.id)) item.noteId = item.id;
+    const here = queue.map(item => item.noteId).filter(Boolean);
     const fresh = returnOnce([...here, ...notes.map(note => note.id)]);
     return notes.filter(note => fresh.includes(note.id) && !here.includes(note.id)).map(note => ({ text: note.text, noteId: note.id }));
   }
@@ -2204,7 +2208,7 @@
     const queue = queueOf(context).splice(0);
     // A plan's own messages wait for the user: the computer had them already.
     const own = Boolean(planRun(context)) && reason !== "logout";
-    if (own) queue.unshift(...takeUnread(context.consensus?.completedTurn, queue.filter(item => item.noteId)));
+    if (own) queue.unshift(...takeUnread(context.consensus?.completedTurn, queue));
     const taken = own && queue.some(item => item.noteId);
     persistQueue(context);
     renderQueue();

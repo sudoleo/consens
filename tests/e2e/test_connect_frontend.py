@@ -108,7 +108,7 @@ class Computer:
     def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True, apps=None):
         self.saved, self.consent, self.apps = list(saved), consent, apps or {}
         self.devices, self.chats, self.turns, self.access = list(devices), list(chats), dict(turns or {}), access
-        self.pairing, self.calls, self.uploads, self.help = "waiting", [], [], False
+        self.pairing, self.calls, self.uploads, self.notes, self.help = "waiting", [], [], [], False
 
     def routes(self):
         return {
@@ -185,7 +185,8 @@ class Computer:
         if rest[0] == "files":
             return _json(route, {"files": []})
         if path.endswith("/notes"):
-            return _json(route, {"status": "added", "id": "note1"})
+            self.notes.append(json.loads(request.post_data))
+            return _json(route, {"status": "added", "id": self.notes[-1]["note_id"]})
         if path.endswith("/live"):
             return _json(route, {"known": False, "done": False, "events": [], "last_seq": 0, "more": False})
         return _json(route, {"status": "success"})
@@ -933,8 +934,10 @@ def test_what_the_answer_did_not_read_comes_back_once(browser, phase4_server):
         field.fill("Und die Nebenkosten?")
         page.locator("#sendButton").click()
         expect(page.locator("#agentQueue")).to_contain_text("Und die Nebenkosten?")
+        page.wait_for_function("() => document.querySelector('#agentQueue')?.dataset.signature.includes('waiting')")
+        note = computer.notes[0]["note_id"]
         done = turn(0xd, "Fass den Vertrag zusammen", "Fertig.", id="d" * 32, client_request_id=asked["body"]["client_request_id"],
-                    unread_notes=[{"id": "note1", "text": "Und die Nebenkosten?"}])
+                    unread_notes=[{"id": note, "text": "Und die Nebenkosten?"}])
         frame(page, "final", response="Fertig.", turn=done, chat_id=chat, turn_id="d" * 32,
               bookmark_meta=next(item for item in computer.chats if item["id"] == chat))
         page.evaluate("() => window.__end()")
@@ -943,7 +946,7 @@ def test_what_the_answer_did_not_read_comes_back_once(browser, phase4_server):
         assert page.evaluate("window.__asked.length") == 1
         field.fill("")
         # Another chat, whose message waited on another device.
-        computer.turns[row] = [turn(7, "Frage", "Antwort", unread_notes=[{"id": "note2", "text": "Bitte kürzer"}, {"id": "note1", "text": "alt"}])]
+        computer.turns[row] = [turn(7, "Frage", "Antwort", unread_notes=[{"id": "note2", "text": "Bitte kürzer"}, {"id": note, "text": "alt"}])]
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
         expect(field).to_have_value("Bitte kürzer")
         field.fill("")
@@ -1366,7 +1369,7 @@ def test_states_stay_readable_with_forced_colours(browser, phase4_server):
         assert side(page, "Claude, über dein Abo").evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
         shot(page, "menue-kontrast")
         page.locator(MENU).locator('[data-picker-level="limits"]').click()
-        assert all(bar.evaluate(seen) for bar in page.locator(LIMITS).locator(".limit-bar > i").all())
+        assert all(bar.evaluate(seen) for bar in page.locator(LIMITS).locator(".limit-bar > i, .limits-mark.is-consens").all())
         shot(page, "limits-kontrast")
         page.keyboard.press("Escape")
         open_setup(page)
@@ -1396,9 +1399,10 @@ def test_nothing_moves_once_the_computer_answers(browser, phase4_server, view):
         page.wait_for_function("() => document.querySelector('.agent-model-picker .model-picker-display')?.textContent.includes('Sol')")
         page.wait_for_timeout(300)
         before, known = page.evaluate(places), page.evaluate("App.connect.status()")
+        named = page.locator(".agent-model-picker .model-picker-display").get_attribute("aria-label")
         page.wait_for_function("() => App.connect.status() === 'ready'")
         page.wait_for_timeout(500)
-        assert known == "loading"
+        assert known == "loading" and "KIs" not in named
         assert page.evaluate(places) == before
     finally:
         context.close()
