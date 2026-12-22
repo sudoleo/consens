@@ -356,8 +356,13 @@
     }, { timeoutMs: 30000 });
   }
 
-  const reviewers = () => Object.fromEntries((App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked)
-    .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]).filter(([, model]) => model));
+  // The default preset is nobody's choice: it is left out, and consens puts two
+  // reviewers of other families together (connect_review.py reviewer_ids).
+  function reviewers() {
+    if (window.DEFAULT_CONSENSUS_PRESET && App.activeConsensusPresetId?.() === window.DEFAULT_CONSENSUS_PRESET) return {};
+    return { comparison_models: Object.fromEntries((App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked)
+      .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]).filter(([, model]) => model)) };
+  }
 
   async function startConsens(check, id) {
     let kept;
@@ -376,7 +381,7 @@
       if (check.stopping) throw Object.assign(new Error("Stopped"), { status: 409, code: "cancelled" });
       const instructions = App.userSettings?.get?.("reviewer_instructions");
       const { review } = await App.connect.request("POST", "/agent/connect/reviews", { review_id: id, written_by: check.writer, request: kept.request,
-        comparison_models: reviewers(), ...(instructions ? { reviewer_instructions: instructions } : {}),
+        ...reviewers(), ...(instructions ? { reviewer_instructions: instructions } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
       return read(review, check.answer);
     } catch (error) {

@@ -12523,8 +12523,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`AgentCompletion`, je ein Thread) und bucht wie ein Compare-Lauf über
   `usage_repository` (`connect-review:<id>`, je Prüfer eine Operation). Ergebnis nur im
   Prozessspeicher, eine Stunde nach dem Ende. Der Beleg bekommt keinen Fingerabdruck des
-  Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg. Kontolöschung:
-  `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
+  Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg und füllt ohne eigene
+  Auswahl auf `DEFAULT_REVIEWERS` (zwei Hersteller, Gemini zuerst, nie Premium) auf; das
+  Standard-Preset gilt nicht als Auswahl, `plan-review.js` lässt `comparison_models` dann
+  weg. Kontolöschung: `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
 - Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
   `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und

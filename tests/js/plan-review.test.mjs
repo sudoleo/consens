@@ -197,6 +197,33 @@ it('stops at consens, and asks for nothing without a yes to the providers', asyn
   expect([refused.calls, refused.running()]).toEqual([[], false]);
 });
 
+it.each([
+  ['the default lineup', 'fast', undefined],
+  ['another preset', 'balanced', { gemini: 'g1' }],
+  ['a lineup of one’s own', 'custom', { gemini: 'g1' }],
+])('names reviewers only when somebody chose them: %s', async (_, preset, expected) => {
+  const { w, d, button, state, calls } = await boot({ plans: { chatgpt: true } });
+  d.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="c1" checked><select id="s1"><option>g1</option></select><input type="checkbox" id="c2"><select id="s2"><option>q1</option></select>');
+  w.App.modelPrefs = [{ provider: 'gemini', checkId: 'c1', selectId: 's1' }, { provider: 'qwen', checkId: 'c2', selectId: 's2' }];
+  w.DEFAULT_CONSENSUS_PRESET = 'fast';
+  w.App.activeConsensusPresetId = () => preset;
+  state.answer = (method, path, body) => (method === 'POST' ? [429, { code: 'busy' }]
+    : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }]);
+  button().click();
+  await vi.waitFor(() => expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1));
+  expect(sent(calls, 'POST', '/agent/connect/reviews')[0][2].comparison_models).toEqual(expected);
+});
+
+it('shows and keeps what one reviewer found when the other failed', async () => {
+  const half = review({ status: 'partial', audit: { ...found, reviewers: [...found.reviewers,
+    { provider: 'anthropic', provider_label: 'Claude', model: { model: 'h', label: 'Haiku' }, status: 'failed', failure: { code: 'provider_error' } }] } });
+  const { calls, turn, words, button } = await boot({ saved: review(), answer: method => (method === 'GET' ? [200, { review: half }]
+    : method === 'DELETE' ? [204] : [200, { review: half }]) });
+  await vi.waitFor(() => expect(sent(calls, 'DELETE', '/agent/connect/reviews/r1')).toHaveLength(1), { timeout: 5000 });
+  expect(turn.agent_review).toMatchObject({ status: 'partial', audit: { claims: [{ anchor: ANSWER }], reviewers: [{ status: 'completed' }, { status: 'failed' }] } });
+  expect([words(), button()]).toEqual(['', null]);
+});
+
 it('lets a stop wait for the start it belongs to', async () => {
   const { button, state, calls, row, words } = await boot();
   let begin, id;

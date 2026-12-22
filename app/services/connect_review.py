@@ -45,6 +45,8 @@ REVIEWED_CHARS = 100_000
 SEARCH_ROOM_TOKENS = 20_000
 # Whose family an answer comes from: "other AIs" are none of its maker's.
 FAMILIES = {"claude": "anthropic", "chatgpt": "openai"}
+# "Other AIs" are two, unless the user's own lineup says otherwise.
+DEFAULT_REVIEWERS = 2
 # The run's place among the account's agent runs (agent_background), whose
 # chats have 32 hex digits.
 PLACE = "connect-review"
@@ -118,27 +120,41 @@ class ReviewLost(Exception):
 
 
 def reviewer_ids(written_by, chosen=None) -> dict[str, str]:
-    """Family to model: the user's reviewers without the answer's family, else
-    the first of a preset that fits."""
+    """Family to model, never of the answer's family. ``chosen``: the lineup
+    the user made, checked by whoever of it may, and by one stand-in when
+    nobody may. None is the default preset: at least DEFAULT_REVIEWERS."""
     family = FAMILIES[written_by]
 
-    def fits(provider, model_id):
+    def maker(provider, model_id):
+        """Who made it, also an open model under another name; "" when it cannot check this answer."""
         model_id = cfg.canonical_model_id(model_id, provider)
         entry = cfg.get_model_config(model_id, provider)
-        # By its maker too: an open model of the family is no other AI either.
-        return (provider != family and provider in cfg.PROVIDERS and model_id in cfg.PROVIDERS[provider].models
-                and entry is not None and not entry.api_model.startswith(family + "/"))
+        if provider not in cfg.PROVIDERS or model_id not in cfg.PROVIDERS[provider].models or entry is None:
+            return ""
+        name = entry.api_model.split("/")[0]
+        return "" if family in (provider, name) else name
 
     presets = cfg.CONSENSUS_PRESET_MODELS
     default = presets[cfg.DEFAULT_CONSENSUS_PRESET]["answers"]
-    picked = {provider: model for provider, model in (chosen or default).items() if fits(provider, model)}
-    if picked:
-        return dict(list(picked.items())[:cfg.MAX_RUN_FAMILIES])
-    for answers in (default, *(preset["answers"] for preset in presets.values())):
+    if chosen is not None:
+        picked = {provider: model for provider, model in chosen.items() if maker(provider, model)}
+        if picked:
+            return dict(list(picked.items())[:cfg.MAX_RUN_FAMILIES])
+    wanted = DEFAULT_REVIEWERS if chosen is None else 1
+    picked, makers = {}, set()
+
+    def add(answers, limit):
         for provider, model in answers.items():
-            if fits(provider, model) and cfg.canonical_model_id(model, provider) not in cfg.PREMIUM_MODELS:
-                return {provider: model}
-    return {}
+            name = maker(provider, model)
+            if (len(picked) < limit and name and name not in makers and provider not in picked
+                    and cfg.canonical_model_id(model, provider) not in cfg.PREMIUM_MODELS and review_models({provider: model})):
+                picked[provider] = model
+                makers.add(name)
+
+    add(default, cfg.MAX_RUN_FAMILIES if chosen is None else wanted)
+    for answers in ({"gemini": cfg.PROVIDERS["gemini"].base_model}, *(preset["answers"] for preset in presets.values())):
+        add(answers, wanted)
+    return picked
 
 
 def _now() -> str:

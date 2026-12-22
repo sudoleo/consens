@@ -514,10 +514,16 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
 4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`. Danach räumt
    `DELETE /agent/connect/reviews/{review_id}` den Server sofort auf.
 
-- **Besetzung:** die Vergleichsmodelle aus der Auswahl des Nutzers, sonst das Preset,
-  ohne die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell von OpenAI,
-  eine von Claude keines von Anthropic, sonst stimmt „andere KIs“ nicht. Bleibt niemand
-  übrig, kommt der erste passende Prüfer aus dem Preset. Fällt einer aus, steht das an
+- **Besetzung:** nie die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell
+  von OpenAI, eine von Claude keines von Anthropic, sonst stimmt „andere KIs“ nicht.
+  - Ohne eigene Auswahl (Standard-Preset; `comparison_models` fehlt) prüfen mindestens
+    zwei Modelle verschiedener Hersteller: was vom Standard-Preset übrig ist, dann das
+    Standardmodell von Gemini, dann die übrigen Presets der Reihe nach, nie ein
+    Premium-Modell.
+  - Eine eigene Auswahl (anderes Preset oder eigene Modelle; `comparison_models`) wird nie
+    aufgefüllt, auch wenn nur ein Prüfer übrig bleibt. Bleibt keiner, springt einer ein.
+
+  Fällt einer aus, steht das an
   seinem Namen, und die anderen zählen. `failed` ist die Prüfung nur, wenn keiner fertig
   wird. Niemand wird ein zweites Mal gefragt.
 - **Buchung:** auf das Tageskonto wie jeder andere Lauf, unter `review_id`: vorab

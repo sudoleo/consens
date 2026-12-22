@@ -180,7 +180,7 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         shot(page, f"2-laeuft-{suffix(view)}")
         during = places(page)
         [asked] = computer.asked
-        assert set(asked) <= {"review_id", "written_by", "request", "comparison_models", "reviewer_instructions", "timezone"}
+        assert set(asked) <= {"review_id", "written_by", "request", "reviewer_instructions", "timezone"}, "the default lineup is nobody's choice"
         assert (asked["written_by"], asked["request"]["answer"]) == ("chatgpt", ANSWER)
 
         # Another page finds the running check in the chat, also the phone's.

@@ -300,12 +300,59 @@ def test_no_reviewer_comes_from_the_family_of_the_answer(written_by, family):
         assert ids and family not in ids and not set(ids.values()) & cfg.PREMIUM_MODELS
 
 
-def test_a_preset_of_only_that_family_gives_way_to_the_next(monkeypatch):
+def default_preset(monkeypatch, answers):
     presets = {name: dict(preset) for name, preset in cfg.CONSENSUS_PRESET_MODELS.items()}
-    presets[cfg.DEFAULT_CONSENSUS_PRESET]["answers"] = {"openai": cfg.PROVIDERS["openai"].base_model}
+    presets[cfg.DEFAULT_CONSENSUS_PRESET]["answers"] = answers
     monkeypatch.setattr(cfg, "CONSENSUS_PRESET_MODELS", presets)
-    ids = connect_review.reviewer_ids("chatgpt")
-    assert len(ids) == 1 and "openai" not in ids
+
+
+def base(*families):
+    return {family: cfg.PROVIDERS[family].base_model for family in families}
+
+
+@pytest.mark.parametrize(("written_by", "answers", "expected"), [
+    ("chatgpt", ("anthropic", "openai"), ("anthropic", "gemini")),
+    ("claude", ("anthropic", "openai"), ("openai", "gemini")),
+    ("chatgpt", ("openai",), ("gemini", "qwen")),
+    ("chatgpt", ("gemini", "openai"), ("gemini", "qwen")),
+    ("chatgpt", ("qwen", "glm", "grok"), ("qwen", "glm", "grok")),
+])
+def test_without_a_choice_two_other_families_check(monkeypatch, written_by, answers, expected):
+    default_preset(monkeypatch, base(*answers))
+    assert connect_review.reviewer_ids(written_by) == base(*expected)
+
+
+def test_a_choice_of_ones_own_is_never_filled_up():
+    assert connect_review.reviewer_ids("chatgpt", base("anthropic", "openai")) == base("anthropic")
+    # None of it may check this answer: one stands in, as nobody chose two.
+    for chosen in ({}, base("openai")):
+        assert len(connect_review.reviewer_ids("chatgpt", chosen)) == 1
+
+
+def test_a_model_without_a_price_or_for_pro_does_not_take_the_second_place(monkeypatch):
+    known = connect_review.comparison_selection
+
+    def priced(ids):
+        if "gemini" in ids:
+            raise ValueError("no price")
+        return known(ids)
+
+    monkeypatch.setattr(connect_review, "comparison_selection", priced)
+    assert connect_review.reviewer_ids("chatgpt") == base("anthropic", "qwen")
+    monkeypatch.setattr(cfg, "PREMIUM_MODELS", cfg.PREMIUM_MODELS | {QWEN})
+    assert connect_review.reviewer_ids("chatgpt") == base("anthropic", "deepseek")
+
+
+def test_the_default_two_are_admitted_and_paid_and_one_alone_still_counts(server):
+    server.models.says = {"anthropic": RuntimeError("boom"), "google": marks("1925")}
+    begun = post(server, comparison_models=None).json()["review"]
+    assert [one["provider"] for one in begun["audit"]["reviewers"]] == ["anthropic", "gemini"]
+    review = ended(server)
+    assert review["status"] == "partial" and len(review["audit"]["claims"]) == 1
+    assert [one["status"] for one in review["audit"]["reviewers"]] == ["failed", "completed"]
+    [run] = [data for data in server.db.documents.values() if "planned_operations" in data]
+    assert run["planned_operations"] == 2 and set(run["booked_operations"]) == {"review:anthropic", "review:gemini"}
+    assert ledger(server)["pipeline_holds"] == {}
 
 
 def test_nothing_of_the_content_is_stored_or_logged(server, caplog):
