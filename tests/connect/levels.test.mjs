@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { instructions, projectRules } from "../../connect/instructions.mjs";
-import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity, rulePath } from "../../connect/policy.mjs";
+import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { RealClaude } from "../../connect/providers/index.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -57,12 +57,6 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
-});
-
-test("the rules name a place as Claude Code does on each system", () => {
-  assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
-  assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
-  assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
 });
 
 test("Codex: where commands ask, it has to say so itself", () => {

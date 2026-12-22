@@ -1,6 +1,7 @@
 /** Connecting a computer, the service, the lock and removing everything again. Nothing is installed for real. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
@@ -226,6 +227,16 @@ test("a second program does not start beside the first, and a dead one's socket 
   const again = await listen(paths, { status: () => ({}) });
   assert.ok(again);
   again.close();
+});
+
+test("a program that does not answer for a while keeps its place", { skip: process.platform === "win32", timeout: 20_000 }, async (t) => {
+  const paths = place(t);
+  fs.mkdirSync(paths.home, { recursive: true });
+  const busy = net.createServer(() => {}).listen(address(paths));
+  t.after(() => busy.close());
+  await new Promise((resolve) => { busy.once("listening", resolve); });
+  assert.equal(await listen(paths, { status: () => ({}) }), null);
+  assert.ok(fs.existsSync(address(paths)));
 });
 
 test("from the code to the running program and away again, in the program as it ships", { timeout: 60_000, skip: process.platform === "win32" }, async (t) => {

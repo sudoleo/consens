@@ -814,7 +814,8 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
 - `#own-plan` (`partials/landing_own_plan.html`, `landing-plan.css`) zeigt nach
   `#models` das eigene Abo. Der Abschnitt steht nur im HTML, wenn
   `connect_access.public_plans()` (in Vorlagen `own_plans()`) etwas nennt: `both`,
-  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff). Jede
+  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff), und wenn
+  `connect_access.app_downloads()` für mindestens ein System einen Download kennt. Jede
   Fassung hat eigene ganze Sätze.
   Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur
   mit Namen, ohne das Logo von Anthropic. Das Bild ist Markup: links
@@ -8016,7 +8017,13 @@ lässt den alten stehen). Sie behält Zeichen und Schimmer und blendet weich üb
 (`fade`). **Die ersten Sekunden:** Ab dem Klick heißt die Zeile „Analyzing your
 message…“, bis das Modell sein erstes eigenes Zeichen gibt (`opening`: kein
 Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
-Antwort nehmen die Zeilen ohnehin weg). „Thinking…“ steht erst in den Pausen
+Antwort nehmen die Zeilen ohnehin weg). Bleibt danach Text stehen, etwa
+während ein verbundenes Modell eine Datei schreibt, zeigt `.is-answering`
+die vier Punkte `.agent-answer-pending` unter der Antwort, außerhalb des
+Markdown. Sie bleiben bei weiteren Textstücken im selben Element, bei
+reduzierter Bewegung oder erzwungenen Farben stehen sie still. Eine eigene
+Fortschrittszeile, Warten, Prüfen oder Laufende lösen sie ab.
+„Thinking…“ steht erst in den Pausen
 danach. Max 2026-11-11: „‚Denkt nach‘ ist kein Feedback, jeder User weiß, dass
 dann nichts passiert“; ein Balken und live einlaufende Gedanken waren
 angeboten, er wollte es schlicht („sowas wie ‚wird analysiert‘ instant nach
@@ -12525,8 +12532,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
   Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt), und
-  ein Nachsehen beim Rechner liest nur (`saved`). Tests: `tests/js/plan-review.test.mjs`,
-  `tests/e2e/test_plan_review_frontend.py`.
+  ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
+  Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
+  der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
+  inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
+  Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
+  nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:
+  `tests/js/plan-review.test.mjs`, `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.
@@ -12560,12 +12572,20 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und `sidebar-quota.js`, Stile in `static/css/connect.css`. Leere Meldungen
   verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
   Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.
+  Ist der gewählte Rechner offline, fragt `connect.js` nach zwei Sekunden
+  erneut nach, verdoppelt bis 20 Sekunden und prüft bei Rückkehr sofort.
 - `connect.js` leitet die Vorschau aus dem Dateityp ab, auch für gespeicherte
   Antworten. `agent-workspace.js` zeigt SVGs über `ConsensusDiagram.paint`
   und HTML bis 2 MiB über die isolierte Seite `/agent/pages/written`.
   Der Browser lädt die Bytes nur vom verbundenen Rechner. Beim Wechsel in
   den Verlauf bindet `liveTurn.take` die Dateizeile an ihre Turn-ID, damit
   später eintreffende Dateien bei der richtigen Antwort erscheinen.
+  Relative Bildverweise in einer Folgeantwort vergleicht `agent-workspace.js`
+  mit dem zuletzt freigegebenen Bild desselben Pfades aus früheren Antworten
+  dieses Chats. Der Browser lädt nur die Datei-ID des Rechners. Der
+  Markdown-Pfad dient ausschließlich dem Vergleich. Ist der Rechner wieder
+  online, werden fehlgeschlagene Bildabrufe und die bei einem Fehler
+  ausstehende Dateiliste des geöffneten Chats erneut angefragt.
   Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
   `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
@@ -14359,8 +14379,9 @@ alte Gemini-ADC-JSON ist entfernt.
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
   `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.
   `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL`, `CONNECT_APP_WINDOWS_URL`:
-  Downloadadressen des Programms (nur https) für `apps` in `GET /agent/connect`;
-  leer = dort nicht angeboten.
+  Downloadadressen des Programms (nur https, `connect_access.app_downloads()`) für `apps`
+  in `GET /agent/connect`, die Schritte in `/help/connect` und `#own-plan` der Startseite;
+  leer = dort nicht angeboten, verbunden wird mit der Zeile für das Terminal.
 - Agent VM: `SPRITES_TOKEN` (Fly.io Sprites, nur im Backend, nie in einer
   VM); ohne ihn melden die VM-Werkzeuge „not available“ (`agent_vm.backend`).
   `AGENT_VM_ACCESS`: leer = VM (Arbeitsplatz mit Browser, Live-Ansicht,

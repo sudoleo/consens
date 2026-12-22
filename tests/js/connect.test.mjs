@@ -168,6 +168,40 @@ describe('the pick', () => {
     expect(connect.sendBlocker({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ field: 'MacBook Pro isn’t reachable.', action: 'choose-model' });
   });
 
+  it('starts the retry when switching into an offline chat, without deferring it on every render', async () => {
+    const { w, connect } = await boot([offline()]);
+    const timer = vi.spyOn(w, 'setTimeout');
+    w.App.agentChat.pick = () => ({ model_id: 'plan:claude:m1', device_id: DEVICE });
+    expect(connect.composer().away).toBe(true);
+    connect.composer();
+    expect(timer.mock.calls.map(call => call[1])).toEqual([2000]);
+    const stop = vi.spyOn(w, 'clearTimeout');
+    w.App.agentChat.pick = () => null;
+    connect.composer();
+    expect(stop).toHaveBeenCalledWith(timer.mock.results[0].value);
+  });
+
+  it('checks a short interruption promptly, backs off and stops when the computer returns', async () => {
+    const device = offline();
+    const pick = { model_id: 'plan:claude:m1', device_id: DEVICE };
+    const { w, connect } = await boot([device], { pick });
+    const timer = vi.spyOn(w, 'setTimeout');
+    await connect.load({ force: true });
+    expect(timer.mock.calls.at(-1)[1]).toBe(4000);
+    for (const delay of [8000, 16000, 20000, 20000]) {
+      await connect.load({ force: true });
+      expect(timer.mock.calls.at(-1)[1]).toBe(delay);
+    }
+    device.online = true;
+    timer.mockClear();
+    w.dispatchEvent(new w.Event('online'));
+    await vi.waitFor(() => expect(connect.entry(pick).available).toBe(true));
+    expect(timer).not.toHaveBeenCalled();
+    device.online = false;
+    await connect.load({ force: true });
+    expect(timer.mock.calls.at(-1)[1]).toBe(2000);
+  });
+
   it('is named with its levels before the computers have loaded', async () => {
     const { w, connect } = await boot();
     connect.remember({ model_id: 'plan:claude:m1', device_id: DEVICE });

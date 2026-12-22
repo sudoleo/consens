@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Awake } from "../../connect/awake.mjs";
-import { childEnv, claudeSettings, codexConfig, containedByDefault } from "../../connect/policy.mjs";
+import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
 import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
@@ -397,4 +397,10 @@ test("Claude Code's session is known before its answer ends", () => {
   const turn = new ClaudeTurn({ workspace: "/u/shop", emit: (event) => seen.push(event), finish: () => {} });
   turn.message({ type: "system", subtype: "init", session_id: "s-1", model: "m" });
   assert.deepEqual(seen, [{ k: "session", id: "s-1" }]);
+});
+
+test("the rules name a place as Claude Code does on each system", () => {
+  assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
+  assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
+  assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
 });

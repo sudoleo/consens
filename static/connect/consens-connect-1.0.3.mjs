@@ -193,6 +193,17 @@ function tell(paths, command2, { timeout = 6e4 } = {}) {
     socket.on("end", finish);
   });
 }
+function taken(paths) {
+  return new Promise((resolve) => {
+    const socket = net.connect(address(paths));
+    const over = (there) => {
+      socket.destroy();
+      resolve(there);
+    };
+    socket.on("connect", () => over(true));
+    socket.on("error", () => over(false));
+  });
+}
 async function listen(paths, commands, { again = ASK_AGAIN } = {}) {
   let door;
   let timer;
@@ -260,7 +271,7 @@ async function open(paths, commands) {
       continue;
     }
     try {
-      if (await tell(paths, "status", { timeout: 3e3 })) return null;
+      if (await taken(paths)) return null;
       fs2.rmSync(place, { force: true });
       return await serve();
     } catch (error) {
@@ -633,7 +644,7 @@ function childEnv(source = process.env, extra = {}) {
   }
   return { ...env, ...extra };
 }
-var rulePath = (dir) => `/${dir.split(path3.sep).join("/").replace(/^([A-Za-z]):/, "/$1:")}`;
+var rulePath = (dir, platform = process.platform) => platform === "win32" ? `/${dir.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)}` : `/${dir}`;
 var STEERING_FILES = [
   "CLAUDE.md",
   "CLAUDE.local.md",
@@ -3043,6 +3054,8 @@ var Api = class {
     if (this.providers.refusal(provider, model) === "signed_out") {
       await this.providers.seen(provider);
       if (!this.store.get(id)) return missing();
+      const meanwhile = this.store.findTurn(id, turnId(id, request));
+      if (meanwhile) return this.repeat(chat, meanwhile, question, false);
     }
     const refusal = this.runs.refusal(id, request) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
@@ -3236,7 +3249,7 @@ var Awake = class {
 import fs7 from "node:fs";
 
 // connect/version.mjs
-var VERSION = "1.0.2";
+var VERSION = "1.0.3";
 var PROTOCOL = 2;
 
 // connect/link.mjs

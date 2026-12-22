@@ -2208,6 +2208,9 @@
       settled ? 'succeeded' : status, note);
     renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
     view.details.classList.toggle("is-running", running);
+    // A provider can leave its first sentence on screen while it writes a
+    // file. The progress line has already given way to that sentence.
+    view.details.classList.toggle("is-answering", answering && inlinePhase && !saving && !reviewing && !progressLabel);
     view.details.classList.toggle("is-refining", refining);
     if (view.details.dataset.status !== status) view.details.dataset.status = status;
     // Completion collapses a manually opened live history only offscreen
@@ -2288,8 +2291,8 @@
     // Only a connection or waiting notice needs a separate line here.
     // The open timeline still names the current step.
     const reviewPhase = refines && !held && (answering || refining);
-    const standing = reviewPhase && !inlinePhase;
-    const standingStep = !reviewPhase ? '' : standing ? heading
+    const standing = (answering || refining) && !held && (reconnecting || waiting);
+    const standingStep = standing ? heading : !reviewPhase ? ''
       : progressLabel || (review?.versions?.length ? 'Refining the answer…' : 'Writing answer…');
     if (standing) {
       lines = [{ id: 'calm-status', kind: 'step', current: true, fade: true,
