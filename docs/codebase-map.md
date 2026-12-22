@@ -814,7 +814,8 @@ erscheinen im Zeitfenster `data-at` bis `data-end` zusätzliche Erklärungen.
 - `#own-plan` (`partials/landing_own_plan.html`, `landing-plan.css`) zeigt nach
   `#models` das eigene Abo. Der Abschnitt steht nur im HTML, wenn
   `connect_access.public_plans()` (in Vorlagen `own_plans()`) etwas nennt: `both`,
-  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff). Jede
+  `claude` oder `chatgpt` (nur Umgebungsvariablen, kein Datenbankzugriff), und wenn
+  `connect_access.app_downloads()` für mindestens ein System einen Download kennt. Jede
   Fassung hat eigene ganze Sätze.
   Andere KIs prüfen dort nur auf Klick, das sagt der Text so. Claude steht dort nur
   mit Namen, ohne das Logo von Anthropic. Das Bild ist Markup: links
@@ -14351,8 +14352,9 @@ alte Gemini-ADC-JSON ist entfernt.
   Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
   `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.
   `CONNECT_APP_MAC_URL`, `CONNECT_APP_MAC_INTEL_URL`, `CONNECT_APP_WINDOWS_URL`:
-  Downloadadressen des Programms (nur https) für `apps` in `GET /agent/connect`;
-  leer = dort nicht angeboten.
+  Downloadadressen des Programms (nur https, `connect_access.app_downloads()`) für `apps`
+  in `GET /agent/connect`, die Schritte in `/help/connect` und `#own-plan` der Startseite;
+  leer = dort nicht angeboten, verbunden wird mit der Zeile für das Terminal.
 - Agent VM: `SPRITES_TOKEN` (Fly.io Sprites, nur im Backend, nie in einer
   VM); ohne ihn melden die VM-Werkzeuge „not available“ (`agent_vm.backend`).
   `AGENT_VM_ACCESS`: leer = VM (Arbeitsplatz mit Browser, Live-Ansicht,

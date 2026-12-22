@@ -17,6 +17,8 @@ CLOSED = [("off", "all"), ("admin", "admin"), ("all", "admin"), ("all", "off"), 
 # What the switches CONNECT_CHATGPT and CONNECT_CLAUDE say, and whose names then stand on the pages.
 OPEN = [("all", "all", {"Claude", "ChatGPT"}), ("all", "off", {"ChatGPT"}), ("all", "admin", {"ChatGPT"}), ("testers", "all", {"Claude"}), ("off", "all", {"Claude"})]
 LANGUAGES = ("", "/de")
+# The systems the program can be downloaded for; the others connect with the line for the terminal.
+DOWNLOADS = [(), ("mac",), ("windows",), ("mac", "windows")]
 HTML = {"Accept": "text/html"}
 
 
@@ -33,6 +35,15 @@ def switches(monkeypatch):
         monkeypatch.setenv("CONNECT_CHATGPT", chatgpt)
         monkeypatch.setenv("CONNECT_CLAUDE", claude)
     return turn
+
+
+@pytest.fixture(autouse=True)
+def downloads(monkeypatch):
+    def offer(*systems):
+        for system in ("mac", "mac_intel", "windows"):
+            monkeypatch.setenv(f"CONNECT_APP_{system.upper()}_URL", f"https://downloads.example/{system}" if system in systems else "")
+    offer()
+    return offer
 
 
 def named(text):
@@ -66,6 +77,56 @@ def test_open_for_everyone_it_is_linked_and_indexed(client, switches, chatgpt, c
     assert "<loc>https://www.consens.io/help/connect</loc>" in client.get("/sitemap-pages.xml").text
     phone = answer.text.split('id="phone"')[1].split("</div>")[0]
     assert "consens.io/help/connect" in phone and 'data-link="/help/connect"' in phone
+
+
+@pytest.mark.parametrize("systems", DOWNLOADS)
+@pytest.mark.parametrize("prefix, load, line", [
+    ("", ("Download the app", "Open it and confirm"), ("Copy the line", "Paste it and confirm")),
+    ("/de", ("Programm laden", "Öffnen und bestätigen"), ("Zeile kopieren", "Einfügen und bestätigen"))])
+def test_the_first_steps_are_the_way_there_is(client, switches, downloads, prefix, load, line, systems):
+    switches("all", "all", "all")
+    downloads(*systems)
+    steps = between(client.get(prefix + "/help/connect").text, '<ol class="guide-steps">', '<li id="signin">')
+    for system, terminal in (("mac", "Terminal"), ("windows", "PowerShell")):
+        there = system in systems
+        assert re.findall(rf'<h3 class="on-{system}">(.+?)</h3>', steps) == list(load if there else line)
+        words = " ".join(re.findall(rf'<p class="on-{system}">(.+?)</p>', steps))
+        assert (f"“{terminal}”" in words or f"„{terminal}“" in words) is not there
+        shown = set(re.findall(rf"connect/(\w+)-{system}-", steps))
+        assert shown == ({"load", "confirm"} if there else {"line", "terminal"})
+    assert ("Microsoft Store" in steps) is ("windows" in systems)
+
+
+@pytest.mark.parametrize("systems", DOWNLOADS)
+@pytest.mark.parametrize("chatgpt, claude, plans", OPEN)
+def test_nothing_tells_of_an_app_nobody_can_download(client, switches, downloads, chatgpt, claude, plans, systems):
+    switches("all", chatgpt, claude)
+    downloads(*systems)
+    page = between(client.get("/help/connect").text, '<main id="main"', "</main>")
+    # What only the app has: its icon and menu, its place on the computer, its window.
+    of_the_app = r"small app|consens icon|menu bar|taskbar|Resume|Quit|Trash|Settings › Apps|Microsoft Store|Click “Cancel”"
+    assert bool(re.search(of_the_app, page)) is bool(systems)
+    assert ("Trash" in page) is ("mac" in systems) and ("Settings › Apps" in page) is ("windows" in systems)
+    # Whoever connected in the terminal finds the way out of it in every case.
+    remove = page.split('<div id="remove">')[1]
+    assert "consens-connect uninstall" in remove and "consens-connect.cmd" in remove
+    assert ("Claude Code stays" in remove) is ("Claude" in plans) and remove.count("Claude Code stays") < 2
+    assert "Settings › Connections in consens" in between(page, 'id="update_required">', "</p>")
+
+
+def test_the_download_for_intel_alone_is_no_download(downloads):
+    downloads("mac_intel")
+    assert connect_access.app_downloads() == {}
+    downloads("mac", "mac_intel")
+    assert set(connect_access.app_downloads()) == {"mac", "mac_intel"}
+
+
+@pytest.mark.parametrize("systems", DOWNLOADS)
+def test_the_other_pages_do_not_wait_for_a_download(client, switches, downloads, systems):
+    switches("all", "all", "all")
+    downloads(*systems)
+    assert 'id="own-plan"' in client.get("/privacy").text and "a computer you connect" in client.get("/terms").text
+    assert 'href="/help/connect"' in client.get("/about").text and "/help/connect</loc>" in client.get("/sitemap-pages.xml").text
 
 
 @pytest.mark.parametrize("prefix", LANGUAGES)
@@ -137,10 +198,12 @@ def test_both_languages(client, switches):
     assert 'hreflang="de" href="https://www.consens.io/de/help/connect"' in english
 
 
+@pytest.mark.parametrize("systems", DOWNLOADS)
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)
-def test_every_error_of_the_line_has_its_place(client, switches, chatgpt, claude, plans):
+def test_every_error_of_the_line_has_its_place(client, switches, downloads, chatgpt, claude, plans, systems):
     """The app links /help/connect#<code>, so a new code needs a case here."""
     switches("all", chatgpt, claude)
+    downloads(*systems)
     page = client.get("/help/connect").text
     ids = re.findall(r'\sid="([^"]+)"', page)
     assert len(ids) == len(set(ids))
@@ -154,7 +217,7 @@ def test_every_error_of_the_line_has_its_place(client, switches, chatgpt, claude
     assert connect_hub.ERROR_CODES | {"not_found", "disabled", "remove"} <= inside
     assert [line for line, _text in closed[:3]] == ["Your computer isn’t reachable", "Waiting for your computer",
                                                     " or ".join(sorted(plans, reverse=True)) + " is signed out"]
-    wanted = connect_hub.ERROR_CODES | {"not_found", "disabled", "remove", "connect", "help", "phone"}
+    wanted = connect_hub.ERROR_CODES | {"not_found", "disabled", "remove", "connect", "help", "phone", "line"}
     assert wanted <= set(ids), wanted - set(ids)
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
 
@@ -183,15 +246,18 @@ def test_the_invented_mistake_is_called_an_example(client, switches):
         assert len(alts) == 4 and all(alt.startswith(words + ": ") for alt in alts)
 
 
+@pytest.mark.parametrize("systems", DOWNLOADS)
 @pytest.mark.parametrize("chatgpt, claude, plans", OPEN)
-def test_every_picture_exists_with_its_size(client, switches, chatgpt, claude, plans):
+def test_every_picture_exists_with_its_size(client, switches, downloads, chatgpt, claude, plans, systems):
     switches("all", chatgpt, claude)
+    downloads(*systems)
     sizes = json.loads((ROOT / "static/help/connect/sizes.json").read_text("utf-8"))
     names = {name.rsplit("-", 2)[0] for name in sizes}
     # These show a plan, so one of the wrong plan must never stand in for a missing one.
     planned = {"load-mac", "load-windows", "signin-mac", "signin-windows", "models", "usage"}
     alone = planned | {"phone", "check-wide", "check-phone"}
-    base = alone | {"confirm-mac", "confirm-windows"}
+    first = {f"{name}-{system}" for name in ("load", "confirm", "line", "terminal") for system in ("mac", "windows")}
+    base = alone | first
     assert names == base | {f"{name}-both" for name in planned} | {f"{name}-claude" for name in alone}
     assert set(sizes) == {f"{name}-{language}-{theme}" for name in names for language in ("en", "de") for theme in ("light", "dark")}
     for name in sizes:
@@ -200,6 +266,9 @@ def test_every_picture_exists_with_its_size(client, switches, chatgpt, claude, p
     for picture in pictures:
         assert re.search(r' width="\d+" height="\d+" alt="[^"]+" loading="lazy"', picture), picture
     shown = {re.search(r"/static/help/connect/(.+?)-en-(?:light|dark)\.avif", picture).group(1) for picture in pictures}
+    # Each system has the two pictures of its own way.
+    base -= {f"{name}-{system}" for system in ("mac", "windows") for name in (("line", "terminal") if system in systems else ("load", "confirm"))}
+    alone, planned = alone & base, planned & base
     assert len(pictures) == 2 * len(base) == 2 * len(shown)
     if plans == {"ChatGPT"}:
         assert shown == base

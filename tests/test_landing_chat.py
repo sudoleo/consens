@@ -159,7 +159,22 @@ def switches(monkeypatch):
     def turn(main, chatgpt, claude="all"):
         for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CHATGPT", chatgpt), ("CONNECT_CLAUDE", claude)):
             monkeypatch.setenv(name, value)
+    for system in ("MAC", "MAC_INTEL", "WINDOWS"):
+        monkeypatch.setenv(f"CONNECT_APP_{system}_URL", "https://downloads.example/consens" if system == "MAC" else "")
     return turn
+
+
+@pytest.mark.parametrize("prefix", ["", "/de"])
+@pytest.mark.parametrize("address,shown", [("", False), ("http://downloads.example/consens", False), ("https://downloads.example/consens", True)])
+@pytest.mark.parametrize("system", ["MAC", "WINDOWS"])
+def test_the_own_plan_waits_for_a_download(home, switches, monkeypatch, prefix, system, address, shown):
+    switches("all", "all")
+    monkeypatch.setenv("CONNECT_APP_MAC_URL", "")
+    monkeypatch.setenv(f"CONNECT_APP_{system}_URL", address)
+    page = home.get(prefix + "/").text
+    assert ('id="own-plan"' in page, "landing-plan" in page, "#connect" in page) == (shown,) * 3
+    # The guide in the footer describes the way without one.
+    assert "/help/connect" in page
 
 
 @pytest.mark.parametrize("main,provider", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all"),
