@@ -64,6 +64,7 @@ def test_the_thing_is_a_chat(name, pattern):
 SIGN_IN_ELSEWHERE = {
     "Sign in to {provider} on {computer}, then send your message again.",
     "Sign in with your ChatGPT account, then you can start.",
+    "You sign in directly with OpenAI. consens never sees your password.",
     "Sign-in open on your Mac", "Sign-in open on your PC", "Sign-in open on the computer",
     "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
 }

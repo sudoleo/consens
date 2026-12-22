@@ -691,7 +691,8 @@
       if (window.updateQuestionInputAccess && !window.updateQuestionInputAccess()) return;
       if (window.validateInputText && !window.validateInputText()) return;
       // The account's first question asks once where it goes (ai-consent.js).
-      if (window.App.aiConsent && !(await window.App.aiConsent.ensure())) return;
+      const own = window.App.connect?.composer?.()?.plan;
+      if (window.App.aiConsent && !(await window.App.aiConsent.ensure({ plan: own ? window.App.connect.PROVIDERS[own].name : "" }))) return;
       // A Compare refusal still on screen was about the question that goes
       // now; an Agent run says its own refusal in its answer.
       window.App.usageLimit?.hide?.();

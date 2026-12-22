@@ -14,7 +14,8 @@
 //                     true = send; false = closed without a yes (the draft stays)
 //   ensure({ certain: true, plan })   before a message to the user's own
 //                     plan (agent-chat.js): it goes to their computer, past
-//                     the server's gate, so only a yes that is known sends it
+//                     the server's gate, so only a yes that is known sends it.
+//                     `plan` alone picks the dialog's words (query-send.js)
 //   refused(fields)   a refusal with code ai_consent_required (agent-chat.js
 //                     failRun, query-send.js finishFailed, the three above):
 //                     the next Send asks

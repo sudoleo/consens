@@ -355,6 +355,15 @@
     return main;
   }
 
+  // The address in one piece: a line would break at its hyphen.
+  function onItsWay(address) {
+    const said = lead("");
+    said.setAttribute("data-i18n-skip", "");
+    const [before, after = ""] = t("The link is on its way to {address}. It goes on here by itself then.", { address: "\n" }).split("\n");
+    said.append(before, data("span", "connect-address", address), after);
+    return said;
+  }
+
   // The link by email, to the account's own address: nobody types one.
   async function mailLink() {
     if (flow.mail === "sending") return;
@@ -448,7 +457,7 @@
         const said = flow.error ? node("span", "is-error", flow.error) : null;
         if (flow.mail === "sent") {
           return [stage, body(headline("Open the email on your computer"),
-            lead(t("The link is on its way to {address}. It goes on here by itself then.", { address: window.auth?.currentUser?.email || "" })),
+            onItsWay(window.auth?.currentUser?.email || ""),
             end(waiting("Waiting for your computer"), foot(said, quiet("Send it again", mailLink, "again"))))];
         }
         const main = connect.mail() ? big("Email me the link", mailLink) : sendLink(`${site()}/app#connect`, wished);

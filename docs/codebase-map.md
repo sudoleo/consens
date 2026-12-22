@@ -11664,6 +11664,8 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   dafür den übersetzten Text der `.feedback-note`. Der Fuß am Eingabefeld
   bleibt im DOM für die Startfragen, ist in der App aber ausgeblendet.
   Im Browser steht der Hinweis weiterhin beim Feld.
+  Für eine Nachricht ans eigene Abo (`ensure({plan})`) fehlt Schritt (1): der
+  Dialog beginnt bei der Zustimmung und wendet keine Lesart an.
   Die Einwilligung fürs Diktat bleibt separat beim Mikrofon. Der Zurückpfeil
   behält die Auswahl (`App.popover.turn`). X, Escape oder Hintergrund
   schließen ohne Senden, die Frage bleibt im Feld. „Agree and start“
@@ -12530,6 +12532,21 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Anfrage.
 - Tests: `tests/test_connect_devices.py`, `tests/test_connect_line.py` (echter
   uvicorn und echter WebSocket gegen das Datenbank-Double).
+
+**Einstieg im Browser** (`static/js/plan-offer.js`, `App.planOffer`; geladen direkt
+nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
+[`docs/connect.md`](connect.md#der-einstieg)):
+- `row()` für die letzte Zeile der Modellauswahl (`model-picker.js`
+  `renderConnectRow`, in der iPhone-App `nativeModelMenu().connect`), `card(code, …)`
+  und `draw(offer)` für die Karte des leeren Kontingents (`agent-chat.js`
+  `#agentPlanCard`), `spent(code)` für alle, die einen Lauf ohne Kontingent nicht als
+  Fehler zeigen (`agent-activity.js`, `run-view.js`, `tab-status.js`,
+  `thread-history.js`), `wish/want/settle/opened` für den Wunsch vom Handy.
+- `connect.inUse()` sagt, ob ein Abo verbunden ist: Erst dann hat die Modellauswahl
+  zwei Spalten.
+- `App.aiConsent.ensure({plan})` überspringt den ersten Schritt des Dialogs vor der
+  ersten Frage und ändert keine Lesart.
+- Tests: `tests/js/plan-offer.test.mjs`, `tests/e2e/test_connect_frontend.py`.
 
 **Das Programm auf dem Computer** (`connect/`, reines ESM, Node ab 22, keine
 Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in

@@ -526,13 +526,15 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 ## Oberfläche
 
-- Modellauswahl für Konten mit offenem Anbieter: ein Fenster, zwei Spalten. Links
+- Modellauswahl, sobald ein Abo verbunden ist: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
   und Verbrauch. Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
   Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
-  Auswahl samt Prüfern. Konten ohne offenen Anbieter sehen die Auswahl wie bisher.
-  Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Nicht
-  verbunden: „Claude verbinden“ bzw. „ChatGPT verbinden“ an derselben Stelle.
+  Auswahl samt Prüfern. Vor dem ersten Abo bleibt die Auswahl einspaltig und endet
+  mit einer Zeile, die zur Einrichtung führt (siehe [„Der Einstieg“](#der-einstieg)).
+  Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Ist nur eines
+  von zwei Abos verbunden, steht beim anderen „Claude verbinden“ bzw. „ChatGPT
+  verbinden“ an derselben Stelle.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
   anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher.
@@ -552,10 +554,52 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“). Den
   Verbrauch und den Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI) hat
   die Modellauswahl.
+- Auf der leeren Startseite am Handy zeigt das Feld kein Modell. Dort nennt die Zeile
+  unter der Begrüßung („2 KIs prüfen mit“) stattdessen „ChatGPT-Abo“, und ein Tipp
+  öffnet die Modelle. In der iPhone-App kommt dieselbe Auswahl über
+  `nativeModelMenu`, samt der Zeile zur Einrichtung; die App selbst kennt nichts davon.
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
 - Prüfer sind bei Abo-Nachrichten aus: Sie liefen auf Kosten des Betreibers.
+
+## Der Einstieg
+
+Wie jemand erfährt, dass sein eigenes ChatGPT-Abo hier geht. Nur Stellen, die der
+Nutzer selbst öffnet oder auslöst, nie ein Fenster von selbst, und nur für Konten, für
+die `connect_access` einen Anbieter öffnet. Alles steht in `static/js/plan-offer.js`
+(`App.planOffer`), die Fenster in `connect-setup.js`.
+
+- **Leeres Tageskontingent.** `agent_tokens_exhausted` zeigt eine ruhige Karte
+  („Dein Tageskontingent ist aufgebraucht“, wann es wieder voll ist, die Nachricht
+  steht wieder im Feld) statt eines Fehlers; auch der Lauf und die Seitenleiste sagen
+  nicht „Fehlgeschlagen“, denn es ist nichts kaputt. `agent_token_reservation` (der
+  Rest reicht für dieses Modell nicht) bekommt dieselbe Karte mit „Kleineres Modell
+  wählen“. Darunter steht genau eine Zeile zum Abo:
+  - bereit: „Mit ChatGPT-Abo fragen“ öffnet einen neuen Chat mit der Nachricht im
+    Feld, gesendet wird nichts von selbst;
+  - verbunden, Computer aus: wann es wieder geht, ohne Knopf;
+  - nicht verbunden: „Du bezahlst schon ChatGPT?“ mit „ChatGPT-Abo verbinden“. Diese
+    Fassung steht an höchstens drei Kalendertagen (`plan_offer`). Wer den Knopf
+    drückt, beginnt neu zu zählen.
+  Im Verlauf bleibt nur „Das Tageskontingent war aufgebraucht.“
+- **Modellauswahl.** Letzte Zeile nach einem Strich, bis ein Abo verbunden ist.
+- **`/app#connect`.** Der Weg aus Mail, Hilfe und Startseite. Angemeldet geht die
+  Einrichtung auf. Gäste melden sich zuerst an, die Adresse bleibt dabei stehen. Ein
+  Konto ohne offenen Anbieter bekommt einen Satz und die normale App.
+
+**Vom Handy zum Computer.** Am Handy lässt sich nichts installieren. „Link per Mail
+schicken“ (`setup-mail`, nur an die eigene Adresse) oder ohne Mailversand Teilen und
+Kopieren. Dabei merkt sich das Konto den Wunsch (`plan_wish`) 14 Tage: Die Einrichtung
+öffnet sich am Computer einmal von selbst, wenn sonst kein Fenster offen ist, und das
+Handy wartet weiter, auch nach dem Neuladen. Kommt der Computer, geht es am Handy weiter
+und der Wunsch ist erledigt.
+
+**Fertig.** Mit ChatGPT als einzigem Abo folgt auf die Anmeldung direkt das Willkommen,
+um das OpenAI bittet (wessen Abo zählt, wo der Verbrauch steht), einmal je Konto
+(`plan_welcomed`). Fehlt danach noch die Zustimmung zur Weitergabe an KI-Anbieter, zeigt
+der Dialog bei der ersten Abo-Nachricht nur diesen Schritt, mit einem eigenen Satz über
+den Weg über den Computer.
 
 ## Betrieb
 
