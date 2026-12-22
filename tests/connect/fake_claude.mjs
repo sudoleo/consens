@@ -14,6 +14,7 @@ const text = (part) => {
   say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: part } }, parent_tool_use_id: null });
 };
 const done = (more = {}) => say({ type: "result", subtype: "success", is_error: false, result: "", session_id: "s-1", usage: { input_tokens: 3, cache_read_input_tokens: 4, output_tokens: 2 }, ...more });
+const usedUp = () => say({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1900000000, unifiedWindows: { five_hour: { utilization: 1.2, resetsAt: 1900000000 } } } });
 
 if (args[0] === "--version") console.log(`${fake.version} (Claude Code)`);
 else if (args[0] === "auth") console.log(fake.auth ? JSON.stringify(fake.auth) : "broken");
@@ -55,9 +56,10 @@ else {
         done();
       } else if (asked.includes("hang")) {
         hanging = true;
+        if (asked.includes("limit")) usedUp();
         text("begun");
       } else if (asked.includes("limit")) {
-        say({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1900000000, unifiedWindows: { five_hour: { utilization: 1.2, resetsAt: 1900000000 } } } });
+        usedUp();
         done({ is_error: true });
       } else if (asked.includes("signed out")) {
         say({ type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: "Please run /login" }] } });

@@ -270,7 +270,7 @@ export class ClaudeSession {
       tmp: commands ? tmp : "",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
-        this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.error || startFailure(stderr));
+        this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : startFailure(stderr)));
         this.settle();
         onExit();
       },

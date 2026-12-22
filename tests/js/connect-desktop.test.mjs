@@ -1,0 +1,101 @@
+// App.connectDesktop (static/js/connect-desktop.js): the address the consens
+// app opens in the browser. Anyone can put one behind a link, so what is read
+// from it and where the page may go are the whole safety of the hand-over.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+const STATE = 'Ab3_-'.repeat(8);
+const CODE = 'ABCDE-23456';
+const call = (more = {}) => ({ connect: ['desktop'], port: ['49152'], state: [STATE], ...more });
+
+let ctx;
+afterEach(() => { ctx?.window.close(); ctx = null; });
+
+function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null } = {}) {
+  const seen = [];
+  ctx = loadScripts(['static/js/connect-desktop.js'], { before(w) {
+    if (stored) w.sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify(stored));
+    w.auth = { currentUser: uid ? { uid } : null };
+    w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
+      connect: { subscribe() {}, allowed: () => plans, load: vi.fn(async () => true),
+        request: vi.fn(async (method, path) => (method === 'POST' ? made : { device_id: 'dev_1' })) },
+      connectSetup: { handOver: vi.fn(async run => { w.App.connectDesktop.go = target => seen.push(target); await run().catch(error => seen.push(error.message)); }),
+        open: vi.fn(), update: vi.fn() } };
+  } });
+  return { w: ctx.window, App: ctx.window.App, desktop: ctx.window.App.connectDesktop, seen };
+}
+
+describe('what an address may say', () => {
+  it.each([
+    ['desktop', call(), { port: 49152, state: STATE }],
+    ['the older name', call({ connect: ['mac'] }), { port: 49152, state: STATE }],
+    ['the lowest port', call({ port: ['1024'] }), { port: 1024, state: STATE }],
+    ['the highest port', call({ port: ['65535'] }), { port: 65535, state: STATE }],
+    ['the way back', { connect: ['done'] }, { done: true }],
+    ['a new version', { connect: ['desktop-update'] }, { update: true }],
+  ])('takes %s', (_, raw, expected) => { expect(boot().desktop.read(raw)).toEqual(expected); });
+
+  it.each([
+    ['nothing', undefined], ['another call', call({ connect: ['other'] })], ['two calls', call({ connect: ['desktop', 'done'] })],
+    ['a system port', call({ port: ['80'] })], ['a port below the range', call({ port: ['1023'] })], ['a port above it', call({ port: ['65536'] })],
+    ['a port with a host', call({ port: ['49152@evil.example'] })], ['a port with a path', call({ port: ['49152/x'] })],
+    ['a port with a sign', call({ port: ['+4915'] })], ['a port in hex', call({ port: ['0xC000'] })], ['a port with zeros', call({ port: ['049152'] })],
+    ['a port with a line end', call({ port: ['49152\n'] })], ['two ports', call({ port: ['49152', '80'] })], ['no port', call({ port: [] })],
+    ['a short state', call({ state: ['a'.repeat(31)] })], ['a long state', call({ state: ['a'.repeat(65)] })],
+    ['a state with a parameter', call({ state: [`${'a'.repeat(40)}&code=x`] })], ['a state with a line end', call({ state: [`${'a'.repeat(40)}\n`] })],
+    ['two states', call({ state: [STATE, STATE] })],
+  ])('refuses %s', (_, raw) => { expect(boot().desktop.read(raw)).toBe(null); });
+
+  it('only ever builds an address on this computer', () => {
+    const { desktop } = boot();
+    expect(desktop.address({ port: 49152, state: STATE }, CODE)).toBe(`http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`);
+    for (const [port, state, code] of [['49152@evil.example', STATE, CODE], [80, STATE, CODE], [49152, 'x', CODE], [49152, STATE, 'ABCDE-23456&x=1'], [49152, STATE, undefined]]) {
+      expect(desktop.address({ port, state }, code)).toBe('');
+    }
+  });
+});
+
+describe('the hand-over', () => {
+  it('goes back to the app with a fresh code and keeps only which one it was', async () => {
+    const { w, seen } = boot(call());
+    await vi.waitFor(() => expect(seen).toEqual([`http://127.0.0.1:49152/pair?code=${CODE}&state=${STATE}`]));
+    expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).toContain('"pairing":"p1"');
+    expect(w.sessionStorage.getItem('consensio.desktopCall.v1')).not.toContain(CODE);
+  });
+
+  it('goes nowhere with a code of another form', async () => {
+    const { seen } = boot(call(), { made: { code: 'x&next=//evil.example' } });
+    await vi.waitFor(() => expect(seen).toEqual(['That didn’t work. Try again.']));
+  });
+
+  it('asks a guest to log in first and asks for no code meanwhile', async () => {
+    const { w, App } = boot(call(), { uid: '' });
+    await vi.waitFor(() => expect(App.openAuthModal).toHaveBeenCalledTimes(1));
+    expect(App.connect.request).not.toHaveBeenCalled();
+    expect(JSON.parse(w.sessionStorage.getItem('consensio.desktopCall.v1'))).toMatchObject({ port: 49152, state: STATE });
+  });
+
+  it('goes on after the log-in, but not once the app has stopped waiting', async () => {
+    const waiting = { port: 49152, state: STATE };
+    const { seen } = boot(null, { stored: { ...waiting, at: Date.now() - 60e3 } });
+    await vi.waitFor(() => expect(seen).toHaveLength(1));
+    ctx.window.close();
+    const late = boot(null, { stored: { ...waiting, at: Date.now() - 11 * 60e3 } });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(late.App.connectSetup.handOver).not.toHaveBeenCalled();
+  });
+
+  it('an account without own plans hears it and gets no code', async () => {
+    const { App } = boot(call(), { plans: [] });
+    await vi.waitFor(() => expect(App.toast).toHaveBeenCalledTimes(1));
+    expect(App.connect.request).not.toHaveBeenCalled();
+  });
+
+  it('shows the computer that was just connected, and where a new version is', async () => {
+    const back = boot({ connect: ['done'] }, { stored: { pairing: 'p1', at: Date.now() } });
+    await vi.waitFor(() => expect(back.App.connectSetup.open).toHaveBeenCalledWith({ device: 'dev_1', fresh: true }));
+    ctx.window.close();
+    const update = boot({ connect: ['desktop-update'] });
+    await vi.waitFor(() => expect(update.App.connectSetup.update).toHaveBeenCalledTimes(1));
+  });
+});

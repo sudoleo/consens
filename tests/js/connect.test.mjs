@@ -1,0 +1,338 @@
+// App.connect (static/js/connect.js): the user's own plans. Most of all that a
+// chat on the user's computer never reaches a consens route, that a consens
+// chat's request stays untouched, and that nothing is chosen for the user.
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+// What the server's own agent answers; the program answers the same (tests/connect/shapes.test.mjs).
+const SHAPES = JSON.parse(readFileSync(new URL('../fixtures/connect_shapes.json', import.meta.url)));
+const DEVICE = 'dev_1';
+const CHAT = 'c'.repeat(32);
+const RUN = 'r1';
+const OWN = `pc_${DEVICE}_${CHAT}`;
+const HOUR = 3600e3;
+const iso = ms => new Date(ms).toISOString();
+const model = (id, more = {}) => ({ id, label: id.toUpperCase(), efforts: ['low', 'high'], ...more });
+const ready = (...models) => ({ state: 'ready', models: models.length ? models : [model('m1'), model('m2', { default: true })], usage: [] });
+const computer = (more = {}) => ({ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: true, last_seen_at: iso(0),
+  providers: { claude: ready(), chatgpt: ready() }, ...more });
+
+const contexts = [];
+afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
+
+async function boot(devices = [computer()], { plans = { claude: true, chatgpt: true }, answer, list = {}, pick = null, chats = false } = {}) {
+  const calls = [];
+  const ctx = loadScripts(['static/js/connect.js', ...(chats ? ['static/js/connect-chats.js'] : [])], {
+    body: '<div id="bookmarksContainer"></div>',
+    before(w) {
+      w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      w.App = { withRequestDeadline: run => run(new AbortController().signal), agentChat: { pick: () => pick },
+        readJson: response => response.json(), httpError: response => Object.assign(new Error('no'), { status: response.status }),
+        bookmarkUi: { addListRows: vi.fn(rows => { w.bookmarksData = [...(w.bookmarksData || []), ...rows]; }) },
+        chatList: { sync: vi.fn(), toTime: value => Date.parse(value) || 0 } };
+      w.fetch = vi.fn(async (url, options = {}) => {
+        calls.push({ url: String(url), method: options.method || 'GET', options });
+        const given = answer?.(String(url), options);
+        if (given) return given;
+        return new Response(JSON.stringify(String(url) === '/agent/connect'
+          ? { enabled: true, providers: Object.keys(plans), devices, ...list } : { status: 'success' }));
+      });
+    },
+  });
+  contexts.push(ctx);
+  const { window: w } = ctx;
+  w.App.connect.setAccess('u1', plans);
+  if (w.App.connect.allowed().length) await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
+  calls.length = 0;
+  return { w, d: ctx.document, calls, connect: w.App.connect };
+}
+
+describe('where a request goes', () => {
+  it.each([
+    ['/bookmarks/abc', {}],
+    ['/bookmarks/abc/conversation?limit=20', {}],
+    ['/agent/chats/abc/live', {}],
+    ['/chats/abc', { method: 'DELETE' }],
+    ['/agent', { method: 'POST', body: JSON.stringify({ chat_id: CHAT, question: 'Hi' }) }],
+    ['/agent/models', {}],
+  ])('a consens chat is left alone: %s', async (url, options) => {
+    const { connect, calls } = await boot();
+    expect(connect.fetch(url, options)).toBe(null);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ['GET', `/bookmarks/${OWN}/conversation?limit=20`, `/bookmarks/${CHAT}/conversation?limit=20`],
+    ['PATCH', `/bookmarks/${OWN}/title`, `/bookmarks/${CHAT}/title`],
+    ['PATCH', `/bookmarks/${OWN}/pin`, `/bookmarks/${CHAT}/pin`],
+    ['DELETE', `/chats/${OWN}`, `/chats/${CHAT}`],
+    ['GET', `/agent/chats/${OWN}/live?after=3`, `/agent/chats/${CHAT}/live?after=3`],
+    ['POST', `/agent/chats/${OWN}/requests/${RUN}/stop`, `/agent/chats/${CHAT}/requests/${RUN}/stop`],
+    ['POST', `/agent/chats/${OWN}/requests/${RUN}/notes`, `/agent/chats/${CHAT}/requests/${RUN}/notes`],
+    ['GET', `/agent/chats/${OWN}/files/f1`, `/files/${CHAT}/f1`],
+  ])('a plan chat goes to its computer: %s %s', async (method, url, there) => {
+    const { connect, calls } = await boot();
+    await connect.fetch(url, { method });
+    expect(calls.map(call => [call.method, call.url])).toEqual([[method, `/connect/d/${DEVICE}${there}`]]);
+  });
+
+  // Everything else consens can do with a chat: whatever a caller asks for,
+  // no request leaves with a plan chat's id in it.
+  it.each([
+    ['POST', `/bookmarks/${OWN}/title`], ['POST', `/bookmarks/${OWN}/share`],
+    ['PUT', `/bookmarks/${OWN}`], ['DELETE', `/bookmarks/${OWN}`], ['PATCH', `/chats/${OWN}/project`], ['PATCH', `/chats/${OWN}/settings`],
+    ['POST', `/agent/chats/${OWN}/watch`], ['POST', `/agent/chats/${OWN}/helpers`], ['POST', `/bookmarks/${encodeURIComponent(OWN)}/title`],
+    ['GET', '/bookmarks/pc_broken'],
+  ])('is answered here and never sent: %s %s', async (method, url) => {
+    const { connect, calls } = await boot();
+    expect((await connect.fetch(url, { method, body: '{}' })).status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  it('the saved chat opens without a request', async () => {
+    const { w, connect, calls } = await boot();
+    w.bookmarksData = [{ id: OWN, title: 'Balcony', timestamp: iso(0) }];
+    const { bookmark } = await (await connect.fetch(`/bookmarks/${OWN}`)).json();
+    expect(bookmark).toMatchObject({ id: OWN, title: 'Balcony', execution_mode: 'agent' });
+    expect(calls).toEqual([]);
+  });
+
+  it('takes only named fields of a message along', async () => {
+    const { connect } = await boot();
+    const sent = connect.stream('/agent', { question: 'Hi', chat_id: OWN, bookmark_id: OWN, model_id: 'plan:claude:m1', reasoning_effort: 'low',
+      id_token: 'secret', google_selection: { a: 1 }, project_id: 'p', client_request_id: 'x' });
+    expect(sent.url).toBe(`/connect/d/${DEVICE}/agent`);
+    expect(sent.payload).toEqual({ question: 'Hi', chat_id: CHAT, bookmark_id: CHAT, model_id: 'plan:claude:m1', reasoning_effort: 'low', client_request_id: 'x' });
+    expect(connect.stream('/agent', { question: 'Hi', chat_id: CHAT })).toBe(null);
+  });
+
+  it('sends a file as its bytes, its name in a header and not in the address', async () => {
+    const { connect, calls } = await boot();
+    await connect.fetch(`/agent/chats/${OWN}/files`, { method: 'POST', headers: { Authorization: 'Bearer token' },
+      body: JSON.stringify({ name: 'Grundriß 1.txt', data: `data:text/plain;base64,${btoa('hello')}` }) });
+    const [{ url, method, options }] = calls;
+    expect(method).toBe('PUT');
+    expect(url).toMatch(new RegExp(`^/connect/d/${DEVICE}/files/${CHAT}/[0-9a-f]{32}$`));
+    expect(options.headers).toMatchObject({ Authorization: 'Bearer token', 'Content-Type': 'application/octet-stream', 'X-File-Name': 'Grundri%C3%9F%201.txt' });
+    expect(Buffer.from(options.body).toString()).toBe('hello');
+    expect(connect.FILE_LIMIT).toBe(5 * 1024 * 1024);
+  });
+});
+
+describe('what comes back from a computer', () => {
+  it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
+    const { connect } = await boot();
+    const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
+    const data = frame('final', { chat_id: CHAT, token_budget: { remaining: 0 }, watch: { id: 'w' }, bookmark_meta: { id: CHAT, title: 'T', provider: 'claude' },
+      turn: { id: 't1', consensus: 'Yes', unread_notes: [{ id: 'n1', text: 'And the rent?' }], agent_helpers: [1], pull_request: {}, agent_settings: { model_id: 'plan:claude:m1', google: true } } });
+    expect(data).toMatchObject({ chat_id: OWN, bookmark_meta: { id: OWN, title: 'T' }, turn: { id: 't1', consensus: 'Yes', unread_notes: [{ id: 'n1', text: 'And the rent?' }], agent_settings: { model_id: 'plan:claude:m1', device_id: DEVICE } } });
+    expect(JSON.stringify(data)).not.toMatch(/token_budget|watch|helpers|pull_request|google/);
+    expect(frame('settings', { theme: 'x' })).toBe(null);
+  });
+
+  // The list of fields drops what it does not know without a word, so it is
+  // held against the agreed shapes: a name is either taken over or left out
+  // here on purpose.
+  it('takes over every field of a turn but those the page never shows', async () => {
+    const { connect } = await boot();
+    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: { ...SHAPES.turn, unread_notes: [] } });
+    expect([...Object.keys(SHAPES.turn), 'unread_notes'].filter(name => !(name in turn)).sort())
+      .toEqual(['agent_usage', 'assistant_response', 'consensus_model', 'deep_search', 'position', 'schema_version', 'selected_models']);
+  });
+
+  it.each(Object.keys(SHAPES.live))('takes over all of a running answer: %s', async name => {
+    const shape = { ...SHAPES.live[name], more: true, done: true };
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/live') ? new Response(JSON.stringify(shape)) : null) });
+    const data = await (await connect.fetch(`/agent/chats/${OWN}/live?request_id=r&after=0`)).json();
+    expect(Object.keys(data).sort()).toEqual(Object.keys(shape).sort());
+    expect(data).toMatchObject({ known: shape.known, more: true, done: true, last_seq: shape.last_seq });
+    expect(data.events.map(event => event.seq)).toEqual(shape.events.map(event => event.seq));
+  });
+
+  it('says its own words for a refusal, never the computer’s', async () => {
+    const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation')
+      ? new Response(JSON.stringify({ error: '<b>pwned</b>', code: 'device_offline' }), { status: 503 }) : null) });
+    const data = await (await connect.fetch(`/bookmarks/${OWN}/conversation`)).json();
+    expect(data.error).toBe('Your computer isn’t reachable.');
+  });
+});
+
+describe('the pick', () => {
+  const offline = more => computer({ online: false, ...more });
+
+  it('stays the pick with its reason while the computer is away', async () => {
+    const { connect } = await boot([offline(), computer({ id: 'dev_2', name: 'iMac' })]);
+    const pick = connect.entry({ model_id: 'plan:claude:m1', device_id: DEVICE });
+    expect(pick).toMatchObject({ device_id: DEVICE, label: 'M1', available: false, reason: 'offline', unavailable_reason: 'MacBook Pro isn’t reachable.' });
+    expect(connect.sendBlocker({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ field: 'MacBook Pro isn’t reachable.', action: 'choose-model' });
+  });
+
+  it('does not move to another computer once its own is disconnected', async () => {
+    const { connect } = await boot([computer({ id: 'dev_2' })]);
+    expect(connect.entry({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ available: false, reason: 'gone' });
+  });
+
+  it.each([
+    ['signed_out', { state: 'signed_out', models: [model('m1')] }, 'connect:claude'],
+    ['outdated', { state: 'error', detail: 'update_required', models: [model('m1')] }, 'connect:claude'],
+    ['not_eligible', { state: 'error', detail: 'not_eligible', models: [model('m1')] }, 'choose-model'],
+    ['limited', { state: 'limited', models: [model('m1')], usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() + HOUR) }] }, 'choose-model'],
+  ])('is held back while it is %s', async (reason, claude, action) => {
+    const { connect } = await boot([computer({ providers: { claude, chatgpt: ready() } })]);
+    expect(connect.entry('plan:claude:m1').reason).toBe(reason);
+    expect(connect.sendBlocker('plan:claude:m1').action).toBe(action);
+  });
+
+  it('is free again once the limit has been refilled', async () => {
+    const { connect } = await boot([computer({ providers: { claude: { state: 'limited', models: [model('m1')],
+      usage: [{ window: 'five_hour', used: 1, resets_at: iso(Date.now() - HOUR) }] } } })]);
+    expect(connect.sendBlocker('plan:claude:m1')).toBe(null);
+  });
+
+  it('a consens model is none of its business', async () => {
+    const { connect } = await boot();
+    expect(connect.entry('gpt-5.6-sol')).toBe(null);
+    expect(connect.sendBlocker({ model_id: 'gpt-5.6-sol' })).toBe(null);
+  });
+
+  it('names plan and computer for the model button', async () => {
+    const { connect } = await boot(undefined, { pick: { model_id: 'plan:chatgpt:m1', device_id: DEVICE } });
+    expect(connect.composer()).toMatchObject({ plan: 'chatgpt', away: false, words: 'ChatGPT plan on MacBook Pro' });
+  });
+
+  it('starts a plan with the model its provider puts first', async () => {
+    const { connect } = await boot();
+    expect(connect.firstReady(['claude']).model_id).toBe('plan:claude:m2');
+  });
+});
+
+describe('a side of the model menu', () => {
+  it('lists the models under the computer they run on', async () => {
+    const { connect } = await boot();
+    const side = connect.side('chatgpt');
+    expect(side).toMatchObject({ title: 'Using ChatGPT plan', connect: null });
+    expect(side.parts).toHaveLength(1);
+    expect(side.parts[0]).toMatchObject({ tone: 'on', words: 'Runs on MacBook Pro' });
+    expect(side.parts[0].models.map(item => item.label)).toEqual(['M1', 'M2']);
+  });
+
+  it('offers to connect a plan no computer has', async () => {
+    const { connect } = await boot([computer({ providers: { claude: ready(), chatgpt: { state: 'signed_out' } } })]);
+    expect(connect.side('chatgpt')).toMatchObject({ parts: [], connect: { label: 'Connect ChatGPT' } });
+  });
+
+  it('shows the window that ends first', async () => {
+    const claude = { ...ready(), usage: [{ window: 'five_hour', used: 0.38, resets_at: iso(Date.now() + HOUR) }, { window: 'seven_day', used: 0.61, resets_at: iso(Date.now() + 50 * HOUR) }] };
+    const { connect } = await boot([computer({ providers: { claude } })]);
+    expect(connect.leftOf(connect.devices()[0], 'claude').words).toBe('39% left');
+  });
+});
+
+describe('the card of a message that stopped', () => {
+  const card = (connect, code, more = {}) => connect.card({ code, plan: 'claude', device_name: 'MacBook Pro', ...more }, { device: DEVICE });
+
+  it('offers other ways after a used-up limit, and no retry before it is free', async () => {
+    const { connect } = await boot();
+    const names = card(connect, 'limit_reached', { resets_at: iso(Date.now() + HOUR) }).actions.map(item => (Array.isArray(item) ? item[0] : item.href));
+    expect(names).toEqual(['https://claude.ai/settings/usage', `send-with:plan:chatgpt:m2#${DEVICE}`, 'ask-consens']);
+    expect(card(connect, 'limit_reached', { resets_at: iso(Date.now() - 1) }).actions[0][0]).toBe('retry');
+  });
+
+  it('never offers to retry a plan that may not be used', async () => {
+    const { connect } = await boot();
+    expect(card(connect, 'not_eligible').actions.map(item => item[0])).toEqual(['choose-model']);
+  });
+
+  it.each([['macos', 'your Mac'], ['windows', 'your PC'], ['linux', 'your computer']])('names a full disk on %s', async (platform, words) => {
+    const { connect } = await boot([computer({ platform })]);
+    expect(card(connect, 'disk_full').title).toBe(`There is no storage space left on ${words}.`);
+  });
+
+  it('links to the guide only when the server says it is there', async () => {
+    const shut = await boot();
+    expect(card(shut.connect, 'device_offline').help).toBe('');
+    const open = await boot(undefined, { list: { help: true } });
+    expect(card(open.connect, 'device_offline').help).toBe('/help/connect#device_offline');
+  });
+});
+
+describe('the program to download', () => {
+  it.each([
+    ['https://downloads.example/consens.dmg', 'https://downloads.example/consens.dmg'],
+    ['/static/connect/consens.dmg', '/static/connect/consens.dmg'],
+    ['//elsewhere.example/x.dmg', ''], ['http://downloads.example/x.dmg', ''], ['javascript:alert(1)', ''], ['/\\elsewhere.example', ''], [7, ''],
+  ])('%s', async (address, expected) => {
+    const { connect } = await boot(undefined, { list: { apps: { mac: address } } });
+    expect(connect.app('mac')).toBe(expected);
+    expect(connect.app('windows')).toBe('');
+  });
+});
+
+describe('an account without own plans', () => {
+  it.each([[null], [{ claude: false, chatgpt: false }], ['claude']])('sees and loads nothing (%o)', async plans => {
+    const { connect, d, calls } = await boot([], { plans });
+    expect(d.body.classList.contains('viewer-has-plans')).toBe(false);
+    expect([connect.rows(), connect.groups(), connect.entry('plan:claude:m1'), connect.composer()]).toEqual([[], [], null, null]);
+    await connect.load({ force: true });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('the chats this browser remembers', () => {
+  const KEY = 'consensio.planChats.v1';
+  const id = index => `pc_${DEVICE}_${index.toString(16).padStart(32, '0')}`;
+  const page = count => ({ bookmarks: Array.from({ length: count }, (_, index) => ({ id: index.toString(16).padStart(32, '0'), title: `Chat ${index}`,
+    timestamp: iso(index * HOUR), provider: 'claude' })) });
+  const saved = w => JSON.parse(w.localStorage.getItem(KEY) || 'null');
+  const withChats = (count, more = {}) => boot(undefined, { chats: true, ...more,
+    answer: (url, options) => (url.includes('/bookmarks?') ? new Response(JSON.stringify(page(count))) : more.answer?.(url, options)) });
+
+  it('keeps the newest fifty of this account and nothing but their entry', async () => {
+    const { w } = await withChats(60);
+    await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(50));
+    expect(saved(w).uid).toBe('u1');
+    expect(saved(w).chats[0]).toEqual({ id: id(59), title: 'Chat 59', time: iso(59 * HOUR), plan: 'claude' });
+  });
+
+  it('never keeps a temporary chat', async () => {
+    const { w, connect } = await withChats(1, { answer: url => (url.endsWith('/chats') ? new Response(JSON.stringify({ chat: { id: CHAT } })) : null) });
+    await vi.waitFor(() => expect(saved(w)?.chats).toHaveLength(1));
+    await connect.startChat(DEVICE, { temporary: true });
+    expect(connect.isTemporary(OWN)).toBe(true);
+    w.bookmarksData.push({ id: OWN, title: 'Secret', timestamp: iso(0) });
+    w.localStorage.removeItem(KEY);
+    w.App.connectChats.keep();
+    await vi.waitFor(() => expect(saved(w)).not.toBe(null));
+    expect(JSON.stringify(saved(w))).not.toContain('Secret');
+  });
+
+  it('are gone after signing out', async () => {
+    const { w, connect } = await withChats(2);
+    await vi.waitFor(() => expect(saved(w)).not.toBe(null));
+    connect.reset();
+    expect(saved(w)).toBe(null);
+    expect(w.bookmarksData).toEqual([]);
+  });
+
+  it('are gone once the computer is disconnected', async () => {
+    const devices = [computer()];
+    const { w, connect } = await withChats(2, {});
+    await vi.waitFor(() => expect(saved(w)).not.toBe(null));
+    w.fetch.mockImplementation(async () => new Response(JSON.stringify({ enabled: true, devices: devices.slice(1) })));
+    await connect.load({ force: true });
+    await vi.waitFor(() => expect(saved(w)).toBe(null));
+    expect(w.bookmarksData).toEqual([]);
+  });
+
+  it('of another account are never shown', async () => {
+    const ctx = loadScripts(['static/js/connect.js', 'static/js/connect-chats.js'], { body: '<div id="bookmarksContainer"></div>', before(w) {
+      w.localStorage.setItem(KEY, JSON.stringify({ uid: 'someone', chats: [{ id: id(1), title: 'Theirs', time: iso(0), plan: 'claude' }] }));
+      w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      w.App = { bookmarkUi: { addListRows: vi.fn() } };
+    } });
+    contexts.push(ctx);
+    expect(ctx.window.App.bookmarkUi.addListRows).not.toHaveBeenCalled();
+    expect(ctx.window.localStorage.getItem(KEY)).toBe(null);
+  });
+});

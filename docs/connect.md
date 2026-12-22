@@ -163,8 +163,15 @@ Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
    Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
    nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
    eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
-   Seite baut die Adresse selbst und leitet nirgendwo anders hin.
+   Seite baut die Adresse selbst und leitet nirgendwo anders hin. Den alten Namen
+   `connect=mac` nimmt sie weiter an.
 4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+
+Am Mac lädt der Hauptknopf die App für Apple-Chips (`apps.mac`), ein kleiner Link
+darunter die für Intel (`apps.mac_intel`): Der Browser verrät den Chip nicht. Unter
+Windows führt der Knopf in den Store. `/app?connect=desktop-update` zeigt dasselbe
+Fenster für eine neue Fassung; meldet sich der Computer damit, geht es von selbst
+weiter. Am Handy gibt es dort nur den Link zum Verschicken.
 
 **Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
 sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
@@ -374,7 +381,9 @@ not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | review_unreadable`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
-Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
+das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
+Anbieterprogramm noch öffnet, endet ohne Frage mit demselben Code (`run.spent`). Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
@@ -685,7 +694,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 - Modellauswahl für Konten mit offenem Anbieter: ein Fenster, zwei Spalten. Links
   Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
-  und Verbrauch. Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
+  und das knappste Limit („39 % übrig“, öffnet die Übersicht „Limits“). Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
   Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
   Auswahl samt Prüfern. Konten ohne offenen Anbieter sehen die Auswahl wie bisher.
   Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Nicht
@@ -699,16 +708,27 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum, mit dem Zeichen
   des Anbieters, der zuletzt geantwortet hat (`provider` im Listeneintrag). Keine
   eigene Gruppe. Der Browser merkt sich je Konto die letzten 50 Einträge (Kennung,
-  Titel, Zeit, Anbieter), damit die Liste beim Laden nicht springt und bei
+  Titel, Zeit, Anbieter, angeheftet), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
 - Teilen, Watches, Helfer, Projekte und Google-Daten gibt es für Abo-Chats nicht.
 - Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
   Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
-  grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“). Den
-  Verbrauch und den Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI) hat
-  die Modellauswahl.
+  grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“).
+- **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
+  am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
+  Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
+  Rechnern steht einmal da, mit dem frischeren Stand. Ist er älter als 15 Minuten oder
+  der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
+  da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
+  (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
+  steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
+  mindestens ein Zehntel der Dauer vor dem Auffüllen endet.
+- Vor der ersten Abo-Nachricht fragt die Oberfläche dieselbe Einwilligung ab wie bei
+  jeder anderen Nachricht; `/connect/d/…` prüft sie nicht.
+- Links zur Anleitung (`/help/connect#<Code>`) stehen nur da, wenn der Server `help`
+  schickt.
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).

@@ -77,10 +77,12 @@
     const list = [...found.values()];
     return list.map(({ device, provider, at }) => {
       const old = !device.online || !at || now - at > OLD_MS;
+      // Only an answer brings ChatGPT's state: it always says from when it is.
+      const dated = rows => rows.length && (old || (plan === "chatgpt" && provider.usageAt));
       const tariff = provider.plan.replace(/^\w/, letter => letter.toUpperCase());
       const rows = rowsOf(device, plan, at, old, now);
       return { id: `${plan}:${device.id}`, plan, device: device.id, name: App.connect.PROVIDERS[plan].name,
-        about: [tariff, list.length > 1 ? device.name : "", old && rows.length ? asOf(at, now) : ""].filter(Boolean).join(" · "),
+        about: [tariff, list.length > 1 ? device.name : "", dated(rows) ? asOf(at, now) : ""].filter(Boolean).join(" · "),
         manage: App.connect.PROVIDERS[plan].usage, rows };
     });
   }

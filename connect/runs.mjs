@@ -137,6 +137,8 @@ export class Runs {
         this.discard(run.entry);
         result = await this.ask(run, folder);
       }
+      // What the provider said last counts for its plan, whatever ends the answer itself.
+      run.said = result;
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
       this.collect(run, folder, before);
@@ -194,6 +196,9 @@ export class Runs {
     run.session = entry.session;
     run.entry = entry;
     if (run.stopping) return { k: "failed", code: run.stopping };
+    // The plan was used up while its program was still opening: asking now would be in vain.
+    if (run.spent) return run.spent;
+    run.asked = true;
     run.writer.started();
     const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
@@ -296,9 +301,17 @@ export class Runs {
     this.running.delete(run.chat);
     this.onChange();
     this.live.finish(run.chat, run.request);
+    const said = run.said || result;
     this.keepWarm(run);
-    this.onOutcome(run.provider, result, run.startedAt);
+    this.onOutcome(run.provider, said, run.startedAt);
+    if (said.code === "limit_reached") this.giveUp(run.provider, said);
     this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
+  }
+
+  /** The plan is used up: whoever has not asked the provider yet hears so now instead of asking in vain. */
+  giveUp(provider, { code, resets_at }) {
+    const result = { k: "failed", code, resets_at };
+    for (const run of this.running.values()) if (run.provider === provider && !run.asked) run.spent = result;
   }
 
   conclude(run, result) {
