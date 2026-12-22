@@ -484,8 +484,8 @@ Antwort, ein älteres Web), lädt die App die passende Adresse
   eine konkrete Prüffrage stehen, ohne den Text zu verschieben. Bei ausgeschalteten
   Prüfern erklärt die aufgeklappte Aktivität, warum die Prüfung entfiel.
 - „…“ öffnet die verfügbaren Aktionen. Bei ausgeschalteten Prüfern
-  und ohne Quellen oder Vergleiche stehen die Aktionen direkt unter der
-  Antwort. „Quellen“ zeigt bis zu
+  und ohne Quellen oder Vergleiche stehen Kopieren und Teilen direkt unter der
+  Antwort, der Rest bleibt in „…“. „Quellen“ zeigt bis zu
   drei verschiedene Websites und öffnet die Liste aller Quellseiten.
   Ein fehlendes Bild lässt die Größe der Taste unverändert.
 

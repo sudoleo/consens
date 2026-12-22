@@ -52,9 +52,9 @@ def test_a_word_of_an_earlier_answer_finds_the_chat_and_opens_it_there(browser, 
         page.evaluate("async () => { await __switchE2EUser('account-a'); await window.loadBookmarks(); }")
         page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
         rows = page.locator('#bookmarksContainer .bookmark')
-        if width < 700:
+        if width < 1100:
             page.locator('#toggleSidebarButton').click()
-        else:
+        if width >= 700:
             page.locator('#bookmarkSearchTrigger').click()
         field = page.locator('#chatSearch')
         field.fill('trastevere')

@@ -72,6 +72,7 @@
 .palette-status:empty { display: none; }
 /* The system's own font: Inter keeps ⌘ in a file no page loads for one key. */
 kbd.palette-note, .shortcuts-body kbd { background: none; border: 0; box-shadow: none; font-family: system-ui, sans-serif; letter-spacing: .02em; }
+@media (hover: none) and (pointer: coarse) { kbd.palette-note { display: none; } }
 
 /* --- "/" ------------------------------------------------------------------ */
 .slash-menu {
