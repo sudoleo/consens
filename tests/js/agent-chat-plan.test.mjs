@@ -168,6 +168,13 @@ describe('a message on the own plan', () => {
         handlers.activity.receive({ version: 1, step_id: 'completion:0', id: 'completion:0/status', kind: 'status', status: 'working', text: 'Working' });
         // In the activity it reads like one of consens' own agent, and one nobody decided is over.
         expect([activity('waiting'), activity('stop'), activity('over')].map(({ plan, state }) => [plan, state])).toEqual([[undefined, 'waiting'], [undefined, 'stop'], [undefined, 'ended']]);
+        // How it ended comes alone, and it stays what it was.
+        const events = [];
+        for (const more of [{ halt: 'safety', reviewer: 'Claude', reason: hold.reason, state: 'waiting' }, { state: 'stop' }]) {
+          w.App.agentActivity.receive(events, own.frame('activity', { version: 1, step_id: 'hold', id: `hold-${hold.id}`, kind: 'hold', ...more }));
+        }
+        expect(events).toEqual([expect.objectContaining({ halt: 'safety', state: 'stop' })]);
+        expect(events[0].plan).toBeUndefined();
         handlers.hold.receive(own.frame('hold', { hold }));
         expect(own.frame('hold', { hold: { ...hold, kind: 'odd' } }).hold).toBeNull();
         await new Promise(resolve => { end = resolve; });

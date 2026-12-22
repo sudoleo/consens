@@ -819,7 +819,9 @@
   function readActivity(item, device) {
     const { settings, ...given } = item;
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
-    const rest = item.kind !== "hold" ? given : HALTS.includes(item.halt) ? { ...given, state: item.state === "over" ? "ended" : item.state } : { ...given, plan: true };
+    // How a wait ended comes without its kind (connect/holds.mjs drop) and adds to what is known.
+    const rest = item.kind !== "hold" ? given
+      : { ...given, state: item.state === "over" ? "ended" : item.state, ...(item.halt === undefined || HALTS.includes(item.halt) ? {} : { plan: true }) };
     return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device } } : rest;
   }
 
