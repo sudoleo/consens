@@ -61,6 +61,13 @@ export const publicProject = (chat) => {
   return { id, name, access };
 };
 
+/**
+ * Whether every message to this chat needs a signature, on whatever level. Once
+ * an answer in it reached the user's files, the next one there reads all that
+ * was said before, and nobody without a key may have added to that.
+ */
+export const keyed = (chat) => chat?.keyed === true || publicProject(chat).access !== "own";
+
 export class Access {
   /**
    * `device` is this computer's id at consens, `own` the folders of this

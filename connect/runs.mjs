@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
-import { above, publicProject } from "./access.mjs";
+import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { within } from "./places.mjs";
@@ -108,7 +108,7 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, project, title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...chat, project, ...(keyed({ ...chat, project }) ? { keyed: true } : {}), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
     };
     this.store.save(chat);
@@ -116,7 +116,7 @@ export class Runs {
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, folder, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
     run.holds = new Holds({
-      signed: place.access !== "own", show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
+      signed: keyed(chat), show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       remembered: () => this.store.get(chatId)?.allowed || {},
       remember: (more) => { const now = this.store.get(chatId); if (now) this.store.keep({ ...now, allowed: { ...now.allowed, ...more } }); },
     });
@@ -217,7 +217,7 @@ export class Runs {
   /** A chat goes down to `access`, at once. */
   lower(chatId, access) {
     const chat = this.store.get(chatId);
-    this.store.save({ ...chat, project: { ...publicProject(chat), access }, allowed: undefined });
+    this.store.save({ ...chat, project: { ...publicProject(chat), access }, ...(keyed(chat) ? { keyed: true } : {}), allowed: undefined });
     const run = this.running.get(chatId);
     if (run && above(run.place.access, access)) this.stop(chatId, run.request);
     if (this.warm?.chat === chatId && above(this.warm.place.access, access)) this.closeWarm();

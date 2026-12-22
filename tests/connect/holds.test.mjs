@@ -18,7 +18,7 @@ const codeOf = ({ status, json }) => [status, json?.code];
 /** Asks and waits until the person is asked. */
 async function asking(server, chat, text, { browser, folder } = {}) {
   const body = question(chat, text, folder ? { project: { id: folder, access: "folder" } } : {});
-  const answer = server.request("POST", "/agent", browser && folder ? await browser.sign("POST /agent", body) : body);
+  const answer = server.request("POST", "/agent", browser ? await browser.sign("POST /agent", body) : body);
   const open = async () => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.running?.hold;
   const hold = await until(open);
   return { answer, hold, open, address: `/agent/chats/${chat}/requests/${body.client_request_id}/hold` };
@@ -65,7 +65,7 @@ test("always means this very command in this chat, until the chat goes down a le
   assert.match(again.frames.at(-1).data.response, /allow=\{"action":"continue"\} host=\{"action":"continue"\}/);
   assert.deepEqual(app.store.get(chat).allowed.commands, [{ command: "git push", folder: "" }]);
   await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" });
-  const later = await asking(server, chat, "allow", { browser, folder });
+  const later = await asking(server, chat, "allow", { browser });
   await server.ask("POST", later.address, { id: later.hold.id, action: "deny" });
   await response(later.answer);
 });

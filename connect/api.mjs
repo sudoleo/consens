@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 
-import { LEVELS, Refusal, above, publicProject } from "./access.mjs";
+import { LEVELS, Refusal, above, keyed, publicProject } from "./access.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
@@ -191,7 +191,7 @@ export class Api {
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Nothing waits between here and the start, so what is checked is what begins.
     const place = this.access.place(this.store.get(id), body.project);
-    const device = this.access.admit(asked, { access: place.access, folder: place.id });
+    const device = this.access.admit(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
       place, device,
@@ -284,7 +284,7 @@ export class Api {
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
     const { place } = this.runs.of(id).find((run) => run.request === request) || {};
-    if (place) this.access.admit(asked, { access: place.access });
+    if (place) this.access.admit(asked, { access: place.access, always: keyed(this.store.get(id)) });
     if (await this.runs.note(id, request, { id: note, text })) return json(200, { status: "added", id: note });
     // A repeat whose first delivery the finished answer already took in.
     const turn = this.store.findTurn(id, turnId(id, request));
