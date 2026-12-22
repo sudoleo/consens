@@ -61,8 +61,8 @@ Test für alle, Claude bleibt vorerst bei ihm:
 2. **Server**: `app/services/connect_*.py`, `app/api/routers/connect.py`. Konto,
    Rechner, Kopplung, Schalter und die durchreichende Leitung.
    `app/api/routers/agent.py` bleibt unberührt.
-3. **Oberfläche**: `static/js/connect.js`, `static/css/connect.css`, Gruppe in
-   der Modellauswahl und in der Seitenleiste, Einrichtung, Einstellungen,
+3. **Oberfläche**: `static/js/connect.js`, `static/css/connect.css`, Platz in
+   der Modellauswahl, Chats in der Seitenleiste, Einrichtung, Einstellungen,
    Hilfeseite `/help/connect`.
 
 ## Rechner verbinden
@@ -162,7 +162,7 @@ Pfade, Feldnamen, Frames und Turn-Formen sind die der vorhandenen Agent-Routen
 Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 `{bookmark}` sind dieselbe Kennung (32 Hex-Zeichen, vom Rechner gewürfelt).
 
-- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst
+- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`
 - `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
@@ -228,24 +228,31 @@ aufgehört hat, und umgekehrt.
 
 ## Oberfläche
 
-- Modellauswahl: oben die Gruppe „Deine Abos“ mit den Modellen verbundener
-  Rechner. Ist der Rechner aus, bleiben sie sichtbar, grau, mit dem Grund. Nicht
-  verbunden: eine Zeile „Claude oder ChatGPT verbinden“.
+- Modellauswahl für Konten mit offenem Anbieter: ein Fenster, zwei Spalten. Links
+  Claude, ChatGPT und consens als Zeichen, rechts sofort die Modelle, dazu Denkstufe
+  und Verbrauch. Der Kopf nennt Abo und Rechner („Läuft auf MacBook Pro“). Ein
+  Klick öffnet, der zweite wählt. Hinter dem consens-Zeichen steht die bisherige
+  Auswahl samt Prüfern. Konten ohne offenen Anbieter sehen die Auswahl wie bisher.
+  Ist der Rechner aus, bleiben die Modelle sichtbar, grau, mit dem Grund. Nicht
+  verbunden: „Claude verbinden“ bzw. „ChatGPT verbinden“ an derselben Stelle.
 - `model_id` = `plan:<provider>:<model>`. **Ein Chat bleibt, wo er begonnen hat:**
   Abo-Chats auf dem Rechner, alle anderen bei consens. Wer in einem Chat zur
   anderen Seite wechselt, beginnt einen neuen; die Auswahl sagt das vorher.
 - Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
   `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
   baut sie selbst.
-- Seitenleiste: Abo-Chats stehen als eigene Gruppe unter dem Namen des Rechners.
-  Ist er aus, steht dort eine ruhige Zeile „MacBook ist nicht erreichbar“. Der
-  Browser speichert keine Titel, die Gruppe lädt neben der übrigen Liste und hält
-  sie nie auf.
+- Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum, mit dem Zeichen
+  des Anbieters, der zuletzt geantwortet hat (`provider` im Listeneintrag). Keine
+  eigene Gruppe. Der Browser merkt sich je Konto die letzten 50 Einträge (Kennung,
+  Titel, Zeit, Anbieter), damit die Liste beim Laden nicht springt und bei
+  ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
 - Teilen, Watches, Helfer, Projekte und Google-Daten gibt es für Abo-Chats nicht.
-- Läuft eine Nachricht über ein Abo, steht das am Eingabefeld („Über dein
-  ChatGPT-Abo“) mit Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI).
+- Am Eingabefeld steht, was gleich arbeitet: Punkt, „Claude-Abo auf MacBook Pro“,
+  daneben Zeichen und Modell. Ist der Rechner weg: grauer Punkt, „MacBook Pro ist
+  nicht erreichbar“. Ein Klick darauf zeigt den Verbrauch und den Link zur
+  Verbrauchsseite des Anbieters (Vorgabe von OpenAI).
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
