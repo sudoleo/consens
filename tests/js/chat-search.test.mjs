@@ -118,3 +118,24 @@ it("opens a found chat at its words, across marks and line breaks", async () => 
   window.document.getElementById("agentAnswerBody").textContent = "Something else";
   expect(place()).toBeNull();
 });
+
+it("measures a match containing an expanding lowercase letter and a split link", async () => {
+  const hit = { ...HIT, before: "In ", match: "İstanbul" };
+  const { window, row, search, document } = boot(async () => ({ ok: true, json: async () => ({ results: [hit] }) }));
+  document.querySelector(".thread-history-answer-body").innerHTML = "<p>In <a>İs</a>tanbul</p>";
+  let measured;
+  window.Range.prototype.getBoundingClientRect = function () { measured = this.toString(); return { top: 500, height: 20 }; };
+  search.look(hit.match);
+  await later(300);
+  search.show(row("b_rome"), hit);
+  search.open("b_rome");
+  window.App.chatScroll.returnTo.mock.calls[0][0]();
+  expect(measured).toBe("İstanbul");
+});
+
+it("does not split an emoji at the request limit", async () => {
+  const { search, calls } = boot();
+  search.look("a".repeat(199) + "📎more");
+  await later(300);
+  expect(calls[0][1]).toBe("a".repeat(199) + "📎");
+});

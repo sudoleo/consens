@@ -672,10 +672,16 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if google_data:
             def mark_google(tx):
                 files.guard(uid, payload.chat_id, tx)
+                ref = store._chat_ref(uid, payload.chat_id)
+                if not temporary and not chat_data.get("google_data"):
+                    count = ref.get(transaction=tx).to_dict().get("turn_count", 0)
+                    chat_text_search.remove_on_google_mark(store.db, uid, payload.chat_id, tx, count)
                 # The consent covers this chat from now on (the browser offers
                 # it once per chat); every request still has to carry it.
-                tx.update(store._chat_ref(uid, payload.chat_id), {"google_data": True, "google_consent": True})
+                tx.update(ref, {"google_data": True, "google_consent": True})
             store._transaction(mark_google)
+            if not temporary and not chat_data.get("google_data"):
+                chat_text_search.forget_chat(uid, payload.chat_id)
         if payload.google_selection:
             from app.services.google_connections import GoogleConnections, configuration
             configuration()

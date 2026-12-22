@@ -23,7 +23,7 @@ function boot({ side = null, plan = false } = {}) {
         const method = options.method || "GET", body = options.body ? JSON.parse(options.body) : null;
         calls.push([method, url, body]);
         const data = replies[`${method} ${url}`]?.(body) ?? (method === "GET" ? { side } : { chat_id: "side1" });
-        return { ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) };
+        return { ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(await data) };
       });
       window.streamSSERequest = vi.fn((url, body, signal, handlers) => new Promise((resolve, reject) => {
         const stream = { body, signal, resolve, reject, emit: (type, data) => handlers[type].receive(data) };
@@ -223,4 +223,96 @@ describe("side chat (side-chat.js)", () => {
     await open();
     expect(document.querySelectorAll(".thread-history-turn")).toHaveLength(0);
   });
+});
+
+it("disposes the clock when a running view leaves, without stopping the answer", async () => {
+  const { window, document, ask, open, streams } = boot();
+  await open();
+  await ask("Slow");
+  const host = document.querySelector(".agent-answer-activity");
+  window.App.sideChat.close();
+  expect(window.App.agentActivity.dispose).toHaveBeenCalledWith(host);
+  expect(streams[0].signal.aborted).toBe(false);
+  await open();
+  expect(document.querySelector(".agent-answer-activity")).not.toBe(host);
+});
+
+it("does not recover a previous account's pending turn after a delayed load", async () => {
+  const { window, replies, open, watches, document } = boot();
+  let resolve;
+  replies["GET /agent/chats/main1/side"] = () => new Promise(done => { resolve = done; });
+  await open({ quote: "Private quote" });
+  document.querySelector(".side-chat-input").value = "Private draft";
+  window.auth.currentUser = { uid: "u2", getIdToken: async () => "other" };
+  window.dispatchEvent(new window.CustomEvent("consensio:auth-state"));
+  resolve({ side: { chat_id: "old", turns: [turnOf("Mine", "", { status: "pending" })] } });
+  await settle();
+  expect(watches).toHaveLength(0);
+  expect(document.querySelector(".side-chat-input").value).toBe("");
+  expect(document.querySelector(".side-chat-quote-text").textContent).toBe("");
+});
+
+it("uses the original request identity for recovery after a reload", async () => {
+  const settings = { selection: { model_id: "m2", reasoning_effort: "high" }, comparison_selection: {}, google_data_consent: true };
+  const { window, open, watches } = boot({ side: { chat_id: "s", turns: [turnOf("Why?", "", {
+    status: "pending", agent_settings: settings })] } });
+  await open();
+  window.streamSSERequest.mockResolvedValueOnce({ data: { turn: turnOf("Why?", "Here") } });
+  await watches[0].options.recover();
+  expect(window.streamSSERequest.mock.calls[0][1]).toMatchObject({ ...settings.selection, comparison_models: {},
+    google_data_consent: true, recover_only: true, client_request_id: "r1" });
+});
+
+it("keeps the original chat's model and consent while creating the side chat", async () => {
+  const { window, open, ask, replies, streams, show } = boot();
+  let resolve;
+  replies["POST /agent/chats/main1/side"] = () => new Promise(done => { resolve = done; });
+  await open();
+  await ask("Why?");
+  show({ chatId: "main2", executionMode: "agent" });
+  window.App.agentChat.pick = () => ({ model_id: "other" });
+  window.App.agentGoogle = { consent: () => true };
+  resolve({ chat_id: "s" });
+  await settle();
+  expect(streams[0].body).toMatchObject({ model_id: "m1", google_data_consent: false });
+});
+
+it("uses a reset already in flight for the first new question", async () => {
+  const { document, calls, toasts, open, replies, ask, streams } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+  let resolve;
+  replies["POST /agent/chats/main1/side"] = () => new Promise(done => { resolve = done; });
+  await open();
+  document.querySelector(".side-chat-tool[aria-label='Start over']").click();
+  toasts[0].onExpire();
+  await ask("After");
+  expect(calls.filter(([method]) => method === "POST")).toHaveLength(1);
+  resolve({ chat_id: "new" });
+  await settle();
+  expect(streams[0].body.chat_id).toBe("new");
+});
+
+it("does not show the old draft if identity changes before the account event", async () => {
+  const { window, document, open } = boot();
+  await open({ quote: "Old quote" });
+  const field = document.querySelector(".side-chat-input");
+  field.value = "Old draft";
+  field.dispatchEvent(new window.Event("input"));
+  window.App.sideChat.close();
+  window.auth.currentUser = { uid: "u2", getIdToken: async () => "other" };
+  await open();
+  expect(field.value).toBe("");
+  expect(document.querySelector(".side-chat-quote-text").textContent).toBe("");
+});
+
+it("does not send a stopped question when a slow creation still returns", async () => {
+  const { document, open, ask, replies, streams } = boot();
+  let resolve;
+  replies["POST /agent/chats/main1/side"] = () => new Promise(done => { resolve = done; });
+  await open();
+  await ask("Stop before sending");
+  document.querySelector(".side-chat-send").click();
+  await settle();
+  resolve({ chat_id: "late" });
+  await settle();
+  expect(streams).toHaveLength(0);
 });

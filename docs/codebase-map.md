@@ -12159,14 +12159,19 @@ Ausgangschat arbeitet. `COPIED_FIELDS` nennt, was mitgeht; aus den
 (`routers/agent.py` `_details_home` liest sie dort, solange es ihn gibt).
 Dateien sind `linked`-Einträge auf dieselben Bytes: Sie kosten kein
 Kontingent, `AgentFiles.delete` löscht an ihnen keine Bytes, und sie enden mit
-dem Original. Die Google-Markierung des Chats geht mit, die Einwilligung nicht.
+dem Original. Die erste Schreibtransaktion prüft alle Quellchats nach dem
+Lesen erneut und übernimmt die Google-Markierung ohne Einwilligung. Eine schon
+übergebene Antwort zählt in der Kopie als fertig, weil nur das Original spätere
+Prüfergebnisse erhält. Gleichzeitige Kopieraufträge im Browser teilen sich nur
+für dasselbe Konto, denselben Chat und dieselbe Antwort eine Anfrage.
 Der Name ist „Titel (2)“ mit `title_source: "generated"`, das Projekt das des
 Ausgangschats. Ein temporärer Chat lässt sich nicht abzweigen (409).
 
 **Nebenbei fragen**: ein temporärer Chat mit `side_of` = Hauptchat, höchstens
 einer je Chat (`side_chat_id` am Hauptchat). `GET /agent/chats/{chat}/side`
-liefert ihn mit seinen Turns oder `null`, `POST …/side` (`{fresh?}`) legt ihn
-an (oder gibt den vorhandenen zurück; `fresh` ersetzt ihn). Gefragt wird über
+liefert seine jüngsten 100 Turns in Lesereihenfolge oder `null`. `POST …/side`
+(`{fresh?}`) legt ihn an. Öffnen zwei Tabs ihn gleichzeitig, wählt die
+Transaktion den bereits angehängten Chat. Nur `fresh` ersetzt ihn. Gefragt wird über
 das gewöhnliche `POST /agent` mit seiner Chat-ID. `Beside` liest den Hauptchat
 bei jeder Frage im aktuellen Stand; `AgentRunStore.messages(before=…)` stellt
 dessen Turns vor die eigenen, `SIDE_NOTE` sagt dem Agenten im App-Kontext, wo
@@ -12174,7 +12179,8 @@ er ist. Ohne Arbeitsplatz (dort arbeitet womöglich gerade der Hauptchat),
 Dokumente, Bilder, Einstellungskarte und Memory-Schreiben
 (`DelegationLoop(side=True)`); Dateien daran lehnt der Server ab (422), Prüfer
 laufen wie eingestellt. Hat der Hauptchat Google-Daten, gelten die
-Google-Regeln auch hier. Er endet mit dem Hauptchat (`request_chat_deletion`
+Google-Regeln auch hier. `Beside` prüft die Markierung nach der letzten gelesenen
+Seite. Der Seitenchat endet mit dem Hauptchat (`request_chat_deletion`
 fordert ihn mit an) oder mit `TEMPORARY_CHAT_TTL`. „Als eigenen Chat behalten“
 ist `…/branch` auf seine ID: die Turns des Hauptchats bis zu dem Stand, den er
 zuletzt kannte (`agent_settings.side.position`), dann seine eigenen.
@@ -12185,7 +12191,10 @@ nicht über `App.runRegistry`: deren Läufe sind die Chats der Seitenleiste mit
 Zeilen, Meldungen, Entwürfen und dem Stop des Hauptfelds. Er folgt seinen
 Läufen mit denselben Teilen (`streamSSERequest`, `App.agentLive`, Übergabe,
 Nachzug der Prüfung) und zeichnet fertige Antworten mit
-`App.followup.buildHistoryTurn`. Einstiege: `#sideChatButton` oben rechts,
+`App.followup.buildHistoryTurn`. Modellwahl und Einwilligung gelten beim Absenden.
+Beim Wiederaufnehmen gelten die gespeicherten Werte des Turns. Kontowechsel
+verwerfen auch laufende Ladevorgänge, Entwürfe und Zitate. Escape schließt
+zuerst das Markier-Menü, danach den Seitenchat. Einstiege: `#sideChatButton` oben rechts,
 „Ask on the side“ im Markier-Menü (`memory-edit.js`), in der iPhone-App das „…“
 der Antwort. Ab 1100px dockt er rechts an (`body.side-chat-docked`,
 `side-chat.css`), wo dem Chat weniger als 560px blieben, schwebt er darüber, am
@@ -12215,16 +12224,21 @@ Chat) oder ist es `0` (abgezweigter Chat), schreibt
 `GET /bookmarks/{id}/conversation` den Text der ohnehin gelesenen Nachrichten
 und markiert das Bookmark mit der letzten Seite. Einen Lauf über alle alten
 Chats gibt es nicht. Temporäre Chats und Chats mit Google-Daten stehen nicht
-darin; wird ein Chat zu einem solchen, geht sein Text mit der nächsten
-Nachricht. Chats des eigenen Abos liegen auf dem Computer des Nutzers und
-fehlen ebenfalls. Geschrieben wird in einer Transaktion, die Kontolöschung und
+darin. Die erste Google-Markierung entfernt die Textteile in derselben
+Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen
+verwirft der Prozess den betroffenen Kontocache, damit ein später zurückkehrender
+Schreibvorgang entfernte Treffer nicht wiederherstellt. Auch beim Nachtragen
+gelten die Grenzen von 600 Teilen je Konto und 24 MiB insgesamt. Chats des
+eigenen Abos liegen auf dem Computer des Nutzers und fehlen ebenfalls. Geschrieben wird in einer Transaktion, die Kontolöschung und
 Chatstatus liest; gelöscht wird mit dem Chat (`_purge_chat`) und dem Konto
 (`delete_all_chats`).
 
 **Suchen.** `POST /bookmarks/search` (`{query}`, POST, damit Gesuchtes in keinem
 Zugriffslog steht) → je Chat ein Treffer `{bookmark_id, chat_id, turn_id, place,
 before, match, after}`: alle Wörter in derselben Nachricht, die Wortfolge vor
-einzelnen Wörtern, die neueste Nachricht zuerst.
+einzelnen Wörtern, die neueste Nachricht zuerst. Die Suche vergleicht Wörter
+mit Unicode-`casefold` und liefert die Fundstelle im Originaltext (etwa
+„Straße“ bei „STRASSE“).
 
 **Browser.** `static/js/chat-search.js` (`App.chatSearch`) fragt ab drei Zeichen
 250 ms nach dem letzten Buchstaben. Ein Chat, den nur sein Text findet, zeigt
