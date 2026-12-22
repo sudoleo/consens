@@ -4,10 +4,11 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { App } from "./app.mjs";
-import { listen } from "./control.mjs";
+import { appSetUp, listen } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
 import { system } from "./process.mjs";
 import { forgetToken, readDevice } from "./pair.mjs";
+import { onlyLess } from "./person.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude } from "./providers/index.mjs";
 import { RESTART, Updater, newer } from "./update.mjs";
@@ -56,7 +57,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     login: () => { app.providers.login(); return { started: true }; },
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },
-    person: (request) => app.person(request),
+    person: async (request) => (appSetUp(paths) && !onlyLess(request, app.access.most) ? { ...await app.person({ do: "show" }), error: "window" } : app.person(request)),
     stop: () => { setTimeout(() => finish(0), 50); return {}; },
   });
   if (!door) return ALREADY;
@@ -101,7 +102,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
       if (reason === "update_required") update();
       if (reason === "revoked") {
         try {
-          forgetToken(paths);
+          forgetToken(paths, device.token);
         } catch (error) {
           // The next start asks consens again and hears the same.
           log("save_failed", { error: error.code || error.name });

@@ -77,6 +77,8 @@ pub struct Wanted {
     /// Inside the chat's folder relative to it, outside the whole path.
     pub folder: String,
     pub host: String,
+    /// The AI wants to read there. Otherwise a command wants to reach it.
+    pub page: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

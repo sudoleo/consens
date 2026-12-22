@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { PLATFORM } from "./app.mjs";
-import { accountDir, forgetIn, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
+import { accountDir, forgetIn, locked, noSpace, readJson, reserve, sweep, writeJson } from "./paths.mjs";
 import { pairingNumber, readBrowser } from "./proof.mjs";
 import { say } from "./text.mjs";
 import { VERSION } from "./version.mjs";
@@ -111,18 +111,12 @@ export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7
  * gets the account and the browser's name and resolves to true; it opened that
  * browser itself. A terminal asks with `ask`, and for the browser once more
  * with a number to compare, since anybody can send somebody a line to run.
- * Without `browsers` it leaves that to the app that is running.
  * `verifier` proves that the code was asked for by this very program (arrival.mjs).
  */
-export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang, browsers = true }) {
+export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
   const server = checkBase(base);
-  let wanted = cleanCode(code);
-  while (!wanted) {
-    const typed = await ask(say("pair.code", lang));
-    if (typed === null || !typed.trim()) return null;
-    wanted = cleanCode(typed);
-    if (!wanted) print(say("pair.code_form", lang));
-  }
+  const wanted = await askCode({ code, ask, print, lang });
+  if (!wanted) return null;
   const said = await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request);
   const account = plainAddress(said.account);
   // The browser the code was asked for in. It may work here from the start (access.mjs).
@@ -135,11 +129,10 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
     if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!yes(answer)) return null;
-    if (browser && browsers && !yes(await ask(say("pair.browser", lang, { name: browser.name, number: pairingNumber(wanted, browser.id) })))) {
+    if (browser && !yes(await ask(say("pair.browser", lang, { name: browser.name, number: pairingNumber(wanted, browser.id) })))) {
       browser = null;
       print(say("pair.browser_no", lang));
     }
-    if (!browsers) browser = null;
   }
   let room;
   try {
@@ -157,7 +150,7 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
     const device = { id, token, account, key, base: server, name: computerName() };
     try {
       room.write(device);
-      room.settle();
+      locked(paths.device, () => room.settle());
     } catch (error) {
       await release(device, request);
       throw unwritten(error);
@@ -169,26 +162,42 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
   }
 }
 
+/** The code as it was given or typed, "" when nobody has one. */
+export async function askCode({ code, ask, print, lang }) {
+  let wanted = cleanCode(code);
+  while (!wanted) {
+    const typed = await ask(say("pair.code", lang));
+    if (typed === null || !typed.trim()) return "";
+    wanted = cleanCode(typed);
+    if (!wanted) print(say("pair.code_form", lang));
+  }
+  return wanted;
+}
+
 const print = (token) => createHash("sha256").update(token).digest("hex");
 
 /**
  * This computer connects no more, whatever happens next. Whose it was stays
  * known, for `status`. Another program may hold the file; then `left.json`
  * remembers which token is over, and `readDevice` does not give it out again.
- * Returns whether the token itself is gone, and throws when neither can be
- * written.
+ * With `over` only that token goes: the computer may have been connected anew
+ * since. Returns whether the token itself is gone, and throws when neither can
+ * be written.
  */
-export function forgetToken(paths) {
-  const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
-  try {
-    forgetIn(paths.device, { account, base, name, revoked: true });
-  } catch (error) {
-    if (!token) throw error;
-    writeJson(paths.left, { token: print(token) });
-    return false;
-  }
-  sweep(paths.left);
-  return true;
+export function forgetToken(paths, over) {
+  return locked(paths.device, () => {
+    const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
+    if (over && token && token !== over) return true;
+    try {
+      forgetIn(paths.device, { account, base, name, revoked: true });
+    } catch (error) {
+      if (!token) throw error;
+      writeJson(paths.left, { token: print(token) });
+      return false;
+    }
+    sweep(paths.left);
+    return true;
+  });
 }
 
 export const wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;

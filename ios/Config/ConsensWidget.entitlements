@@ -4,7 +4,7 @@
 <dict>
 	<!-- The one thing the app and its widget share: the Keychain group of
 	     the widget's token (Base.xcconfig, docs/ios-app.md "Das Widget").
-	     No App Group: a personal team cannot register one. -->
+	     No App Group: nothing else is shared. -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(CONSENS_KEYCHAIN_GROUP)</string>

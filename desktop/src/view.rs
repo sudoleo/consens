@@ -312,7 +312,8 @@ fn hold(state: &State) -> Question {
     let question = Question { careful: true, cancel, facts: around(&words, provider, asked, wanted), ..Question::default() };
     let problem = if state.problem.is_empty() { None } else { Some(failure(&words, &state.problem)) };
     if wanted.kind == "network" {
-        return Question { title: words.may_open(provider), text: problem.unwrap_or_default(), quote: wanted.host.clone(), button: Action { text: words.for_chat(), command: answer("continue") }, ..question };
+        let title = if wanted.page { words.may_read(provider) } else { words.may_open(provider) };
+        return Question { title, text: problem.unwrap_or_default(), quote: wanted.host.clone(), button: Action { text: words.for_chat(), command: answer("continue") }, ..question };
     }
     Question {
         title: words.may_run(provider),
@@ -456,7 +457,7 @@ mod tests {
     const ASKED: &str = r#"{"language":"de","connection":"ready","account":"a@b.de","about":"h1","running":[{"chat":"c1","request":"r1","provider":"claude","waiting":true}],
         "person":{"most":"folder","waiting":[{"id":"d1","name":"iPhone, Safari","code":"2871 8768"},{"id":"d2","name":"Zweites","code":"1111 2222"}],"holds":[
         {"chat":"c1","request":"r1","provider":"claude","title":"Kontaktseite","hold":{"id":"h1","access":{"kind":"command","command":"rm -rf <b>x</b>\n\"y\"","why":"Damit läuft es.","folder":"/Users/max/seite"}}},
-        {"chat":"c2","request":"r2","provider":"chatgpt","title":"","hold":{"id":"h2","access":{"kind":"network","host":"registry.npmjs.org"}}},
+        {"chat":"c2","request":"r2","provider":"chatgpt","title":"","hold":{"id":"h2","access":{"kind":"network","host":"registry.npmjs.org","page":true}}},
         {"chat":"c3","request":"r3","provider":"claude","title":"Frage","hold":{"id":"h3","kind":"ask","choices":["a"]}}]}}"#;
 
     #[test]
@@ -473,6 +474,8 @@ mod tests {
 
         let address = question(HOLD, &State { about: "h2".into(), ..state(ASKED) });
         assert_eq!((address.quote.as_str(), address.more.is_none(), address.facts.len()), ("registry.npmjs.org", true, 0));
+        let command = question(HOLD, &State { about: "h2".into(), ..state(&ASKED.replace(r#","page":true"#, "")) });
+        assert_ne!(address.title, command.title);
         // Settled meanwhile: nothing is left to agree to.
         assert!(!question(HOLD, &State { about: "h9".into(), ..state(ASKED) }).allows(""));
     }

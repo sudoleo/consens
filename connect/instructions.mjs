@@ -10,7 +10,7 @@ const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
   own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
-  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs. Files the person attached are in it. The person sees below your answer which files changed and can take the changes back.",
+  folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs. Files the person attached are in it. The person sees below your answer which files changed and can take the changes back. Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder.",
 };
 

@@ -35,7 +35,8 @@ export class Holds {
   }
 
   /**
-   * `{command, why, folder, outside}`, `{host}` or `{question, options, multiple}`.
+   * `{command, why, folder, outside}`, `{host}` that a command wants to reach,
+   * `{host, page: true}` the AI wants to read from, or `{question, options, multiple}`.
    * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
    * `withdrawn` is a promise for the provider program taking it back.
    */
@@ -52,10 +53,10 @@ export class Holds {
   }
 
   /** What was decided for this chat or this answer already. A command is known only letter by letter. */
-  known({ command, folder = "", host }) {
-    const { commands = [], hosts = [] } = this.remembered();
+  known({ command, folder = "", host, page }) {
+    const { commands = [], hosts = [], pages = [] } = this.remembered();
     if (command !== undefined) return commands.some((entry) => entry.command === command && entry.folder === folder) ? "continue" : "";
-    if (host !== undefined) return hosts.includes(host) ? "continue" : this.refused.has(host) ? "deny" : "";
+    if (host !== undefined) return (page ? pages : hosts).includes(host) ? "continue" : this.refused.has(host) ? "deny" : "";
     return "";
   }
 
@@ -67,7 +68,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, outside, host, question, options = [], multiple } = entry.request;
+      const { command, why, folder, outside, host, page, question, options = [], multiple } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -77,7 +78,7 @@ export class Holds {
       entry.hold = {
         id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: this.seconds, kind: asks ? "ask" : "access", proof: asks ? this.signed : true,
         ...(asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
-          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}) } : { kind: "network", host: cut(host, 300) } }),
+          : { access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}) } }),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), this.seconds * 1000);
       entry.timer.unref();
@@ -108,10 +109,13 @@ export class Holds {
       if (!picked.length || !picked.every((index) => Number.isInteger(index) && index >= 0 && index < offered.length)) return "invalid";
     } else if (action === "steer") {
       if (!words) return "invalid";
-    } else if (action !== "deny" && !(kind === "access" && (action === "continue" || (action === "always" && access.kind === "command")))) return "invalid";
-    const { command, folder = "", host } = entry.request;
-    if (action === "always") this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
-    if (action === "continue" && host !== undefined) this.remember({ hosts: [...this.remembered().hosts || [], host].slice(-REMEMBERED) });
+    } else if (action !== "deny" && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
+    const { command, folder = "", host, page } = entry.request;
+    if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
+    if (["continue", "always"].includes(action) && host !== undefined) {
+      const list = page ? "pages" : "hosts";
+      this.remember({ [list]: [...this.remembered()[list] || [], host].slice(-REMEMBERED) });
+    }
     // The programs try an address again and again. One no is enough for this answer.
     if (["deny", "steer"].includes(action) && host !== undefined) this.refused.add(host);
     this.drop(entry, action, { ...(words ? { text: words } : {}), ...(picked ? { picked } : {}) });

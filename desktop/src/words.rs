@@ -130,6 +130,10 @@ impl Words {
         if self.german { format!("Darf {provider} diese\nAdresse öffnen?") } else { format!("May {provider} open\nthis address?") }
     }
 
+    pub fn may_read(&self, provider: &str) -> String {
+        if self.german { format!("Darf {provider} Seiten von\ndieser Adresse lesen?") } else { format!("May {provider} read pages\nfrom this address?") }
+    }
+
     pub fn may_always_run(&self, who: &[&str]) -> String {
         let names = who.join(if self.german { " und " } else { " and " });
         match (self.german, who.len() > 1) {

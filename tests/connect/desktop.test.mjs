@@ -8,12 +8,13 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 
-import { address, listen, tell } from "../../connect/control.mjs";
+import { address, appSetUp, listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
 import { leaving, readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { freeMemory, mayStayWarm, pluggedIn } from "../../connect/resources.mjs";
 import { Service } from "../../connect/service.mjs";
+import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
@@ -126,6 +127,51 @@ test("connecting grants what the person chose there, to the browser they came fr
   await one.is("disconnected");
   await connect(one, "confirm everything");
   assert.equal(access(one).most, "");
+});
+
+test("a code from a terminal goes through the window, and the connection there is ends only with the yes", async (t) => {
+  const browser = await Browser.make();
+  const pages = { ...account, "/connect/pair/inspect": ({ code }) => (code === CODE ? [200, { account: "new@example.com", key: { spki: browser.spki, name: browser.name } }] : [404, { code: "invalid_code" }]), "/connect/pair": () => [201, { device_id: "d2", token: `cns_dev_${"b".repeat(43)}`, account_key: KEY }] };
+  const one = await app(t, { paired: true, pages });
+  await one.is("ready");
+  one.program.access.grant("all");
+  await until(() => one.last().person.most === "all");
+  const type = (code) => tell(one.paths, `connect ${JSON.stringify({ code })}`);
+  const state = async () => (await tell(one.paths, "status")).pairing;
+  assert.deepEqual(await type("nonsense"), { error: "invalid" });
+  assert.deepEqual(await type("AAAAA-AAAAA"), { attempt: 1 });
+  await one.at("failed");
+  assert.deepEqual([await state(), one.last().account], [{ attempt: 1, state: "invalid_code" }, DEVICE.account]);
+  one.program.receive("decline");
+  await until(() => one.last().pairing === null);
+
+  assert.deepEqual(await type(CODE), { attempt: 2 });
+  await one.at("confirm");
+  assert.deepEqual([one.last().pairing.account, one.last().pairing.browser, one.last().account], ["new@example.com", "", DEVICE.account]);
+  assert.deepEqual(await type(CODE), { error: "busy" });
+  one.program.receive("decline");
+  await until(async () => (await state()).state === "declined");
+  assert.deepEqual([readDevice(one.paths).id, one.last().connection, one.program.access.most], ["d1", "ready", "all"]);
+
+  await type(CODE);
+  await one.at("confirm");
+  one.program.receive("confirm folder");
+  await until(async () => (await state()).state === "done");
+  await until(() => one.last().account === "new@example.com" && one.last().pairing === null);
+  assert.equal(readDevice(one.paths).id, "d2");
+  assert.deepEqual([one.program.access.most, one.program.access.state.devices], ["folder", []], "nobody knows whose browser the code is from");
+  assert.equal(JSON.stringify(one.opened), "[]");
+});
+
+test("the app leaves word that it is there", async (t) => {
+  const entry = path.join(tempDir(), "consens-connect.mjs");
+  fs.writeFileSync(entry, "");
+  const one = await app(t, { paired: true, entry });
+  assert.equal(appSetUp(one.paths), true);
+  await one.program.stop();
+  assert.equal(appSetUp(one.paths), true, "also while it does not run");
+  fs.rmSync(entry);
+  assert.equal(appSetUp(one.paths), false);
 });
 
 test("the way back takes only its own state, once, and no page that calls itself something else", async (t) => {

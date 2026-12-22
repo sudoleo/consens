@@ -136,6 +136,32 @@ function report({ server, paths, root, pictures }) {
   hand("screen", path.join(pictures, "screen.png"));
 }
 
+/** What `consens-connect pair` and `commands on` ask for ends in a window as well, while the computer is connected. */
+async function fromTerminal({ server, paths, root, pictures }) {
+  const answered = async (name, height) => {
+    const window = await look(root).catch(() => null);
+    check(`${name}: the window opens`, Boolean(window));
+    if (!window) return;
+    await sleep(1200);
+    check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
+    hand("picture", window.id, path.join(pictures, `${name}.png`));
+    hand("click", window.x + window.width / 2, window.y + window.height - height);
+  };
+  const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
+  await tell(paths, `connect ${JSON.stringify({ code: "K7QXM-3PRTA" })}`, { timeout: 5000 });
+  await answered("terminal-pair", 85);
+  await until(() => server.hellos.length > 1, 20_000).catch(() => {});
+  const { pairing } = await tell(paths, "status", { timeout: 5000 }) || {};
+  check("terminal-pair: connected anew after the click", server.hellos.length === 2 && pairing?.state === "done", JSON.stringify(pairing));
+  await gone();
+  await tell(paths, `person ${JSON.stringify({ do: "ask", what: "commands", ids: ["claude"] })}`, { timeout: 5000 });
+  await answered("terminal-commands", 85);
+  const given = () => readJson(paths.settings, {})?.commands?.claude === true;
+  await until(given, 10_000).catch(() => {});
+  check("terminal-commands: allowed after the click", given(), JSON.stringify(readJson(paths.settings, {})?.commands));
+  await gone();
+}
+
 async function pair({ server, paths, root, pictures, again }) {
   fs.mkdirSync(pictures, { recursive: true });
   // A browser that starts for the first time on a fresh machine takes its time.
@@ -161,6 +187,7 @@ async function pair({ server, paths, root, pictures, again }) {
   check("the window has gone", !family(root()).some(({ name }) => name.includes("--window")));
   const status = await tell(paths, "status", { timeout: 5000 });
   check("the program answers", status?.host === "desktop", JSON.stringify(status?.providers?.claude?.state));
+  await fromTerminal({ server, paths, root, pictures });
   if (!WINDOWS) {
     const chat = await newChat(server, { title: "Reiseplan Lissabon" });
     server.request("POST", "/agent", question(chat, "hang", { model_id: "plan:claude:opus" }));

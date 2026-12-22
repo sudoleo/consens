@@ -184,8 +184,9 @@ Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
-Regeln für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
-gegen einen nachgestellten Server, unter Windows auch mit dem installierten Paket
+Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
+gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
+unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
 Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,

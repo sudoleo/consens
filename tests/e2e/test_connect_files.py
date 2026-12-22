@@ -2,8 +2,68 @@
 import pytest
 from playwright.sync_api import expect
 
-from test_connect_frontend import MAC, DESKTOP, PHONE, SOL, Computer, ask, device, frame, open_app, pick, turn
+from test_connect_frontend import MAC, DESKTOP, PHONE, PHONE_DARK, SOL, Computer, ask, device, frame, open_app, pick, shot, suffix, turn
 from test_phase4_frontend import phase4_server, _json  # noqa: F401
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK])
+def test_work_continues_after_the_first_words_while_the_computer_draws(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.emulate_media(reduced_motion="no-preference")
+        pick(page, SOL)
+        ask(page, "Zeichne einen Pelikan auf einem Fahrrad als SVG.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        dots = page.locator("#agentAnswer .agent-answer-pending")
+        expect(dots).to_be_hidden()
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "delta", text="Ich zeichne den Pelikan als Vektorillustration.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Vektorillustration")
+        expect(dots).to_be_visible()
+        expect(dots).to_have_css("opacity", "1")
+        expect(dots).to_be_in_viewport()
+        expect(dots).to_have_attribute("aria-hidden", "true")
+        assert dots.evaluate("""el => {
+          const text = document.getElementById('agentAnswerBody').getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          const animations = el.getAnimations({subtree:true}).filter(a => a.animationName === 'consensusLoaderDots');
+          window.firstDot = animations[0];
+          return box.top >= text.bottom && Math.abs(box.left - text.left) < 2 && animations.length === 4
+            && animations.every(a => a.playState === 'running');
+        }""")
+        shot(page, f"zeichnung-{suffix(view)}")
+        frame(page, "delta", text=" Das Fahrrad wird mintgrün.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("mintgrün")
+        assert dots.evaluate("el => el.getAnimations({subtree:true}).includes(window.firstDot)")
+        for mode, colors in [("reduce", "none"), ("no-preference", "active")]:
+            page.emulate_media(reduced_motion=mode, forced_colors=colors)
+            expect(dots.locator("span").first).to_have_css("animation-name", "none")
+            expect(dots).to_be_visible()
+        page.emulate_media(reduced_motion="no-preference", forced_colors="none")
+        # Connect moves the preamble into history when the tool starts.
+        frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/retract",
+              status="working", clear_response=True)
+        frame(page, "activity", version=1, step_id="completion:0", kind="progress", id="completion:0/note",
+              text="Ich zeichne den Pelikan als Vektorillustration. Das Fahrrad wird mintgrün.")
+        tool = dict(version=1, step_id="completion:0:draw", kind="tool", id="completion:0:draw/tool",
+                    name="vm_write_file", path="pelikan.svg")
+        frame(page, "activity", **tool, status="running")
+        expect(dots).to_be_hidden()
+        expect(page.locator("#agentAnswerActivity .agent-current-status")).to_contain_text("pelikan.svg")
+        frame(page, "activity", **tool, status="succeeded")
+        frame(page, "delta", text="Hier ist")
+        expect(dots).to_be_visible()
+        answer = turn(1, body["question"], "Hier ist die Zeichnung.", id="d" * 32, client_request_id=body["client_request_id"])
+        computer.turns[chat] = [answer]
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hier ist die Zeichnung.")
+        expect(dots).to_be_hidden()
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE])
@@ -51,6 +111,49 @@ def test_chatgpt_files_in_the_answer_and_saved_chat(browser, phase4_server, view
         expect(picture).to_be_visible()
         page.wait_for_function("() => document.querySelector('.agent-vm-picture img')?.naturalWidth > 0", timeout=5000)
         expect(row).to_contain_text("data.csv")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_show_it_here_reuses_the_existing_picture_from_this_chat(browser, phase4_server, interrupted):
+    chat = "a" * 32
+    first = turn(1, "Zeichne den Pelikan.", "Hier ist die Datei.")
+    second = turn(2, "Zeig sie mir hier.", "![Pelikan auf dem Fahrrad](Pelikan-auf-Radtour.svg)")
+    computer = Computer(device(), turns={chat: [first, second]})
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        drawing = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><circle cx="40" cy="20" r="15"/></svg>'
+        name = "Pelikan-auf-Radtour.svg"
+        file = {"id": "c" * 32, "name": name, "kind": "vm_file", "mime": "image/svg+xml", "status": "ready",
+                "turn_id": first["id"], "size": len(drawing), "origin": {"source": "vm", "path": name}}
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.route(base, lambda route: _json(route, {"files": [file]}))
+        def serve_picture(route):
+            if interrupted and not restored:
+                return route.abort()
+            return route.fulfill(body=drawing, content_type="application/octet-stream")
+
+        restored = False
+        page.route(base + "/" + file["id"], serve_picture)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        expect(page.locator("#threadHistory .agent-vm-picture")).to_have_count(1)
+        picture = page.locator("#agentAnswer .agent-vm-picture")
+        expect(picture).to_have_count(1)
+        picture.scroll_into_view_if_needed()
+        if interrupted:
+            expect(picture.locator(".agent-vm-picture-failed")).to_be_visible()
+            computer.devices[0]["online"] = False
+            page.evaluate("() => App.connect.load({ force: true })")
+            expect(page.locator("#questionInput")).to_have_attribute("placeholder", "MacBook Pro ist nicht erreichbar.")
+            computer.devices[0]["online"] = restored = True
+        page.wait_for_function("() => document.querySelector('#agentAnswer .agent-vm-picture img')?.naturalWidth > 0", timeout=7000)
+        expect(page.locator("#agentAnswer .blocked-remote-image")).to_be_hidden()
+        assert not any(name in url for url in requests)
+        picture.locator(".agent-vm-picture-open").click()
+        expect(page.locator("#attachmentViewerBody .attachment-viewer-image")).to_be_visible()
     finally:
         context.close()
 

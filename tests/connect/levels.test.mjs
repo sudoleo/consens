@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { instructions, projectRules } from "../../connect/instructions.mjs";
-import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity, rulePath } from "../../connect/policy.mjs";
+import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { RealClaude } from "../../connect/providers/index.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -19,6 +19,8 @@ test("commands run without a question only in a sandbox or with the whole comput
   assert.deepEqual(["own", "folder", "all"].map((access) => mode("claude", access, true)), ["contained", "contained", "free"]);
   assert.deepEqual(["own", "folder", "all"].map((access) => mode("chatgpt", access, true)), ["asks", "asks", "free"]);
   assert.deepEqual(["own", "folder", "all"].map((access) => mode("claude", access, false, undefined, "win32")), ["asks", "asks", "free"]);
+  // Only on a Mac was the sandbox measured to protect .git and the like in every folder below.
+  for (const platform of ["linux", "win32"]) for (const allowed of [undefined, true]) assert.deepEqual(["own", "folder"].map((access) => mode("claude", access, true, allowed, platform)), ["contained", "asks"], platform);
   // "commands on" at the computer speaks of the chat's own folder and of nothing beyond.
   assert.deepEqual(["own", "folder"].map((access) => mode("chatgpt", access, true, true)), ["contained", "asks"]);
   assert.equal(mode("chatgpt", "own", false, true), "asks", "without a sandbox no setting makes one");
@@ -42,6 +44,8 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.equal(args[args.indexOf("--tools") + 1].split(",").includes("Bash"), commands !== "");
   }
   const folder = claude("folder", "contained").settings;
+  assert.deepEqual(folder.permissions.allow, [`Read(/${workspace}/**)`, "Bash", "WebSearch"], "files to write and pages to open are looked at one by one");
+  assert.deepEqual(claude("own", "contained").settings.permissions.allow.slice(-2), ["WebSearch", "WebFetch"]);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));
   for (const name of ["HEAD", ".husky"]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${name})`), name);
@@ -53,12 +57,6 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
-});
-
-test("the rules name a place as Claude Code does on each system", () => {
-  assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
-  assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
-  assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
 });
 
 test("Codex: where commands ask, it has to say so itself", () => {
@@ -90,8 +88,8 @@ test("a git command knows the person's name, and nothing else of their settings"
   assert.match(gitIdentity(home), /\n\[user\]\n\tname = "Ada Lovelace"\n/);
   const env = { SSH_AUTH_SOCK: "/agent", ANTHROPIC_API_KEY: "k" };
   assert.equal(accessEnv({ access: "own", env, file: "/c" }).SSH_AUTH_SOCK, undefined);
-  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });
-  assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { SSH_AUTH_SOCK: "/agent" });
+  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });
+  assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", SSH_AUTH_SOCK: "/agent" });
 });
 
 test("a project's rules are read from the folder itself, and the saved memory stays with the chat's own folder", { skip: process.platform === "win32" }, () => {

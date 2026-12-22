@@ -19,12 +19,15 @@ names that start so, `--png DIR` keeps the untouched pictures as well. An app
 whose static/dist is behind its sources needs FRONTEND_DEV=1.
 
 The Windows window is drawn: the program's page is the real one, the title bar
-around it and, away from Windows, the typeface are not.
+around it and, away from Windows, the typeface are not. The terminals are drawn
+as well: what stands in them are the words of the installers
+(static/connect/install.*) and of the program (connect/text.mjs).
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import io
 import json
 import os
@@ -154,8 +157,9 @@ def serve(app: Path, port: int):
 
 
 class Shots:
-    def __init__(self, browser, url, helpers, desktop, keep, only):
+    def __init__(self, browser, url, helpers, root, desktop, keep, only):
         self.plans = PLANS["chatgpt"]
+        self.root = root
         self.browser, self.url, self.t, self.desktop, self.keep, self.only = browser, url, helpers, desktop, keep, only
 
     def wants(self, name):
@@ -221,6 +225,18 @@ class Shots:
             computer.devices.clear()
         with self.app(computer, language, theme, agent=WINDOWS if system == "windows" else "") as page:
             self.t.open_setup(page)
+            page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
+            self.take(page, name, "#connectDialog .connect-sheet")
+
+    def line(self, name, system, language, theme):
+        """The set-up where there is no app to download: the line for the terminal."""
+        computer = self.computer(system)
+        computer.devices.clear()
+        computer.apps = {}
+        with self.app(computer, language, theme, agent=WINDOWS if system == "windows" else "") as page:
+            self.t.open_setup(page)
+            page.locator("#connectDialog [data-focus=main]").first.click()
+            page.locator("#connectDialog code").get_by_text("K7RQM").wait_for()
             page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
             self.take(page, name, "#connectDialog .connect-sheet")
 
@@ -306,6 +322,29 @@ class Shots:
         finally:
             context.close()
 
+    def terminal(self, name, system, language, theme):
+        german, mac = language == "de", system == "mac"
+        script = (self.root / f"static/connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
+        said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:2]
+        question = re.search(r'"pair\.confirm": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', (self.root / "connect/text.mjs").read_text("utf-8"))
+        if len(said) != 2 or not question:
+            raise SystemExit("The installer or the program words its questions differently now.")
+        site = "https://www.consens.io/static/connect/install"
+        # The same code as in the window the line is copied from.
+        typed = f"curl -fsSL {site}.sh | sh -s -- K7RQM-4WXTH" if mac else f"& ([scriptblock]::Create((irm {site}.ps1))) K7RQM-4WXTH"
+        prompt = "name@MacBook-Pro ~ % " if mac else r"PS C:\Users\name> "
+        shown = [prompt + typed, *(line[1 if german else 3] for line in said),
+                 json.loads(question[1 if german else 2]).replace("{account}", "name@example.com") + ("j" if german else "y")]
+        text = html.escape("\n".join(shown))
+        context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
+        try:
+            page = context.new_page()
+            page.set_content(f"<!DOCTYPE html><html class='{system}'><style>{TERMINAL}</style><main>{TABS[system]}<pre>{text}<i></i></pre></main></html>")
+            page.wait_for_timeout(200)
+            save(page.locator("main").screenshot(omit_background=True), name, self.keep)
+        finally:
+            context.close()
+
 
 FRAME = """
 body { position: relative; width: 420px; border-radius: 8px; }
@@ -319,6 +358,26 @@ body { position: relative; width: 420px; border-radius: 8px; }
 LIGHTS = '<div class="lights"><i></i><i></i><i></i></div>'
 BAR = ('<div class="bar">consens<svg viewBox="0 0 10 10" fill="none" stroke="currentColor">'
        '<path d="M.5.5l9 9m0-9l-9 9"/></svg></div>')
+
+# Terminal follows the look of the Mac, PowerShell is dark in either.
+TERMINAL = """
+body { margin: 0; }
+main { position: relative; box-sizing: border-box; width: 420px; height: 460px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
+.mac main { border-radius: 26px; background: light-dark(#fff, #1e1e1e); color: light-dark(#1c1c1e, #ececec); }
+header { display: flex; align-items: center; height: 36px; background: #2b2b2b; font: 12px "Segoe UI", system-ui; }
+header b { display: flex; align-items: center; align-self: end; height: 29px; margin-left: 8px; padding: 0 14px; border-radius: 7px 7px 0 0; background: #0c0c0c; font-weight: 400; }
+header svg { width: 10px; height: 10px; margin-left: auto; margin-right: 18px; }
+.mac header { justify-content: center; height: 54px; background: none; font: 600 13px system-ui; }
+pre { margin: 0; padding: 16px 18px; font: 14px/1.55 "Cascadia Mono", ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mac pre { padding: 6px 22px; }
+pre i { display: inline-block; width: 8px; height: 17px; margin-left: 2px; background: currentColor; opacity: .55; vertical-align: -3px; }
+.lights { position: absolute; top: 20px; left: 20px; display: flex; gap: 9px; }
+.lights i { width: 14px; height: 14px; border-radius: 50%; background: light-dark(#dcdcde, #47474a); }
+.lights i:first-child { background: #ff5f57; }
+:root { color-scheme: light dark; }
+"""
+TABS = {"mac": f"{LIGHTS}<header>Terminal</header>",
+        "windows": "<header><b>Windows PowerShell</b>" + BAR.split("consens", 1)[1].replace("</div>", "</header>")}
 
 
 def main() -> None:
@@ -337,7 +396,7 @@ def main() -> None:
     helpers._iso = lambda **delta: (NOW + timedelta(**delta)).isoformat()
     with serve(app, given.port) as url, sync_playwright() as play:
         browser = play.chromium.launch()
-        shots = Shots(browser, url, helpers, given.desktop.resolve(), given.png, given.only)
+        shots = Shots(browser, url, helpers, app, given.desktop.resolve(), given.png, given.only)
         for language, theme, open_plans in product(("en", "de"), ("light", "dark"), PLANS):
             shots.plans = PLANS[open_plans]
 
@@ -353,6 +412,8 @@ def main() -> None:
             for system in ("mac", "windows"):
                 each(f"load-{system}", shots.setup, system, language, theme, connected=False)
                 each(f"confirm-{system}", shots.window, system, language, theme, also=())
+                each(f"line-{system}", shots.line, system, language, theme, also=())
+                each(f"terminal-{system}", shots.terminal, system, language, theme, also=())
                 each(f"signin-{system}", shots.setup, system, language, theme, connected=True)
             each("models", shots.menu, language, theme)
             each("usage", shots.limits, language, theme)

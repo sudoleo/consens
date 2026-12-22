@@ -167,8 +167,10 @@ höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldu
 `help` steht da, wenn ein Abo für dieses Konto offen ist: Dieselben Konten dürfen die
 Anleitung `/help/connect` lesen, auch bevor sie öffentlich ist.
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
-`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
-Adresse, wird die App dort nicht angeboten.
+`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`
+(`connect_access.app_downloads()`, in Vorlagen ebenso). Fehlt eine Adresse, wird die App
+dort nicht angeboten: Fenster und Anleitung führen auf diesem System über die Zeile für
+das Terminal. Die Adresse für Intel zählt nur zusammen mit der für den Mac.
 
 `POST /agent/connect/setup-mail` schickt den Weg vom Handy zum Computer: eine Mail
 mit `<Basis>/app#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
@@ -749,10 +751,15 @@ oder Schlüsseln, und kein Ordner, der einen davon enthält; ebenso die für all
 gemeinsamen (temporäre Ordner, `/Users/Shared`, `C:\Users\Public`). Ein Ordner darin geht
 bei den gemeinsamen. Geprüft wird der echte Pfad, beim Wählen, bei jeder Nachricht und
 noch einmal, unmittelbar bevor Anhänge abgelegt werden und das Anbieterprogramm beginnt.
+Während einer Antwort prüft das Programm vor jedem Ja (Datei, Befehl, Adresse) wieder, ob der
+Ordner noch derselbe und noch erlaubt ist, und alle 30 s auch ohne Anlass. Namen vergleicht es
+überall gleich und so weit wie das großzügigste Dateisystem (`plainName` in
+`connect/places.mjs`: Groß- und Kleinschreibung, Unicode-Formen); Kurznamen von Windows
+zählen als gesperrt.
 
 Erteilt ist ein Pfad: Ein neu geklontes Projekt am selben Platz fragt nicht noch einmal.
 **Eine Antwort gehört dagegen zu genau dem Ordner, in dem sie begonnen hat** (`identityOf` in
-`connect/places.mjs`: Inode und Entstehungszeit, ohne die Nummer des Laufwerks, die ein
+`connect/identity.mjs`: Inode und Entstehungszeit, ohne die Nummer des Laufwerks, die ein
 Neustart ändern kann). Liegt dort inzwischen ein anderer, beginnt nichts (`folder_gone`), am
 Ende gibt es keine Dateiliste, und Zurücknehmen und Wiederholen fassen nichts an (409
 `undo_unavailable`).
@@ -760,7 +767,19 @@ Ende gibt es keine Dateiliste, und Zurücknehmen und Wiederholen fassen nichts a
 **Was auf `folder` niemand schreibt:** Dateien, die spätere Antworten oder Git steuern
 (`CLAUDE.md`, `AGENTS.md`, `.claude`, `.git`, `.husky` und ähnliche, `STEERING_FILES` und
 `GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
-für ein Repository hält, auch ohne den Namen `.git`.
+für ein Repository hält, auch ohne den Namen `.git`. Das gilt in jedem Unterordner und zählt
+für den genannten wie für den echten Pfad. Jede Datei, die Claude dort schreiben will, sieht
+das Programm einzeln an (`mayWrite` in `connect/asking.mjs`).
+
+**Seiten auf `folder`:** Claude fragt vor der ersten Seite jeder Adresse, denn eine Adresse kann
+forttragen, was die KI gelesen hat. Ein Ja gilt für diese Adresse in diesem Chat. Was ein Befehl
+erreichen darf, ist davon getrennt. Die Suche fragt nicht, bei keinem der beiden Anbieter.
+
+**Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
+Nach dem Hochstufen fehlt es in den Anweisungen, nach dem Herunterstufen bleibt es weg.
+
+**Ein „Immer“** gilt auf der Stufe und in dem Ordner, in dem es gesagt wurde: Mit jedem Wechsel
+der Stufe beginnt die Liste von vorn.
 
 **Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
 hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
@@ -769,12 +788,18 @@ Umleitung und Ersetzung, `connect/quiet.mjs`) geht auch dort ohne Frage. `comman
 
 | | `own` | `folder` | `all` |
 |---|---|---|---|
-| Claude, Mac und Linux mit Absperrung | `contained` | `contained`, außerhalb mit Frage | `free` |
+| Claude, Mac | `contained` | `contained`, außerhalb mit Frage | `free` |
+| Claude, Linux mit Absperrung | `contained` | `asks` | `free` |
 | Claude, Windows oder ohne Absperrung | `asks` | `asks` | `free` |
 | ChatGPT, Linux mit Absperrung | `contained` | `asks` | `free` |
 | ChatGPT, sonst | `asks` | `asks` | `free` |
 
 Hat jemand am Computer `consens-connect commands off` gesagt, steht überall `off`.
+
+Ohne Frage geht es auf `folder` nur dort, wo gemessen ist, dass die Absperrung auch in den
+Unterordnern hält, was dort niemand schreibt (`desktop/tests/rules.mjs`, bisher am Mac). Jeder
+Befehl von Claude beginnt im Ordner des Chats, auch nach einem `cd`: Die Frage nennt so immer
+den Ort, an dem er läuft.
 
 ### Fähigkeit
 
@@ -908,7 +933,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host},
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true},
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -919,6 +944,8 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 - `folder` ist relativ zum Ordner des Chats, leer für ihn selbst. Mit `outside: true` will der
   Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
   Ordners“. Den Pfad zeigt nur der Computer.
+- `page: true`: Die KI will eine Seite dieser Adresse lesen. Ohne das Feld will ein Befehl sie
+  erreichen.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Eine offene Rückfrage steht auch in `running.hold` von `GET …/conversation`, und
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
@@ -932,7 +959,7 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 | `action` | Für | Wirkung |
 |---|---|---|
 | `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
-| `always` | Befehl | genau dieser Befehl fragt in diesem Chat nicht mehr |
+| `always` | Befehl, Adresse einer Seite | genau dieser Befehl fragt in diesem Chat nicht mehr; bei einer Seite wie `continue` |
 | `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
 | `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
@@ -959,12 +986,15 @@ nur als Text, den Befehl ganz und in fester Schrift.
 `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
 sonst schreibt der Befehl die Datei.
 
-**Wer dort entscheidet.** Läuft die App, kommen ein Ja und alles, was mehr erlaubt, nur aus
-ihrem Fenster: Die Leitung zwischen App und Programm steht keinem anderen Programm offen.
-Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
-verweist es auf das Fenster (`window`). Ohne die App entscheidet das Terminal, also wer mit
-dem Benutzerkonto dieses Computers arbeitet, und dazu gehören auch die Programme, die
-unter ihm laufen. Wer das trennen will, nimmt die App.
+**Wer dort entscheidet.** Ist die App eingerichtet (`app` in `settings.json`, solange sie dort
+liegt), kommen ein Ja und alles, was mehr erlaubt, nur aus ihrem Fenster, auch wenn sie gerade
+nicht läuft. Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
+verweist es auf das Fenster (`window`). Zwei Befehle stellen dort eine Frage: `pair <Code>`, das
+auf die Antwort wartet, und `commands on`. Ohne die App entscheidet das Terminal.
+
+Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein Programm, das
+ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
+nichts hier verspricht das.
 
 `pair` fragt nach der Adresse des Kontos auch nach
 der Stufe (Enter = „Ganzer Computer“).
@@ -974,7 +1004,8 @@ der Stufe (Enter = „Ganzer Computer“).
 ```
 pairing: {step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
-person: null | {most, question: "" | "access" | "folder",
+person: null | {most, question: "" | "access" | "folder" | "commands",
+  commands: ["claude" | "chatgpt"],                   // wessen Befehle `question: "commands"` meint, sonst leer
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
   holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
@@ -988,6 +1019,7 @@ fragt später) und `person <JSON>` in einer Zeile:
 | `grant` | `level` | so weit dürfen die Chats höchstens; niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
+| `commands` | | Ja zu `question: "commands"`: Befehle der genannten Anbieter erlauben |
 | `approve`, `decline` | `id` | wartendes Gerät; `decline` ohne `id`: Nein zu `question` |
 | `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
 
@@ -995,6 +1027,12 @@ fragt später) und `person <JSON>` in einer Zeile:
 `invalid`, `disk_full`, `failed`, im Terminal auch `window` (das geht nur im Fenster der App). Ein Fenster öffnet sich bei `question`, bei `waiting`
 und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
 der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
+
+Koppelt jemand im Terminal, geht dasselbe Fenster auf, mit der Adresse des Kontos und
+leerem `browser`: Dabei wird kein Browser freigegeben. War der Computer schon verbunden, steht
+`pairing` neben dem gefüllten `account` der bisherigen Verbindung, und die endet erst mit dem Ja.
+Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Wie es
+ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 
 **Die Fenster der App** (`desktop/src/questions.rs`, `view.rs`), immer nur eines:
 
@@ -1016,8 +1054,9 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 - Der Ordnerdialog beginnt im Benutzerordner. Den nimmt das Programm nie
   (`connect/places.mjs`), ein voreiliges „Erlauben“ gibt also nichts frei: Der Dialog kommt
   mit dem Grund wieder.
-- Bei Gerät, Befehl, Adresse, „ungefragt“ und beim Verbinden aus dem Terminal antwortet die Eingabetaste nie. In jedem Fenster zählt
-  ein Ja erst 0,6 s nach dem Öffnen oder Wechseln des Inhalts.
+- Bei Gerät, Befehl, Adresse, „ungefragt“ und beim Verbinden aus dem Terminal antwortet
+  die Eingabetaste nie. In jedem Fenster zählt ein Ja erst 0,6 s nach dem Öffnen oder
+  Wechseln des Inhalts.
 - Ein Befehl, der nicht ganz zu sehen ist, lässt sich erst erlauben, wenn sein Ende auf dem
   Bildschirm war. Fehlt unter Windows der Browserteil des Systems, fragt ein einfaches
   Fenster des Systems, bei Befehlen über 1000 Zeichen gar nicht; dann bleibt die Seite.
@@ -1105,7 +1144,8 @@ sich nicht lesen lässt, stört nur sich selbst und bleibt ebenso lange liegen.
 
 **Grenze:** Inhalt und Rechte kommen zurück, erweiterte Attribute (Finder-Tags, Herkunft, ACLs)
 nicht, denn Node kann sie nicht lesen. Eine zurückgeholte Datei hat keine; mit der verdrängten
-Fassung bleiben sie in der Sicherung.
+Fassung bleiben sie in der Sicherung. Hält ein Programm eine Datei noch lange nach dem
+Zurücknehmen offen und schreibt dann hinein, landet das in der Fassung in der Sicherung.
 
 **Schreibt das Programm selbst**, außerhalb einer Antwort (etwa beim Wählen einer von
 mehreren Fassungen), gilt dasselbe über `Undo` in `connect/undo.mjs`:
@@ -1198,7 +1238,8 @@ des Chats.
 fragt auf dem Mac jeder vorher, denn die Sandbox von Codex lässt Befehle die Umgebung
 anderer Programme lesen; unter Windows fragen beide. Ändern kann das nur der Nutzer an
 seinem Computer: `consens-connect commands off` schaltet sie ab, `on` lässt sie im
-Ordner des Chats ohne Frage laufen, wo es eine Absperrung gibt. Ohne Befehle arbeitet
+Ordner des Chats ohne Frage laufen, wo es eine Absperrung gibt. Mit der App fragt dafür deren
+Fenster. Ohne Befehle arbeitet
 ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
 
 **Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
@@ -1378,6 +1419,8 @@ Sätze zum eigenen Abo in `/terms`. Jede Fassung ist ein ganzer Satz, nie aus Na
 zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten:
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
+Der Abschnitt der Startseite verlangt zusätzlich, dass es die App für mindestens ein System
+zum Herunterladen gibt (`app_downloads()`); alles andere hängt nur an `public_plans()`.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
@@ -1388,11 +1431,17 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`, `#claude_missing`, `#claude_outdated`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
-JavaScript. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
+JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
+`app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
+Terminal oder in PowerShell einfügen und dort das Konto bestätigen. Symbol, Menü und
+Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
+für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
-in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Was ein Abo
+in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
+gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
+etwas ändert, was beim Verbinden erscheint, macht `terminal-…` neu (`--only terminal-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 
 **Fakten für Datenschutzerklärung und Hilfeseite.**

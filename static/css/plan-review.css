@@ -7,9 +7,18 @@
 .plan-check-run { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; color: var(--ink-3); font-size: var(--font-size-sm); }
 .plan-check-stop { color: var(--ink-3); font-size: var(--font-size-sm); }
 .plan-check-stop[aria-disabled] { opacity: 0.45; cursor: default; text-decoration: none; }
-.plan-check-words, .plan-check-hint { color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.45; text-wrap: pretty; }
+.plan-check-words, .plan-check-hint, .plan-check-space { color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.45; text-wrap: pretty; }
 .plan-check-words { min-width: 0; padding: 7px 0; }
 .plan-check-hint { margin: 10px 0 0; }
+/* Let the hint use the normal gap above the composer. Its own wrapping
+   keeps the end of the page still when the result replaces it. */
+.plan-check-space { display: none; }
+body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) { padding-bottom: 0; }
+#agentAnswer > :is(.plan-check-hint, .plan-check-space) {
+  display: block; box-sizing: border-box; min-height: var(--space-7);
+  margin: 0; padding: 10px 0 var(--space-3);
+}
+#agentAnswer > .plan-check-space { visibility: hidden; }
 /* The row without evidence reaches 8px past the text for its glyphs' air. */
 .agent-watch-pill-row > .plan-check > :first-child { margin-left: 8px; }
 .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
@@ -22,7 +31,7 @@
   .plan-check > :is(.plan-check-press, .plan-check-run) { order: 4; margin: -4px 0; }
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
   .plan-check-run { min-height: 40px; }
-  .plan-check-run, .plan-check-stop, .plan-check-words, .plan-check-hint { font-size: 0.9375rem; }
+  .plan-check-run, .plan-check-stop, .plan-check-words, .plan-check-hint, .plan-check-space { font-size: 0.9375rem; }
   .plan-check > .plan-check-stop { order: 4; margin-left: 16px; }
   .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 8px 0 0; }
   /* Who asked for the check is told its result in words, below the row:
