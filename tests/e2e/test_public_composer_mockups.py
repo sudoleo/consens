@@ -105,7 +105,7 @@ def test_product_tour_keeps_the_models_and_actions_in_reach(browser, phase4_serv
         for family in page.locator('.lc-families li').all():
             expect(family).to_be_visible()
             family.locator('img').evaluate("image => image.decode()")
-        expect(page.locator('.lc-access')).to_contain_text('There is no subscription to buy yet.')
+        expect(page.locator('.lc-access')).to_contain_text('There is no consens subscription to buy yet.')
         expect(page.locator('#models a')).to_have_attribute('href', '/ai-model-comparison')
         page.evaluate("window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'instant'})")
         expect(page.locator('.lc-foot')).to_be_visible()
@@ -334,7 +334,7 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
             expect(fallback_text).to_contain_text(summary)
         expect(page.locator("#ct-page")).to_be_visible()
         expect(page.locator('.lc-families li').last).to_be_visible()
-        expect(page.locator('.lc-access')).to_contain_text('Ein Abo gibt es noch nicht.')
+        expect(page.locator('.lc-access')).to_contain_text('Ein Abo von consens gibt es noch nicht.')
         expect(page.locator('.ride-link')).to_have_attribute('href', '/de/demo/sunday-ride')
     finally:
         context.close()
