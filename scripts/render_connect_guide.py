@@ -1,0 +1,289 @@
+"""Take every picture of /help/connect from the real app, in one run.
+
+    venv/bin/python scripts/render_connect_guide.py
+
+A server of its own (port 8081, `--port`) serves the built app, a headless
+browser plays the user's computer through the routes the browser tests already
+use (tests/e2e/test_connect_frontend.py), and the program's own window comes
+from desktop/ui. Each picture is written in English and German, light and dark,
+as AVIF with a transparent surrounding, and sizes.json beside them tells the
+page how much room each one takes. A changed interface needs this run and
+nothing else.
+
+`--app` and `--desktop` point at another checkout, `--only` limits the run to
+names that start so, `--png DIR` keeps the untouched pictures as well.
+
+The Windows window is drawn: the program's page is the real one, the title bar
+around it and, away from Windows, the typeface are not.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "static" / "help" / "connect"
+# Fixed, so that a run without a changed interface changes no picture.
+NOW = datetime(2026, 3, 10, 11, 47, tzinfo=timezone.utc)
+ZONE = "Europe/Berlin"
+SCALE = 2
+WINDOWS = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+           "Chrome/143.0.0.0 Safari/537.36")
+IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 "
+          "(KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1")
+CHAT = "1" * 32
+TALK = {
+    "de": ("Was packe ich für drei Tage Lissabon im März ein?",
+           "Tagsüber sind es meist 17 bis 19 Grad, abends wird es kühl und am Wasser windig.\n\n"
+           "- **Anziehen:** zwei dünne Lagen\n"
+           "- **Schuhe:** flache mit griffiger Sohle"),
+    "en": ("What should I pack for three days in Lisbon in March?",
+           "Days are mostly 17 to 19 °C, evenings turn cool and it gets windy by the water.\n\n"
+           "- **Clothes:** two thin layers\n"
+           "- **Shoes:** flat ones with grip"),
+}
+CHECK = {"de": "Von anderen KIs prüfen lassen", "en": "Have other AIs check this"}
+MODEL = "plan:chatgpt:{}#{}"
+# Everything but the wanted piece disappears, its own shadow too: the page
+# draws one shadow for all pictures.
+ALONE = """
+html, body {{ background: transparent !important; }}
+body::before, body::after {{ display: none !important; }}
+body * {{ visibility: hidden !important; }}
+:is({0}), :is({0}) * {{ visibility: visible !important; }}
+{0} {{ box-shadow: none !important; }}
+::backdrop {{ background: transparent !important; backdrop-filter: none !important; }}
+"""
+
+
+def save(png: bytes, name: str, keep: Path | None) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    picture = Image.open(io.BytesIO(png)).convert("RGBA")
+    if keep:
+        keep.mkdir(parents=True, exist_ok=True)
+        picture.save(keep / f"{name}.png")
+    picture.save(OUT / f"{name}.avif", quality=68, speed=2)
+    listed = OUT / "sizes.json"
+    sizes = json.loads(listed.read_text("utf-8")) if listed.exists() else {}
+    sizes[name] = [round(picture.width / SCALE), round(picture.height / SCALE)]
+    lines = ",\n".join(f"  {json.dumps(key)}: {json.dumps(sizes[key])}" for key in sorted(sizes))
+    listed.write_text(f"{{\n{lines}\n}}\n", "utf-8", newline="\n")
+    print(f"{name}  {picture.width}x{picture.height}  {(OUT / f'{name}.avif').stat().st_size / 1024:.1f} KB")
+
+
+def rounded(png: bytes, radius: int) -> bytes:
+    """A whole screen, with the corners of the device it is on."""
+    picture = Image.open(io.BytesIO(png)).convert("RGBA")
+    mask = Image.new("L", (picture.width * 4, picture.height * 4))
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), radius * SCALE * 4, fill=255)
+    picture.putalpha(mask.resize(picture.size, Image.Resampling.LANCZOS))
+    out = io.BytesIO()
+    picture.save(out, "PNG")
+    return out.getvalue()
+
+
+@contextmanager
+def serve(app: Path, port: int):
+    env = dict(os.environ, E2E_TEST_MODE="1", FIRESTORE_EMULATOR_HOST="127.0.0.1:8085", MOCK_LLM="1", MOCK_AUTH="1",
+               DISABLE_RATE_LIMIT="1", PYTHONDONTWRITEBYTECODE="1",
+               **dict.fromkeys(("GOOGLE_CLOUD_PROJECT", "GCLOUD_PROJECT", "FIREBASE_PROJECT_ID"), "demo-consensio-e2e"))
+    env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
+    url = f"http://127.0.0.1:{port}"
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--port", str(port), "--log-level", "warning"],
+                              cwd=app, env=env)
+    try:
+        for _ in range(120):
+            if server.poll() is not None:
+                raise SystemExit(f"The server on port {port} ended with {server.returncode}.")
+            try:
+                urllib.request.urlopen(url + "/app", timeout=2).close()
+                break
+            except OSError:
+                time.sleep(0.5)
+        else:
+            raise SystemExit("The server did not start.")
+        yield url
+    finally:
+        server.terminate()
+        server.wait(15)
+
+
+class Shots:
+    def __init__(self, browser, url, helpers, desktop, keep, only):
+        self.browser, self.url, self.t, self.desktop, self.keep, self.only = browser, url, helpers, desktop, keep, only
+
+    def wants(self, name):
+        return not self.only or name.startswith(self.only)
+
+    def computer(self, system="mac", state="ready", chat=""):
+        t = self.t
+        name = "MacBook Pro" if system == "mac" else "Studio-PC"
+        detail = "signed_out" if state == "signed_out" else ""
+        there = t.device(name=name, platform=system, chatgpt=t.provider("chatgpt", state, detail))
+        there["providers"].pop("claude")
+        question, answer = TALK.get(chat, ("", ""))
+        rows = [t.chat_row(1, question, id=CHAT, provider="chatgpt")] if chat else []
+        turns = {CHAT: [t.turn(9, question, answer, created_at=t._iso(seconds=-60), completed_at=t._iso(seconds=-48))]} if chat else {}
+        apps = {"mac": "https://downloads.example/consens", "windows": "https://downloads.example/consens"}
+        return t.Computer(there, chats=rows, turns=turns, access=("chatgpt",), apps=apps)
+
+    @contextmanager
+    def app(self, computer, language, theme, size=(1280, 860), agent=""):
+        shots = self
+
+        class Browser:
+            """The shared page helper opens its context here: time and zone are fixed first."""
+
+            def new_context(self, **options):
+                context = shots.browser.new_context(**{**options, "timezone_id": ZONE, "locale": f"{language}-DE",
+                                                       "reduced_motion": "reduce"})
+                context.clock.set_fixed_time(NOW)
+                return context
+
+        context, page = self.t.open_app(Browser(), self.url, computer, (*size, theme), language=language, agent=agent)
+        try:
+            yield page
+        finally:
+            context.close()
+
+    def take(self, page, name, selector):
+        page.add_style_tag(content=ALONE.format(selector))
+        page.mouse.move(2, 2)
+        page.wait_for_timeout(500)
+        save(page.locator(selector).first.screenshot(omit_background=True), name, self.keep)
+
+    def setup(self, name, system, language, theme, connected):
+        computer = self.computer(system, "signed_out")
+        if not connected:
+            computer.devices.clear()
+        with self.app(computer, language, theme, agent=WINDOWS if system == "windows" else "") as page:
+            self.t.open_setup(page)
+            page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
+            self.take(page, name, "#connectDialog .connect-sheet")
+
+    def menu(self, name, language, theme, usage):
+        with self.app(self.computer(), language, theme, (1280, 1200)) as page:
+            # As wide as in a narrow browser window, so the picture stays readable.
+            page.add_style_tag(content=".chat-input-container { max-width: 440px !important; margin-inline: auto !important; }"
+                                       "#composerStarters, canvas { visibility: hidden !important; }")
+            self.t.pick(page, MODEL.format("gpt-5.6-sol", self.t.MAC))
+            self.t.open_models(page)
+            if usage:
+                page.locator(self.t.MENU).locator('[data-picker-level="usage"]').click()
+            page.mouse.move(2, 2)
+            page.wait_for_timeout(700)
+            field = page.locator(".chat-input-container").bounding_box()
+            around = {"x": field["x"] - 22, "y": field["y"] - 96, "width": field["width"] + 44, "height": 560}
+            save(rounded(page.screenshot(clip=around), 30), name, self.keep)
+
+    @contextmanager
+    def answered(self, language, theme, size, agent=""):
+        with self.app(self.computer(chat=language), language, theme, size, agent) as page:
+            page.wait_for_function("() => (window.bookmarksData || []).length > 0")
+            page.evaluate("id => window.openBookmark(id)", f"pc_{self.t.MAC}_{CHAT}")
+            page.locator("#agentAnswerBody").get_by_text("17").first.wait_for()
+            page.wait_for_timeout(1200)
+            yield page
+
+    def phone(self, name, language, theme):
+        with self.answered(language, theme, (390, 590), IPHONE) as page:
+            save(rounded(page.screenshot(), 30), name, self.keep)
+
+    def check(self, name, language, theme):
+        """The answer with the button for the other AIs under it."""
+        with self.answered(language, theme, (560, 620)) as page:
+            button = page.get_by_role("button", name=CHECK[language])
+            if not button.count():
+                print(f"{name}  left out: this app has no button “{CHECK[language]}” yet")
+                return
+            save(rounded(page.screenshot(), 26), name, self.keep)
+
+    def window(self, name, system, language, theme):
+        words = dict((key, (de, en)) for key, de, en in re.findall(
+            r'^\s*(\w+): "((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)";', (self.desktop / "src/words.rs").read_text("utf-8"), re.M))
+        own = "Mac" if system == "mac" else "PC"
+
+        def say(key):
+            return json.loads(f'"{words[key][0 if language == "de" else 1]}"').replace("{}", own)
+
+        view = {"title": say("connect_title"), "text": "", "account_label": say("account"), "account": "name@example.com",
+                "facts": [{"icon": "folder", "text": say("fact_folder")}, {"icon": "lock", "text": say("fact_keys")}],
+                "button": {"text": say("connect"), "command": "x"}, "busy": False, "cancel": {"text": say("cancel"), "command": "x"}}
+        context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
+        try:
+            page = context.new_page()
+            platform = "MacIntel" if system == "mac" else "Win32"
+            page.add_init_script(f"Object.defineProperty(navigator, 'platform', {{ get: () => '{platform}' }});"
+                                 f"window.ipc = {{ postMessage() {{}} }}; window.first = {json.dumps(view)};")
+            page.goto((self.desktop / "ui/page.html").as_uri())
+            page.add_style_tag(content=FRAME)
+            page.evaluate("mac => document.body.insertAdjacentHTML('afterbegin', mac)", LIGHTS if system == "mac" else BAR)
+            page.wait_for_timeout(200)
+            save(page.locator("body").screenshot(omit_background=True), name, self.keep)
+        finally:
+            context.close()
+
+
+FRAME = """
+body { position: relative; width: 420px; border-radius: 8px; }
+.mac body { border-radius: 26px; }
+.lights { position: absolute; z-index: 1; top: 20px; left: 20px; display: flex; gap: 9px; }
+.lights i { width: 14px; height: 14px; border-radius: 50%; background: light-dark(#dcdcde, #47474a); }
+.lights i:first-child { background: #ff5f57; }
+.bar { background: var(--win); display: flex; align-items: center; height: 32px; padding-left: 12px; font-size: 12px; }
+.bar svg { width: 10px; height: 10px; margin-left: auto; margin-right: 18px; }
+"""
+LIGHTS = '<div class="lights"><i></i><i></i><i></i></div>'
+BAR = ('<div class="bar">consens<svg viewBox="0 0 10 10" fill="none" stroke="currentColor">'
+       '<path d="M.5.5l9 9m0-9l-9 9"/></svg></div>')
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--app", type=Path, default=ROOT)
+    parser.add_argument("--desktop", type=Path, default=ROOT / "desktop")
+    parser.add_argument("--port", type=int, default=8081)
+    parser.add_argument("--only", default="")
+    parser.add_argument("--png", type=Path)
+    given = parser.parse_args()
+    app = given.app.resolve()
+    os.chdir(app)
+    sys.path[:0] = [str(app / "tests" / "e2e"), str(app)]
+    import test_connect_frontend as helpers
+
+    helpers._iso = lambda **delta: (NOW + timedelta(**delta)).isoformat()
+    with serve(app, given.port) as url, sync_playwright() as play:
+        browser = play.chromium.launch()
+        shots = Shots(browser, url, helpers, given.desktop.resolve(), given.png, given.only)
+        for language in ("en", "de"):
+            for theme in ("light", "dark"):
+                def each(name, make, *args, end=f"{language}-{theme}", **options):
+                    if shots.wants(name):
+                        make(f"{name}-{end}", *args, **options)
+
+                for system in ("mac", "windows"):
+                    each(f"load-{system}", shots.setup, system, language, theme, connected=False)
+                    each(f"confirm-{system}", shots.window, system, language, theme)
+                    each(f"signin-{system}", shots.setup, system, language, theme, connected=True)
+                each("models", shots.menu, language, theme, usage=False)
+                each("usage", shots.menu, language, theme, usage=True)
+                each("phone", shots.phone, language, theme)
+                each("check", shots.check, language, theme)
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

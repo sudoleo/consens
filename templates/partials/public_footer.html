@@ -6,6 +6,9 @@
         <a href="/app">App</a>
         <a href="/#watch">Watches</a>
         <a href="/#models">Models</a>
+        {%- if own_plan_open is defined and own_plan_open() %}
+        <a href="/help/connect">Your ChatGPT plan</a>
+        {%- endif %}
       </div>
       <div>
         <strong>Explore</strong>

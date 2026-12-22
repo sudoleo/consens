@@ -14,6 +14,7 @@ TRACKED = (
     "index.html",
     "landing.html",
     "about.html",
+    "help_connect.html",
     "ai-model-comparison.html",
     "consensus-engine.html",
     "benchmark.html",

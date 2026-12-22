@@ -7,6 +7,8 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 
 from fastapi import APIRouter, Request, Body, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -21,12 +23,12 @@ from app.core.site import SITE_URL
 from app.core.version import REPO_URL, get_commit_short
 from app.core.security import (
     verify_user_token, extract_id_token, db_firestore,
-    AuthenticationUnavailable, auth_unavailable_error,
+    AuthenticationUnavailable, TierStatusUnavailable, auth_unavailable_error,
 )
 from firebase_admin import firestore
 from google.api_core.exceptions import FailedPrecondition
 from google.cloud.firestore_v1.base_query import FieldFilter
-from app.services import model_pulse, persistence_guard, starter_questions
+from app.services import connect_access, model_pulse, persistence_guard, starter_questions
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from app.services.llm.provider_runtime import (
     PROVIDER_KEY_CHECK_TIMEOUT_SECONDS,
@@ -85,6 +87,8 @@ SITEMAP_URLS = (
     {"loc": f"{SITE_URL}/about", "lastmod": "2026-06-03", "changefreq": "monthly", "priority": "0.6"},
 )
 
+CONNECT_GUIDE_SITEMAP = {"loc": f"{SITE_URL}/help/connect", "lastmod": "2026-12-22", "changefreq": "monthly", "priority": "0.6"}
+
 
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots_txt():
@@ -141,6 +145,7 @@ def sitemap_xml():
 
 @router.get("/sitemap-pages.xml")
 def sitemap_pages_xml():
+    pages = SITEMAP_URLS + ((CONNECT_GUIDE_SITEMAP,) if connect_access.open_to_everyone("chatgpt") else ())
     urls = "\n".join(
         [
             "  <url>\n"
@@ -149,7 +154,7 @@ def sitemap_pages_xml():
             f"    <changefreq>{item['changefreq']}</changefreq>\n"
             f"    <priority>{item['priority']}</priority>\n"
             "  </url>"
-            for item in SITEMAP_URLS
+            for item in pages
         ]
     )
     xml = (
@@ -230,6 +235,52 @@ def terms(req: Request):
 @router.get("/demo/sunday-ride", response_class=HTMLResponse, include_in_schema=False)
 def sunday_ride(request: Request):
     return templates.TemplateResponse(request=request, name="sunday_ride.html")
+
+
+_GUIDE_PICTURES = Path("static/help/connect")
+
+
+@lru_cache(maxsize=1)
+def _guide_sizes() -> dict[str, list[int]]:
+    return json.loads((_GUIDE_PICTURES / "sizes.json").read_text(encoding="utf-8"))
+
+
+def _guide_picture(name: str) -> dict | None:
+    """One picture of the guide with the room it takes, or None while the
+    app has nothing to show for it (scripts/render_connect_guide.py)."""
+    size = _guide_sizes().get(name)
+    return {"src": f"/{(_GUIDE_PICTURES / name).as_posix()}.avif", "width": size[0], "height": size[1]} if size else None
+
+
+def _may_preview_guide(request: Request) -> bool:
+    """The account the feature is open for before everyone else: the session
+    cookie of the app says who it is."""
+    token = extract_id_token(request, {})
+    if not token:
+        return False
+    try:
+        return "chatgpt" in connect_access.open_providers(verify_user_token(token))
+    except (AuthenticationUnavailable, TierStatusUnavailable):
+        raise
+    except Exception:
+        return False
+
+
+@router.get("/help/connect", response_class=HTMLResponse)
+def connect_guide(request: Request):
+    public = connect_access.open_to_everyone("chatgpt")
+    if not public:
+        try:
+            if not _may_preview_guide(request):
+                raise HTTPException(status_code=404)
+        except (AuthenticationUnavailable, TierStatusUnavailable):
+            raise auth_unavailable_error() from None
+    response = templates.TemplateResponse(request=request, name="help_connect.html",
+                                          context={"picture": _guide_picture, "public": public})
+    if not public:
+        response.headers["X-Robots-Tag"] = "noindex, noarchive"
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @router.get("/about", response_class=HTMLResponse)
