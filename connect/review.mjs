@@ -152,9 +152,10 @@ export class Reviews {
     // Known from the start: whoever closes this program waits for the provider's.
     const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));
     runs.leaving.add(gone);
-    const folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
+    let folder = "";
     let opening = null;
     try {
+      folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
       opening = runs.drivers[run.provider].open({
         chat: run.chat, workspace: privateDir(path.join(folder, "empty")), tmp: privateDir(path.join(folder, "t")), home: folder,
         model: run.model, effort: run.effort, commands: false, session: "", instructions: reviewInstructions(), review: true,
@@ -168,7 +169,7 @@ export class Reviews {
     } finally {
       clearTimeout(timer);
       release();
-      Promise.resolve(opening).then((session) => { session?.close(); return session?.gone; }).catch(() => {}).then(() => { sweep(folder); left(); });
+      Promise.resolve(opening).then((session) => { session?.close(); return session?.gone; }).catch(() => {}).then(() => { if (folder) sweep(folder); left(); });
     }
   }
 

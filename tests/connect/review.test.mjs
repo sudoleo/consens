@@ -8,7 +8,7 @@ import { claudeReviewArgs, claudeReviewSettings, codexConfig } from "../../conne
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
 import { reviewInstructions, reviewRequest } from "../../connect/review.mjs";
-import { FakeServer, computer, fullDisk, newChat, question, tempDir, until } from "./helpers.mjs";
+import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const CLAUDE = "plan:claude:opus";
 const CHATGPT = "plan:chatgpt:gpt-test";
@@ -215,6 +215,57 @@ test("a program that ends in the middle says so, one that dies is found out", as
   assert.deepEqual([review.status, review.audit.reviewers[0].failure.code], ["failed", "interrupted"]);
   assert.equal(two.drivers.chatgpt.log.length, 0, "it is not repeated by itself");
   assert.equal(turn.agent_review, undefined);
+});
+
+test("a program that closes begins nothing any more, whoever was still waiting", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const { chat, address } = await answered(server);
+  // Both ask while the plan counts as signed out, and wait for a second look at it.
+  const second = { ...click(), model_id: CHATGPT };
+  drivers.chatgpt.signedIn = false;
+  await app.providers.refresh();
+  let look;
+  const looked = new Promise((resolve) => { look = resolve; });
+  app.providers.seen = () => looked;
+  const ask = (path, body) => app.api.handle({ route: app.api.match("POST", path), body: Buffer.from(JSON.stringify(body)) });
+  const waiting = [ask(address, second), ask("/agent", question(chat, "hi", { model_id: CHATGPT }))];
+  drivers.chatgpt.signedIn = true;
+  await app.providers.refresh();
+  const stopped = app.stop();
+  look();
+  for (const answer of await Promise.all(waiting)) assert.deepEqual([answer.status, JSON.parse(answer.body || "{}").code], [409, "device_offline"]);
+  await stopped;
+  assert.ok(app.runs.idle && !drivers.chatgpt.log.length);
+  assert.equal(app.store.get(chat).turn_count, 1);
+});
+
+test("a provider program that opened while this one closes is asked nothing", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  let opened;
+  const real = drivers.claude.open.bind(drivers.claude);
+  drivers.claude.open = async (options) => { const session = await real(options); return new Promise((resolve) => { opened = () => { resolve(session); return session; }; }); };
+  server.request("POST", "/agent", question(chat, "hi"));
+  await until(() => opened);
+  const session = opened();
+  await app.stop();
+  await until(() => !session.alive);
+  assert.equal(drivers.claude.log.length, 0);
+});
+
+test("a review that finds no room for its folder holds nothing back", async (t) => {
+  const { server, app } = await computer(t);
+  const { address } = await answered(server);
+  let held = 0;
+  let late = 0;
+  app.runs.awake = () => { held += 1; return () => { held -= 1; }; };
+  const stop = app.runs.stop.bind(app.runs);
+  app.runs.stop = (...given) => { late += 1; return stop(...given); };
+  app.runs.tmp = () => { throw Object.assign(new Error("no space"), { code: "ENOSPC" }); };
+  app.api.reviews.longest = 30;
+  assert.equal(last(await server.ask("POST", address, click())).data.code, "disk_full");
+  await sleep(60);
+  assert.deepEqual([held, late, app.runs.leaving.size], [0, 0, 0]);
 });
 
 test("a full disk starts no review and loses none", async (t) => {

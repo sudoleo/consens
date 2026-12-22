@@ -65,6 +65,8 @@ export class Runs {
 
   /** null, or the code of the reason why no answer can start now. `key`: a review's place in `running` (review.mjs). */
   refusal(chat, request, key = chat) {
+    // Whoever still waited for something while this program began to close.
+    if (this.shut) return "device_offline";
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
     return this.running.has(key) || this.running.size >= AT_ONCE ? "busy" : null;
   }
@@ -192,6 +194,11 @@ export class Runs {
         opening.then(() => this.discard(entry), () => this.clear(entry));
         return { k: "failed", code: run.stopping };
       }
+    }
+    // Ended while the program opened (shutdown): no one else would close it.
+    if (run.over) {
+      this.discard(entry);
+      return { k: "failed", code: "interrupted" };
     }
     run.session = entry.session;
     run.entry = entry;

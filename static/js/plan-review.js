@@ -15,11 +15,12 @@
   // other page may call the check lost.
   const ORPHAN_MS = 60000;
   const EXPLAINED = "plan_check_explained";
+  const HINT = "The chat up to this answer goes to consens for this. The check uses your daily allowance.";
   const OTHER = { claude: "chatgpt", chatgpt: "claude" };
   const ENDS = ["succeeded", "partial", "failed", "cancelled"];
   const KINDS = ["wrong", "doubtful", "incomplete"];
 
-  // {key, chat, turn, writer, review, problem, starting, stopping, unsaved, wake}
+  // {key, chat, turn, writer, review, problem, told, starting, stopping, unsaved, wake}
   // of each answer whose check this page knows more about than its turn.
   const checks = new Map();
   const views = new Map();
@@ -176,9 +177,19 @@
   function button(label, way, check) {
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
-    press.addEventListener("click", () => start(check, way));
+    press.addEventListener("click", event => {
+      const unread = !way.own && !explained();
+      if (unread && !hintStands(check)) {
+        check.told = true;
+        each(place);
+        announce(HINT);
+      } else if (!(unread && check.told && event.detail > 1)) start(check, way);
+    });
     return press;
   }
+
+  const explained = () => App.userSettings?.get?.(EXPLAINED) === true;
+  const hintStands = check => [...views.values()].some(view => view.check === check && view.hint.isConnected);
 
   function stopButton(check) {
     const press = node("button", "connect-link plan-check-stop", t("Stop"));
@@ -204,16 +215,18 @@
       : consens ? button(t("Have other AIs check this"), {}, check) : null;
     const words = wordsFor(check);
     const line = words ? node("span", "plan-check-words", words) : null;
-    // Said once, under the newest answer; an older one says it once it runs.
-    return { cells: [press, line].filter(Boolean), hint: Boolean(consens) && !view.body.classList.contains("thread-history-answer-body") };
+    // Not under every older answer: there the first click says it and sends
+    // nothing, the next one starts.
+    return { cells: [press, line].filter(Boolean),
+      hint: Boolean(consens) && (check.told === true || !view.body.classList.contains("thread-history-answer-body")) };
   }
 
   function place(view) {
     const row = view.body._copyPill?.parentElement;
     if (!row) return;
     const { cells: content, hint } = cells(view);
-    const said = hint && App.userSettings?.get?.(EXPLAINED) !== true;
-    const signature = JSON.stringify([content.map(cell => [cell.className, cell.textContent, cell.getAttribute("aria-disabled")]), said]);
+    const said = hint && !explained();
+    const signature = JSON.stringify(content.map(cell => [cell.className, cell.textContent, cell.getAttribute("aria-disabled")]));
     if (view.signature !== signature) {
       view.signature = signature;
       view.element.replaceChildren(...content);
@@ -237,7 +250,7 @@
     }
     if (!check) return;
     if (!view) {
-      const hint = node("p", "plan-check-hint", "The chat up to this answer goes to consens for this. The check uses your daily allowance.");
+      const hint = node("p", "plan-check-hint", HINT);
       view = { body, check, element: node("span", "plan-check"), hint, signature: "" };
       views.set(body, view);
     }
@@ -288,6 +301,17 @@
   const atConsens = id => `/agent/connect/reviews/${encodeURIComponent(id)}`;
   const mark = (check, id, fields = {}) => App.connect.request("PATCH", addressOf(check), { request_id: id, ...fields });
 
+  // Whether an error is a refusal in so many words: nothing began. A gateway
+  // that gave up, a body nobody can read or an error without a reason
+  // ("provider_error" too) says nothing about that; "interrupted" says that it
+  // did begin.
+  function refused(error) {
+    const { status = 0, code = "" } = error || {};
+    if (error?.refused) return true;
+    if (status < 400 || error.unreadable || ["interrupted", "provider_error"].includes(code)) return false;
+    return Boolean(code || (status < 500 && text(record(error.data).error)));
+  }
+
   // Nothing was asked and nothing is paid: the page goes back to the button.
   function refuse(check, error) {
     const data = record(error?.data);
@@ -305,33 +329,33 @@
     if (check.starting || running(check)) return;
     const asked = generation;
     const current = () => asked === generation;
+    let first;
     check.starting = true;
     try {
       if (!(await App.aiConsent.ensure({ certain: true })) || !current()) return;
       const id = crypto.randomUUID();
       check.stopping = false;
       check.problem = null;
+      check.unsaved = null;
       check.review = { mode: "audit", status: "running", source: own ? "plan" : "consens", request_id: id, answer_hash: "", created_at: new Date().toISOString(),
         versions: [], comparisons: [], audit: { reviewers: [], claims: [], unplaced: [], process: [] } };
       redraw(check);
       announce("Reviewing the answer…");
       try {
         check.begun = own ? startOwn(check, id, own) : startConsens(check, id);
-        const review = await check.begun;
-        if (current() && review !== undefined) check.review = review;
+        first = await check.begun;
       } catch (error) {
-        if (!current()) return;
-        // No answer at all: it may have begun. Following it finds out.
-        if (error?.status) {
-          if (App.aiConsent.refused(error.data)) check.review = null;
-          else refuse(check, error);
-        } else if (error?.code === "not_begun") refuse(check, {});
+        // Anything else may have begun: following it under its own id finds out.
+        if (!current() || !refused(error)) return;
+        if (App.aiConsent.refused(error.data)) check.review = null;
+        else refuse(check, error);
       }
     } finally {
       check.starting = false;
       if (current()) {
-        redraw(check);
-        if (running(check)) follow(check);
+        if (first) take(check, first);
+        else redraw(check);
+        if (running(check) || check.unsaved) follow(check);
         else if (!check.review) announce(wordsFor(check));
       }
     }
@@ -352,7 +376,7 @@
       }
       const data = await App.readJson(response);
       if (!response.ok) throw App.httpError(response, data);
-      return read(data.review, check.answer);
+      return read(data.review, check.answer) || undefined;
     }, { timeoutMs: 30000 });
   }
 
@@ -369,23 +393,21 @@
     try {
       kept = await mark(check, id);
     } catch (error) {
-      if (!error?.status) {
-        mark(check, id, { code: "not_started" }).catch(() => {});
-        throw Object.assign(new Error("Not begun"), { code: "not_begun" });
-      }
-      throw error;
+      // Nothing went to consens. Whether the computer wrote it down is open.
+      if (!refused(error) || error.status >= 500) mark(check, id, { code: "not_started" }).catch(() => {});
+      throw Object.assign(new Error("Not begun"), { refused: true, data: error?.data, code: error?.status ? error.code : "" });
     }
     // Another device was first: that check is shown, no second one is paid.
-    if (!kept.request) return read(kept.review, check.answer);
+    if (!kept.request) return read(kept.review, check.answer) || undefined;
     try {
       if (check.stopping) throw Object.assign(new Error("Stopped"), { status: 409, code: "cancelled" });
       const instructions = App.userSettings?.get?.("reviewer_instructions");
       const { review } = await App.connect.request("POST", "/agent/connect/reviews", { review_id: id, written_by: check.writer, request: kept.request,
         ...reviewers(), ...(instructions ? { reviewer_instructions: instructions } : {}),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      return read(review, check.answer);
+      return arrived(check, review) || undefined;
     } catch (error) {
-      if (error?.status) await mark(check, id, { code: "not_started" }).catch(() => {});
+      if (refused(error)) await mark(check, id, { code: "not_started" }).catch(() => {});
       throw error;
     }
   }
@@ -420,11 +442,15 @@
         await new Promise(resolve => { check.wake = resolve; setTimeout(resolve, wait); });
         if (asked !== generation) return;
         const { review } = check;
+        check.unknown = false;
         try {
           const next = await (check.unsaved ? store(check) : review.source === "consens" ? askConsens(check) : askComputer(check));
-          wait = POLL_MS;
-          if (asked === generation && next !== undefined && check.review === review) take(check, next);
+          wait = check.unknown ? RETRY_MS : POLL_MS;
+          // Gone at consens' way: another device took it back, nothing failed.
+          if (asked === generation && next !== undefined && check.review === review) take(check, next, review.source === "consens" ? null : undefined);
         } catch (error) {
+          // About the check before this one.
+          if (check.review !== review) continue;
           // Refused for good: the chat or its answer is gone.
           if ([404, 409, 413, 422].includes(error?.status)) {
             check.unsaved = null;
@@ -439,14 +465,14 @@
     }
   }
 
-  // undefined: nothing new. null: there is no check of this answer.
-  function take(check, next) {
+  // `next` null: there is no check of this answer, for the reason `gone`.
+  function take(check, next, gone = { code: "" }) {
     const before = check.review;
     check.review = next;
     if (next && running(check) && notes(next) === notes(before)) return;
     if (!running(check)) {
       check.stopping = false;
-      check.problem = next ? problemOf(next) : { code: "" };
+      check.problem = next ? problemOf(next) : gone;
       // From here on the sentence under the button is known.
       if (next?.source === "consens" && ["succeeded", "partial"].includes(next.status)) App.userSettings?.set?.(EXPLAINED, true);
       if (check.problem?.code === "limit_reached") App.connect.load({ force: true });
@@ -490,14 +516,22 @@
       ({ review } = await App.connect.request("GET", atConsens(id)));
     } catch (error) {
       if (error?.status !== 404) throw error;
-      // Fetched by another device, or lost: the computer knows.
-      const kept = await mark(check, id);
-      if (kept.review?.status === "running" && Date.now() - Date.parse(since) < ORPHAN_MS) return undefined;
-      const now = kept.review?.status === "running" ? await mark(check, id, { code: "interrupted" }) : kept;
-      return read(now.review, check.answer);
+      // Fetched by another device, taken back by it, or lost: the computer
+      // knows. Only read there: writing it down again would begin it anew.
+      check.unknown = true;
+      const kept = await saved(check);
+      if (kept?.status !== "running" || kept.request_id !== id) return kept;
+      if (Date.now() - Date.parse(since) < ORPHAN_MS) return undefined;
+      return read((await mark(check, id, { code: "interrupted" })).review, check.answer);
     }
+    return arrived(check, review);
+  }
+
+  // A state from consens, with the answer to the click or later. An ended one
+  // still has to go to the chat (store).
+  function arrived(check, review) {
     const next = read(review, check.answer);
-    if (next?.status !== "running") check.unsaved = review;
+    if (next && !running({ review: next })) check.unsaved = review;
     return next;
   }
 
@@ -506,7 +540,7 @@
   async function store(check) {
     const review = check.unsaved;
     await mark(check, review.request_id, { review });
-    check.unsaved = null;
+    if (check.unsaved === review) check.unsaved = null;
     App.connect.request("DELETE", atConsens(review.request_id)).catch(() => {});
     return undefined;
   }
