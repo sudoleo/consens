@@ -131,14 +131,13 @@ test("no objection, a used-up plan, a sign-in that ended and a reply that is non
   assert.equal((await read("logout")).frame.data.code, "signed_out");
 });
 
-test("only a finished answer of the other plan, and only with both plans", async (t) => {
+test("only a finished answer, and only while the plan that wrote it is open", async (t) => {
   const { server, app, drivers } = await computer(t);
   const { chat, address } = await answered(server);
   const refused = async (body, target = address) => {
     const { status, json } = await server.ask("POST", target, body);
     return [status, json.code];
   };
-  assert.deepEqual(await refused(click({ model_id: CLAUDE })), [422, "model_unavailable"], "nobody reads over their own answer");
   assert.deepEqual(await refused(click({ model_id: "gpt-6" })), [422, "model_unavailable"]);
   assert.deepEqual(await refused(click({ client_request_id: "../x" })), [422, "invalid_request"]);
   assert.deepEqual(await refused(click(), `/agent/chats/${chat}/turns/${"0".repeat(32)}/review`), [404, "answer_unavailable"]);
@@ -185,13 +184,14 @@ test("a review goes on without a line, ends with a closed plan and with its chat
   assert.ok(app.runs.idle && app.store.gone(third.chat));
 });
 
-test("two at once, reviews included", async (t) => {
+test("four at once, and reviews leave the two answers their place", async (t) => {
   const { server, app } = await computer(t);
-  const chats = [await answered(server, "pause"), await answered(server, "pause"), await answered(server, "pause")];
-  const running = chats.slice(0, 2).map(({ address }) => server.request("POST", address, click()));
-  await until(() => app.runs.running.size === 2);
-  assert.equal((await server.ask("POST", chats[2].address, click())).json.code, "busy");
-  assert.equal((await server.ask("POST", "/agent", question(chats[2].chat, "hi"))).json.code, "busy");
+  const chats = [];
+  for (let i = 0; i < 5; i += 1) chats.push(await answered(server, "pause"));
+  const running = chats.slice(0, 4).map(({ address }) => server.request("POST", address, click()));
+  await until(() => app.runs.running.size === 4);
+  assert.equal((await server.ask("POST", chats[4].address, click())).json.code, "busy");
+  assert.equal(last(await server.ask("POST", "/agent", question(chats[4].chat, "hi"))).data.turn.status, "completed");
   app.runs.stopAll();
   await Promise.all(running.map((request) => request.finish()));
   assert.ok(app.runs.idle);

@@ -1,0 +1,302 @@
+/** The reviewer the person chose: each answer is checked once by itself and mended once by the plan that wrote it. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { ALL_CHECKS, FakeServer, computer, fullDisk, newChat, question, until } from "./helpers.mjs";
+
+const CLAUDE = "plan:claude:opus";
+const CHATGPT = "plan:chatgpt:gpt-test";
+const last = (result) => result.frames.at(-1);
+const wish = (more = {}) => ({ check: { source: "other", model_id: CHATGPT, findings_to_agent: true, ...more } });
+const turnsOf = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
+
+/** One answer with a chosen reviewer, and its turn once the review has got as far as `state`. */
+async function asked(server, text = "hi", more = wish(), chat = null) {
+  const id = chat || await newChat(server);
+  const { turn } = last(await server.ask("POST", "/agent", question(id, text, more))).data;
+  const now = async (position = turn.position) => (await turnsOf(server, id)).find((other) => other.position === position);
+  const until_ = (check) => until(async () => { const found = await now(); return check(found.agent_review) && found; });
+  return { chat: id, turn, now, until: until_, done: () => until_((review) => review && review.status !== "running" && (review.audit.feedback?.status ?? "done") === "done") };
+}
+const mending = (review) => review?.audit.feedback?.status === "checking";
+
+test("the answer stands at once, its check and one correction follow without any page", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const { chat, turn, done } = await asked(server);
+  assert.deepEqual([turn.status, turn.assistant_response, turn.agent_review.status, turn.agent_review.audit.feedback.status], ["completed", "Hello from the fake plan.", "running", "live"]);
+  const { agent_review: review, ...after } = await done();
+  assert.equal(after.assistant_response, "Hello from the real plan.");
+  assert.equal(after.consensus, after.assistant_response);
+  assert.deepEqual([review.status, review.answer_version, review.versions.map(({ text, corrects }) => [text, corrects])],
+    ["succeeded", 2, [["Hello from the fake plan.", undefined], ["Hello from the real plan.", 1]]]);
+  assert.equal(review.versions[1].hash, review.answer_hash);
+  assert.deepEqual([review.audit.claims, review.audit.unplaced.length], [[], 1], "a corrected sentence carries no mark, the note without a place stays");
+  const { feedback } = review.audit;
+  assert.deepEqual([feedback.status, feedback.skipped, feedback.counts], ["done", undefined, { delivered: 1, corrected: 1, disputed: 0, cut: 0 }]);
+  assert.deepEqual(feedback.findings.map(({ state, before, after: now }) => [state, before, now]), [["corrected", "Hello from the fake plan.", "Hello from the real plan."]]);
+  assert.ok(app.runs.idle);
+  // One review and one correction, by the session that answered, as a copy that can touch nothing.
+  assert.equal(drivers.chatgpt.log.length, 1);
+  assert.deepEqual(drivers.claude.log.map(({ mend, session }) => [Boolean(mend), session]), [[false, ""], [true, drivers.claude.log[0].id]]);
+  assert.ok(!fs.existsSync(drivers.claude.log[1].copy));
+  // The session does not know the new sentence, so the next message says it, and nothing is said twice.
+  await server.ask("POST", "/agent", question(chat, "go on"));
+  assert.match(drivers.claude.log[2].text, /"after":"Hello from the real plan\."[^]*go on$/);
+  assert.equal(drivers.claude.log[2].id, drivers.claude.log[0].id);
+  await server.ask("POST", "/agent", question(chat, "and on"));
+  assert.equal(drivers.claude.log[3].text, "and on");
+});
+
+test("the plan that answers can check itself, in a session of its own", async (t) => {
+  const { server, drivers } = await computer(t);
+  const { done } = await asked(server, "hi", { check: { source: "same", model_id: "plan:claude:sonnet", reasoning_effort: "low", reviewer_instructions: "  Look at the plan.  " } });
+  const { agent_review: review } = await done();
+  assert.deepEqual([review.audit.reviewers[0].provider, review.audit.claims.length, review.audit.feedback], ["anthropic", 1, undefined]);
+  const [, reader] = drivers.claude.log;
+  assert.deepEqual([drivers.claude.log.length, reader.review, reader.session, reader.model, reader.effort], [2, true, "", "sonnet", "low"]);
+  assert.match(reader.instructions, /<user_instructions>\nLook at the plan\.\n<\/user_instructions>\n\nReply with only/);
+});
+
+test("consens reads, this computer mends", async (t) => {
+  const { server, drivers } = await computer(t);
+  const { chat, turn, now, done } = await asked(server, "hi", wish({ source: "consens", model_id: undefined }));
+  assert.deepEqual([turn.agent_review, turn.agent_settings.check], [undefined, "consens"], "the page begins it");
+  const address = `/agent/chats/${chat}/turns/${turn.id}/review`;
+  const { json: begun } = await server.ask("PATCH", address, { request_id: "check-1", findings_to_agent: true });
+  assert.equal(begun.request.answer, "Hello from the fake plan.");
+  // Another window that saw the answer end is told of the first one's.
+  const { json: other } = await server.ask("PATCH", address, { request_id: "check-2", findings_to_agent: true });
+  assert.deepEqual([other.request, other.review.request_id], [undefined, "check-1"]);
+  const voice = (model, mark, note) => ({ model, kind: "doubtful", note, mark, target: "the fake plan." });
+  const review = {
+    ...begun.review, status: "partial",
+    audit: {
+      reviewers: [["gemini", "completed"], ["mistral", "completed"], ["deepseek", "failed"]].map(([provider, status]) => ({ provider, provider_label: provider, model: {}, status })),
+      claims: [{ anchor: "Hello from the fake plan.", kind: "doubtful", sentence_id: 1, anchor_occurrence: 0, dissent: [voice("gemini", 1, "It is real."), voice("mistral", 2, "It is imagined.")] }], unplaced: [],
+    },
+  };
+  const { json: kept } = await server.ask("PATCH", address, { request_id: "check-1", review });
+  assert.equal(kept.review.audit.feedback.status, "checking");
+  // The same result once more, from another device, starts nothing.
+  await server.ask("PATCH", address, { request_id: "check-1", review });
+  const { agent_review: ended, assistant_response: text } = await done();
+  assert.deepEqual([ended.status, text, ended.audit.feedback.findings[0].voices, ended.audit.feedback.findings[0].notes.length], ["partial", "Hello from the real plan.", 2, 2]);
+  assert.equal(drivers.claude.log.length, 2);
+  assert.equal(drivers.chatgpt.log.length, 0);
+  assert.match(drivers.claude.log[1].text, /"reviewers":2/);
+  assert.equal((await now()).agent_review.audit.reviewers[2].status, "failed");
+});
+
+test("no notes, no second request; a sentence that stands keeps its mark and gets the reason", async (t) => {
+  const { server, drivers } = await computer(t);
+  const clean = (await (await asked(server, "clean")).done()).agent_review;
+  assert.deepEqual([clean.audit.feedback.status, clean.audit.feedback.findings, drivers.claude.log.length], ["done", [], 1]);
+  drivers.claude.mends = "stands";
+  const turn = await (await asked(server)).done();
+  const [finding] = turn.agent_review.audit.feedback.findings;
+  assert.deepEqual([turn.assistant_response, finding.state, finding.reason, turn.agent_review.audit.claims[0].dissent[0].finding, turn.agent_review.versions.length],
+    ["Hello from the fake plan.", "disputed", "It is meant that way.", finding.id, 1]);
+});
+
+for (const [mends, skipped] of [["quota", "limit_reached"], ["garbled", "unreadable"], ["crash", "failed"]]) {
+  test(`a correction that ends in ${skipped} leaves the answer and its marks`, async (t) => {
+    const { server, drivers, app } = await computer(t);
+    drivers.claude.mends = mends;
+    const { agent_review: review, assistant_response: text } = await (await asked(server)).done();
+    assert.deepEqual([text, review.status, review.audit.feedback.skipped, review.audit.feedback.findings[0].state, review.audit.claims[0].dissent.length],
+      ["Hello from the fake plan.", "succeeded", skipped, "open", 1]);
+    assert.equal(drivers.claude.log.length, 2, "nothing is tried a second time");
+    assert.equal(app.providers.states.claude.state, mends === "quota" ? "limited" : "ready");
+  });
+}
+
+test("the reviewer's plan runs out during the check, and then nobody is asked in vain", async (t) => {
+  const { server, drivers } = await computer(t);
+  const { agent_review: review } = await (await asked(server, "quota")).done();
+  assert.deepEqual([review.status, review.audit.reviewers[0].failure.code, review.audit.feedback.status], ["failed", "limit_reached", "done"]);
+  const { turn } = await asked(server);
+  assert.equal(turn.agent_review, undefined);
+  assert.equal(drivers.chatgpt.log.length, 1);
+});
+
+test("the author's plan is known to be used up: the marks show at once", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const { chat, turn, done } = await asked(server, "pause");
+  app.providers.outcome("claude", { k: "failed", code: "limit_reached", resets_at: 1_900_000_000 });
+  app.reviews ||= app.api.reviews;
+  const finished = drivers.chatgpt.log.length;
+  await server.ask("POST", `/agent/chats/${chat}/requests/${turn.agent_review.request_id}/stop`, {});
+  assert.equal((await done()).agent_review.status, "cancelled");
+  assert.equal(finished, 1);
+  assert.equal(app.api.reviews.mender.refusal(app.store.findTurn(chat, turn.id)), "limit_reached");
+});
+
+test("a new message ends the correction and is answered at once", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  drivers.claude.mends = "pause";
+  const { chat, until: reached, now } = await asked(server);
+  await reached(mending);
+  const next = last(await server.ask("POST", "/agent", question(chat, "never mind"))).data.turn;
+  assert.equal(next.status, "completed");
+  await until(() => app.runs.idle);
+  const { agent_review: review, assistant_response: text } = await now(1);
+  assert.deepEqual([text, review.audit.feedback.skipped, review.audit.feedback.findings[0].state, review.audit.claims.length], ["Hello from the fake plan.", "newer_message", "open", 1]);
+});
+
+test("a new message during the check leaves the check, and the correction does not come", async (t) => {
+  const { server, drivers, app } = await computer(t, { pace: 60 });
+  const first = await asked(server);
+  const second = await asked(server, "clean", wish(), first.chat);
+  await until(() => app.runs.idle);
+  const { agent_review: review } = await first.now(1);
+  assert.deepEqual([review.status, review.audit.feedback.skipped, review.audit.claims.length], ["succeeded", "newer_message", 1]);
+  assert.equal((await second.now()).agent_review.status, "succeeded", "both answers are checked, side by side");
+  assert.ok(!drivers.claude.log.some(({ mend }) => mend));
+});
+
+test("Stop ends the correction, not the review; a stopped or failed answer is never checked", async (t) => {
+  const { server, drivers } = await computer(t);
+  drivers.claude.mends = "pause";
+  const { chat, turn, until: reached, done } = await asked(server);
+  await reached(mending);
+  await server.ask("POST", `/agent/chats/${chat}/requests/${turn.agent_review.request_id}/stop`, {});
+  const { agent_review: review } = await done();
+  assert.deepEqual([review.status, review.audit.feedback.skipped, review.audit.claims.length], ["succeeded", "stopped", 1]);
+  const other = await newChat(server);
+  const body = question(other, "slow", wish());
+  const running = server.request("POST", "/agent", body);
+  await until(() => running.text().includes(" 1"));
+  await server.ask("POST", `/agent/chats/${other}/requests/${body.client_request_id}/stop`, {});
+  await running.finish();
+  const failed = await newChat(server);
+  await server.ask("POST", "/agent", question(failed, "crash", wish()));
+  for (const id of [other, failed]) assert.equal((await turnsOf(server, id))[0].agent_review, undefined);
+  assert.equal(drivers.chatgpt.log.length, 1);
+});
+
+test("this program ends during the check or the correction: what was found stays, nothing is made up for", async (t) => {
+  const { server, drivers, app, home } = await computer(t);
+  const checking = await asked(server, "pause");
+  drivers.claude.mends = "pause";
+  const correcting = await asked(server);
+  await correcting.until(mending);
+  await app.stop();
+  const again = await computer(t, { server, home });
+  const [{ agent_review: cut }] = await turnsOf(server, checking.chat);
+  assert.deepEqual([cut.status, cut.audit.reviewers[0].failure.code, cut.audit.feedback.status], ["failed", "interrupted", "done"]);
+  const [{ agent_review: found, assistant_response: text }] = await turnsOf(server, correcting.chat);
+  assert.deepEqual([text, found.status, found.audit.feedback.skipped, found.audit.claims.length], ["Hello from the fake plan.", "succeeded", "run_interrupted", 1]);
+  assert.ok(again.app.runs.idle && !again.drivers.chatgpt.log.length && !again.drivers.claude.log.length);
+});
+
+test("a crash in the middle reads as cut off, not as running", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  drivers.claude.mends = "pause";
+  const { chat, turn, until: reached } = await asked(server);
+  await reached(mending);
+  const saved = structuredClone(app.store.findTurn(chat, turn.id));
+  await app.stop();
+  const other = await computer(t, { start: false });
+  other.app.store.save({ ...app.store.get(chat), running: 0 });
+  other.app.store.saveTurn(saved);
+  const { agent_review: review } = other.app.api.shown(other.app.store.findTurn(chat, turn.id));
+  assert.deepEqual([review.audit.feedback.status, review.audit.feedback.skipped, review.audit.feedback.findings[0].state], ["done", "run_interrupted", "open"]);
+});
+
+test("the line may be down the whole time", async (t) => {
+  const { server, app, drivers } = await computer(t, { pace: 40 });
+  const { now } = await asked(server);
+  server.cut();
+  await until(() => drivers.claude.log.length === 2 && app.runs.idle && app.link.up);
+  assert.equal((await now()).assistant_response, "Hello from the real plan.");
+});
+
+test("the operator closes one way, and the answer still comes", async (t) => {
+  const { server, drivers, app } = await computer(t, { server: await FakeServer.open(t, { checks: { claude: ["consens"], chatgpt: ["other", "same", "consens"] } }) });
+  const { turn } = await asked(server);
+  assert.deepEqual([turn.status, turn.agent_review], ["completed", undefined]);
+  // The button still works.
+  const click = await server.ask("POST", `/agent/chats/${turn.chat_id || (await server.ask("GET", "/bookmarks")).json.bookmarks[0].id}/turns/${turn.id}/review`, { model_id: CHATGPT, client_request_id: "click" });
+  assert.equal(last(click).data.review.status, "succeeded");
+  server.welcome({ checks: ALL_CHECKS });
+  await until(() => app.checks.may("claude", "other"));
+  assert.equal((await asked(server)).turn.agent_review.status, "running");
+  // A server from before says nothing: then nothing begins by itself.
+  server.welcome({ checks: undefined });
+  await until(() => !app.checks.may("claude", "other"));
+  assert.equal((await asked(server)).turn.agent_review, undefined);
+  await until(() => app.runs.idle);
+  assert.equal(drivers.chatgpt.log.length, 2);
+});
+
+test("a wish that does not fit never keeps the answer from coming", async (t) => {
+  const { server, drivers } = await computer(t);
+  for (const check of ["yes", [], { source: "both" }, { source: "other" }, { source: "other", model_id: CLAUDE }, { source: "same", model_id: CHATGPT },
+    { source: "other", model_id: "plan:chatgpt:gone" }, { source: "other", model_id: "plan:chatgpt:--danger" }, { source: "other", model_id: CHATGPT, reasoning_effort: "huge" }]) {
+    const { turn } = await asked(server, "hi", { check });
+    assert.deepEqual([turn.status, turn.agent_review, turn.agent_settings.check], ["completed", undefined, undefined], JSON.stringify(check));
+  }
+  drivers.chatgpt.signedIn = false;
+  assert.equal(drivers.chatgpt.log.length, 0);
+});
+
+test("checks take no place from answers", async (t) => {
+  const { server, app } = await computer(t);
+  for (let i = 0; i < 3; i += 1) await asked(server, "pause");
+  assert.equal(app.runs.running.size, 3);
+  const both = [await newChat(server), await newChat(server)].map((chat) => server.request("POST", "/agent", question(chat, "slow")));
+  await until(() => both.every((one) => one.text().includes("started")));
+  assert.equal((await server.ask("POST", "/agent", question(await newChat(server), "hi"))).json.code, "busy");
+  await Promise.all(both.map((one) => one.finish()));
+  app.runs.stopAll();
+  await until(() => app.runs.idle);
+});
+
+test("a temporary chat is checked like any other and leaves nothing behind", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  drivers.claude.mends = "pause";
+  const { chat, until: reached } = await asked(server, "hi", wish(), await newChat(server, { temporary: true }));
+  await reached(mending);
+  const { copy } = drivers.claude.log[1];
+  await server.ask("DELETE", `/chats/${chat}`);
+  await until(() => app.runs.idle && !fs.existsSync(copy));
+  assert.ok(!fs.existsSync(app.store.path(chat)));
+});
+
+test("an answer with files is mended in its words only", async (t) => {
+  const { server, app } = await computer(t);
+  const { chat, done } = await asked(server, "file");
+  const { assistant_response: text, agent_activity: steps } = await done();
+  assert.equal(text, "Hello from the real plan.");
+  const folder = path.join(app.store.get(chat).folder);
+  assert.deepEqual([fs.readdirSync(folder), fs.readFileSync(path.join(folder, "ergebnis.csv"), "utf8")], [["ergebnis.csv"], "a,b\n1,2\n"]);
+  assert.ok(steps.some((step) => step.name === "vm_share_file"));
+});
+
+test("a click mends the last answer only, and only when the page says so", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const turns = [];
+  for (const text of ["one", "two"]) turns.push(last(await server.ask("POST", "/agent", question(chat, text))).data.turn);
+  const click = async (turn, more) => last(await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { model_id: CHATGPT, client_request_id: `click-${turn.position}`, ...more })).data.review;
+  assert.equal((await click(turns[0], { findings_to_agent: true })).audit.feedback.skipped, "newer_message");
+  const review = await click(turns[1], { findings_to_agent: true });
+  assert.equal(review.versions.at(-1).text, "Hello from the real plan.");
+  assert.equal(drivers.claude.log.filter(({ mend }) => mend).length, 1);
+});
+
+test("no room on the disk: the correction is kept and written later", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  drivers.claude.mends = "pause";
+  const { chat, turn, until: reached, now } = await asked(server);
+  await reached(mending);
+  const free = fullDisk(t);
+  drivers.claude.mends = "";
+  await until(() => app.runs.idle);
+  assert.equal((await now()).assistant_response, "Hello from the real plan.");
+  free();
+  app.store.flush();
+  assert.equal(JSON.parse(fs.readFileSync(path.join(app.store.path(chat), "turns", "000001.json"), "utf8")).id, turn.id);
+});

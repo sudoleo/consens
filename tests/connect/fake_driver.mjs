@@ -16,6 +16,10 @@
  * Reading over the answer to such a question (connect/review.mjs), it marks two
  * places, or: quota (used up), logout (signed out), clean (no objection),
  * garbled (no review at all), pause (nothing until stopped).
+ *
+ * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
+ * "" corrects the first finding and says why the others stand, or: stands,
+ * garbled, quota, pause, crash.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -48,6 +52,20 @@ export class FakeSession {
     const wants = (word) => question.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
+    if (this.options.mend) {
+      const { findings } = JSON.parse(text.slice(text.indexOf('{"findings"'), text.indexOf("\n\nFor each finding")));
+      while (this.options.mends() === "pause" && !this.stopping && this.alive) await sleep(5);
+      const how = this.options.mends();
+      if (this.stopping) return failed("cancelled");
+      if (how === "quota") {
+        limits(1);
+        return failed("limit_reached", { resets_at: 1_900_000_000 });
+      }
+      if (how === "crash") return failed("provider_error");
+      await sleep(this.options.pace ?? 200);
+      const reply = findings.map(({ id, sentence }, i) => (i || how === "stands" ? { id, stands: "It is meant that way." } : { id, sentence: sentence.replace("fake", "real") }));
+      return { k: "done", session: "a copy", model: this.options.model, text: how === "garbled" ? "Done!" : JSON.stringify({ findings: reply }) };
+    }
     if (this.options.review) {
       if (wants("quota")) {
         limits(1);
@@ -136,7 +154,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [] });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [], mends: "" });
   }
 
   async look() {
@@ -154,7 +172,7 @@ export class FakeDriver {
     } : undefined;
   }
 
-  async open(options) { return new FakeSession({ ...options, pace: this.pace }, this.log); }
+  async open(options) { return new FakeSession({ ...options, pace: this.pace, mends: () => this.mends }, this.log); }
 
   async login(progress) {
     progress("signing_in");

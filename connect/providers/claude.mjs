@@ -9,7 +9,7 @@ import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
+import { accessEnv, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
 import { claudeWrote } from "../wrote.mjs";
@@ -237,7 +237,10 @@ export class ClaudeTurn {
     }
     const usage = event.usage || {};
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
+    this.emit({
+      k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0,
+      cached_tokens: usage.cache_read_input_tokens || 0, stored_tokens: usage.cache_creation_input_tokens || 0,
+    });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
@@ -260,7 +263,7 @@ export function startFailure(stderr) {
 
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, mend = false, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
     this.turn = null;
     Object.assign(this, { workspace, access, commands });
     /** Its questions that are still open, with what takes each one back. */
@@ -268,12 +271,12 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : claudeSettings({ workspace: realFolder(workspace) || workspace, tmp, commands, access })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings() : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access })));
     const gitFile = path.join(tmp, GIT_CONFIG);
     if (access !== "all") writePrivate(gitFile, gitConfig(access));
     if (promptFile) writePrivate(promptFile, instructions);
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort })
-      : claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });
+      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, model, effort, session, commands, access, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {

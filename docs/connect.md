@@ -708,9 +708,11 @@ Prüfung, wenn ein Prüfer gewählt ist (dort stand, wer zahlt); die Oberfläche
   `tests/connect/corrections.test.mjs` misst das Programm daran (erneuern mit
   `CONNECT_MARKS_WRITE=1`).
 - **Er ändert nur Sätze der Antwort.** Das Programm setzt nur die genannten Sätze ein, und
-  nur, wenn Form, Bilder und Verweise stimmen. Ein neuer Verweis zählt nicht, auch nicht
-  auf die Quelle eines Prüfers: Ob es die Seite gibt, müsste jemand nachsehen, und dafür
-  geht das Programm nicht ins Netz.
+  nur, wenn Form, Bilder und Verweise stimmen. Verweisen darf ein Satz auf Seiten, die er
+  schon nannte oder die ein Prüfer in seiner Anmerkung dazu als Quelle nennt. Jeder andere
+  neue Verweis lässt nur diesen einen Satz, wie er war, samt Marke. Anders als am Server
+  wird nicht nachgesehen, ob es die Seite gibt: Das Programm öffnet keine Adresse, die ein
+  Modell nennt, weil eine Adresse den Chat hinaustragen kann.
 - **Keine Werkzeuge, keine Dateien, keine Befehle.** Die Sitzung wird dafür als Kopie
   geöffnet, das Gespräch beim Anbieter bleibt, wie es war.
   - Claude Code: `--fork-session --no-session-persistence`, jedes Werkzeug fragt, und

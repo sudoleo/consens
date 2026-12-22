@@ -5,6 +5,7 @@
 import { randomBytes } from "node:crypto";
 
 import { LEVELS, Refusal, above, keyed, publicProject } from "./access.mjs";
+import { ownWords } from "./checks.mjs";
 import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn, turnId } from "./frames.mjs";
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
@@ -35,8 +36,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, providers, access, undo, terminal = false, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, providers, access, undo, terminal, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, undo, terminal = false, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, undo, terminal, forgetSessions, log });
     const chat = "([0-9a-f]{32})";
     const part = "([^/]{1,200})";
     this.routes = [
@@ -199,7 +200,7 @@ export class Api {
       place, device, signed,
       request, question, provider, model, label: this.providers.label(provider, model), files,
       effort: effortId === "default" ? "" : effortId, modelId: body.model_id, effortId,
-      timezone: typeof body.timezone === "string" ? body.timezone : "",
+      timezone: typeof body.timezone === "string" ? body.timezone : "", check: this.checks.read(body.check, provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
@@ -238,10 +239,10 @@ export class Api {
     if (!ours && this.reviews.stands(turn, request)) return reviewed(turn);
     const closed = this.unreviewable(turn);
     if (closed) return closed;
-    return reviewed(ours ? turn : this.reviews.begin(turn, request), { request: reviewMaterial(turn, this.reviews.before(turn)) });
+    return reviewed(ours ? turn : this.reviews.begin(turn, request, { mend: body.findings_to_agent === true }), { request: reviewMaterial(turn, this.reviews.before(turn)) });
   }
 
-  /** The other plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
+  /** A plan reads over an answer. A review that runs or is there already is shown and never paid for again. */
   async review({ json: body }, id, turnId) {
     const request = body.client_request_id;
     const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
@@ -255,10 +256,11 @@ export class Api {
     if (this.reviews.stands(turn, request)) return reviewed(turn);
     const closed = this.unreviewable(turn);
     if (closed) return closed;
-    if (turn.provider === provider) return refuse(422, "model_unavailable");
-    const refusal = this.reviews.refusal(id, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
+    const refusal = this.reviews.refusal(turn, request) || this.providers.unready(turn.provider) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal);
-    const live = this.reviews.start(id, turn, { request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId });
+    const live = this.reviews.start(turn, {
+      mend: body.findings_to_agent === true, own: ownWords(body.reviewer_instructions), request, provider, model, label: this.providers.label(provider, model), effort: effortId === "default" ? "" : effortId,
+    });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
   }
 

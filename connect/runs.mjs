@@ -11,6 +11,7 @@ import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
+import { followUp } from "./corrections.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { overlap } from "./places.mjs";
 import { deriveTitle, sessionsOf } from "./store.mjs";
@@ -47,6 +48,14 @@ export class Runs {
     this.leaving = new Set();
     this.stopped = new Map();
     this.known = { at: 0, value: {} };
+    /** What happens with an answer once it stands (checks.mjs). */
+    this.after = null;
+  }
+
+  /** No review more: they always leave the answers their place. */
+  get full() {
+    const reviews = [...this.running.values()].filter((run) => run.apart).length;
+    return Boolean(this.shut) || this.running.size >= OPEN || reviews >= OPEN - AT_ONCE;
   }
 
   get idle() {
@@ -68,13 +77,13 @@ export class Runs {
     }
   }
 
-  /** null, or the code of the reason why no answer can start now. `key`: a review's place in `running` (review.mjs). */
+  /** null, or the code of the reason why nothing can start now. `key`: a review's place in `running` (review.mjs); it takes none from an answer. */
   refusal(chat, request, key = chat) {
     // Whoever still waited for something while this program began to close.
     if (this.shut) return "device_offline";
     if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
-    const working = [...this.running.values()].filter((run) => !run.holds?.open).length;
-    return this.running.has(key) || working >= AT_ONCE || this.running.size >= OPEN ? "busy" : null;
+    const working = [...this.running.values()].filter((run) => !run.apart && !run.holds?.open).length;
+    return this.running.has(key) || this.running.size >= OPEN || (key === chat ? working >= AT_ONCE : this.full) ? "busy" : null;
   }
 
   /** Whether an answer works in this folder, above it or in it. */
@@ -89,7 +98,7 @@ export class Runs {
     run.finished = run.work();
   }
 
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "", signed = false }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "", signed = false, check = null }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const { path: folder, ...project } = place;
@@ -98,6 +107,8 @@ export class Runs {
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
       selection: { model_id: modelId, reasoning_effort: effortId }, project: publicProject({ ...chat, project }), ...(chat.temporary ? { temporary: true } : {}),
+      // The page that sees this answer end has consens check it.
+      ...(check?.source === "consens" ? { check: "consens" } : {}),
     };
     const turn = {
       schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
@@ -114,7 +125,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, folder, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, check, folder, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
     run.holds = new Holds({
       signed: keyed(chat), show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       remembered: () => this.store.get(chatId)?.allowed || {},
@@ -126,6 +137,7 @@ export class Runs {
       this.end(run, { k: "failed", code: run.stopping || (noSpace(error) ? "disk_full" : error?.code) });
     });
     writer.accepted();
+    this.after?.begun(chatId);
     this.launch(chatId, run);
     return live;
   }
@@ -296,10 +308,13 @@ export class Runs {
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
-      entry = { key, chat: chatId, provider, tmp, place, session: null };
+      const opened = {
+        chat: chatId, workspace: folder, model, effort, commands, access: place.access, home: this.store.path(chatId),
+        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }),
+      };
+      entry = { key, chat: chatId, provider, tmp, place, opened, session: null };
       const opening = this.drivers[provider].open({
-        chat: chatId, workspace: folder, tmp, model, effort, commands, access: place.access, session: known?.id || "",
-        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }), home: this.store.path(chatId),
+        ...opened, tmp, session: known?.id || "",
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation moves the session into warm.
         onIdleLimits: (windows) => {
@@ -342,7 +357,8 @@ export class Runs {
     const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
     const changes = last?.changes && this.undo ? this.undo.shown(last).changes : null;
     const undone = changes?.undo === "undone" || changes?.files.some(({ kept }) => kept === "failed");
-    const question = undone ? `[The person took back the file changes of the answer before this message.]\n\n${asked}` : asked;
+    const told = followUp(last, (known?.seen || 0) >= turn.position - 1);
+    const question = [undone ? "[The person took back the file changes of the answer before this message.]" : "", told, asked].filter(Boolean).join("\n\n");
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
@@ -454,6 +470,7 @@ export class Runs {
     this.keepWarm(run);
     this.onOutcome(run.provider, said, run.startedAt);
     if (said.code === "limit_reached") this.giveUp(run.provider, said);
+    this.after?.ended(run);
     this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
   }
 
@@ -473,10 +490,12 @@ export class Runs {
     }
     let failure = result.k === "done" ? null : result;
     let saved = this.close(chat, turn, failure);
+    if (!failure) this.after?.concluding(run, turn);
     const error = this.store.keep(saved, turn);
     if (error) {
       this.log("save_failed", { chat: run.chat, error: error.code || error.name });
       failure ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
+      delete turn.agent_review;
       saved = this.close(chat, turn, failure);
       this.store.keep(saved, turn);
     }

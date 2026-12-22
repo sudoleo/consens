@@ -19,7 +19,7 @@ const MIN_SENTENCE_WORDS = 3;
 const CELL_PART_CHARS = 12;
 
 export const KINDS = ["wrong", "doubtful", "incomplete"];
-const severity = (kind) => KINDS.length - KINDS.indexOf(kind);
+export const severity = (kind) => KINDS.length - KINDS.indexOf(kind);
 const KIND_WORDS = {
   wrong: ["wrong", "false", "incorrect", "inaccurate", "error"],
   doubtful: ["doubtful", "doubt", "questionable", "uncertain", "unsupported", "unverified", "outdated", "overstated", "misleading"],
@@ -28,7 +28,7 @@ const KIND_WORDS = {
 const KIND_OF = new Map(Object.entries(KIND_WORDS).flatMap(([kind, words]) => words.map((word) => [word, kind])));
 
 /** The server counts characters, JavaScript halves of them. */
-const shorten = (text, limit, end) => {
+export const shorten = (text, limit, end) => {
   if (text.length <= limit) return text;
   const chars = Array.from(text);
   return chars.length <= limit ? text : chars.slice(0, limit - end.length).join("").trimEnd() + end;
@@ -107,7 +107,7 @@ function single(text) {
   return found.value;
 }
 
-function readReply(text) {
+export function readReply(text) {
   const raw = text.trim().replace(/^```[A-Za-z]*\s*|\s*```\s*$/g, "");
   const first = raw.indexOf("{");
   for (const candidate of [raw, first < 0 ? "" : raw.slice(first, raw.lastIndexOf("}") + 1)]) {
@@ -181,7 +181,7 @@ const COMBINING = /^\p{Mn}$/u;
 const WORD = /^[\p{L}\p{N}]$/u;
 
 /** Upper case first, as "ß" and "SS" are the same word; the dotless "ı" is a letter of its own. */
-const fold = (text) => text.replace(/[^ı]/gu, (char) => char.toUpperCase().toLowerCase());
+export const fold = (text) => text.replace(/[^ı]/gu, (char) => char.toUpperCase().toLowerCase());
 
 /** `text` without case, Markdown and kinds of quotes or spaces, and for each of its characters where it came from. */
 function searchForm(text) {
@@ -223,8 +223,8 @@ function anchorForm(anchor) {
   return searchForm(trimEdges(text)).form.trim();
 }
 
-const charAt = (text, at) => String.fromCodePoint(text.codePointAt(at));
-const charBefore = (text, at) => (at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) ? text.slice(at - 2, at) : text[at - 1]);
+export const charAt = (text, at) => String.fromCodePoint(text.codePointAt(at));
+export const charBefore = (text, at) => (at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) ? text.slice(at - 2, at) : text[at - 1]);
 
 function locateIn(message, start, end) {
   const { form, origin } = searchForm(message);
@@ -473,14 +473,24 @@ const shownSentence = (text) => text.trim()
 
 const clip = (text, limit) => shorten(text.trim(), limit, "...");
 
+/** The answer's sentences and what a claim says to name one of them. */
+export function sentenceIndex(answer) {
+  const spans = sentencesOf(answer);
+  const anchors = spans.map(([from, to]) => clip(answer.slice(from, to), ANCHOR_CHARS));
+  const name = (index) => {
+    const shown = shownSentence(anchors[index]);
+    return { anchor: anchors[index], sentence_id: index + 1, anchor_occurrence: anchors.slice(0, index).filter((other) => shownSentence(other) === shown).length };
+  };
+  return { spans, name };
+}
+
 /**
  * One reviewer's marks on the sentences of `answer`, in the page's shape:
  * `claims`, one per marked sentence, and `unplaced`, the marks whose words the
  * answer does not hold, holds twice or only where nothing can be marked.
  */
 export function placeMarks(answer, model, marks) {
-  const spans = sentencesOf(answer);
-  const anchors = spans.map(([from, to]) => clip(answer.slice(from, to), ANCHOR_CHARS));
+  const { spans, name } = sentenceIndex(answer);
   const claims = new Map();
   const unplaced = [];
   marks.forEach((mark, at) => {
@@ -494,11 +504,8 @@ export function placeMarks(answer, model, marks) {
     }
     for (const { index, from, to, place } of hits) {
       if (!claims.has(index)) {
-        const shown = shownSentence(anchors[index]);
-        claims.set(index, {
-          anchor: anchors[index], audit: true, kind: mark.kind, agree: [], dissent: [],
-          sentence_id: index + 1, anchor_occurrence: anchors.slice(0, index).filter((other) => shownSentence(other) === shown).length,
-        });
+        const { anchor, ...place } = name(index);
+        claims.set(index, { anchor, audit: true, kind: mark.kind, agree: [], dissent: [], ...place });
       }
       const claim = claims.get(index);
       const target = clip(answer.slice(Math.max(place[0], from), Math.min(place[1], to)).replace(LINK, "$1"), TARGET_CHARS);

@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { iso } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
-import { readJson, writeJson, writePrivate } from "../paths.mjs";
+import { privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
@@ -71,10 +71,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions, review }) {
+  async open({ workspace, tmp, model, effort, commands, access, session, instructions, review, mend }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions, review, proxy });
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions, review, mend, proxy });
   }
 
   /**
@@ -115,6 +115,15 @@ function passOn(from, to) {
   if (ours <= theirs) return;
   writePrivate(to, fs.readFileSync(from));
   fs.utimesSync(to, new Date(ours), new Date(ours));
+}
+
+/** Codex goes on with a thread it finds under its home. A copy leaves the chat's own record as it is. */
+export function copyThread(from, to, thread) {
+  const name = fs.readdirSync(path.join(from, "sessions"), { recursive: true }).find((file) => file.endsWith(`-${thread}.jsonl`));
+  if (!name) throw Object.assign(new Error("session"), { code: "session_lost" });
+  const target = path.join(to, "sessions", name);
+  privateDir(path.dirname(target));
+  writePrivate(target, fs.readFileSync(path.join(from, "sessions", name)));
 }
 
 /**
@@ -162,14 +171,18 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions, home, review, onIdleLimits }) {
+  async open({ workspace, tmp, model, effort, commands, access, session, instructions, home, review, mend, copy, onIdleLimits }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
-    const codexHome = path.join(home, "codex");
+    const codexHome = path.join(mend ? copy : home, "codex");
+    if (mend) copyThread(path.join(home, "codex"), codexHome, session);
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, access, session, instructions, review, onIdleLimits, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({
+      command, codexHome, workspace: mend ? privateDir(path.join(copy, "empty")) : workspace, tmp, model, effort, session, instructions, onIdleLimits, tokenCommand: this.tokenCommand,
+      ...(mend ? { commands: "", mend } : { commands, access, review }),
+    });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;
   }
@@ -370,6 +383,11 @@ export class Providers {
     const { state, detail } = this.states[id];
     if (state === "error") return detail || "provider_error";
     return ["ready", "limited"].includes(state) ? null : "signed_out";
+  }
+
+  /** Known to be used up: nothing is asked in vain by itself. */
+  usedUp(id) {
+    return this.states[id].state === "limited" && (this.freeAt[id] || 0) > Date.now();
   }
 
   /** null, or why this model cannot be asked. */

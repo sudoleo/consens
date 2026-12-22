@@ -1,0 +1,138 @@
+/**
+ * After a review the plan that answered mends its own answer, once: every note
+ * on it goes back to the session it came from, and the sentences that come back
+ * replace the old ones (corrections.mjs). The session is opened as a copy that
+ * can touch nothing and is gone afterwards. Whatever goes wrong, the answer and
+ * its marks stay as reviewed.
+ */
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+
+import { correctable, correctedAnswer, correctionRequest, movedMarks, publicFinding, readCorrections, register } from "./corrections.mjs";
+import { hashOf } from "./frames.mjs";
+import { privateDir, sweep } from "./paths.mjs";
+
+/** As long as consens' own agent gets; the page waits a little longer (agent-review.js CHECKING_LIMIT_MS). */
+const LONGEST = 120_000;
+const KEPT = 20;
+
+/** `audit.feedback` of a review whose notes are to go back. Until it is "done" the page shows no marks. */
+export const wanted = () => ({ status: "live", findings: [], counts: { delivered: 0, corrected: 0, disputed: 0, cut: 0 } });
+
+/** The review with its pass over, for the reason `skipped`: what was being checked is open again. */
+export function closed(review, skipped = "") {
+  const { feedback } = review.audit;
+  if (!feedback || feedback.status === "done") return review;
+  const findings = feedback.findings.map((finding) => (finding.state === "checking" ? { ...finding, state: "open" } : finding));
+  return { ...review, audit: { ...review.audit, feedback: { ...feedback, status: "done", ...(skipped ? { skipped } : {}), findings } } };
+}
+
+const WHY = { cancelled: "stopped", newer_message: "newer_message", limit_reached: "limit_reached", late: "no_time" };
+
+export class Mender {
+  constructor(runs, providers, { longest = LONGEST } = {}) {
+    Object.assign(this, { runs, providers, longest });
+    /** chat -> how the session of its last answer was opened. Only in memory: after a restart nothing is mended. */
+    this.opened = new Map();
+  }
+
+  /** The chat goes on: its last answer is no longer the last word of the session. */
+  forget(chat) {
+    this.opened.delete(chat);
+  }
+
+  answered({ chat, turn, entry }) {
+    this.opened.delete(chat);
+    if (!entry?.opened) return;
+    this.opened.set(chat, { turn: turn.id, ...entry.opened });
+    if (this.opened.size > KEPT) this.opened.delete(this.opened.keys().next().value);
+  }
+
+  /** Why this answer cannot be mended now, or "". */
+  refusal(turn) {
+    const { runs, providers } = this;
+    const chat = runs.store.get(turn.chat_id);
+    if (!chat || runs.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
+    const session = chat.sessions?.[turn.provider];
+    if (this.opened.get(chat.id)?.turn !== turn.id || !session?.id || session.seen !== turn.position || runs.shut) return "unavailable";
+    if (providers.usedUp(turn.provider)) return "limit_reached";
+    return providers.unready(turn.provider) ? "unavailable" : "";
+  }
+
+  /**
+   * The finished review as it stands before the pass: with `pass`, what the
+   * author gets, or closed because there is nothing to mend or no way to.
+   */
+  prepare(turn, review) {
+    if (review.audit.feedback?.status !== "live") return { review };
+    if (!["succeeded", "partial"].includes(review.status)) return { review: closed(review) };
+    const { findings, claims, unplaced } = register({ claims: review.audit.claims || [], unplaced: review.audit.unplaced || [] });
+    const { due, cut, items } = correctable(turn.assistant_response, findings);
+    const named = { ...review, audit: { ...review.audit, claims, unplaced, feedback: { ...review.audit.feedback, findings: findings.map(publicFinding) } } };
+    const refusal = due.length ? this.refusal(turn) : "";
+    if (!due.length || refusal) return { review: closed(named, refusal) };
+    due.forEach((finding) => Object.assign(finding, { state: "checking", delivered: "final" }));
+    cut.forEach((finding) => { finding.delivered = "cut"; });
+    const feedback = { status: "checking", findings: findings.map(publicFinding), counts: { delivered: due.length, corrected: 0, disputed: 0, cut: cut.length } };
+    return { review: { ...named, audit: { ...named.audit, feedback } }, pass: { due, items } };
+  }
+
+  /** Resolves to the review after the pass and the answer's text. `run` is the review's; it ends early when that is stopped. */
+  async mend(run, turn, review, { due, items }) {
+    const answer = turn.assistant_response;
+    run.mending = true;
+    const said = await this.ask(run, turn, correctionRequest(answer, due, items)).catch((error) => ({ k: "failed", code: error?.code }));
+    const code = run.stopping || (said.k === "done" ? "" : said.code || "failed");
+    if (code) return { text: answer, review: closed(review, WHY[code] || (run.stopping ? "unavailable" : "failed")) };
+    const results = readCorrections(said.text, answer, due, items);
+    const { text, places } = correctedAnswer(answer, items, results);
+    if (!results.size) return { text: answer, review: closed(review, "unreadable") };
+    const counts = { ...review.audit.feedback.counts };
+    const findings = review.audit.feedback.findings.map((finding) => {
+      const { state, sentence, reason } = results.get(finding.id) || {};
+      if (state) counts[state] += 1;
+      if (state === "corrected") return publicFinding({ ...finding, state, before: items.get(finding.id)[2], after: sentence });
+      return state ? publicFinding({ ...finding, state, reason }) : finding;
+    });
+    const settled = closed({ ...review, audit: { ...review.audit, feedback: { ...review.audit.feedback, findings, counts } } });
+    if (text === answer) return { text, review: settled };
+    const corrected = new Set([...results].filter(([, { state }]) => state === "corrected").map(([id]) => id));
+    return {
+      text,
+      review: { ...settled, first: answer, answer_hash: hashOf(text), answer_version: 2, audit: { ...settled.audit, ...movedMarks(answer, text, places, settled.audit, corrected) } },
+    };
+  }
+
+  async ask(run, turn, request) {
+    const { runs } = this;
+    const { turn: _turn, ...opened } = this.opened.get(turn.chat_id);
+    const { provider } = turn;
+    const startedAt = Date.now();
+    run.provider = provider;
+    run.session = null;
+    let left;
+    const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));
+    runs.leaving.add(gone);
+    const folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), this.longest); });
+    const halted = run.halted.then(() => ({ k: "failed", code: run.stopping || "interrupted" }));
+    const opening = runs.drivers[provider].open({
+      ...opened, session: runs.store.get(turn.chat_id).sessions[provider].id, tmp: privateDir(path.join(folder, "t")), mend: true, copy: folder,
+    });
+    try {
+      const session = await Promise.race([opening, halted, late]);
+      if (session.k) return session;
+      run.session = session;
+      const result = await Promise.race([session.ask(request, (event) => {
+        if (event.k === "limits") runs.onLimits(provider, event.windows);
+        run.onUsage?.("mend", event);
+      }), halted, late]);
+      runs.onOutcome(provider, result, startedAt);
+      return result;
+    } finally {
+      clearTimeout(timer);
+      opening.then((session) => { session.close(); return session.gone; }).catch(() => {}).then(() => { sweep(folder); left(); });
+    }
+  }
+}

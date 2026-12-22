@@ -4,8 +4,10 @@ import path from "node:path";
 import { Access } from "./access.mjs";
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
+import { Checks } from "./checks.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
+import { Mender } from "./mend.mjs";
 import { decideHere, shownHold } from "./person.mjs";
 import { dropTmp, freshTmp, privateDir, writeJson } from "./paths.mjs";
 import { plainText } from "./proof.mjs";
@@ -43,8 +45,10 @@ export class App {
       access: this.access, undo: this.undo, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
+    const reviews = new Reviews(this.runs, new Mender(this.runs, this.providers));
+    this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, access: this.access, undo: this.undo, terminal, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, undo: this.undo, terminal, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -73,9 +77,10 @@ export class App {
     await this.providers.start();
   }
 
-  welcome({ providers, version, minimum_version: minimum }) {
+  welcome({ providers, checks, version, minimum_version: minimum }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
+    this.checks.welcome(checks);
     allowed.forEach((id) => this.providers.first(id));
     for (const run of this.runs.running.values()) if (!allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.downSince = 0;

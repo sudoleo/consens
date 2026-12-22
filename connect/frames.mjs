@@ -226,8 +226,13 @@ export class Writer {
   }
 }
 
-/** With the text it belongs to: the page draws a review only over exactly that. */
-export const publicReview = ({ agent_review: review, assistant_response: text }) => ({ ...review, versions: [{ id: 1, text, hash: review.answer_hash }] });
+export const hashOf = (text) => createHash("sha256").update(text, "utf8").digest("hex");
+
+/** With the text it belongs to, and the one before it was mended: the page draws a review only over exactly that. */
+export function publicReview({ agent_review: { first, ...review }, assistant_response: text }) {
+  const now = { id: review.answer_version, text, hash: review.answer_hash };
+  return { ...review, versions: first === undefined ? [now] : [{ id: 1, text: first, hash: hashOf(first) }, { ...now, corrects: 1 }] };
+}
 
 /** The turn as the page gets it. What only this program needs stays here. */
 export function publicTurn(turn) {
