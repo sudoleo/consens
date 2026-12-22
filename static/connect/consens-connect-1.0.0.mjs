@@ -3381,7 +3381,7 @@ var ClaudeSession = class {
       tmp: commands ? tmp : "",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
-        this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.error || startFailure(stderr));
+        this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : startFailure(stderr)));
         this.settle();
         onExit();
       }
@@ -4095,6 +4095,7 @@ var Runs = class {
         this.discard(run2.entry);
         result = await this.ask(run2, folder);
       }
+      run2.said = result;
       if (run2.stopping) result = { ...result, k: "failed", code: run2.stopping };
       if (result.k === "done" && result.text && !run2.turn.assistant_response) run2.writer.text(result.text);
       this.collect(run2, folder, before);
@@ -4156,6 +4157,8 @@ var Runs = class {
     run2.session = entry.session;
     run2.entry = entry;
     if (run2.stopping) return { k: "failed", code: run2.stopping };
+    if (run2.spent) return run2.spent;
+    run2.asked = true;
     run2.writer.started();
     const missed = this.store.turnsAfter(chatId, known2?.seen || 0).filter((earlier) => earlier.position < turn.position);
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
@@ -4265,9 +4268,16 @@ ${keptFiles(kept, path12.basename(folder), this.known.value.language)}`);
     this.running.delete(run2.chat);
     this.onChange();
     this.live.finish(run2.chat, run2.request);
+    const said = run2.said || result;
     this.keepWarm(run2);
-    this.onOutcome(run2.provider, result, run2.startedAt);
+    this.onOutcome(run2.provider, said, run2.startedAt);
+    if (said.code === "limit_reached") this.giveUp(run2.provider, said);
     this.log("run_ended", { chat: run2.chat, provider: run2.provider, code: result.code || "ok", ms: Date.now() - run2.startedAt });
+  }
+  /** The plan is used up: whoever has not asked the provider yet hears so now instead of asking in vain. */
+  giveUp(provider, { code, resets_at }) {
+    const result = { k: "failed", code, resets_at };
+    for (const run2 of this.running.values()) if (run2.provider === provider && !run2.asked) run2.spent = result;
   }
   conclude(run2, result) {
     const { turn } = run2;

@@ -323,6 +323,46 @@ test("an answer that began before the plan was used up does not say it is free a
   assert.equal(state(), "ready");
 });
 
+test("a plan that is used up while the person presses Stop is asked nothing more, not even by one that was just opening", async (t) => {
+  const { app, server, drivers } = await computer(t);
+  const [stopped, second] = [await newChat(server), await newChat(server)];
+  const open = drivers.claude.open.bind(drivers.claude);
+  let ready;
+  drivers.claude.open = async (options) => {
+    if (options.chat === second) await new Promise((resolve) => { ready = resolve; });
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    session.ask = async (...args) => ({ ...await ask(...args), code: "limit_reached", resets_at: 1_900_000_000 });
+    return session;
+  };
+  const asked = question(stopped, "hush");
+  const first = server.request("POST", "/agent", asked);
+  await until(() => first.text().includes("Hello"));
+  const opening = server.request("POST", "/agent", question(second, "hi"));
+  await until(() => ready);
+  await server.ask("POST", `/agent/chats/${stopped}/requests/${asked.client_request_id}/stop`, {});
+  assert.equal((await first.finish()).frames.at(-1).data.code, "cancelled");
+  assert.equal(app.providers.states.claude.state, "limited");
+  ready();
+  const { data } = (await opening.finish()).frames.at(-1);
+  assert.deepEqual([data.code, data.resets_at], ["limit_reached", "2030-03-17T17:46:40.000Z"]);
+  assert.ok(!opening.text().includes("event: started"));
+  assert.equal(drivers.claude.log.length, 1);
+});
+
+test("Claude Code says that the plan is used up, and a Stop does not hide it", posix, async (t) => {
+  for (const deaf of [false, true]) {
+    const session = claude(t, program(t, "claude", { deaf }));
+    const emit = collect();
+    const answer = session.ask("hang limit", emit);
+    await until(() => emit.text());
+    session.stop();
+    // One that does not listen is ended.
+    if (deaf) session.close();
+    assert.deepEqual(await answer, { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000 });
+  }
+});
+
 test("only Claude Code's record of our own folder is ever deleted", (t) => {
   const home = tempDir(t);
   const make = (name) => { const dir = path.join(home, ".claude", "projects", name); fs.mkdirSync(dir, { recursive: true }); return dir; };
