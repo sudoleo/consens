@@ -6,6 +6,8 @@ import test from "node:test";
 
 import { instructions, projectRules } from "../../connect/instructions.mjs";
 import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
+import { locate } from "../../connect/paths.mjs";
+import { RealClaude } from "../../connect/providers/index.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const workspace = "/Users/x/Projekte/shop";
@@ -101,4 +103,20 @@ test("a project's rules are read from the folder itself, and the saved memory st
   const say = (access) => instructions({ access, commands: "asks", profile: { memory: "I like tea." }, rules: [{ name: "AGENTS.md", text: "Use tabs." }] });
   assert.match(say("folder"), /<project_rules>\nUse tabs\.\n<\/project_rules>/);
   assert.deepEqual(["own", "folder", "all"].map((access) => say(access).includes("I like tea.")), [true, false, false]);
+});
+
+test("with a chat only our own record goes from the place where Claude Code keeps those of the user", () => {
+  const home = tempDir();
+  const project = "/Users/x/Projekte/shop";
+  const records = path.join(home, ".claude", "projects", "-Users-x-Projekte-shop");
+  const [ours, theirs] = ["1", "2"].map((digit) => `${digit.repeat(8)}-1111-4111-8111-${"1".repeat(12)}`);
+  fs.mkdirSync(path.join(records, ours), { recursive: true });
+  for (const id of [ours, theirs]) fs.writeFileSync(path.join(records, `${id}.jsonl`), "{}");
+  const claude = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir() }) });
+  for (const session of [null, {}, { id: "../../x", origin: project }, { id: ours, origin: "relative" }, { id: "*", origin: project }]) claude.forgetOne(session, home);
+  claude.forget("", [{ id: ours, origin: project }], home);
+  assert.deepEqual(fs.readdirSync(records), [`${theirs}.jsonl`]);
+  // A folder of the user's own never goes as a whole.
+  claude.forget(project, [], home);
+  assert.deepEqual(fs.readdirSync(records), [`${theirs}.jsonl`]);
 });
