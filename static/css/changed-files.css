@@ -1,0 +1,98 @@
+/* The files an answer changed (changed-files.js): rows with a hairline
+   between them on the page itself. Colour only on the counts and on the
+   lines of a difference. */
+.changed-files { min-width: 0; margin: 26px 0 10px; font-size: var(--font-size-sm); line-height: 1.45; }
+.changed-files-head { display: flex; align-items: center; gap: 10px; min-height: 32px; padding-bottom: 8px; }
+.changed-files.is-brief > .changed-files-head { padding-bottom: 0; }
+.changed-files .changed-files-title { margin: 0; color: var(--ink); font-size: inherit; font-weight: 600; letter-spacing: -0.006em; }
+.changed-files-stat { display: inline-flex; gap: 7px; flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.changed-files-stat .is-added { color: var(--agree); }
+.changed-files-stat .is-removed { color: var(--dispute); }
+.changed-files-undo {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 32px; margin: 0 -10px 0 auto; padding: 0 10px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink-3); font: inherit; font-weight: 500; cursor: pointer; transition: opacity var(--dur-state) var(--ease-standard);
+}
+.changed-files [aria-busy="true"] { opacity: 0.55; cursor: progress; }
+:is(.changed-files-glyph, .changed-files-mark, .changed-files-more) { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.changed-files-glyph { width: 15px; height: 15px; }
+.changed-files .changed-files-list { margin: 0; padding: 0; border-bottom: 1px solid var(--line-soft); list-style: none; }
+.changed-files .changed-files-item { margin: 0; border-top: 1px solid var(--line-soft); }
+.changed-files-file {
+  display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 46px; padding: 0; border: 0;
+  background: transparent; color: var(--ink); font: inherit; text-align: left;
+}
+button.changed-files-file { cursor: pointer; }
+.changed-files-mark { width: 18px; height: 18px; color: var(--ink-3); }
+.changed-files-name { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; }
+.changed-files-base { flex: 0 1 auto; min-width: 40px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.changed-files-folder { flex: 0 1000 auto; min-width: 0; overflow: hidden; color: var(--ink-3); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.changed-files-kind { flex: none; color: var(--ink-3); font-size: 12.5px; }
+.changed-files-file .changed-files-stat { justify-content: flex-end; min-width: 68px; }
+.changed-files-more { width: 15px; height: 15px; margin-left: -2px; color: var(--ink-3); transition: transform var(--dur-state) var(--ease-out); }
+.is-open > .changed-files-file > .changed-files-more { transform: rotate(90deg); }
+.changed-files-item.is-deleted .changed-files-base { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.changed-files.is-undone .changed-files-base { color: var(--ink-3); text-decoration: none; }
+.changed-files-all {
+  min-height: 40px; margin: 2px 0 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-3); font: inherit; font-weight: 500; cursor: pointer;
+}
+.changed-files .changed-files-note { margin: 10px 0 0; color: var(--ink-3); text-wrap: pretty; }
+.changed-files .changed-files-words { margin: 0; padding: 0 0 10px; color: var(--ink-3); text-wrap: pretty; }
+.changed-files :is(button, .file-diff):focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+
+/* Which files go back too: a window that keeps its head and its button while
+   up to 200 rows pass between them. */
+dialog.modal.connect-dialog.changed-files-dialog > .modal-content.connect-sheet { height: auto; min-height: 0; max-height: min(calc(100dvh - 24px), 620px); }
+.changed-files-top { flex: none; padding: 40px 24px 0; }
+.changed-files-picks { flex: 1 1 auto; min-height: 0; padding: 0 24px; overflow-y: auto; overscroll-behavior: contain; }
+.changed-files-pick {
+  display: flex; align-items: center; gap: 14px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 6px 0; border: 0; border-top: 1px solid var(--line-soft);
+  background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer;
+}
+.changed-files-pick.is-all { margin-top: 18px; border-top: 0; font-weight: 500; }
+.changed-files-pick:focus-visible { outline: var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
+.changed-files-check {
+  flex: none; display: grid; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.changed-files-check svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.changed-files-pick:not([aria-checked="false"]) > .changed-files-check { background: var(--button-bg); box-shadow: none; color: var(--button-text); }
+.changed-files-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 18px 24px 26px; border-top: 1px solid var(--line-soft); color: var(--ink-3); font-size: 14px; line-height: 20px; }
+.changed-files-go[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+
+.file-diff { margin: 0 0 14px; max-height: min(60vh, 520px); overflow: auto; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.file-diff-lines { min-width: max-content; padding: 8px 0; font: 12.5px/1.65 var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.file-diff-line { display: flex; padding-right: 16px; color: var(--ink-3); }
+.file-diff-number { flex: none; box-sizing: border-box; width: 52px; padding-right: 12px; color: var(--ink-rest); text-align: right; user-select: none; font-variant-numeric: tabular-nums; }
+.file-diff-sign { flex: none; width: 18px; user-select: none; }
+.file-diff .file-diff-text { padding: 0; border: 0; background: none; color: inherit; font: inherit; white-space: pre; }
+.file-diff-line:is(.is-added, .is-removed) { color: var(--ink); }
+.file-diff-line.is-added { background: color-mix(in srgb, var(--agree-bg) 62%, transparent); }
+.file-diff-line.is-removed { background: color-mix(in srgb, var(--dispute-bg) 62%, transparent); }
+.is-added > .file-diff-sign { color: var(--agree); }
+.is-removed > .file-diff-sign { color: var(--dispute); }
+.file-diff-gap { height: 1px; margin: 9px 0; background: var(--line-soft); }
+.changed-files .file-diff-cut { position: sticky; left: 0; margin: 0; padding: 4px 16px 12px; color: var(--ink-3); font-size: 12.5px; }
+@media (hover: hover) and (pointer: fine) {
+  .changed-files-undo:hover { background: var(--hover); color: var(--ink); }
+  .changed-files-all:hover { color: var(--ink); }
+  button.changed-files-file:hover :is(.changed-files-mark, .changed-files-more) { color: var(--ink); }
+}
+@media (max-width: 640px) {
+  .changed-files { font-size: 0.9375rem; }
+  .changed-files-file { min-height: 52px; }
+  .changed-files-undo, .changed-files-all { min-height: 44px; }
+  .changed-files:not(.is-undone) .changed-files-undo > span { font-size: 0; }
+  .changed-files-glyph { width: 20px; height: 20px; }
+  .changed-files-name { flex-direction: column; gap: 0; }
+  .changed-files-name > span { max-width: 100%; }
+  .changed-files-folder { flex-shrink: 0; }
+  .changed-files-file .changed-files-stat { min-width: 0; }
+  .changed-files-top, .changed-files-picks, .changed-files-foot { padding-inline: 20px; }
+  .changed-files-foot { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .changed-files-more, .changed-files-undo { transition: none; } }
+@media (forced-colors: active) {
+  .file-diff { border: 1px solid CanvasText; }
+  .changed-files-check { border: 1px solid ButtonText; }
+  .changed-files-pick:not([aria-checked="false"]) > .changed-files-check { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

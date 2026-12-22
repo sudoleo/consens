@@ -238,8 +238,8 @@
       // "Waiting for you", in the row of every chat, also one not on screen.
       const hold = context.metadata?.hold;
       const activity = window.App.agentActivity;
-      const now = activity?.phase?.({ asking: Boolean(hold?.ask), held: Boolean(hold), review: context.metadata?.agentReview });
-      return activity?.PHASE_WORDS?.[now] || (hold ? (hold.ask ? "Waiting for you" : "Paused") : "Working");
+      const now = activity?.phase?.({ asking: Boolean(hold?.ask || hold?.access), held: Boolean(hold), review: context.metadata?.agentReview });
+      return activity?.PHASE_WORDS?.[now] || (hold ? (hold.ask || hold.access ? "Waiting for you" : "Paused") : "Working");
     }
     if (context.status === "canceled") return "Stopped";
     if (context.phase === "prepare") return "Preparing";

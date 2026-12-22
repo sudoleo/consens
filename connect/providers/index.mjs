@@ -71,10 +71,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions, review }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, review }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions, review, proxy });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, proxy });
   }
 
   /**
@@ -162,14 +162,14 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions, home, review, onIdleLimits }) {
+  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, review, onIdleLimits }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
     const codexHome = path.join(home, "codex");
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, access, session, instructions, review, onIdleLimits, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({ command, codexHome, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, onIdleLimits, tokenCommand: this.tokenCommand });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;
   }

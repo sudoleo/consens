@@ -12,7 +12,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { locked, readJson, writeJson } from "./paths.mjs";
-import { blocked, realFolder, remote, samePath } from "./places.mjs";
+import { blocked, realFolder, remote } from "./places.mjs";
 import { drawCode, plainText, readBrowser, signedBy, takeProof } from "./proof.mjs";
 
 export const LEVELS = ["own", "folder", "all"];
@@ -183,7 +183,7 @@ export class Access {
 
   publicFolder(folder, listed) {
     const home = realFolder(this.home) || this.home;
-    const name = (place) => (samePath(place, home) ? "" : path.basename(place) || place);
+    const name = (place) => (place === home ? "" : path.basename(place) || place);
     const parent = path.dirname(folder.path);
     const place = name(parent);
     const twin = listed.some((other) => other !== folder && path.basename(other.path) === path.basename(folder.path) && name(path.dirname(other.path)) === place);
@@ -417,7 +417,7 @@ export class Access {
     const now = this.clock();
     if (this.question?.what === "folder") this.question = null;
     this.save(({ folders }) => {
-      const known = folders.find((folder) => samePath(folder.path, real));
+      const known = folders.find((folder) => folder.path === real);
       const entry = { id: known?.id || randomBytes(6).toString("hex"), path: real, added_at: now, used_at: now };
       return { folders: [entry, ...folders.filter((folder) => folder !== known)].slice(0, KEPT_FOLDERS), chosen: { id: entry.id, at: now }, declined: [] };
     });

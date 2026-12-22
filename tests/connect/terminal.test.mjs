@@ -202,9 +202,12 @@ test("the window: the same questions as one state, and what it answers", async (
   await say({ do: "decline" });
   await shows(({ person }) => person.question === "" && !person.commands.length);
   assert.equal(readJson(paths.settings)?.commands, undefined);
-  assert.equal((await say({ do: "commands" })).error, "over");
+  assert.equal((await say({ do: "commands", ids: ["chatgpt"] })).error, "over");
   await wish(["claude", "chatgpt"]);
-  await say({ do: "commands" });
+  // The yes is for those the window showed. Another question by now, or a window that names nobody, sets nothing.
+  for (const [ids, error] of [[undefined, "invalid"], [[], "invalid"], [["chatgpt"], "over"], [["claude", "claude"], "over"], [["claude", "chatgpt", "other"], "over"]]) assert.equal((await say({ do: "commands", ids })).error, error, String(ids));
+  assert.equal(readJson(paths.settings)?.commands, undefined);
+  await say({ do: "commands", ids: ["chatgpt", "claude"] });
   await shows(({ person, decided }) => person.question === "" && decided.do === "commands" && decided.error === "");
   assert.deepEqual(readJson(paths.settings).commands, { claude: true, chatgpt: true });
 

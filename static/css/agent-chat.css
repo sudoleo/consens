@@ -650,7 +650,7 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
   .agent-ask-choice:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 @media (pointer: coarse) { .agent-ask-choice { min-height: 44px; } }
-.agent-hold-card button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:is(.agent-hold-card, .agent-hold-card button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .agent-hold-card button:disabled { opacity: .5; cursor: default; }
 /* The pressed button says the decision is on its way, in its place (a
    line "Sending…" grew the card by 25px). */

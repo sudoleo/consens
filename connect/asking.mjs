@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { plainName, realFolder, within } from "./places.mjs";
+import { lies, plainName, realFolder, wayUp } from "./places.mjs";
 import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
 import { readsOnly, script } from "./quiet.mjs";
 
@@ -94,13 +94,13 @@ const lstat = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
 /** Whether git would take a folder for a repository, whatever it is called. */
 const repository = (folder) => ["HEAD", "objects"].every((name) => lstat(path.join(folder, name)));
 
-/** Nothing on the way to a file steers later answers or git. */
+/** The file lies in the folder, and nothing on the way to it steers later answers or git. */
 function harmless(folder, file) {
   if (path.relative(folder, file).split(path.sep).some((part) => lockedName(part))) return false;
   // Without a HEAD no folder is a repository, and this is the only way to get one.
   if (plainName(path.basename(file)) === "head") return false;
-  for (let above = path.dirname(file); within(folder, above); above = path.dirname(above)) if (repository(above)) return false;
-  return true;
+  const way = wayUp(folder, file);
+  return Boolean(way) && !way.some(repository);
 }
 
 /** Where a file really lies or would lie, with every link on the way resolved. */
@@ -111,23 +111,25 @@ function real(file) {
   return path.join(fs.realpathSync.native(there), ...rest);
 }
 
-/** Whether a file of the folder may be written: it really lies in there, and neither the name given nor the real one is locked. */
+/** Whether a file of the folder may be written: it really lies in there, and neither the name given nor the real one is locked. One with a second name may be a file elsewhere just as well. */
 export function mayWrite(given, file) {
   if (typeof file !== "string" || !path.isAbsolute(file) || path.normalize(file) !== file) return false;
-  const whole = realFolder(given);
-  const folder = [given, whole].find((name) => name && within(name, file));
-  if (!folder || !harmless(folder, file)) return false;
+  const folder = realFolder(given);
+  if (!folder) return false;
   try {
-    if (lstat(file)?.isSymbolicLink()) return false;
-    const place = real(file);
-    return within(whole, place) && harmless(whole, place);
+    const there = lstat(file);
+    if (there && !(there.isFile() && there.nlink === 1)) return false;
+    return harmless(path.relative(given, file).startsWith("..") ? folder : given, file) && harmless(folder, real(file));
   } catch {
     return false;
   }
 }
 
 /** Relative in the folder, the whole path outside: the page gets only the first. */
-const placeOf = (folder, cwd) => (within(folder, cwd) ? { folder: path.relative(folder, cwd) } : { folder: cwd, outside: true });
+function placeOf(folder, cwd) {
+  const inside = path.relative(folder, cwd);
+  return lies(folder, cwd) && !path.isAbsolute(inside) && inside.split(path.sep)[0] !== ".." ? { folder: inside } : { folder: cwd, outside: true };
+}
 
 /**
  * What `codex app-server` asks, answered with its own result, or null for what
@@ -135,7 +137,7 @@ const placeOf = (folder, cwd) => (within(folder, cwd) ? { folder: path.relative(
  * before; the question itself names none. `tell` says something to the model
  * where a no has no room for words.
  */
-export async function codexRequest(method, params, { folder, commands, patches, there, hold, withdrawn, tell }) {
+export async function codexRequest(method, params, { folder, reads = [], commands, patches, there, hold, withdrawn, tell }) {
   if (method === "item/tool/call") {
     if (params.tool !== ASK_USER.name) return null;
     const { question, options, multiple } = params.arguments || {};
@@ -152,7 +154,7 @@ export async function codexRequest(method, params, { folder, commands, patches, 
   if (commands === "free") return answer(true);
   const { command, cwd, reason, networkApprovalContext: network, additionalPermissions: more } = params;
   if (commands !== "asks" || typeof command !== "string" || !command || typeof cwd !== "string" || network || more) return answer(false);
-  if (readsOnly(command, { folder, cwd })) return answer(true);
+  if (readsOnly(command, { folder, also: reads, cwd })) return answer(true);
   const said = await hold({ command: script(command) || command, why: reason || "", ...placeOf(folder, cwd) }, withdrawn);
   if (said.action !== "continue" && said.text) tell(refusal(said));
   return answer(said.action === "continue");

@@ -203,7 +203,7 @@ test("a page is opened where the person's files are only after a yes for its hos
   assert.deepEqual(shownHold(first.hold).access, { kind: "network", host: "example.org", page: true });
   assert.equal((await browser.send(server, `POST ${first.address}`, { id: first.hold.id, action: "always" })).status, 200);
   assert.match((await response(first.answer)).response, /"action":"continue"/);
-  assert.deepEqual(app.store.get(chat).allowed, { pages: ["example.org"] });
+  assert.deepEqual(app.store.get(chat).allowed, { pages: ["example.org"], connection: app.device.id });
   const again = await browser.send(server, "POST /agent", question(chat, "page", { project: { id: folder, access: "folder" } }));
   assert.match(again.frames.at(-1).data.response, /"action":"continue"/, "asked once for each host");
   // What the AI may read is not what a command may reach.
@@ -221,8 +221,30 @@ test("no other spelling of a name and no link leads to what steers later answers
   link(".git/hooks", "gh");
   link("src", "s");
   const at = (name) => path.join(folder, ...name.split("/"));
-  for (const name of ["AGENTſ.md", "src/agentſ.MD", ".huſky/pre-commit", ".husKy/pre-commit", ".husky/pre-commit", "h/pre-commit", "h/new/x", "gh/pre-commit", "ｈead", "CLAUDE.ＭＤ", ".ｇit/config"]) assert.equal(mayWrite(folder, at(name)), false, name);
+  for (const name of ["AGENTſ.md", "src/agentſ.MD", ".huſky/pre-commit", ".husKy/pre-commit", ".husky/pre-commit", "h/pre-commit", "h/new/x", "gh/pre-commit", "ｈead", "CLAUDE.ＭＤ", ".ｇit/config", "AGENTS\u200b.md", ".gi\u200dt/config", "\ufeffCLAUDE.md"]) assert.equal(mayWrite(folder, at(name)), false, name);
   for (const name of ["s/a.txt", "src/new/a.txt", "straße.txt", "Kelvin.txt"]) assert.equal(mayWrite(folder, at(name)), true, name);
+});
+
+test("a file with a second name is neither written nor read without a question, and only the disk says what lies in a folder", posix, () => {
+  const folder = path.join(tempDir(), "Projekt");
+  const elsewhere = path.join(tempDir(), "secret");
+  fs.mkdirSync(path.join(folder, "src"), { recursive: true });
+  fs.writeFileSync(elsewhere, "secret");
+  fs.writeFileSync(path.join(folder, "a.txt"), "x");
+  const quiet = (file, also) => readsOnly(`/bin/zsh -c 'cat ${file}'`, { folder, cwd: folder, also });
+  assert.deepEqual([mayWrite(folder, path.join(folder, "a.txt")), quiet("a.txt")], [true, true]);
+  fs.linkSync(elsewhere, path.join(folder, "hard.txt"));
+  assert.deepEqual([mayWrite(folder, path.join(folder, "hard.txt")), quiet("hard.txt"), quiet("a.txt hard.txt")], [false, false, false]);
+  // What an answer may read besides its folder is read without a question, and never written.
+  const desk = tempDir();
+  fs.writeFileSync(path.join(desk, "b.txt"), "y");
+  assert.deepEqual([quiet(`${desk}/b.txt`, [desk]), quiet(`${desk}/b.txt`), quiet(elsewhere, [desk]), mayWrite(folder, path.join(desk, "b.txt"))], [true, false, false, false]);
+  // Another spelling is the same folder only where the disk takes it for the same.
+  const other = path.join(path.dirname(folder), "projekt");
+  const same = fs.existsSync(other);
+  if (!same) fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, "c.txt"), "z");
+  assert.deepEqual([mayWrite(folder, path.join(other, "c.txt")), quiet(path.join(other, "c.txt"))], [same, same]);
 });
 
 test("Codex' requests: a file only inside, a command only after a yes, the rest never", posix, async () => {

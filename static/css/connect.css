@@ -265,6 +265,11 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .connect-command { margin-top: 16px; text-align: left; }
 .connect-command code { min-height: 58px; box-sizing: border-box; transition: opacity var(--dur-state) var(--ease-standard); }
 .connect-command.is-over code { opacity: 0.4; }
+dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px auto 0; color: var(--ink-3); font-size: 13px; line-height: 18px; text-wrap: balance; transition: opacity var(--dur-state) var(--ease-standard); }
+.connect-number[hidden] { display: none; }
+.connect-number.is-waiting { opacity: 0; }
+.connect-number.is-over { opacity: 0.4; }
+.connect-number strong { display: block; margin-bottom: 2px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
 .connect-end > .connect-state { justify-content: center; margin-top: 14px; font-size: 13px; line-height: 18px; }
 
 @media (max-width: 640px) {

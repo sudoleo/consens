@@ -9,7 +9,6 @@ import { childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig,
 import { JsonLines } from "../process.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
-import { codexWrote } from "../wrote.mjs";
 import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
@@ -131,7 +130,6 @@ export class ChatGPTTurn {
       return;
     }
     if (item.type === "contextCompaction") this.emit({ k: "compact", state: completed ? "compacted" : "compacting" });
-    if (item.type === "fileChange" && completed) this.emit({ k: "wrote", steps: codexWrote(item) });
     const tool = describe(item, this.workspace);
     if (!tool) return;
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
@@ -189,8 +187,8 @@ export function planWindows(limits) {
 
 /** One running app-server for one chat. */
 export class ChatGPTSession {
-  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions, commands, review, onIdleLimits, thread: session || "" });
+  constructor({ command, codexHome, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {}, onIdleLimits = () => {}, overrides = {} }) {
+    Object.assign(this, { workspace, reads, model, effort, instructions, commands, review, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
@@ -202,7 +200,7 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, review, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, reads, review, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
     }));
     if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
@@ -252,7 +250,7 @@ export class ChatGPTSession {
     const { turn } = this;
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
-      folder: this.workspace, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
+      folder: this.workspace, reads: this.reads, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
@@ -369,8 +367,9 @@ export class ChatGPTSession {
 
 /**
  * Pictures travel as input. Without commands Codex has no other way to open a
- * text file either, and where each one asks it would cost the person a yes. Read from this program's own copy: in the chat's folder a
- * command may have put something else under the name.
+ * text file either, and where each one asks it would cost the person a yes.
+ * Read from this program's own copy: in the chat's folder a command may have
+ * put something else under the name.
  */
 export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
   const images = [];

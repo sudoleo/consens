@@ -55,6 +55,8 @@ WINDOWS = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 "
           "(KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1")
 CHAT = "1" * 32
+# Beside the line and in the terminal: the page makes a new one in every browser.
+NUMBER = "2419 3953"
 TALK = {
     "de": ("Was packe ich für drei Tage Lissabon im März ein?",
            "Tagsüber sind es meist 17 bis 19 Grad, abends wird es kühl und am Wasser windig.\n\n"
@@ -237,7 +239,9 @@ class Shots:
             self.t.open_setup(page)
             page.locator("#connectDialog [data-focus=main]").first.click()
             page.locator("#connectDialog code").get_by_text("K7RQM").wait_for()
-            page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1")
+            page.wait_for_function("() => document.querySelectorAll('.connect-view').length === 1"
+                                   " && /\\d{4} \\d{4}/.test(document.querySelector('.connect-number strong')?.textContent)")
+            page.locator(".connect-number strong").evaluate("(place, number) => { place.textContent = number; }", NUMBER)
             self.take(page, name, "#connectDialog .connect-sheet")
 
     def limits(self, name, language, theme):
@@ -326,15 +330,18 @@ class Shots:
         german, mac = language == "de", system == "mac"
         script = (self.root / f"static/connect/install.{'sh' if mac else 'ps1'}").read_text("utf-8")
         said = re.findall(r"""^ +say (['"])(.+?)\1 (['"])(.+?)\3$""", script, re.M | re.I)[:2]
-        question = re.search(r'"pair\.confirm": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', (self.root / "connect/text.mjs").read_text("utf-8"))
-        if len(said) != 2 or not question:
+        words = (self.root / "connect/text.mjs").read_text("utf-8")
+        asked = [re.search(rf'"pair\.{key}": \[\s*("(?:[^"\\]|\\.)*"),\s*("(?:[^"\\]|\\.)*")', words) for key in ("confirm", "browser")]
+        if len(said) != 2 or not all(asked):
             raise SystemExit("The installer or the program words its questions differently now.")
         site = "https://www.consens.io/static/connect/install"
         # The same code as in the window the line is copied from.
         typed = f"curl -fsSL {site}.sh | sh -s -- K7RQM-4WXTH" if mac else f"& ([scriptblock]::Create((irm {site}.ps1))) K7RQM-4WXTH"
         prompt = "name@MacBook-Pro ~ % " if mac else r"PS C:\Users\name> "
         shown = [prompt + typed, *(line[1 if german else 3] for line in said),
-                 json.loads(question[1 if german else 2]).replace("{account}", "name@example.com") + ("j" if german else "y")]
+                 # What the AI may work with comes last and is a list of its own: the step names it.
+                 *(json.loads(question[1 if german else 2]).replace("{account}", "name@example.com").replace("{number}", NUMBER)
+                   .replace("{name}", "Mac, Safari" if mac else "Windows, Edge") + ("j" if german else "y") for question in asked)]
         text = html.escape("\n".join(shown))
         context = self.browser.new_context(viewport={"width": 420, "height": 700}, device_scale_factor=SCALE, color_scheme=theme)
         try:
@@ -362,13 +369,13 @@ BAR = ('<div class="bar">consens<svg viewBox="0 0 10 10" fill="none" stroke="cur
 # Terminal follows the look of the Mac, PowerShell is dark in either.
 TERMINAL = """
 body { margin: 0; }
-main { position: relative; box-sizing: border-box; width: 420px; height: 460px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
+main { position: relative; box-sizing: border-box; width: 420px; height: 540px; overflow: hidden; border-radius: 8px; background: #0c0c0c; color: #e6e6e6; }
 .mac main { border-radius: 26px; background: light-dark(#fff, #1e1e1e); color: light-dark(#1c1c1e, #ececec); }
 header { display: flex; align-items: center; height: 36px; background: #2b2b2b; font: 12px "Segoe UI", system-ui; }
 header b { display: flex; align-items: center; align-self: end; height: 29px; margin-left: 8px; padding: 0 14px; border-radius: 7px 7px 0 0; background: #0c0c0c; font-weight: 400; }
 header svg { width: 10px; height: 10px; margin-left: auto; margin-right: 18px; }
 .mac header { justify-content: center; height: 54px; background: none; font: 600 13px system-ui; }
-pre { margin: 0; padding: 16px 18px; font: 14px/1.55 "Cascadia Mono", ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre { margin: 0; padding: 16px 18px; font: 14px/1.5 "Cascadia Mono", ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mac pre { padding: 6px 22px; }
 pre i { display: inline-block; width: 8px; height: 17px; margin-left: 2px; background: currentColor; opacity: .55; vertical-align: -3px; }
 .lights { position: absolute; top: 20px; left: 20px; display: flex; gap: 9px; }
