@@ -6,7 +6,7 @@
  *   node scripts/build_desktop.mjs --arch x64      for another processor
  *   node scripts/build_desktop.mjs --pack          also what people download, into desktop/target/pack
  *
- * Signing happens only when the environment names an identity; see SIGNING.
+ * Without the variables under SIGNING the packages are for trying only.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -52,8 +52,8 @@ async function node(platform, arch) {
   return { program, licence };
 }
 
-function shell(target) {
-  run("cargo", ["build", "--release", "--locked", "--target", target, "--manifest-path", path.join(DESKTOP, "Cargo.toml")], { env: { ...process.env, CARGO_TARGET_DIR: TARGET } });
+function shell(target, more = {}) {
+  run("cargo", ["build", "--release", "--locked", "--target", target, "--manifest-path", path.join(DESKTOP, "Cargo.toml")], { env: { ...process.env, CARGO_TARGET_DIR: TARGET, ...more } });
   return path.join(TARGET, target, "release");
 }
 
@@ -91,8 +91,12 @@ async function mac(arch) {
 }
 
 /**
- * SIGNING. macOS: CONSENS_SIGN_IDENTITY is a "Developer ID Application: …" in
- * the keychain, without it the app is signed for this computer only.
+ * SIGNING, by the environment alone; without it the packages are for trying.
+ *   macOS    CONSENS_SIGN_IDENTITY   a "Developer ID Application: …" in the keychain
+ *            CONSENS_NOTARY_PROFILE  the keychain profile of `xcrun notarytool store-credentials`
+ *   Windows  CONSENS_MSIX_NAME, CONSENS_MSIX_PUBLISHER, CONSENS_MSIX_PUBLISHER_NAME, CONSENS_MSIX_TITLE
+ *            as the Partner Center names them. The Store signs; CONSENS_MSIX_CERT (.pfx) and
+ *            CONSENS_MSIX_CERT_PASSWORD are only for trying a package.
  */
 function sign(app) {
   const identity = process.env.CONSENS_SIGN_IDENTITY || "-";
@@ -100,9 +104,106 @@ function sign(app) {
   const one = (file, ...args) => run("/usr/bin/codesign", ["--force", "--options", "runtime", ...more, "--sign", identity, ...args, file], { stdio: ["ignore", "ignore", "inherit"] });
   one(path.join(app, "Contents", "MacOS", "consens-connect"), "--identifier", "io.consens.desktop.connect", "--entitlements", path.join(DESKTOP, "mac", "node.entitlements"));
   one(app);
+  run("/usr/bin/codesign", ["--verify", "--strict", "--deep", app]);
+}
+
+function notarize(file) {
+  if (process.env.CONSENS_NOTARY_PROFILE) run("/usr/bin/xcrun", ["notarytool", "submit", file, "--keychain-profile", process.env.CONSENS_NOTARY_PROFILE, "--wait"]);
+}
+
+function packMac(app, arch) {
+  const pack = path.join(OUT, "pack");
+  fs.mkdirSync(pack, { recursive: true });
+  const stapled = (file) => { if (process.env.CONSENS_NOTARY_PROFILE) run("/usr/bin/xcrun", ["stapler", "staple", file]); };
+  const zip = path.join(pack, `consens-${VERSION}-mac-${arch}.zip`);
+  fs.rmSync(zip, { force: true });
+  const pressed = () => run("/usr/bin/ditto", ["-c", "-k", "--keepParent", app, zip]);
+  pressed();
+  if (process.env.CONSENS_NOTARY_PROFILE) {
+    notarize(zip);
+    // The proof belongs to the app, so the archive is made once more with it.
+    stapled(app);
+    fs.rmSync(zip);
+    pressed();
+  }
+  const content = path.join(OUT, "dmg");
+  fs.rmSync(content, { recursive: true, force: true });
+  fs.mkdirSync(content, { recursive: true });
+  run("/usr/bin/ditto", [app, path.join(content, "consens.app")]);
+  fs.symlinkSync("/Applications", path.join(content, "Applications"));
+  const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
+  run("/usr/bin/hdiutil", ["create", "-quiet", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
+  fs.rmSync(content, { recursive: true });
+  if (process.env.CONSENS_SIGN_IDENTITY) run("/usr/bin/codesign", ["--sign", process.env.CONSENS_SIGN_IDENTITY, "--timestamp", dmg]);
+  notarize(dmg);
+  stapled(dmg);
+  return [dmg, zip];
+}
+
+const fill = (file, values) => fs.readFileSync(path.join(DESKTOP, "windows", file), "utf8").replace(/\{([A-Z_]+)\}/g, (whole, name) => values[name] ?? whole);
+const xml = (value) => value.replace(/[<>&"]/g, (sign) => `&#${sign.charCodeAt(0)};`);
+
+/** rc, makeappx and signtool come with the Windows SDK, the newest one wins. */
+function sdk(tool) {
+  const kits = path.join(process.env["ProgramFiles(x86)"], "Windows Kits", "10", "bin");
+  const found = fs.readdirSync(kits).filter((name) => /^10\./.test(name)).sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+    .map((name) => path.join(kits, name, process.arch, tool)).find((file) => fs.existsSync(file));
+  if (!found) throw new Error(`${tool} is missing: install the Windows SDK.`);
+  return found;
+}
+
+async function windows(arch) {
+  const app = path.join(OUT, "app", arch, "consens");
+  fs.rmSync(app, { recursive: true, force: true });
+  fs.mkdirSync(app, { recursive: true });
+  const resource = path.join(OUT, "consens.rc");
+  const slashes = (file) => file.replaceAll("\\", "\\\\");
+  fs.writeFileSync(resource, fill("consens.rc", {
+    ICON: slashes(path.join(DESKTOP, "icons", "windows.ico")), MANIFEST: slashes(path.join(DESKTOP, "windows", "consens.exe.manifest")), VERSION, NUMBERS: `${VERSION.replaceAll(".", ",")},0`,
+  }));
+  run(sdk("rc.exe"), ["/nologo", "/fo", path.join(OUT, "consens.res"), resource]);
+  const built = shell(arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc", { CONSENS_RESOURCE: path.join(OUT, "consens.res") });
+  const { program, licence } = await node("win32", arch);
+  fs.copyFileSync(path.join(built, "consens.exe"), path.join(app, "consens.exe"));
+  fs.copyFileSync(program, path.join(app, "node.exe"));
+  fs.writeFileSync(path.join(app, "connect.mjs"), await bundle());
+  fs.copyFileSync(licence, path.join(app, "node-license.txt"));
+  return app;
+}
+
+function packWindows(app, arch) {
+  const { env } = process;
+  for (const name of ["store-44.png", "store-50.png", "store-150.png"]) fs.copyFileSync(path.join(DESKTOP, "icons", name), path.join(app, name));
+  fs.writeFileSync(path.join(app, "AppxManifest.xml"), fill("AppxManifest.xml", {
+    NAME: xml(env.CONSENS_MSIX_NAME || "consens.test"), PUBLISHER: xml(env.CONSENS_MSIX_PUBLISHER || "CN=consens test"), PUBLISHER_NAME: xml(env.CONSENS_MSIX_PUBLISHER_NAME || "consens test"),
+    TITLE: xml(env.CONSENS_MSIX_TITLE || "consens"), VERSION, ARCH: arch,
+  }));
+  const pack = path.join(OUT, "pack");
+  fs.mkdirSync(pack, { recursive: true });
+  const file = path.join(pack, `consens-${VERSION}-windows-${arch}.msix`);
+  run(sdk("makeappx.exe"), ["pack", "/o", "/d", app, "/p", file], { stdio: ["ignore", "ignore", "inherit"] });
+  if (env.CONSENS_MSIX_CERT) run(sdk("signtool.exe"), ["sign", "/fd", "SHA256", "/f", env.CONSENS_MSIX_CERT, "/p", env.CONSENS_MSIX_CERT_PASSWORD || "", file]);
+  return [file];
+}
+
+/** The budget of docs/connect.md. Whoever breaks it hears it here. */
+const MB = 1024 * 1024;
+const size = (file) => (fs.lstatSync(file).isDirectory() ? fs.readdirSync(file).reduce((sum, name) => sum + size(path.join(file, name)), 0) : fs.lstatSync(file).size);
+function budget(app, packs) {
+  let good = true;
+  for (const [file, limit] of [[app, 200], ...packs.map((pack) => [pack, 50])]) {
+    const mb = size(file) / MB;
+    good &&= mb <= limit;
+    console.log(`${mb <= limit ? "ok  " : "OVER"} ${mb.toFixed(1)} of ${limit} MB  ${file}`);
+  }
+  return good;
 }
 
 const args = process.argv.slice(2);
 const arch = args.includes("--arch") ? args[args.indexOf("--arch") + 1] : process.arch;
 if (!["arm64", "x64"].includes(arch)) throw new Error("--arch arm64 or x64");
-console.log(await mac(arch));
+if (!["darwin", "win32"].includes(process.platform)) throw new Error("The app is built on macOS or Windows.");
+const [build, pack] = process.platform === "darwin" ? [mac, packMac] : [windows, packWindows];
+const app = await build(arch);
+const packs = args.includes("--pack") ? pack(app, arch) : [];
+if (!budget(app, packs)) process.exitCode = 1;
