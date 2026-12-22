@@ -634,7 +634,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
-  System, laufen keine Befehle (`sandbox_unavailable` bzw. ohne Befehlswerkzeug).
+  System, fragt jeder Befehl vorher. Lässt sich nicht prüfen, ob das Anbieterprogramm
+  fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
   und Codex werden weder geladen noch verändert.
 - Ein Lauf je Chat, höchstens zwei zugleich.
@@ -915,6 +916,24 @@ nicht geraten. Die nächste Antwort, die dort allein arbeitet, hat wieder einen 
 Gesichert wird vor jeder Antwort unter `~/.consens/undo`: Dateien bis 20 MB, zusammen
 500 MB, ohne Links, `.git`, `node_modules`, `venv` und Bauordner; die letzten zehn Antworten
 je Chat, sieben Tage. Änderungen außerhalb des Ordners nimmt nichts zurück.
+
+**Schreibt das Programm selbst**, außerhalb einer Antwort (etwa beim Wählen einer von
+mehreren Fassungen), gilt dasselbe über `Undo` in `connect/undo.mjs`:
+
+```
+job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only: relative Pfade, die gleich geschrieben werden
+… schreiben …
+changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
+```
+
+- `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
+  gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
+- `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und
+  ausgetauschte Verzeichnisse bleiben unberührt und stehen nicht in der Liste.
+- Je `chat` und `turn` gibt es eine Sicherung; die neue ersetzt die alte.
+- `agent_settings.project` des Turns muss diesen Ordner nennen. Rückgängig schreibt nur
+  dorthin und prüft daran die Unterschrift; sonst 409 `undo_unavailable`.
+- `undo.besides(folder)` nennt, wer dort gerade arbeitet.
 
 ### Lange Chats
 
