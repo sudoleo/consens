@@ -13,7 +13,7 @@ const at = (name) => path.join(folder, name);
 function played(files, steps) {
   const wrote = new Wrote(folder);
   wrote.add(steps);
-  const states = wrote.play((name) => (Object.hasOwn(files, name) ? Buffer.from(files[name]) : null));
+  const states = wrote.play((name) => { const known = name.split(path.sep).join("/"); return Object.hasOwn(files, known) ? Buffer.from(files[known]) : null; });
   return Object.fromEntries([...states].map(([name, bytes]) => [name.split(path.sep).join("/"), bytes && String(bytes)]));
 }
 

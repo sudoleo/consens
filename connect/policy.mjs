@@ -67,6 +67,12 @@ export function commandMode({ provider, access = "own", sandbox, allowed, platfo
   return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
 }
 
+const GIT_SAFE = "[safe]\n\tbareRepository = explicit\n";
+export const GIT_CONFIG = "gitconfig";
+
+/** What git reads instead of the person's own settings, "" where it may read those. A file and not the null device: git on Windows refuses that one. */
+export const gitConfig = (access, home) => (access === "all" ? "" : access === "folder" ? gitIdentity(home) : GIT_SAFE);
+
 /** What a git command needs to know of the person: the rest of their settings can name programs to run. Read here, because on a Mac without the developer tools `git` opens a window. */
 export function gitIdentity(home = os.homedir()) {
   let text = "";
@@ -81,18 +87,19 @@ export function gitIdentity(home = os.homedir()) {
     if (section === "user" && value) found[name.toLowerCase()] = value;
   }
   // Without it git takes any folder with the right files in it for a repository, and its config names programs to run.
-  return `[safe]\n\tbareRepository = explicit\n[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
+  return `${GIT_SAFE}[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
 }
 
-/** The variables that differ by what a chat may do. `file` is where `gitIdentity` was written. */
+/** The variables that differ by what a chat may do. `file` is where `gitConfig` was written. */
 export function accessEnv({ access, env = process.env, file }) {
-  if (access === "own") return { GIT_CONFIG_GLOBAL: os.devNull };
+  if (access === "own") return { GIT_CONFIG_GLOBAL: file };
   const agent = env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
   return access === "all" ? agent : { ...agent, GIT_CONFIG_GLOBAL: file };
 }
 
-/** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules. */
-const rulePath = (dir) => `/${dir.split(path.sep).join("/").replace(/^([A-Za-z]):/, "/$1:")}`;
+/** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules, and `//c/path` the one with a drive. Any other matches nothing. */
+export const rulePath = (dir, platform = process.platform) => (platform === "win32"
+  ? `//${dir.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => drive.toLowerCase())}` : `/${dir}`);
 
 /** Files that would steer a later run if a web page talked the model into writing them. */
 export const STEERING_FILES = [
@@ -144,7 +151,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
         allowRead: [workspace, tmp],
         allowWrite: [tmp],
-        denyWrite: locked.map((name) => path.join(workspace, name)),
+        // A command that may leave the sandbox later reads the last one as well.
+        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG)],
       },
       network: {
         allowedDomains: COMMAND_HOSTS.map((host) => `${host}:443`),

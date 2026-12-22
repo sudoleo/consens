@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { within } from "./places.mjs";
+import { realFolder, within } from "./places.mjs";
 
 const SHELLS = /^(\/usr)?\/bin\/(ba|z|da)?sh$/;
 
@@ -89,7 +89,7 @@ function reads(command, folder, cwd) {
 /** Where it really is, whatever links lead there. */
 export function inside(folder, file) {
   try {
-    return within(folder, fs.realpathSync.native(file));
+    return within(realFolder(folder) || folder, fs.realpathSync.native(file));
   } catch {
     return false;
   }

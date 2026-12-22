@@ -12,7 +12,7 @@ import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.
 import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
-import { within } from "./places.mjs";
+import { overlap } from "./places.mjs";
 import { deriveTitle, sessionsOf } from "./store.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
@@ -79,7 +79,7 @@ export class Runs {
 
   /** Whether an answer works in this folder, above it or in it. */
   worksIn(folder) {
-    return [...this.running.values()].some((run) => run.folder && (within(run.folder, folder) || within(folder, run.folder)));
+    return [...this.running.values()].some((run) => run.folder && overlap(run.folder, folder));
   }
 
   /** Every run begins here, an answer or a review: `run.work` does it and ends it. */

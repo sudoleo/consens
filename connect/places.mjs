@@ -39,6 +39,12 @@ export function within(outer, inner) {
   return way === "" || (way !== ".." && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way));
 }
 
+/** Whether one lies in the other, whatever they are called: Windows has a second, short name for many folders. */
+export function overlap(a, b) {
+  const [one, two] = [a, b].map((folder) => realFolder(folder) || folder);
+  return within(one, two) || within(two, one);
+}
+
 export const samePath = (a, b) => fold(a) === fold(b);
 
 /** The real path of a folder, or "" when there is none. */

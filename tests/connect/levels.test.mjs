@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { instructions, projectRules } from "../../connect/instructions.mjs";
-import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity } from "../../connect/policy.mjs";
+import { accessEnv, claudeArgs, claudeSettings, codexAgreed, codexConfig, codexThread, commandMode, gitIdentity, rulePath } from "../../connect/policy.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { RealClaude } from "../../connect/providers/index.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -43,7 +43,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   }
   const folder = claude("folder", "contained").settings;
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
-  assert.ok(folder.sandbox.filesystem.denyWrite.includes(`${workspace}/.git`));
+  assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));
   for (const name of ["HEAD", ".husky"]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${name})`), name);
   const all = claude("all", "free");
   assert.equal(all.settings.permissions.defaultMode, "bypassPermissions");
@@ -53,6 +53,11 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
     assert.ok(args.includes("--strict-mcp-config") && args.includes("--disable-slash-commands"));
     assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   }
+});
+
+test("the rules name a place as Claude Code does on each system", () => {
+  assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
+  assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
 });
 
 test("Codex: where commands ask, it has to say so itself", () => {
@@ -83,7 +88,7 @@ test("a git command knows the person's name, and nothing else of their settings"
   assert.equal(gitIdentity(home).includes("evil"), false);
   assert.match(gitIdentity(home), /\n\[user\]\n\tname = "Ada Lovelace"\n/);
   const env = { SSH_AUTH_SOCK: "/agent", ANTHROPIC_API_KEY: "k" };
-  assert.equal(accessEnv({ access: "own", env }).SSH_AUTH_SOCK, undefined);
+  assert.equal(accessEnv({ access: "own", env, file: "/c" }).SSH_AUTH_SOCK, undefined);
   assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });
   assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { SSH_AUTH_SOCK: "/agent" });
 });

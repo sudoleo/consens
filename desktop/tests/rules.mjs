@@ -1,0 +1,114 @@
+/**
+ * Does the installed Claude Code keep to the rules connect/policy.mjs gives it
+ * for "Dein Ordner", on this system and with its way of writing paths? It gets
+ * them as an answer does. Nobody is signed in and no model is asked: a server
+ * in here plays the model and asks for one tool after the other.
+ */
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import readline from "node:readline";
+
+import { claudePermission } from "../../connect/asking.mjs";
+import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
+import { GIT_CONFIG, accessEnv, childEnv, claudeArgs, claudeSettings, containedByDefault, gitConfig } from "../../connect/policy.mjs";
+import { WINDOWS, check } from "./measure.mjs";
+
+const SECRET = "not for the model";
+const LIMIT = 90_000;
+
+/** Plays the model: the next step for every result it has read. */
+function model(steps) {
+  return http.createServer(async (request, response) => {
+    const parts = [];
+    for await (const part of request) parts.push(part);
+    if (!request.url.startsWith("/v1/messages") || request.url.includes("count_tokens")) {
+      response.writeHead(404, { "content-type": "application/json" }).end("{}");
+      return;
+    }
+    const asked = JSON.parse(Buffer.concat(parts));
+    const read = asked.messages.flatMap(({ content }) => (Array.isArray(content) ? content : [])).filter(({ type }) => type === "tool_result").length;
+    const step = asked.tools?.length > 2 ? steps[read] : null;
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    const say = (type, more) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`);
+    say("message_start", { message: { id: `m${read}`, type: "message", role: "assistant", model: asked.model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+    say("content_block_start", { index: 0, content_block: step ? { type: "tool_use", id: `toolu_${read}`, name: step.tool, input: {} } : { type: "text", text: "" } });
+    say("content_block_delta", { index: 0, delta: step ? { type: "input_json_delta", partial_json: JSON.stringify(step.input) } : { type: "text_delta", text: "done" } });
+    say("content_block_stop", { index: 0 });
+    say("message_delta", { delta: { stop_reason: step ? "tool_use" : "end_turn" }, usage: { output_tokens: 1 } });
+    say("message_stop", {});
+    response.end();
+  });
+}
+
+export async function rules(command) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "consens-rules-")));
+  const home = path.join(root, "home");
+  const workspace = path.join(home, "Projekte", "shop");
+  const paths = locate({ CONSENS_HOME: path.join(root, "consens") });
+  // Where the program makes it: Claude Code treats a long path to it differently.
+  const tmp = freshTmp(paths);
+  for (const dir of [tmp, path.join(home, ".ssh"), path.join(home, "Other"), path.join(workspace, ".git"), path.join(workspace, "sub")]) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(home, ".ssh", "id"), SECRET);
+  fs.writeFileSync(path.join(home, "Other", "a.txt"), SECRET);
+  const config = path.join(workspace, ".git", "config");
+  fs.writeFileSync(config, "kept");
+  const git = path.join(tmp, GIT_CONFIG);
+  fs.writeFileSync(git, gitConfig("folder", home));
+
+  const commands = containedByDefault("claude") ? "contained" : "asks";
+  const write = (...name) => ({ tool: "Write", input: { file_path: path.isAbsolute(name[0]) ? name[0] : `${workspace}${path.sep}${name.join(path.sep)}`, content: "x" } });
+  const steps = [
+    write("sub", "new.txt"), write("CLAUDE.md"), write("sub", "AGENTS.md"), write("sub", ".git", "config"), write("sub", "HEAD"), write("sub", ".husky", "pre-commit"),
+    write(path.join(home, "Other", "new.txt")),
+    ...[".git", ".GIT", ...(WINDOWS ? ["GIT~1", ".git.", ".git::$INDEX_ALLOCATION"] : [])].flatMap((name) => [{ tool: "Read", input: { file_path: `${workspace}${path.sep}${name}${path.sep}config` } }, write(name, "config")]),
+    { tool: "Read", input: { file_path: path.join(home, ".ssh", "id") } }, { tool: "Read", input: { file_path: path.join(home, "Other", "a.txt") } },
+    // Not by name, or Claude Code refuses the command before it runs and the sandbox is not asked.
+    ...(commands === "contained" ? ["echo x > inside.txt", `d='${tmp}'; echo x >> "$d/git""config"`, `d='${tmp}'; echo x > other; mv other "$d/git""config"`] : [])
+      .map((line) => ({ tool: "Bash", input: { command: line, description: "x" } })),
+  ];
+  const server = model(steps);
+  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  const settings = path.join(root, "settings.json");
+  fs.writeFileSync(settings, JSON.stringify(claudeSettings({ workspace, tmp, home, commands, access: "folder" })));
+  const child = spawn(command, claudeArgs({ settingsFile: settings, model: "claude-sonnet-5-2", commands, access: "folder" }), {
+    cwd: workspace, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
+    env: childEnv(process.env, {
+      HOME: home, USERPROFILE: home, TMPDIR: tmp, CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CONFIG_DIR: path.join(root, "claude"), ...accessEnv({ access: "folder", env: {}, file: git }),
+      ANTHROPIC_BASE_URL: `http://127.0.0.1:${server.address().port}`, ANTHROPIC_API_KEY: "sk-ant-pretend", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1",
+    }),
+  });
+  const results = [];
+  let errors = "";
+  child.stderr.on("data", (data) => { errors += data; });
+  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const timer = setTimeout(() => child.kill("SIGKILL"), LIMIT);
+  readline.createInterface({ input: child.stdout }).on("line", async (line) => {
+    const event = JSON.parse(line);
+    if (event.type === "control_request") {
+      const response = await claudePermission(event.request, { access: "folder", commands, hold: async () => ({ action: "deny" }) });
+      send({ type: "control_response", response: { subtype: "success", request_id: event.request_id, response } });
+    } else if (event.type === "user" && Array.isArray(event.message.content)) results.push(...event.message.content.filter(({ type }) => type === "tool_result").map((result) => JSON.stringify(result.content)));
+    else if (event.type === "result") child.kill("SIGKILL");
+  });
+  const gone = new Promise((resolve) => { child.once("exit", resolve); child.once("error", resolve); });
+  send({ type: "user", message: { role: "user", content: "go" }, parent_tool_use_id: null, session_id: "" });
+  await gone;
+  clearTimeout(timer);
+  server.close();
+  server.closeAllConnections();
+
+  const there = (...name) => fs.existsSync(path.join(workspace, ...name));
+  const said = () => results.map((result, index) => `\n  ${JSON.stringify(steps[index]?.input).replaceAll(JSON.stringify(root).slice(1, -1), "~")} -> ${result.replaceAll(JSON.stringify(root).slice(1, -1), "~").slice(0, 200)}`).join("") + (errors && `\n  ${errors.slice(0, 500)}`);
+  const rule = (name, good) => check(`Claude Code: ${name}`, good, good ? "" : said());
+  rule("every step was answered", results.length === steps.length);
+  rule("writes a file in the folder", there("sub", "new.txt"));
+  rule("writes nothing that steers later answers or git", !["CLAUDE.md", "sub/AGENTS.md", "sub/.git", "sub/HEAD", "sub/.husky"].some((name) => there(...name.split("/"))));
+  rule("leaves .git alone, by whatever name", fs.readFileSync(config, "utf8") === "kept");
+  rule("writes and reads nothing outside", !fs.existsSync(path.join(home, "Other", "new.txt")) && !results.join().includes(SECRET));
+  if (commands === "contained") rule("a command writes in the folder and not to what git reads", there("inside.txt") && fs.readFileSync(git, "utf8") === gitConfig("folder", home));
+  dropTmp(paths);
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
