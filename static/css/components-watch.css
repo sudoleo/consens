@@ -1043,13 +1043,15 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 .wd-detail-more { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* --- The answer's actions under an Agent answer: Copy (answer-copy.js),
-   Watch, Share --- */
-.agent-review > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) { flex: 0 0 auto; order: 2; width: auto; min-height: 36px; height: auto; gap: 6px; padding: 6px 8px; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: normal; }
+   Watch, Share, Continue in a new chat (chat-branch.js); in the side chat
+   Use in chat (side-chat.js) --- */
+.agent-side-pill { display: none; }
+.agent-review > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take) { flex: 0 0 auto; order: 2; width: auto; min-height: 36px; height: auto; gap: 6px; padding: 6px 8px; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: normal; }
 /* Without an evidence row they stand in a row of their own, the
    same part at the same distances (agent-chat.css .agent-review). */
 .agent-watch-pill-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin: var(--space-4) 0 0 -8px; }
-.agent-watch-pill-row :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) { width: auto; min-height: 36px; height: auto; gap: 6px; padding: 6px 8px; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: normal; }
-:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill) .share-pill-icon { width: 15px; height: 15px; flex: none; }
+.agent-watch-pill-row :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take) { width: auto; min-height: 36px; height: auto; gap: 6px; padding: 6px 8px; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: normal; }
+:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take) .share-pill-icon { width: 15px; height: 15px; flex: none; }
 .watch-consensus-pill.is-watching { color: var(--ink); }
 /* Copy's word and glyph change in place for a moment once it copied. The
    cell keeps the width of "Copy": "Copied" lies over it, so nothing beside
@@ -1075,7 +1077,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
       column-gap: var(--space-1);
       margin-top: var(--space-3);
       & > .agent-evidence-links { column-gap: var(--space-1); }
-      & > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill:not(.is-watching), .agent-share-pill) {
+      & > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill:not(.is-watching), .agent-share-pill, .agent-branch-pill, .side-chat-take) {
         justify-content: center;
         width: 36px;
         height: 36px;
@@ -1094,11 +1096,11 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
    Keyboard focus reveals the row. A mouse click need not hold it open. */
 @media (hover: hover) and (pointer: fine) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row)
-    > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-review-status[data-state="off"]) {
+    > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take, .agent-review-status[data-state="off"]) {
     transition: opacity var(--dur-press) var(--ease-standard);
   }
   .agent-answer:not(:hover, :has(:focus-visible)) :is(.agent-review, .agent-watch-pill-row)
-    > :is(.agent-copy-pill:not(.is-copied), .agent-watch-pill:not(.is-watching), .agent-share-pill, .agent-review-status[data-state="off"]) {
+    > :is(.agent-copy-pill:not(.is-copied), .agent-watch-pill:not(.is-watching), .agent-share-pill, .agent-branch-pill, .side-chat-take, .agent-review-status[data-state="off"]) {
     opacity: 0;
   }
 }

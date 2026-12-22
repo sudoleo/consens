@@ -4091,14 +4091,15 @@ document.addEventListener("click", event => {
   const row = event.target.closest(".bookmark");
   if (!row || row.classList.contains("run-entry") || row.classList.contains("is-pending")
       || row.classList.contains("is-deleting") || row.classList.contains("is-renaming") || !row.dataset.id) return;
-  window.openBookmark(row.dataset.id);
+  if (!window.App.chatSearch?.open(row.dataset.id)) window.openBookmark(row.dataset.id);
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Enter" && event.key !== " ") return;
   const label = event.target.closest?.("#bookmarksContainer .bookmark:not(.run-entry, .is-pending) > p[role='button']");
   if (!label || label.closest(".is-renaming")) return;
   event.preventDefault();
-  window.openBookmark(label.parentElement.dataset.id);
+  const id = label.parentElement.dataset.id;
+  if (!window.App.chatSearch?.open(id)) window.openBookmark(id);
 });
 
 // The menu lives on <body>, so the list's scrolling and soft edge never cut
@@ -4701,6 +4702,8 @@ window.App.bookmarkUi = Object.freeze({
   finalizeRun: finalizeRegistryRunBookmark,
   settleStopped: settleStoppedRunBookmark,
   addListRows,
+  // A chat the server just made (chat-branch.js): its row, first in the list.
+  added: bookmark => upsertBookmarkMeta(bookmark),
   // A new chat on the user's own computer has the computer's id from its
   // start there: its row and its run are that chat's from then on.
   adoptRunId(context, id) {

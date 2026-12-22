@@ -1,0 +1,170 @@
+"""The sidebar's search through the words of the chats (chat_text_search.py):
+what is kept, what a search finds and shows, and that the text goes with its
+chat. No model calls."""
+import pytest
+
+from app.api.routers import bookmarks as bookmark_routes
+from app.services import chat_text_search
+from test_agent_runs import AUTH, UID, api, store  # noqa: F401  (fixtures)
+from test_chat_branches import answered, chat
+
+
+@pytest.fixture(autouse=True)
+def at_once(monkeypatch):
+    """The background write runs before the call returns; nothing is held over."""
+    class Now:
+        def submit(self, work):
+            work()
+    monkeypatch.setattr(chat_text_search, "_writes", Now())
+    chat_text_search._cache.clear()
+    chat_text_search._written.clear()
+    yield
+    chat_text_search._cache.clear()
+    chat_text_search._written.clear()
+
+
+def turns(store, chat_id):
+    return store.list_turn_details(UID, chat_id)["turns"]
+
+
+def index(store, chat_id, bookmark_id="b_one", only=None):
+    return chat_text_search.index_turns(store.db, UID, chat_id, bookmark_id,
+                                        [turn for turn in turns(store, chat_id) if only is None or turn["id"] == only])
+
+
+def find(store, query):
+    return chat_text_search.search(store.db, UID, query)
+
+
+def kept(store):
+    return [path for path in store.db.documents if len(path) == 4 and path[2] == chat_text_search.COLLECTION]
+
+
+def test_a_word_of_an_answer_finds_its_chat_and_message_with_the_words_around_it(store):
+    rome, said = chat(store, ("Three days in Rome", "Start at the **Colosseum**."),
+                      ("And food?", "Eat in [Trastevere](https://example.org/x), away from the big squares."))
+    other, _ = chat(store, ("Tax return", "Until the end of July."))
+    index(store, rome)
+    index(store, other, "b_two")
+    [hit] = find(store, "TRASTEVERE, away")
+    assert (hit["bookmark_id"], hit["chat_id"], hit["turn_id"], hit["place"]) == ("b_one", rome, said[1], "answer")
+    assert (hit["before"], hit["match"]) == ("Eat in ", "Trastevere, away") and hit["after"].startswith(" from the")
+    # The link's address is no word of the answer; a question counts too.
+    assert find(store, "example.org") == []
+    assert find(store, "tax return")[0]["place"] == "question"
+
+
+def test_every_word_must_stand_in_the_same_message_and_the_words_as_typed_win(store):
+    chat_id, said = chat(store, ("One", "The night train to Vienna."), ("Two", "The train leaves at night."),
+                         ("Three", "A bus."))
+    index(store, chat_id)
+    assert find(store, "night train")[0]["turn_id"] == said[0]
+    assert find(store, "night leaves")[0]["turn_id"] == said[1]
+    assert find(store, "vienna bus") == []
+    # Of equal messages the newest; two letters find nothing.
+    assert find(store, "train")[0]["turn_id"] == said[1]
+    assert find(store, "tr") == []
+
+
+def test_a_long_excerpt_starts_at_a_word_and_says_it_was_cut(store):
+    chat_id, _ = chat(store, ("Q", "word " * 60 + "needle " + "tail " * 60))
+    index(store, chat_id)
+    [hit] = find(store, "needle")
+    assert hit["before"].startswith("…word ") and hit["after"].endswith("…")
+    assert len(hit["before"]) <= chat_text_search.BEFORE_CHARS + 1
+
+
+def test_a_long_chat_is_kept_in_parts(store):
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    said = [answered(store, chat_id, f"Question {number}", f"answer{number:03}") for number in range(1, 23)]
+    index(store, chat_id)
+    assert len(kept(store)) == 2
+    assert find(store, "answer001")[0]["turn_id"] == said[0]
+    assert find(store, "answer022")[0]["turn_id"] == said[21]
+    assert len(find(store, "answer0")) == 1
+
+
+def test_a_new_message_is_found_without_reading_the_account_again(store, monkeypatch):
+    chat_id, said = chat(store, ("One", "First words"))
+    index(store, chat_id)
+    assert find(store, "first words")
+    reads = []
+    original = chat_text_search._texts
+    monkeypatch.setattr(chat_text_search, "_texts", lambda *args: reads.append(1) or original(*args))
+    newest = answered(store, chat_id, "Two", "Second words")
+    index(store, chat_id, only=newest)
+    reads.clear()
+    assert find(store, "second words")[0]["turn_id"] == newest and find(store, "first words")
+    assert reads == []
+
+
+@pytest.mark.parametrize("field", ["temporary", "google_data"])
+def test_a_chat_that_keeps_to_itself_is_not_searched_and_loses_what_was_kept(store, field):
+    chat_id, _ = chat(store, ("One", "Private words"))
+    assert index(store, chat_id) is True and find(store, "private words")
+    store._chat_ref(UID, chat_id).update({field: True})
+    assert index(store, chat_id) is False
+    assert kept(store) == [] and find(store, "private words") == []
+
+
+def test_the_text_goes_with_its_chat_and_none_comes_after(store):
+    chat_id, _ = chat(store, ("One", "Gone words"))
+    other, _ = chat(store, ("Two", "Kept words"))
+    late = turns(store, chat_id)
+    index(store, chat_id)
+    index(store, other, "b_two")
+    assert find(store, "gone words")
+    store.request_chat_deletion(UID, chat_id)
+    store.run_chat_deletion(UID, chat_id)
+    assert find(store, "gone words") == [] and find(store, "kept words")
+    assert chat_text_search.index_turns(store.db, UID, chat_id, "b_one", late) is False
+    assert len(kept(store)) == 1
+    store.delete_all_chats(UID)
+    assert kept(store) == [] and find(store, "kept words") == []
+
+
+# --- Its routes --------------------------------------------------------------------
+
+
+@pytest.fixture
+def client(api, monkeypatch):  # noqa: F811
+    http, saved, _ = api
+    http.app.include_router(bookmark_routes.router)
+    monkeypatch.setattr(bookmark_routes, "db_firestore", saved.db)
+    monkeypatch.setattr(bookmark_routes, "verify_user_token", lambda token: UID)
+    return http, saved
+
+
+def test_opening_an_older_chat_makes_it_searchable_once(client, monkeypatch):
+    monkeypatch.setenv("CHAT_CURSOR_SECRET", "a-secret-for-this-test")
+    http, saved = client
+    chat_id, _ = chat(saved, ("One", "Older words"), ("Two", "More"))
+    entry = saved.db.collection("users").document(UID).collection("bookmarks").document("b_old")
+    entry.set({"chat_id": chat_id, "execution_mode": "agent", "mode": "Agent"})
+    ask = lambda: http.post("/bookmarks/search", json={"query": "older words"}, headers=AUTH)  # noqa: E731
+    assert ask().json()["results"] == []
+    # Not whole before its last page was read.
+    first = http.get("/bookmarks/b_old/conversation?limit=1", headers=AUTH).json()
+    assert first["has_more"] is True and chat_text_search.INDEXED_FIELD not in entry.get().to_dict()
+    http.get(f"/bookmarks/b_old/conversation?limit=1&cursor={first['next_cursor']}", headers=AUTH)
+    assert entry.get().to_dict()[chat_text_search.INDEXED_FIELD] == chat_text_search.INDEX_VERSION
+    assert [hit["bookmark_id"] for hit in ask().json()["results"]] == ["b_old"]
+    monkeypatch.setattr(chat_text_search, "later", lambda *args, **kwargs: pytest.fail("indexed again"))
+    assert http.get("/bookmarks/b_old/conversation", headers=AUTH).status_code == 200
+
+
+def test_a_search_needs_an_account_and_words(client):
+    http, _ = client
+    assert http.post("/bookmarks/search", json={"query": "words"}).status_code == 401
+    assert http.post("/bookmarks/search", json={"query": ""}, headers=AUTH).status_code == 422
+
+
+def test_an_answer_is_searchable_once_it_is_saved(client):
+    http, saved = client
+    sent = {"question": "Which train?", "chat_id": saved.create_chat(UID, execution_mode="agent")["id"],
+            "client_request_id": "one", "bookmark_id": "b_new"}
+    response = http.post("/agent", json=sent, headers=AUTH)
+    assert response.status_code == 200, response.text
+    entry = saved.db.collection("users").document(UID).collection("bookmarks").document("b_new").get().to_dict()
+    assert entry[chat_text_search.INDEXED_FIELD] == chat_text_search.INDEX_VERSION
+    assert find(saved, "which train")[0]["bookmark_id"] == "b_new"

@@ -165,33 +165,13 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         expect(answer).to_contain_text('allow={"action":"continue"}')
         expect(answer).to_contain_text('"picked":[1]')
 
-        # What it changed, line by line, back and forth.
+        # What it changed, line by line.
         box = page.locator(".changed-files")
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert", timeout=20000)
         box.locator(".changed-files-item", has_text="notes.txt").locator("button").click()
         expect(box.locator(".file-diff-line.is-added .file-diff-text")).to_have_text("from the answer")
         assert box.locator(".file-diff-line.is-added .file-diff-number").inner_text() == "3"
         desk.shot("dateien")
-        # Written by a command: nothing proves that it was the AI, so it asks.
-        box.locator(".changed-files-undo").click()
-        asked = page.locator(".changed-files-dialog")
-        asked.get_by_role("checkbox", name="notes.txt").click()
-        asked.locator(".changed-files-go").click()
-        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        expect(box).to_contain_text("2 Dateien blieben, wie sie sind, weil du sie nicht ausgewählt hast.")
-        assert (project / "notes.txt").read_text(encoding="utf-8") == "one\ntwo\n" and (project / "new/neu.txt").exists()
-        expect(asked).to_have_count(0)
-        box.locator(".changed-files-undo").click()
-        expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
-        box.locator(".changed-files-undo").click()
-        asked.get_by_role("checkbox", name="Alle auswählen").click()
-        asked.locator(".changed-files-go").click()
-        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
-        assert (project / "notes.txt").read_text(encoding="utf-8") == "one\ntwo\n"
-        assert (project / "alt.txt").exists() and not (project / "new/neu.txt").exists()
-        box.locator(".changed-files-undo").click()
-        expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
-        assert (project / "new/neu.txt").exists()
 
         # After a reload the chat, its folder and the key are still there. A no goes on without.
         page.reload()

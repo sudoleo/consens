@@ -21,7 +21,7 @@ from app.core.security import (
 )
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, prepare_agent_share_result
-from app.services import chat_projects, persistence_guard, prompt_config
+from app.services import chat_projects, chat_text_search, persistence_guard, prompt_config
 from app.services import agent_quota, agent_secrets, agent_vm
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
@@ -31,6 +31,7 @@ from app.services.agent_policy import AgentPolicy
 from app.services.agent_delegation import DelegationLoop
 from app.services.agent_provider_limits import AgentProviderCooldown, agent_failure, provider_cooldowns
 from app.services.agent_tools import configured_model
+from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
 from app.services.chat_store import normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
@@ -252,12 +253,13 @@ class AgentRequest(BaseModel):
         return normalize_question(value)
 
 
-def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False):
+def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None):
     """The chat's sidebar entry after ``turn``. ``quiet``: a Watch's run that
     found nothing keeps the entry where it is; only a chat that has none yet
     (one the Watches page opened, agent_watches.create) gets it. ``started``:
     the turn only began, so the entry is made and never replaced: written
-    beside the run, it can come after the answer's."""
+    beside the run, it can come after the answer's. ``extra``: more fields of
+    the entry (a branch's name, routers/chat_branches.py)."""
     chat = store.get_chat(uid, payload.chat_id)
     if chat["status"] != "active":
         raise ChatNotFound("Chat not found")
@@ -282,14 +284,25 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False):
         "consensus_model": turn["consensus_model"], "included_providers": [], "model_labels": {},
         "responses": {"consensus": turn.get("consensus", ""), "differences": "", "differences_data": None},
     }
+    if turn["position"] == 1:
+        # Its text is indexed message by message from here on (_index_text).
+        patch[chat_text_search.INDEXED_FIELD] = chat_text_search.INDEX_VERSION
     if not existing.exists and _project_exists(uid, getattr(payload, "project_id", None)):
         patch[chat_projects.FIELD] = payload.project_id
+    patch.update(extra or {})
     bookmark = persistence_guard.write_bookmark(
         uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
         current_guard=lambda current: not current or (not started and
             current.get("chat_id") == payload.chat_id and current.get("agent_turn_position", 0) <= turn["position"]),
         patch=patch)
     return _bookmark_meta(payload.bookmark_id, bookmark)
+
+
+def _index_text(uid, payload, store, turn):
+    """The message's words for the sidebar's search, beside the answer
+    (chat_text_search.py). A Watch's run that found nothing adds none."""
+    if not _temporary(turn) and not _quiet_watch_run(turn):
+        chat_text_search.later(store.db, uid, payload.chat_id, payload.bookmark_id, [turn])
 
 
 def _list_started_chat(uid, payload, store, turn):
@@ -342,6 +355,7 @@ def _watch_history_chars():
 def _final(uid, payload, store, turn):
     bookmark_meta = None if _temporary(turn) else _save_bookmark(uid, payload, store, turn,
                                                                 quiet=_quiet_watch_run(turn))
+    _index_text(uid, payload, store, turn)
     # Tell the browser whether the next message needs Google consent. The
     # chat marker can be set by a tool during this turn (Gmail evidence).
     settings = turn.get("agent_settings") or {}
@@ -400,6 +414,7 @@ def _save_interrupted(uid, payload, store, turn_id):
             # A Watch's failed run moves nothing in the sidebar either.
             turn["bookmark_meta"] = _save_bookmark(uid, payload, store, turn,
                                                    quiet=bool((turn.get("agent_settings") or {}).get("watch_run")))
+            _index_text(uid, payload, store, turn)
         except Exception as exc:
             logging.warning("Interrupted Agent bookmark unavailable category=%s", safe_exception(exc))
     return turn
@@ -615,7 +630,12 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         temporary = chat_data.get("temporary") is True
         # What the message runs with: the one mode, with the account's
         # workspace where it has one.
-        preferences = AgentPreferences(vm="on" if vm_allowed(uid) else "off")
+        # A side question reads the chat it is asked beside as that stands
+        # now. Without the workspace: that chat may be at work in it.
+        beside = Beside(store, uid, chat_data["side_of"]) if chat_data.get("side_of") else None
+        if beside and payload.file_ids:
+            raise HTTPException(status_code=422, detail="Files can only be added in the chat itself.")
+        preferences = AgentPreferences(vm="on" if vm_allowed(uid) and not beside else "off")
         key = openrouter_api_key(resolve_developer_api_keys())
         if not key and not mock_llm_enabled():
             raise HTTPException(status_code=503, detail="Agent model is not configured.")
@@ -629,8 +649,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         from app.services.agent_files import AgentFiles, FileContext
         files = AgentFiles(db_firestore)
         file_meta = reads["files"].result()
-        file_context = FileContext(files, uid, payload.chat_id, payload.file_ids)
-        file_context.preload(reads["catalog"])
+        file_context = FileContext(files, uid, beside.chat_id if beside else payload.chat_id, payload.file_ids)
+        if not beside:
+            file_context.preload(reads["catalog"])
         if payload.google_selection:
             from app.services.google_connections import user_allowed
             if not user_allowed(uid):
@@ -638,7 +659,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         # Google data enters a chat through a Gmail/Calendar selection or a file
         # picked from Google Drive; once there, the chat keeps the Google rules.
         drive_files = any(meta.get("kind") == "drive_file" for meta in file_meta)
-        google_data = bool(payload.google_selection or drive_files or chat_data.get("google_data"))
+        google_data = bool(payload.google_selection or drive_files or chat_data.get("google_data")
+                           or (beside and beside.google_data))
         if google_data:
             from app.services.google_connections import restricted_model
             if not payload.google_data_consent:
@@ -694,6 +716,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if watch_run:
             from app.services import agent_watches
             app_context += "\n" + agent_watches.run_context(watch_run)
+        if beside:
+            app_context += "\n" + beside.note()
         findings_to_agent = payload.findings_to_agent and reviewers != "off"
         if findings_to_agent:
             # The previous answer's open findings, saved on the chat while
@@ -720,6 +744,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                             "reviewers": reviewers,
                             **({"findings_to_agent": True} if findings_to_agent else {}),
                             **({"temporary": True} if temporary else {}),
+                            **({"side": {"chat_id": beside.chat_id, "position": beside.position}} if beside else {}),
                             **({"watch_run": watch_run} if watch_run else {}),
                             "comparison_models": {p: m.snapshot() for p, m in comparisons.items()},
                             "memory": memory.settings(),
@@ -746,7 +771,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         messages = store.messages(uid, payload.chat_id, turn, model=model, config=config, sources=chat_sources,
                                   context=app_context, first_page=_first_history_page(reads["history"]) if watch_run is None else None,
                                   history_chars=_watch_history_chars() if watch_run else None,
-                                  summary=history_summary, corrected=turn.get("chat_answer_corrected"))
+                                  summary=history_summary, corrected=turn.get("chat_answer_corrected"),
+                                  before=beside.turns if beside else None)
         cancellation = ProviderCancellation()
         loop = DelegationLoop(store=store, uid=uid, chat_id=payload.chat_id, turn_id=turn["id"],
                          model=model, messages=messages, api_key=key or "", cancellation=cancellation,
@@ -758,7 +784,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          chat_sources=chat_sources, reviewers=reviewers, temporary=temporary,
                          findings_to_agent=findings_to_agent,
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
-                         watch_run=watch_run, history_summary=history_summary or None,
+                         watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
         if memory.writable and not watch_run:
@@ -1004,12 +1030,30 @@ def agent_details(request: Request, chat_id: str, turn_id: str, agent_id: str,
     return _agent_details(request, chat_id, turn_id, agent_id=agent_id, after=after, limit=limit)
 
 
+def _details_home(store, uid, chat_id, turn_id):
+    """Where a copied message's helpers and work log are: in the chat it was
+    first written in (chat_branches._copied), as long as that exists. None
+    for a message at home in ``chat_id``. Read only where nothing was found."""
+    turn = store._turn_ref(uid, chat_id, turn_id).get().to_dict() or {}
+    home = turn.get("copied_from")
+    return home if home and home != chat_id and store._chat_ref(uid, home).get().exists else None
+
+
 def _agent_details(request, chat_id, turn_id, **kwargs):
     from fastapi.responses import JSONResponse
     uid = _chat_uid(request)
     require_agent_access(uid)
     try:
-        data = AgentRunStore(db_firestore).delegation_view(uid, chat_id, turn_id, **kwargs)
+        store = AgentRunStore(db_firestore)
+        try:
+            data = store.delegation_view(uid, chat_id, turn_id, **kwargs)
+            home = None if kwargs or data["agents"] else _details_home(store, uid, chat_id, turn_id)
+        except ChatNotFound:
+            home = _details_home(store, uid, chat_id, turn_id) if kwargs else None
+            if not home:
+                raise
+        if home:
+            data = store.delegation_view(uid, home, turn_id, **kwargs)
         if not kwargs:
             data["token_budget"] = agent_quota.snapshot(db_firestore, uid)
         return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
@@ -1029,7 +1073,11 @@ def agent_work_log(request: Request, chat_id: str, turn_id: str,
     uid = _chat_uid(request)
     require_agent_access(uid)
     try:
-        data = AgentRunStore(db_firestore).read_work_log(uid, chat_id, turn_id, after=after, limit=limit)
+        store = AgentRunStore(db_firestore)
+        data = store.read_work_log(uid, chat_id, turn_id, after=after, limit=limit)
+        home = None if data["entries"] else _details_home(store, uid, chat_id, turn_id)
+        if home:
+            data = store.read_work_log(uid, home, turn_id, after=after, limit=limit)
         return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
     except Exception as exc:
         _raise_store_error(exc, operation="read agent work log", uid=uid)
@@ -1043,7 +1091,14 @@ def agent_work_log_entry(request: Request, chat_id: str, turn_id: str, seq: int)
     if not 1 <= seq <= 999_999:
         raise HTTPException(status_code=404, detail="Not found")
     try:
-        data = AgentRunStore(db_firestore).work_log_entry(uid, chat_id, turn_id, seq)
+        store = AgentRunStore(db_firestore)
+        try:
+            data = store.work_log_entry(uid, chat_id, turn_id, seq)
+        except ChatNotFound:
+            home = _details_home(store, uid, chat_id, turn_id)
+            if not home:
+                raise
+            data = store.work_log_entry(uid, home, turn_id, seq)
         return JSONResponse(data, headers={"Cache-Control": "private, no-store"})
     except Exception as exc:
         _raise_store_error(exc, operation="read agent work log entry", uid=uid)

@@ -478,7 +478,8 @@
     }
     root.classList.toggle("is-preview", !!selected?.preview);
     get("PreviewIntro").hidden = !selected?.preview;
-    const modal = open && !direct && (!wideScreen.matches || expanded || pair);
+    // The side chat has the lane at the right: the reader opens over both.
+    const modal = open && !direct && (!wideScreen.matches || expanded || pair || App.sideChat?.isOpen?.() === true);
     const docked = open && !direct && !modal;
     // Docking narrows the reading column (model-answer-reader.css) and every
     // line wraps anew. The line the reader clicked stays where it was: its

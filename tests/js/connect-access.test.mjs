@@ -229,14 +229,12 @@ describe('what stands in the way', () => {
 
 describe('what an answer changed', () => {
   const file = (path, more = {}) => ({ path, kind: 'added', added: 1, removed: 0, lines: true, ...more });
-  async function drawn({ files, activity = [], answer, ...more }) {
+  async function drawn({ files, activity = [], answer }) {
     const ctx = await boot({ answer });
     let view;
     ctx.App.changedFiles = { draw: (_, next) => { view = next; } };
-    const turn = { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: activity, agent_settings: { project: { access: 'folder' } },
-      changes: ctx.App.connect.readChanges({ files, more: 0, undo: 'ready', ...more }) };
-    ctx.App.connectAccess.changes({}, turn);
-    return { ...ctx, view, turn };
+    ctx.App.connectAccess.changes({}, { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: activity, changes: { files, more: 0 } });
+    return { ...ctx, view };
   }
   const handed = path => ({ name: 'vm_share_file', status: 'succeeded', path });
 
@@ -246,28 +244,14 @@ describe('what an answer changed', () => {
     expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
   });
 
-  it('keeps why a file stays, also for a reason it does not know', async () => {
-    const { view } = await drawn({ files: [file('a', { kept: 'linked' }), file('b', { kept: 'frozen' }), file('c')] });
-    expect(view.files.map(item => item.kept)).toEqual(['linked', 'other', undefined]);
+  it('is a name without a view once the computer has none, and trouble stays trouble', async () => {
+    const { view } = await drawn({ files: [file('a'), file('b'), file('c')], answer: path => (path.endsWith('/changes/0') ? [200, { lines: [['+', 'x']] }]
+      : path.endsWith('/changes/1') ? [404, { code: 'changes_gone' }] : path.endsWith('/changes/2') ? [503, { code: 'device_offline' }] : null) });
+    expect(await view.lines(0)).toEqual({ lines: [['+', 'x']] });
+    expect(await view.lines(1)).toBe(null);
+    const error = await view.lines(2).catch(caught => caught);
+    expect(view.trouble(error)).toBe('Mac isn’t reachable.');
   });
-
-  it('names what the user picked, and nothing where there was no question', async () => {
-    const { view, calls, turn } = await drawn({ files: [file('a', { sure: false, rights: ['644', '755'] })],
-      answer: path => (path.endsWith('/undo') ? [200, { changes: { files: [file('a', { kept: 'unsure' })], more: 0, undo: 'undone' } }] : null) });
-    expect(view.files[0]).toMatchObject({ sure: false, rights: ['644', '755'] });
-    expect((await view.onUndo(['a'])).files[0].kept).toBe('unsure');
-    expect(turn.changes.undo).toBe('undone');
-    await view.onUndo([]);
-    expect(calls.map(({ body: { proof, ...rest } }) => [Boolean(proof), rest])).toEqual([[true, { also: ['a'] }], [true, {}]]);
-  });
-
-  it.each([[{ kept: 'failed' }, ''], [{}, 'Nothing was changed. Mac may be out of storage space. Free some up and try again.']])(
-    'says that it did not work and keeps the list (%j)', async (left, again) => {
-      const { view, turn } = await drawn({ files: [file('a')],
-        answer: path => (path.endsWith('/undo') ? [409, { code: 'undo_failed', changes: { files: [file('a', left)], more: 0, undo: 'ready' } }] : null) });
-      expect(await view.onUndo([])).toMatchObject({ undo: 'ready', again });
-      expect(turn.changes.files[0].kept).toBe(left.kept);
-    });
 });
 
 describe('the card of a message that was not taken', () => {

@@ -1,0 +1,304 @@
+"""Going on from an earlier answer in a chat of its own (a branch), and a
+question beside a chat (a side chat). No model calls beyond scripted ones."""
+import hashlib
+
+import pytest
+
+from app.api.routers import chat_branches as routes
+from app.services import agent_compaction, chat_branches, prompt_defaults
+from app.services.chat_store import ChatNotFound, TurnStatusConflict
+from test_agent_runs import AUTH, UID, api, pending, store  # noqa: F401  (fixtures)
+
+pytestmark = pytest.mark.usefixtures("deepseek_default_agent")
+
+
+@pytest.fixture
+def client(api, monkeypatch):  # noqa: F811
+    http, saved, calls = api
+    http.app.include_router(routes.router)
+    monkeypatch.setattr(routes, "db_firestore", saved.db)
+    monkeypatch.setattr(routes, "require_agent_access", lambda uid: None)
+    return http, saved, calls
+
+
+def request(question):
+    return hashlib.sha256(question.encode()).hexdigest()[:16]
+
+
+def answered(store, chat_id, question, answer, *, status="completed", **fields):
+    _, turn = pending(store, chat_id=chat_id, request_id=request(question), question=question)
+    store._turn_ref(UID, chat_id, turn["id"]).update({"status": status, "assistant_response": answer, **fields})
+    store._chat_ref(UID, chat_id).update({"agent_lock_until": None})
+    return turn["id"]
+
+
+def chat(store, *answers, title="Trip to Rome", **fields):
+    chat_id = store.create_chat(UID, title=title, execution_mode="agent")["id"]
+    turns = [answered(store, chat_id, question, answer) for question, answer in answers]
+    if fields:
+        store._chat_ref(UID, chat_id).update(fields)
+    return chat_id, turns
+
+
+def said(store, chat_id):
+    return [(turn["question"], turn["consensus"]) for turn in store.list_turn_details(UID, chat_id)["turns"]]
+
+
+def read(store, chat_id, question="Next?", **kwargs):
+    _, turn = pending(store, chat_id=chat_id, request_id=request(question), question=question)
+    return [message["content"] for message in store.messages(UID, chat_id, turn, **kwargs)[1:-1]]
+
+
+# --- A branch --------------------------------------------------------------------
+
+
+def test_a_branch_goes_on_from_the_chosen_answer_and_leaves_its_chat_alone(store):
+    source, turns = chat(store, ("One", "First"), ("Two", "Second"), ("Three", "Third"))
+    made, newest = chat_branches.branch(store, UID, source, turns[1])
+    assert said(store, made["id"]) == [("One", "First"), ("Two", "Second")] and newest == turns[1]
+    assert made["title"] == "Trip to Rome (2)"
+    data = store._chat_ref(UID, made["id"]).get().to_dict()
+    assert data["turn_count"] == 2 and data["latest_question"] == "Two" and "temporary" not in data
+    # Its next message reads exactly these messages; the first chat has all of its own.
+    assert read(store, made["id"]) == ["One", "First", "Two", "Second"]
+    assert said(store, source) == [("One", "First"), ("Two", "Second"), ("Three", "Third")]
+    # Without a choice: the whole chat. Deleting one leaves the other.
+    whole, _ = chat_branches.branch(store, UID, source)
+    store.delete_chat(UID, source)
+    assert len(said(store, whole["id"])) == 3
+
+
+def test_a_branch_carries_no_message_identity_and_nothing_that_acted_beyond_the_chat(store):
+    source, _ = chat(store)
+    answered(store, source, "Watch it", "Done", agent_watch={"id": "w"}, agent_memory=[{"id": "m"}],
+             agent_vm={"checkpoint": "v1"}, agent_settings_proposal={"id": "p"}, agent_pull_request={"id": "r"},
+             agent_settings={"file_ids": [], "temporary": True, "watch_run": {"id": "w"}, "reviewers": "always"},
+             agent_review={"status": "succeeded"}, agent_work_record="did things")
+    made, turn_id = chat_branches.branch(store, UID, source)
+    copy = store._turn_ref(UID, made["id"], turn_id).get().to_dict()
+    assert not {"client_request_id", "agent_watch", "agent_memory", "agent_vm", "agent_settings_proposal",
+                "agent_pull_request"} & set(copy)
+    assert copy["agent_settings"] == {"file_ids": [], "reviewers": "always"}
+    assert copy["agent_review"] == {"status": "succeeded"} and copy["agent_work_record"] == "did things"
+    assert copy["copied_from"] == source
+    # A branch of the branch still names the chat the message was written in.
+    again, _ = chat_branches.branch(store, UID, made["id"])
+    assert store._turn_ref(UID, again["id"], turn_id).get().to_dict()["copied_from"] == source
+
+
+def test_a_branch_ends_before_an_answer_still_being_written(store):
+    source, turns = chat(store, ("One", "First"))
+    _, running = pending(store, chat_id=source, request_id="r", question="Running")
+    with pytest.raises(TurnStatusConflict):
+        chat_branches.branch(store, UID, source, running["id"])
+    made, newest = chat_branches.branch(store, UID, source)
+    assert newest == turns[0] and said(store, made["id"]) == [("One", "First")]
+    with pytest.raises(ChatNotFound):
+        chat_branches.branch(store, UID, source, "f" * 32)
+    empty = store.create_chat(UID, execution_mode="agent")["id"]
+    with pytest.raises(ChatNotFound):
+        chat_branches.branch(store, UID, empty)
+
+
+def test_a_temporary_chat_is_not_kept_by_branching_it(store):
+    hidden = store.create_chat(UID, execution_mode="agent", temporary=True)["id"]
+    answered(store, hidden, "Secret", "Answer")
+    with pytest.raises(TurnStatusConflict):
+        chat_branches.branch(store, UID, hidden)
+
+
+def test_a_history_summary_covers_the_same_messages_in_the_branch(store):
+    source, _ = chat(store, ("One", "First"), ("Two", "Second"))
+    summary = agent_compaction.summary_message("Earlier: One.")["content"]
+    answered(store, source, "Three", "Third", agent_history_summary={"content": summary, "through": 1})
+    made, _ = chat_branches.branch(store, UID, source)
+    heard = read(store, made["id"])
+    assert heard == read(store, source) and heard[0] == summary and heard[1:3] == ["Two", "Second"]
+
+
+def test_a_failed_copy_leaves_no_half_chat(store, monkeypatch):
+    source, _ = chat(store, ("One", "First"))
+    before = {path for path in store.db.documents if len(path) == 4 and path[2] == "chats"}
+
+    def broken(*_args):
+        raise RuntimeError("storage")
+    monkeypatch.setattr(chat_branches, "_write_all", broken)
+    with pytest.raises(RuntimeError):
+        chat_branches.branch(store, UID, source)
+    assert {path for path in store.db.documents if len(path) == 4 and path[2] == "chats"} == before
+
+
+@pytest.mark.parametrize("title, named", [
+    ("Rome", "Rome (2)"), ("Rome (2)", "Rome (3)"), ("Rome (2026)", "Rome (2026) (2)"), ("", ""), (None, "")])
+def test_a_branch_is_named_as_a_second_copy_of_a_file(title, named):
+    assert chat_branches.next_title(title) == named
+
+
+def test_a_long_name_keeps_its_number():
+    assert chat_branches.next_title("x" * 120).endswith("x (2)")
+
+
+def test_files_of_the_copied_messages_are_there_and_cost_no_storage(store, tmp_path, monkeypatch):
+    from app.services.agent_files import AgentFiles, FileUnavailable
+    monkeypatch.setenv("AGENT_FILES_LOCAL_DIR", str(tmp_path))
+    monkeypatch.setenv("UNIT_TEST_MODE", "1")
+    files = AgentFiles(store.db)
+    source, turns = chat(store, ("One", "First"))
+    extraction = {"status": "ready", "parts": [{"locator": "1", "text": "words"}], "warnings": []}
+
+    def saved(name, **extra):
+        return files.save(UID, source, raw=name.encode(), name=name, mime="text/plain", extraction=extraction, extra=extra)
+    sent, later = saved("sent.txt"), saved("later.txt")
+    made_by = saved("made.txt", kind="web_image", turn_id=turns[0])
+    store._turn_ref(UID, source, turns[0]).update({"agent_settings": {"file_ids": [sent["id"]]}})
+    quota = files.quota_ref(UID).get().to_dict()
+    made, _ = chat_branches.branch(store, UID, source)
+    assert {file["id"] for file in files.list(UID, made["id"])} == {sent["id"], made_by["id"]} and later
+    assert files.download(UID, made["id"], sent["id"])[1] == b"sent.txt"
+    # The branch goes: the first chat's files stay, and the quota as it was.
+    store.delete_chat(UID, made["id"])
+    assert files.download(UID, source, sent["id"])[1] == b"sent.txt"
+    assert files.quota_ref(UID).get().to_dict() == quota
+    # The first chat goes: its bytes go for the branch too.
+    kept, _ = chat_branches.branch(store, UID, source)
+    store.delete_chat(UID, source)
+    with pytest.raises(FileUnavailable):
+        files.download(UID, kept["id"], sent["id"])
+
+
+def test_google_data_keeps_its_rules_and_the_branch_asks_for_its_own_consent(store):
+    source, _ = chat(store, ("One", "First"), google_data=True, google_consent=True)
+    made, _ = chat_branches.branch(store, UID, source)
+    data = store._chat_ref(UID, made["id"]).get().to_dict()
+    assert data["google_data"] is True and "google_consent" not in data
+
+
+def test_the_route_lists_the_branch_in_the_same_project(client):
+    http, store, _ = client
+    source, turns = chat(store, ("One", "First"), ("Two", "Second"))
+    bookmarks = store.db.collection("users").document(UID).collection("bookmarks")
+    bookmarks.document("b_agent_source").set({"chat_id": source, "project_id": "p_abcdefghijkl"})
+    import app.api.routers.agent as agent
+    listed = agent._project_exists
+    agent._project_exists = lambda uid, project: project == "p_abcdefghijkl"
+    try:
+        made = http.post(f"/agent/chats/{source}/branch", headers=AUTH,
+                         json={"turn_id": turns[0], "bookmark_id": "b_agent_source"})
+    finally:
+        agent._project_exists = listed
+    assert made.status_code == 201, made.text
+    meta = made.json()["bookmark_meta"]
+    assert meta["title"] == "Trip to Rome (2)" and meta["project_id"] == "p_abcdefghijkl"
+    saved = bookmarks.document(meta["id"]).get().to_dict()
+    assert saved["chat_id"] == made.json()["chat_id"] and saved["agent_turn_position"] == 1
+    assert saved["responses"]["consensus"] == "First"
+    assert http.post(f"/agent/chats/{'0' * 32}/branch", json={}, headers=AUTH).status_code == 404
+    assert http.post(f"/agent/chats/{source}/branch", json={}).status_code == 401
+
+
+def test_helpers_and_work_log_of_a_copied_message_are_read_where_they_were_written(client):
+    http, store, _ = client
+    source, turns = chat(store, ("One", "First"))
+    store.agent_ref(UID, source, turns[0], "a" * 32).set({"id": "a" * 32, "status": "done", "title": "Helper"})
+    store._turn_ref(UID, source, turns[0]).collection("work_log").document("000001").set({"seq": 1, "kind": "start"})
+    made, _ = chat_branches.branch(store, UID, source)
+    path = f"/agent/chats/{made['id']}/turns/{turns[0]}"
+    assert [item["title"] for item in http.get(f"{path}/agents", headers=AUTH).json()["agents"]] == ["Helper"]
+    assert http.get(f"{path}/agents/{'a' * 32}", headers=AUTH).json()["agent"]["title"] == "Helper"
+    assert [entry["seq"] for entry in http.get(f"{path}/work-log", headers=AUTH).json()["entries"]] == [1]
+    store.delete_chat(UID, source)
+    assert http.get(f"{path}/agents", headers=AUTH).json()["agents"] == []
+
+
+# --- A side chat -----------------------------------------------------------------
+
+
+def ask(http, chat_id, question, request_id, **fields):
+    return http.post("/agent", headers=AUTH, json={"chat_id": chat_id, "question": question,
+                     "client_request_id": request_id, "bookmark_id": "b_side", **fields})
+
+
+def test_a_side_question_knows_the_chat_as_it_stands_and_leaves_no_trace_in_it(client):
+    http, store, calls = client
+    main, _ = chat(store, ("One", "First"))
+    before = store._chat_ref(UID, main).get().to_dict()
+    side = http.post(f"/agent/chats/{main}/side", json={}, headers=AUTH).json()["chat_id"]
+    assert "event: final" in ask(http, side, "What does First mean?", "s1").text
+    words = [message["content"] for message in calls[-1]["messages"]]
+    assert words[1:3] == ["One", "First"] and words[3].endswith("What does First mean?")
+    assert chat_branches.SIDE_NOTE in words[3]
+    assert prompt_defaults.AGENT_TEMPORARY_CHAT_PROMPT not in words[0]
+    names = {tool["function"]["name"] for tool in calls[-1].get("tools") or [] if tool.get("type") == "function"}
+    assert "compare_models" in names
+    assert not {"create_document", "prepare_settings_change", "read_settings", "show_image", "open_workspace",
+                "update_memory", "prepare_watch"} & names
+    # The chat goes on meanwhile: the next side question reads that too, then its own messages.
+    answered(store, main, "Two", "Second")
+    ask(http, side, "And now?", "s2")
+    words = [message["content"] for message in calls[-1]["messages"]]
+    assert words[1:5] == ["One", "First", "Two", "Second"]
+    assert words[5].endswith("What does First mean?") and words[7].endswith("And now?")
+    # Nothing of it reached the chat, the sidebar or a chat's search.
+    after = store._chat_ref(UID, main).get().to_dict()
+    assert after["side_chat_id"] == side and after["turn_count"] == 2 and before["turn_count"] == 1
+    assert said(store, main) == [("One", "First"), ("Two", "Second")]
+    assert not store.db.collection("users").document(UID).collection("bookmarks").document("b_side").get().exists
+    shown = http.get(f"/agent/chats/{main}/side", headers=AUTH).json()["side"]
+    assert shown["chat_id"] == side and [turn["question"] for turn in shown["turns"]] == ["What does First mean?", "And now?"]
+
+
+def test_a_side_question_hears_what_the_chat_is_working_on(store):
+    main, _ = chat(store, ("One", "First"))
+    pending(store, chat_id=main, request_id="r", question="A long task")
+    beside = chat_branches.Beside(store, UID, main)
+    assert beside.position == 1 and len(beside.turns) == 1
+    assert beside.note().endswith("still working on this message: A long task")
+    quiet, _ = chat(store, ("One", "First"))
+    assert chat_branches.Beside(store, UID, quiet).note() == chat_branches.SIDE_NOTE
+
+
+def test_a_chat_has_one_side_chat_and_both_go_together(client):
+    http, store, _ = client
+    main, _ = chat(store, ("One", "First"))
+    url = f"/agent/chats/{main}/side"
+    assert http.get(url, headers=AUTH).json()["side"] is None
+    first = http.post(url, json={}, headers=AUTH).json()["chat_id"]
+    assert http.post(url, json={}, headers=AUTH).json()["chat_id"] == first
+    second = http.post(url, json={"fresh": True}, headers=AUTH).json()["chat_id"]
+    assert second != first and not store._chat_ref(UID, first).get().exists
+    assert http.post(f"/agent/chats/{second}/side", json={}, headers=AUTH).status_code == 409
+    store.delete_chat(UID, main)
+    assert not store._chat_ref(UID, second).get().exists
+    assert not store._temporary_ref(UID, second).get().exists
+    assert ask(http, second, "Still there?", "s3").status_code == 404
+
+
+def test_a_side_question_follows_the_chats_google_rules(client):
+    http, store, _ = client
+    main, _ = chat(store, ("One", "First"), google_data=True, google_consent=True)
+    side, _ = chat_branches.open_side(store, UID, main)
+    refused = ask(http, side, "What did the mail say?", "g1")
+    assert refused.status_code == 422 and "Google" in refused.text
+
+
+def test_a_kept_side_chat_becomes_a_chat_with_all_it_knew(client):
+    http, store, _ = client
+    main, _ = chat(store, ("One", "First"))
+    side, _ = chat_branches.open_side(store, UID, main)
+    ask(http, side, "Beside", "k1")
+    answered(store, main, "Later", "Unknown to the side chat")
+    kept = http.post(f"/agent/chats/{side}/branch", json={}, headers=AUTH).json()
+    assert [question for question, _ in said(store, kept["chat_id"])] == ["One", "Beside"]
+    data = store._chat_ref(UID, kept["chat_id"]).get().to_dict()
+    assert "temporary" not in data and "side_of" not in data and kept["bookmark_meta"]["title"] == "Trip to Rome (2)"
+    turns = store.list_turn_details(UID, kept["chat_id"])["turns"]
+    assert "temporary" not in turns[1]["agent_settings"] and "side" not in turns[1]["agent_settings"]
+
+
+def test_a_side_chat_beside_a_temporary_chat_is_not_kept(store):
+    hidden = store.create_chat(UID, execution_mode="agent", temporary=True)["id"]
+    answered(store, hidden, "Secret", "Answer")
+    side, _ = chat_branches.open_side(store, UID, hidden)
+    answered(store, side, "Beside", "Words")
+    with pytest.raises(TurnStatusConflict):
+        chat_branches.branch(store, UID, side)

@@ -351,6 +351,8 @@
         // screen when it is pressed (share-dialog.js).
         window.App.answerShare?.button?.(answerBody, { turnId: turnId || "", question: turnData.question,
           eligible: finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true });
+        window.App.chatBranch?.button?.(answerBody, { turnId: turnId || "",
+          eligible: finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true });
         // Documents and mail attachments of this turn stay with its answer;
         // agent-workspace.js fills the row from the chat's file list.
         if (turnId) {

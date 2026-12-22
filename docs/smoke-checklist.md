@@ -88,6 +88,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Ctrl+K öffnet die Suche, ein Wort aus der Frage (nicht dem Titel) findet
       den Chat. Ein Bild im Chat öffnen und schließen → es blendet mittig aus,
       ohne in die linke obere Ecke zu springen.
+- [ ] Suche im Text der Chats (echtes Firestore): ein Wort suchen, das nur in
+      einer Antwort steht → der Chat erscheint mit der Stelle unter seinem
+      Namen, ein Klick öffnet ihn dort, das Wort ist getönt. Ein Chat von vor
+      der Textsuche wird erst gefunden, nachdem er einmal geöffnet war. Ein
+      gelöschter Chat ist auch über seinen Text nicht mehr zu finden.
 - [ ] Erledigt/Archiv (2026-12-10, echtes Firestore): einen angehefteten
       Chat über ··· → Settle ablegen → er verschwindet sofort, die Meldung sagt,
       dass er unter „Archived chats“ im Kontomenü liegt, mit Undo; nach Reload
@@ -1238,9 +1243,9 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
 - [ ] Pausiert („Use my memory“ aus): Hinweis über den Gruppen, Gruppen
       gedimmt, aber bedienbar; Runs gehen ohne Gedächtnis raus.
 - [ ] Eine Aussage in Frage, Consensus und einer Modellantwort markieren: jeweils
-      erscheint das kompakte Menü „Ask about this | Remember | Correct memory“
-      (über der eigenen Frage nur die beiden Memory-Aktionen, ausgeloggt nur
-      „Ask about this“). „Remember“ öffnet
+      erscheint das kompakte Menü „Ask about this | Ask on the side | …“ (über der
+      eigenen Frage nur „…“, ausgeloggt nur „Ask about this“). „…“ tauscht die
+      Leiste gegen „Remember | Correct memory“. „Remember“ öffnet
       den vorausgefüllten Dialog: ohne verwandten Eintrag wird genau einmal
       angehängt; bei einem eindeutigen Widerspruch wird nur die kleinste passende
       Passage aktualisiert und ein nicht widersprochenes Detail darin bleibt erhalten.
@@ -2119,6 +2124,15 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Reviewers *Only in the workspace*: eine reine Chatfrage endet mit „Not
   reviewed · no work in the workspace“; eine Aufgabe, für die der Agent den
   Arbeitsplatz öffnet, bekommt ab diesem Schritt Prüferzeilen und am Ende Notes.
+- [ ] Nebenbei fragen: in einem Agent-Chat oben rechts die zwei Sprechblasen
+  klicken, während der Agent noch arbeitet → das Fenster gleitet herein, der
+  Chat rückt zur Seite und läuft weiter; die Antwort kennt den Chat. „Use in
+  chat“ legt sie als Zitat ins Hauptfeld, der Entwurf bleibt. Neu laden und
+  wieder öffnen: die Fragen sind noch da. Am iPhone steht das Feld über der
+  Tastatur, die Seite dahinter scrollt nicht mit.
+- [ ] In neuem Chat weitermachen: unter einer früheren Antwort das Zweig-Symbol
+  (am Handy hinter „…“, wenn die Antwort Belege hat) → ein neuer Chat „… (2)“
+  endet mit dieser Antwort, der alte bleibt unverändert.
 - [ ] Temporärer Chat: auf einem neuen Agent-Chat oben rechts die gestrichelte
   Sprechblase klicken → gedrückt, Begrüßung „Temporary chat. Gone when you
   leave it.“, Platzhalter „Ask in a temporary chat“, die Feldkante wird weich

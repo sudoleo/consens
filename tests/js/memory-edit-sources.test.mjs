@@ -1,5 +1,5 @@
 /**
- * The selection toolbar (Ask about this / Remember / Correct) belongs to every
+ * The selection toolbar (asking, and Remember / Correct behind its dots) belongs to every
  * answer, including the Agent answer that is currently on screen, not only to
  * answers that already moved into the chat history.
  */
@@ -57,6 +57,51 @@ it("leaves answer selections to UIKit while keeping the web question field usabl
   input.dispatchEvent(new window.KeyboardEvent("keyup", { key: "Shift", bubbles: true }));
   expect(menu.hidden).toBe(false);
   expect(menu.querySelector('[data-selection-action="ask"]').hidden).toBe(true);
+});
+
+it("keeps the two memory actions behind the dots until they are asked for", () => {
+  const ctx = boot('<div id="agentAnswerBody"><p id="text">A current agent statement.</p></div>');
+  const { window, document } = ctx;
+  const shown = () => [...document.querySelectorAll("#memorySelectionMenu button:not([hidden])")]
+    .map(button => button.dataset.selectionAction || button.dataset.memoryIntent);
+  select(ctx, document.getElementById("text"));
+  expect(shown()).toEqual(["ask"]);
+
+  window.auth.currentUser = { uid: "first" };
+  select(ctx, document.getElementById("text"));
+  expect(shown()).toEqual(["ask", "more"]);
+  const more = document.querySelector('[data-selection-action="more"]');
+  more.click();
+  expect(shown()).toEqual(["add", "correct"]);
+  expect(document.activeElement.dataset.memoryIntent).toBe("add");
+
+  select(ctx, document.getElementById("text"));
+  expect(shown()).toEqual(["ask", "more"]);
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("keeps the memory actions when the tap on the dots ends the selection", async () => {
+  const ctx = boot('<div id="agentAnswerBody"><p id="text">A current agent statement.</p></div>');
+  const { window, document } = ctx;
+  window.auth.currentUser = { uid: "first" };
+  const press = target => {
+    const event = new window.Event("pointerdown", { bubbles: true });
+    event.pointerType = "touch";
+    target.dispatchEvent(event);
+  };
+  const text = document.getElementById("text");
+  const menu = document.getElementById("memorySelectionMenu");
+  press(text);
+  select(ctx, text);
+  press(menu);
+  document.querySelector('[data-selection-action="more"]').click();
+  document.activeElement.blur();
+  window.getSelection().removeAllRanges();
+  document.dispatchEvent(new window.Event("selectionchange"));
+  await new Promise(resolve => setTimeout(resolve, 450));
+  expect(menu.hidden).toBe(false);
+  press(text);
+  expect(menu.hidden).toBe(true);
 });
 
 it("only acts once on the current range and account, and sends titles to UIKit", () => {
