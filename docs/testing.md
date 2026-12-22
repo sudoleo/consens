@@ -776,6 +776,26 @@ venv\Scripts\python.exe -m pytest tests\e2e\test_phase4_frontend.py -q
 Remove-Item Env:RUN_E2E
 ```
 
+### Eigene Abos: der ganze Weg mit echtem Claude Code
+
+`tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die
+gebaute Seite auf Desktop und Handy, der Server mit Emulator, das ausgelieferte
+Programm mit eigenem Datenordner und das Claude Code dieses Rechners mit seiner
+Anmeldung. Er verbraucht etwas vom Kontingent, läuft deshalb nur mit
+Kennzeichen und in der CI nie:
+
+```sh
+CONNECT_REAL=dry pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_real.py
+CONNECT_REAL=claude CONNECT_REAL_OUT=<Ordner> pwsh ./dev.ps1 check browser -TestPath tests/e2e/test_connect_real.py
+```
+
+`dry` nimmt einen Ersatz ohne Verbrauch, zuerst damit prüfen. `claude` stellt mit
+Haiku höchstens `CONNECT_REAL_MOST` Fragen (Vorgabe 12, ein Lauf braucht 7) und
+bricht vor der ersten ab, wenn schon mehr als 80 % eines Limits verbraucht sind.
+In `CONNECT_REAL_OUT` liegen danach `result.json` mit den Messwerten, Protokolle
+und Bilder. Die Bilder zeigen den Namen des Rechners: nicht committen. Alles läuft
+auf einem Rechner, der Weg durchs Internet zum Server fehlt in den Zeiten.
+
 ## CI
 
 [`tests.yml`](../.github/workflows/tests.yml) unterscheidet schnelle automatische
