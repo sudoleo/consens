@@ -1,0 +1,277 @@
+//! The process that stays: the symbol, the program behind it, and a window when there is something to see or to ask.
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Instant;
+
+use tao::event::{Event, StartCause};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
+use tray_icon::menu::{Menu, MenuEvent};
+use tray_icon::{TrayIcon, TrayIconEvent};
+
+use crate::program::{self, Next, Program};
+use crate::state::State;
+use crate::system::{self, Awake};
+use crate::view::{self, AUTOSTART, LEAVE};
+use crate::menu;
+
+enum News {
+    Program(program::News),
+    /// The pointer is on its way to the symbol.
+    Near,
+    Chosen(String),
+    Window(u64, String),
+    WindowEnded(u64),
+}
+
+struct Open {
+    kind: &'static str,
+    id: u64,
+    child: Child,
+}
+
+struct Stay {
+    tell: EventLoopProxy<News>,
+    program: Program,
+    state: State,
+    tray: Option<TrayIcon>,
+    dimmed: bool,
+    open: Option<Open>,
+    windows: u64,
+    /// The one the system may be showing right now must not go away under it.
+    menus: [Option<Menu>; 2],
+    begun: bool,
+    awake: Awake,
+    again: Option<Instant>,
+    leaving: bool,
+}
+
+impl Stay {
+    fn start(&mut self) {
+        self.again = None;
+        let tell = self.tell.clone();
+        if !self.program.start(move |news| { let _ = tell.send_event(News::Program(news)); }) {
+            self.ended(None);
+        }
+    }
+
+    fn ended(&mut self, code: Option<i32>) {
+        match self.program.ended(code) {
+            Next::Quit => self.leaving = true,
+            Next::Again(wait) => {
+                self.again = Some(Instant::now() + wait);
+                self.state = State { language: self.state.language.clone(), autostart: self.state.autostart, shown: self.state.shown, ..State::default() };
+                self.changed();
+            }
+        }
+    }
+
+    fn told(&mut self, line: &str) {
+        let Ok(state) = serde_json::from_str::<State>(line) else { return };
+        let before = std::mem::replace(&mut self.state, state);
+        self.state.autostart = system::autostart();
+        // Somebody started the app a second time and wants to see it.
+        let show = self.begun && self.state.shown > before.shown;
+        if !self.begun {
+            self.begun = true;
+            if self.state.fresh {
+                self.program.send("connect");
+            }
+        }
+        if before.connection == "disconnected" && !self.state.account.is_empty() {
+            system::set_autostart(true);
+            self.state.autostart = system::autostart();
+        }
+        if !before.account.is_empty() && self.state.connection == "disconnected" {
+            system::set_autostart(false);
+            self.state.autostart = system::autostart();
+        }
+        if self.state.running.len() != before.running.len() && let Some(mains) = system::mains() {
+            self.program.send(if mains { "power mains" } else { "power battery" });
+        }
+        self.changed();
+        if show {
+            self.show();
+        }
+    }
+
+    /// Everything outside follows the state.
+    fn changed(&mut self) {
+        self.awake.set(!self.state.running.is_empty());
+        let dimmed = !matches!(self.state.connection.as_str(), "ready" | "limited");
+        if dimmed != self.dimmed && let Some(tray) = &self.tray {
+            let (rgba, width, height) = mark(dimmed);
+            system::repaint(tray, rgba, width, height);
+            self.dimmed = dimmed;
+        }
+        match self.open.as_ref().map(|open| open.kind) {
+            Some("pair") if !self.state.asks() => self.close(),
+            Some(LEAVE) if self.state.account.is_empty() => self.close(),
+            Some("pair") => self.renew(),
+            _ if self.state.asks() => self.show_window("pair"),
+            Some(_) => self.renew(),
+            None => {}
+        }
+        self.refresh_menu();
+    }
+
+    fn line(&self) -> String {
+        serde_json::to_string(&self.state).unwrap_or_default()
+    }
+
+    fn renew(&mut self) {
+        let line = self.line();
+        if let Some(input) = self.open.as_mut().and_then(|open| open.child.stdin.as_mut()) {
+            let _ = writeln!(input, "{line}");
+        }
+    }
+
+    fn show_window(&mut self, kind: &'static str) {
+        self.close();
+        let Ok(exe) = std::env::current_exe() else { return };
+        let mut command = Command::new(exe);
+        command.args(["--window", kind]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let Ok(mut child) = command.spawn() else { return };
+        self.windows += 1;
+        let (id, tell, output) = (self.windows, self.tell.clone(), child.stdout.take());
+        std::thread::spawn(move || {
+            for line in output.into_iter().flat_map(|output| BufReader::new(output).lines()).map_while(Result::ok) {
+                let _ = tell.send_event(News::Window(id, line));
+            }
+            let _ = tell.send_event(News::WindowEnded(id));
+        });
+        self.open = Some(Open { kind, id, child });
+        self.renew();
+    }
+
+    /// The window closes when its input ends.
+    fn close(&mut self) {
+        if let Some(mut open) = self.open.take() {
+            drop(open.child.stdin.take());
+            self.after(open);
+        }
+    }
+
+    fn after(&mut self, mut open: Open) {
+        std::thread::spawn(move || open.child.wait());
+    }
+
+    fn refresh_menu(&mut self) {
+        self.state.autostart = system::autostart();
+        let menu = menu::build(&view::menu(&self.state, system::now()));
+        if let Some(tray) = &self.tray {
+            tray.set_menu(Some(Box::new(menu.clone())));
+        }
+        self.menus = [Some(menu), self.menus[0].take()];
+    }
+
+    fn near(&mut self) {
+        // Waiting for a quiet moment after the start of the computer ends when somebody looks.
+        if !self.begun && self.again.is_some() {
+            self.start();
+        }
+        self.program.send("seen");
+        self.refresh_menu();
+    }
+
+    /// The app was started a second time.
+    fn show(&mut self) {
+        match self.open {
+            Some(_) => self.renew(),
+            None if self.state.connection == "disconnected" => self.program.send("connect"),
+            None => {
+                self.refresh_menu();
+                if let Some(tray) = &self.tray {
+                    tray.show_menu();
+                }
+            }
+        }
+    }
+
+    fn chosen(&mut self, command: &str) {
+        match command {
+            LEAVE => self.show_window(LEAVE),
+            AUTOSTART => {
+                system::set_autostart(!system::autostart().unwrap_or(false));
+                self.refresh_menu();
+            }
+            "quit" => self.leaving = true,
+            command => self.program.send(command),
+        }
+    }
+
+    /// Only from the window that is open: one that is closing has nothing to say any more.
+    fn heard(&mut self, id: u64, line: &str) {
+        if self.open.as_ref().is_some_and(|open| open.id == id) {
+            self.program.send(line);
+        }
+    }
+
+    fn window_ended(&mut self, id: u64) {
+        let Some(open) = self.open.take_if(|open| open.id == id) else { return };
+        let kind = open.kind;
+        self.after(open);
+        // Closing the question is a no.
+        if kind == "pair" && self.state.asks() {
+            self.program.send("decline");
+        }
+    }
+}
+
+/// The mark in pixels; paler while nothing is connected.
+fn mark(dimmed: bool) -> (Vec<u8>, u32, u32) {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(system::MARK)).read_info().expect("our own picture");
+    let mut rgba = vec![0; reader.output_buffer_size().unwrap_or_default()];
+    let info = reader.next_frame(&mut rgba).expect("our own picture");
+    if dimmed {
+        rgba.chunks_exact_mut(4).for_each(|pixel| pixel[3] = (u16::from(pixel[3]) * 2 / 5) as u8);
+    }
+    (rgba, info.width, info.height)
+}
+
+pub fn run() {
+    let mut events = EventLoopBuilder::<News>::with_user_event().build();
+    system::prepare_stay(&mut events);
+    let tell = events.create_proxy();
+    let clicks = tell.clone();
+    let mut stay = Stay {
+        tell, program: Program::new(), state: State { language: system::language(), autostart: system::autostart(), ..State::default() }, tray: None, dimmed: true, open: None, windows: 0,
+        menus: [None, None], begun: false, awake: Awake::default(), again: None, leaving: false,
+    };
+    events.run(move |event, _, flow| {
+        match event {
+            Event::NewEvents(StartCause::Init) => {
+                let (rgba, width, height) = mark(true);
+                stay.tray = system::tray(rgba, width, height, "consens");
+                let clicks = clicks.clone();
+                TrayIconEvent::set_event_handler(Some(move |event| {
+                    if let TrayIconEvent::Enter { .. } = event {
+                        let _ = clicks.send_event(News::Near);
+                    }
+                }));
+                let choices = stay.tell.clone();
+                MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| { let _ = choices.send_event(News::Chosen(event.id.0)); })));
+                stay.refresh_menu();
+                match system::quiet_start() {
+                    Some(wait) => stay.again = Some(Instant::now() + wait),
+                    None => stay.start(),
+                }
+            }
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) if stay.again.is_some_and(|again| again <= Instant::now()) => stay.start(),
+            Event::UserEvent(News::Program(program::News::Line(line))) => stay.told(&line),
+            Event::UserEvent(News::Program(program::News::Ended(code))) => stay.ended(code),
+            Event::UserEvent(News::Near) => stay.near(),
+            Event::UserEvent(News::Chosen(command)) => stay.chosen(&command),
+            Event::UserEvent(News::Window(id, line)) => stay.heard(id, &line),
+            Event::UserEvent(News::WindowEnded(id)) => stay.window_ended(id),
+            Event::Reopen { .. } => stay.show(),
+            _ => {}
+        }
+        *flow = stay.again.map_or(ControlFlow::Wait, ControlFlow::WaitUntil);
+        if stay.leaving {
+            stay.close();
+            stay.program.let_go();
+            *flow = ControlFlow::Exit;
+        }
+    });
+}

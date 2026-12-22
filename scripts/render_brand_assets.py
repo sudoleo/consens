@@ -16,6 +16,8 @@ of the shape or an older colour:
                                        the launch screen's mark (56 pt, ink and chalk) and its colours
     ios/ConsensWidget/Assets.xcassets  the widget's mark and colours, ground, ink and the agreement
                                        traffic light, each light and dark
+    desktop/icons/                     the computer app's symbol (Mac with the system's margin, Windows
+                                       from edge to edge) and the mark for menu bar and notification area
 
     venv/Scripts/python.exe scripts/render_brand_assets.py          # write
     venv/Scripts/python.exe scripts/render_brand_assets.py --check  # exit 1 if a file is stale
@@ -84,6 +86,17 @@ WIDGET_COLOURS = {
     "Ink": "--ink", "Ground": "--ground", "AccentColor": "--ink",
     "Agree": "--agree", "Partial": "--partial", "Dispute": "--dispute",
 }
+# The computer app (docs/connect.md): the tile of its connect window, which
+# is not quite flat so that it holds on a dark desktop. macOS keeps a margin
+# around a symbol (824 of 1024 px) and does not cut its corners itself.
+DESKTOP_ICONS = ROOT / "desktop" / "icons"
+DESKTOP_GROUND = ((29, 29, 31), (7, 7, 8))
+DESKTOP_MARK_WIDTH = 47 / 80
+DESKTOP_RADIUS = 0.25
+MAC_TILE = 824 / 1024
+# Twice the 18 points of a menu bar symbol, and the square of Windows'
+# notification area: width, height, width of the mark. The program tints them.
+DESKTOP_MARKS = {"mark-mac.png": (44, 36, 38), "mark-windows.png": (32, 32, 30)}
 XCODE_INFO = '  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }'
 SUPERSAMPLE = 8
 # A rendering may differ by rounding between Pillow versions.
@@ -183,6 +196,34 @@ def tile(shapes, side: int, mark_width: float = TILE_MARK_WIDTH) -> Image.Image:
     return image
 
 
+def desktop_tile(shapes, side: int, share: float = 1.0) -> Image.Image:
+    """The computer app's symbol, `share` of the picture wide."""
+    inner = round(side * share)
+    top, bottom = DESKTOP_GROUND
+    ground = Image.new("RGB", (inner, inner))
+    draw = ImageDraw.Draw(ground)
+    for y in range(inner):
+        part = y / max(1, inner - 1)
+        draw.line([(0, y), (inner, y)], fill=tuple(round(a + (b - a) * part) for a, b in zip(top, bottom)))
+    scale = DESKTOP_MARK_WIDTH * inner / WIDTH
+    offset = ((inner - WIDTH * scale) / 2, (inner - HEIGHT * scale) / 2)
+    ground.paste(Image.new("RGB", (inner, inner), (255, 255, 255)), (0, 0), mask(shapes, (inner, inner), scale, offset))
+    corners = Image.new("L", (inner * SUPERSAMPLE, inner * SUPERSAMPLE), 0)
+    ImageDraw.Draw(corners).rounded_rectangle(
+        (0, 0, inner * SUPERSAMPLE - 1, inner * SUPERSAMPLE - 1), DESKTOP_RADIUS * inner * SUPERSAMPLE, fill=255)
+    ground.putalpha(corners.resize((inner, inner), Image.LANCZOS))
+    image = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    image.paste(ground, ((side - inner) // 2, (side - inner) // 2))
+    return image
+
+
+def desktop_mark(shapes, width: int, height: int, mark_width: int) -> Image.Image:
+    scale = mark_width / WIDTH
+    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    image.putalpha(mask(shapes, (width, height), scale, ((width - mark_width) / 2, (height - HEIGHT * scale) / 2)))
+    return image
+
+
 def favicon_svg(d: str) -> str:
     # A square box with the mark in its middle; the colours are --ink of
     # static/css/variables.css in its light and its dark value.
@@ -266,6 +307,10 @@ def rendered() -> dict[Path, bytes | str]:
         files[STATIC / "brand" / name] = _png(tile(shapes, side, MASKABLE_MARK_WIDTH))
     path, side = IOS_ICON
     files[path] = _png(tile(shapes, side))
+    files[DESKTOP_ICONS / "mac.png"] = _png(desktop_tile(shapes, 1024, MAC_TILE))
+    files[DESKTOP_ICONS / "windows.png"] = _png(desktop_tile(shapes, 256))
+    for name, sizes in DESKTOP_MARKS.items():
+        files[DESKTOP_ICONS / name] = _png(desktop_mark(shapes, *sizes))
     files[IOS_ASSETS / "Mark.imageset" / "mark.svg"] = template_svg(d)
     for path, colour in IOS_LAUNCH_MARKS.items():
         files[path] = launch_svg(d, colour)
