@@ -47,6 +47,7 @@
   const GLYPHS = {
     agentGithubSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="is-filled"><path d="M12 2.6a9.6 9.6 0 0 0-3 18.7c.5.1.7-.2.7-.5v-1.7c-2.7.6-3.3-1.2-3.3-1.2-.4-1.1-1.1-1.4-1.1-1.4-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.1-.2-4.4-1.1-4.4-4.8 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.4.2 2.4.1 2.6.6.7 1 1.6 1 2.6 0 3.7-2.3 4.6-4.4 4.8.3.3.7.9.7 1.8v2.7c0 .3.2.6.7.5A9.6 9.6 0 0 0 12 2.6z"/></svg>',
     agentSignInsSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z"/></svg>',
+    ownPlansSettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4.5" y="5" width="15" height="10.5" rx="1.8"/><path d="M2.5 19h19"/></svg>',
     ownKeySettings: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2"/></svg>',
   };
 
@@ -237,6 +238,10 @@
     return off ? t("Off") : "";
   }
 
+  function ownPlans() {
+    return document.getElementById("ownPlansSettings")?.dataset.connected === "true";
+  }
+
   function refreshNow() {
     state.queued = false;
     // A window being closed still reports its last changes, with no
@@ -256,6 +261,7 @@
       if (id === "reviewerInstructionsSetting") setRow(row, preview(document.getElementById("reviewerInstructionsInput")));
       else if (id === "systemPromptSetting") setRow(row, preview(document.getElementById("systemPromptInput")));
       else if (id === "agentGithubSettings") setRow(row, { value: t(githubConnected() ? "Connected" : "Not connected") });
+      else if (id === "ownPlansSettings") setRow(row, { value: t(ownPlans() ? "Connected" : "Not connected") });
       else if (id === "ownKeySettings") setRow(row, { value: t(ownKey() ? "Connected" : "Not connected") });
     });
     const values = {
@@ -1121,7 +1127,7 @@
       else if (row.dataset.settingsOpenPage) {
         // The allowance says when it returns ("in 3 h"): fresh as it opens,
         // as the drawer's card is.
-        if (row.dataset.settingsOpenPage === "settingsQuota") App.sidebarQuota?.sync?.();
+        if (row.dataset.settingsOpenPage === "settingsQuota") App.sidebarQuota?.showPage?.();
         openPage(row);
       }
       else if (row === nodes.accountRow) App.settingsTabs?.activate("accountSettingsSection", { via: "nav" });

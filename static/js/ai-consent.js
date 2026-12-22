@@ -12,6 +12,9 @@
 //                     as do dictation, a Watch's start (watch-composer.js, agent-watch.js)
 //                     and Remember/Correct memory (memory-edit.js):
 //                     true = send; false = closed without a yes (the draft stays)
+//   ensure({ certain: true })   before a message to the user's own plan
+//                     (agent-chat.js): it goes to their computer, past the
+//                     server's gate, so only a yes that is known sends it
 //   refused(fields)   a refusal with code ai_consent_required (agent-chat.js
 //                     failRun, query-send.js finishFailed, the three above):
 //                     the next Send asks
@@ -85,7 +88,14 @@
     return currentUid() === uid && account.uid === uid;
   }
 
-  function ensure() {
+  function ensure({ certain = false } = {}) {
+    if (certain) {
+      const uid = currentUid();
+      if (!uid) return Promise.resolve(false);
+      if (account.uid !== uid) account = { uid, given: null };
+      if (account.given === null) account.given = false;
+      if (needed() && !App.firstRun) return Promise.resolve(false);
+    }
     if (!needed() || !App.firstRun) return Promise.resolve(true);
     // A second Send while the question is open waits for the same answer.
     asking = asking || ask().finally(() => { asking = null; });

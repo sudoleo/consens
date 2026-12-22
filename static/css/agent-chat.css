@@ -2130,12 +2130,12 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-pr-card [hidden] { display: none; }
 /* GitHub and the workspace in Settings (agent-github.js, workspace-view.js): title, its
    sentence and the status each on a line of their own, the actions as quiet links (.text-link). */
-:is(.agent-github-settings, .agent-sign-ins-settings) > strong {
+:is(.agent-github-settings, .agent-sign-ins-settings, .connect-settings-section) > strong {
   display: block; color: var(--text-color); font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold); line-height: var(--line-height-heading);
 }
 /* Title and sentence as in every other row (.settings-switch-row). */
-:is(.agent-github-settings, .agent-workspace-setting, .agent-sign-ins-settings) > small:not([hidden]) {
+:is(.agent-github-settings, .agent-workspace-setting, .agent-sign-ins-settings, .connect-settings-section) > small:not([hidden]) {
   display: block; margin-top: 4px; color: var(--sidebar-text-muted); font-size: var(--font-size-xs);
   line-height: var(--line-height-ui);
 }

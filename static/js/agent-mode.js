@@ -428,6 +428,8 @@
     // The account's reviewers setting (Settings > Agent) says whether they
     // check at all: "Reviewers off", their marks stepped back (composer.css).
     const setting = window.App.words.reviewerSetting();
+    // On the user's own plan nobody reviews: nothing stands beside the model.
+    const alone = reviewing && Boolean(window.App.connect?.composer?.());
     const words = reviewing ? window.App.words.reviewing(count, setting) : "";
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
@@ -451,14 +453,14 @@
     const picker = document.getElementById("composerModelPicker");
     const label = document.getElementById("composerModelLabel");
     if (label) {
-      label.hidden = !reviewing;
+      label.hidden = !reviewing || alone;
       if (reviewing) write(label, "text", words);
       if (reviewing) label.dataset.short = shortText; else delete label.dataset.short;
     }
     if (picker) {
       // In a chat only the reviewers keep their marks.
       const wasHidden = picker.hidden;
-      picker.hidden = !start;
+      picker.hidden = !start || alone;
       if (wasHidden && !picker.hidden) revealBar(picker);
       picker.classList.toggle("reviewers-off", reviewing && setting === "off");
       // The name holds the words on screen (WCAG 2.5.3).
@@ -468,7 +470,7 @@
     }
     const reviewers = document.getElementById("composerReviewers");
     if (!reviewers) return;
-    reviewers.hidden = !reviewing || start;
+    reviewers.hidden = !reviewing || start || alone;
     if (reviewers.hidden) return;
     reviewers.classList.toggle("reviewers-off", setting === "off");
     write(reviewers, "aria-label", words);

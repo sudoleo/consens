@@ -611,6 +611,32 @@
             : `${linked}: ${model} writes the answer, ${count} AIs cross-check it`;
     }
 
+    // On the user's own plan nobody cross-checks: the chip says whose plan
+    // answers, with its mark.
+    const plan = planOf(select);
+    if (plan) {
+      const { family, name } = window.App.connect.PROVIDERS[plan];
+      const { t } = window.App;
+      const { words = "", away = false, computer = "" } = window.App.connect.composer() || {};
+      const vars = { model: selectedLabel, provider: name, computer };
+      displayTitle = away ? `${t("{model} answers through your {provider} plan", vars)}. ${words}`
+        : t(computer ? "{model} answers through your {provider} plan on {computer}" : "{model} answers through your {provider} plan", vars);
+      ariaLabel = `${t(select.getAttribute("aria-label") || "Choose model")}: ${spoken(selectedLabel)}. ${displayTitle}`;
+      if (state.displayButton && state.displayButton.dataset.ownPlan !== plan) {
+        state.displayButton.querySelector(".model-picker-display-mark")?.remove();
+        const mark = el("span", "model-picker-display-mark");
+        mark.setAttribute("aria-hidden", "true");
+        mark.append(window.App.createModelMark(family));
+        state.displayButton.prepend(mark);
+        state.displayButton.dataset.ownPlan = plan;
+      }
+      state.displayButton?.classList.toggle("is-away", away);
+    } else if (state.displayButton?.dataset.ownPlan && select.dataset.catalog === "ready") {
+      state.displayButton.querySelector(".model-picker-display-mark")?.remove();
+      delete state.displayButton.dataset.ownPlan;
+      state.displayButton.classList.remove("is-away");
+    }
+
     if (state.displayButton) {
       // The comparison models stay open to change while the chat model is
       // locked (a running message); only both locked disable the chip.
@@ -868,8 +894,10 @@
   }
 
   function focusPickerMenu(state) {
-    (state.menu.querySelector('.is-selected:not(:disabled), .is-current-group:not(:disabled)')
-      || state.menu.querySelector('button:not(:disabled)'))?.focus();
+    const area = state.menu.querySelector('.model-picker-panel') || state.menu;
+    (area.querySelector('.is-selected:not(:disabled), .is-current-group:not(:disabled)')
+      || area.querySelector('button:not(:disabled)')
+      || state.menu.querySelector('[role="tab"][aria-selected="true"]'))?.focus();
   }
 
   // Left/Right change the level: Right enters the focused row's level (a
@@ -879,8 +907,18 @@
   function navigateModelGroup(select, event) {
     const state = getModelPickerState(select);
     if (!state?.grouped && !state?.companion) return false;
+    if (event.target.matches('[role="tab"]')) {
+      if (event.key !== 'ArrowRight') return false;
+      focusPickerMenu(state);
+      return true;
+    }
     const target = event.key === 'ArrowRight' && event.target.matches(LEVEL_ROW)
       ? event.target : event.key === 'ArrowLeft' ? state.menu.querySelector('.model-picker-back-option') : null;
+    if (!target && event.key === 'ArrowLeft') {
+      const tab = state.menu.querySelector('[role="tab"][aria-selected="true"]');
+      tab?.focus();
+      return Boolean(tab);
+    }
     if (!target || target.disabled) return false;
     target.click();
     return true;
@@ -950,6 +988,217 @@
     renderReasoningOption(select, state);
   }
 
+  // --- The user's own plans (connect.js) ------------------------------------
+  // An account that may use them has one menu in two columns: the marks of
+  // Claude, ChatGPT and consens, and beside them at once what is behind the
+  // chosen one. A plan shows its models, where it runs and what is left of
+  // it; consens the overview below, with its reviewers. Every other account
+  // has the overview alone, as if this section did not exist.
+
+  function hasRail(select) {
+    return select?.id === 'agentModelDropdown' && Boolean(window.App.connect?.allowed?.().length);
+  }
+
+  // The plan of the current choice; "" for a model of consens.
+  const planOf = select => (hasRail(select) && window.App.connect.planOf(select.value)) || '';
+  const consensGroups = select => Array.from(select.querySelectorAll('optgroup')).filter(group => !group.dataset.modelPlan);
+
+  // What scrolls: the panel beside the rail; in a sheet the sheet itself.
+  function scrollerOf(state) {
+    return (!state.menu.hasAttribute('data-sheet') && state.menu.querySelector('.model-picker-panel')) || state.menu;
+  }
+
+  function el(tag, className, text = '') {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  // A name, a computer or a number: never looked up as a text of the page.
+  function given(node) {
+    node.translate = false;
+    node.setAttribute('data-i18n-skip', '');
+    return node;
+  }
+
+  // The level just drawn moves beside the rail, with the role it was drawn in.
+  function setInRail(select, state) {
+    const { menu } = state;
+    const list = el('div', 'model-picker-list');
+    list.append(...menu.childNodes);
+    const own = menu.getAttribute('role');
+    if (!list.querySelector('[role="listbox"]')) list.setAttribute('role', own);
+    const { PROVIDERS, allowed } = window.App.connect;
+    const sides = [...allowed().map(id => ({ id, name: PROVIDERS[id].name, title: PROVIDERS[id].title, mark: () => createFamilyMark(PROVIDERS[id].family) })),
+      { id: 'consens', name: 'consens', title: 'Models from consens', mark: () => {
+        const mark = el('span', 'model-picker-family-mark');
+        const image = el('img');
+        Object.assign(image, { src: '/static/brand/icon-192.png', alt: '' });
+        mark.append(image);
+        return mark;
+      } }];
+    const panel = el('div', 'model-picker-panel');
+    panel.id = `${menu.id}-panel`;
+    panel.setAttribute('role', 'tabpanel');
+    const rail = el('div', 'model-picker-rail');
+    rail.setAttribute('role', 'tablist');
+    rail.setAttribute('aria-orientation', 'vertical');
+    rail.setAttribute('aria-label', 'Models');
+    for (const side of sides) {
+      const tab = el('button', 'model-picker-side');
+      const chosen = side.id === state.side;
+      Object.assign(tab, { type: 'button', tabIndex: chosen ? 0 : -1, id: `${menu.id}-${side.id}` });
+      tab.dataset.focusKey = `side:${side.id}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-label', side.title);
+      tab.setAttribute('aria-selected', String(chosen));
+      tab.setAttribute('aria-controls', panel.id);
+      tab.append(side.mark());
+      tab.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        setSide(select, side.id);
+      });
+      rail.append(tab);
+      if (chosen) {
+        panel.setAttribute('aria-labelledby', tab.id);
+        if (list.hasAttribute('role')) list.setAttribute('aria-labelledby', tab.id);
+      }
+    }
+    panel.append(list);
+    // Tab goes from the rail to the row that matters most here.
+    const row = panel.querySelector('.is-selected:not(:disabled), .is-current-group:not(:disabled)') || panel.querySelector('button:not(:disabled)');
+    if (row) row.tabIndex = 0;
+    menu.replaceChildren(rail, panel);
+    menu.setAttribute('role', 'dialog');
+    state.displayButton?.setAttribute('aria-haspopup', 'dialog');
+  }
+
+  function setSide(select, side) {
+    const state = getModelPickerState(select);
+    state.side = side;
+    state.view = 'overview';
+    state.listPosition = null;
+    renderCustomModelPicker(select);
+  }
+
+  function statusLine(tone, words) {
+    const line = el('p', 'model-picker-status');
+    line.dataset.tone = tone;
+    line.append(el('span', 'model-picker-status-dot'), given(el('span', '', words)));
+    return line;
+  }
+
+  function sideAction(select, state, label, run, key = 'action') {
+    const button = el('button', 'connect-btn is-light is-small model-picker-side-action', label);
+    button.type = 'button';
+    button.dataset.focusKey = `side-${key}`;
+    button.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      const opener = state.displayButton;
+      collapseExpandedModelPicker(select);
+      run(opener);
+    });
+    return button;
+  }
+
+  function usageLink(href) {
+    const link = el('a', 'model-picker-option model-picker-usage-link', 'Manage usage');
+    Object.assign(link, { href, target: '_blank', rel: 'noopener' });
+    return link;
+  }
+
+  function drawPlanSide(select, state) {
+    const side = window.App.connect.side(state.side);
+    const head = el('div', 'model-picker-plan-head');
+    head.append(el('p', 'model-picker-plan-title', side.title));
+    state.menu.append(head);
+    side.parts.forEach((part, index) => {
+      const place = index ? el('div', 'model-picker-plan-head') : head;
+      if (index) state.menu.append(place);
+      place.append(statusLine(part.tone, part.words));
+      if (part.help) place.append(sideAction(select, state, part.kind === 'update' ? 'Show the command' : 'Show how', part.help, part.key));
+      const list = el('div', 'model-picker-plan-models');
+      list.setAttribute('role', 'listbox');
+      list.setAttribute('aria-label', `${window.App.t(side.title)}. ${part.words}`);
+      for (const model of part.models) {
+        const option = Array.from(select.options).find(item => item.value === model.id);
+        if (!option) continue;
+        appendOption(select, state, select, option, { into: list });
+        given(list.lastElementChild.querySelector('.model-picker-option-label'));
+        // Its reason stands once, over the models it holds for.
+        list.lastElementChild.querySelector('.model-picker-option-description')?.remove();
+      }
+      state.menu.append(list);
+    });
+    // Said before one of them is picked: the open chat stays where it began.
+    if (side.parts.length && select.dataset.elsewhere === 'plans') head.append(el('p', 'model-picker-plan-note', 'Starts a new chat'));
+    if (!side.parts.length) {
+      if (side.connect) {
+        if (side.connect.hint) head.append(given(el('p', 'model-picker-plan-note', side.connect.hint)));
+        else head.append(el('p', 'model-picker-plan-note', 'It runs on your computer and uses the plan you already pay for.'));
+        head.append(sideAction(select, state, side.connect.label, side.connect.run));
+      } else {
+        head.append(el('p', 'model-picker-plan-note', side.failed ? 'Your computers could not be loaded.' : 'Loading your plans…'));
+      }
+    }
+    const foot = el('div', 'model-picker-plan-foot');
+    const effort = state.secondarySelect;
+    if (planOf(select) === state.side && effort?.dataset.available === 'true' && !effort.disabled) {
+      foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary',
+        () => enterOwnLevel(select, state, 'secondary')));
+    }
+    const part = currentPart(select, side);
+    if (part) {
+      const left = window.App.connect.leftOf(part.device, side.plan);
+      foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
+    }
+    if (foot.childElementCount) state.menu.append(foot);
+    syncCustomModelPicker(select);
+  }
+
+  // The computer whose limits are shown: the chosen model's, else the first.
+  function currentPart(select, side) {
+    return side.parts.find(part => part.models.some(model => model.id === select.value)) || side.parts[0] || null;
+  }
+
+  function valueRow(name, value, level, onEnter, note = '') {
+    const row = el('button', 'model-picker-option model-picker-row-open model-picker-value-option');
+    row.type = 'button';
+    row.dataset.pickerLevel = level;
+    row.dataset.focusKey = `level:${level}`;
+    const chevron = el('span', 'model-picker-option-chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    const words = el('span', 'model-picker-value-words');
+    words.append(el('span', 'model-picker-option-label', name));
+    if (note) words.append(given(el('small', 'model-picker-value-note', note)));
+    row.append(words, given(el('span', 'model-picker-group-count', value)), chevron);
+    row.addEventListener('click', event => {
+      event.preventDefault(); event.stopPropagation();
+      onEnter();
+      if (expandedModelPicker) focusPickerMenu(getModelPickerState(document.getElementById('agentModelDropdown')));
+    });
+    return row;
+  }
+
+  // Every limit has one place (sidebar-quota.js); the menu gives way to it.
+  function openLimits() {
+    const select = document.getElementById('agentModelDropdown');
+    const { displayButton } = getModelPickerState(select);
+    collapseExpandedModelPicker(select);
+    window.App.sidebarQuota.setOpen(true, { trigger: displayButton });
+    document.getElementById('sidebarQuota')?.focus({ preventScroll: true });
+  }
+
+  // What the page learns about the computers reaches an open menu too, once
+  // the model list behind it has it (agent-chat.js render).
+  function followPlans(select) {
+    window.App.connect?.subscribe?.(() => window.setTimeout(() => {
+      const state = getModelPickerState(select);
+      if (expandedModelPicker === select && hasRail(select) && state.menu.dataset.owner === select.id) renderCustomModelPicker(select);
+    }));
+  }
+
   // --- Linked pickers: one chip, one menu for two choices -----------------
   // Agent answers with one chat model and compares it with other models.
   // Both are the same question ("who answers?"), so the Agent chip carries
@@ -1005,7 +1254,7 @@
   }
 
   function enterOwnLevel(select, state, view, row = null) {
-    state.listPosition = row ? { key: row.dataset.focusKey, top: state.menu.scrollTop } : null;
+    state.listPosition = row ? { key: row.dataset.focusKey, top: scrollerOf(state).scrollTop } : null;
     state.view = view;
     renderCustomModelPicker(select);
   }
@@ -1021,7 +1270,7 @@
     const origin = returnKey && Array.from(state.menu.querySelectorAll("[data-focus-key]"))
       .find(item => item.dataset.focusKey === returnKey && !item.disabled);
     if (origin && position?.key === returnKey) {
-      state.menu.scrollTop = position.top;
+      scrollerOf(state).scrollTop = position.top;
       origin.focus({ preventScroll: true });
     } else if (origin) origin.focus();
     else if (state.grouped) focusPickerMenu(state);
@@ -1029,8 +1278,9 @@
 
   function renderLinkedOverview(select, state) {
     state.menu.setAttribute("role", "menu");
-    const groups = state.grouped ? Array.from(select.querySelectorAll("optgroup")) : [];
-    const selected = select.options[select.selectedIndex];
+    const groups = state.grouped ? consensGroups(select) : [];
+    const planned = planOf(select);
+    const selected = planned ? null : select.options[select.selectedIndex];
     const group = selected?.parentElement?.tagName === "OPTGROUP" ? selected.parentElement : null;
     const locked = select.disabled;
 
@@ -1044,7 +1294,7 @@
       onEnter: () => enterOwnLevel(select, state, groups.length ? "groups" : "models")
     });
     const effort = state.secondarySelect;
-    if (effort?.dataset.available === "true") {
+    if (!planned && effort?.dataset.available === "true") {
       renderLevelRow(state, {
         name: state.secondaryLabel,
         hint: effort.selectedOptions[0]?.textContent || "Auto",
@@ -1132,12 +1382,25 @@
     }));
     const result = {};
     if (!state.presets) {
-      const groups = state.grouped ? Array.from(select.querySelectorAll("optgroup")) : [];
-      const models = groups.length ? groups.map(group => ({
+      const others = (state.grouped ? consensGroups(select) : []).map(group => ({
         title: t(group.label), detail: group.contains(select.selectedOptions[0]) ? currentOptionLabel(select) : "",
         disabled: group.disabled || !group.querySelector("option:not(:disabled)"),
         children: options(select, group),
-      })) : options(select);
+      }));
+      const note = side => (select.dataset.elsewhere === side ? [{ title: t("Starts a new chat"), disabled: true }] : []);
+      const plans = hasRail(select) ? window.App.connect.allowed().map(window.App.connect.side).map(side => {
+        const group = part => Array.from(select.querySelectorAll("optgroup")).find(item => item.dataset.modelGroup === part.key);
+        if (!side.parts.length) {
+          return { title: t(side.connect ? side.connect.label : side.title), detail: side.connect?.hint || "", disabled: !side.connect,
+            run: () => side.connect?.run(state.displayButton) };
+        }
+        return { title: t(side.title), detail: side.parts[0].words, children: [...note("plans"), ...side.parts.map(part => ({
+          section: true, title: part.words, children: [
+            ...(part.help ? [{ title: t("Show how"), run: () => part.help(state.displayButton) }] : []),
+            ...(group(part) ? options(select, group(part)) : [])] }))] };
+      }) : [];
+      const models = plans.length ? [...plans, { title: "consens", children: [...note("consens"), ...others] }]
+        : others.length ? others : options(select);
       result.models = {
         title: t("Model"), symbol: "cube", detail: currentOptionLabel(select) || t("Choose a model"),
         disabled: select.disabled, children: models,
@@ -1156,6 +1419,14 @@
 
     const target = state.presets ? select : state.companion;
     if (!target) return result;
+    const planned = !state.presets && window.App.connect?.composer?.();
+    if (planned) {
+      const lines = window.App.connect.usageLines();
+      result.reviewers = { title: planned.words, symbol: "gauge", detail: lines[0] || "",
+        children: [...lines.map(title => ({ title, disabled: true })),
+          { title: t("Limits"), symbol: "gauge", run: openLimits }] };
+      return result;
+    }
     const active = getActiveConsensusPresetId();
     const presets = getConsensusPresets();
     const children = [];
@@ -1312,7 +1583,14 @@
     const focusKey = hadFocus ? active.dataset?.focusKey : null;
     const level = `${select.id}:${state.view}`;
     const draw = () => drawModelPickerLevel(select, state);
-    if (state.menu.__drawnLevel && state.menu.__drawnLevel !== level && window.App.popover?.turn) {
+    const moved = state.menu.__drawnLevel && state.menu.__drawnLevel !== level;
+    if (hasRail(state.parent || select)) {
+      // The rail stands still; a level changes beside it, and a redraw of
+      // the same one keeps the reader's place.
+      const top = scrollerOf(state).scrollTop;
+      draw();
+      scrollerOf(state).scrollTop = moved ? 0 : top;
+    } else if (moved && window.App.popover?.turn) {
       window.App.popover.turn(state.menu, draw, { back });
     } else {
       draw();
@@ -1331,14 +1609,26 @@
     state.menu.innerHTML = "";
     state.menu.setAttribute('role', 'listbox');
     state.menu.dataset.owner = select.id;
+    const primary = state.parent || select;
+    const railed = hasRail(primary);
+    state.menu.classList.toggle('has-rail', railed);
+    if (!railed) { drawOwnLevel(select, state); return; }
+    state.menu.style.setProperty('--rail-rows', window.App.connect.menuRows());
+    const owner = getModelPickerState(primary);
+    if (primary !== select || !owner.side) owner.side = 'consens';
+    if (owner.side === 'consens' || state.view === 'secondary') drawOwnLevel(select, state);
+    else { state.view = 'overview'; drawPlanSide(select, state); }
+    setInRail(primary, owner);
+  }
 
+  function drawOwnLevel(select, state) {
     if (state.companion && state.view === "overview") {
       renderLinkedOverview(select, state);
       syncCustomModelPicker(select);
       return;
     }
 
-    const groups = state.grouped ? Array.from(select.querySelectorAll('optgroup')) : [];
+    const groups = state.grouped ? consensGroups(select) : [];
     const group = groups.find(item => state.view === `group:${item.dataset.modelGroup}`);
     if (groups.length && !group && state.view !== 'secondary') {
       state.view = 'groups';
@@ -1385,104 +1675,108 @@
     if (secondary) renderBackRow(select, state, state.secondaryLabel, state.companion ? 'overview' : groups.length ? 'groups' : 'models', select, 'level:secondary');
     else if (state.companion && !group && !state.presets) renderBackRow(select, state, state.ownLabel, 'overview', select, 'level:models');
 
-    Array.from(group ? group.querySelectorAll('option') : targetSelect.options).forEach(option => {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "model-picker-option";
-      // data-value ist der Sync-Haken fuer den EIGENEN Select (siehe
-      // syncCustomModelPicker). In der Liste eines fremden Provider-Selects
-      // waere er eine falsche Aussage ueber die Consensus-Auswahl.
-      if (targetSelect === select) item.dataset.value = option.value;
-      if (secondary) item.dataset.settingValue = option.value;
-      item.setAttribute("role", "option");
-      item.setAttribute("aria-selected", String(option.selected));
-      item.disabled = option.disabled;
-      item.tabIndex = -1;
-      item.classList.toggle("is-selected", option.selected);
-      const badges = (option.dataset.modelBadge || "")
-        .split(/\s*(?:\u00c2\u00b7|\u00b7)\s*/)
-        .map(badge => badge.trim())
-        .filter(Boolean);
-      if (!badges.length && option.classList.contains("premium-option")) {
-        badges.push("Pro");
-      }
-      const hasProBadge = badges.some(badge => badge.toLowerCase() === "pro");
-      item.classList.toggle("is-premium", option.classList.contains("premium-option") || hasProBadge);
-
-      const label = document.createElement("span");
-      label.className = "model-picker-option-label";
-      label.textContent = window.App.getModelOptionLabel(option);
-      item.appendChild(label);
-      if (option.dataset.modelDetail) {
-        const detail = document.createElement("span");
-        detail.className = "model-picker-option-detail";
-        detail.textContent = option.dataset.modelDetail;
-        label.append(" ", detail);
-      }
-      if (option.dataset.description) {
-        const description = document.createElement("span");
-        description.className = "model-picker-option-description";
-        description.textContent = option.dataset.description;
-        item.appendChild(description);
-      }
-
-      badges.forEach(badgeText => {
-        const badge = document.createElement("span");
-        badge.className = `pro-badge model-picker-pro-badge${badgeText.toLowerCase() === "pro" ? "" : " is-neutral"}`;
-        badge.textContent = badgeText;
-        item.appendChild(badge);
-      });
-
-      let pointerStart = null;
-      let didCommitFromPointer = false;
-
-      function commitSelection(event) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!chooseOption(targetSelect, option)) return;
-
-        // Ein Provider-Modell ist eine Zeile in der Aufstellung, kein Abschluss:
-        // zurueck in die Uebersicht statt das Menue zu schliessen.
-        if (pref) {
-          returnToLevel(select, "custom", `open:${pref.key}`);
-          return;
-        }
-        const restoreFocus = state.menu.contains(document.activeElement);
-        collapseExpandedModelPicker(select);
-        if (restoreFocus) (state.displayButton || state.host).focus();
-      }
-
-      item.addEventListener("pointerdown", event => {
-        pointerStart = { x: event.clientX, y: event.clientY };
-        didCommitFromPointer = false;
-      });
-
-      item.addEventListener("pointerup", event => {
-        if (!pointerStart) return;
-        const dx = Math.abs(event.clientX - pointerStart.x);
-        const dy = Math.abs(event.clientY - pointerStart.y);
-        pointerStart = null;
-        if (dx > 8 || dy > 8) return;
-
-        didCommitFromPointer = true;
-        commitSelection(event);
-      });
-
-      item.addEventListener("click", event => {
-        if (didCommitFromPointer) {
-          event.preventDefault();
-          event.stopPropagation();
-          didCommitFromPointer = false;
-          return;
-        }
-        commitSelection(event);
-      });
-
-      state.menu.appendChild(item);
-    });
+    Array.from(group ? group.querySelectorAll('option') : targetSelect.options)
+      .forEach(option => appendOption(select, state, targetSelect, option, { pref, secondary }));
 
     if (!secondary && !group) renderReasoningOption(select, state);
     syncCustomModelPicker(select);
+  }
+
+  // One choice of `targetSelect`, drawn into the menu of `select`.
+  function appendOption(select, state, targetSelect, option, { pref = null, secondary = false, into = state.menu } = {}) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "model-picker-option";
+    // data-value ist der Sync-Haken fuer den EIGENEN Select (siehe
+    // syncCustomModelPicker). In der Liste eines fremden Provider-Selects
+    // waere er eine falsche Aussage ueber die Consensus-Auswahl.
+    if (targetSelect === select) item.dataset.value = option.value;
+    if (secondary) item.dataset.settingValue = option.value;
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", String(option.selected));
+    item.disabled = option.disabled;
+    item.tabIndex = -1;
+    item.classList.toggle("is-selected", option.selected);
+    const badges = (option.dataset.modelBadge || "")
+      .split(/\s*(?:\u00c2\u00b7|\u00b7)\s*/)
+      .map(badge => badge.trim())
+      .filter(Boolean);
+    if (!badges.length && option.classList.contains("premium-option")) {
+      badges.push("Pro");
+    }
+    const hasProBadge = badges.some(badge => badge.toLowerCase() === "pro");
+    item.classList.toggle("is-premium", option.classList.contains("premium-option") || hasProBadge);
+
+    const label = document.createElement("span");
+    label.className = "model-picker-option-label";
+    label.textContent = window.App.getModelOptionLabel(option);
+    item.appendChild(label);
+    if (option.dataset.modelDetail) {
+      const detail = document.createElement("span");
+      detail.className = "model-picker-option-detail";
+      detail.textContent = option.dataset.modelDetail;
+      label.append(" ", detail);
+    }
+    if (option.dataset.description) {
+      const description = document.createElement("span");
+      description.className = "model-picker-option-description";
+      description.textContent = option.dataset.description;
+      item.appendChild(description);
+    }
+
+    badges.forEach(badgeText => {
+      const badge = document.createElement("span");
+      badge.className = `pro-badge model-picker-pro-badge${badgeText.toLowerCase() === "pro" ? "" : " is-neutral"}`;
+      badge.textContent = badgeText;
+      item.appendChild(badge);
+    });
+
+    let pointerStart = null;
+    let didCommitFromPointer = false;
+
+    function commitSelection(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!chooseOption(targetSelect, option)) return;
+
+      // Ein Provider-Modell ist eine Zeile in der Aufstellung, kein Abschluss:
+      // zurueck in die Uebersicht statt das Menue zu schliessen.
+      if (pref) {
+        returnToLevel(select, "custom", `open:${pref.key}`);
+        return;
+      }
+      const restoreFocus = state.menu.contains(document.activeElement);
+      collapseExpandedModelPicker(select);
+      if (restoreFocus) (state.displayButton || state.host).focus();
+    }
+
+    item.addEventListener("pointerdown", event => {
+      pointerStart = { x: event.clientX, y: event.clientY };
+      didCommitFromPointer = false;
+    });
+
+    item.addEventListener("pointerup", event => {
+      if (!pointerStart) return;
+      const dx = Math.abs(event.clientX - pointerStart.x);
+      const dy = Math.abs(event.clientY - pointerStart.y);
+      pointerStart = null;
+      if (dx > 8 || dy > 8) return;
+
+      didCommitFromPointer = true;
+      commitSelection(event);
+    });
+
+    item.addEventListener("click", event => {
+      if (didCommitFromPointer) {
+        event.preventDefault();
+        event.stopPropagation();
+        didCommitFromPointer = false;
+        return;
+      }
+      commitSelection(event);
+    });
+
+    into.appendChild(item);
   }
 
   // `ownLevelsOnly`: close only if the select's own levels are on screen. A
@@ -1552,7 +1846,7 @@
     const above = trigger.top - topEdge - 8;
     const below = bottomEdge - trigger.bottom - 8;
     const upward = above > below;
-    const width = Math.min(state.menuWidth || 320, rightEdge - leftEdge);
+    const width = Math.min(state.menuWidth || (state.menu.classList.contains('has-rail') ? 372 : 320), rightEdge - leftEdge);
     // Opened, the menu holds still under the pointer. The Reviewers chip
     // changes its words under a click ("2 AIs" / "3 AIs"): beside Send it
     // grows to the left, in a full row (a narrow field, a wider fallback
@@ -1560,7 +1854,11 @@
     // Neither of its ends stands still, the end of the models at Send does.
     const models = triggerElement.closest('.composer-models');
     const still = models ? models.getBoundingClientRect().right : trigger.right;
-    const wanted = state.menuFromRight == null ? trigger.left : still + state.menuFromRight;
+    // With the plans beside it the menu is wider than the chip's side of the
+    // field: it ends where the field ends.
+    const field = state.menu.classList.contains('has-rail') && triggerElement.closest('.chat-input-container');
+    const wanted = field ? field.getBoundingClientRect().right - width
+      : state.menuFromRight == null ? trigger.left : still + state.menuFromRight;
     const left = Math.max(leftEdge, Math.min(wanted, rightEdge - width));
     if (state.menuFromRight == null) state.menuFromRight = left - still;
     Object.assign(state.menu.style, {
@@ -1634,6 +1932,8 @@
     if (state.companion) {
       state.view = level === "secondary" ? "secondary" : level === "models" ? "models" : "overview";
     }
+
+    if (hasRail(select)) state.side = planOf(select) || 'consens';
 
     if (state.companion && level === "companion") enterCompanion(state);
     else renderCustomModelPicker(select);
@@ -1809,11 +2109,15 @@
           event.preventDefault();
         } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
           event.preventDefault();
-          const items = Array.from(menu.querySelectorAll("button:not(:disabled)"));
+          // Beside the rail each column is a list of its own; in the rail
+          // the marked side shows at once.
+          const column = event.target.closest(".model-picker-rail, .model-picker-panel") || menu;
+          const items = Array.from(column.querySelectorAll("button:not(:disabled), a[href]"));
           const index = items.indexOf(event.target);
           const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
             : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
           items[next]?.focus();
+          if (column.matches(".model-picker-rail") && next !== index) items[next].click();
         }
         return;
       }
@@ -1832,6 +2136,7 @@
       if (event.relatedTarget && !host.contains(event.relatedTarget)) collapseExpandedModelPicker(select);
     });
     select.addEventListener("change", () => syncCustomModelPicker(select));
+    if (select.id === "agentModelDropdown") followPlans(select);
     // Opening the menu always draws its current level. Only the chip is
     // visible at startup, so leave the options and their handlers until then.
     syncCustomModelPicker(select);

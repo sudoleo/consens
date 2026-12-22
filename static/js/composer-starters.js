@@ -210,7 +210,7 @@
     timer = null;
     const user = window.auth?.currentUser;
     if (!user) return;
-    const chats = newestFirst((window.bookmarksData || []).filter(item => item && item.id));
+    const chats = newestFirst((window.bookmarksData || []).filter(item => item && item.id && !App.connect?.chat?.(item.id)));
     const record = read();
     const own = record?.uid === user.uid ? record : null;
     if (chats.length < MIN_CHATS) {

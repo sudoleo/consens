@@ -1,0 +1,75 @@
+// App.connectScene: what the set-up of the own plans draws (connect-setup.js):
+// the laptop with something on its screen and the few line icons beside the
+// words. Everything here is decoration, so it says nothing to a screen reader.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+
+  // Always from the fixed strings below, never from data.
+  function drawn(className, markup) {
+    const holder = document.createElement("span");
+    holder.className = className;
+    holder.setAttribute("aria-hidden", "true");
+    holder.innerHTML = markup;
+    return holder;
+  }
+
+  const line = (box, width, paths) => `<svg viewBox="0 0 ${box} ${box}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  const ICONS = {
+    download: line(20, 1.8, '<path d="M10 3.2v9.3M6.2 8.9l3.8 3.8 3.8-3.8M4 16.6h12"/>'),
+    check: line(20, 2.4, '<path d="M4.5 10.6l3.7 3.7 7.3-8.2"/>'),
+    ready: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="currentColor"/><path class="connect-ready-tick" d="M4.7 8.3l2.2 2.2 4.4-4.9" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    close: line(12, 1.7, '<path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/>'),
+    back: line(12, 1.7, '<path d="M7.6 1.5L3.1 6l4.5 4.5"/>'),
+    folder: line(24, 1.6, '<path d="M3.5 7.2a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.5.7l1 1.2h6.8a2 2 0 0 1 2 2v7.7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+    lock: line(24, 1.6, '<rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5M12 14.2v2"/>'),
+    light: line(24, 1.6, '<path d="M5 15.5a7.5 7.5 0 1 1 14 0M12 14l3.2-4.2"/><circle cx="12" cy="14.5" r="1.2"/>'),
+    plus: line(20, 1.7, '<path d="M10 4v12M4 10h12"/>'),
+    more: '<svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.45"/><circle cx="10" cy="10" r="1.45"/><circle cx="15.5" cy="10" r="1.45"/></svg>',
+    chevron: line(12, 1.6, '<path d="M4.4 2.2L8.2 6l-3.8 3.8"/>'),
+    pencil: line(24, 1.6, '<path d="M4.5 19.5l.9-3.9L16 5a2 2 0 0 1 2.9 0l.1.1a2 2 0 0 1 0 2.9L8.4 18.6z"/>'),
+    unlink: line(24, 1.6, '<path d="M9.5 14.5L7.7 16.3a3.4 3.4 0 0 1-4.8-4.8L6 8.4M14.5 9.5l1.8-1.8a3.4 3.4 0 0 1 4.8 4.8L18 15.6M4 4l16 16"/>'),
+    pause: line(24, 1.6, '<circle cx="12" cy="12" r="8.5"/><path d="M10 9.2v5.6M14 9.2v5.6"/>'),
+  };
+  // The path of static/brand/mark.svg.
+  const MARK = '<svg viewBox="0 0 279 200" fill="currentColor"><path d="M95.43 44.45A100 100 0 0 1 278.58 99.97C226.84 82.75 154.84 59.05 95.43 44.45ZM95.43 44.45C85.37 41.97 75.68 39.76 66.5 37.88C54.64 35.46 2.13 23.8 0 40.5C-1.46 51.97 27.18 76.29 36 83.5C50.54 95.39 65.26 106.58 80.13 117.52A100 100 0 0 1 95.43 44.45ZM80.13 117.52C98.07 130.73 116.22 143.58 134.5 156.88C156.88 173.18 162.12 175.98 186.34 199.7A100 100 0 0 1 80.13 117.52Z"/></svg>';
+  const CURSOR = '<svg viewBox="0 0 24 24"><path d="M5 3.2v15.3l3.9-3.6 2.5 5.9 2.9-1.2-2.5-5.8 5.3-.3z" fill="#0b0b0c" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  // Its colours are set in connect.css. The notch belongs to a Mac alone.
+  const laptop = notch => `<svg viewBox="0 0 252 158"><defs>
+<linearGradient id="connectScreen" x1="0" y1="0" x2="0" y2="1"><stop class="connect-screen-top"/><stop class="connect-screen-foot" offset="1"/></linearGradient>
+<linearGradient id="connectMetal" x1="0" y1="0" x2="0" y2="1"><stop class="connect-metal-top"/><stop class="connect-metal-foot" offset="1"/></linearGradient>
+<radialGradient id="connectShade"><stop class="connect-shade-in"/><stop class="connect-shade-out" offset="1"/></radialGradient></defs>
+<ellipse cx="126" cy="135" rx="124" ry="11" fill="url(#connectShade)"/>
+<rect class="connect-metal-edge" x="35.5" y="4.5" width="181" height="120" rx="11"/><rect x="36.2" y="5.2" width="179.6" height="120" rx="10.4" fill="#0c0c0d"/>
+<rect x="41" y="10" width="170" height="109" rx="6" fill="url(#connectScreen)"/>${notch ? '<path class="connect-notch" d="M111 10h30v3.4a3.2 3.2 0 0 1-3.2 3.2h-23.6a3.2 3.2 0 0 1-3.2-3.2z" fill="#0c0c0d"/>' : ""}
+<path d="M12 122.5h228v4.2c0 4.6-5.6 7.3-13 7.3H25c-7.4 0-13-2.7-13-7.3z" fill="url(#connectMetal)"/><path class="connect-metal-light" d="M12 122.5h228v.9H12z"/>
+<path d="M106 122.5h40c0 2.7-1.7 4-4.2 4h-31.6c-2.5 0-4.2-1.3-4.2-4z" fill="#000" opacity=".16"/></svg>`;
+
+  // The logos stand on white tiles in both themes, as they do on a desktop.
+  function logo(plan) {
+    const tile = drawn("connect-logo", "");
+    const image = document.createElement("img");
+    Object.assign(image, { src: `/static/icons/chat_icons/${plan}.png`, alt: "" });
+    tile.append(image);
+    return tile;
+  }
+
+  // `plans`: whose logos are on the screen; none: the consens app itself.
+  function stage({ platform, plans = [], cursor = false, check = false, away = false }) {
+    const holder = document.createElement("div");
+    holder.className = "connect-stage";
+    holder.setAttribute("aria-hidden", "true");
+    const machine = drawn("connect-laptop", laptop(platform === "mac"));
+    machine.classList.toggle("is-away", away);
+    const screen = document.createElement("span");
+    screen.className = "connect-screen";
+    screen.append(...(plans.length ? plans.map(logo) : [drawn("connect-app", MARK)]));
+    if (cursor) screen.append(drawn("connect-cursor", CURSOR));
+    machine.append(screen);
+    if (check) machine.append(drawn("connect-check", ICONS.check));
+    holder.append(machine);
+    return holder;
+  }
+
+  App.connectScene = Object.freeze({ stage, logo, icon: (name, className = "connect-icon") => drawn(className, ICONS[name]) });
+})();
