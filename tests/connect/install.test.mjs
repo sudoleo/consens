@@ -203,11 +203,12 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   for (const dir of [folder, empty]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(folder, "mine.txt"), "x");
   const seed = () => {
-    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder });
+    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder, sessions: { claude: { id: "s2", origin: folder } }, past: [{ provider: "claude", id: "s1", origin: "/u/shop" }] });
     writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
     writeJson(paths.device, { token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: "https://consens.example" });
   };
   const forgotten = [];
+  const gone = [];
   let there = true;
   const told = [];
   const request = async (url, { method, headers }) => {
@@ -216,7 +217,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
     return new Response(null, { status: 204 });
   };
   const parts = {
-    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
+    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir, sessions) => { forgotten.push(dir); sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)); } },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();
@@ -229,6 +230,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   there = false;
   assert.equal((await uninstall({ ...parts, chats: true })).listed, true);
   assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
+  assert.deepEqual(gone, ["s1 /u/shop", `s2 ${folder}`]);
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
   assert.deepEqual(forgotten.sort(), [empty, folder].sort());
 });

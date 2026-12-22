@@ -40,6 +40,8 @@ const WORDS = {
   project_fixed: "A chat keeps the folder it began with.",
   folder_unknown: "This folder is not known on the computer.",
   folder_gone: "This folder cannot be used any more.",
+  folder_needed: "This chat began without a folder. Start a new one for it.",
+  chat_unsigned: "This chat has messages without a confirmation. Start a new one for more access.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
   invalid_request: "invalid_request",
@@ -228,7 +230,10 @@ export class Access {
     const { id, access } = wanted && typeof wanted === "object" ? wanted : {};
     if (typeof id !== "string" || !(id === "" || FOLDER_ID.test(id)) || !LEVELS.includes(access)) no(422, "invalid_request");
     if (chat.turn_count && id !== before.id) no(409, "project_fixed", { project: publicProject(chat) });
+    if (chat.turn_count && !id && access === "folder") no(409, "folder_needed", { project: publicProject(chat) });
     if (above(access, "own") && !this.grants(access)) no(409, "access_denied");
+    // The next answer reads all that was said before, and somebody without a key may have said it.
+    if (chat.turn_count && above(access, before.access) && !chat.signed) no(409, "chat_unsigned", { project: publicProject(chat) });
     const folder = id ? this.state.folders.find((entry) => entry.id === id && !entry.removed) : null;
     if (!folder && (access === "folder" || (id && access === "all") || (id && !chat.turn_count))) no(409, "folder_unknown");
     if (folder && access !== "own" && !this.usable(folder)) no(409, "folder_gone");
@@ -257,6 +262,22 @@ export class Access {
       ...(folder ? { folders: this.state.folders.map((other) => (other.id === folder ? { ...other, used_at: now } : other)) } : {}),
     });
     return key;
+  }
+
+  /**
+   * `admit` for what somebody says in a chat: `device` is the key it needed,
+   * `signed` whether it had one, also where none is needed. One that is wrong
+   * there is no reason to refuse the message, it just counts for nothing.
+   */
+  enter(request, needs) {
+    const device = this.admit(request, needs);
+    if (device) return { device, signed: true };
+    try {
+      return { device, signed: Boolean(this.admit(request, { always: true })) };
+    } catch (error) {
+      if (error instanceof Refusal) return { device, signed: false };
+      throw error;
+    }
   }
 
   verify({ action, json }, { id, spki }) {

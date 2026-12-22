@@ -136,7 +136,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [] });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [] });
   }
 
   async look() {
@@ -164,5 +164,5 @@ export class FakeDriver {
 
   async logout() { this.signedIn = false; }
 
-  forget(folder) { this.forgotten.push(folder); }
+  forget(folder, sessions = []) { this.forgotten.push(folder); this.sessions.push(...sessions); }
 }

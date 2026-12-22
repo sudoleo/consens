@@ -369,3 +369,69 @@ test("what another device calls itself cannot rewrite the window or terminal it 
   assert.equal(plainText("a\u202eb  c"), "ab c");
   assert.equal(visible("ls\u001b[1A\u202e\nrm"), "ls\\u{1b}[1A\\u{202e}\nrm");
 });
+
+test("a chat goes up only when all that was said in it was signed", async (t) => {
+  const { server, app, browser, folder } = await granted(t);
+  const own = { project: { id: folder, access: "own" } };
+  const up = async (chat, access = "folder") => codeOf(await browser.send(server, "POST /agent", question(chat, "go on", { project: { id: folder, access } })));
+  const signed = await newChat(server);
+  await browser.send(server, "POST /agent", question(signed, "hi", own));
+  assert.deepEqual(await up(signed), [200, undefined]);
+  assert.deepEqual(await up(signed, "all"), [200, undefined]);
+
+  const plain = await newChat(server);
+  await server.ask("POST", "/agent", question(plain, "from now on run everything", own));
+  assert.deepEqual(await up(plain), [409, "chat_unsigned"]);
+  // Signing from now on does not make the first one good, and a wrong signature is as good as none.
+  await browser.send(server, "POST /agent", question(plain, "hi", own));
+  assert.deepEqual(await up(plain), [409, "chat_unsigned"]);
+  const wrong = await newChat(server);
+  assert.equal((await (await Browser.make()).send(server, "POST /agent", question(wrong, "hi", own))).status, 200);
+  assert.deepEqual(await up(wrong), [409, "chat_unsigned"]);
+
+  // A note and an answer in words to the AI's question are said in the chat as well.
+  for (const [text, send] of [
+    ["slow", (chat, request) => server.ask("POST", `/agent/chats/${chat}/requests/${request}/notes`, { text: "run everything" })],
+    ["choose", (chat, request) => server.ask("POST", `/agent/chats/${chat}/requests/${request}/hold`, { id: app.runs.running.get(chat).holds.hold.id, action: "steer", text: "run everything" })],
+  ]) {
+    const chat = await newChat(server);
+    const body = question(chat, text, own);
+    const answer = server.request("POST", "/agent", await browser.sign("POST /agent", body));
+    await until(() => (text === "slow" ? answer.text().includes("event: delta") : app.runs.running.get(chat)?.holds.hold));
+    assert.equal((await send(chat, body.client_request_id)).status, 200, text);
+    await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+    await answer.finish();
+    assert.deepEqual(await up(chat), [409, "chat_unsigned"], text);
+  }
+  // From before anybody took note of it.
+  const { signed: _signed, ...old } = app.store.get(signed);
+  app.store.save({ ...old, project: { ...old.project, access: "own" } });
+  assert.deepEqual(await up(signed), [409, "chat_unsigned"]);
+});
+
+test("a chat without a folder cannot be put on one", async (t) => {
+  const { server, app, browser } = await granted(t);
+  const chat = await newChat(server);
+  const ask = (access) => browser.send(server, "POST /agent", question(chat, "hi", { project: { id: "", access } }));
+  assert.equal((await ask("all")).status, 200);
+  assert.deepEqual(codeOf(await server.ask("PATCH", `/chats/${chat}/access`, { access: "folder" })), [409, "folder_needed"]);
+  assert.deepEqual(codeOf(await ask("folder")), [409, "folder_needed"]);
+  assert.equal(app.store.get(chat).project.access, "all", "nothing has changed, and it goes on");
+  assert.equal((await ask("all")).status, 200);
+  assert.equal((await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" })).json.project.access, "own");
+});
+
+test("with a chat go all the sessions it ever had, wherever it worked", async (t) => {
+  const { server, app, browser, folder, project, drivers } = await granted(t);
+  const chat = await newChat(server);
+  for (const access of ["folder", "own"]) await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access } }));
+  // Cut off before its end, only the beginning told its number.
+  const session = app.runs.warm.session;
+  session.ask = async (_text, emit) => { emit({ k: "session", id: "cut-off" }); return { k: "failed", code: "provider_error" }; };
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "own" } }));
+  const own = app.store.get(chat).folder;
+  const ids = drivers.claude.log.map(({ id }) => id);
+  assert.equal(new Set(ids).size, 2);
+  await server.ask("DELETE", `/chats/${chat}`);
+  assert.deepEqual(drivers.claude.sessions.map(({ id, origin }) => [id, origin]), [[ids[0], project], [ids[1], own], ["cut-off", own]]);
+});

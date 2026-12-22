@@ -13842,8 +13842,9 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   Projekten arbeiten). Trennen und Kontolöschung löschen
   das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
   `created_at`, `expires_at`, bei Codes für die App `challenge`, `key` (öffentlicher Schlüssel und Name des
-  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch oder mit einer der nächsten
-  Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
+  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch, beim Abbruch, nach
+  Ablauf (wenn die Seite fragt, sonst stündlich in `retention_maintenance.py`) oder mit
+  einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
 - `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,

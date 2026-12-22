@@ -9,7 +9,7 @@ import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn,
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
-import { ID, deriveTitle } from "./store.mjs";
+import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
 export const JSON_LIMIT = 1024 * 1024;
@@ -148,10 +148,12 @@ export class Api {
   /** Resolves to whether the chat's folder stayed because the user's files are in it. */
   async deleteChat(id) {
     await this.runs.release(id);
-    const { folder, sessions } = this.store.get(id) || {};
+    const chat = this.store.get(id) || {};
+    const { folder } = chat;
+    // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
+    this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);
     this.undo.forget(id);
-    this.forgetSessions(folder, Object.values(sessions || {}));
     return !removeEmptyWorkspace(folder);
   }
 
@@ -191,10 +193,10 @@ export class Api {
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Nothing waits between here and the start, so what is checked is what begins.
     const place = this.access.place(this.store.get(id), body.project);
-    const device = this.access.admit(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      place, device,
+      place, device, signed,
       request, question, provider, model, label: this.providers.label(provider, model), files,
       effort: effortId === "default" ? "" : effortId, modelId: body.model_id, effortId,
       timezone: typeof body.timezone === "string" ? body.timezone : "",
@@ -284,7 +286,7 @@ export class Api {
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
     const { place } = this.runs.of(id).find((run) => run.request === request) || {};
-    if (place) this.access.admit(asked, { access: place.access, always: keyed(this.store.get(id)) });
+    if (place && !this.access.enter(asked, { access: place.access, always: keyed(this.store.get(id)) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) return json(200, { status: "added", id: note });
     // A repeat whose first delivery the finished answer already took in.
     const turn = this.store.findTurn(id, turnId(id, request));
@@ -330,7 +332,9 @@ export class Api {
   /** Down only, and from anywhere: taking something away needs no proof. */
   lower({ json: { access } }, id) {
     if (!LEVELS.includes(access)) return refuse(422, "invalid_request");
-    if (above(access, publicProject(this.store.get(id)).access)) throw new Refusal(409, "access_denied");
+    const project = publicProject(this.store.get(id));
+    if (above(access, project.access)) throw new Refusal(409, "access_denied");
+    if (access === "folder" && !project.id) throw new Refusal(409, "folder_needed", { project });
     this.runs.lower(id, access);
     return json(200, { project: publicProject(this.store.get(id)) });
   }
@@ -339,7 +343,7 @@ export class Api {
     const { json: body } = asked;
     if (!REQUEST.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse(422, "invalid_request");
     const hold = this.runs.running.get(id)?.holds?.hold;
-    if (hold?.id === body.id && hold.proof && body.action !== "deny") this.access.admit(asked, { always: true });
+    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof }).signed) this.runs.unsigned(id);
     const wrong = this.runs.decide(id, request, body.id, body);
     if (wrong === "gone") return refuse(409, "not_running", "This response is no longer running.");
     if (wrong === "over") return refuse(409, "hold_over", "This question is over.");
