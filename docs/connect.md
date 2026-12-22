@@ -283,7 +283,8 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers}`
+- `hello {protocol: 2, version, name, platform, providers, access}` (`access`:
+  [Stufen](#an-echten-projekten-arbeiten))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -666,6 +667,198 @@ ersten Wort:
 seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit
 seiner letzten Antwort in diesem Chat geschah. So übernimmt ChatGPT, wo Claude
 aufgehört hat, und umgekehrt.
+
+## An echten Projekten arbeiten
+
+Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
+gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
+
+| `access` | Name | Darf |
+|---|---|---|
+| `own` | Neuer Ordner | im Ordner dieses Chats unter `~/consens`, wie [oben](#was-auf-dem-rechner-erlaubt-ist) |
+| `folder` | Dein Ordner | im gewählten Ordner lesen, ändern, Befehle ausführen; alles andere fragt |
+| `all` | Ganzer Computer | alles, was der Nutzer dort darf, ohne Frage |
+
+**Wer entscheidet.** Die Stufe steht nur auf dem Computer
+(`accounts/<Konto>/access.json`, 0600). Erteilt wird sie dort, beim Verbinden oder
+einmal nach dem Update. Bis dahin gilt `own`. Der Server und die Seite können sie
+nicht setzen, es gibt dafür keine Route.
+
+**Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
+hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
+führt genau diesen aus. `commands` in `GET /access` sagt, was gilt:
+
+| | `own` | `folder` | `all` |
+|---|---|---|---|
+| Claude, Mac und Linux mit Absperrung | `contained` | `contained`, außerhalb mit Frage | `free` |
+| Claude, Windows oder ohne Absperrung | `asks` | `asks` | `free` |
+| ChatGPT, Linux mit Absperrung | `contained` | `asks` | `free` |
+| ChatGPT, sonst | `asks` | `asks` | `free` |
+
+Hat jemand am Computer `consens-connect commands off` gesagt, steht überall `off`.
+
+### Fähigkeit
+
+`hello` trägt `access: 1`, `Device.access` reicht die Zahl weiter (sonst `0`). Fehlt
+sie, kann das Programm keine Stufen: Die Seite zeigt keine Zeile „Zugriff“ und schickt
+kein `project`. Ein älteres Programm überginge das Feld und bliebe in `own`.
+
+### Stand: `GET /access?key=<Kennung>`
+
+Der Server speichert nichts davon, auch keine Ordnernamen.
+
+```
+{most: "" | "own" | "folder" | "all",        // am Computer erteilt, "" = noch nie gefragt
+ asking: "" | "access" | "folder" | "device", // offene Frage am Computer
+ now: 1797954402615,                          // Uhr des Computers, ms
+ folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
+ commands: {claude: {own, folder, all}, chatgpt: {…}},
+ key: {id, state: "unknown" | "waiting" | "allowed", code},
+ devices: [{id, name, state, added_at, used_at}]}
+```
+
+`id` eines Ordners: 12 Hex-Zeichen, vom Computer gewürfelt. `place` ist der Name des
+Ordners darüber, bei Verwechslung auch dessen darüber, im Benutzerordner leer. Den Pfad erfährt
+weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2 s neu.
+
+- `POST /access/ask {what: "access" | "folder"}` → 202 `{asking}`. Öffnet am Computer
+  die Frage nach der Stufe oder den Ordnerdialog, mehr nicht. Eine Frage zur Zeit
+  (409 `busy`), nach zwei Nein eine Stunde Ruhe (409 `declined`). Ohne Fenster
+  (Installation im Terminal) steht der Befehl in `command`: `consens-connect access`
+  bzw. `consens-connect folder`.
+- `DELETE /access/folders/{folder}` und `DELETE /access/devices/{key}` → 200. Wegnehmen
+  geht immer und von überall. Läuft noch eine Antwort damit, endet sie.
+- `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
+  `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
+  (`cancelled`). Nach oben: 409 `access_denied`.
+
+### Unterschrift
+
+Ein Konto zu übernehmen darf nicht reichen. Der Browser erzeugt mit WebCrypto ein
+Schlüsselpaar ECDSA P-256 (`extractable: false`, in IndexedDB, je Konto und Browser
+eines). Unterschrieben wird jede Anfrage, die auf `folder` oder `all` Arbeit beginnt
+oder ihr etwas sagt, und jedes Ja zu einem Befehl oder einer Adresse auf jeder Stufe.
+Das Programm prüft selbst, der Server reicht nur durch.
+
+Der Körper bekommt als **letztes** Feld `proof`:
+
+```
+key   = hex(SHA-256(SPKI des öffentlichen Schlüssels)).slice(0, 32)
+text  = JSON.stringify(["consens-access-1", device_id, "POST /agent", key, at, nonce, JSON.stringify(Körper ohne proof)])
+proof = {key, at: Date.now(), nonce: 32 Hex-Zeichen, sign: base64url(ECDSA-SHA-256(text), 64 Bytes r‖s)}
+```
+
+Das dritte Feld ist Methode und Pfad, wie er hinter `/connect/d/{device_id}` steht. Damit gilt eine
+Unterschrift für einen Computer, einen Chat, eine Stufe, einen Text und ein einziges
+Mal: `at` darf höchstens 10 Minuten von der Uhr des Computers abweichen, und jede
+`nonce` nimmt er in dieser Zeit nur einmal, auch nach einem Neustart. Wer dieselbe
+Anfrage wiederholt, unterschreibt neu; `client_request_id`, `note_id` und die
+Kennung der Rückfrage verhindern weiter, dass etwas doppelt geschieht.
+
+| Status und Code | Heißt |
+|---|---|
+| 403 `proof_required` | Unterschrift fehlt oder stimmt nicht |
+| 403 `device_unknown` | dieser Browser ist am Computer nicht freigegeben |
+| 403 `proof_expired`, dazu `now` | Uhr daneben oder `nonce` schon benutzt: einmal mit `now` neu unterschreiben |
+
+**Ein Gerät freigeben.** `POST /access/devices {spki, name, proof}` (`spki` in Base64,
+`name` wie „iPhone, Safari“, mit dem neuen Schlüssel unterschrieben) → 202 `{id,
+state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern aus
+dem Schlüssel, `1234 5678`), die Seite zeigt denselben. Die Anfrage gilt 15 Minuten,
+höchstens drei warten zugleich. Der Browser, in dem der Computer verbunden wurde, ist gleich freigegeben: `POST
+/agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
+gibt es dem Programm mit `account` zurück.
+
+### Der Chat: `project`
+
+`project: {id, name, access}` steht am Listeneintrag, in `bookmark_meta`, am `chat` und
+in `agent_settings` jedes Turns. `id` ist der Ordner aus der Liste oder leer, `name`
+sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigenen.
+
+`POST /agent` nimmt `project: {id, access}`:
+- Fehlt es, gilt `own`, solange der Chat nie eine andere Stufe hatte. Sonst 409
+  `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
+  Nachricht, nie nur im Chat.
+- Der Ordner steht mit der ersten Nachricht fest. Ein anderer: 409 `project_fixed`,
+  die Seite beginnt dafür einen neuen Chat.
+- Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
+  Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
+  etwas anderes genommen.
+- Hochstufen gilt mit der nächsten Nachricht.
+
+Auf `folder` und `all` brauchen auch Notizen (`…/notes`) und Rückgängig eine
+Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
+(Weitermachen, Nachricht an einen Helfer): `Access.admit()` in `connect/access.mjs`
+aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr.
+
+### Rückfragen
+
+Rahmen und Route sind die des normalen Agenten (`event: hold`), damit dieselbe Karte
+sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
+
+```
+{type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds: 43200, kind: "access" | "ask", proof: true | false,
+  access: {kind: "command", command, why, folder, once?: true} | {kind: "network", host},
+  ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
+{type: "hold", hold: null, id, decision}
+```
+
+- `command` ist der ganze Befehl aus der Anfrage des Anbieterprogramms. `why` stammt
+  von der KI und ist nur Beiwerk. `once`: „immer erlauben“ gibt es hierfür nicht.
+- `proof: true` heißt, ein Ja (und bei Fragen jede Antwort) braucht eine Unterschrift.
+  Ein Nein braucht nie eine.
+- Eine offene Rückfrage steht auch in `running.hold` von `GET …/conversation`, und
+  jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
+  "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
+
+`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, proof?}`
+→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`:
+
+| `action` | Für | Wirkung |
+|---|---|---|
+| `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
+| `always` | Befehl ohne `once` | genau dieser Befehl fragt in diesem Chat nicht mehr |
+| `deny` | alle | nein, die KI macht ohne weiter |
+| `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
+| `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
+
+**Frist 12 Stunden**, danach `timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit
+dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
+„Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
+neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.
+
+Im Terminal: `consens-connect asks` zeigt offene Rückfragen und Geräte und nimmt die
+Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
+
+### Geänderte Dateien
+
+`turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet:
+
+```
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, kept?: "large" | "newer"}],
+ more: 0, undo: "ready" | "undone" | "", note?: "large" | "space"}
+```
+
+`path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
+`added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
+`kept`: Diese Datei bleibt beim Zurücknehmen, wie sie ist (zu groß zum Sichern oder
+seither geändert). `undo` ist leer, wenn nichts gesichert wurde, `note` sagt, warum.
+
+- `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
+  [[" " | "+" | "-" | "@", Text]], from, cut}`; `@` steht für Ausgelassenes und trägt die
+  nächste Zeilennummer alt und neu (`"12 14"`)
+- `POST /chats/{chat}/turns/{turn}/undo` und `…/redo` → 200 `{changes}`. 409 `busy`,
+  solange in diesem Ordner eine Antwort läuft, 409 `undo_unavailable`, wenn es die Sicherung
+  nicht mehr gibt. Eine Datei, die seither jemand geändert hat, bleibt und trägt `kept: "newer"`.
+
+Gesichert wird vor jeder Antwort unter `~/.consens/undo`: Dateien bis 20 MB, zusammen
+500 MB, ohne `.git`, `node_modules`, `venv` und Bauordner; die letzten zehn Antworten
+je Chat, sieben Tage. Änderungen außerhalb des Ordners nimmt nichts zurück.
+
+### Lange Chats
+
+Fasst das Anbieterprogramm Älteres zusammen, kommt eine Aktivität `{kind: "status",
+id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
 
 ## Das Programm im Einzelnen
 
