@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 import { Access } from "../../connect/access.mjs";
-import { identityOf } from "../../connect/identity.mjs";
+import { identityOf, sameFolder } from "../../connect/identity.mjs";
 import { accessOf, beginAccess } from "../../connect/app.mjs";
 import { chatMeta } from "../../connect/frames.mjs";
 import { forgetToken, readDevice } from "../../connect/pair.mjs";
@@ -17,7 +17,7 @@ import { blocked } from "../../connect/places.mjs";
 import { plainText, visible } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
 import { setCommands } from "../../connect/providers/index.mjs";
-import { computer, connected, granted, newChat, question, tempDir, until } from "./helpers.mjs";
+import { computer, connected, granted, newChat, question, settled, tempDir, until } from "./helpers.mjs";
 
 const readSafely = (read) => { try { return read(); } catch { return null; } };
 const codeOf = ({ status, json }) => [status, json?.code];
@@ -816,7 +816,7 @@ test("a chat's own folder counts only as long as it is the one that was made for
   await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"));
   const ask = async () => { assert.equal((await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }))).status, 200); return drivers.claude.log.at(-1).reads; };
   const [first] = await ask();
-  assert.equal(app.store.get(chat).folder_at, identityOf(first));
+  assert.ok(sameFolder(app.store.get(chat).folder_at, identityOf(first)));
   const swap = (dir) => { fs.renameSync(dir, `${dir}-old`); fs.mkdirSync(dir); };
   // While the program waits for the next question.
   assert.ok(app.runs.warm);
@@ -880,7 +880,7 @@ test("what is chosen while connecting anew is written down in one go, with the c
 });
 
 /** As a program from before `folder_at` left a chat. `ago`: how long before its folder was made it was asked, in ms. */
-function older(app, chat, ago = 0) {
+async function older(app, chat, ago = 0) {
   const { folder_at: _, past: _past, ...kept } = app.store.get(chat);
   for (const session of Object.values(kept.sessions)) delete session.origin;
   app.store.save(kept);
@@ -889,6 +889,7 @@ function older(app, chat, ago = 0) {
     app.store.saveTurn({ ...turn, created_at: new Date(Date.parse(turn.created_at) - ago).toISOString() });
   }
   app.runs.closeWarm();
+  await settled(kept.folder);
   return kept;
 }
 
@@ -896,7 +897,8 @@ test("a chat from an earlier version keeps its folder and its session, and is no
   const { server, app, drivers } = await computer(t);
   const chats = [await newChat(server), await newChat(server)];
   for (const chat of chats) await server.ask("POST", "/agent", question(chat, "hi"));
-  const kept = chats.map((chat) => older(app, chat));
+  const kept = [];
+  for (const chat of chats) kept.push(await older(app, chat));
   await app.runs.proveAll();
   for (const { id, folder, updated_at } of kept) {
     const now = JSON.parse(fs.readFileSync(app.store.path(id, "chat.json"), "utf8"));
@@ -917,7 +919,8 @@ test("what cannot show that it is the folder of an earlier chat is neither used 
   const attach = async () => { await browser.send(server, "POST /agent", inFolder(project, "hi", folder, { file_ids: [file] })); return drivers.claude.log.at(-1); };
   for (const chat of [own, idle]) await server.ask("POST", "/agent", question(chat, "hi"));
   await attach();
-  const places = [own, project, idle].map((chat) => older(app, chat, 3600_000).folder);
+  const places = [];
+  for (const chat of [own, project, idle]) places.push((await older(app, chat, 3600_000)).folder);
   places.forEach(swap);
   await app.runs.proveAll();
   assert.deepEqual([own, project, idle].map((chat) => app.store.get(chat).folder_at), [undefined, undefined, undefined]);

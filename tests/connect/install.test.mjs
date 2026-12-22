@@ -17,7 +17,7 @@ import { countChats, uninstall } from "../../connect/uninstall.mjs";
 import { accessOf } from "../../connect/app.mjs";
 import { pairingNumber } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
-import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
+import { FakeServer, settled, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const CLI = path.resolve("connect/cli.mjs");
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -295,8 +295,8 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   const [older, unknown] = ["11111111", "22222222"].map((id) => path.join(paths.files, `Chat-${id}`));
   const asked = Date.now();
   for (const dir of [folder, empty, older, unknown]) fs.mkdirSync(dir, { recursive: true });
-  // Linux knows for sure when a folder was made once something has changed in it.
   fs.mkdirSync(path.join(older, ".claude"));
+  await settled(older);
   fs.writeFileSync(path.join(folder, "mine.txt"), "x");
   const seed = () => {
     writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder, sessions: { claude: { id: "s2", origin: folder } }, past: [{ provider: "claude", id: "s1", origin: "/u/shop" }] });

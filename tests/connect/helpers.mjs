@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { once } from "node:events";
 
 import { App } from "../../connect/app.mjs";
+import { identityOf } from "../../connect/identity.mjs";
 import { dropTmp, locate, writeJson } from "../../connect/paths.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { realFolder } from "../../connect/places.mjs";
@@ -36,6 +37,15 @@ process.once("exit", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Linux knows for sure when a folder was made once it has changed at a later tick of its clock (identity.mjs). */
+export async function settled(folder) {
+  while (identityOf(folder).endsWith("?")) {
+    await sleep(5);
+    fs.writeFileSync(path.join(folder, ".tick"), "");
+    fs.rmSync(path.join(folder, ".tick"));
+  }
+}
 
 export function tempDir() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));

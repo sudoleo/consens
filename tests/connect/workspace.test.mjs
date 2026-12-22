@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
 import { identityOf } from "../../connect/identity.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
-import { tempDir, until } from "./helpers.mjs";
+import { settled, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 
@@ -19,10 +19,10 @@ test("names are decoration", () => {
   ]) assert.equal(safeName(given, "x"), wanted, JSON.stringify(given));
 });
 
-test("a folder from before its identity was written down shows itself by its name and by when it was made", (t) => {
+test("a folder from before its identity was written down shows itself by its name and by when it was made", async (t) => {
   const root = path.join(tempDir(t), "consens");
   const folder = createWorkspace(root, "Plan");
-  fs.writeFileSync(path.join(folder, "x"), "");
+  await settled(folder);
   const now = Date.now();
   const proven = (...asked) => provenWorkspace(root, folder, asked);
   assert.equal(proven(now - 3600_000, now - 500, now + 3600_000), identityOf(folder));
