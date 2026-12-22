@@ -1,0 +1,417 @@
+/** Claude through the user's own Claude Code: `claude -p` with stream-json in both directions. */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+
+import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
+import { proxyEnv } from "../guard.mjs";
+import { privateDir, writePrivate } from "../paths.mjs";
+import { childEnv, claudeArgs, claudeSettings, validEffort, validModel } from "../policy.mjs";
+import { JsonLines, run } from "../process.mjs";
+import { maskAccount } from "../text.mjs";
+
+/** Older ones silently ignore settings that keep file tools and commands inside the chat folder. */
+export const MINIMUM_CLAUDE = "2.1.345";
+
+const INTERRUPT_GRACE = 5000;
+const ACCOUNT_LIMIT = 30_000;
+const USAGE_LIMIT = 10_000;
+
+/** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
+const paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
+const billedToKey = (event) => event.type === "system" && event.subtype === "init" && event.apiKeySource && event.apiKeySource !== "none";
+
+export function newEnough(version, minimum = MINIMUM_CLAUDE) {
+  const parts = /(\d+)\.(\d+)\.(\d+)/.exec(version || "");
+  if (!parts) return false;
+  const wanted = minimum.split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) if (Number(parts[i + 1]) !== wanted[i]) return Number(parts[i + 1]) > wanted[i];
+  return true;
+}
+
+/**
+ * launchd and systemd start us with a bare PATH, so the usual places are
+ * looked up as well. `outdated` marks one that is too old to be locked in.
+ */
+export async function findClaude({ env = process.env, home = os.homedir(), hint = "" } = {}) {
+  const name = process.platform === "win32" ? "claude.exe" : "claude";
+  const files = [
+    ...(hint ? [hint] : []),
+    ...[path.join(home, ".local", "bin"), path.join(home, ".claude", "local"),
+      ...(env.PATH || "").split(path.delimiter).filter(Boolean), "/opt/homebrew/bin", "/usr/local/bin"].map((folder) => path.join(folder, name)),
+  ];
+  // npm puts a script beside its packages there, which only a shell can start; the program itself lies in the package.
+  if (process.platform === "win32") files.push(...files.map((file) => path.join(path.dirname(file), "node_modules", "@anthropic-ai", "claude-code", "bin", name)));
+  let old = null;
+  for (const file of new Set(files)) {
+    if (!path.isAbsolute(file) || !fs.existsSync(file)) continue;
+    const { code, stdout } = await run(file, ["--version"], { env: childEnv(env) });
+    if (code !== 0) continue;
+    const found = { command: file, version: stdout.trim().split(" ")[0] };
+    if (newEnough(stdout)) return found;
+    old ||= { ...found, outdated: true };
+  }
+  return old;
+}
+
+/**
+ * Only a Claude plan counts. An API key or a Console login works in Claude Code
+ * too, but would bill the user per request without them having chosen that.
+ */
+export async function claudeStatus(command, env = childEnv()) {
+  const { stdout } = await run(command, ["auth", "status", "--json"], { env, cwd: os.tmpdir() });
+  let status;
+  try {
+    status = JSON.parse(stdout);
+  } catch {
+    return { state: "error", detail: "provider_error", account: "", plan: "" };
+  }
+  const plan = status.loggedIn && status.authMethod === "claude.ai" && status.subscriptionType;
+  if (!plan || plan === "free") return { state: "signed_out", detail: "signed_out", account: "", plan: "" };
+  return { state: "ready", detail: "", account: maskAccount(status.email), plan: clip(String(plan), 40) };
+}
+
+export function claudeModels(entries) {
+  const byModel = new Map();
+  for (const entry of entries || []) {
+    const id = entry?.value;
+    if (!validModel(id) || id === "default") continue;
+    byModel.set(id, {
+      id, label: `Claude ${clip(entry.displayName || id, 60)}`,
+      efforts: (entry.supportedEffortLevels || []).filter(validEffort), default: false,
+    });
+  }
+  const models = [...byModel.values()].slice(0, 30);
+  const first = models.find((model) => model.id === "opus") || models[0];
+  if (first) first.default = true;
+  return models;
+}
+
+const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
+
+/** Paths leave this computer only relative to the chat's folder. */
+function shownPath(workspace, file) {
+  if (typeof file !== "string") return "";
+  const relative = path.relative(workspace, path.resolve(workspace, file));
+  return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file) : relative;
+}
+
+function toolInput(name, input, workspace) {
+  if (name === "Bash") return { command: String(input.command || "") };
+  if (name === "WebSearch") return { query: String(input.query || "") };
+  if (name === "WebFetch") return { url: String(input.url || "") };
+  return { path: shownPath(workspace, input.file_path) };
+}
+
+export const windowsFrom = (info) => Object.entries(info?.unifiedWindows || {})
+  .filter(([window, value]) => ["five_hour", "seven_day"].includes(window) && Number.isFinite(value?.utilization))
+  .map(([window, value]) => ({
+    window, used: Math.min(1, Math.max(0, value.utilization)), resets_at: Number(value.resetsAt) || null,
+  }));
+
+/**
+ * What the Agent SDK's `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`
+ * sends. Claude Code asks for it itself and no model is involved. Without
+ * `skip_behaviors` it would first read every transcript of the last week.
+ */
+const GET_USAGE = { subtype: "get_usage", skip_behaviors: true };
+
+/** The windows out of its answer, in percent there, or null: the shape may change, and then the last known state stays. */
+export function windowsOf(answer) {
+  const windows = ["five_hour", "seven_day"].flatMap((window) => {
+    const { utilization, resets_at: resetsAt } = answer?.rate_limits?.[window] || {};
+    return Number.isFinite(utilization) ? [{ window, used: Math.min(1, Math.max(0, utilization / 100)), resets_at: Date.parse(resetsAt) / 1000 || null }] : [];
+  });
+  return windows.length ? windows : null;
+}
+
+const ASSISTANT_ERRORS = {
+  authentication_failed: "signed_out", oauth_org_not_allowed: "not_eligible", billing_error: "limit_reached",
+  rate_limit: "limit_reached", overloaded: "provider_busy", server_error: "provider_busy", model_not_found: "model_unavailable",
+};
+
+/** One question answered by Claude Code. Fed with its messages, it emits ours and resolves at the end. */
+export class ClaudeTurn {
+  constructor({ workspace, emit, finish }) {
+    this.workspace = workspace;
+    this.emit = emit;
+    this.finish = finish;
+    this.answer = new Answer(emit);
+    this.waiting = new Map();
+    this.model = "";
+    this.session = "";
+    this.error = "";
+    this.resetsAt = null;
+    this.thinking = 0;
+  }
+
+  /** Claude Code repeats every message once it has read it; `note` is what the user sent in between. */
+  expect(uuid, note = null) {
+    this.waiting.set(uuid, note);
+  }
+
+  message(event) {
+    if (event.parent_tool_use_id) return;
+    if (event.type === "system" && event.subtype === "init") {
+      this.session = event.session_id || this.session;
+      this.model = event.model || this.model;
+    } else if (event.type === "stream_event") this.stream(event.event || {});
+    else if (event.type === "assistant") this.assistant(event);
+    else if (event.type === "user") this.user(event);
+    else if (event.type === "rate_limit_event") this.limits(event.rate_limit_info || {});
+    else if (event.type === "result") this.result(event);
+  }
+
+  stream(event) {
+    if (event.type === "content_block_start") {
+      if (event.content_block?.type === "text") this.answer.paragraph();
+      if (event.content_block?.type === "tool_use") this.answer.setAside();
+      if (event.content_block?.type === "thinking") this.thinking += 1;
+    } else if (event.type === "content_block_delta") {
+      if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
+      if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
+        this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
+      }
+    }
+  }
+
+  assistant(event) {
+    if (event.error) this.error = ASSISTANT_ERRORS[event.error] || "provider_error";
+    for (const block of event.message?.content || []) {
+      if (block.type !== "tool_use") continue;
+      this.answer.tool(block.id, { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
+    }
+  }
+
+  user(event) {
+    const note = event.uuid && this.waiting.get(event.uuid);
+    if (note) this.emit({ k: "note", ...note });
+    if (event.uuid) this.waiting.delete(event.uuid);
+    const content = event.message?.content;
+    for (const block of Array.isArray(content) ? content : []) {
+      const tool = block.type === "tool_result" && this.answer.tools.get(block.tool_use_id);
+      if (!tool) continue;
+      const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
+      const output = parts.map((part) => part?.text || "").join("\n");
+      const change = { state: block.is_error ? "failed" : "succeeded" };
+      if (tool.name === "command") {
+        const code = /^Exit code (\d+)\n?/.exec(output);
+        // A command that ran and failed is a finished step with an exit code, not a broken tool.
+        if (code) change.state = "succeeded";
+        change.exit_code = code ? Number(code[1]) : block.is_error ? undefined : 0;
+        change.output = code ? output.slice(code[0].length) : output;
+      }
+      if (tool.name === "search") {
+        const hits = (event.tool_use_result?.results || []).flatMap((result) => result?.content || []);
+        change.sources = webSources(hits);
+      }
+      this.answer.tool(block.tool_use_id, change);
+    }
+  }
+
+  limits(info) {
+    this.emit({ k: "limits", windows: windowsFrom(info) });
+    if (info.status === "rejected") {
+      this.error = "limit_reached";
+      this.resetsAt = Number(info.resetsAt) || null;
+    }
+  }
+
+  result(event) {
+    if (event.is_error || event.subtype !== "success") {
+      this.fail(this.error || (event.subtype === "error_during_execution" && this.stopping ? "cancelled" : "provider_error"));
+      return;
+    }
+    if (this.waiting.size) {
+      this.answer.setAside();
+      return;
+    }
+    const usage = event.usage || {};
+    const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
+    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
+    this.answer.settle("succeeded");
+    this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
+  }
+
+  fail(code) {
+    this.answer.settle("failed");
+    const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
+    this.finish({ k: "failed", code, session: this.session, ...limit });
+  }
+}
+
+/** What went wrong before Claude Code could answer at all, read from its exit. */
+export function startFailure(stderr) {
+  if (/no conversation found with session id/i.test(stderr)) return "session_lost";
+  if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
+  if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
+  if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
+  return "provider_error";
+}
+
+/** One running Claude Code for one chat. It stays usable for further questions until closed. */
+export class ClaudeSession {
+  constructor({ command, workspace, tmp, model, effort, instructions, session, commands, proxy = "", env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT }) {
+    this.turn = null;
+    this.workspace = workspace;
+    privateDir(tmp);
+    const settingsFile = path.join(tmp, "claude-settings.json");
+    const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
+    writePrivate(settingsFile, JSON.stringify(claudeSettings({ workspace, tmp, commands })));
+    if (promptFile) writePrivate(promptFile, instructions);
+    this.lines = new JsonLines(command, claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages: Boolean(proxy) }), {
+      cwd: workspace,
+      env: childEnv(env, {
+        CLAUDE_CODE_TMPDIR: tmp, GIT_CONFIG_GLOBAL: os.devNull, DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", ...(proxy ? proxyEnv(proxy) : {}), ...overrides,
+      }),
+      tmp: commands ? tmp : "",
+      onMessage: (event) => this.receive(event),
+      onExit: (_code, stderr) => {
+        this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.error || startFailure(stderr));
+        this.settle();
+        onExit();
+      },
+    });
+    this.replies = new Map();
+    // Asked before the first question: afterwards the first words would already be paid for.
+    this.checked = new Promise((resolve) => { this.settle = resolve; });
+    this.limit = setTimeout(() => this.lines.kill(), accountLimit);
+    this.limit.unref();
+    this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize" } });
+  }
+
+  receive(event) {
+    this.heard = Date.now();
+    if (event.type === "control_response" && event.response?.request_id === "account") {
+      clearTimeout(this.limit);
+      if (paidByPlan(event.response.response?.account)) this.settle();
+      else this.refuse();
+    } else if (event.type === "control_response" && this.replies.has(event.response?.request_id)) this.replies.get(event.response.request_id)(event.response.response);
+    else if (billedToKey(event)) this.refuse();
+    else if (this.turn) this.turn.message(event);
+    // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
+    else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
+  }
+
+  refuse() {
+    this.refused = true;
+    this.lines.kill("SIGKILL");
+    this.turn?.fail("signed_out");
+    this.settle();
+  }
+
+  get alive() {
+    return this.lines.alive;
+  }
+
+  get gone() {
+    return this.lines.gone;
+  }
+
+  /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
+  ask(text, emit) {
+    return new Promise((resolve) => {
+      const finish = (event) => {
+        if (this.turn !== turn) return;
+        this.turn = null;
+        resolve(event);
+      };
+      const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
+      this.turn = turn;
+      emit({ k: "status", state: "starting" });
+      this.checked.then(() => {
+        if (turn.stopping) turn.fail("cancelled");
+        else if (!this.write(text)) turn.fail("provider_error");
+      });
+      if (this.refused) turn.fail("signed_out");
+      else if (!this.alive) turn.fail("provider_error");
+    });
+  }
+
+  /** Claude Code takes "/clear" and its like for itself, and the model never sees them. After a line break it does not. */
+  write(text, note) {
+    const uuid = randomUUID();
+    this.turn?.expect(uuid, note);
+    return this.lines.send({ type: "user", uuid, message: { role: "user", content: text.startsWith("/") ? `\n${text}` : text }, parent_tool_use_id: null, session_id: "" });
+  }
+
+  async note(id, text) {
+    await this.checked;
+    return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
+  }
+
+  /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
+  usage(limit = USAGE_LIMIT) {
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.replies.get(id)(null), limit);
+      this.replies.set(id, (answer) => {
+        clearTimeout(timer);
+        this.replies.delete(id);
+        resolve(windowsOf(answer));
+      });
+      if (!this.lines.send({ type: "control_request", request_id: id, request: GET_USAGE })) this.replies.get(id)(null);
+    });
+  }
+
+  stop() {
+    const { turn } = this;
+    if (!turn || turn.stopping) return;
+    turn.stopping = true;
+    this.lines.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
+    setTimeout(() => {
+      if (this.turn === turn) this.lines.kill();
+    }, INTERRUPT_GRACE).unref();
+  }
+
+  close() {
+    this.lines.kill();
+  }
+}
+
+/**
+ * Puts questions to a Claude Code that answers about itself only: no model is
+ * asked and nothing is paid. Resolves to the answers that came in time. The
+ * first question is always `initialize`; where no plan would pay, it is the last.
+ */
+async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }, ...more) {
+  const requests = [{ subtype: "initialize" }, ...more];
+  const answers = [];
+  let timer;
+  let lines;
+  await new Promise((resolve) => {
+    timer = setTimeout(resolve, timeout);
+    const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
+    lines = new JsonLines(command, [
+      "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
+      "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--tools", "",
+    ], {
+      env, cwd,
+      onMessage: (event) => {
+        if (event.type !== "control_response") return;
+        answers.push(event.response?.response || {});
+        if (answers.length === requests.length || !paidByPlan(answers[0].account)) resolve();
+        else next();
+      },
+      onExit: resolve,
+    });
+    next();
+  });
+  clearTimeout(timer);
+  lines.kill();
+  return answers;
+}
+
+/** Which models the plan offers, or null when no plan would pay. */
+export async function readClaudeModels({ timeout = 20_000, ...options }) {
+  const [first] = await inquire({ ...options, timeout });
+  if (!first) return [];
+  return paidByPlan(first.account) ? claudeModels(first.models) : null;
+}
+
+/** How much of the plan is used, or null when Claude Code does not say. */
+export async function readClaudeUsage({ timeout = USAGE_LIMIT, ...options }) {
+  const [, usage] = await inquire({ ...options, timeout }, GET_USAGE);
+  return windowsOf(usage);
+}

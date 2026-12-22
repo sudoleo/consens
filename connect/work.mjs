@@ -1,0 +1,124 @@
+/** One version at work, started and restarted by the supervisor in cli.mjs. */
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+import { App } from "./app.mjs";
+import { listen } from "./control.mjs";
+import { logger, survive } from "./log.mjs";
+import { system } from "./process.mjs";
+import { forgetToken, readDevice } from "./pair.mjs";
+import { CodexProgram } from "./programs.mjs";
+import { RealChatGPT, RealClaude } from "./providers/index.mjs";
+import { RESTART, Updater, newer } from "./update.mjs";
+import { VERSION } from "./version.mjs";
+
+const LOOK_FOR_IDLE = 30_000;
+const ASK_AGAIN = 24 * 60 * 60_000;
+export const ALREADY = 3;
+
+/** The address carries the open sign-in, so it goes to the browser and nowhere else. */
+export function openPage(url, start = spawn) {
+  const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]]
+    : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+  return new Promise((resolve, reject) => {
+    const child = start(program, args, { stdio: "ignore", detached: true, windowsHide: true });
+    child.once("error", () => reject(Object.assign(new Error("browser"), { code: "provider_error" })));
+    child.once("spawn", () => { child.unref(); resolve(); });
+  });
+}
+
+/** What launchd and systemd leave out of PATH, and where people keep Python and Git. */
+export function widenPath() {
+  if (process.platform === "win32") return;
+  const more = ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
+  const known = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
+  process.env.PATH = [...known, ...more.filter((dir) => !known.includes(dir))].join(":");
+}
+
+/** `entry` is the file Codex calls for a token. */
+export const realDrivers = ({ paths, log, entry }) => ({
+  claude: new RealClaude({ paths, log }),
+  chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
+});
+
+export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
+  widenPath();
+  const log = logger(paths);
+  const device = readDevice(paths);
+  if (!device) return 0;
+  let app;
+  let finish;
+  const ended = new Promise((resolve) => { finish = resolve; });
+  // Asked for the lock first: a second program must not touch the first one's running chats.
+  const door = await listen(paths, {
+    status: () => ({ pid: process.pid, version: VERSION, online: Boolean(app?.link.up), allowed: app?.providers.allowed || [], providers: app?.providers.states || {} }),
+    login: () => { app.providers.login(); return { started: true }; },
+    logout: async () => ({ revoked: await app.logout() }),
+    refresh: async () => { await app.providers.refresh(); return {}; },
+    stop: () => { setTimeout(() => finish(0), 50); return {}; },
+  });
+  if (!door) return ALREADY;
+
+  const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
+  let asking = false;
+  let asked = 0;
+  let ready = false;
+  let timer;
+  // While an answer is running the update waits, however long that takes.
+  const update = async () => {
+    clearTimeout(timer);
+    if (asking || !updater.key) return;
+    if (!ready && app.runs.idle) {
+      // A line that comes back often must not fetch the list every time.
+      const wait = asked + ASK_AGAIN - Date.now();
+      if (asked && wait > 0) {
+        timer = setTimeout(update, wait);
+        return;
+      }
+      asking = true;
+      ready = await updater.fetch();
+      asking = false;
+      asked = Date.now();
+      if (!ready) {
+        timer = setTimeout(update, ASK_AGAIN);
+        return;
+      }
+    }
+    if (ready && app.runs.idle) finish(RESTART);
+    else timer = setTimeout(update, pause);
+  };
+
+  app = new App({
+    paths, device, log,
+    drivers: drivers || realDrivers({ paths, log, entry }),
+    onWelcome: ({ version }) => {
+      updater.settle();
+      if (newer(version, VERSION)) update();
+    },
+    onBye: (reason) => {
+      if (reason === "update_required") update();
+      if (reason === "revoked") {
+        try {
+          forgetToken(paths);
+        } catch (error) {
+          // The next start asks consens again and hears the same.
+          log("save_failed", { error: error.code || error.name });
+        }
+        finish(0);
+      }
+    },
+  });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
+  // The supervisor was ended the hard way. Without it nobody could stop or replace this program.
+  if (process.connected) process.once("disconnect", () => finish(0));
+  survive(log);
+  log("started", { version: VERSION });
+  await app.start();
+  const code = await ended;
+  clearTimeout(timer);
+  await app.stop();
+  door.close();
+  log("ended", { code });
+  return code;
+}

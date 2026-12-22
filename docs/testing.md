@@ -171,6 +171,25 @@ oder eine Datei, die ihre Tests lesen (`IOS_READS`: `native-bridge.js`,
 ihrer Dateien (`Info.plist`, `Contents.json`) wählen keine Web-Tests, und
 `ALWAYS` läuft für eine Änderung nur an der App nicht.
 
+Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
+--test`, rund 6 s): `check changed` startet es ganz bei Änderungen an `connect/`,
+`static/connect/`, `tests/connect/` oder `scripts/build_connect.mjs`, die CI im Job
+`frontend` immer. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
+und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
+build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
+
+Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
+`cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
+[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, bei PRs mit
+Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
+die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
+(`desktop/tests/programs.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
+gegen einen nachgestellten Server, unter Windows auch mit dem installierten Paket
+(`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
+und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
+Rechner, an dem jemand sitzt. Ein Fenster zeichnet `consens --picture pair light
+<Datei>` unsichtbar (gebaut mit `--features picture`).
+
 Browser-Tests und der Rules-Test brauchen die
 [Warteschlange](#warteschlange-für-browser--und-rules-läufe) und werden deshalb
 nur genannt, zusammen mit dem fertigen Aufruf. Ein Browser-Test wird nach

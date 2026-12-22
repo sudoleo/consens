@@ -311,6 +311,23 @@ def _is_account_tombstoned(uid: str) -> bool:
         cached = _auth_tombstone_cache.get(uid)
     if cached is not None:
         return bool(cached)
+    blocked = _read_account_tombstone(uid)
+    with _auth_tombstone_cache_lock:
+        _auth_tombstone_cache[uid] = blocked
+    return blocked
+
+
+def refresh_account_status(uid: str) -> None:
+    """Read the deletion status of an account in use before its cache entry
+    runs out, so that its next request does not wait for the read."""
+    blocked = _read_account_tombstone(uid)
+    with _auth_tombstone_cache_lock:
+        # A deletion that began during the read stays known.
+        if blocked or _auth_tombstone_cache.get(uid) is not True:
+            _auth_tombstone_cache[uid] = blocked
+
+
+def _read_account_tombstone(uid: str) -> bool:
     try:
         snap = db_firestore.collection(ACCOUNT_DELETION_JOBS_COLLECTION).document(uid).get()
         data = snap.to_dict() if snap.exists else {}
@@ -326,9 +343,8 @@ def _is_account_tombstoned(uid: str) -> bool:
             or expires_at.tzinfo is None
             or expires_at.astimezone(timezone.utc) > datetime.now(timezone.utc)
         )
-    with _auth_tombstone_cache_lock:
-        _auth_tombstone_cache[uid] = blocked
     return blocked
+
 
 def verify_user_token(
     token: str,

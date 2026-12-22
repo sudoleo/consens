@@ -1,0 +1,205 @@
+{
+ "activity": [
+  {
+   "clear_response": false,
+   "id": "completion:0/started",
+   "kind": "status",
+   "settings": {
+    "file_ids": [],
+    "label": "Model",
+    "model": "m",
+    "model_id": "m",
+    "reasoning_effort": "low",
+    "selection": {
+     "model_id": "m",
+     "reasoning_effort": "low"
+    }
+   },
+   "status": "working",
+   "step_id": "completion:0",
+   "type": "activity",
+   "version": 1
+  },
+  {
+   "id": "completion:0/responding",
+   "kind": "status",
+   "status": "responding",
+   "step_id": "completion:0",
+   "type": "activity",
+   "version": 1
+  }
+ ],
+ "bookmark": {
+  "archived": false,
+  "archived_at": null,
+  "attachment_count": 0,
+  "has_consensus": true,
+  "id": "b",
+  "mode": "Agent",
+  "model_count": 0,
+  "model_label": "",
+  "pinned": false,
+  "pinned_at": null,
+  "project_id": null,
+  "query": "Hello?",
+  "source_count": 0,
+  "timestamp": "2026-12-22T10:00:00+00:00",
+  "title": "Hello",
+  "title_source": ""
+ },
+ "chat": {
+  "created_at": "2026-12-22T10:00:00+00:00",
+  "execution_mode": "agent",
+  "id": "abababababababababababababababab",
+  "latest_question": "",
+  "schema_version": 1,
+  "status": "active",
+  "title": "Hello",
+  "turn_count": 0,
+  "updated_at": "2026-12-22T10:00:00+00:00"
+ },
+ "chat_id": "abababababababababababababababab",
+ "live": {
+  "behind": {
+   "done": false,
+   "events": [
+    {
+     "data": {
+      "text": "b",
+      "type": "delta"
+     },
+     "seq": 3,
+     "type": "delta"
+    },
+    {
+     "data": {
+      "text": "c",
+      "type": "delta"
+     },
+     "seq": 4,
+     "type": "delta"
+    }
+   ],
+   "known": true,
+   "last_seq": 4,
+   "more": false,
+   "reset": {
+    "frames": [
+     {
+      "data": {
+       "chat_id": "abababababababababababababababab",
+       "turn_id": "67c5d2f3d6c8c521157c9265fcb1c7ec"
+      },
+      "seq": 1,
+      "type": "accepted"
+     }
+    ],
+    "seq": 2,
+    "text": "a"
+   }
+  },
+  "level": {
+   "done": false,
+   "events": [
+    {
+     "data": {
+      "text": "c",
+      "type": "delta"
+     },
+     "seq": 4,
+     "type": "delta"
+    }
+   ],
+   "known": true,
+   "last_seq": 4,
+   "more": false
+  },
+  "unknown": {
+   "done": false,
+   "events": [],
+   "known": false,
+   "last_seq": 7,
+   "more": false
+  }
+ },
+ "request_id": "req-1",
+ "turn": {
+  "agent_activity": [
+   {
+    "clear_response": false,
+    "id": "completion:0/started",
+    "kind": "status",
+    "settings": {
+     "file_ids": [],
+     "label": "Model",
+     "model": "m",
+     "model_id": "m",
+     "reasoning_effort": "low",
+     "selection": {
+      "model_id": "m",
+      "reasoning_effort": "low"
+     }
+    },
+    "status": "working",
+    "step_id": "completion:0",
+    "version": 1
+   },
+   {
+    "id": "completion:0/responding",
+    "kind": "status",
+    "status": "responding",
+    "step_id": "completion:0",
+    "version": 1
+   }
+  ],
+  "agent_failure": {
+   "code": "cancelled",
+   "error": "This response was stopped."
+  },
+  "agent_finish_reason": "stop",
+  "agent_reasoning_truncated": false,
+  "agent_settings": {
+   "file_ids": [],
+   "label": "Model",
+   "model": "m",
+   "model_id": "m",
+   "reasoning_effort": "low",
+   "selection": {
+    "model_id": "m",
+    "reasoning_effort": "low"
+   }
+  },
+  "agent_usage": {
+   "input_tokens": 1,
+   "output_tokens": 1
+  },
+  "assistant_response": "Hi",
+  "attachments": [
+   {
+    "id": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "mime": "text/plain",
+    "name": "a.txt",
+    "size": 3
+   }
+  ],
+  "client_request_id": "req-1",
+  "completed_at": "2026-12-22T10:00:00+00:00",
+  "consensus": "Hi",
+  "consensus_model": "m",
+  "created_at": "2026-12-22T10:00:00+00:00",
+  "deep_search": false,
+  "execution_mode": "agent",
+  "id": "67c5d2f3d6c8c521157c9265fcb1c7ec",
+  "mode": "Agent",
+  "model_answers": {},
+  "position": 1,
+  "question": "Hello?",
+  "schema_version": 1,
+  "selected_models": [
+   "m"
+  ],
+  "status": "completed",
+  "updated_at": "2026-12-22T10:00:00+00:00"
+ },
+ "turn_id": "67c5d2f3d6c8c521157c9265fcb1c7ec"
+}

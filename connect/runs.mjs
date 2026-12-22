@@ -1,0 +1,456 @@
+/**
+ * Answers in progress: one per chat, two at once. A run belongs to this
+ * program, not to whoever asked: a closed page or a cut link changes nothing.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { randomBytes } from "node:crypto";
+
+import { noSpace, privateDir, sweep } from "./paths.mjs";
+import { mayStayWarm } from "./resources.mjs";
+import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
+import { instructions, withHistory } from "./instructions.mjs";
+import { deriveTitle } from "./store.mjs";
+import { keptFiles } from "./text.mjs";
+import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
+
+const AT_ONCE = 2;
+const MAX_RESULTS = 20;
+const WARM = 10 * 60_000;
+/** Somebody may have opened something large or pulled the plug meanwhile. */
+const WARM_CHECK = 2 * 60_000;
+const SAVE_EVERY = 2000;
+const PROFILE_WAIT = 1000;
+const PROFILE_FRESH = 10 * 60_000;
+export const UNLINKED_LIMIT = 60 * 60_000;
+/** Without any sign of the provider program. Longer than its longest command (10 minutes) and than any known silent thinking. */
+const SILENCE = 30 * 60_000;
+/** An interrupted provider program is killed long before that. */
+const STOP_LIMIT = 15_000;
+/** The list searches in it and shows its beginning; the turn holds the whole question. */
+const LISTED_QUESTION = 500;
+
+export class Runs {
+  /**
+   * `drivers[provider].open(options)` starts a provider program for one chat
+   * and returns `{ alive, ask, note, stop, close }`.
+   */
+  constructor({ store, live, drivers, files, tmp, profile = async () => ({}), commands = () => false, awake = () => () => {}, onOutcome = () => {}, onLimits = () => {}, onChange = () => {}, log = () => {}, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE }) {
+    Object.assign(this, { store, live, drivers, files, tmp, profile, commands, awake, onOutcome, onLimits, onChange, log, warmFor, mayWarm, silence });
+    this.running = new Map();
+    this.warm = null;
+    this.leaving = new Set();
+    this.stopped = new Map();
+    this.known = { at: 0, value: {} };
+  }
+
+  get idle() {
+    return this.running.size === 0;
+  }
+
+  /** What was running when this program died is over: nobody knows what it had already done. Called again and again, for a disk that does not answer yet. */
+  recover() {
+    for (const chat of this.store.chats.values()) {
+      if (!chat.running || this.running.has(chat.id)) continue;
+      let turn;
+      try {
+        turn = this.store.shown(() => this.store.turn(chat.id, chat.running));
+      } catch {
+        continue;
+      }
+      if (turn?.status === "pending") this.store.keep(this.close(chat, turn, { code: "interrupted" }), turn);
+      else this.store.keep({ ...chat, running: 0 });
+    }
+  }
+
+  /** null, or the code of the reason why no answer can start now. */
+  refusal(chat, request) {
+    if (this.stopped.has(`${chat} ${request}`)) return "cancelled";
+    return this.running.has(chat) || this.running.size >= AT_ONCE ? "busy" : null;
+  }
+
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone }) {
+    const now = new Date().toISOString();
+    let chat = this.store.get(chatId);
+    const position = chat.turn_count + 1;
+    const settings = {
+      model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
+      selection: { model_id: modelId, reasoning_effort: effortId }, ...(chat.temporary ? { temporary: true } : {}),
+    };
+    const turn = {
+      schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
+      mode: "Agent", execution_mode: "agent", deep_search: false, selected_models: [modelId], consensus_model: modelId,
+      created_at: now, updated_at: now, client_request_id: request, assistant_response: "", agent_settings: settings, agent_activity: [],
+      agent_reasoning_truncated: false,
+      ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
+    };
+    this.store.saveTurn(turn);
+    chat = {
+      ...chat, title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
+    };
+    this.store.save(chat);
+    const live = this.live.open(chatId, request);
+    const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
+    run.halted = new Promise((resolve) => { run.halt = resolve; });
+    this.running.set(chatId, run);
+    writer.accepted();
+    this.onChange();
+    run.finished = this.drive(run).catch((error) => {
+      this.log("run_failed", { chat: chatId, error: error?.code || error?.name });
+      this.end(run, { k: "failed", code: run.stopping || (noSpace(error) ? "disk_full" : error?.code) });
+    });
+    return live;
+  }
+
+  async drive(run) {
+    const release = this.awake();
+    const every = Math.min(SAVE_EVERY, this.silence);
+    let last = 0;
+    let quiet = 0;
+    const saving = setInterval(() => {
+      this.keep(run);
+      // Counted in rounds, not read from the clock: a computer that slept has heard nothing either.
+      const heard = Math.max(run.heard, run.session?.heard || 0);
+      quiet = heard === last ? quiet + every : 0;
+      last = heard;
+      if (quiet >= this.silence) this.stop(run.chat, run.request, "provider_error");
+    }, every);
+    try {
+      const folder = this.folder(run.chat);
+      const { turn } = run;
+      for (const file of turn.attachments || []) {
+        file.placed = placeAttachment(folder, file, this.store.path(run.chat, "files", file.id));
+      }
+      const before = snapshot(folder);
+      let result = await this.ask(run, folder);
+      // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
+      if (result.code === "session_lost" && !run.stopping) {
+        this.remember(run.chat, run.provider, null);
+        this.discard(run.entry);
+        result = await this.ask(run, folder);
+      }
+      if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
+      if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
+      this.collect(run, folder, before);
+      this.end(run, result);
+    } finally {
+      clearInterval(saving);
+      release();
+    }
+  }
+
+  folder(chatId) {
+    const chat = this.store.get(chatId);
+    if (chat.folder && openWorkspace(this.files, chat.folder)) return chat.folder;
+    const folder = createWorkspace(this.files, chat.title);
+    // A provider's session belongs to the folder it began in.
+    this.closeWarm();
+    this.store.save({ ...this.store.get(chatId), folder, sessions: {} });
+    return folder;
+  }
+
+  remember(chatId, provider, session) {
+    const chat = this.store.get(chatId);
+    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
+  }
+
+  async ask(run, folder) {
+    const { chat: chatId, provider, model, effort, turn } = run;
+    const commands = this.commands(provider);
+    const key = JSON.stringify([chatId, provider, model, effort, commands]);
+    const known = this.store.get(chatId).sessions[provider];
+    let entry = this.warm?.key === key && this.warm.session.alive ? this.warm : null;
+    if (entry) {
+      clearTimeout(entry.timer);
+      this.warm = null;
+    } else {
+      this.closeWarm();
+      const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
+      if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
+      entry = { key, chat: chatId, provider, tmp, session: null };
+      const opening = this.drivers[provider].open({
+        chat: chatId, workspace: folder, tmp, model, effort, commands, session: known?.id || "",
+        instructions: instructions({ profile, commands }), home: this.store.path(chatId),
+      }).then((session) => { entry.session = session; });
+      // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
+      await Promise.race([opening, run.halted]).catch((error) => {
+        this.clear(entry);
+        throw error;
+      });
+      if (!entry.session) {
+        opening.then(() => this.discard(entry), () => this.clear(entry));
+        return { k: "failed", code: run.stopping };
+      }
+    }
+    run.session = entry.session;
+    run.entry = entry;
+    if (run.stopping) return { k: "failed", code: run.stopping };
+    run.writer.started();
+    const missed = this.store.turnsAfter(chatId, known?.seen || 0).filter((earlier) => earlier.position < turn.position);
+    const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
+    const question = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
+    const asking = entry.session.ask(withHistory(missed, question), (event) => {
+      run.heard = Date.now();
+      if (event.k === "limits") this.onLimits(provider, event.windows);
+      if (run.over || event.k === "limits") return;
+      if (event.k === "note") this.delivered(run, event.id);
+      run.writer.handle(event);
+    }, { attachments: attached });
+    // Whatever the provider program does with a Stop, the chat is free again.
+    const given = run.halted.then(() => new Promise((resolve) => {
+      setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
+    }));
+    const result = await Promise.race([asking, given]);
+    if (result.session) {
+      const read = result.k === "done" || result.code === "cancelled";
+      this.remember(chatId, provider, { id: result.session, seen: read ? turn.position : known?.seen || 0 });
+    }
+    return result;
+  }
+
+  /** A provider program that is running anyway, or null. */
+  session(provider) {
+    const open = [...[...this.running.values()].filter((run) => run.provider === provider), ...(this.warm?.provider === provider ? [this.warm] : [])];
+    return open.find(({ session }) => session?.alive)?.session || null;
+  }
+
+  /** The profile as last seen; a question waits only while there has never been one. */
+  async readProfile() {
+    const fresh = this.refreshProfile();
+    if (this.known.at) return this.known.value;
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, PROFILE_WAIT); });
+    await Promise.race([fresh, late]);
+    clearTimeout(timer);
+    return this.known.value;
+  }
+
+  /** Called with every greeting of the server, so that the first question finds it here. */
+  refreshProfile() {
+    if (Date.now() - this.known.at < PROFILE_FRESH) return Promise.resolve();
+    this.fetching ||= this.profile().then((value) => {
+      if (value) this.known = { at: Date.now(), value };
+    }).catch(() => {}).finally(() => { this.fetching = null; });
+    return this.fetching;
+  }
+
+  collect(run, folder, before) {
+    const kept = [];
+    let shared = 0;
+    for (const name of changedFiles(folder, before)) {
+      const bytes = shared === MAX_RESULTS ? "large" : takeResult(folder, name);
+      if (bytes === "large") kept.push(name);
+      if (!Buffer.isBuffer(bytes)) continue;
+      const file = {
+        id: randomBytes(16).toString("hex"), name: path.basename(name), title: "", mime: typeOf(name), size: bytes.length, status: "ready",
+        created_at: new Date().toISOString(), kind: "vm_file", turn_id: run.turn.id, origin: { source: "vm", path: name },
+      };
+      try {
+        this.store.saveFile(run.chat, file, bytes);
+      } catch {
+        this.store.dropFile(run.chat, file.id);
+        kept.push(name);
+        continue;
+      }
+      run.writer.shared(file, shared);
+      shared += 1;
+    }
+    // A result the page cannot offer is named in the answer, or the person would never learn of it.
+    if (kept.length) run.writer.text(`\n\n${keptFiles(kept, path.basename(folder), this.known.value.language)}`);
+  }
+
+  /** Text so far survives a crash of this program. */
+  keep(run) {
+    if (run.over || run.live.seq === run.kept) return;
+    run.kept = run.live.seq;
+    this.saveNow(run);
+  }
+
+  saveNow(run) {
+    try {
+      if (this.store.get(run.chat)) this.store.saveTurn(run.turn);
+    } catch (error) {
+      this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+    }
+  }
+
+  end(run, result) {
+    if (run.over) return;
+    run.over = true;
+    // Whatever goes wrong with the words, the chat must be free again and the page must hear of the end.
+    try {
+      this.conclude(run, result);
+    } catch (error) {
+      this.log("end_failed", { chat: run.chat, error: error?.code || error?.name });
+      run.live.record("error", { error: FAILURES.provider_error, code: "provider_error", recoverable: false });
+    }
+    this.running.delete(run.chat);
+    this.onChange();
+    this.live.finish(run.chat, run.request);
+    this.keepWarm(run);
+    this.onOutcome(run.provider, result, run.startedAt);
+    this.log("run_ended", { chat: run.chat, provider: run.provider, code: result.code || "ok", ms: Date.now() - run.startedAt });
+  }
+
+  conclude(run, result) {
+    const { turn } = run;
+    run.writer.end();
+    const chat = this.store.get(run.chat);
+    if (!chat) {
+      run.live.record("error", { error: FAILURES.cancelled, code: "cancelled", recoverable: false });
+      return;
+    }
+    let failure = result.k === "done" ? null : result;
+    let saved = this.close(chat, turn, failure);
+    const error = this.store.keep(saved, turn);
+    if (error) {
+      this.log("save_failed", { chat: run.chat, error: error.code || error.name });
+      failure ||= { code: noSpace(error) ? "disk_full" : "provider_error" };
+      saved = this.close(chat, turn, failure);
+      this.store.keep(saved, turn);
+    }
+    run.live.record(failure ? "error" : "final", (failure ? errorFrame : finalFrame)(saved, turn));
+  }
+
+  /** Marks the turn as over and returns the chat as it is afterwards. */
+  close(chat, turn, failure) {
+    const now = new Date().toISOString();
+    turn.updated_at = now;
+    for (const item of turn.agent_activity) if (item.kind === "tool" && item.status === "running") item.status = failure ? "cancelled" : "succeeded";
+    if (failure) {
+      const code = FAILURES[failure.code] ? failure.code : "provider_error";
+      const resetsAt = iso(failure.resets_at);
+      Object.assign(turn, {
+        status: "failed", failed_at: now, error_code: code,
+        agent_failure: { code, error: FAILURES[code], ...(resetsAt ? { resets_at: resetsAt } : {}) },
+      });
+    } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });
+    return { ...chat, updated_at: now, running: 0, ...(turn.assistant_response ? { answered: true, provider: turn.provider } : {}) };
+  }
+
+  /** The last chat's program stays ready for the next question. After a Stop it goes, and with it what its commands left running. */
+  keepWarm(run) {
+    const { entry } = run;
+    if (!entry) return;
+    if (run.stopping || !entry.session.alive || !this.store.get(run.chat) || this.shut) {
+      this.discard(entry);
+      return;
+    }
+    this.closeWarm();
+    this.warm = entry;
+    this.watchWarm(entry, Date.now() + this.warmFor);
+  }
+
+  async watchWarm(entry, until) {
+    if (!await this.mayWarm().catch(() => false)) {
+      if (this.warm === entry) this.closeWarm();
+      return;
+    }
+    if (this.warm !== entry) return;
+    entry.timer = setTimeout(() => (Date.now() >= until ? this.closeWarm() : this.watchWarm(entry, until)), Math.min(WARM_CHECK, Math.max(1, until - Date.now())));
+    entry.timer.unref();
+  }
+
+  closeWarm() {
+    if (!this.warm) return;
+    const entry = this.warm;
+    this.warm = null;
+    clearTimeout(entry.timer);
+    this.discard(entry);
+  }
+
+  discard(entry) {
+    entry.session.close();
+    const gone = Promise.resolve(entry.session.gone).then(() => { this.clear(entry); this.leaving.delete(gone); });
+    this.leaving.add(gone);
+  }
+
+  /** What a provider program wrote after its chat was deleted goes as well. */
+  clear(entry) {
+    sweep(entry.tmp);
+    if (this.store.gone(entry.chat)) sweep(this.store.path(entry.chat));
+  }
+
+  /** `reason` is why it ends: the user's Stop, or a rule of this program. */
+  stop(chatId, request, reason = "cancelled") {
+    const run = this.running.get(chatId);
+    if (!run || run.request !== request) return false;
+    if (!run.stopping) {
+      run.stopping = reason;
+      run.halt();
+      run.session?.stop();
+    }
+    return true;
+  }
+
+  /** Ends whatever this program still does for a chat, so its folder and records can go. */
+  async release(chatId) {
+    const run = this.running.get(chatId);
+    if (run) {
+      this.stop(chatId, run.request);
+      await run.finished;
+    }
+    if (this.warm?.chat === chatId) this.closeWarm();
+    this.live.forget(chatId);
+  }
+
+  /** A Stop that overtakes its own question keeps it from starting. */
+  stopEarly(chatId, request) {
+    const key = `${chatId} ${request}`;
+    this.stopped.set(key, true);
+    setTimeout(() => this.stopped.delete(key), 60_000).unref();
+  }
+
+  stopAll(reason = "cancelled") {
+    for (const run of this.running.values()) this.stop(run.chat, run.request, reason);
+  }
+
+  /**
+   * Resolves to whether this program answers for the note from now on: it is
+   * read, or it stands in the turn as `unread_notes`, also after a crash. On
+   * false the page still has it.
+   */
+  async note(chatId, request, { id, text }) {
+    const run = this.running.get(chatId);
+    if (!run || run.request !== request || run.stopping || !run.session) return false;
+    // The same note again: its first delivery decides, however that went.
+    if (!run.notes.has(id)) {
+      const note = { read: false };
+      run.notes.set(id, note);
+      note.sent = run.session.note(id, text).catch(() => false).then((sent) => {
+        if (note.read) return true;
+        if (!sent || run.over) return false;
+        run.turn.unread_notes = [...run.turn.unread_notes || [], { id, text }];
+        this.saveNow(run);
+        return true;
+      });
+    }
+    return run.notes.get(id).sent;
+  }
+
+  delivered(run, id) {
+    const note = run.notes.get(id);
+    if (note) note.read = true;
+    const left = (run.turn.unread_notes || []).filter((other) => other.id !== id);
+    if (left.length) run.turn.unread_notes = left;
+    else delete run.turn.unread_notes;
+  }
+
+  knowsNote(chatId, request, id) {
+    return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
+  }
+
+  /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
+  shutdown() {
+    this.shut = true;
+    for (const run of [...this.running.values()]) {
+      run.halt();
+      this.end(run, { k: "failed", code: "interrupted" });
+    }
+    this.closeWarm();
+    return Promise.all(this.leaving);
+  }
+}

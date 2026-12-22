@@ -1,0 +1,163 @@
+/** The line itself: pieces, permission to send, losses and goodbyes. */
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { cut } from "../../connect/link.mjs";
+import { readJson } from "../../connect/paths.mjs";
+import { FakeServer, computer, newChat, question, sleep, until } from "./helpers.mjs";
+
+test("the greeting carries the token in a header and no origin", async (t) => {
+  const { server } = await computer(t);
+  const [hello] = server.hellos;
+  assert.deepEqual([hello.protocol, hello.version, hello.name], [2, "1.0.0", "Test"]);
+  assert.equal(server.headers[0].authorization, "Bearer cns_dev_test");
+  assert.equal(server.headers[0].origin, undefined);
+  await until(() => server.said.some((message) => message.t === "providers" && message.providers.claude.state === "ready"));
+  assert.ok(!JSON.stringify(server.said).includes("cns_dev"));
+});
+
+test("only listed requests are answered, whatever the server passes on", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  for (const [method, path] of [
+    ["GET", "/"], ["GET", "/files/../device.json"], ["GET", `/files/${chat}/../../device.json`], ["GET", `/files/${chat}/%2e%2e`],
+    ["POST", "/bookmarks"], ["DELETE", `/files/${chat}/${"a".repeat(32)}`], ["GET", "/status"], ["POST", "/login"],
+    ["GET", `/bookmarks/${chat.toUpperCase()}/conversation`], ["PUT", "/agent"], ["GET", `/bookmarks/${chat}/conversation/`],
+  ]) assert.equal((await server.ask(method, path || "")).status, 404, `${method} ${path}`);
+  assert.equal((await server.ask("GET", `/bookmarks/${"a".repeat(32)}/conversation`)).json.code, "chat_not_found");
+  assert.equal((await server.ask("POST", "/chats", Buffer.from("{nonsense"))).status, 422);
+  assert.equal((await server.ask("POST", "/chats", Buffer.from("[1]"))).status, 422);
+});
+
+test("an answer waits for permission and never comes in pieces over 64 KiB", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const position = app.store.get(chat).turn_count;
+  const turn = app.store.turn(chat, position);
+  turn.assistant_response = "aü€😀".repeat(20_000);
+  app.store.saveTurn(turn);
+  const slow = server.request("GET", `/bookmarks/${chat}/conversation`, undefined, { window: 0, refill: false });
+  await until(() => slow.status === 200);
+  await sleep(30);
+  assert.equal(slow.parts.length, 0);
+  server.tell({ t: "pull", id: slow.id, bytes: 1001 });
+  await sleep(30);
+  const size = Buffer.concat(slow.parts).length;
+  assert.ok(size <= 1001 && size > 990);
+  server.tell({ t: "pull", id: slow.id, bytes: 10_000_000 });
+  const { json } = await slow.finish();
+  assert.equal(json.turns[0].consensus, turn.assistant_response);
+  assert.ok(slow.sizes.length > 5 && slow.sizes.every((part) => part <= 65536));
+});
+
+test("a page of a long conversation stays under what the server passes on", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  for (let i = 0; i < 8; i += 1) await server.ask("POST", "/agent", question(chat, "hi"));
+  for (let i = 1; i <= 8; i += 1) app.store.saveTurn({ ...app.store.turn(chat, i), assistant_response: "x".repeat(150_000) });
+  const seen = [];
+  let cursor = "";
+  do {
+    const answer = await server.ask("GET", `/bookmarks/${chat}/conversation?cursor=${cursor}`);
+    assert.ok(answer.bytes.length < 1024 * 1024);
+    seen.push(...answer.json.turns.map((turn) => turn.position));
+    cursor = answer.json.next_cursor;
+  } while (cursor);
+  assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test("the seventeenth open request is refused, the others go on", async (t) => {
+  const { server } = await computer(t);
+  const waiting = Array.from({ length: 16 }, () => server.request("GET", "/bookmarks", undefined, { window: 0, refill: false }));
+  await until(() => waiting.every((exchange) => exchange.status === 200));
+  const refused = await server.ask("GET", "/bookmarks");
+  assert.deepEqual([refused.status, refused.json.code], [429, "busy"]);
+  for (const exchange of waiting) server.tell({ t: "pull", id: exchange.id, bytes: 100_000 });
+  for (const exchange of waiting) assert.equal((await exchange.finish()).status, 200);
+});
+
+test("silence, bad messages and requests before the greeting end the line, and it comes back", async (t) => {
+  const { server, app } = await computer(t, { times: { silence: 60, tick: 20, handshake: 60 } });
+  await until(() => server.lines >= 2);
+  await until(() => app.link.up);
+  const lines = server.lines;
+  server.socket.send("not json");
+  await until(() => server.lines > lines && app.link.up);
+  server.greet = false;
+  server.cut();
+  const before = server.lines;
+  await until(() => server.lines >= before + 2, 8000);
+  server.tell({ t: "req", id: 1, method: "GET", path: "/bookmarks", query: {}, length: 0 });
+  server.greet = true;
+  await until(() => app.link.up);
+});
+
+test("a computer that slept connects anew at once", async (t) => {
+  const { server, app } = await computer(t, { times: { tick: 20, silence: 60_000, longestWait: 60_000 } });
+  const { lines } = server;
+  app.link.beat -= 60_000;
+  await until(() => server.lines > lines && app.link.up, 1000);
+});
+
+test("waiting times grow, with chance in them, and start over after a welcome", async (t) => {
+  const { app } = await computer(t, { start: false });
+  const { link } = app;
+  link.times = { ...link.times, firstWait: 500, longestWait: 15_000 };
+  link.wait = 500;
+  const waits = [];
+  const real = globalThis.setTimeout;
+  t.mock.method(globalThis, "setTimeout", (_run, delay) => { waits.push(delay); return real(() => {}, 0); });
+  for (let i = 0; i < 12; i += 1) link.later();
+  globalThis.setTimeout.mock.restore();
+  assert.ok(waits[0] >= 250 && waits[0] <= 500);
+  assert.ok(waits.at(-1) >= 7500 && waits.at(-1) <= 15_000);
+  link.receive({ t: "welcome", providers: [] });
+  assert.equal(link.wait, 500);
+});
+
+test("revoked ends for good, disabled ends the answers and looks again later, shutdown comes back", async (t) => {
+  for (const reason of ["revoked", "disabled"]) {
+    const { server, app } = await computer(t, { times: { rest: 400 } });
+    const chat = await newChat(server);
+    const answer = server.request("POST", "/agent", question(chat, "slow"));
+    await until(() => answer.text().includes("event: delta"));
+    const { lines } = server;
+    server.tell({ t: "bye", reason });
+    await until(() => app.runs.idle);
+    await sleep(120);
+    assert.equal(server.lines, lines);
+    assert.ok(app.store.get(chat), "the chats stay");
+    assert.equal(readJson(app.paths.status).reason, reason);
+    if (reason === "disabled") await until(() => server.lines > lines && app.link.up);
+    else await sleep(500);
+    assert.equal(server.lines, reason === "disabled" ? lines + 1 : lines);
+  }
+  const { server, app } = await computer(t);
+  const { lines } = server;
+  server.tell({ t: "bye", reason: "shutdown" });
+  await until(() => server.lines > lines && app.link.up);
+});
+
+test("sign-in and sign-out work for ChatGPT alone", async (t) => {
+  const server = await FakeServer.open(t);
+  const { app, drivers } = await computer(t, { server });
+  const calls = [];
+  drivers.claude.login = drivers.claude.logout = async () => { calls.push("claude"); };
+  server.tell({ t: "logout", provider: "claude" });
+  server.tell({ t: "login", provider: "claude" });
+  server.tell({ t: "logout", provider: "chatgpt" });
+  await until(() => app.providers.states.chatgpt.state === "signed_out");
+  server.tell({ t: "login", provider: "chatgpt" });
+  await until(() => app.providers.states.chatgpt.state === "ready");
+  assert.ok(server.said.some((message) => message.providers?.chatgpt?.state === "signing_in"));
+  assert.deepEqual(calls, []);
+});
+
+test("text is cut between characters", () => {
+  const bytes = Buffer.from("a😀b");
+  assert.equal(cut(bytes, 3, true), 1);
+  assert.equal(cut(bytes, 5, true), 5);
+  assert.equal(cut(bytes, 3, false), 3);
+  assert.equal(cut(Buffer.from("😀"), 2, true), 0);
+});

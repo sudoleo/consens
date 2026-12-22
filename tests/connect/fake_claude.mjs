@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+/** Speaks Claude Code's stream-json as recorded from 2.1.355. `fake.json` beside it says how it behaves. */
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+
+const here = path.dirname(process.argv[1]);
+const fake = { version: "2.1.355", auth: { loggedIn: true, authMethod: "claude.ai", subscriptionType: "max", email: "someone@example.com" }, ...JSON.parse(fs.readFileSync(path.join(here, "fake.json"), "utf8")) };
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(here, "seen.jsonl"), `${JSON.stringify({ args, env: process.env, cwd: process.cwd() })}\n`);
+const say = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const text = (part) => {
+  say({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "text" } }, parent_tool_use_id: null });
+  say({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: part } }, parent_tool_use_id: null });
+};
+const done = (more = {}) => say({ type: "result", subtype: "success", is_error: false, result: "", session_id: "s-1", usage: { input_tokens: 3, cache_read_input_tokens: 4, output_tokens: 2 }, ...more });
+
+if (args[0] === "--version") console.log(`${fake.version} (Claude Code)`);
+else if (args[0] === "auth") console.log(fake.auth ? JSON.stringify(fake.auth) : "broken");
+else {
+  const resumed = args[args.indexOf("--resume") + 1];
+  if (args.includes("--resume") && resumed !== "s-1") {
+    process.stderr.write(`No conversation found with session ID: ${resumed}\n`);
+    process.exit(1);
+  }
+  let hanging = false;
+  for await (const line of readline.createInterface({ input: process.stdin })) {
+    const message = JSON.parse(line);
+    if (message.type === "control_request" && message.request.subtype === "initialize") {
+      say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
+        { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
+      ] } } });
+    } else if (message.type === "control_request" && message.request.subtype === "get_usage") {
+      fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);
+      if (fake.usage) say({ type: "control_response", response: { request_id: message.request_id, ...fake.usage } });
+    } else if (message.type === "control_request" && !fake.deaf) {
+      if (hanging) done({ subtype: "error_during_execution", is_error: true });
+    } else if (message.type === "user") {
+      fs.writeFileSync(path.join(here, "asked"), "");
+      const asked = message.message.content;
+      fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
+      // Measured with 2.1.355: its own commands never reach the model, wherever in the answer they come.
+      const own = /^\/(clear|compact|context|cost|help|init|model)\b/.exec(asked);
+      if (own) {
+        say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+        done({ result: `${own[0]} isn't available in this environment.` });
+        continue;
+      }
+      if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none" });
+      say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+      if (hanging) {
+        hanging = false;
+        text(`noted ${asked}`);
+        done();
+        done();
+      } else if (asked.includes("hang")) {
+        hanging = true;
+        text("begun");
+      } else if (asked.includes("limit")) {
+        say({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1900000000, unifiedWindows: { five_hour: { utilization: 1.2, resetsAt: 1900000000 } } } });
+        done({ is_error: true });
+      } else if (asked.includes("signed out")) {
+        say({ type: "assistant", error: "authentication_failed", message: { content: [{ type: "text", text: "Please run /login" }] } });
+        done({ is_error: true });
+      } else if (asked.includes("wake")) {
+        text("hello");
+        done();
+        setTimeout(() => {
+          say({ type: "system", subtype: "init", session_id: "s-1", apiKeySource: "none" });
+          text("unasked");
+        }, 50);
+      } else if (asked.includes("odd")) say({ type: "assistant", message: { content: 7 } });
+      else if (asked.includes("die")) process.exit(1);
+      else {
+        // Seen in every real answer that is paid by a plan.
+        say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { seven_day: { utilization: 0.3, resetsAt: 1900500000 } } } });
+        text("hello");
+        done();
+      }
+    }
+  }
+}

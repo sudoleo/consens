@@ -1,0 +1,343 @@
+/** ChatGPT through OpenAI's own `codex app-server`, paid by the plan the user granted in the browser. */
+import fs from "node:fs";
+import path from "node:path";
+
+import { Answer, clip, webSources } from "../answer.mjs";
+import { privateDir, writePrivate } from "../paths.mjs";
+import { childEnv, codexConfig, validEffort, validModel } from "../policy.mjs";
+import { JsonLines } from "../process.mjs";
+import { VERSION } from "../version.mjs";
+import { typeOf } from "../workspace.mjs";
+import { AGENT_NAME } from "./siwc.mjs";
+
+const REQUEST_TIMEOUT = 30_000;
+const INTERRUPT_GRACE = 5000;
+const IMAGES = /\.(png|jpe?g|webp|gif)$/i;
+
+/** The account's own list, in the order OpenAI wants it shown. */
+export async function readChatGPTModels(token, { request = globalThis.fetch, url = "https://api.openai.com/v1/models" } = {}) {
+  const response = await request(url, {
+    headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw Object.assign(new Error("models"), { status: response.status });
+  const { models } = await response.json();
+  return (Array.isArray(models) ? models : [])
+    .filter((model) => model?.visibility === "list" && validModel(model.slug))
+    .slice(0, 30)
+    .map((model, index) => {
+      const efforts = (model.supported_reasoning_levels || []).map((level) => level?.effort ?? level).filter(validEffort);
+      return {
+        id: model.slug, label: clip(model.display_name || model.slug, 60),
+        efforts: efforts.length ? efforts : ["low", "medium", "high"], default: index === 0,
+      };
+    });
+}
+
+const CODES = [
+  [/subscription_sharing_usage_limit_exceeded/, "limit_reached"],
+  [/subscription_sharing_(usage|user)_unavailable/, "provider_busy"],
+  [/subscription_sharing_user_not_eligible|chatpass_v2_\w+/, "not_eligible"],
+  [/subscription_sharing_invalid_user/, "signed_out"],
+];
+const KINDS = {
+  usageLimitExceeded: "limit_reached", rateLimitExceeded: "provider_busy", serverOverloaded: "provider_busy",
+  internalServerError: "provider_busy", modelNotFound: "model_unavailable", unauthorized: "signed_out",
+  contextWindowExceeded: "too_large", sandboxError: "sandbox_unavailable",
+};
+
+export function chatgptFailure(error) {
+  const text = `${error?.message || ""} ${error?.additionalDetails || ""}`;
+  for (const [pattern, code] of CODES) if (pattern.test(text)) return code;
+  const info = error?.codexErrorInfo;
+  if (typeof info === "string") return KINDS[info] || "provider_error";
+  const status = Object.values(info || {})[0]?.httpStatusCode;
+  if (status === 401) return "signed_out";
+  if (status === 403) return "not_eligible";
+  return status === 429 || status >= 500 || info ? "provider_busy" : "provider_error";
+}
+
+const shownPath = (workspace, file) => {
+  const relative = path.relative(workspace, path.resolve(workspace, file || ""));
+  return relative.startsWith("..") || path.isAbsolute(relative) ? path.basename(file || "") : relative;
+};
+
+function describe(item, workspace) {
+  const state = { inProgress: "running", completed: "succeeded", failed: "failed", declined: "failed" }[item.status] || "running";
+  if (item.type === "commandExecution") {
+    // A command that ran and failed is a finished step with an exit code, not a broken tool.
+    const ran = Number.isInteger(item.exitCode);
+    return {
+      name: "command", state: ran ? "succeeded" : state, command: item.command || "",
+      ...(item.aggregatedOutput ? { output: item.aggregatedOutput } : {}), ...(ran ? { exit_code: item.exitCode } : {}),
+    };
+  }
+  if (item.type === "fileChange") {
+    return { name: "edit", state, path: (item.changes || []).map((change) => shownPath(workspace, change.path)).join(", ") };
+  }
+  if (item.type === "webSearch") {
+    const page = item.action?.type === "openPage" || item.action?.type === "findInPage" ? item.action.url : "";
+    const results = Array.isArray(item.results) ? item.results : [];
+    return page ? { name: "fetch", url: page }
+      : { name: "search", query: item.query || item.action?.query || "", sources: webSources(results) };
+  }
+  if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path) };
+  return null;
+}
+
+/** One question answered by Codex. Fed with its notifications, it emits ours. */
+export class ChatGPTTurn {
+  constructor({ workspace, emit, finish, thread, model, limits = {} }) {
+    Object.assign(this, { workspace, emit, finish, thread, model, limits });
+    this.answer = new Answer(emit);
+    this.id = "";
+    this.usage = null;
+    this.open = "";
+    this.error = null;
+    this.notes = new Map();
+  }
+
+  notification(method, params) {
+    if (params.threadId && this.thread && params.threadId !== this.thread) return;
+    if (method === "turn/started") this.id = params.turn?.id || this.id;
+    else if (method === "item/started" || method === "item/completed") this.item(params.item || {}, method === "item/completed");
+    else if (method === "item/agentMessage/delta") {
+      this.open = params.itemId;
+      this.answer.add(params.delta);
+    } else if (method === "item/reasoning/summaryTextDelta") {
+      this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
+    } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
+    else if (method === "account/rateLimits/updated") {
+      mergeLimits(this.limits, params.rateLimits);
+      this.emit({ k: "limits", windows: planWindows(this.limits) });
+    }
+    else if (method === "error" && !params.willRetry) this.error = params.error;
+    else if (method === "turn/completed") this.completed(params.turn || {});
+  }
+
+  item(item, completed) {
+    // Codex repeats a message once the model gets to see it.
+    if (item.type === "userMessage" && this.notes.has(item.clientId)) {
+      this.emit({ k: "note", ...this.notes.get(item.clientId) });
+      this.notes.delete(item.clientId);
+    }
+    if (item.type === "agentMessage") {
+      if (!completed && this.open && this.open !== item.id) this.answer.setAside();
+      if (completed && item.text && this.open !== item.id) {
+        this.answer.setAside();
+        this.answer.add(item.text);
+      }
+      this.open = item.id;
+      return;
+    }
+    const tool = describe(item, this.workspace);
+    if (!tool) return;
+    this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+  }
+
+  completed(turn) {
+    if (turn.status !== "completed") {
+      this.fail(turn.status === "interrupted" ? "cancelled" : chatgptFailure(turn.error || this.error));
+      return;
+    }
+    this.emit({
+      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
+    });
+    this.answer.settle("succeeded");
+    this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
+  }
+
+  fail(code) {
+    this.answer.settle("failed");
+    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
+    this.finish({
+      k: "failed", code, session: this.thread,
+      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}),
+    });
+  }
+}
+
+/**
+ * Codex reports changes only: what is null in them is unchanged, not empty.
+ * Another bucket than `codex` counts one model or one app and says nothing
+ * about the plan.
+ */
+export function mergeLimits(known, update) {
+  if (update?.limitId && update.limitId !== "codex") return;
+  for (const slot of ["primary", "secondary"]) {
+    const change = Object.entries(update?.[slot] || {}).filter(([, value]) => value !== null);
+    if (change.length) known[slot] = { ...known[slot], ...Object.fromEntries(change) };
+  }
+}
+
+export function planWindows(limits) {
+  const windows = [];
+  for (const entry of [limits?.primary, limits?.secondary]) {
+    const window = { 300: "five_hour", 10080: "seven_day" }[entry?.windowDurationMins];
+    if (window && Number.isFinite(entry.usedPercent)) {
+      windows.push({ window, used: Math.min(1, Math.max(0, entry.usedPercent / 100)), resets_at: Number(entry.resetsAt) || null });
+    }
+  }
+  return windows;
+}
+
+/** One running app-server for one chat. */
+export class ChatGPTSession {
+  constructor({ command, codexHome, workspace, tmp, model, effort, instructions, session, commands, tokenCommand, baseUrl, env = process.env, onExit = () => {}, overrides = {} }) {
+    Object.assign(this, { workspace, model, effort, instructions, commands, thread: session || "" });
+    this.resuming = Boolean(session);
+    this.turn = null;
+    this.calls = new Map();
+    this.limits = {};
+    this.next = 0;
+    privateDir(tmp);
+    privateDir(codexHome);
+    writePrivate(path.join(codexHome, "config.toml"), codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl }));
+    this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
+      cwd: workspace,
+      env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
+      tmp: commands ? tmp : "",
+      onMessage: (message) => this.message(message),
+      onExit: () => {
+        for (const { reject } of this.calls.values()) reject(new Error("exit"));
+        this.calls.clear();
+        this.turn?.fail(this.turn.stopping ? "cancelled" : "provider_error");
+        onExit();
+      },
+    });
+    this.ready = this.open();
+    this.ready.catch(() => {});
+  }
+
+  get alive() {
+    return this.lines.alive;
+  }
+
+  get gone() {
+    return this.lines.gone;
+  }
+
+  message(message) {
+    this.heard = Date.now();
+    if (message.id !== undefined && message.method) {
+      this.lines.send({ id: message.id, error: { code: -32601, message: "not available" } });
+    } else if (message.id !== undefined) {
+      const call = this.calls.get(message.id);
+      this.calls.delete(message.id);
+      if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
+      else call?.resolve(message.result || {});
+    } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
+    // Work nobody asked for would use up the plan unseen.
+    else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
+  }
+
+  request(method, params) {
+    return new Promise((resolve, reject) => {
+      this.next += 1;
+      const id = this.next;
+      const timer = setTimeout(() => {
+        this.calls.delete(id);
+        reject(new Error("timeout"));
+      }, REQUEST_TIMEOUT);
+      const settle = (done) => (value) => {
+        clearTimeout(timer);
+        done(value);
+      };
+      this.calls.set(id, { resolve: settle(resolve), reject: settle(reject) });
+      if (!this.lines.send({ id, method, params })) this.calls.get(id).reject(new Error("exit"));
+    });
+  }
+
+  async open() {
+    await this.request("initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION } });
+    this.lines.send({ method: "initialized" });
+    const shared = {
+      cwd: this.workspace, model: this.model, approvalPolicy: "never", developerInstructions: this.instructions || null,
+    };
+    if (this.resuming) {
+      try {
+        await this.request("thread/resume", { threadId: this.thread, ...shared });
+      } catch (error) {
+        // Only when Codex says so: after a timeout the record is still there, and a new session would forget it.
+        const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
+        throw Object.assign(new Error("session"), { code: lost ? "session_lost" : error.detail ? chatgptFailure(error.detail) : "provider_busy" });
+      }
+      return;
+    }
+    const { thread } = await this.request("thread/start", shared);
+    this.thread = thread.id;
+  }
+
+  ask(question, emit, { attachments = [] } = {}) {
+    const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands });
+    const text = question + inlined;
+    return new Promise((resolve) => {
+      const finish = (event) => {
+        if (this.turn !== turn) return;
+        this.turn = null;
+        resolve(event);
+      };
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
+      this.turn = turn;
+      emit({ k: "status", state: "starting" });
+      this.ready.then(async () => {
+        if (turn.stopping) return turn.fail("cancelled");
+        turn.thread = this.thread;
+        const { turn: started } = await this.request("turn/start", {
+          threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
+          input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],
+        });
+        turn.id ||= started?.id || "";
+        if (turn.stopping) this.interrupt(turn);
+        return null;
+      }).catch((error) => turn.fail(error.code || chatgptFailure(error.detail)));
+    });
+  }
+
+  async note(id, text) {
+    const { turn } = this;
+    if (!turn?.id || turn.stopping) return false;
+    turn.notes.set(id, { id, text });
+    try {
+      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text }] });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  stop() {
+    const { turn } = this;
+    if (!turn || turn.stopping) return;
+    turn.stopping = true;
+    if (turn.id) this.interrupt(turn);
+    setTimeout(() => {
+      if (this.turn === turn) this.lines.kill();
+    }, INTERRUPT_GRACE).unref();
+  }
+
+  interrupt(turn) {
+    this.request("turn/interrupt", { threadId: this.thread, turnId: turn.id }).catch(() => {});
+  }
+
+  close() {
+    this.lines.kill();
+  }
+}
+
+/**
+ * Pictures travel as input; without commands Codex has no other way to open a
+ * text file either. Read from this program's own copy: in the chat's folder a
+ * command may have put something else under the name.
+ */
+export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
+  const images = [];
+  let text = "";
+  for (const { name, source } of files) {
+    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs.readFileSync(source, "base64")}`);
+    else if (!commands) {
+      const content = fs.readFileSync(source);
+      if (content.length + text.length <= limit && !content.includes(0)) text += `\n\n<file name=${JSON.stringify(name)}>\n${content}\n</file>`;
+    }
+  }
+  return { images, text };
+}

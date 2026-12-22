@@ -1,0 +1,189 @@
+import { spawnSync } from "node:child_process";
+
+/** What the user reads in the terminal, German or English by the system's language. */
+export function language(env = process.env) {
+  const set = env.LC_ALL || env.LC_MESSAGES || env.LANG || "";
+  return /^de/i.test(/^(C|POSIX)?(\.|$)/.test(set) ? systemLanguage() : set) ? "de" : "en";
+}
+
+let known;
+/** Node takes a Mac's language from the environment only, where a service and many terminals have none. */
+function systemLanguage() {
+  if (known === undefined) {
+    const { stdout } = process.platform === "darwin" ? spawnSync("/usr/bin/defaults", ["read", "-g", "AppleLanguages"], { encoding: "utf8", timeout: 3000 }) : {};
+    known = /"?([a-z]{2,3}[-\w]*)"?/i.exec(stdout || "")?.[1] || Intl.DateTimeFormat().resolvedOptions().locale;
+  }
+  return known;
+}
+
+/** `m…k@g…l.com`: enough to recognise one's own account, too little for a log or a stranger. */
+export function maskAccount(address) {
+  const [, name, host, ending] = /^([^@\s]+)@([^@\s]+)\.([^@.\s]+)$/.exec(address || "") || [];
+  if (!name) return "";
+  const short = (word) => (word.length < 3 ? `${word[0]}…` : `${word[0]}…${word.at(-1)}`);
+  return `${short(name)}@${short(host)}.${ending}`;
+}
+
+/** Under an answer whose results are too large, or too many, to be offered there. */
+export function keptFiles(names, folder, lang = language()) {
+  const code = (value) => `\`${value.replace(/[`\r\n]/g, " ")}\``;
+  const shown = names.slice(0, 5).map(code).join(", ");
+  const more = names.length - 5;
+  if (lang === "de") {
+    const files = more > 0 ? `${shown} und ${more} weitere Dateien` : shown;
+    return `${files} ${names.length === 1 ? "liegt" : "liegen"} auf deinem Computer im Chat-Ordner ${code(folder)}. Hier herunterladen kannst du Dateien bis 5 MB, höchstens 20 je Antwort.`;
+  }
+  const files = more > 0 ? `${shown} and ${more} more files` : shown;
+  return `${files} ${names.length === 1 ? "is" : "are"} on your computer in the chat folder ${code(folder)}. You can download files up to 5 MB here, at most 20 per answer.`;
+}
+
+const MESSAGES = {
+  "pair.code": ["Code von consens.io: ", "Code from consens.io: "],
+  "pair.code_form": ["Der Code hat zehn Zeichen, zum Beispiel K7QXM-3PRTA.", "The code has ten characters, for example K7QXM-3PRTA."],
+  "pair.other": [
+    "Dieser Computer ist im Moment mit {account} verbunden. Diese Verbindung wird ersetzt, die Chats bleiben gespeichert.",
+    "This computer is currently connected to {account}. That connection will be replaced, its chats stay stored.",
+  ],
+  "pair.confirm": [
+    "Dieses consens-Konto kann dann über diesen Computer deine Abos nutzen:\n\n  {account}\n\nIst das dein eigenes Konto? Verbinden? (j/n) ",
+    "This consens account will then be able to use your plans through this computer:\n\n  {account}\n\nIs that your own account? Connect? (y/n) ",
+  ],
+  "pair.declined": ["Nicht verbunden. Es wurde nichts freigegeben.", "Not connected. Nothing was shared."],
+  "pair.no_terminal": [
+    "Zum Verbinden braucht es ein Terminal, in dem du antworten kannst. Starte dort: {command} pair",
+    "Connecting needs a terminal you can answer in. Run there: {command} pair",
+  ],
+  "pair.still": ["Dieser Computer bleibt mit {account} verbunden.", "This computer stays connected to {account}."],
+  "pair.done": ["Verbunden. Du kannst dieses Fenster schließen und auf consens.io weitermachen.", "Connected. You can close this window and continue on consens.io."],
+  "pair.waiting": [
+    "Der Computer ist angemeldet, erreicht consens.io aber noch nicht. Er versucht es von selbst weiter.",
+    "The computer is registered but cannot reach consens.io yet. It keeps trying by itself.",
+  ],
+  "pair.no_service": [
+    "Der automatische Start ließ sich hier nicht einrichten. Solange dieses Fenster offen bleiben kann, geht es so: {command} run",
+    "Starting automatically could not be set up here. While this window can stay open, this works: {command} run",
+  ],
+  "error.invalid_code": [
+    "Dieser Code gilt nicht mehr. Hol dir auf consens.io einen neuen.",
+    "This code is no longer valid. Get a new one on consens.io.",
+  ],
+  "error.too_many_computers": [
+    "Mit deinem Konto sind schon fünf Computer verbunden. Trenne in den Einstellungen auf consens.io einen davon.",
+    "Five computers are already connected to your account. Disconnect one of them in the settings on consens.io.",
+  ],
+  "error.rate_limited": ["Das waren zu viele Versuche. Warte eine Minute und versuche es noch einmal.", "Too many attempts. Wait a minute and try again."],
+  "error.network": ["consens.io ist gerade nicht zu erreichen. Prüfe die Internetverbindung und versuche es noch einmal.", "consens.io cannot be reached right now. Check the internet connection and try again."],
+  "error.disk_full": [
+    "Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.",
+    "There is no space left on this computer. Free up some space and try again.",
+  ],
+  "error.not_writable": [
+    "Der Ordner {home} lässt sich nicht beschreiben. Prüfe, ob er dir gehört, und versuche es noch einmal.",
+    "The folder {home} cannot be written to. Check that it belongs to you, then try again.",
+  ],
+  "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
+  "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
+  "already": ["Das Programm läuft schon.", "The program is already running."],
+  "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
+  "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
+  "status.revoked": [
+    "Dieser Computer wurde auf consens.io getrennt und muss neu verbunden werden. Den Code dafür bekommst du dort in den Einstellungen.",
+    "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there.",
+  ],
+  "status.disabled": ["consens.io hat eigene Abos für dieses Konto gerade abgeschaltet. Der Computer versucht es alle zehn Minuten wieder.", "consens.io has currently turned off own plans for this account. The computer tries again every ten minutes."],
+  "state.absent.claude": [
+    "Claude: Claude Code ist nicht installiert. Anleitung: https://code.claude.com/docs/en/setup",
+    "Claude: Claude Code is not installed. Instructions: https://code.claude.com/docs/en/setup",
+  ],
+  "state.absent.chatgpt": ["ChatGPT: nicht angemeldet. Anmelden: {command} login", "ChatGPT: not signed in. Sign in: {command} login"],
+  "state.signed_out.claude": [
+    "Claude: kein Claude-Abo angemeldet. Anmelden: claude auth login",
+    "Claude: no Claude plan signed in. Sign in: claude auth login",
+  ],
+  "state.signed_out.chatgpt": ["ChatGPT: nicht angemeldet. Anmelden: {command} login", "ChatGPT: not signed in. Sign in: {command} login"],
+  "state.ready": ["{name}: bereit{account}.", "{name}: ready{account}."],
+  "state.limited": ["{name}: Das Limit deines Abos ist gerade aufgebraucht.", "{name}: your plan's limit is currently used up."],
+  "state.installing": ["{name}: wird installiert.", "{name}: being installed."],
+  "state.signing_in": ["{name}: Die Anmeldung im Browser läuft.", "{name}: the sign-in in the browser is open."],
+  "state.error": ["{name}: antwortet gerade nicht richtig ({detail}).", "{name}: does not respond properly right now ({detail})."],
+  "state.update_required": ["Claude: Claude Code ist zu alt. Aktualisieren: claude update", "Claude: Claude Code is too old. Update it: claude update"],
+  "state.not_eligible": ["{name}: Dieses Abo lässt sich hier nicht nutzen.", "{name}: this plan cannot be used here."],
+  "login.first": ["Das ChatGPT-Programm von OpenAI wird geladen, etwa 150 MB.", "Downloading OpenAI's ChatGPT program, about 150 MB."],
+  "login.browser": ["Im Browser öffnet sich die Anmeldung von OpenAI.", "OpenAI's sign-in opens in the browser."],
+  "login.failed": ["Die Anmeldung hat nicht geklappt. Versuche es noch einmal.", "The sign-in did not work. Please try again."],
+  "login.cancelled": ["Die Anmeldung wurde abgebrochen.", "The sign-in was cancelled."],
+  "login.not_offered": ["ChatGPT ist für dieses Konto auf consens.io noch nicht freigeschaltet.", "ChatGPT is not available for this account on consens.io yet."],
+  "logout.done": ["ChatGPT ist abgemeldet, der Zugang wurde bei OpenAI beendet.", "Signed out of ChatGPT, the access was ended at OpenAI."],
+  "logout.local": [
+    "ChatGPT ist auf diesem Computer abgemeldet. OpenAI war nicht zu erreichen: Beende den Zugang von consens zusätzlich in den Einstellungen von ChatGPT.",
+    "Signed out of ChatGPT on this computer. OpenAI could not be reached: also end the access of consens in ChatGPT's settings.",
+  ],
+  "logout.claude": ["Deine Anmeldung in Claude Code bleibt, wie sie ist.", "Your sign-in in Claude Code stays as it is."],
+  "commands.on": ["{name} darf Befehle ausführen, nur im Ordner des Chats.", "{name} may run commands, only in the chat's folder."],
+  "commands.off": ["{name} führt keine Befehle aus.", "{name} does not run commands."],
+  "commands.none": [
+    "{name} führt keine Befehle aus: Auf diesem Computer fehlt die Abschirmung dafür.",
+    "{name} does not run commands: this computer lacks the isolation for them.",
+  ],
+  "commands.warn": [
+    "ChatGPT-Befehle können auf dem Mac die Umgebungsvariablen deiner anderen Programme lesen. Liegen dort Schlüssel, kann eine Antwort sie sehen. Trotzdem einschalten? (j/n) ",
+    "On a Mac, ChatGPT's commands can read the environment variables of your other programs. If keys are kept there, an answer can see them. Turn on anyway? (y/n) ",
+  ],
+  "commands.next": ["Das gilt ab der nächsten Frage.", "This applies from the next question on."],
+  "commands.usage": ["So geht es: {command} commands on|off [claude|chatgpt]", "Usage: {command} commands on|off [claude|chatgpt]"],
+  "doctor.version": ["consens connect {version}, Node {node}, {system}", "consens connect {version}, Node {node}, {system}"],
+  "doctor.running": ["Das Programm läuft und startet mit dem Computer.", "The program is running and starts with the computer."],
+  "doctor.manual": ["Das Programm läuft, startet aber nicht von selbst mit dem Computer.", "The program is running but does not start with the computer."],
+  "doctor.reach": ["consens.io ist erreichbar.", "consens.io can be reached."],
+  "doctor.no_reach": ["consens.io ist von diesem Computer aus nicht erreichbar.", "consens.io cannot be reached from this computer."],
+  "doctor.sandbox": ["Befehle laufen abgeschirmt im Ordner des Chats.", "Commands run isolated in the chat's folder."],
+  "doctor.no_sandbox": [
+    "Die Abschirmung für Befehle fehlt, deshalb laufen keine. Suche, Dateien und Antworten gehen trotzdem.",
+    "The isolation for commands is missing, so none are run. Search, files and answers still work.",
+  ],
+  "doctor.sandbox_linux": ["Dafür fehlen die Pakete bubblewrap und socat, oder das System verbietet bubblewrap.", "The packages bubblewrap and socat are missing, or the system forbids bubblewrap."],
+  "doctor.sleep": [
+    "Der Computer schläft nach {minutes} Minuten ohne Eingabe ein. Danach ist er für consens.io nicht erreichbar. Eine laufende Antwort hält ihn wach.",
+    "The computer falls asleep after {minutes} minutes without input. After that consens.io cannot reach it. An answer in progress keeps it awake.",
+  ],
+  "doctor.no_sleep": ["Der Computer schläft am Netzteil nicht von selbst ein.", "The computer does not fall asleep by itself when plugged in."],
+  "doctor.lid": ["Ein zugeklappter Laptop schläft trotzdem.", "A laptop with its lid closed sleeps anyway."],
+  "uninstall.confirm": ["consens connect von diesem Computer entfernen? (j/n) ", "Remove consens connect from this computer? (y/n) "],
+  "uninstall.chats": [
+    "Auf diesem Computer liegen {count} Chats aus deinen Abos. Es gibt sie nur hier. Auch löschen? (j/n) ",
+    "This computer holds {count} chats from your plans. They exist only here. Delete them too? (y/n) ",
+  ],
+  "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
+  "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
+  "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
+  "uninstall.listed": [
+    "consens.io war nicht zu erreichen, deshalb steht dieser Computer dort noch in den Einstellungen. Entferne ihn dort.",
+    "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there.",
+  ],
+  "cancelled": ["Nichts geändert.", "Nothing changed."],
+  "help": [
+    `consens connect verbindet deine Abos bei Claude und ChatGPT mit consens.io.
+
+  pair [Code]      diesen Computer mit deinem Konto verbinden
+  status           Verbindung und Abos ansehen
+  login            bei ChatGPT anmelden
+  logout           bei ChatGPT abmelden
+  commands on|off  Befehle auf diesem Computer erlauben oder abschalten
+  doctor           prüfen, ob alles in Ordnung ist
+  uninstall        alles wieder entfernen`,
+    `consens connect connects your Claude and ChatGPT plans to consens.io.
+
+  pair [code]      connect this computer to your account
+  status           show the connection and the plans
+  login            sign in to ChatGPT
+  logout           sign out of ChatGPT
+  commands on|off  allow or turn off commands on this computer
+  doctor           check whether everything is in order
+  uninstall        remove everything again`,
+  ],
+};
+
+export function say(key, lang = language(), values = {}) {
+  const text = MESSAGES[key][lang === "de" ? 0 : 1];
+  return text.replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ""));
+}

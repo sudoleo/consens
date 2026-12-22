@@ -1,0 +1,358 @@
+/** Chats end to end: requests over a line, answers from a fake plan, everything on this computer's disk. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
+
+const last = (result) => result.frames.at(-1);
+const conversation = async (server, chat) => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json;
+
+test("a question is answered, saved and listed", async (t) => {
+  const { server, app, paths } = await computer(t);
+  const chat = await newChat(server, { title: "" });
+  assert.equal((await server.ask("GET", "/bookmarks")).json.bookmarks.length, 0, "a chat without a message is no entry");
+  const answer = await server.ask("POST", "/agent", question(chat, "think search command file please"));
+  assert.equal(answer.status, 200);
+  assert.equal(answer.type, "text/event-stream");
+  assert.deepEqual([answer.frames[0].type, answer.frames[1].type, last(answer).type], ["accepted", "started", "final"]);
+  assert.deepEqual(answer.frames.map((frame) => frame.seq), answer.frames.map((_, index) => index + 1));
+  assert.equal(last(answer).data.response, "Hello from the fake plan.");
+  const names = last(answer).data.turn.agent_activity.filter((item) => item.kind === "tool").map((item) => item.name);
+  assert.deepEqual(names, ["web_search", "vm_exec", "vm_write_file", "vm_share_file"]);
+
+  const { turns, running, has_more: more } = await conversation(server, chat);
+  assert.deepEqual([turns.length, running, more], [1, null, false]);
+  assert.equal(turns[0].consensus, "Hello from the fake plan.");
+  const [entry] = (await server.ask("GET", "/bookmarks")).json.bookmarks;
+  assert.deepEqual([entry.id, entry.title, entry.model_label, entry.has_consensus], [chat, "think search command file please", "Claude Opus", true]);
+
+  const { files } = (await server.ask("GET", `/files/${chat}`)).json;
+  assert.deepEqual([files[0].name, files[0].turn_id, files[0].kind], ["ergebnis.csv", turns[0].id, "vm_file"]);
+  const file = await server.ask("GET", `/files/${chat}/${files[0].id}`);
+  assert.deepEqual([file.type, file.text], ["text/csv", "a,b\n1,2\n"]);
+  assert.equal(app.providers.states.claude.usage[0].resets_at, "2030-03-17T17:46:40.000Z");
+  if (process.platform !== "win32") {
+    for (const name of fs.readdirSync(paths.home, { recursive: true })) {
+      const stat = fs.statSync(path.join(paths.home, name));
+      if (!name.startsWith("files") && !stat.isDirectory()) assert.equal(stat.mode & 0o777, 0o600, name);
+    }
+    assert.equal(fs.statSync(paths.accounts).mode & 0o777, 0o700);
+  }
+});
+
+test("the same question never runs twice", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "slow");
+  const first = server.request("POST", "/agent", body);
+  await until(() => first.text().includes("accepted"));
+  const second = await server.ask("POST", "/agent", body);
+  assert.deepEqual([second.status, second.json.code, second.json.recovery_state], [409, "request_running", "running"]);
+  assert.equal((await server.ask("POST", "/agent", { ...body, recover_only: true })).json.recovery_state, "running");
+  await first.finish();
+  const again = await server.ask("POST", "/agent", body);
+  assert.equal(again.json.turn.status, "completed");
+  assert.equal(drivers.claude.log.length, 1);
+  assert.equal((await server.ask("POST", "/agent", { ...body, question: "other" })).json.code, "request_conflict");
+  const unknown = await server.ask("POST", "/agent", question(chat, "x", { recover_only: true }));
+  assert.deepEqual([unknown.status, unknown.json.code], [404, "answer_unavailable"]);
+});
+
+test("a cut line at any point loses nothing", async (t) => {
+  const { server, app } = await computer(t);
+  for (const frame of ["accepted", "started", "delta", "final"]) {
+    const chat = await newChat(server);
+    const body = question(chat, "slow");
+    const answer = server.request("POST", "/agent", body);
+    await until(() => answer.text().includes(`event: ${frame}`));
+    const seen = frames(answer.text());
+    const lines = server.lines;
+    server.cut();
+    await until(() => server.lines > lines && app.link.up);
+    let after = seen.at(-1)?.seq || 0;
+    let text = seen.filter(({ type }) => type === "delta").map(({ data }) => data.text).join("");
+    for (;;) {
+      const { json } = await server.ask("GET", `/agent/chats/${chat}/live?request_id=${body.client_request_id}&after=${after}`);
+      assert.equal(json.known, true);
+      if (json.reset) text = json.reset.text;
+      for (const event of json.events) if (event.type === "delta") text += event.data.text;
+      after = json.last_seq;
+      if (json.done) break;
+      await sleep(20);
+    }
+    const saved = (await server.ask("POST", "/agent", { ...body, recover_only: true })).json;
+    assert.equal(saved.turn.status, "completed");
+    assert.equal(text, saved.response, `cut after ${frame}`);
+  }
+});
+
+test("leaving the page ends the request, not the answer", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "slow");
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  server.tell({ t: "cancel", id: answer.id });
+  const { running } = await conversation(server, chat);
+  assert.equal(running.client_request_id, body.client_request_id);
+  assert.deepEqual(running.agent_settings, { selection: { model_id: "plan:claude:opus", reasoning_effort: "default" }, file_ids: [] });
+  await until(async () => (await conversation(server, chat)).running === null);
+  assert.equal((await conversation(server, chat)).turns[0].status, "completed");
+});
+
+test("Stop, also twice, also before the question", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "slow");
+  const stop = (request) => server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {});
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  assert.equal((await stop(body.client_request_id)).json.status, "stopping");
+  await stop(body.client_request_id);
+  const { data } = last(await answer.finish());
+  assert.deepEqual([data.code, data.recovery_state, data.saved_answer.turn.status], ["cancelled", "saved", "failed"]);
+  assert.ok(data.saved_answer.response.startsWith("Hello"), "the text so far stays");
+  assert.equal((await stop(body.client_request_id)).json.status, "not_running");
+  const late = question(chat, "hi");
+  await stop(late.client_request_id);
+  assert.deepEqual([(await server.ask("POST", "/agent", late)).json.code], ["cancelled"]);
+});
+
+test("a note reaches the running answer once", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "slow");
+  const notes = `/agent/chats/${chat}/requests/${body.client_request_id}/notes`;
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  const note = { text: "and shorter", note_id: "0123456789ab" };
+  assert.deepEqual((await server.ask("POST", notes, note)).json, { status: "added", id: note.note_id });
+  await server.ask("POST", notes, note);
+  assert.equal((await server.ask("POST", `${notes}/${note.note_id}/now`, {})).json.status, "now");
+  const made = (await server.ask("POST", notes, { text: "without an id" })).json;
+  assert.match(made.id, /^[0-9a-f]{12}$/);
+  const { response, turn } = last(await answer.finish()).data;
+  assert.equal(response.split("[and shorter]").length, 2);
+  assert.ok(turn.agent_activity.some((item) => item.id.endsWith(`/note-${note.note_id}`) && item.from_user && item.text === note.text));
+  assert.equal((await server.ask("POST", notes, note)).json.status, "added", "a repeat after the end is no new message");
+  assert.deepEqual((await server.ask("POST", notes, { text: "late" })).json.code, "not_running");
+});
+
+test("one answer per chat, two at once", async (t) => {
+  const { server } = await computer(t);
+  const [a, b, c] = [await newChat(server), await newChat(server), await newChat(server)];
+  const first = server.request("POST", "/agent", question(a, "slow"));
+  await until(() => first.text().includes("started"));
+  assert.equal((await server.ask("POST", "/agent", question(a, "x"))).json.code, "busy");
+  const second = server.request("POST", "/agent", question(b, "slow"));
+  await until(() => second.text().includes("started"));
+  const refused = await server.ask("POST", "/agent", question(c, "x"));
+  assert.deepEqual([refused.status, refused.json.code], [409, "busy"]);
+  assert.equal((await conversation(server, c)).turns.length, 0, "a refused question leaves nothing behind");
+  await Promise.all([first.finish(), second.finish()]);
+});
+
+test("a crash ends the answer as interrupted and never repeats it", async (t) => {
+  const { server, app, home, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "slow");
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  // A crash runs no code of ours: the line just ends and nothing more is written.
+  app.runs.keep(app.runs.running.get(chat));
+  app.runs.store = { ...app.store, get: () => null, gone: () => false, saveTurn() {}, save() {} };
+  app.runs.drive = async () => {};
+  app.link.stop();
+  const next = await computer(t, { server, home });
+  const [turn] = (await conversation(server, chat)).turns;
+  assert.deepEqual([turn.status, turn.error_code, turn.agent_failure.code], ["failed", "interrupted", "interrupted"]);
+  assert.ok(turn.consensus.startsWith("Hello"));
+  const live = (await server.ask("GET", `/agent/chats/${chat}/live?request_id=${body.client_request_id}&after=3`)).json;
+  assert.deepEqual([live.known, live.last_seq], [false, 3]);
+  assert.equal((await server.ask("POST", "/agent", { ...body, recover_only: true })).json.turn.status, "failed");
+  assert.equal((await server.ask("POST", "/agent", body)).json.code, "answer_unavailable");
+  assert.equal(drivers.claude.log.length, 1);
+  assert.equal(next.drivers.claude.log.length, 0);
+});
+
+test("closing the program keeps the text it has", async (t) => {
+  const { server, app, home } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "slow"));
+  await until(() => answer.text().includes("event: delta"));
+  app.stop();
+  await computer(t, { server, home });
+  assert.equal((await conversation(server, chat)).turns[0].error_code, "interrupted");
+});
+
+test("both plans work in one chat and tell each other what happened", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const chat = await newChat(server);
+  const ask = (text, model) => server.ask("POST", "/agent", question(chat, text, { model_id: model }));
+  await ask("first", "plan:claude:opus");
+  const warm = app.runs.warm.session;
+  await ask("second", "plan:claude:opus");
+  assert.equal(app.runs.warm.session, warm, "the program of the last chat stays ready");
+  await ask("third", "plan:chatgpt:gpt-test");
+  assert.equal(warm.alive, false);
+  await ask("fourth", "plan:claude:opus");
+  const [one, two, three, four] = [...drivers.claude.log.slice(0, 2), drivers.chatgpt.log[0], drivers.claude.log[2]];
+  assert.ok(!one.text.includes("earlier_in_this_chat") && !two.text.includes("earlier_in_this_chat"));
+  assert.ok(three.text.includes("Person: first") && three.text.includes("Person: second") && three.text.includes("Claude Opus"));
+  assert.ok(four.text.includes("Person: third") && !four.text.includes("Person: second"));
+  assert.equal(four.session, one.id, "Claude goes on in its own session");
+  assert.equal(one.workspace, three.workspace);
+});
+
+test("a session the provider lost is rebuilt from the chat here", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "first"));
+  app.runs.closeWarm();
+  const { type, data } = last(await server.ask("POST", "/agent", question(chat, "lost")));
+  assert.equal(type, "final");
+  assert.equal(data.turn.position, 2);
+  const [, tried, fresh] = drivers.claude.log;
+  assert.ok(tried.session && !fresh.session && fresh.text.includes("Person: first"));
+});
+
+test("limits and sign-ins", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const { data } = last(await server.ask("POST", "/agent", question(chat, "limit")));
+  assert.deepEqual([data.code, data.resets_at], ["limit_reached", "2030-03-17T17:46:40.000Z"]);
+  assert.equal(data.saved_answer.turn.agent_failure.resets_at, data.resets_at);
+  await until(() => server.said.some((message) => message.t === "providers" && message.providers.claude.state === "limited"));
+  drivers.claude.signedIn = false;
+  assert.equal(last(await server.ask("POST", "/agent", question(chat, "signedout"))).data.code, "signed_out");
+  await until(() => app.providers.states.claude.state === "signed_out");
+  const refused = await server.ask("POST", "/agent", question(chat, "x"));
+  assert.deepEqual([refused.status, refused.json.code], [409, "signed_out"]);
+  assert.equal((await server.ask("POST", "/agent", question(chat, "x", { model_id: "plan:chatgpt:other" }))).json.code, "model_unavailable");
+  for (const model of ["opus", "plan:claude:--help", "plan:other:x", "plan:claude:../x"]) {
+    assert.equal((await server.ask("POST", "/agent", question(chat, "x", { model_id: model }))).status, 422, model);
+  }
+});
+
+test("a plan the server closed starts nothing and stops", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "slow"));
+  await until(() => answer.text().includes("event: delta"));
+  server.welcome({ providers: ["chatgpt"] });
+  assert.equal(last(await answer.finish()).data.code, "not_eligible");
+  assert.equal((await server.ask("POST", "/agent", question(chat, "x"))).json.code, "not_eligible");
+  assert.deepEqual(Object.keys(app.providers.shown()), ["chatgpt"]);
+});
+
+test("without a line an answer ends after the local limit", async (t) => {
+  const { server, app } = await computer(t, { unlinkedLimit: 40 });
+  const chat = await newChat(server);
+  const body = question(chat, "slow");
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  server.greet = false;
+  server.cut();
+  await until(() => app.runs.idle);
+  server.greet = true;
+  server.cut();
+  await until(() => app.link.up);
+  assert.equal((await conversation(server, chat)).turns[0].error_code, "device_offline");
+});
+
+test("attachments go in under a name of their own", async (t) => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const id = "ab".repeat(16);
+  const put = (name, bytes = Buffer.from("hello")) => server.ask("PUT", `/files/${chat}/${id}?name=${encodeURIComponent(encodeURIComponent(name))}`, bytes);
+  assert.deepEqual((await put("../../CLAUDE.md")).json.file.name, "CLAUDE.md");
+  const answer = await server.ask("POST", "/agent", question(chat, "read it", { file_ids: [id] }));
+  const [{ attachments, workspace }] = drivers.claude.log;
+  assert.deepEqual(attachments.map((file) => file.name), ["CLAUDE-ababab.md"]);
+  assert.equal(fs.readFileSync(path.join(workspace, attachments[0].name), "utf8"), "hello");
+  assert.deepEqual(last(answer).data.turn.attachments, [{ name: "CLAUDE.md", mime: "text/markdown", size: 5, id }]);
+  assert.deepEqual(last(answer).data.turn.agent_settings.file_ids, [id]);
+  assert.equal((await server.ask("GET", `/files/${chat}/${id}`)).text, "hello");
+  assert.equal((await server.ask("POST", "/agent", question(chat, "x", { file_ids: ["cd".repeat(16)] }))).status, 422);
+  assert.equal((await server.ask("PUT", `/files/${chat}/${"cd".repeat(16)}?name=big`, Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+});
+
+test("names, pins, pages and temporary chats", async (t) => {
+  const { server, app } = await computer(t);
+  const chats = [];
+  for (let i = 0; i < 5; i += 1) {
+    chats.push(await newChat(server, { title: `Chat ${i}` }));
+    await server.ask("POST", "/agent", question(chats[i], "hi"));
+  }
+  const secret = await newChat(server, { temporary: true });
+  assert.equal(last(await server.ask("POST", "/agent", question(secret, "hi"))).data.temporary, true);
+  await server.ask("PATCH", `/bookmarks/${chats[1]}/title`, { title: "  New   name " });
+  assert.equal((await server.ask("PATCH", `/bookmarks/${chats[0]}/pin`, { pinned: true })).json.bookmark.pinned, true);
+  const seen = [];
+  let cursor = "";
+  do {
+    const { json } = await server.ask("GET", `/bookmarks?limit=2&cursor=${cursor}`);
+    seen.push(...json.bookmarks);
+    assert.equal(json.pinned.length, cursor ? 0 : 1);
+    cursor = json.next_cursor;
+  } while (cursor);
+  assert.deepEqual(seen.map((entry) => entry.id), [...chats].reverse());
+  assert.deepEqual([seen[3].title, seen[3].title_source], ["New name", "user"]);
+  assert.equal((await server.ask("GET", "/bookmarks?cursor=nonsense")).status, 400);
+  for (let i = 0; i < 2; i += 1) await server.ask("POST", "/agent", question(chats[0], "hi"));
+  const first = (await server.ask("GET", `/bookmarks/${chats[0]}/conversation?limit=2`)).json;
+  const rest = (await server.ask("GET", `/bookmarks/${chats[0]}/conversation?limit=2&cursor=${first.next_cursor}`)).json;
+  assert.deepEqual([...first.turns, ...rest.turns].map((turn) => turn.position), [1, 2, 3]);
+  assert.equal(rest.has_more, false);
+
+  app.store.save({ ...app.store.get(secret), updated_at: new Date(Date.now() - 25 * 3600_000).toISOString() });
+  app.clean();
+  await until(() => !app.store.get(secret));
+});
+
+test("deleting a chat takes its records and leaves the user's files", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const [empty, full] = [await newChat(server), await newChat(server)];
+  await server.ask("POST", "/agent", question(empty, "hi"));
+  await server.ask("POST", "/agent", question(full, "file"));
+  const folders = [empty, full].map((id) => app.store.get(id).folder);
+  assert.equal((await server.ask("DELETE", `/chats/${empty}`)).json.folder_kept, false);
+  assert.equal((await server.ask("DELETE", `/chats/${full}`)).json.folder_kept, true);
+  assert.deepEqual(folders.map((folder) => fs.existsSync(folder)), [false, true]);
+  assert.deepEqual(drivers.claude.forgotten, folders);
+  assert.equal(fs.existsSync(app.store.path(full)), false);
+  assert.equal((await server.ask("DELETE", `/chats/${full}`)).status, 404);
+  // Deleting while it still answers ends the answer first.
+  const busy = await newChat(server);
+  const answer = server.request("POST", "/agent", question(busy, "slow"));
+  await until(() => answer.text().includes("event: delta"));
+  assert.equal((await server.ask("DELETE", `/chats/${busy}`)).status, 200);
+  await sleep(50);
+  assert.equal(fs.existsSync(app.store.path(busy)), false);
+});
+
+test("a result too large to download is named in the answer", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  app.runs.known.value = { language: "de" };
+  const answer = await server.ask("POST", "/agent", question(chat, "huge"));
+  const { response } = last(answer).data;
+  assert.ok(response.includes("`film.bin` liegt auf deinem Computer im Chat-Ordner `huge-"), response);
+  assert.equal(answer.frames.filter((frame) => frame.type === "delta").map((frame) => frame.data.text).join(""), response);
+  assert.deepEqual((await server.ask("GET", `/files/${chat}`)).json.files, []);
+});
+
+test("the list shows who answered last, not who is only trying", async (t) => {
+  const { server } = await computer(t);
+  const chat = await newChat(server);
+  const shown = async () => (await server.ask("GET", "/bookmarks")).json.bookmarks.find((row) => row.id === chat)?.provider;
+  const ask = async (text, model) => (await server.ask("POST", "/agent", question(chat, text, { model_id: `plan:${model}` }))).frames.at(-1);
+  const first = await ask("hello", "claude:opus");
+  assert.equal(first.data.bookmark_meta.provider, "claude");
+  const second = await ask("hello", "chatgpt:gpt-test");
+  assert.deepEqual([second.type, second.type === "final" ? second.data.bookmark_meta.provider : "", await shown()], ["final", "chatgpt", "chatgpt"]);
+  await ask("limit", "claude:opus");
+  assert.equal(await shown(), "chatgpt");
+});

@@ -8,15 +8,18 @@ import base64
 import json
 import logging
 import queue
+import re
 import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from types import SimpleNamespace
 
 import httpx
 import pytest
 import uvicorn
+from cachetools import TTLCache
 from fastapi import FastAPI
 from fastapi.exceptions import HTTPException
 from slowapi.errors import RateLimitExceeded
@@ -68,7 +71,10 @@ class Computer:
                 message = json.loads(text)
                 if message["t"] == "ping":
                     self.pings += 1
-                    self.send(t="pong", n=message["n"])
+                    # The server may close right behind its ping: what it said
+                    # in between is still to be read.
+                    with suppress(ConnectionClosed):
+                        self.send(t="pong", n=message["n"])
                 else:
                     self.messages.put(message)
         except ConnectionClosed:
@@ -123,8 +129,9 @@ def server(monkeypatch):
         if uid in inactive:
             raise ApiAccountInactive("blocked")
 
-    for name, value in {"hub": hub, "devices": repo, "db_firestore": db, "ACCESS_SECONDS": 0.05,
+    for name, value in {"hub": hub, "_saved": TTLCache(maxsize=100, ttl=0.01), "devices": repo, "db_firestore": db, "ACCESS_SECONDS": 0.05,
                         "memory_repository": FirestoreAgentMemoryRepository(db), "get_user_tier": lambda uid: "free",
+                        "refresh_account_status": lambda uid: None,
                         "verify_user_token": lambda token: token if token in {UID, OTHER} else 1 / 0,
                         "account_status": SimpleNamespace(ensure_active=ensure_active)}.items():
         monkeypatch.setattr(router_module, name, value)
@@ -203,7 +210,8 @@ def test_a_computer_is_connected_with_the_owners_full_address_and_they_get_a_mai
     assert asked.json() == {"account": f"{UID}@example.com"} and asked.headers["cache-control"] == "private, no-store"
     paired = server.client.post("/connect/pair", json={"code": made["code"], "name": "Max' <b>Mac</b>", "platform": "darwin",
                                                        "arch": "arm64", "version": "1.0.0"})
-    assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token"}
+    assert paired.status_code == 201 and set(paired.json()) == {"device_id", "token", "account_key"}
+    assert re.fullmatch(r"[0-9a-f]{24}", paired.json()["account_key"]) and UID not in paired.json()["account_key"]
     assert server.client.get(f"/agent/connect/pairings/{made['pairing_id']}", headers=headers()).json() == {
         "status": "connected", "device_id": paired.json()["device_id"]}
     until(lambda: server.mails)
@@ -252,6 +260,76 @@ def test_the_list_shows_what_is_live_and_removing_ends_the_line_at_once(server):
     assert late.bye() == "revoked"
 
 
+def test_the_list_names_the_apps_there_are_and_only_over_https(server, monkeypatch):
+    apps = lambda: server.client.get("/agent/connect", headers=headers()).json()["apps"]  # noqa: E731
+    for name in ("CONNECT_APP_MAC_URL", "CONNECT_APP_MAC_INTEL_URL", "CONNECT_APP_WINDOWS_URL"):
+        monkeypatch.delenv(name, raising=False)
+    assert apps() == {}
+    monkeypatch.setenv("CONNECT_APP_MAC_URL", " https://downloads.example/consens.dmg ")
+    assert apps() == {"mac": "https://downloads.example/consens.dmg"}
+    monkeypatch.setenv("CONNECT_APP_WINDOWS_URL", "https://downloads.example/consens.exe")
+    assert set(apps()) == {"mac", "windows"}
+    monkeypatch.setenv("CONNECT_APP_MAC_INTEL_URL", "https://downloads.example/intel.dmg")
+    assert apps()["mac_intel"] == "https://downloads.example/intel.dmg" and len(apps()) == 3
+    monkeypatch.delenv("CONNECT_APP_MAC_INTEL_URL")
+    for wrong in ("http://downloads.example/x", "javascript:alert(1)", "https://", "//downloads.example/x", "x",
+                  "https://[broken", "https://downloads.example/a b", "https://user:pw@downloads.example/x"):
+        monkeypatch.setenv("CONNECT_APP_WINDOWS_URL", wrong)
+        assert set(apps()) == {"mac"}, wrong
+
+
+def test_the_list_names_the_guide_only_while_everyone_may_read_it(server, monkeypatch):
+    listed = lambda: server.client.get("/agent/connect", headers=headers()).json()  # noqa: E731
+    assert listed()["help"] is True
+    monkeypatch.setenv("CONNECT_CLAUDE", "off")
+    assert listed()["help"] is True
+    server.admins.add(UID)
+    for name in ("CONNECT_CHATGPT", "CONNECT_ACCESS"):
+        for closed in ("admin", "off", ""):
+            with monkeypatch.context() as switch:
+                switch.setenv(name, closed)
+                assert "help" not in listed(), (name, closed)
+
+
+def test_a_computer_removes_itself_with_its_token_as_often_as_it_likes(server, monkeypatch):
+    computer, other = server.connected(), server.connected()
+    leave = lambda token: server.client.delete("/connect/device", headers={"Authorization": f"Bearer {token}"})  # noqa: E731
+    # Malformed, never given out or used up: the same answer, which names no reason.
+    strangers = [leave("cns_dev_" + "x" * 43), leave("x"), leave(UID), server.client.delete("/connect/device"),
+                 server.client.delete("/connect/device", headers={"Cookie": f"session={computer.token}"})]
+    assert len(server.repo.list(UID)) == 2
+    waiting = server.ask(computer, "GET", "bookmarks")
+    computer.next("req")
+    # Taking access away works with the plans closed, too, and for a blocked account.
+    server.inactive.add(UID)
+    left, *again = [leave(computer.token) for _ in range(3)]
+    assert (left.status_code, left.content) == (204, b"") and left.headers["cache-control"] == "private, no-store"
+    assert {(answer.status_code, answer.text) for answer in again + strangers} == {(401, again[0].text)}
+    assert again[0].json()["code"] == "revoked"
+    assert computer.bye() == "revoked" and waiting.result(5).json()["code"] == "device_offline"
+    assert [row["id"] for row in server.repo.list(UID)] == [other.id]
+    assert Computer(server, computer.token, hello=False).bye() == "revoked"
+    assert server.ask(computer, "GET", "bookmarks").result(5).status_code == 404
+    assert server.hub.get(UID, other.id) is not None
+    server.inactive.clear()
+    monkeypatch.setenv("CONNECT_ACCESS", "off")
+    assert leave(other.token).status_code == 204 and server.repo.list(UID) == []
+
+
+def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, monkeypatch):
+    computer = server.connected()
+    leave = lambda: server.client.delete("/connect/device", headers={"Authorization": f"Bearer {computer.token}"})  # noqa: E731
+    with monkeypatch.context() as broken:
+        broken.setattr(server.db, "run_transaction", lambda operation: 1 / 0)
+        assert leave().status_code == 503 and len(server.repo.list(UID)) == 1
+    # Gone from the database, by a process that ended before it could end the line.
+    server.repo.remove(UID, computer.id)
+    assert leave().status_code == 204 and computer.bye() == "revoked"
+    assert leave().status_code == 401
+    limiter.reset()
+    assert [leave().status_code for _ in range(21)][-1] == 429
+
+
 def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
     computer = server.connected()
     path = f"/agent/connect/devices/{computer.id}/providers"
@@ -278,6 +356,9 @@ def test_the_profile_gives_the_memory_only_while_it_is_on(server):
     assert server.client.get("/connect/profile", headers=asked).json()["memory"] == ""
     assert server.client.get("/connect/profile", headers=headers()).status_code == 401
     server.inactive.add(UID)
+    # Deleting the account ends its lines, and with them what they vouch for.
+    server.hub.drop_account(UID)
+    until(lambda: server.hub.get(UID, computer.id) is None)
     assert server.client.get("/connect/profile", headers=asked).status_code == 401
 
 
@@ -376,6 +457,162 @@ def test_a_restart_says_so_before_the_line_closes(server):
     assert Computer(server, computer.token, hello=False).bye() == "shutdown"
 
 
+# --- nothing waits for the database that need not --------------------------------
+
+
+def slowly(function, seconds):
+    def slow(*args, **options):
+        time.sleep(seconds)
+        return function(*args, **options)
+    return slow
+
+
+def test_an_answer_right_after_the_welcome_does_not_wait_for_the_database(server, monkeypatch):
+    computer = server.connected()
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    monkeypatch.setattr(server.repo, "current", slowly(server.repo.current, 0.4))
+    monkeypatch.setattr(server.repo, "seen", slowly(server.repo.seen, 0.4))
+    again = Computer(server, computer.token)
+    assert again.next("welcome")
+    started = time.monotonic()
+    asked = server.ask(computer, "GET", "bookmarks")
+    again.answer(again.request()[0], {})
+    assert asked.result(5).status_code == 200 and time.monotonic() - started < 0.3
+    again.close()
+
+
+def test_pings_go_on_while_the_database_hangs(server, monkeypatch):
+    back = threading.Event()
+    monkeypatch.setattr(router_module, "HEARTBEAT_SECONDS", 0.05)
+    monkeypatch.setattr(router_module, "_providers_now", lambda uid, before: back.wait(10) and before)
+    try:
+        computer = server.connected()
+        until(lambda: computer.pings >= 5, 3)
+    finally:
+        back.set()
+
+
+def test_a_provider_closes_while_the_database_hangs(server, monkeypatch):
+    back, reading = threading.Event(), threading.Event()
+    monkeypatch.setattr(router_module, "refresh_account_status", lambda uid: reading.set() or back.wait(10))
+    computer = server.connected()
+    try:
+        asked = server.ask(computer, "GET", "bookmarks")
+        computer.answer(computer.request()[0], {})
+        assert asked.result(5).status_code == 200
+        # Somebody uses the line: the account's status is read ahead for the next request.
+        assert reading.wait(5)
+        monkeypatch.setenv("CONNECT_ACCESS", "off")
+        assert computer.bye() == "disabled"
+    finally:
+        back.set()
+
+
+def test_a_computer_removed_while_it_connects_gets_no_line(server, monkeypatch):
+    """Between the token's check and the open line nobody finds a line to end."""
+    computer = server.connected()
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    checked, removed = threading.Event(), threading.Event()
+    current = server.repo.current
+
+    def then_removed(token_hash):
+        found = current(token_hash)
+        checked.set()
+        assert removed.wait(5)
+        return found
+
+    monkeypatch.setattr(server.repo, "current", then_removed)
+    late = Computer(server, computer.token)
+    assert checked.wait(5)
+    assert server.client.delete(f"/agent/connect/devices/{computer.id}", headers=headers()).status_code == 200
+    removed.set()
+    assert late.next()["reason"] == "revoked" and server.hub.get(UID, computer.id) is None
+
+
+def test_the_profile_reads_side_by_side_and_not_again_what_the_line_checked(server, monkeypatch):
+    computer = server.connected()
+    asked = {"Authorization": f"Bearer {computer.token}"}
+    reads = []
+    current, snapshot = server.repo.current, router_module.memory_repository.snapshot
+    monkeypatch.setattr(server.repo, "current", lambda token_hash: reads.append("device") or slowly(current, 0.3)(token_hash))
+    monkeypatch.setattr(router_module.memory_repository, "snapshot", slowly(snapshot, 0.3))
+    monkeypatch.setattr(router_module.account_language, "of", slowly(lambda uid, db: "de", 0.3))
+    started = time.monotonic()
+    assert server.client.get("/connect/profile", headers=asked).json()["language"] == "de"
+    assert time.monotonic() - started < 0.5 and not reads
+    # A check made long ago is made again, beside the rest.
+    monkeypatch.setattr(router_module, "CHECKED_SECONDS", 0)
+    started = time.monotonic()
+    assert server.client.get("/connect/profile", headers=asked).status_code == 200
+    assert time.monotonic() - started < 0.5 and reads == ["device"]
+    server.inactive.add(UID)
+    assert server.client.get("/connect/profile", headers=asked).status_code == 401
+
+
+def test_a_check_the_database_could_not_answer_ends_no_line_and_vouches_for_nothing(server, monkeypatch):
+    computer = server.connected()
+    line, asked = server.hub.get(UID, computer.id), {"Authorization": f"Bearer {computer.token}"}
+    before, tries = line.checked, []
+    monkeypatch.setattr(router_module, "RECHECK_SECONDS", 0.05)
+    current = server.repo.current
+    monkeypatch.setattr(server.repo, "current", lambda token_hash: tries.append(1) or 1 / 0)
+    until(lambda: len(tries) >= 2)
+    assert line.checked == before and not line.closed.is_set()
+    monkeypatch.setattr(router_module, "CHECKED_SECONDS", 0)
+    assert server.client.get("/connect/profile", headers=asked).status_code == 503
+    monkeypatch.setattr(server.repo, "current", current)
+    until(lambda: line.checked > before)
+    server.inactive.add(UID)
+    assert computer.bye() == "revoked"
+
+
+def test_waiting_writes_of_many_computers_hold_no_request_up(server, monkeypatch):
+    back = threading.Event()
+    monkeypatch.setattr(server.repo, "seen", lambda token_hash, **fields: back.wait(20))
+    uids = [f"many-{index}" for index in range(40)]
+    monkeypatch.setattr(router_module, "verify_user_token", lambda token: token)
+    try:
+        computers = [server.connected(uid) for uid in uids]
+        asked = server.ask(computers[-1], "GET", "bookmarks", who=uids[-1])
+        computers[-1].answer(computers[-1].request()[0], {})
+        assert asked.result(3).status_code == 200
+    finally:
+        back.set()
+
+
+def test_a_program_that_repeats_itself_writes_nothing(server, monkeypatch):
+    monkeypatch.setattr(router_module, "_saved", TTLCache(maxsize=100, ttl=0.5))
+    writes, seen = [], server.repo.seen
+    monkeypatch.setattr(server.repo, "seen", lambda token_hash, **fields: writes.append(time.monotonic()) or seen(token_hash, **fields))
+    computer = server.connected()
+    until(lambda: writes)
+    for _ in range(12):
+        computer.send(t="providers", providers=PROVIDERS)
+        time.sleep(0.06)
+    assert len(writes) == 1
+    # One that says something new each time is written now and then, the last of it included.
+    for number in range(12):
+        computer.send(t="providers", providers={"chatgpt": {"state": "ready", "plan": f"p{number}"}})
+        time.sleep(0.06)
+    until(lambda: server.repo.list(UID)[0]["providers"]["chatgpt"]["plan"] == "p11")
+    # That a reading is fresh is shown at once and stored with the next thing worth storing.
+    time.sleep(0.6)
+    count, at = len(writes), ""
+    for second in range(12):
+        at = f"2026-12-22T10:00:{second:02}+00:00"
+        computer.send(t="providers", providers={"chatgpt": {"state": "ready", "plan": "p11", "usage_at": at}})
+        time.sleep(0.06)
+    until(lambda: server.hub.get(UID, computer.id).providers["chatgpt"]["usage_at"] == at)
+    listed = server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+    assert listed["providers"]["chatgpt"]["usage_at"] == at and len(writes) == count
+    computer.close()
+    until(lambda: server.repo.list(UID)[0]["providers"]["chatgpt"]["usage_at"] == at)
+    del writes[count:]
+    assert len(writes) <= 4 and all(later - earlier >= 0.4 for earlier, later in zip(writes, writes[1:]))
+
+
 # --- passing through ------------------------------------------------------------------
 
 
@@ -386,6 +623,7 @@ def test_a_restart_says_so_before_the_line_closes(server):
     ("GET", f"agent/chats/{CHAT}/live?request_id=r%3A1&after=7", None),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/stop", None), ("POST", f"agent/chats/{CHAT}/requests/r.1/notes", {"text": "x"}),
     ("POST", f"agent/chats/{CHAT}/requests/r-1/notes/{NOTE}/now", None), ("GET", f"files/{CHAT}", None),
+    ("POST", "usage", {}),
 ])
 def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
     computer = server.connected()
@@ -404,7 +642,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", ""), ("GET", "bookmarks/"), ("GET", "bookmarks%2F" + CHAT), ("GET", f"files/{CHAT}/..%2f..%2fetc"),
     ("GET", f"files/{CHAT}%252F{FILE}"), ("GET", f"files/{CHAT}/%2e%2e"), ("GET", f"files/{CHAT}//{FILE}"), ("PUT", "bookmarks"),
-    ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
+    ("GET", "usage"), ("POST", "usage/claude"), ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
     ("POST", "bookmarks"), ("GET", "agent"), ("GET", "device.json"), ("POST", f"agent/chats/{CHAT}/requests/a..b/stop"),
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
@@ -440,7 +678,8 @@ def test_a_foreign_and_an_unknown_computer_look_the_same(server):
 
 @pytest.mark.parametrize(("status", "type", "expected"), [
     (200, "text/html", 502), (200, None, 502), (401, "application/json", 502), (302, "application/json", 502),
-    (True, "application/json", 502), (409, "application/json", 409), (204, "", 204), (200, "text/event-stream", 502),
+    (True, "application/json", 502), (409, "application/json", 409), (204, "", 204), (202, "application/json", 202),
+    (200, "text/event-stream", 502),
 ])
 def test_only_known_statuses_and_types_come_back(server, status, type, expected):
     computer = server.connected()
@@ -451,7 +690,56 @@ def test_only_known_statuses_and_types_come_back(server, status, type, expected)
     assert answer.headers.get("content-type", "application/json") == "application/json"
 
 
-def test_files_go_up_as_bytes_and_come_down_as_downloads(server):
+def test_the_first_part_of_a_body_waits_for_nobody(server):
+    computer = server.connected()
+    asked = server.ask(computer, "POST", "agent", json=message())
+    request = computer.next("req")
+    first, end = computer.next("chunk"), computer.next("end")
+    assert json.loads(base64.b64decode(first["data"])) == message() and end["id"] == request["id"]
+    computer.answer(request, {})
+    assert asked.result(5).status_code == 200
+
+    raw = bytes(range(256)) * 1024
+    asked = server.ask(computer, "PUT", f"files/{CHAT}/{FILE}", content=raw)
+    request, body = computer.next("req"), b""
+
+    def more():
+        nonlocal body
+        with pytest.raises(queue.Empty):
+            while True:
+                part = computer.next(timeout=0.3)
+                body += base64.b64decode(part["data"]) if part["t"] == "chunk" else b""
+        return len(body)
+
+    assert more() == 64 * 1024
+    # What the computer allows comes on top.
+    computer.send(t="pull", id=request["id"], bytes=10_000)
+    assert more() == 64 * 1024 + 10_000
+    computer.send(t="pull", id=request["id"], bytes=len(raw))
+    assert more() == len(raw) and body == raw
+    computer.answer(request, {"id": FILE}, status=201)
+    assert asked.result(5).status_code == 201
+
+
+def test_a_full_disk_is_said_by_its_name(server):
+    """As the answer's status, as the end of an answer, inside a stream and in the list."""
+    computer = server.connected(hello={"providers": {"claude": {"state": "error", "detail": "disk_full"}}})
+    listed = server.client.get("/agent/connect", headers=headers()).json()
+    assert listed["devices"][0]["providers"]["claude"]["detail"] == "disk_full"
+    asked = server.ask(computer, "POST", "chats", json={})
+    computer.answer(computer.request()[0], {"code": "disk_full"}, status=500)
+    assert asked.result(5).status_code == 500 and asked.result().json()["code"] == "disk_full"
+    asked = server.ask(computer, "POST", "chats", json={})
+    computer.send(t="end", id=computer.request()[0]["id"], error="disk_full")
+    refused = asked.result(5)
+    assert refused.status_code == 507
+    assert refused.json() == {"code": "disk_full", "error": "There is no space left on your computer."}
+    start_stream(computer, lambda number: computer.send(t="end", id=number, error="disk_full"))
+    with stream(server, computer) as answer:
+        assert '"code": "disk_full"' in "".join(answer.iter_text())
+
+
+def test_files_go_up_as_bytes_and_come_down_as_downloads(server, monkeypatch):
     computer = server.connected()
     raw = bytes(range(256)) * 1024
     path = f"files/{CHAT}/{FILE}"
@@ -473,6 +761,24 @@ def test_files_go_up_as_bytes_and_come_down_as_downloads(server):
         answer = asked.result(5)
         assert answer.content == raw[:60000] and answer.headers["content-type"] == told
         assert answer.headers["content-disposition"] == "attachment" and answer.headers["x-content-type-options"] == "nosniff"
+    # A JSON file is a file: the limit for the app's own JSON is not its limit.
+    large = b'"' + b"x" * (connect_paths.FILE_BYTES - 2) + b'"'
+    monkeypatch.setattr(connect_relay, "FRAME_BYTES", 1000)
+    monkeypatch.setattr(connect_hub, "WINDOW_BYTES", 2 * connect_paths.FILE_BYTES)
+    asked = server.ask(computer, "GET", path)
+    request, _ = computer.request()
+    computer.send(t="res", id=request["id"], status=200, type="application/json")
+    for start in range(0, len(large), 60_000):
+        computer.send(t="chunk", id=request["id"], data=large[start:start + 60_000].decode())
+    computer.send(t="end", id=request["id"])
+    answer = asked.result(10)
+    assert answer.status_code == 200 and answer.content == large
+    assert answer.headers["content-disposition"] == "attachment"
+    # Its refusal is an answer of the app.
+    asked = server.ask(computer, "GET", path)
+    computer.answer(computer.request()[0], {"code": "file_not_found"}, status=404)
+    refused = asked.result(5)
+    assert refused.status_code == 404 and refused.json()["code"] == "file_not_found"
     # Half a file is no file.
     asked = server.ask(computer, "GET", path)
     request, _ = computer.request()
