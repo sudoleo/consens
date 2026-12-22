@@ -531,6 +531,8 @@ button.admin-row {
 .account-plan-hint { margin: -4px 0 0; }
 .account-save { display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; }
 .account-save input { flex: 1 1 240px; }
+.account-tester { display: flex; align-items: center; gap: 8px; justify-self: start; }
+.account-tester + .account-plan-hint { margin-top: -10px; }
 .account-card #accountTierFacts { margin: 0; }
 .account-row .admin-chip { flex: 0 0 auto; }
 

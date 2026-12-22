@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import os
 
-from app.core.security import is_user_admin
+from app.core.security import is_connect_tester, is_user_admin
 
 PROVIDERS = ("claude", "chatgpt")
 MAIN_SWITCH = "CONNECT_ACCESS"
 PROVIDER_SWITCHES = {"claude": "CONNECT_CLAUDE", "chatgpt": "CONNECT_CHATGPT"}
-_LEVELS = ("off", "admin", "all")
+# Each level opens what the one before it opens. "testers" adds the accounts the
+# operator unlocked one by one (account_tier.set_connect_tester).
+_LEVELS = ("off", "admin", "testers", "all")
 
 
 def _level(name: str) -> int:
@@ -32,12 +34,19 @@ def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]
     if not uid:
         return ()
     main = _level(MAIN_SWITCH)
-    levels = {provider: min(main, _level(name)) for provider, name in PROVIDER_SWITCHES.items()}
-    admin = is_admin
-    if admin is None:
-        admin = "admin" in {_LEVELS[level] for level in levels.values()} and is_user_admin(uid)
-    return tuple(provider for provider in PROVIDERS
-                 if _LEVELS[levels[provider]] == "all" or (_LEVELS[levels[provider]] == "admin" and admin))
+    levels = {provider: _LEVELS[min(main, _level(name))] for provider, name in PROVIDER_SWITCHES.items()}
+    asked = set(levels.values())
+    admin = bool(is_user_admin(uid) if is_admin is None and asked & {"admin", "testers"} else is_admin)
+    opened = {"all"} | ({"admin", "testers"} if admin
+                        else {"testers"} if "testers" in asked and is_connect_tester(uid) else set())
+    return tuple(provider for provider in PROVIDERS if levels[provider] in opened)
+
+
+def reads_account() -> bool:
+    """Whether ``open_providers`` looks at the account now, which may read the
+    database. Without it the answer is safe to ask for on the event loop."""
+    main = _level(MAIN_SWITCH)
+    return any(_LEVELS[min(main, _level(name))] in {"admin", "testers"} for name in PROVIDER_SWITCHES.values())
 
 
 def open_to_everyone(provider: str) -> bool:

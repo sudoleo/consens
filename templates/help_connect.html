@@ -59,8 +59,8 @@
 
     <div class="guide-phone" id="phone">
       <p>You set it up on your computer. After that you can write on your phone too.</p>
-      <p class="guide-send" hidden data-copied="Link copied"><button type="button" class="button-secondary">Send the link to my computer</button></p>
-      <p>Or open consens.io/help/connect there.</p>
+      <p class="guide-send" hidden data-copied="Link copied" data-link="{{ '/help/connect' if public else '/app#connect' }}"><button type="button" class="button-secondary">Send the link to my computer</button></p>
+      {% if public %}<p>Or open consens.io/help/connect there.</p>{% else %}<p>Or open consens.io/app there and sign in.</p>{% endif %}
     </div>
 
     <section class="guide-section" id="connect" aria-labelledby="connect-title">
@@ -247,7 +247,7 @@
         </details>
         <details>
           <summary>Do other AIs check along?</summary>
-          <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.{% if own_plan_open("claude") %} <span>If a second plan of yours is signed in on the same computer, that one checks instead. The chat then goes straight from the computer to its provider.</span>{% endif %}</p>
+          <p id="reviewers">Only when you click the button below an answer. The chat up to that answer then goes to consens and to the AIs that check it.{% if second_plan %} <span>If a second plan of yours is signed in on the same computer, that one checks instead. The chat then goes straight from the computer to its provider.</span>{% endif %}</p>
         </details>
         <details>
           <summary>Can the app read my files?</summary>

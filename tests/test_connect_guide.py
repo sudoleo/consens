@@ -12,7 +12,8 @@ from app.services import connect_access, connect_hub
 from main import app
 
 ROOT = Path(__file__).resolve().parents[1]
-CLOSED = [("off", "off"), ("admin", "admin"), ("all", "admin"), ("all", "off"), ("admin", "all"), ("ALLE", "all")]
+CLOSED = [("off", "off"), ("admin", "admin"), ("all", "admin"), ("all", "off"), ("admin", "all"), ("ALLE", "all"),
+          ("testers", "testers"), ("testers", "all"), ("all", "testers")]
 HTML = {"Accept": "text/html"}
 
 
@@ -51,16 +52,28 @@ def test_open_for_everyone_it_is_linked_and_indexed(client, switches):
     assert "<loc>https://www.consens.io/help/connect</loc>" in client.get("/sitemap-pages.xml").text
     assert 'href="/help/connect"' in client.get("/about").text
     assert 'id="own-plan"' in client.get("/privacy").text
+    phone = answer.text.split('id="phone"')[1].split("</div>")[0]
+    assert "consens.io/help/connect" in phone and 'data-link="/help/connect"' in phone
 
 
-def test_the_operator_sees_it_first_and_nobody_else(client, switches, monkeypatch):
-    switches("admin", "admin")
+@pytest.mark.parametrize("main, chatgpt, readers", [
+    ("admin", "admin", {"operator"}), ("admin", "testers", {"operator"}),
+    ("testers", "testers", {"operator", "tester"}), ("all", "testers", {"operator", "tester"}),
+])
+def test_whoever_has_it_first_can_read_it_and_nobody_else(client, switches, monkeypatch, main, chatgpt, readers):
+    switches(main, chatgpt)
     monkeypatch.setattr(pages, "verify_user_token", lambda token: token)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "operator")
-    seen = client.get("/help/connect", headers={**HTML, "Cookie": "session=operator"})
-    assert seen.status_code == 200
-    assert "noindex" in seen.headers["x-robots-tag"] and "no-store" in seen.headers["cache-control"]
-    assert client.get("/help/connect", headers={**HTML, "Cookie": "session=someone"}).status_code == 404
+    monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: uid == "tester")
+    for path in ("/help/connect", "/de/help/connect"):
+        for who in ("operator", "tester", "someone"):
+            seen = client.get(path, headers={**HTML, "Cookie": f"session={who}"})
+            assert seen.status_code == (200 if who in readers else 404), (path, who)
+            if who in readers:
+                assert "noindex" in seen.headers["x-robots-tag"] and "no-store" in seen.headers["cache-control"]
+                # On a computer where nobody is signed in this page is not found, the app asks for the sign-in.
+                phone = seen.text.split('id="phone"')[1].split("</div>")[0]
+                assert "help/connect" not in phone and "consens.io/app" in phone and 'data-link="/app#connect"' in phone
 
     def unreadable(_token):
         raise AuthenticationUnavailable()
@@ -99,12 +112,18 @@ def test_every_error_of_the_line_has_its_place(client, switches):
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
 
 
-def test_a_second_plan_is_told_only_where_there_is_one(client, switches):
+def test_a_second_plan_is_told_only_where_there_is_one(client, switches, monkeypatch):
     """With two plans the check does not go to consens (docs/connect.md "Gegenprüfung")."""
     words = "If a second plan of yours is signed in on the same computer"
     for claude, told in (("off", False), ("admin", False), ("all", True)):
         switches("all", "all", claude=claude)
         assert (words in client.get("/help/connect").text) is told
+    monkeypatch.setattr(pages, "verify_user_token", lambda token: token)
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: False)
+    monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: True)
+    for claude, told in (("admin", False), ("testers", True)):
+        switches("testers", "all", claude=claude)
+        assert (words in client.get("/help/connect", headers={"Cookie": "session=tester"}).text) is told
 
 
 def test_the_invented_mistake_is_called_an_example(client, switches):

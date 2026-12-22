@@ -1,7 +1,8 @@
 """Kontostufen administrieren: nachschlagen, setzen, protokollieren.
 
 Dieses Modul ist die einzige Schreibstelle fuer ``users/{uid}.tier`` und
-haelt drei Dinge zusammen:
+``users/{uid}.connect_tester`` (Testgruppe der eigenen Abos, unabhaengig von der
+Stufe, docs/connect.md) und haelt drei Dinge zusammen:
 
 * das Feld ``tier`` selbst (plus ``tier_updated_at``/``tier_updated_by``),
 * ein unveraenderliches Audit-Dokument je Aenderung,
@@ -93,6 +94,7 @@ def _serialize(uid: str, data: dict, *, email: str = "") -> dict:
         "attachments": entitlements.attachments,
         "resolve": entitlements.resolve,
         "role": str(data.get("role") or ""),
+        "connect_tester": data.get("connect_tester") is True,
         "agent_usage": data.get("agent_usage") or {},
         "tier_updated_at": updated_at.isoformat() if isinstance(updated_at, datetime) else "",
         "tier_updated_by": str(data.get("tier_updated_by") or ""),
@@ -124,20 +126,9 @@ def _with_agent_usage(account: dict, uid: str, profile: dict, db) -> dict:
     return account
 
 
-def set_tier(identifier: str, tier, *, admin_uid: str, note: str = "", db=None) -> dict:
-    db = db if db is not None else db_firestore
-    target_tier = validate_tier(tier)
-    uid = resolve_uid(identifier)
-    note = str(note or "").strip()[:MAX_NOTE_CHARS]
-    now = _utcnow()
-
+def _write_profile(uid: str, patch: dict, db, now: datetime) -> dict:
+    """Merge ``patch`` into the profile and return what stood there before."""
     user_ref = db.collection(USERS_COLLECTION).document(uid)
-    tier_patch = {
-        "tier": target_tier,
-        "tier_updated_at": now,
-        "tier_updated_by": str(admin_uid or ""),
-        "tier_note": note,
-    }
 
     def persist(transaction):
         # The tombstone read and profile write must commit as one unit. This
@@ -152,51 +143,81 @@ def set_tier(identifier: str, tier, *, admin_uid: str, note: str = "", db=None) 
             snapshot = user_ref.get()
         previous = (snapshot.to_dict() or {}) if snapshot.exists else {}
         if transaction is None:
-            user_ref.set(tier_patch, merge=True)
+            user_ref.set(patch, merge=True)
         else:
             try:
-                transaction.set(user_ref, tier_patch, merge=True)
+                transaction.set(user_ref, patch, merge=True)
             except TypeError:
-                transaction.set(user_ref, tier_patch)
+                transaction.set(user_ref, patch)
         return previous
 
     previous = persistence_guard._run_transaction(db, persist)
-    previous_tier = normalize_tier(previous.get("tier"))
     # Erst nach dem Schreiben: sonst koennte ein paralleler Request den alten
     # Wert sofort wieder in den Cache legen.
     invalidate_tier_cache(uid)
+    return previous
 
+
+def _audit(uid: str, db, now: datetime, *, admin_uid: str, note: str, from_tier: str, to_tier: str, **fields) -> None:
     try:
         db.collection(AUDIT_COLLECTION).document(uuid.uuid4().hex).set(
             {
                 "schema_version": 1,
                 "uid": uid,
-                "from_tier": previous_tier,
-                "to_tier": target_tier,
+                "from_tier": from_tier,
+                "to_tier": to_tier,
                 "changed_by": str(admin_uid or ""),
                 "note": note,
                 "changed_at": now,
+                **fields,
             }
         )
     except Exception as exc:
-        # Die Stufe steht bereits; ein fehlendes Audit-Dokument darf den
+        # Die Aenderung steht bereits; ein fehlendes Audit-Dokument darf den
         # Adminvorgang nicht scheitern lassen, muss aber sichtbar sein.
         logging.error("account tier audit write failed category=%s", safe_exception(exc))
 
-    email = ""
+
+def _email(uid: str) -> str:
     try:
-        email = auth.get_user(uid).email or ""
+        return auth.get_user(uid).email or ""
     except Exception:
-        pass
-    account = _serialize(uid, {**previous, **{
+        return ""
+
+
+def set_tier(identifier: str, tier, *, admin_uid: str, note: str = "", db=None) -> dict:
+    db = db if db is not None else db_firestore
+    target_tier = validate_tier(tier)
+    uid = resolve_uid(identifier)
+    note = str(note or "").strip()[:MAX_NOTE_CHARS]
+    now = _utcnow()
+    tier_patch = {
         "tier": target_tier,
         "tier_updated_at": now,
         "tier_updated_by": str(admin_uid or ""),
         "tier_note": note,
-    }}, email=email)
+    }
+    previous = _write_profile(uid, tier_patch, db, now)
+    previous_tier = normalize_tier(previous.get("tier"))
+    _audit(uid, db, now, admin_uid=admin_uid, note=note, from_tier=previous_tier, to_tier=target_tier)
+    account = _serialize(uid, {**previous, **tier_patch}, email=_email(uid))
     account["previous_tier"] = previous_tier
     # The detail view shows the response as it shows a lookup (get_account).
     return _with_agent_usage(account, uid, previous, db)
+
+
+def set_connect_tester(identifier: str, tester: bool, *, admin_uid: str, note: str = "", db=None) -> dict:
+    """Let an account into the test group of the own AI plans, or out of it.
+    Out of it, its open lines end with their next look at the switches."""
+    db = db if db is not None else db_firestore
+    uid = resolve_uid(identifier)
+    now = _utcnow()
+    patch = {"connect_tester": tester is True}
+    previous = _write_profile(uid, patch, db, now)
+    tier = normalize_tier(previous.get("tier"))
+    _audit(uid, db, now, admin_uid=admin_uid, note=str(note or "").strip()[:MAX_NOTE_CHARS],
+           from_tier=tier, to_tier=tier, **patch)
+    return _with_agent_usage(_serialize(uid, {**previous, **patch}, email=_email(uid)), uid, previous, db)
 
 
 def emails_of(uids) -> dict[str, str]:
@@ -249,6 +270,14 @@ def list_elevated_accounts(db=None) -> list[dict]:
     return accounts
 
 
+def list_connect_testers(db=None) -> list[dict]:
+    db = db if db is not None else db_firestore
+    query = _where_equal(db.collection(USERS_COLLECTION), "connect_tester", True).limit(LIST_LIMIT)
+    accounts = sorted((_serialize(doc.id, doc.to_dict() or {}) for doc in query.stream()), key=lambda item: item["uid"])
+    emails = emails_of(account["uid"] for account in accounts)
+    return [{**account, "email": emails.get(account["uid"], "")} for account in accounts]
+
+
 def list_recent_changes(limit: int = 25, db=None) -> list[dict]:
     db = db if db is not None else db_firestore
     query = (
@@ -264,6 +293,8 @@ def list_recent_changes(limit: int = 25, db=None) -> list[dict]:
             "uid": str(data.get("uid") or ""),
             "from_tier": normalize_tier(data.get("from_tier")),
             "to_tier": normalize_tier(data.get("to_tier")),
+            # None: a change of the plan, not of the test group.
+            "connect_tester": data.get("connect_tester"),
             "changed_by": str(data.get("changed_by") or ""),
             "note": str(data.get("note") or ""),
             "changed_at": changed_at.isoformat() if isinstance(changed_at, datetime) else "",

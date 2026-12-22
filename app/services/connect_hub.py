@@ -17,6 +17,7 @@ import base64
 import binascii
 import json
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -38,12 +39,21 @@ HEAD_SECONDS = 30
 # A computer that floods the line is read slower, not cut off.
 MESSAGES_PER_SECOND = 500
 MESSAGE_BURST = 2000
+# How many computers one process holds at the same time (docs/connect.md
+# "Obergrenze" has the measurement). CONNECT_MAX_LINES changes it.
+MOST_LINES = 300
 
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
     "disk_full",
 })
+
+
+def most_lines() -> int:
+    value = os.environ.get("CONNECT_MAX_LINES", "").strip()
+    # A misspelt value must neither shut everyone out nor open the door for all.
+    return int(value) if value.isdecimal() and int(value) > 0 else MOST_LINES
 
 
 class LineError(Exception):
@@ -306,7 +316,29 @@ class Hub:
         self._lock = threading.Lock()
         self._lines: dict[tuple[str, str], Line] = {}
         self._dropped: dict[tuple[str, str], tuple[float, str]] = {}
+        self._next_turn = 0.0
         self.closing = False
+
+    def count(self) -> int:
+        with self._lock:
+            return len(self._lines)
+
+    def has_room(self, token_hash: str) -> bool:
+        """Whether a computer may knock, before anything is read for it. One
+        that is still listed takes its own place. ``register`` has the last word."""
+        return self.count() < most_lines() or self.of_token(token_hash) is not None
+
+    def turn(self, spacing: float, longest: float, now: float | None = None) -> float | None:
+        """How long the next computer waits at the door, None when the queue
+        is too long. After a restart they all come back within half a second."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            wait = max(0.0, self._next_turn - now)
+            # The sum of many small steps is not exact.
+            if wait > longest + 1e-6:
+                return None
+            self._next_turn = now + wait + spacing
+            return wait
 
     def register(self, line: Line, since: float) -> str | None:
         """The newest line of a computer counts; the one before it is told.
@@ -314,10 +346,14 @@ class Hub:
         when its checks began and there was no line yet to end."""
         key = (line.device.uid, line.device.device_id)
         with self._lock:
+            if self.closing:
+                return "shutdown"
             for dropped in (key, (key[0], "")):
                 at, reason = self._dropped.get(dropped, (0.0, ""))
                 if reason and at >= since:
                     return reason
+            if key not in self._lines and len(self._lines) >= most_lines():
+                return "busy"
             previous, self._lines[key] = self._lines.get(key), line
         if previous is not None:
             self._end(previous, "replaced")
