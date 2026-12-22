@@ -30,6 +30,9 @@ else {
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
         { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
       ] } } });
+    } else if (message.type === "control_request" && message.request.subtype === "get_usage") {
+      fs.appendFileSync(path.join(here, "usage.jsonl"), `${JSON.stringify(message.request)}\n`);
+      if (fake.usage) say({ type: "control_response", response: { request_id: message.request_id, ...fake.usage } });
     } else if (message.type === "control_request" && !fake.deaf) {
       if (hanging) done({ subtype: "error_during_execution", is_error: true });
     } else if (message.type === "user") {
@@ -61,6 +64,8 @@ else {
       } else if (asked.includes("odd")) say({ type: "assistant", message: { content: 7 } });
       else if (asked.includes("die")) process.exit(1);
       else {
+        // Seen in every real answer that is paid by a plan.
+        say({ type: "rate_limit_event", rate_limit_info: { status: "allowed", unifiedWindows: { seven_day: { utilization: 0.3, resetsAt: 1900500000 } } } });
         text("hello");
         done();
       }

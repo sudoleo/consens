@@ -25,11 +25,11 @@ export class App {
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
-    this.providers = new Providers({ drivers, paths, log, onChange: () => this.changed() });
+    this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
       profile: () => this.profile(), commands: (id) => this.providers.commands(id),
-      onOutcome: (id, result) => this.providers.outcome(id, result), onChange: () => this.onChange(),
+      onOutcome: (id, result) => this.providers.outcome(id, result), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
     this.api = new Api({
       store: this.store, live: this.live, runs: this.runs, providers: this.providers, log,
@@ -62,6 +62,7 @@ export class App {
   welcome({ providers, version, minimum_version: minimum }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
+    allowed.forEach((id) => this.providers.first(id));
     for (const run of this.runs.running.values()) if (!allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.downSince = 0;
     this.farewell = "";

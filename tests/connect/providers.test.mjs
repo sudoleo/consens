@@ -114,7 +114,7 @@ test("Claude answers twice in one program, takes a note and stops when asked", p
 test("Claude's failures arrive as our own words", posix, async (t) => {
   const fake = program(t, "claude");
   const session = claude(t, fake);
-  assert.deepEqual(await session.ask("limit", collect()), { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000, windows: [{ window: "five_hour", used: 1, resets_at: 1900000000 }] });
+  assert.deepEqual(await session.ask("limit", collect()), { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000 });
   assert.equal((await session.ask("signed out", collect())).code, "signed_out");
   assert.equal((await session.ask("die", collect())).code, "provider_error");
   assert.equal(session.alive, false);

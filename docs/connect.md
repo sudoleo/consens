@@ -117,7 +117,7 @@ Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required,
 providers: {claude: Provider, chatgpt: Provider}}`
 
-`Provider` = `{state, detail, account, plan, models, usage}`
+`Provider` = `{state, detail, account, plan, models, usage, usage_at}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
@@ -126,6 +126,10 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
+- `usage_at`: ISO-Zeit, zu der das Programm diesen Stand gehört hat, oder leer. Beides
+  übersteht einen Neustart des Programms und geht mit dem Abmelden oder einem anderen
+  Konto. Liegt `resets_at` in der Vergangenheit, hat das Fenster neu begonnen, und
+  `used` gilt nicht mehr
 
 ## Einrichten ohne Terminal (Mac)
 
@@ -254,6 +258,10 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
 - `POST /agent` → SSE mit `accepted, started, delta, activity, reset, final,
   error`; `recover_only` liefert den gespeicherten Turn
+- `POST /usage {}` → 200 `{status: "success"}` sofort: Jemand sieht sich den Verbrauch
+  an. Der neue Stand kommt als gewöhnliches `providers` über die Leitung, meist nach
+  weniger als einer Sekunde, spätestens nach 10. Kommt keiner, bleiben `usage` und
+  `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
@@ -368,11 +376,21 @@ aufgehört hat, und umgekehrt.
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
-`settings.json`, `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+
+**Verbrauch.** Jede Antwort bringt den Stand ihres Abos mit; Fenster, die der Anbieter
+dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
+nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
+selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
+als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
+dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
+verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
+verweist auf die Seite „Usage“ in den ChatGPT-Einstellungen. Der Stand ist dort der der
+letzten Antwort.
 
 **Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
 endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei

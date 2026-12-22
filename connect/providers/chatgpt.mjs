@@ -86,12 +86,11 @@ function describe(item, workspace) {
 
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
-  constructor({ workspace, emit, finish, thread, model }) {
-    Object.assign(this, { workspace, emit, finish, thread, model });
+  constructor({ workspace, emit, finish, thread, model, limits = {} }) {
+    Object.assign(this, { workspace, emit, finish, thread, model, limits });
     this.answer = new Answer(emit);
     this.id = "";
     this.usage = null;
-    this.windows = [];
     this.open = "";
     this.error = null;
     this.notes = new Map();
@@ -107,7 +106,10 @@ export class ChatGPTTurn {
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
     } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
-    else if (method === "account/rateLimits/updated") this.windows = planWindows(params.rateLimits);
+    else if (method === "account/rateLimits/updated") {
+      mergeLimits(this.limits, params.rateLimits);
+      this.emit({ k: "limits", windows: planWindows(this.limits) });
+    }
     else if (method === "error" && !params.willRetry) this.error = params.error;
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
@@ -138,7 +140,7 @@ export class ChatGPTTurn {
       return;
     }
     this.emit({
-      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0, windows: this.windows,
+      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
     });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
@@ -146,11 +148,24 @@ export class ChatGPTTurn {
 
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && this.windows.filter((entry) => entry.used >= 1 && entry.resets_at);
+    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
     this.finish({
       k: "failed", code, session: this.thread,
-      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}), ...(this.windows.length ? { windows: this.windows } : {}),
+      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}),
     });
+  }
+}
+
+/**
+ * Codex reports changes only: what is null in them is unchanged, not empty.
+ * Another bucket than `codex` counts one model or one app and says nothing
+ * about the plan.
+ */
+export function mergeLimits(known, update) {
+  if (update?.limitId && update.limitId !== "codex") return;
+  for (const slot of ["primary", "secondary"]) {
+    const change = Object.entries(update?.[slot] || {}).filter(([, value]) => value !== null);
+    if (change.length) known[slot] = { ...known[slot], ...Object.fromEntries(change) };
   }
 }
 
@@ -172,6 +187,7 @@ export class ChatGPTSession {
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
+    this.limits = {};
     this.next = 0;
     privateDir(tmp);
     privateDir(codexHome);
@@ -260,7 +276,7 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {

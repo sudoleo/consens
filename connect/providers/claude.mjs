@@ -16,6 +16,7 @@ export const MINIMUM_CLAUDE = "2.1.345";
 
 const INTERRUPT_GRACE = 5000;
 const ACCOUNT_LIMIT = 30_000;
+const USAGE_LIMIT = 10_000;
 
 /** Whether Claude Code itself says that the plan pays. With any kind of key each word would cost money nobody agreed to. */
 const paidByPlan = (account) => Boolean(account?.subscriptionType) && !account.apiKeySource && (account.apiProvider || "firstParty") === "firstParty";
@@ -109,6 +110,22 @@ export const windowsFrom = (info) => Object.entries(info?.unifiedWindows || {})
     window, used: Math.min(1, Math.max(0, value.utilization)), resets_at: Number(value.resetsAt) || null,
   }));
 
+/**
+ * What the Agent SDK's `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`
+ * sends. Claude Code asks for it itself and no model is involved. Without
+ * `skip_behaviors` it would first read every transcript of the last week.
+ */
+const GET_USAGE = { subtype: "get_usage", skip_behaviors: true };
+
+/** The windows out of its answer, in percent there, or null: the shape may change, and then the last known state stays. */
+export function windowsOf(answer) {
+  const windows = ["five_hour", "seven_day"].flatMap((window) => {
+    const { utilization, resets_at: resetsAt } = answer?.rate_limits?.[window] || {};
+    return Number.isFinite(utilization) ? [{ window, used: Math.min(1, Math.max(0, utilization / 100)), resets_at: Date.parse(resetsAt) / 1000 || null }] : [];
+  });
+  return windows.length ? windows : null;
+}
+
 const ASSISTANT_ERRORS = {
   authentication_failed: "signed_out", oauth_org_not_allowed: "not_eligible", billing_error: "limit_reached",
   rate_limit: "limit_reached", overloaded: "provider_busy", server_error: "provider_busy", model_not_found: "model_unavailable",
@@ -126,7 +143,6 @@ export class ClaudeTurn {
     this.session = "";
     this.error = "";
     this.resetsAt = null;
-    this.windows = [];
     this.thinking = 0;
   }
 
@@ -195,7 +211,7 @@ export class ClaudeTurn {
   }
 
   limits(info) {
-    this.windows = windowsFrom(info);
+    this.emit({ k: "limits", windows: windowsFrom(info) });
     if (info.status === "rejected") {
       this.error = "limit_reached";
       this.resetsAt = Number(info.resetsAt) || null;
@@ -213,7 +229,7 @@ export class ClaudeTurn {
     }
     const usage = event.usage || {};
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0, windows: this.windows });
+    this.emit({ k: "usage", input_tokens: input, output_tokens: usage.output_tokens || 0 });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text || clip(event.result, TEXT_LIMIT), model: this.model, session: this.session });
   }
@@ -221,7 +237,7 @@ export class ClaudeTurn {
   fail(code) {
     this.answer.settle("failed");
     const limit = code === "limit_reached" && this.resetsAt ? { resets_at: this.resetsAt } : {};
-    this.finish({ k: "failed", code, session: this.session, ...limit, ...(this.windows.length ? { windows: this.windows } : {}) });
+    this.finish({ k: "failed", code, session: this.session, ...limit });
   }
 }
 
@@ -257,6 +273,7 @@ export class ClaudeSession {
         onExit();
       },
     });
+    this.replies = new Map();
     // Asked before the first question: afterwards the first words would already be paid for.
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
@@ -270,7 +287,8 @@ export class ClaudeSession {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.settle();
       else this.refuse();
-    } else if (billedToKey(event)) this.refuse();
+    } else if (event.type === "control_response" && this.replies.has(event.response?.request_id)) this.replies.get(event.response.request_id)(event.response.response);
+    else if (billedToKey(event)) this.refuse();
     else if (this.turn) this.turn.message(event);
     // Claude Code went to work on its own, for example because a command of the last answer ended. Nobody asked for that.
     else if (["assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init")) this.lines.kill("SIGKILL");
@@ -322,6 +340,20 @@ export class ClaudeSession {
     return Boolean(this.turn && !this.turn.stopping && this.write(text, { id, text }));
   }
 
+  /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
+  usage(limit = USAGE_LIMIT) {
+    const id = randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => this.replies.get(id)(null), limit);
+      this.replies.set(id, (answer) => {
+        clearTimeout(timer);
+        this.replies.delete(id);
+        resolve(windowsOf(answer));
+      });
+      if (!this.lines.send({ type: "control_request", request_id: id, request: GET_USAGE })) this.replies.get(id)(null);
+    });
+  }
+
   stop() {
     const { turn } = this;
     if (!turn || turn.stopping) return;
@@ -337,26 +369,48 @@ export class ClaudeSession {
   }
 }
 
-/** Asks Claude Code which models the plan offers. Starts no answer and costs nothing. Resolves to null when no plan would pay. */
-export function readClaudeModels({ command, env = childEnv(), cwd = os.tmpdir(), timeout = 20000 }) {
-  return new Promise((resolve) => {
-    const finish = (models) => {
-      clearTimeout(timer);
-      lines.kill();
-      resolve(models);
-    };
-    const timer = setTimeout(() => finish([]), timeout);
-    const lines = new JsonLines(command, [
+/**
+ * Puts questions to a Claude Code that answers about itself only: no model is
+ * asked and nothing is paid. Resolves to the answers that came in time. The
+ * first question is always `initialize`; where no plan would pay, it is the last.
+ */
+async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }, ...more) {
+  const requests = [{ subtype: "initialize" }, ...more];
+  const answers = [];
+  let timer;
+  let lines;
+  await new Promise((resolve) => {
+    timer = setTimeout(resolve, timeout);
+    const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
+    lines = new JsonLines(command, [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
       "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--tools", "",
     ], {
       env, cwd,
       onMessage: (event) => {
-        const { account, models } = event.type === "control_response" ? event.response?.response || {} : {};
-        if (event.type === "control_response") finish(paidByPlan(account) ? claudeModels(models) : null);
+        if (event.type !== "control_response") return;
+        answers.push(event.response?.response || {});
+        if (answers.length === requests.length || !paidByPlan(answers[0].account)) resolve();
+        else next();
       },
-      onExit: () => finish([]),
+      onExit: resolve,
     });
-    lines.send({ type: "control_request", request_id: "models", request: { subtype: "initialize" } });
+    next();
   });
+  clearTimeout(timer);
+  lines.kill();
+  return answers;
+}
+
+/** Which models the plan offers, or null when no plan would pay. */
+export async function readClaudeModels({ timeout = 20_000, ...options }) {
+  const [first] = await inquire({ ...options, timeout });
+  if (!first) return [];
+  return paidByPlan(first.account) ? claudeModels(first.models) : null;
+}
+
+/** How much of the plan is used, or null when Claude Code does not say. */
+export async function readClaudeUsage({ timeout = USAGE_LIMIT, ...options }) {
+  const [, usage] = await inquire({ ...options, timeout }, GET_USAGE);
+  return windowsOf(usage);
 }
