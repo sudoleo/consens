@@ -244,6 +244,7 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         menu_level(page, "checker", "checker:other")
         row = menu.locator(".model-picker-checker-depths")
         assert row.get_by_role("radio", checked=True).get_attribute("data-focus-key") == "checker-depth:work", "the usual one"
+        snap(page, f"40-tiefe-vor-der-wahl-{tag}")
         terms = menu.locator(".model-picker-checker-words p:not([aria-hidden])").first
         expect(terms).to_contain_text(WORK_TOO[language])
         row.locator('[data-focus-key="checker-depth:answer"]').click()
@@ -253,7 +254,6 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
         note, button = menu.locator(".model-picker-checker-depth").bounding_box(), menu.locator('[data-focus-key="checker-start"]').bounding_box()
         assert note["y"] + note["height"] <= button["y"] + 1, "what it means stands above the button"
         assert row.evaluate("row => row.scrollWidth <= row.clientWidth + 1 && [...row.children].every(item => item.scrollWidth <= item.clientWidth + 1)"), "whole words"
-        snap(page, f"40-tiefe-vor-der-wahl-{tag}")
         menu.locator('[data-focus-key="checker-start"]').click()
         page.wait_for_timeout(400)
         menu_level(page, "checker", "checker:other")

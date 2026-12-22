@@ -415,8 +415,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 /* Who checks (plan-checker.js). */
 .model-picker-checker-note { margin: 0; padding: 2px 10px 8px; }
 .model-picker-checker-words { gap: 4px; padding-top: 4px; }
-/* How far it looks: words, the chosen one on a quiet ground. The sentence keeps
-   two lines, so that nothing moves with the choice. */
+/* How far it looks: words, the chosen one on a quiet ground. */
 .model-picker-checker-depth { margin: 7px 10px 2px; padding-top: 9px; border-top: 1px solid var(--line); }
 .model-picker-checker-depths { display: flex; align-items: center; gap: 2px; margin-right: -4px; }
 .model-picker-checker-depth-name { margin-right: auto; color: var(--ink-3); font-size: var(--font-size-xs); }
@@ -424,7 +423,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 @media (hover: hover) and (pointer: fine) { .model-picker-checker-depths > button:hover { color: var(--ink); } }
 .model-picker-checker-depths > button[aria-checked="true"] { background: var(--selected); color: var(--ink); font-weight: var(--font-weight-semibold); }
 .model-picker-checker-depth:has(+ .model-picker-checker-start) { scroll-margin-bottom: 60px; }
-[data-sheet] .model-picker-checker-depth:has(+ .model-picker-checker-start) { scroll-margin-bottom: 84px; }
+[data-sheet] .model-picker-checker-depth:has(+ .model-picker-checker-start) { scroll-margin-bottom: 88px; }
 .model-picker-checker-depth > .model-picker-checker-notes { margin-top: 5px; }
 .model-picker-checker-notes { display: grid; }
 .model-picker-checker-notes > p { grid-area: 1 / 1; margin: 0; }

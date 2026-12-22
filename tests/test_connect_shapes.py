@@ -89,5 +89,5 @@ def test_contract_program_and_server_know_the_same_failures():
     program = re.search(r"FAILURES = \{(.+?)\n\};", (root / "connect" / "frames.mjs").read_text(encoding="utf-8"), re.S)[1]
     codes = {code.strip() for code in listed.split("|")}
     assert codes == set(re.findall(r"^  (\w+):", program, re.M))
-    # Only a review ends with this one, and never the line itself.
-    assert codes == connect_hub.ERROR_CODES | {"review_unreadable"}
+    # Only a review and a halt end with these, and never the line itself.
+    assert codes == connect_hub.ERROR_CODES | {"review_unreadable", "hold_timeout"}
