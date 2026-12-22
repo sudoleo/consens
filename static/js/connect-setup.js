@@ -705,18 +705,7 @@
     appear();
   }
 
-  // --- What is left, from the line at the composer ----------------------------------
-
-  let card = null;
-  function hideUsage() {
-    if (!card) return;
-    const { panel, trigger } = card;
-    card = null;
-    trigger.setAttribute("aria-expanded", "false");
-    if (App.popover?.leave) App.popover.leave(panel, () => { App.popover.unregister(panel); panel.remove(); });
-    else panel.remove();
-  }
-
+  // What is left of a plan, one row per window (model-picker.js).
   function usageRows(device, plan) {
     const windows = connect.usage(device, plan);
     if (!windows.length) return null;
@@ -729,45 +718,6 @@
     }
     return rows;
   }
-
-  function usageParts() {
-    const { pick, provider } = connect.usageOf();
-    if (!pick) return null;
-    const parts = [connect.title(node("h2", "connect-usage-title"), provider.plan), usageRows(pick.device, pick.plan)
-      || node("p", "connect-text is-quiet", t("{provider} hasn’t said yet how much is left.", { provider: provider.name }))];
-    if (pick.device) {
-      parts.push(stateLine(pick.device.online ? "on" : "away", pick.device.online
-        ? t("Runs on {computer}.", { computer: pick.device.name }) : pick.unavailable_reason));
-    }
-    parts.push(link("connect-btn is-light is-small", "Manage usage", provider.usage));
-    return parts;
-  }
-
-  function showUsage(trigger) {
-    if (card?.trigger === trigger) { hideUsage(); return; }
-    hideUsage();
-    const parts = usageParts();
-    if (!parts) return;
-    const panel = node("div", "connect-usage");
-    panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", "What is left of your plan");
-    panel.tabIndex = -1;
-    panel.append(...parts);
-    App.popover?.register(panel, { close: hideUsage });
-    App.popover?.opened(panel, { trigger });
-    App.popover?.menuKeys?.(panel, { close: hideUsage, opener: trigger });
-    trigger.parentElement.append(panel);
-    trigger.setAttribute("aria-expanded", "true");
-    card = { panel, trigger };
-    panel.focus({ preventScroll: true });
-    connect.load().then(() => {
-      const fresh = card?.panel === panel && usageParts();
-      if (fresh && !panel.contains(document.activeElement?.closest?.("a"))) panel.replaceChildren(...fresh);
-    });
-  }
-  document.addEventListener("pointerdown", event => {
-    if (card && !card.panel.contains(event.target) && !card.trigger.contains(event.target)) hideUsage();
-  }, { passive: true, capture: true });
 
   // --- Settings › Connections ----------------------------------------------------------
   // One quiet group per computer, built from the rows of the set-up. A row says
@@ -875,7 +825,7 @@
     const details = node("div", "connect-plan-details");
     details.id = `connect-details-${key}`;
     row.setAttribute("aria-controls", details.id);
-    const facts = usageRows(device, plan) || node("dl", "connect-usage-rows");
+    const facts = node("dl", "connect-usage-rows");
     if (provider.account) {
       const line = node("div", "connect-usage-row");
       line.append(node("dt", "", "Account"), data("dd", "", provider.account));
@@ -1010,7 +960,6 @@
       Object.assign(flow, FRESH, { asked: {}, pairing: null });
       Object.assign(settings, { busy: "", renaming: "", error: "", open: "" });
       closeMenu();
-      hideUsage();
       if (ui?.dialog.open) App.modalDialog.close(ui.dialog);
     }
     renderSettings();
@@ -1042,5 +991,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, usage: showUsage, usageRows });
+  App.connectSetup = Object.freeze({ open, update, handOver, usageRows });
 })();

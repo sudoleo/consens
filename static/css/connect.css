@@ -323,65 +323,26 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
   .plan-card-body { font-size: 0.9375rem; }
 }
 
-/* ---- The composer's line and what it opens ---- */
-:is(.composer-reviewers, .composer-mode-models).own-plan .composer-model-icons { display: none; }
-.composer-reviewers.own-plan .composer-reviewers-label { margin-left: 0; }
-/* The dot and the sentence. What does not fit gives way from the end: the
-   computer's name is cut, and once no useful piece of it is left, its part
-   wraps out of the one visible line and the plan's name stands alone. */
-/* 108px: the dot with "ChatGPT plan". The model's name gives way only then:
-   with a smaller factor it lost a hair at once, and its last word with it. */
-.composer-models > .own-plan { flex: 0 99999 auto; min-width: 108px; max-width: 250px; }
-.composer-models > .own-plan > [data-own-plan] { min-width: 0; }
-[data-own-plan]:is(.composer-reviewers-label, .composer-tool-label):not([hidden]) { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.plan-line-dot, .model-picker-status-dot {
+/* ---- The model's chip in the field ---- */
+.model-picker-status-dot {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--agree);
 }
-.plan-line-dot[data-tone="off"], [data-tone="off"] > .model-picker-status-dot { background: var(--partial); }
-.plan-line-dot:is([data-tone="away"], [data-tone="wait"]), [data-tone="away"] > .model-picker-status-dot { background: var(--ink-3); opacity: 0.6; }
-.plan-line { display: flex; flex-wrap: wrap; min-width: 0; height: 1.5em; overflow: hidden; line-height: 1.5; }
-.plan-line-stay { flex: none; white-space: pre; }
-.plan-line-cut { flex: 1 1 11ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-/* "MacBook Pro isn't reachable": the name comes first and is cut in place. */
-.plan-line:has(> .plan-line-cut:first-child) { flex-wrap: nowrap; }
-.plan-line:has(> .plan-line-cut:first-child) > .plan-line-cut { flex: 0 1 auto; }
+[data-tone="off"] > .model-picker-status-dot { background: var(--partial); }
+[data-tone="away"] > .model-picker-status-dot { background: var(--ink-3); opacity: 0.6; }
+.model-picker-display.is-away .model-picker-display-mark { opacity: 0.45; filter: grayscale(1); }
+/* The empty field says why itself. */
+.input-section:has(#questionInput:placeholder-shown) .agent-composer-notice[data-in-field] { display: none; }
 .model-picker-display-mark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; }
 .model-picker-display-mark :is(img, .model-mark) { width: 15px; height: 15px; object-fit: contain; }
-.composer-models { position: relative; }
-.connect-usage:not([data-sheet]) {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: var(--z-dropdown, 60);
-  width: 288px;
-  padding: 16px;
-  border-radius: var(--radius-lg);
-  background: var(--raise);
-  box-shadow: var(--shadow-popover, 0 8px 30px rgba(20, 22, 26, 0.14));
-}
-/* Field and row clip what stands above them, as for the model menu. */
-.chat-input-container:has(.connect-usage:not([data-sheet])) { overflow: visible; z-index: 60; }
-.chat-input-container .composer-models:has(.connect-usage:not([data-sheet])) { position: relative; z-index: 2; overflow: visible; }
-.connect-usage { display: grid; gap: 12px; text-align: left; outline: none; }
-[data-popover][data-sheet].connect-usage { padding: 0 20px max(env(safe-area-inset-bottom, 0px), 16px) !important; }
-[data-popover][data-sheet].connect-usage > .sheet-grip { width: auto; margin: 0 -20px; }
-[data-popover][data-sheet].connect-usage { gap: 20px !important; align-content: start; }
-[data-popover][data-sheet].connect-usage .connect-usage-title { font-size: 20px; text-align: left; }
-[data-popover][data-sheet].connect-usage .connect-usage-rows { gap: 18px; }
-[data-popover][data-sheet].connect-usage .connect-usage-row { font-size: 1rem; letter-spacing: normal; }
-[data-popover][data-sheet].connect-usage :is(.connect-usage-reset, .connect-state) { font-size: 0.875rem; font-weight: var(--font-weight-regular); letter-spacing: normal; }
-.connect-usage-title { margin: 0; text-align: left; color: var(--ink); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); letter-spacing: var(--tracking-tight); }
 .connect-keep { white-space: nowrap; }
 .connect-usage-rows { display: grid; gap: 10px; margin: 0; }
 .connect-usage-row { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-size: var(--font-size-sm); }
 .connect-usage-row dt, .connect-usage-row dd { margin: 0; color: var(--ink); font-weight: var(--font-weight-regular); }
 .connect-usage-row .connect-usage-reset { grid-column: 1 / -1; color: var(--ink-3); font-size: var(--font-size-xs); }
-.connect-usage > .connect-btn { justify-self: start; }
-.connect-usage .connect-text { margin: 0; color: var(--ink-3); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
 
 /* ---- The model menu in two columns ----
    The rail stands still, only the panel scrolls. Its height is fixed, so the
@@ -436,7 +397,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
   grid-template: minmax(0, 1fr) / 56px minmax(0, 1fr);
   gap: 0;
   /* Head, foot and as many models as the longest side has. */
-  height: calc(174px + var(--rail-rows, 3) * 36px);
+  height: calc(196px + var(--rail-rows, 3) * 36px);
   padding: 0 !important;
   overflow: hidden;
 }
@@ -487,7 +448,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 body:not(.viewer-has-plans) .settings-group.plans-only + .settings-group-title { margin-top: 0; }
 body.viewer-has-plans:not(.viewer-has-workspace) .settings-group.workspace-only + .settings-group-title:not(.workspace-only) { margin-top: 28px; }
 .connect-settings { --connect-surface: var(--ground); --connect-light: var(--well); display: grid; gap: 22px; margin-top: 16px; }
-.dark-mode .connect-settings { --connect-light: color-mix(in srgb, var(--ink) 8%, var(--raise)); }
+.dark-mode .connect-settings { --connect-surface: var(--raise); --connect-light: color-mix(in srgb, var(--ink) 8%, var(--raise)); }
 .connect-devices { display: grid; gap: 26px; margin: 0; padding: 0; list-style: none; }
 .connect-device-head { display: flex; align-items: center; gap: 12px; padding-left: 2px; }
 .connect-device-words { flex: 1; display: grid; gap: 1px; min-width: 0; }
@@ -515,6 +476,7 @@ body.viewer-has-plans:not(.viewer-has-workspace) .settings-group.workspace-only 
 .connect-more:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .connect-more[aria-expanded="true"] { background: var(--selected); }
 .connect-menu { min-width: 190px; }
+[data-sheet] > p.connect-menu-version { padding: 10px 20px 6px; font-size: 14px; }
 p.connect-menu-version { margin: 0; padding: 6px 10px 5px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: var(--line-height-ui); }
 
 .connect-settings .connect-plans { margin-top: 12px; }
@@ -555,7 +517,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
   cursor: pointer;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-.dark-mode .connect-add { background: color-mix(in srgb, var(--ink) 3%, var(--connect-surface)); }
+.dark-mode .connect-settings :is(.connect-plans, .connect-add) { background: color-mix(in srgb, var(--ink) 5%, var(--connect-surface)); }
 .connect-add .connect-icon { display: grid; place-items: center; width: 38px; }
 .connect-add svg { width: 20px; height: 20px; }
 @media (hover: hover) and (pointer: fine) {
@@ -607,6 +569,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 }
 
 @media (max-width: 640px) {
+  .connect-settings :is(.connect-plans, .connect-add) { background: var(--well); }
   .connect-settings .connect-link { display: inline-flex; align-items: center; min-height: 44px; }
   .connect-plan-details { padding-bottom: 6px; }
   .connect-rename { font-size: 16px; min-height: 44px; }
@@ -618,9 +581,9 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 
 /* The dots and checks are drawn with backgrounds, which contrast modes drop. */
 @media (forced-colors: active) {
-  .connect-dot, .plan-card-title::before, .plan-line-dot, .model-picker-status-dot { background: CanvasText; forced-color-adjust: none; }
+  .connect-dot, .plan-card-title::before, .model-picker-status-dot { background: CanvasText; forced-color-adjust: none; }
   .connect-btn, .connect-round, .connect-wait { border: 1px solid ButtonText; }
   .connect-stage, .connect-logo { forced-color-adjust: none; }
   .model-picker-side[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
-  .plan-card, .connect-usage:not([data-sheet]) { border: 1px solid CanvasText; }
+  .plan-card { border: 1px solid CanvasText; }
 }

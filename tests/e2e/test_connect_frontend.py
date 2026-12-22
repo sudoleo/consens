@@ -278,6 +278,7 @@ def leaks(page):
     return seen
 
 
+BESIDE = ":is(#composerModelPicker, #composerReviewers):visible"
 MENU = ".model-picker-menu.is-open"
 
 
@@ -312,14 +313,16 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         now = menu.bounding_box()
         if view[0] > 700:
             field = page.locator(".chat-input-container").bounding_box()
+            assert menu.locator(".model-picker-panel").evaluate("el => el.scrollHeight <= el.clientHeight"), "all of it shows"
             assert abs(now["x"] + now["width"] - field["x"] - field["width"]) < 1.5, "it ends where the field ends"
         assert abs(now["height"] - box["height"]) < (2 if view[0] > 700 else 60) and abs(now["y"] - box["y"]) < (2 if view[0] > 700 else 60)
         menu.get_by_role("option", name="Opus 5.6").click()
         expect(menu).to_have_count(0)
-        line = page.locator(".own-plan:visible").first
-        expect(line).to_have_accessible_name("Claude-Abo auf MacBook Pro")
+        # The field names the mark, the model and its level, nothing beside them.
+        expect(page.locator(BESIDE)).to_have_count(0)
         chip = page.locator(".agent-model-picker .model-picker-display")
-        expect(chip).to_have_attribute("title", "Opus 5.6 antwortet über dein Claude-Abo")
+        expect(chip).to_have_attribute("title", "Opus 5.6 antwortet über dein Claude-Abo auf MacBook Pro")
+        expect(chip).to_have_accessible_name(re.compile("Claude-Abo auf MacBook Pro"))
         assert "prüf" not in chip.get_attribute("aria-label")
         shot(page, f"eingabefeld-{suffix(view)}")
         open_models(page)
@@ -332,17 +335,8 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         shot(page, f"menue-uebrig-{suffix(view)}")
         side(page, "ChatGPT, über dein Abo").click()
         expect(menu.get_by_role("option").first).to_have_text("GPT-5.6 Sol")
+        expect(menu.locator(".model-picker-plan-title")).to_have_text("Nutzt dein ChatGPT-Abo")
         shot(page, f"menue-chatgpt-{suffix(view)}")
-        page.keyboard.press("Escape")
-        page.locator(".own-plan:visible").first.click()
-        expect(page.locator(".connect-usage")).to_contain_text("Fünf-Stunden-Limit")
-        # Every corner is really there: nothing around the popover cuts it off.
-        page.wait_for_function("""() => {
-          const box = document.querySelector('.connect-usage'), r = box.getBoundingClientRect();
-          return [[r.left + 24, r.top + 12], [r.right - 24, r.top + 12], [r.left + 24, r.bottom - 12]]
-            .every(([x, y]) => box.contains(document.elementFromPoint(x, y)));
-        }""")
-        shot(page, f"verbrauch-{suffix(view)}")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
@@ -381,7 +375,7 @@ def test_without_a_plan_the_menu_is_the_known_one(browser, phase4_server):
         assert menu.evaluate("el => [...el.children].map(row => row.className.split(' ').pop())") == [
             "model-picker-section-label", "model-picker-level-option", "model-picker-level-option",
             "model-picker-section-label", "model-picker-level-option"]
-        expect(page.locator(".model-picker-side, .model-picker-display-mark, .plan-line, .own-plan, .plan-chat-mark")).to_have_count(0)
+        expect(page.locator(".model-picker-side, .model-picker-display-mark, .plan-chat-mark")).to_have_count(0)
         assert "Abo" not in menu.inner_text()
         shot(page, "menue-ohne-abo-desktop-hell")
     finally:
@@ -425,11 +419,17 @@ def test_the_pick_stays_while_the_computer_is_away(browser, phase4_server):
         expect(chip).to_contain_text("GPT-5.6 Sol")
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
-        page.locator("#questionInput").fill("Noch da?")
-        expect(chip).to_contain_text("GPT-5.6 Sol")
-        expect(page.locator(".own-plan:visible")).to_have_accessible_name("MacBook Pro ist nicht erreichbar")
-        expect(page.locator('.own-plan:visible .plan-line-dot')).to_have_attribute("data-tone", "away")
+        field, notice = page.locator("#questionInput"), page.locator("#agentComposerNotice")
+        expect(field).to_have_attribute("placeholder", "MacBook Pro ist nicht erreichbar.")
+        expect(notice).to_be_hidden()
+        expect(chip).to_have_class(re.compile("is-away"))
+        expect(chip).to_have_accessible_name(re.compile("MacBook Pro ist nicht erreichbar"))
         shot(page, "eingabefeld-computer-aus-desktop-hell")
+        field.fill("Noch da?")
+        expect(notice).to_contain_text("MacBook Pro ist nicht erreichbar.")
+        expect(notice.get_by_role("button", name="Anderes Modell wählen")).to_be_visible()
+        expect(chip).to_contain_text("GPT-5.6 Sol")
+        shot(page, "eingabefeld-computer-aus-text-desktop-hell")
         open_models(page)
         expect(page.locator(MENU).get_by_role("option")).to_have_count(2)
         expect(page.locator(MENU).get_by_role("option").first).to_be_disabled()
@@ -438,29 +438,23 @@ def test_the_pick_stays_while_the_computer_is_away(browser, phase4_server):
         context.close()
 
 
-def test_a_narrow_field_cuts_the_computers_name_first(browser, phase4_server):
-    name = "MacBook Pro von Friederike im Arbeitszimmer"
-    context, page = open_app(browser, phase4_server, Computer(device(name=name), chats=CHATS, turns={
+def test_a_narrow_field_keeps_mark_and_model(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, turns={
         CHATS[0]["id"]: [turn(7, "Fass zusammen", "Fertig.", plan="claude")]}))
     try:
         page.wait_for_function("() => (window.bookmarksData || []).length === 3")
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{CHATS[0]['id']}")
-        line = page.locator("#composerReviewersLabel .plan-line")
-        seen = {}
+        expect(page.locator(".model-picker-display-mark")).to_be_visible()
         for width in (1280, 700, 390, 320):
             page.set_viewport_size({"width": width, "height": 800})
             page.locator("#questionInput").click()
             page.wait_for_timeout(500)
             shot(page, f"eingabefeld-eng-{width}")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            expect(page.locator(BESIDE)).to_have_count(0)
             assert page.evaluate("""() => { const box = sel => document.querySelector(sel).getBoundingClientRect();
-              return box('#composerReviewersLabel').right <= box('.model-picker-display-mark').left && box('.model-picker-display').right <= box('#sendButton').left + 1; }"""), width
-            seen[width] = line.evaluate("""el => { const box = el.getBoundingClientRect();
-              const [stay, cut] = el.children; const at = node => node.getBoundingClientRect();
-              return { plan: at(stay).right <= box.right + 1 && at(stay).bottom <= box.bottom + 2,
-                name: at(cut).top < box.bottom - 4, cut: cut.scrollWidth > cut.clientWidth + 1 }; }""")
-        assert all(item["plan"] for item in seen.values()), seen
-        assert seen[1280]["name"] and not seen[320]["name"], seen
+              const name = document.querySelector('.agent-model-picker .model-picker-display-text');
+              return box('.model-picker-display').right <= box('#sendButton').left + 1 && name.scrollWidth <= name.clientWidth + 1; }"""), width
     finally:
         context.close()
 
@@ -939,7 +933,7 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
         row.click()
         expect(row).to_have_attribute("aria-expanded", "true")
         details = near.locator(".connect-plan-details")
-        expect(details).to_contain_text(re.compile("Fünf-Stunden-Limit.*Wochenlimit.*Konto", re.S))
+        expect(details).to_contain_text("Konto")
         expect(details.get_by_role("link", name="Nutzung verwalten")).to_have_attribute("href", re.compile("^https://chatgpt.com/"))
         expect(details.get_by_role("button", name=re.compile("Abmelden"))).to_be_visible()
         page.wait_for_timeout(300)

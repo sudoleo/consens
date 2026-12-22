@@ -216,5 +216,7 @@
   "There is no storage space left on your computer.": "Auf deinem Computer ist kein Speicherplatz mehr frei.",
   "Full again at {time}": "Wieder voll um {time}",
   "Full again {time}": "Wieder voll {time}",
-  "Options for {computer}": "Optionen für {computer}"
+  "Options for {computer}": "Optionen für {computer}",
+  "{model} answers through your {provider} plan on {computer}": "{model} antwortet über dein {provider}-Abo auf {computer}",
+  "Using ChatGPT plan": "Nutzt dein ChatGPT-Abo"
 }

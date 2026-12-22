@@ -1648,7 +1648,10 @@
       const wait = LOADING_NOTICE_DELAY_MS - (performance.now() - loadingNoticeSince);
       if (wait > 0) { quiet = true; loadingNoticeTimer = setTimeout(syncComposer, wait); }
     } else loadingNoticeSince = 0;
-    if (notice) notice.hidden = !blocker || quiet;
+    if (notice) {
+      notice.hidden = !blocker || quiet;
+      notice.toggleAttribute('data-in-field', Boolean(blocker?.field));
+    }
     if (message && message.textContent !== window.App.t(blocker?.message || '')) message.textContent = blocker?.message || '';
     if (action) {
       action.hidden = !blocker?.action;
@@ -1670,7 +1673,7 @@
     // to the agent with the card's answer (steer), or, for a key, into the
     // card's key field. Short enough for a phone beside the reviewers
     // ("Write your next message…" ended mid-word). A new chat has the words of every empty field (App.askPlaceholder).
-    input.placeholder = registry.opening() ? 'Ask a follow-up'
+    input.placeholder = blocker?.field ? blocker.field : registry.opening() ? 'Ask a follow-up'
       : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
       ? 'Ask a follow-up' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;

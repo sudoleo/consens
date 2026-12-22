@@ -261,7 +261,7 @@
     const label = menus && view === "start" && !preview && plainStart() && byId("composerModelLabel");
     const now = submit(), typed = !!text.trim();
     const reviewers = label && !label.hidden ? label.textContent.trim() : "";
-    const providers = reviewers && !byId("composerModelPicker")?.matches(".reviewers-off, .own-plan")
+    const providers = reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
       ? byId("composerModelIcons")?.dataset.providers || "" : "";
     return {
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",

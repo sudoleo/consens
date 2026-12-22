@@ -18,7 +18,8 @@
     claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
       title: "Claude, through your plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude" }),
     chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
-      title: "ChatGPT, through your plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT" }),
+      // The words OpenAI asks for wherever its models answer on a plan.
+      title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT" }),
   });
   const ORDER = Object.keys(PROVIDERS);
   const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
@@ -336,7 +337,7 @@
 
   // --- What is left ---------------------------------------------------------
 
-  // What the line at the composer opens (connect-setup.js, the iPhone's menu).
+  // What is left of the chosen plan, for the iPhone's menu.
   function usageOf() {
     const pick = entry(App.agentChat?.pick?.());
     const provider = PROVIDERS[pick?.plan];
@@ -374,7 +375,7 @@
         words: part.reason ? part.reason.replace(/\.$/, "") : t("Runs on {computer}", { computer: device.name }) };
     });
     const row = parts.length ? null : rows().find(item => !item.plan || item.plan === plan);
-    return { plan, title: provider.title, usage: provider.usage, parts, loading: ["idle", "loading"].includes(state.status),
+    return { plan, title: (parts.length && provider.using) || provider.title, usage: provider.usage, parts, loading: ["idle", "loading"].includes(state.status),
       failed: state.status === "failed",
       connect: row && { label: provider.connect, hint: row.hint, run: opener => App.connectSetup?.open({ opener, plan, device: row.device || "" }) } };
   }
@@ -410,25 +411,18 @@
     return element;
   }
 
-  // The words in the reviewers' place at the composer: which plan works, and
-  // where. Where they do not fit, the computer's name gives way first, then
-  // everything but `short` (connect.css .plan-line). `parts`: the sentence as
-  // it may be cut, [stays, cut from its end, stays].
+  // Whose plan answers the next message, for the model's chip: its mark, and
+  // in words the plan and the computer. `away`: it cannot answer now.
   function composer() {
-    // Until the page knows better, the line the last visit ended with.
+    // Until the page knows better, what the last visit ended with.
     const before = App.firstFrame?.plan?.() || null;
     if (!state.known) return before;
     const pick = entry(App.agentChat?.pick?.());
     if (!pick) return null;
-    if (pick.reason === "loading" && before?.plan === pick.plan) return before;
     const provider = PROVIDERS[pick.plan];
-    const name = pick.device?.name || t("Your computer");
-    const away = pick.reason === "offline";
-    const words = t(away ? "{computer} isn’t reachable" : provider.where, { computer: name });
-    const short = t(away ? "Not reachable" : provider.short);
-    const parts = away && words.startsWith(name) ? ["", name, words.slice(name.length)]
-      : words.startsWith(short) ? [short, words.slice(short.length), ""] : ["", words, ""];
-    return { plan: pick.plan, family: provider.family, tone: pick.reason === "loading" ? "wait" : toneOf(pick.reason), parts, words, short, title: "Your next message uses your own plan. See what is left of it." };
+    const away = !pick.available && pick.reason !== "loading";
+    return { plan: pick.plan, family: provider.family, away, computer: pick.device?.name || "",
+      words: away ? pick.unavailable_reason : t(provider.where, { computer: pick.device?.name || t("your computer") }) };
   }
 
   // --- A message that stopped at the plan -----------------------------------
@@ -531,17 +525,18 @@
     return models.find(item => item.first) || models[0];
   }
 
-  // What stands in the way of the next message, for the line at the field.
+  // What stands in the way of the next message. `field`: the reason alone, for
+  // the empty field; once something is written the line under it says it.
   function sendBlocker(value) {
     const pick = entry(value);
     if (!pick || pick.available) return null;
     if (pick.reason === "loading") return { message: "Loading your plans…", loading: true };
-    // The line at the field already says that the computer is away.
-    const message = pick.reason === "offline" ? "It may be asleep or switched off." : pick.unavailable_reason;
-    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { message, action: `connect:${pick.plan}`, label: "Show how" };
-    if (pick.reason === "update") return { message, action: "connect-update", label: "Show how" };
-    if (pick.reason === "unknown") return { message, action: "plans-reload", label: "Try again" };
-    return { message, action: "choose-model", label: "Choose another model" };
+    const field = pick.unavailable_reason;
+    const message = pick.reason === "offline" ? `${field} ${t("It may be asleep or switched off.")}` : field;
+    if (SETUP.has(pick.reason) && pick.reason !== "not_eligible") return { field, message, action: `connect:${pick.plan}`, label: "Show how" };
+    if (pick.reason === "update") return { field, message, action: "connect-update", label: "Show how" };
+    if (pick.reason === "unknown") return { field, message, action: "plans-reload", label: "Try again" };
+    return { field, message, action: "choose-model", label: "Choose another model" };
   }
 
   // --- Chats on the user's computer -------------------------------------------

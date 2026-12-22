@@ -226,39 +226,15 @@
       // The level beside the model's name, only for a model that has one.
       const effort = document.getElementById("agentReasoningEffort");
       if (effort?.dataset.available === "true") look.agentEffort = text(effort.selectedOptions?.[0]);
-      // The user's own plan at the composer (connect.js): whose, and where.
+      // The user's own plan behind that model (connect.js): its mark.
       const plan = window.App.connect?.composer?.();
-      if (plan) look.plan = { plan: plan.plan, family: plan.family, words: plan.words, short: "", parts: plan.parts };
+      if (plan) look.plan = { plan: plan.plan, family: plan.family };
     }
     try { window.localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (_) { /* private mode */ }
   }
-  // The own plan's line: a dot and the sentence in parts, so that a narrow
-  // field cuts the computer's name before anything else (connect.css
-  // .plan-line). Names are the user's, never looked up as texts of the page.
-  function drawPlanLine(node, plan) {
-    const key = JSON.stringify([plan.tone, plan.parts]);
-    if (node.dataset.ownPlan === key) return;
-    node.dataset.ownPlan = key;
-    const dot = document.createElement("span");
-    dot.className = "plan-line-dot";
-    dot.dataset.tone = plan.tone;
-    const line = document.createElement("span");
-    line.className = "plan-line";
-    line.setAttribute("data-i18n-skip", "");
-    plan.parts.forEach((part, index) => {
-      if (!part) return;
-      const piece = document.createElement("span");
-      piece.className = index === 1 ? "plan-line-cut" : "plan-line-stay";
-      piece.textContent = part;
-      line.append(piece);
-    });
-    node.replaceChildren(dot, line);
-  }
-  window.App.drawPlanLine = drawPlanLine;
   function rememberedPlan() {
     const plan = rememberedLook()?.plan;
-    return plan && Array.isArray(plan.parts) && plan.parts.length === 3 && plan.parts.every(part => typeof part === "string")
-      && typeof plan.words === "string" ? { ...plan, tone: "wait" } : null;
+    return typeof plan?.plan === "string" && typeof plan.family === "string" ? { ...plan, words: "", away: false } : null;
   }
   window.App.firstFrame = Object.freeze({
     plan: rememberedPlan,
@@ -767,12 +743,8 @@
       // puts them after), so they are parsed by now.
       const label = document.getElementById("composerModelLabel");
       const plan = agentLook && rememberedPlan();
-      if (label && plan) {
-        drawPlanLine(label, plan);
-        label.parentElement.classList.add("own-plan");
-        label.hidden = false;
-        label.parentElement.setAttribute("aria-label", plan.words);
-      } else if (label && agentLook) {
+      if (label && plan) label.parentElement.hidden = true;
+      else if (label && agentLook) {
         const count = checkedFamilies().length;
         const setting = window.App.words.reviewerSetting();
         const words = window.App.words.reviewing(count, setting);

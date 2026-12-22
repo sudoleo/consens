@@ -1269,8 +1269,6 @@
             // A second click closes: the menu left as this click took the
             // focus from it (model-picker.js focusout).
             if (window.App.popover?.recentTrigger?.(400) === trigger) return;
-            // On the user's own plan the line tells what is left of it.
-            if (trigger.classList.contains("own-plan")) { window.App.connectSetup?.usage(trigger); return; }
             // Eine Folgefrage ist der Default, und die Modelle duerfen dabei
             // jederzeit gewechselt werden (der naechste Lauf nutzt die neue Auswahl).
             const consensusSelect = document.getElementById("consensusModelDropdown");

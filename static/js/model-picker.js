@@ -617,7 +617,10 @@
     if (plan) {
       const { family, name } = window.App.connect.PROVIDERS[plan];
       const { t } = window.App;
-      displayTitle = t("{model} answers through your {provider} plan", { model: selectedLabel, provider: name });
+      const { words = "", away = false, computer = "" } = window.App.connect.composer() || {};
+      const vars = { model: selectedLabel, provider: name, computer };
+      displayTitle = away ? `${t("{model} answers through your {provider} plan", vars)}. ${words}`
+        : t(computer ? "{model} answers through your {provider} plan on {computer}" : "{model} answers through your {provider} plan", vars);
       ariaLabel = `${t(select.getAttribute("aria-label") || "Choose model")}: ${spoken(selectedLabel)}. ${displayTitle}`;
       if (state.displayButton && state.displayButton.dataset.ownPlan !== plan) {
         state.displayButton.querySelector(".model-picker-display-mark")?.remove();
@@ -627,9 +630,11 @@
         state.displayButton.prepend(mark);
         state.displayButton.dataset.ownPlan = plan;
       }
+      state.displayButton?.classList.toggle("is-away", away);
     } else if (state.displayButton?.dataset.ownPlan && select.dataset.catalog === "ready") {
       state.displayButton.querySelector(".model-picker-display-mark")?.remove();
       delete state.displayButton.dataset.ownPlan;
+      state.displayButton.classList.remove("is-away");
     }
 
     if (state.displayButton) {
