@@ -138,7 +138,7 @@ describe('what comes back from a computer', () => {
     const { connect } = await boot();
     const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: { ...SHAPES.turn, unread_notes: [] } });
     expect([...Object.keys(SHAPES.turn), 'unread_notes'].filter(name => !(name in turn)).sort())
-      .toEqual(['agent_usage', 'assistant_response', 'consensus_model', 'deep_search', 'position', 'schema_version', 'selected_models']);
+      .toEqual(['agent_usage', 'assistant_response', 'consensus_model', 'deep_search', 'model_answers', 'position', 'schema_version', 'selected_models']);
   });
 
   it.each(Object.keys(SHAPES.live))('takes over all of a running answer: %s', async name => {
@@ -166,6 +166,18 @@ describe('the pick', () => {
     const pick = connect.entry({ model_id: 'plan:claude:m1', device_id: DEVICE });
     expect(pick).toMatchObject({ device_id: DEVICE, label: 'M1', available: false, reason: 'offline', unavailable_reason: 'MacBook Pro isn’t reachable.' });
     expect(connect.sendBlocker({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ field: 'MacBook Pro isn’t reachable.', action: 'choose-model' });
+  });
+
+  it('is named with its levels before the computers have loaded', async () => {
+    const { w, connect } = await boot();
+    connect.remember({ model_id: 'plan:claude:m1', device_id: DEVICE });
+    w.fetch.mockImplementation(() => new Promise(() => {}));
+    connect.setAccess('u1', null);
+    connect.setAccess('u1', { claude: true });
+    expect(connect.status()).toBe('loading');
+    expect(connect.entry({ model_id: 'plan:claude:m1', device_id: DEVICE })).toMatchObject({ label: 'M1', reason: 'loading',
+      reasoning_available: true, reasoning_efforts: ['default', 'low', 'high'] });
+    expect(connect.owns(connect.entry('plan:claude:m1').id)).toBe(true);
   });
 
   it('does not move to another computer once its own is disconnected', async () => {

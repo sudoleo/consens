@@ -116,6 +116,39 @@ describe('a message on the own plan', () => {
     expect(field.value).toBe('');
   });
 
+  // The answer can end before the page hears that its message was taken.
+  it('knows its own waiting message among them, also without an answer to it', async () => {
+    const { w, streams, send, field } = await boot();
+    const notes = [];
+    const stream = w.streamSSERequest.getMockImplementation();
+    const fetched = w.fetch.getMockImplementation();
+    w.fetch.mockImplementation((url, options) => {
+      if (!String(url).endsWith('/notes')) return fetched(url, options);
+      notes.push(JSON.parse(options.body));
+      return new Promise(() => {});
+    });
+    let end;
+    w.streamSSERequest.mockImplementation(async (url, payload, signal, handlers) => {
+      handlers.activity.receive({ version: 1, step_id: 'completion:0', id: 'completion:0/status', kind: 'status', status: 'working', text: 'Working' });
+      await new Promise(resolve => { end = resolve; });
+      const result = await stream(url, payload);
+      result.data.turn.unread_notes = [{ id: notes[0].note_id, text: 'And the rent?' }];
+      return result;
+    });
+    const running = send('What does the lease say?');
+    await vi.waitFor(() => expect(end).toBeTypeOf('function'));
+    field.value = 'And the rent?';
+    w.App.agentChat.steer();
+    await vi.waitFor(() => expect(notes).toHaveLength(1));
+    expect(notes[0]).toEqual({ text: 'And the rent?', note_id: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    end();
+    await running;
+    await vi.waitFor(() => expect(field.value).toBe('And the rent?'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(field.value).toBe('And the rent?');
+    expect(streams).toHaveLength(1);
+  });
+
   // After a crash of the program, and on a second device: the saved turn
   // alone names them, and something may be typed in the field already.
   it.each([['is empty', '', 'And the rent?'], ['holds a new text', 'New text', 'And the rent?\n\nNew text']])(

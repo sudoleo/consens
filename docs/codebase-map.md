@@ -12565,7 +12565,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
   steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.
   Jeder Aufruf mit einer Chat-ID fragt deshalb zuerst dort. Zurück kommt nur, was in
-  `TURN` und `readData` genannt ist; ein neues Feld im Vertrag muss dort hinein.
+  `TURN` und `readData` genannt ist; ein neues Feld im Vertrag muss dort hinein (`connect.test.mjs` misst es an
+  `tests/fixtures/connect_shapes.json`).
 - `connect-chats.js` (`App.connectChats`): die Zeilen in der Seitenleiste und der
   Zwischenspeicher der letzten 50 (`consensio.planChats.v1`).
 - `connect-setup.js` (`App.connectSetup`): Einrichten, neue Fassung, Settings ›

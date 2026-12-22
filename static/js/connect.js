@@ -173,15 +173,15 @@
 
   // --- The pick -------------------------------------------------------------
 
-  // {uid, device: {provider: id}, label: {model_id: words}}: which computer a
-  // plan was last used on in this browser, and what its model is called while
-  // the list has not come yet. The account setting holds the model alone.
+  // {uid, device: {provider: id}, label: {model_id: words}, efforts: {model_id:
+  // [level]}}: which computer a plan was last used on in this browser, and what
+  // its model is called and can do while the list has not come yet. The account setting holds the model alone.
   function remembered() {
     try {
       const saved = JSON.parse(localStorage.getItem(PICK_KEY) || "null");
-      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label } };
+      if (saved && saved.uid === state.uid) return { uid: saved.uid, device: { ...saved.device }, label: { ...saved.label }, efforts: { ...saved.efforts } };
     } catch (_) { /* no storage, or not ours */ }
-    return { uid: state.uid, device: {}, label: {} };
+    return { uid: state.uid, device: {}, label: {}, efforts: {} };
   }
 
   function remember(value) {
@@ -190,11 +190,13 @@
     const saved = remembered();
     saved.device[found.plan] = found.device.id;
     saved.label = { [found.model_id]: found.label };
+    saved.efforts = { [found.model_id]: found.reasoning_efforts };
     try { localStorage.setItem(PICK_KEY, JSON.stringify(saved)); } catch (_) { /* no storage */ }
   }
 
   function parse(id) {
-    const match = /^plan:(claude|chatgpt):([^#]+)(?:#(.+))?$/.exec(String(id || ""));
+    // Nothing after the "#": the computer is not known yet (entry, while loading).
+    const match = /^plan:(claude|chatgpt):([^#]+)(?:#(.*))?$/.exec(String(id || ""));
     return match ? { plan: match[1], model: match[2], device: match[3] || "", model_id: `plan:${match[1]}:${match[2]}` } : null;
   }
 
@@ -277,8 +279,10 @@
     const wanted = parsed.device || value?.device_id || "";
     const device = deviceFor(parsed.plan, wanted);
     const model = device?.providers[parsed.plan].models.find(item => item.id === parsed.model);
-    const found = entryOf(device, parsed.plan, model || { id: parsed.model, efforts: [] },
-      { label: remembered().label[parsed.model_id] || parsed.model, wanted });
+    const last = remembered();
+    const efforts = last.efforts[parsed.model_id];
+    const found = entryOf(device, parsed.plan, model || { id: parsed.model, efforts: !device && Array.isArray(efforts) ? efforts : [] },
+      { label: last.label[parsed.model_id] || parsed.model, wanted });
     if (state.status === "idle" || state.status === "loading") {
       return { ...found, available: false, reason: "loading", unavailable_reason: "" };
     }
@@ -720,7 +724,7 @@
   function readData(raw, device) {
     if (!record(raw)) return raw;
     const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
-      "has_more", "next_cursor", "file", "files", "seq", "text", "kind", ...FAILURE]);
+      "has_more", "next_cursor", "file", "files", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
     if (record(raw.chat)) data.chat = { id: chatId(device, raw.chat.id) };
     for (const name of ["bookmark", "bookmark_meta"]) if (record(raw[name])) data[name] = readEntry(raw[name], device);
