@@ -5093,6 +5093,28 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("sends nothing by itself after an answer that failed with a part of it saved", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let resolve;
+    window.streamSSERequest = vi.fn(() => new Promise(r => { resolve = r; }));
+    window.sendQuestion = vi.fn();
+    const input = document.getElementById("questionInput");
+    input.value = "Compare the offers";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalled());
+    input.value = "Also the warranty";
+    await window.App.agentChat.steer();
+    resolve({ ok: true, data: { response: "Offer A", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
+      turn: { id: "b".repeat(32), question: "Compare the offers", consensus: "Offer A", mode: "Agent", execution_mode: "agent",
+        status: "failed", agent_failure: { code: "limit_reached", error: "The plan is used up." } } } });
+    await pending;
+    await new Promise(r => setTimeout(r, 20));
+    expect(input.value).toBe("Also the warranty");
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
   it("follows the turn by polling when the stream breaks and ends with its answer", async () => {
     const { window: w, document: d, dom } = bootFollow({ pages: [
       { known: true, done: true, last_seq: 4, events: [
