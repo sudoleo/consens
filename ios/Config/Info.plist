@@ -19,6 +19,67 @@
 	     refuses its ID tokens. Not a secret: an iOS client has none. -->
 	<key>ConsensGoogleClientID</key>
 	<string>891742860423-hpecbv0rpi1ktlvjb3leb6nmdsj6rnlh.apps.googleusercontent.com</string>
+	<!-- The menu of the app's icon (Door.swift, ConsensKit Entrance). The
+	     titles are keys of InfoPlist.xcstrings. -->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>new</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>ShortcutNewChat</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>square.and.pencil</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>history</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>ShortcutHistory</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>clock</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>watches</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>ShortcutWatches</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>eye</string>
+		</dict>
+	</array>
+	<!-- "Open in consens" in the share sheet, for what attachments.js takes.
+	     iOS hands over a copy, never the original. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Attachment</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+				<string>org.openxmlformats.wordprocessingml.document</string>
+				<string>public.plain-text</string>
+				<string>net.daringfireball.markdown</string>
+				<string>public.comma-separated-values-text</string>
+				<string>public.png</string>
+				<string>public.jpeg</string>
+				<string>org.webmproject.webp</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<!-- "consens" as German speakers say and write it to Siri. -->
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Konsens</string>
+		</dict>
+	</array>
 	<!-- Only HTTPS through the system: no export compliance questions. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>

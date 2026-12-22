@@ -23,10 +23,15 @@ public enum Bridge {
     /// The most files one pick may ask for. The page takes two per message;
     /// the bound keeps a request from asking the app to read without end.
     public static let maxPickCount = 10
+    /// The largest file read for the page when iOS opens it with the app;
+    /// the page itself takes less and says so (attachments.js).
+    public static let maxOpenedBytes = 15 * 1024 * 1024
 }
 
 public enum Capability: String, CaseIterable, Codable, Sendable {
     case appearance
+    /// `appearance` also takes `system`: the page follows the phone.
+    case appearanceSystem = "appearance-system"
     case chatControls = "chat-controls"
     /// A page action can take over the editor without replacing the header.
     case chatHeader = "chat-header"
@@ -174,11 +179,18 @@ public struct PickedFile: Codable, Equatable, Sendable {
         let bytes = try Data(contentsOf: url)
         return PickedFile(name: name, mime: mime, size: bytes.count, data: bytes.base64EncodedString())
     }
+
+    var webObject: [String: Any] {
+        var item: [String: Any] = ["name": name, "mime": mime, "size": size]
+        if let data { item["data"] = data }
+        return item
+    }
 }
 
 public enum Appearance: String, Codable, Sendable {
     case light
     case dark
+    case system
 }
 
 /// Only the page knows which surface is in front. A tap requests a change;
@@ -499,11 +511,7 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         if let tokenId { result["tokenId"] = tokenId }
         if let error { result["error"] = error.rawValue }
         if let files {
-            result["files"] = files.map { file in
-                var item: [String: Any] = ["name": file.name, "mime": file.mime, "size": file.size]
-                if let data = file.data { item["data"] = data }
-                return item
-            }
+            result["files"] = files.map(\.webObject)
         }
         return result
     }

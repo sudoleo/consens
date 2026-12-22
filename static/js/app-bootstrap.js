@@ -369,7 +369,8 @@
   // follow it.
   window.App.windowColour = function () {
     if (document.body && window.App.native?.can("appearance")) {
-      window.App.native.setAppearance(document.body.classList.contains("dark-mode") ? "dark" : "light").catch(() => {});
+      const follows = !["dark", "light"].includes(read("theme")) && window.App.native.can("appearance-system");
+      window.App.native.setAppearance(follows ? "system" : document.body.classList.contains("dark-mode") ? "dark" : "light").catch(() => {});
     }
     const installed = window.matchMedia
       && window.matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)");

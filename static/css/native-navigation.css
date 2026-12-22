@@ -954,14 +954,23 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
     & [data-glyph="watch"] { --symbol: var(--answer-icon-watch); }
     & [data-glyph="watching"] { --symbol: var(--answer-icon-watching); }
     & .agent-more-pill { --symbol: var(--answer-icon-more); }
+    & [data-glyph="branch"] { --symbol: var(--answer-icon-branch); }
+    & [data-glyph="side"] { --symbol: var(--answer-icon-side); }
+    & [data-glyph="listen"] { --symbol: var(--answer-icon-listen); }
     &:has(> .agent-copy-pill.is-copied) > .agent-more-pill { --symbol: var(--answer-icon-clear); }
-    & :is(.agent-evidence-icon, .agent-more-pill > .share-pill-icon, [data-answer-action] > .share-pill-icon) {
+  }
+  /* A row this app has no symbol for keeps its own drawing. */
+  @container style(--symbol) {
+    html.native-chat.native-answer-icons :is(.agent-review, .agent-watch-pill-row, .answer-more-menu)
+      :is(.agent-evidence-icon, .agent-more-pill > .share-pill-icon, [data-answer-action] > .share-pill-icon) {
       width: 22px;
       height: 22px;
       background: currentColor;
       mask: var(--symbol) center / contain no-repeat;
       & > * { visibility: hidden; }
     }
+  }
+  html.native-chat.native-answer-icons :is(.agent-review, .agent-watch-pill-row, .answer-more-menu) {
     & .agent-more-pill > .share-pill-icon { width: 18px; height: 18px; }
   }
 }

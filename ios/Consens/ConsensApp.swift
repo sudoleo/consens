@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct ConsensApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
     var body: some Scene {
         WindowGroup {
             if Self.hostsTests {
@@ -31,6 +33,7 @@ struct ShellScene: View {
     /// A widget's link that arrived before the shell existed (a cold start
     /// from the widget): the shell starts on its page instead of `/app`.
     @State private var link: URL?
+    private let door = Door.shared
 
     var body: some View {
         // One expression for both, so that the views stay the same.
@@ -44,13 +47,23 @@ struct ShellScene: View {
             shell = instance
             instance.start(at: link)
             link = nil
+            letIn()
         }
+        .onChange(of: door.waiting, initial: true) { letIn() }
         .onOpenURL { url in
-            if let shell {
+            if url.isFileURL {
+                door.open(file: url)
+            } else if let shell {
                 shell.follow(url)
             } else {
                 link = url
             }
         }
+    }
+
+    private func letIn() {
+        guard let shell, let entrance = door.waiting else { return }
+        door.waiting = nil
+        shell.enter(entrance)
     }
 }

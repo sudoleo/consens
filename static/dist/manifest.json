@@ -1,5 +1,5 @@
 {
-  "sources": "640a8ee87bcf",
+  "sources": "5d0096e2d868",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -156,6 +156,7 @@
     "static/js/motion.js",
     "static/js/native-bridge.js",
     "static/js/native-chat.js",
+    "static/js/native-entry.js",
     "static/js/native-navigation.js",
     "static/js/native-passages.js",
     "static/js/native-quote.js",
@@ -631,13 +632,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.8bdbc5a261a2.js",
+      "src": "/static/dist/head.9de2a203ccff.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.f8f571fc89e4.js",
+      "src": "/static/dist/auth.9128ff2884d4.js",
       "module": false,
       "defer": true
     },
@@ -655,13 +656,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a2ddc0384e95.js",
+      "src": "/static/dist/app.f7c7ab2ce531.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.c52de002ee1f.css",
+    "app": "/static/dist/app.1a84787fea25.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -669,7 +670,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "001f148ae13d",
+      "hash": "c9317c55043e",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -773,18 +774,18 @@
     }
   },
   "previous_assets": [
+    "app.c52de002ee1f.css",
     "app.b003cf6f26eb.css",
-    "app.f669759abd2d.css",
+    "app.a2ddc0384e95.js",
     "app.91da9583ef95.js",
-    "app.b5f8de7ceba7.js",
+    "auth.f8f571fc89e4.js",
     "auth.00ddbeb088bf.js",
-    "auth.bff52ed7bc12.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
     "firebase.8e95099e7fc2.js",
     "firebase.262b8abef43d.js",
+    "head.8bdbc5a261a2.js",
     "head.2344307415dc.js",
-    "head.713d5c452642.js",
     "home.a7f7720c222c.css",
     "home.d5181af61759.css",
     "landing.d4f6c0d074a8.css",

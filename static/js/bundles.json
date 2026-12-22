@@ -105,6 +105,10 @@
           "note": "The iPhone editor and toolbar use the navigation and composer state before the Firebase download. Actions stay with the page."
         },
         {
+          "file": "static/js/native-entry.js",
+          "note": "Siri, Shortcuts, the icon's menu and files opened with the iPhone app. After native-navigation.js and native-chat.js."
+        },
+        {
           "file": "static/js/notices.js",
           "note": "App.toast (the one notice line; App.undoNotice forwards here), App.composerNotice (input mistakes at the composer)."
         },

@@ -75,6 +75,8 @@ final class Shell {
     /// an earlier tap while the latest is on its way.
     @ObservationIgnored private var tap = 0
     @ObservationIgnored private var answeredTap = 0
+    /// A way in from outside that waits for the page.
+    @ObservationIgnored private var entrance: Entrance?
 
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
@@ -182,6 +184,47 @@ final class Shell {
         open(page)
     }
 
+    /// Siri, Shortcuts, the icon's menu or a file opened with the app. What
+    /// the app can show without the page stands there at once.
+    func enter(_ next: Entrance) {
+        launchDictation.invalidate()
+        Presenter.closeBrowser()
+        if phase.failed { retry() }
+        switch next {
+        case .ask(let question) where chat.ask(question): return
+        case .newChat where phase == .covered && start != nil: chat.focusStart(launching: true)
+        case .tab(let tab) where start != nil || (phase == .ready && navigation?.visible == true):
+            Task.immediate { await select(tab) }
+        default:
+            entrance = next.following(entrance)
+            admit()
+        }
+    }
+
+    private func admit() {
+        guard let next = entrance, let detail = next.detail, phase == .ready else { return }
+        // The admin page of a widget's link, say. The next page takes it.
+        guard navigation != nil else {
+            if opening == nil, page.url?.path.hasPrefix(config.home.path) != true { go(home: config.home) }
+            return
+        }
+        entrance = nil
+        Task { [weak self, page] in
+            let taken =
+                try? await page.callJavaScript(
+                    "return !window.dispatchEvent(new CustomEvent(name, {cancelable: true, detail}))",
+                    arguments: ["name": Entrance.eventName, "detail": detail]) as? Bool
+            guard taken != true, let self, let address = next.address(at: config) else { return }
+            go(home: address)
+        }
+    }
+
+    private func go(home url: URL) {
+        entry = config.home
+        forgetStart()
+        open(url)
+    }
+
     /// SwiftUI's web view, once it stands in the window (ShellView).
     func adopt(_ webView: WKWebView) {
         guard self.webView !== webView else { return }
@@ -277,6 +320,7 @@ final class Shell {
         guard phase == .ready, let navigation, let controls = chat.controls else { return }
         if controls.surface != .start || !controls.model.isEmpty { leaveStart() }
         starts.confirm(controls, navigation)
+        admit()
     }
 
     /// The page gets the last tap that the remembered bar took for it.
@@ -322,11 +366,19 @@ final class Shell {
                 guard !phase.failed || retrying else { continue }
                 if phase == .ready { phase = .covered }
                 forgetStart()
-                open(page.url ?? config.home)
+                open(returning)
             } catch {
                 // A failed navigation keeps the page that was there.
             }
         }
+    }
+
+    /// The page as it stood, with its chat: `/app` alone would open the start.
+    /// The words in its field come back with it (composer-drafts.js).
+    private var returning: URL {
+        let url = page.url ?? config.home
+        guard url.path == config.home.path, let chat = chat.controls?.chat, !chat.isEmpty else { return url }
+        return config.home.appending(queryItems: [URLQueryItem(name: "chat", value: chat)])
     }
 
     /// The keyboard's next move, for composer-keyboard.js. Dispatched as an

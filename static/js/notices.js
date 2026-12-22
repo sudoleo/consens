@@ -88,6 +88,7 @@
     const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
       ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
     if (field?.height && field.top < bottomEdge) lift = Math.max(lift, window.innerHeight - field.top + 4);
+    lift += window.App.nativeChat?.aboveField?.() || 0;
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
   }
 

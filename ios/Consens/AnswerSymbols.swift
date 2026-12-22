@@ -10,6 +10,7 @@ enum AnswerSymbols {
             "copy": "square.on.square", "share": "square.and.arrow.up", "notes": "bubble.left",
             "sources": "link", "watch": "eye", "watching": "eye.fill", "more": "ellipsis",
             "clear": "checkmark", "answers": "bubble.left.and.bubble.right", "differences": "arrow.triangle.branch",
+            "branch": "arrow.turn.down.right", "side": "bubble.right", "listen": "speaker.wave.2",
         ]
         let configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
         let format = UIGraphicsImageRendererFormat()
