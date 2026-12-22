@@ -1075,7 +1075,7 @@ ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 |---|---|---|
 | Verbinden mit Stufe | nach dem Browser | nicht verbinden |
 | Zugriff | bei `question: "access"`, bei leerem `most` einmal je Verbindung, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
-| Befehle ohne Rückfrage | bei `question: "commands"`, für die Anbieter in `commands` | nein |
+| Befehle ohne Rückfrage | bei `question: "commands"`, für die Anbieter in `commands`; das Ja nennt sie in `ids` | nein |
 | Ordner (Dialog des Systems) | bei `question: "folder"`; nach einem Fehler noch einmal, mit dem Grund darüber | nein |
 | Gerät mit Name und Zahl | bei `waiting` | nein |
 | Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |
