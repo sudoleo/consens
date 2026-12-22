@@ -11,6 +11,7 @@ import { address, listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
+import { realFolder } from "../../connect/places.mjs";
 import { Terminal, typedPath } from "../../connect/terminal.mjs";
 import { decideHere, onlyLess } from "../../connect/person.mjs";
 import { Browser } from "./browser.mjs";
@@ -55,7 +56,7 @@ test("level, folders and devices from a terminal, with and without a running pro
   assert.equal(app.access.most, "all");
   assert.equal((await run("access", ["folder"]))[0], 0);
 
-  assert.match((await run("folder", [], [project.replace(" ", "\\ ")]))[1], /Freigegeben: .*mein shop$/);
+  assert.match((await run("folder", [], [process.platform === "win32" ? `"${project}"` : project.replace(" ", "\\ ")]))[1], /Freigegeben: .*mein shop$/);
   assert.match((await run("folder", ["."], [], { cwd: user }))[1], /kann consens nicht nehmen/);
   assert.match((await run("folder", [], ["gibt/es/nicht"]))[1], /gibt es nicht/);
   assert.match((await run("folder", [], [""]))[1], /1 {2}.*mein shop[\s\S]*Nichts geändert/);
@@ -152,7 +153,7 @@ test("the window: the same questions as one state, and what it answers", async (
   await say({ do: "folder", path: user });
   await shows(({ decided }) => decided.do === "folder" && decided.error === "blocked");
   await say({ do: "folder", path: path.join(user, "shop") });
-  await shows(({ person }) => person.folders[0]?.path === fs.realpathSync(path.join(user, "shop")));
+  await shows(({ person }) => person.folders[0]?.path === realFolder(path.join(user, "shop")));
 
   const browser = await Browser.make();
   await browser.send(line, "POST /access/devices", { spki: browser.spki, name: browser.name });

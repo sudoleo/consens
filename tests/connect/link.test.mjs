@@ -124,14 +124,19 @@ test("revoked ends for good, disabled ends the answers and looks again later, sh
     const answer = server.request("POST", "/agent", question(chat, "slow"));
     await until(() => answer.text().includes("event: delta"));
     const { lines } = server;
+    const { connect } = app.link;
+    let after = 0;
+    const said = performance.now();
+    app.link.connect = () => { after ||= performance.now() - said; connect.call(app.link); };
     server.tell({ t: "bye", reason });
     await until(() => app.runs.idle);
-    await sleep(120);
-    assert.equal(server.lines, lines);
     assert.ok(app.store.get(chat), "the chats stay");
     assert.equal(readJson(app.paths.status).reason, reason);
-    if (reason === "disabled") await until(() => server.lines > lines && app.link.up);
-    else await sleep(500);
+    if (reason === "disabled") {
+      await until(() => server.lines > lines && app.link.up);
+      // The clock of a timer may be a little ahead of the other one.
+      assert.ok(after >= 0.8 * 400 - 20, `came back after ${after} ms`);
+    } else await sleep(500);
     assert.equal(server.lines, reason === "disabled" ? lines + 1 : lines);
   }
   const { server, app } = await computer(t);

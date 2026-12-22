@@ -9,6 +9,7 @@ import { once } from "node:events";
 
 import { App } from "../../connect/app.mjs";
 import { dropTmp, locate } from "../../connect/paths.mjs";
+import { realFolder } from "../../connect/places.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 
@@ -214,7 +215,8 @@ export async function granted(t, { most = "all", ...options } = {}) {
   assert.equal(await app.access.addFolder(project), "");
   const browser = await (await Browser.make()).approved(app);
   const [folder] = app.access.shown("", {}).folders;
-  return { ...setup, user, project, browser, folder: folder.id };
+  // `given` is what the person chose, `project` where it really is: on Windows a folder has a short name as well.
+  return { ...setup, user, project: realFolder(project), given: project, browser, folder: folder.id };
 }
 
 export async function newChat(server, body = {}) {

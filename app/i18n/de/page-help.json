@@ -157,5 +157,7 @@
   "The model menu with the models from your Claude plan": "Die Modellauswahl mit den Modellen aus deinem Claude-Abo",
   "A chat with a model from the Claude plan on the phone": "Ein Chat mit einem Modell aus dem Claude-Abo am Handy",
   "Your Claude or ChatGPT plan": "Dein Claude- oder ChatGPT-Abo",
-  "Your Claude plan": "Dein Claude-Abo"
+  "Your Claude plan": "Dein Claude-Abo",
+  "The folder is no longer there": "Den Ordner gibt es nicht mehr",
+  "It was moved, renamed or deleted on your computer. Click “Choose a folder” and pick another one. A new chat begins with it.": "Er wurde auf deinem Computer verschoben, umbenannt oder gelöscht. Klick auf „Ordner wählen“ und nimm einen anderen. Damit beginnt ein neuer Chat."
 }

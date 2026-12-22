@@ -183,7 +183,8 @@ Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 [`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, bei PRs mit
 Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
-(`desktop/tests/programs.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
+(`desktop/tests/programs.mjs`), ob Claude Code die
+Regeln für „Dein Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
 gegen einen nachgestellten Server, unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen

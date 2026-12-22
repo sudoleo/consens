@@ -354,7 +354,7 @@ test("a damaged or foreign record leads nowhere", async () => {
 });
 
 test("over the line: the list, the lines and the way back, signed in a folder of the user's own", async (t) => {
-  const { server, app, browser, folder, project: real } = await granted(t);
+  const { server, app, browser, folder, project: real, given } = await granted(t);
   const chat = await newChat(server);
   fs.writeFileSync(path.join(real, "notes.txt"), "mine\n");
   fs.writeFileSync(path.join(real, "alt.txt"), "old\n");
@@ -373,6 +373,9 @@ test("over the line: the list, the lines and the way back, signed in a folder of
   const other = await newChat(server);
   const slow = server.request("POST", "/agent", await browser.sign("POST /agent", question(other, "hush", { project: { id: folder, access: "folder" } })));
   await until(() => app.runs.worksIn(real));
+  for (const name of [given, path.dirname(given), path.join(given, "new")]) assert.ok(app.runs.worksIn(name), name);
+  if (process.platform !== "linux") assert.ok(app.runs.worksIn(given.toUpperCase()));
+  assert.ok(!app.runs.worksIn(path.join(path.dirname(given), "sho")));
   assert.equal((await browser.send(server, `POST ${base}/undo`)).json.code, "busy");
   await app.runs.stop(other, [...app.runs.running.values()][0].request);
   await slow.finish();

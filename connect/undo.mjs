@@ -18,7 +18,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { count, lineDiff, places } from "./diff.mjs";
 import { forgetIn, noSpace, privateDir, readJson, replace, sweep, writeJson } from "./paths.mjs";
-import { within } from "./places.mjs";
+import { overlap } from "./places.mjs";
 import { run } from "./process.mjs";
 import { openNoLinks } from "./workspace.mjs";
 import { Wrote } from "./wrote.mjs";
@@ -209,7 +209,7 @@ export class Undo {
   wrote(job, steps) { job?.wrote.add(steps); }
 
   /** Who works in this folder, above it or in it. */
-  besides(folder) { return [...this.jobs].filter((job) => within(job.folder, folder) || within(folder, job.folder)); }
+  besides(folder) { return [...this.jobs].filter((job) => overlap(job.folder, folder)); }
 
   async copy(job, over) {
     privateDir(job.place);

@@ -914,8 +914,7 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 **Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort: 40 Minuten
 (`HOLD_SECONDS` in `connect/holds.mjs`). Sie liegt unter dem, was gemessen ist (2026-12-22,
 Mac, Claude Code 2.1.355 und Codex 0.179.0, nachgestellte Schnittstelle): Beide hielten
-eine offene Rückfrage 46 Minuten, dann endete die Messung, nicht die Rückfrage; ein Ja
-nach 12 Minuten führte den Befehl bei beiden aus. Danach
+eine offene Rückfrage 45 Minuten, und das Ja danach führte den Befehl bei beiden aus. Danach
 `timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
 „Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
 neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.

@@ -5,7 +5,7 @@ import path from "node:path";
 import { ASK_USER, codexRequest } from "../asking.mjs";
 import { Answer, clip, webSources } from "../answer.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
-import { childEnv, codexAgreed, codexConfig, codexThread, gitIdentity, validEffort, validModel } from "../policy.mjs";
+import { childEnv, codexAgreed, codexConfig, codexThread, GIT_CONFIG, gitConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
 import { VERSION } from "../version.mjs";
 import { typeOf } from "../workspace.mjs";
@@ -202,9 +202,9 @@ export class ChatGPTSession {
     privateDir(tmp);
     privateDir(codexHome);
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, review, baseUrl, gitConfig: access === "folder" ? path.join(tmp, "gitconfig") : "", sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, review, baseUrl, gitConfig: access === "all" ? "" : path.join(tmp, GIT_CONFIG), sshAgent: env.SSH_AUTH_SOCK,
     }));
-    if (access === "folder") writePrivate(path.join(tmp, "gitconfig"), gitIdentity());
+    if (access !== "all") writePrivate(path.join(tmp, GIT_CONFIG), gitConfig(access));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
