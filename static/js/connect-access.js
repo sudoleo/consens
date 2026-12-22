@@ -284,11 +284,20 @@
     return { id: now.id, access: now.access };
   }
 
+  // On its way. Not taken, the message keeps its level for the next try: a
+  // chat that has not begun yet knows none of its own.
+  function going(id, chat, project) {
+    const has = connect.project(chat);
+    if (has?.access === project.access && has.id === project.id) return;
+    picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
+  }
+
   // The computer took a message on this level: it is the chat's now.
   function sent(id, chat, project) {
     const name = lane(id).folders.find(item => item.id === project.id)?.name || connect.project(chat)?.name || "";
     connect.learn(chat, { ...project, name });
-    if (picks.get(chat)?.access === project.access) picks.delete(chat);
+    const pick = picks.get(chat);
+    if (pick?.access === project.access && pick.id === project.id) picks.delete(chat);
     setTimeout(connect.changed);
   }
   const settle = chat => { picks.delete(chat); setTimeout(connect.changed); };
@@ -607,7 +616,7 @@
     if (here) refresh(here.device);
   });
 
-  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, forMessage, sent, settle,
+  App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, forMessage, going, sent, settle,
     draw, value, nativeRow, visible, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),

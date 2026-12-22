@@ -136,7 +136,7 @@ class Station(Computer):
             return super().reach(route)
         if path.endswith("/access"):
             self.patches.append(body["access"])
-            return _json(route, {"project": {"id": "", "name": "", "access": body["access"]}})
+            return _json(route, {"project": {"id": "", "name": "", "access": body["access"], "keyed": True}})
         if path.endswith("/hold") or path.endswith("/undo") or path.endswith("/redo") or path.endswith("/notes"):
             if "proof" in body:
                 refused = self.check(line, body)
@@ -257,8 +257,11 @@ def changed(files=FILES, **more):
 
 
 def saved(view, browser, server, changes, access="folder", **more):
-    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": WEBSITE, "name": "website", "access": access})
+    """A chat that has worked in the user's files, now on `access`."""
+    project = {"id": "", "name": "", "access": access, "keyed": True} if access == "own" else {"id": WEBSITE, "name": "website", "access": access, "keyed": True}
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project=project)
     answer = turn(1, "Bau die Kontaktseite um.", "Die Kontaktseite hat jetzt ein Formular. Das alte Bild habe ich entfernt.", "claude", changes=changes)
+    answer["agent_settings"]["project"] = {"id": WEBSITE, "name": "website", "access": "all" if access == "all" else "folder", "keyed": True}
     station = Station(chats=[row], turns={row["id"]: [answer]}, **more)
     station.changes = changes
     context, page, _ = start(browser, server, view, station)
@@ -440,7 +443,7 @@ def test_an_unknown_phone_writes_into_a_project_chat_only_once_allowed(browser, 
         page.locator("#sendButton").click()
         page.wait_for_function("() => Boolean(window.__asked)")
         [body] = asked(page)
-        assert body["chat_id"] == row["id"] and body["project"] == {"id": WEBSITE, "access": access}
+        assert body["chat_id"] == row["id"] and body["project"] == {"id": WEBSITE if access == "folder" else "", "access": access}
         assert station.check("POST /agent", body) is None
     finally:
         context.close()
@@ -498,6 +501,7 @@ def test_a_message_the_computer_does_not_take(browser, phase4_server):
         page.locator("#sendButton").click()
         panel = page.locator(".plan-card:visible")
         expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
         shot(page, "6-ordner-weg")
         panel.get_by_role("button", name="Zugriff wählen").click()
         expect(page.locator(f'{MENU} [data-focus-key="access:own"]')).to_be_visible()

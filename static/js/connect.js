@@ -795,9 +795,9 @@
 
   function learn(id, raw) {
     const project = readProject(raw);
-    // Once in the user's files, a chat keeps wanting a signature (docs/connect.md
-    // "Unterschrift"), also from a page that learns of a lower level alone.
-    if (project && (project.id || reaches(project) || projects.get(id)?.keyed)) project.keyed = true;
+    // The computer says it (docs/connect.md "Unterschrift"); what this page has
+    // just sent (connect-access.js sent) says so by its level, and it stays.
+    if (project && (reaches(project) || projects.get(id)?.keyed)) project.keyed = true;
     if (project) projects.set(id, project);
     return project;
   }
@@ -875,6 +875,7 @@
 
   // Every request that may carry a signature leaves here.
   async function send(own, init) {
+    if (own.body.project) App.connectAccess?.going(own.device, own.chat, own.body.project);
     const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: own.body, sign: own.sign },
       body => fetch(own.url, { ...init, body }));
     // The level of the message is the chat's from now on.

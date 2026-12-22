@@ -102,6 +102,14 @@ describe('what a message carries', () => {
     expect(App.connect.project(OWN).access).toBe('own');
   });
 
+  it('keeps the level of a first message that was not taken', async () => {
+    const { App } = await boot({ chat: OWN, answer: path => (path === '/agent' ? [409, { code: 'busy' }] : null) });
+    App.connect.learn(OWN, { id: '', name: '', access: 'own' });
+    await App.connect.fetch('/agent', message({ project: project('folder') }));
+    expect(await App.connectAccess.forMessage(DEVICE, OWN)).toEqual(project('folder'));
+    expect(App.connectAccess.value()).toBe('website');
+  });
+
   it('begins another chat for another folder', async () => {
     const { App, calls } = await boot({ chat: OWN });
     App.connect.learn(OWN, { ...project('folder'), id: 'b00000000002', name: 'other' });
@@ -151,7 +159,6 @@ describe('the signature', () => {
 
   it.each([
     ['worked on the whole computer before', [project('all'), project('own')], true],
-    ['has a folder', [{ ...project('folder'), access: 'own' }], true],
     ['is said to want it', [{ ...project('own'), keyed: true }], true],
     ['never left its own folder', [project('own')], false],
   ])('stays with a chat on its own level that %s: %s', async (_, known, keyed) => {

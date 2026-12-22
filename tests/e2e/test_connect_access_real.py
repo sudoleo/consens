@@ -191,6 +191,10 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         expect(answer).to_contain_text('allow={"action":"deny"}', timeout=20000)
         expect(answer).to_contain_text("from the fake plan.", timeout=20000)
 
+        # Turned down, the chat still takes nothing unsigned.
+        page.evaluate("() => App.connectAccess.choose('own')")
+        expect(chip).to_have_count(0)
+
         # Another device of the account: the same number here and there, then it may.
         phone = Device(browser, server, PHONE, pictures, "echt-handy")
         phone.page.locator("#toggleSidebarButton").click()
@@ -210,7 +214,9 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         other.locator("#sendButton").click()
         expect(other.locator("#agentAnswerBody")).to_contain_text("Hello from the fake plan.", timeout=20000)
 
-        # Taken away at any time: what comes next is refused in words.
+        # Back in the folder. Taken away at any time: what comes next is refused in words.
+        other.evaluate("id => App.connectAccess.choose('folder', App.connectAccess.of(id).folders[0])", person.device)
+        expect(other.locator("#composerAccess")).to_contain_text("shop")
         person.does("grant", level="own")
         sends(other, "hello again")
         expect(other.locator("body")).to_contain_text(re.compile("nicht erlaubt|darf dort nicht mehr arbeiten"), timeout=20000)
