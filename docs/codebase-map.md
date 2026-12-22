@@ -12560,12 +12560,20 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und `sidebar-quota.js`, Stile in `static/css/connect.css`. Leere Meldungen
   verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
   Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.
+  Ist der gewählte Rechner offline, fragt `connect.js` nach zwei Sekunden
+  erneut nach, verdoppelt bis 20 Sekunden und prüft bei Rückkehr sofort.
 - `connect.js` leitet die Vorschau aus dem Dateityp ab, auch für gespeicherte
   Antworten. `agent-workspace.js` zeigt SVGs über `ConsensusDiagram.paint`
   und HTML bis 2 MiB über die isolierte Seite `/agent/pages/written`.
   Der Browser lädt die Bytes nur vom verbundenen Rechner. Beim Wechsel in
   den Verlauf bindet `liveTurn.take` die Dateizeile an ihre Turn-ID, damit
   später eintreffende Dateien bei der richtigen Antwort erscheinen.
+  Relative Bildverweise in einer Folgeantwort vergleicht `agent-workspace.js`
+  mit dem zuletzt freigegebenen Bild desselben Pfades aus früheren Antworten
+  dieses Chats. Der Browser lädt nur die Datei-ID des Rechners. Der
+  Markdown-Pfad dient ausschließlich dem Vergleich. Ist der Rechner wieder
+  online, werden fehlgeschlagene Bildabrufe und die bei einem Fehler
+  ausstehende Dateiliste des geöffneten Chats erneut angefragt.
   Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
   `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`

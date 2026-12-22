@@ -115,6 +115,49 @@ def test_chatgpt_files_in_the_answer_and_saved_chat(browser, phase4_server, view
         context.close()
 
 
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_show_it_here_reuses_the_existing_picture_from_this_chat(browser, phase4_server, interrupted):
+    chat = "a" * 32
+    first = turn(1, "Zeichne den Pelikan.", "Hier ist die Datei.")
+    second = turn(2, "Zeig sie mir hier.", "![Pelikan auf dem Fahrrad](Pelikan-auf-Radtour.svg)")
+    computer = Computer(device(), turns={chat: [first, second]})
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        drawing = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><circle cx="40" cy="20" r="15"/></svg>'
+        name = "Pelikan-auf-Radtour.svg"
+        file = {"id": "c" * 32, "name": name, "kind": "vm_file", "mime": "image/svg+xml", "status": "ready",
+                "turn_id": first["id"], "size": len(drawing), "origin": {"source": "vm", "path": name}}
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.route(base, lambda route: _json(route, {"files": [file]}))
+        def serve_picture(route):
+            if interrupted and not restored:
+                return route.abort()
+            return route.fulfill(body=drawing, content_type="application/octet-stream")
+
+        restored = False
+        page.route(base + "/" + file["id"], serve_picture)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        expect(page.locator("#threadHistory .agent-vm-picture")).to_have_count(1)
+        picture = page.locator("#agentAnswer .agent-vm-picture")
+        expect(picture).to_have_count(1)
+        picture.scroll_into_view_if_needed()
+        if interrupted:
+            expect(picture.locator(".agent-vm-picture-failed")).to_be_visible()
+            computer.devices[0]["online"] = False
+            page.evaluate("() => App.connect.load({ force: true })")
+            expect(page.locator("#questionInput")).to_have_attribute("placeholder", "MacBook Pro ist nicht erreichbar.")
+            computer.devices[0]["online"] = restored = True
+        page.wait_for_function("() => document.querySelector('#agentAnswer .agent-vm-picture img')?.naturalWidth > 0", timeout=7000)
+        expect(page.locator("#agentAnswer .blocked-remote-image")).to_be_hidden()
+        assert not any(name in url for url in requests)
+        picture.locator(".agent-vm-picture-open").click()
+        expect(page.locator("#attachmentViewerBody .attachment-viewer-image")).to_be_visible()
+    finally:
+        context.close()
+
+
 def test_html_from_computer_runs_in_the_written_page_sandbox(browser, phase4_server):
     chat = "a" * 32
     answer = turn(1, "Make a page", "Here it is.")

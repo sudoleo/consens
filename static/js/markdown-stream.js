@@ -103,6 +103,14 @@ function neutralizeRemoteMedia(root) {
     // A file name or a path of the agent's VM, never loadable here: an
     // answer whose pictures the app shows itself hides it (agent-workspace.css).
     if (!/^(?:https?:)?\/\//i.test(src)) note.classList.add("is-local-ref");
+    // A follow-up may refer to a picture already shared in this chat.
+    // Keep a relative name for matching only. It must never become a URL.
+    try {
+      const path = decodeURIComponent(src).replace(/^\.\//, "");
+      if (path && !/[:\\?#\x00-\x1f]/.test(path) && !path.split("/").some(part => !part || part === "." || part === "..")) {
+        note.dataset.localPicture = path.normalize("NFC");
+      }
+    } catch { /* malformed escapes leave the blocked image alone */ }
     img.replaceWith(note);
   });
   // Alone on its line (once every image of it is a note), the line goes with it.

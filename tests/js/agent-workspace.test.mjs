@@ -7,11 +7,11 @@ const TURN_ONE = '1'.repeat(32), TURN_TWO = '2'.repeat(32);
 const ANSWER = '<section id="agentAnswer"><div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p></section>';
 
 function reply(files) { return { ok: true, json: async () => ({ files }) }; }
-function boot({ files = [], turn = TURN_TWO, body = ANSWER } = {}) {
+function boot({ files = [], turn = TURN_TWO, body = ANSWER, connect } = {}) {
   const loaded = loadScripts(['static/js/agent-workspace.js'], { body, before(window) {
     window.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
     window.App = {
-      agentChat: { isSelected: () => true }, showPopup: vi.fn(),
+      connect, agentChat: { isSelected: () => true }, showPopup: vi.fn(),
       runRegistry: { isAuthCurrent: () => true, visible: () => null, isExecuting: () => false,
         getSelectedConversationBasis: () => ({ chatId: CHAT, turnId: turn, currentTurn: { id: turn } }) },
       agentGoogle: { refreshActions: vi.fn() },
@@ -776,6 +776,64 @@ describe('private Agent workspace', () => {
     expect(slot.nextElementSibling.id).toBe('oldReview');
     expect(slot.querySelector('img').alt).toBe('bunny.png');
     // The live answer (another turn) has none.
+    expect(document.querySelector('#agentAnswer .agent-vm-picture')).toBeNull();
+    dom.window.close();
+  });
+
+  it.each([false, true])('retries previews on the right computer, failure after reconnect = %s', async late => {
+    const file = { id: 'e'.repeat(32), name: 'chart.png', mime: 'image/png', status: 'ready', kind: 'vm_file', turn_id: TURN_TWO };
+    const devices = [{ id: 'mac', online: false }, { id: 'other', online: false }];
+    let update;
+    const connect = { subscribe: fn => { update = fn; }, devices: () => devices, chat: () => ({ device: 'mac' }) };
+    const { window, document, dom } = boot({ connect });
+    let reject;
+    const pending = new Promise((_, no) => { reject = no; });
+    window.fetch = vi.fn(async url => {
+      if (!url.includes(file.id)) return reply([file]);
+      if (!devices[0].online) return pending;
+      return { ok: true, blob: async () => new window.Blob(['png'], { type: 'image/png' }) };
+    });
+    update();
+    await window.App.agentWorkspace.refresh(CHAT);
+    await vi.waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(2));
+    if (!late) {
+      reject(new Error('offline'));
+      await vi.waitFor(() => expect(document.querySelector('.agent-vm-picture.is-failed')).toBeTruthy());
+    }
+    devices[1].online = true;
+    update();
+    if (!late) expect(document.querySelector('.agent-vm-picture.is-failed')).toBeTruthy();
+    devices[0].online = true;
+    update();
+    if (late) reject(new Error('offline'));
+    await vi.waitFor(() => expect(document.querySelector('.agent-vm-picture img').src).toMatch(/^data:image/));
+    expect(window.fetch).toHaveBeenCalledTimes(3);
+    dom.window.close();
+  });
+
+  it('resolves a repeated picture from the preceding turn, even after a later edit of the same name', async () => {
+    const ids = [TURN_ONE, TURN_TWO, '3'.repeat(32), '4'.repeat(32)];
+    const picture = { name: 'pelican.svg', kind: 'vm_file', mime: 'image/svg+xml', picture: 'svg', status: 'ready' };
+    const files = [0, 2].map(i => ({ ...picture, id: ids[i], turn_id: ids[i] }));
+    const history = '<div id="threadHistory">' + ids.slice(0, 3).map(() =>
+      '<article><div class="answer"></div><div class="row"></div></article>').join('') + '</div>';
+    const { window, document, dom } = boot({ files, body: history + ANSWER, turn: ids[3] });
+    window.App.connect = { chat: id => id === CHAT };
+    window.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+    const ref = '<span class="blocked-remote-image" data-local-picture="pelican.svg"></span>';
+    document.querySelectorAll('.row').forEach((row, i) => {
+      row._answerBody = row.previousElementSibling;
+      if (i === 1) row._answerBody.innerHTML = ref;
+      window.App.agentWorkspace.renderTurnResources(row, ids[i]);
+    });
+    const body = document.getElementById('agentAnswerBody');
+    body.innerHTML = ref + ref + ref.replace('pelican.svg', 'not-shared.svg');
+    await window.App.agentWorkspace.refresh(CHAT);
+    expect([...document.querySelectorAll('.agent-vm-picture')].map(fig => fig._picture.fileId))
+      .toEqual([ids[0], ids[0], ids[2], ids[2]]);
+    expect(body.querySelectorAll('.is-unresolved')).toHaveLength(1);
+    body.innerHTML = ref.replace('pelican.svg', 'other/pelican.svg');
+    await Promise.resolve();
     expect(document.querySelector('#agentAnswer .agent-vm-picture')).toBeNull();
     dom.window.close();
   });
