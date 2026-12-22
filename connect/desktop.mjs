@@ -16,11 +16,11 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 
-import { App, accessOf } from "./app.mjs";
+import { App, accessOf, beginAccess } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
 import { listen, taken, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
-import { PAIR_ERRORS, checkBase, cleanCode, forgetToken, leaving, pair, readDevice, release } from "./pair.mjs";
+import { PAIR_ERRORS, checkBase, cleanCode, forgetToken, leaving, pair, readDevice, release, unwritten } from "./pair.mjs";
 import { decideHere, onlyLess } from "./person.mjs";
 import { changeSettings, readJson } from "./paths.mjs";
 import { run } from "./process.mjs";
@@ -252,8 +252,14 @@ export class Desktop {
 
   /** One after the other: a pause must not meet a connection that is just being made. */
   then(work) {
-    this.order = this.order.then(work).catch((error) => this.log("desktop_failed", { error: error.code || error.name }));
-    return this.order;
+    return this.next(work).catch((error) => this.log("desktop_failed", { error: error.code || error.name }));
+  }
+
+  /** The same for whoever has to know when it went wrong. */
+  next(work) {
+    const done = this.order.then(work);
+    this.order = done.catch(() => {});
+    return done;
   }
 
   receive(line) {
@@ -348,14 +354,23 @@ export class Desktop {
         arrival?.settle({ over: true });
       } else {
         this.log("paired", {});
-        await this.then(async () => {
+        await this.next(async () => {
           // What still works for the connection before ends first, and what that one was allowed is over.
           await this.close();
-          accessOf(this.paths, readDevice(this.paths)).begin(attempt.level, typed ? null : device.browser);
-          this.set("paused", false);
+          try {
+            // Connected anew somewhere else meanwhile: that one goes on, and what was chosen here is over.
+            if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
+            this.set("paused", false);
+          } catch (error) {
+            // Without what was chosen there is no connection either: nobody would know what holds.
+            await this.leave(device);
+            this.begin();
+            throw error.code === "network" ? error : unwritten(error);
+          }
           this.unfinished = null;
-          this.attempt = null;
           this.begin();
+          this.attempt = null;
+          this.tell();
         });
         over("done");
         arrival?.settle({ to: `${this.base}/app?connect=done` });
@@ -452,11 +467,14 @@ export async function desktop({ input = process.stdin, output = process.stdout, 
   widenPath();
   const program = new Desktop({ ...options, send: (text) => output.write(`${text}\n`) });
   output.on("error", () => {});
-  if (!await program.start()) return ALREADY;
+  // On a full disk the start waits. What the app says meanwhile waits as well, and when it goes this program does.
+  const begun = program.start();
   const lines = readline.createInterface({ input });
-  lines.on("line", (line) => (async () => program.receive(line))().catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
+  lines.on("line", (line) => begun.then((mine) => (mine ? program.receive(line) : undefined)).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
   lines.on("close", () => program.finish(0));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => program.finish(0));
+  const over = await Promise.race([begun.then((mine) => (mine ? null : ALREADY)), program.ended]);
+  if (over !== null) return over;
   survive(program.log);
   const code = await program.ended;
   await program.stop();

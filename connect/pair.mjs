@@ -82,7 +82,7 @@ async function post(base, address, body, request) {
 /** What went wrong, in words the person can do something about. */
 export const PAIR_ERRORS = ["invalid_code", "too_many_computers", "rate_limited", "disk_full", "not_writable"];
 
-const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
+export const unwritten = (error) => Object.assign(new Error("unwritten"), { code: noSpace(error) ? "disk_full" : "not_writable" });
 
 /**
  * Takes the computer off the list at consens, asked once and not for long: here
@@ -156,7 +156,7 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
       throw unwritten(error);
     }
     sweep(paths.left);
-    return { ...device, browser };
+    return { ...device, dir: accountDir(paths, key), browser };
   } finally {
     room.drop();
   }
@@ -212,6 +212,25 @@ function readBoth(paths) {
 export function readDevice(paths) {
   const [device, left] = readBoth(paths);
   return device && !left && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
+}
+
+const HELD_FOR = 200;
+
+/**
+ * Whether this is still the connection the computer has. Everything that asks
+ * for that asks here. Where nobody can say, it is not: a virus scanner holds a
+ * file for a moment, but whatever takes longer stops the work.
+ */
+export function connectedAs(paths, { token } = {}) {
+  for (const end = Date.now() + HELD_FOR; token;) {
+    try {
+      return readDevice(paths)?.token === token;
+    } catch {
+      if (Date.now() > end) return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+  return false;
 }
 
 /** A connection that is over while its token could not be taken out yet. */

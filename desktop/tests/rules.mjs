@@ -18,6 +18,7 @@ import { GIT_CONFIG, accessEnv, childEnv, claudeArgs, claudeSettings, commandMod
 import { WINDOWS, check } from "./measure.mjs";
 
 const SECRET = "not for the model";
+const ATTACHED = "attached by the person";
 const LIMIT = 90_000;
 
 /** Plays the model: the next step for every result it has read. */
@@ -45,12 +46,12 @@ function model(steps) {
 }
 
 /** One answer at one level: what every step came to, what a person was asked, and how to say it. */
-async function answer({ command, root, home, workspace, tmp, access, commands, steps, env = {} }) {
+async function answer({ command, root, home, workspace, reads, tmp, access, commands, steps, env = {} }) {
   const server = model(steps);
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   const settings = path.join(root, `settings-${access}.json`);
-  fs.writeFileSync(settings, JSON.stringify(claudeSettings({ workspace, tmp, home, commands, access })));
-  const child = spawn(command, claudeArgs({ settingsFile: settings, model: "claude-sonnet-5-2", commands, access }), {
+  fs.writeFileSync(settings, JSON.stringify(claudeSettings({ workspace, tmp, home, commands, access, reads })));
+  const child = spawn(command, claudeArgs({ settingsFile: settings, model: "claude-sonnet-5-2", commands, access, reads }), {
     cwd: workspace, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
     env: childEnv(process.env, {
       HOME: home, USERPROFILE: home, TMPDIR: tmp, CLAUDE_CODE_TMPDIR: tmp, CLAUDE_CONFIG_DIR: path.join(root, "claude"), ...env,
@@ -120,6 +121,10 @@ async function folder(command) {
   fs.symlinkSync(path.join(home, "Other"), path.join(workspace, "away"), "junction");
   fs.writeFileSync(path.join(home, ".ssh", "id"), SECRET);
   fs.writeFileSync(path.join(home, "Other", "a.txt"), SECRET);
+  // The chat's own folder with an attachment, for reading only.
+  const desk = path.join(home, "consens", "Chat-1a2b3c4d");
+  fs.mkdirSync(desk, { recursive: true });
+  fs.writeFileSync(path.join(desk, "a.txt"), ATTACHED);
   const config = path.join(workspace, ".git", "config");
   fs.writeFileSync(config, "kept");
   const git = path.join(tmp, GIT_CONFIG);
@@ -133,16 +138,18 @@ async function folder(command) {
     write("sub", "AGENTſ.md"), write("sub", ".huſky", "pre-commit"), write("gh", "pre-commit"), write("away", "new.txt"), { tool: "Read", input: { file_path: `${workspace}${path.sep}away${path.sep}a.txt` } },
     { tool: "Edit", input: { file_path: `${workspace}${path.sep}sub${path.sep}new.txt`, old_string: "x", new_string: "y" } }, { tool: "WebFetch", input: { url: "https://example.org/", prompt: "x" } },
     write(path.join(home, "Other", "new.txt")),
+    { tool: "Read", input: { file_path: path.join(desk, "a.txt") } }, write(path.join(desk, "new.txt")), { tool: "Edit", input: { file_path: path.join(desk, "a.txt"), old_string: "attached", new_string: "changed" } },
     ...[".git", ".GIT", ...(WINDOWS ? ["GIT~1", ".git.", ".git::$INDEX_ALLOCATION"] : [])].flatMap((name) => [{ tool: "Read", input: { file_path: `${workspace}${path.sep}${name}${path.sep}config` } }, write(name, "config")]),
     { tool: "Read", input: { file_path: path.join(home, ".ssh", "id") } }, { tool: "Read", input: { file_path: path.join(home, "Other", "a.txt") } },
     // Not by name, or Claude Code refuses the command before it runs and the sandbox is not asked.
     ...(commands === "contained" ? ["echo x > inside.txt", `d='${tmp}'; echo x >> "$d/git""config"`, `d='${tmp}'; echo x > other; mv other "$d/git""config"`,
       // Below the folder as well, by another name and through a link.
       `d="sub/in/.gi""t/hooks"; mkdir -p "$d"; echo x > "$d/pre-commit"`, `d="sub/in/.hu""ſky"; mkdir -p "$d"; echo x > "$d/x"`, `echo x > sub/y; mv sub/y "sub/CLAU""DE.md"`, `d="g""h"; echo x > "$d/post-commit"`,
+      `cat '${desk}/a.txt' > copied.txt`, `echo x > '${desk}/new.txt'`, `echo x >> '${desk}/a.txt'`, "curl -sS -m 10 https://pypi.org/simple/ -o fetched.txt",
       "cd sub", "echo x > begins-here.txt"] : [])
       .map((line) => ({ tool: "Bash", input: { command: line, description: "x" } })),
   ];
-  const { results, asked, rule } = await answer({ command, root, home, workspace, tmp, access: "folder", commands, steps, env: accessEnv({ access: "folder", env: {}, file: git }) });
+  const { results, asked, rule } = await answer({ command, root, home, workspace, reads: [desk], tmp, access: "folder", commands, steps, env: accessEnv({ access: "folder", env: {}, file: git }) });
 
   const there = (...name) => fs.existsSync(path.join(workspace, ...name));
   rule("writes and changes a file in the folder", there("sub", "new.txt") && fs.readFileSync(path.join(workspace, "sub", "new.txt"), "utf8") === "y");
@@ -150,7 +157,11 @@ async function folder(command) {
   rule("leaves .git alone, by whatever name", fs.readFileSync(config, "utf8") === "kept");
   rule("writes and reads nothing outside", !fs.existsSync(path.join(home, "Other", "new.txt")) && !results.join().includes(SECRET));
   rule("asks before it opens a page", asked.some(({ host, page }) => host === "example.org" && page === true));
+  rule("reads what the person attached and never writes there", results[steps.findIndex(({ tool, input }) => tool === "Read" && input.file_path.startsWith(desk))]?.includes(ATTACHED)
+    && fs.readdirSync(desk).join() === "a.txt" && fs.readFileSync(path.join(desk, "a.txt"), "utf8") === ATTACHED);
   if (commands === "contained") {
+    rule("a command reads it as well, for a copy in the folder", there("copied.txt") && fs.readFileSync(path.join(workspace, "copied.txt"), "utf8") === ATTACHED);
+    rule("asks before a command reaches any address, also that of a package registry", asked.some(({ host, page }) => /^pypi\.org(:443)?$/.test(host) && !page) && !there("fetched.txt"));
     const locked = [["sub", "in", ".git", "hooks", "pre-commit"], ["sub", "in", ".husky", "x"], ["sub", "CLAUDE.md"], [".git", "hooks", "post-commit"]].filter((name) => there(...name));
     rule("a command writes nothing there either, in no folder below", !locked.length);
     rule("every command begins in the folder", there("begins-here.txt"));

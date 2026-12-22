@@ -674,7 +674,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
   den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
   Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
-  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus.
+  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
+  auch Seiten, außer auf [„Deine Ordner“](#an-echten-projekten-arbeiten).
 - Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
   Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
   Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
@@ -721,6 +722,10 @@ aufgehört hat, und umgekehrt.
 
 ## An echten Projekten arbeiten
 
+**Im Projekt des Nutzers schreibt, verschiebt und löscht consens nie selbst etwas.** Das tut nur
+das Programm des Anbieters, in den Grenzen unten. Deshalb kann consens Änderungen an Dateien
+auch nicht zurücknehmen. Git oder ein Backup kann es.
+
 Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
 gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
 
@@ -735,16 +740,23 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 einmal nach dem Update. Bis dahin gilt `own`. Der Server und die Seite können sie
 nicht setzen, es gibt dafür keine Route.
 
+Was beim Koppeln gewählt wird, gilt nur für die Verbindung, die daraus entstanden ist. Geprüft
+und geschrieben wird das unter einer Sperre (`beginAccess` in `connect/app.mjs`). Lässt es sich nicht
+eintragen, gibt es auch die Verbindung nicht.
+
 Die Datei gehört zu einer Verbindung (`connection`, die Kennung des Computers bei
 consens). Nach dem neuen Verbinden gilt nichts, was unter der vorigen erteilt war, nur die
 Ordnerliste bleibt. Den Wechsel trägt allein das Koppeln ein (`Access.begin`). Ein
 Programm, das noch mit der vorigen Verbindung arbeitet, liest den Stand vor jedem Start neu,
-beginnt dann nichts mehr, auf keiner Stufe, und schreibt die Datei nicht. Hört es
+beginnt dann nichts mehr, auf keiner Stufe, und schreibt die Datei nicht. Ob eine Verbindung
+noch die dieses Computers ist, beantwortet allein `connectedAs` in `connect/pair.mjs`; lässt
+es sich nicht lesen, heißt das nein. Hört das Programm
 `bye revoked`, löscht es nur seine eigene Verbindung aus `device.json`, nie eine neuere.
 
 Jede Änderung liest die Datei unter einer Sperre neu und ändert nur, was gemeint war
 (`locked` in `connect/paths.mjs`): Wer zugleich einen Ordner hinzufügt, holt keine höhere
-Stufe zurück. Eine Sperre, deren Programm nicht mehr lebt, gilt nicht.
+Stufe zurück. Eine Sperre gilt, solange ihr Programm lebt, wie alt sie auch ist. Ohne Sperre,
+auch auf einer vollen Platte, ändert sich nichts.
 
 **Welche Ordner gehen.** Nie: Laufwerke, Benutzerordner, Systemordner, Ordner mit Programmen
 oder Schlüsseln, und kein Ordner, der einen davon enthält; ebenso die für alle Benutzer
@@ -752,34 +764,58 @@ gemeinsamen (temporäre Ordner, `/Users/Shared`, `C:\Users\Public`). Ein Ordner 
 bei den gemeinsamen. Geprüft wird der echte Pfad, beim Wählen, bei jeder Nachricht und
 noch einmal, unmittelbar bevor Anhänge abgelegt werden und das Anbieterprogramm beginnt.
 Während einer Antwort prüft das Programm vor jedem Ja (Datei, Befehl, Adresse) wieder, ob der
-Ordner noch derselbe und noch erlaubt ist, und alle 30 s auch ohne Anlass. Namen vergleicht es
-überall gleich und so weit wie das großzügigste Dateisystem (`plainName` in
-`connect/places.mjs`: Groß- und Kleinschreibung, Unicode-Formen); Kurznamen von Windows
-zählen als gesperrt.
+Ordner noch derselbe und noch erlaubt ist, und alle 30 s auch ohne Anlass, ebenso bei einem
+Anbieterprogramm, das für die nächste Frage bereitsteht. Sonst endet es. Gesperrte Namen vergleicht
+es überall gleich und so weit wie das großzügigste Dateisystem (`plainName` in
+`connect/places.mjs`: Groß- und Kleinschreibung, Unicode-Formen, unsichtbare Zeichen);
+Kurznamen von Windows zählen als gesperrt. Ob etwas im Ordner liegt, sagt das Dateisystem und
+nicht der Name (`lies`).
 
 Erteilt ist ein Pfad: Ein neu geklontes Projekt am selben Platz fragt nicht noch einmal.
 **Eine Antwort gehört dagegen zu genau dem Ordner, in dem sie begonnen hat** (`identityOf` in
 `connect/identity.mjs`: Inode und Entstehungszeit, ohne die Nummer des Laufwerks, die ein
-Neustart ändern kann). Liegt dort inzwischen ein anderer, beginnt nichts (`folder_gone`), am
-Ende gibt es keine Dateiliste, und Zurücknehmen und Wiederholen fassen nichts an (409
-`undo_unavailable`).
+Neustart ändern kann). Liegt dort inzwischen ein anderer, beginnt nichts, eine laufende Antwort
+endet (`folder_gone`), und es gibt keine Dateiliste.
 
 **Was auf `folder` niemand schreibt:** Dateien, die spätere Antworten oder Git steuern
 (`CLAUDE.md`, `AGENTS.md`, `.claude`, `.git`, `.husky` und ähnliche, `STEERING_FILES` und
 `GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
 für ein Repository hält, auch ohne den Namen `.git`. Das gilt in jedem Unterordner und zählt
 für den genannten wie für den echten Pfad. Jede Datei, die Claude dort schreiben will, sieht
-das Programm einzeln an (`mayWrite` in `connect/asking.mjs`).
+das Programm einzeln an (`mayWrite` in `connect/asking.mjs`). Eine Datei mit einem zweiten Namen
+(Hardlink) kann zugleich anderswo liegen: Die Dateiwerkzeuge schreiben sie nicht, und ein Befehl,
+der sie nur liest, fragt trotzdem, wo Befehle fragen.
 
-**Seiten auf `folder`:** Claude fragt vor der ersten Seite jeder Adresse, denn eine Adresse kann
-forttragen, was die KI gelesen hat. Ein Ja gilt für diese Adresse in diesem Chat. Was ein Befehl
-erreichen darf, ist davon getrennt. Die Suche fragt nicht, bei keinem der beiden Anbieter.
+**Anhänge** legt das Programm auf `folder` und `all` mit Ordner nicht ins Projekt, sondern in den
+eigenen Ordner des Chats unter `~/consens`. Den darf die Antwort lesen, auch mit Befehlen, und
+nie beschreiben. Die KI erfährt, wo er liegt, und kopiert eine Datei auf Wunsch selbst ins
+Projekt. Weitere Ordner zum Lesen nennt nur das Programm (`reads` in `runs.start`), nie eine
+Nachricht. Es gehen nur Ordner, die es selbst für einen seiner Chats angelegt hat, geprüft bei jeder
+Antwort (`readable` in `connect/runs.mjs`).
+
+**Seiten auf `folder`:** Claude fragt vor der ersten Seite einer Adresse, denn eine Adresse kann
+forttragen, was die KI gelesen hat. Ein Ja gilt für diese Adresse in diesem Chat. Ausgenommen sind
+einige Adressen mit Dokumentation (etwa `docs.python.org`), die Claude Code nach seiner eingebauten
+Liste ohne Frage öffnet; das lässt sich nicht einstellen. Was ein Befehl
+erreichen darf, ist davon getrennt: Hier fragt jede Adresse einmal, auch die der Paketregister, die
+auf `own` offen sind. Die Suche fragt nicht, bei keinem der beiden Anbieter.
+ChatGPT fragt nie nach einer Seite: Auf dieser Stufe sucht und liest es nur in der Kopie des
+Webs, die OpenAI selbst hält, und kennt deshalb nicht immer das Neueste. `web_search =
+"cached"` reicht dafür nicht. Laufen Befehle mit den Rechten des Nutzers, macht Codex daraus
+„live“ (gemessen, 0.179.0). Deshalb steht am Anbieter dazu `external_web_access = false`.
 
 **Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
-Nach dem Hochstufen fehlt es in den Anweisungen, nach dem Herunterstufen bleibt es weg.
+Nach dem Hochstufen steht es in keiner Anfrage mehr, nach dem Herunterstufen bleibt es weg:
+- Claude Code schickt beim Fortsetzen sonst die Anweisungen vom Anfang der Sitzung wieder mit.
+  `--system-prompt-snapshot off` lässt immer die gelten, die dieser Start mitbringt.
+- Codex behält sie im Thread. War das Gedächtnis dabei (`memory` an der Sitzung des Chats),
+  beginnt ein neuer mit dem Verlauf aus der Ablage hier. Sonst läuft der Thread weiter.
 
-**Ein „Immer“** gilt auf der Stufe und in dem Ordner, in dem es gesagt wurde: Mit jedem Wechsel
-der Stufe beginnt die Liste von vorn.
+Was die KI im Chat selbst daraus gesagt hat, bleibt im Verlauf. `desktop/tests/levels.mjs`
+prüft das an den Anfragen der echten Programme.
+
+**Ein „Immer“** gilt auf der Stufe, in dem Ordner und unter der Verbindung, in denen es gesagt
+wurde: Mit jedem Wechsel der Stufe und nach jedem neuen Verbinden beginnt die Liste von vorn.
 
 **Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
 hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
@@ -913,11 +949,9 @@ auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/acces
   Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
   etwas anderes genommen.
 - Hochstufen gilt mit der nächsten Nachricht.
-- Mehrere Chats dürfen zugleich im selben Ordner arbeiten, auch in einem Ordner darin
-  (zum Rückgängig siehe [unten](#geänderte-dateien)).
+- Mehrere Chats dürfen zugleich im selben Ordner arbeiten, auch in einem Ordner darin.
 
-Auf `folder` und `all` brauchen auch Notizen (`…/notes`) und Rückgängig eine
-Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
+Auf `folder` und `all` brauchen auch Notizen (`…/notes`) eine Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
 (Weitermachen, Nachricht an einen Helfer): `Access.admit()` in `connect/access.mjs`
 aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
 auf jeder Stufe ohne aus:
@@ -1019,7 +1053,7 @@ fragt später) und `person <JSON>` in einer Zeile:
 | `grant` | `level` | so weit dürfen die Chats höchstens; niedriger gilt sofort |
 | `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
 | `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
-| `commands` | | Ja zu `question: "commands"`: Befehle der genannten Anbieter erlauben |
+| `commands` | `ids` | Ja zu `question: "commands"`: Befehle genau der Anbieter erlauben, die das Fenster nannte (`commands`); fragt die Frage inzwischen nach anderen, `over` |
 | `approve`, `decline` | `id` | wartendes Gerät; `decline` ohne `id`: Nein zu `question` |
 | `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
 
@@ -1031,7 +1065,8 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 Koppelt jemand im Terminal, geht dasselbe Fenster auf, mit der Adresse des Kontos und
 leerem `browser`: Dabei wird kein Browser freigegeben. War der Computer schon verbunden, steht
 `pairing` neben dem gefüllten `account` der bisherigen Verbindung, und die endet erst mit dem Ja.
-Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Wie es
+Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Ließ sich nach
+dem Ja die Stufe nicht eintragen, steht der Grund in `error`, und verbunden ist dann keiner. Wie es
 ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 
 **Die Fenster der App** (`desktop/src/questions.rs`, `view.rs`), immer nur eines:
@@ -1065,109 +1100,50 @@ ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
 ### Geänderte Dateien
 
 `turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet. Fehlt, wenn
-die Antwort dort nichts geändert hat:
+sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"],
-          sure?: false, kept?: "large" | "linked" | "newer" | "unsure" | "failed"}],
- more: 0, undo: "ready" | "undone" | "", note?: "large" | "space" | "shared"}
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"]}],
+ more: 0}
 ```
 
 `path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
 `added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
 `rights`: Die Rechte der Datei vorher und nachher, wenn sie andere sind; eine Datei, an
-der sich nur das geändert hat, steht mit 0 Zeilen da. Rechte von Ordnern zählen nicht.
-`undo` ist leer, wenn es keinen Weg zurück gibt, `note` sagt, warum.
+der sich nur das geändert hat, steht mit 0 Zeilen da.
 
-**`sure: false`** heißt: Diese Datei hat sich während der Antwort geändert, aber nichts
-belegt, dass die KI es war. Belegt ist eine Änderung, wenn die gemeldeten Dateiwerkzeuge
-des Anbieterprogramms, der Reihe nach auf die gesicherte Fassung angewandt, genau die
-Datei ergeben, die am Ende dasteht (`connect/wrote.mjs`). Was ein Befehl geschrieben hat
-oder jemand am Computer gespeichert hat, ist nicht belegt, auch nicht, wenn die KI
-dieselbe Datei ebenfalls bearbeitet hat. Solche Dateien bleiben beim Zurücknehmen, wie sie
-sind, außer der Mensch nennt sie. Die Seite fragt deshalb vorher einmal, zeigt sie
-mit Namen und schickt die gewählten in `also`.
+**Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
+was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat. Sie ist nur zum Ansehen
+(`connect/changes.mjs`), im Ordner schreibt dabei niemand.
 
-Was sich vor oder nach der Antwort nicht ansehen ließ (Lesefehler), steht nicht in der Liste und
-wird nie zurückgenommen: Unbekannt heißt nicht, dass es die Datei nicht gab.
+`GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
+[[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
+alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten. 404
+`changes_gone`, wenn es sie nicht gibt.
 
-| `kept` | Diese Datei bleibt, wie sie ist, denn |
-|---|---|
-| `large` | sie ist zu groß zum Sichern (steht schon vor dem Zurücknehmen da) |
-| `linked` | sie hat noch einen zweiten Namen (Hardlink), der dabei verloren ginge (steht schon vorher da) |
-| `newer` | jemand hat sie seither geändert, auch nur ihre Rechte, wenn sie gelöscht würde |
-| `unsure` | sie ist nicht belegt und stand nicht in `also` |
-| `failed` | sie ließ sich nicht schreiben (keine Rechte, von einem Programm gesperrt) |
+Für das Vorher kopiert das Programm zu Beginn der Antwort Textdateien nach `~/.consens/changes`:
+bis 1 MB je Datei, 100 MB je Ordner, die zuletzt bearbeiteten zuerst, für höchstens drei Ordner und
+einen Tag. Beginn und Ende einer Antwort, auch nach Stopp, hält das je höchstens gut eine Sekunde
+auf. Was zu groß, keine Textdatei oder ein Hardlink ist oder nicht rechtzeitig kopiert war, steht
+mit `lines: false` da. Die gezeigten Zeilen (bis 1 MB je Antwort) liegen beim Chat und gehen mit ihm.
 
-**Zurücknehmen und Wiederholen löschen und überschreiben nie etwas endgültig.** Was dort liegt,
-wird zuerst durch Umbenennen beiseitegelegt und erst dann verglichen, denn bis zum Umbenennen
-kann ein Editor speichern:
+Nicht in der Liste stehen Ordner für sich allein, `.git`, `node_modules`, `venv`, Zwischenspeicher,
+Bauordner und alles ab 20 000 Dateien. Was sich vor oder nach der Antwort nicht ansehen ließ
+(Lesefehler), fehlt ebenfalls: Unbekannt heißt nicht, dass es die Datei nicht gab.
 
-- Ist es nicht, was erwartet war, kommt genau diese Fassung an ihren Platz zurück (`newer`).
-- Sonst kommt die andere Fassung an den freien Platz, nie über etwas, das inzwischen dort
-  liegt, und die verdrängte bleibt in der Sicherung, solange es sie gibt.
-- Lässt sich eine Fassung nicht zurücklegen, bleibt sie in der Sicherung, und die Datei ist
-  `failed`.
-- Zuerst kommt zurück, was fehlt. Ging dabei etwas schief, geht auch nichts Neues weg.
-- Beiseite liegt sie in der Sicherung selbst, nach einem Absturz also nicht im Projekt. Nur auf
-  einem anderen Laufwerk liegt sie bis zum Ende als `.consens-….tmp` im Projektordner.
+**Leere Ordner von Claude Code:** Mit dem ersten Befehl in seiner Sandbox legt Claude Code im
+Arbeitsordner `.claude/.cc-writes` an, in einem vorhandenen `.git` außerdem `branches`, `glab-cli`,
+`info`, `remotes` und `worktrees`, soweit sie fehlen (gemessen am Mac, 2.1.355, auf `own` und `folder`).
+Das geschieht auch ohne jede Einstellung von consens und lässt sich nicht abschalten. Sie
+bleiben leer und stehen nicht in der Liste.
 
-`shared`: Zur selben Zeit hat noch eine Antwort in diesem Ordner, darüber oder darin
-gearbeitet. Beide Listen zeigen, was sich dort in ihrer Zeit geändert hat, und keine
-lässt sich zurücknehmen: Es nähme die Arbeit der anderen mit. Wem was gehört, melden die
-Anbieterprogramme nur für ihre eigenen Dateiwerkzeuge, nicht für Befehle, also wird es
-nicht geraten. Die nächste Antwort, die dort allein arbeitet, hat wieder einen Weg zurück.
-
-- `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
-  [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
-  alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten
-- `POST /chats/{chat}/turns/{turn}/undo {also: [Pfade]}` und `…/redo {}` → 200 `{changes}`.
-  `also` nennt Pfade aus `files` und darf fehlen; ein anderer Pfad ist 422
-  `invalid_request`, auch einer jenseits der 200 Einträge. Was dort nicht belegt ist, bleibt.
-  `redo` braucht kein `also`: Je Datei steht fest, ob das Zurücknehmen sie wirklich geändert
-  hat, und nur diese bringt es wieder.
-- 409 `busy`, solange in diesem Ordner eine Antwort läuft; 409 `undo_unavailable`, wenn es
-  die Sicherung nicht mehr gibt.
-- 409 `undo_failed`, dazu `changes`: Es ging nicht oder nicht ganz, und derselbe Knopf versucht
-  es noch einmal. `kept: "failed"` nennt die Dateien, an denen es lag. Vorbereitet wird alles,
-  bevor sich die erste Datei ändert; scheitert schon das, ist nichts geändert (ohne `failed`
-  meist, weil der Platz auf der Platte fehlt). Später sind die übrigen schon zurück.
-- `undo` sagt in jeder Antwort, wie die Dateien wirklich stehen. Vorhaben und Abschluss stehen in
-  zwei Dateien neben der Sicherung. Fehlt der Abschluss, weil das Programm abbrach oder die
-  Platte ihn nicht nahm (auch dann `undo_failed`), vergleicht das Lesen die Dateien selbst,
-  und der nächste Start oder der nächste Aufruf bringt es zu Ende.
-
-Gesichert wird vor jeder Antwort unter `~/.consens/undo`: Dateien bis 20 MB, zusammen
-500 MB, ohne Links, `.git`, `node_modules`, `venv` und Bauordner; die letzten zehn Antworten
-je Chat, sieben Tage. Änderungen außerhalb des Ordners nimmt nichts zurück. Eine Sicherung, die
-sich nicht lesen lässt, stört nur sich selbst und bleibt ebenso lange liegen.
-
-**Grenze:** Inhalt und Rechte kommen zurück, erweiterte Attribute (Finder-Tags, Herkunft, ACLs)
-nicht, denn Node kann sie nicht lesen. Eine zurückgeholte Datei hat keine; mit der verdrängten
-Fassung bleiben sie in der Sicherung. Hält ein Programm eine Datei noch lange nach dem
-Zurücknehmen offen und schreibt dann hinein, landet das in der Fassung in der Sicherung.
-
-**Schreibt das Programm selbst**, außerhalb einer Antwort (etwa beim Wählen einer von
-mehreren Fassungen), gilt dasselbe über `Undo` in `connect/undo.mjs`:
+**Schreibt eine andere Stelle des Programms** eine Antwort in einem Ordner, bekommt sie die Liste so:
 
 ```
-job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only: relative Pfade, die gleich geschrieben werden
-… schreiben, jede Datei mit undo.wrote(job, …) …
-undo.narrow(job, namen)                              // was davon wirklich geschrieben wurde
-changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
+job = changes.begin({chat, turn, folder, over})  // folder: echter Pfad; over(): die Antwort ist zu Ende; wirft nie
+… das Anbieterprogramm arbeiten lassen …
+turn.changes = changes.finish(job)               // immer aufrufen; null, wenn alles beim Alten blieb
 ```
-
-- Belegt (`sure`) ist nur, was `undo.wrote` genau so ergibt: Der Nutzer kann dieselbe Datei
-  zwischen `begin` und dem Schreiben selbst angelegt haben. Was `narrow` nicht nennt, steht
-  nicht in der Liste.
-- `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
-  gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
-- `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und
-  ausgetauschte Verzeichnisse bleiben unberührt und stehen nicht in der Liste.
-- Je `chat` und `turn` gibt es eine Sicherung; die neue ersetzt die alte.
-- `agent_settings.project` des Turns muss diesen Ordner nennen. Rückgängig schreibt nur
-  dorthin und prüft daran die Unterschrift; sonst 409 `undo_unavailable`.
-- `undo.besides(folder)` nennt, wer dort gerade arbeitet.
 
 ### Lange Chats
 
@@ -1178,7 +1154,8 @@ id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
 
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
-`programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
+`programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `changes/` (Kopien für
+[„Geänderte Dateien“](#geänderte-dateien), höchstens einen Tag), `device.json`,
 `left.json` (nur nach einem Trennen, das nicht löschen konnte),
 `settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
@@ -1209,8 +1186,10 @@ Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
 des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
 Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
 
-**Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
-endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
+**Volle Platte.** Läuft das Programm schon, zeigt es die Chats weiter; eine neue Frage
+endet mit `disk_full`. Startet es erst, wartet es, bis Platz für seine Sperre ist. Trennen geht
+auch dann: Lässt sich das Token hier nicht löschen, nimmt consens es zurück. Vor einem Schritt,
+der sich nicht zurücknehmen lässt (Token bei
 OpenAI erneuern, Computer koppeln), belegt es den Platz für das Ergebnis und lässt den
 Schritt sonst sein. Ein Token, der einmal gilt, wird nie ein zweites Mal gesendet: Der
 neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Platz liegt.
@@ -1253,7 +1232,7 @@ läuft, hält das Programm den Computer wach.
 
 **Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
 annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
-niemand mehr ist, wird ersetzt.
+niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
 das Programm `static/connect/manifest.json`, sobald keine Antwort läuft. Es prüft

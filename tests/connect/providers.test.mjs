@@ -15,7 +15,7 @@ import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "
 import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
-import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { computer, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const SECRETS = {

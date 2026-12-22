@@ -9,6 +9,10 @@
  *   "contained"  in the provider's own sandbox, without a question
  *   "asks"       with the user's rights, each after a yes (asking.mjs)
  *   "free"       with the user's rights, on "all" only
+ *
+ * `reads` are folders an answer may read besides its own, also with commands,
+ * and never write. They come from runs.mjs (`readable`), which lets through
+ * only what this program made itself.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -124,7 +128,7 @@ const PRIVATE = {
   disableAllHooks: true,
 };
 
-export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own" }) {
+export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [] }) {
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...PRIVATE };
   const rule = rulePath(workspace);
   const asks = given === "asks";
@@ -139,13 +143,14 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"])],
+      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
         ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`),
         ...(project ? locked.flatMap((name) => [`Edit(${rule}/**/${name})`, `Edit(${rule}/**/${name}/**)`]) : []),
         ...(project ? [`Edit(${rule}/**/HEAD)`] : []),
+        ...reads.map((dir) => `Edit(${rulePath(dir)}/**)`),
       ],
     },
     sandbox: {
@@ -156,13 +161,14 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
-        allowRead: [workspace, tmp],
+        allowRead: [workspace, tmp, ...reads],
         allowWrite: [tmp],
         // A command that may leave the sandbox later reads the last one as well.
-        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG)],
+        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), ...reads],
       },
       network: {
-        allowedDomains: COMMAND_HOSTS.map((host) => `${host}:443`),
+        // An address can carry away what a command has read. Where that are the person's files, each one is asked about once.
+        allowedDomains: project ? [] : COMMAND_HOSTS.map((host) => `${host}:443`),
         strictAllowlist: !project,
         allowLocalBinding: false,
         allowAllUnixSockets: false,
@@ -173,7 +179,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
   };
 }
 
-export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access = "own", pages = true }) {
+export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access = "own", reads = [], pages = true }) {
   const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion"];
   const all = access === "all";
   return [
@@ -183,7 +189,11 @@ export function claudeArgs({ settingsFile, promptFile, model, effort, session, c
     "--permission-mode", all ? "bypassPermissions" : "manual", "--permission-prompt-tool", "stdio",
     "--tools", tools.join(","),
     "--settings", settingsFile,
+    // The rules alone do not open a folder. This would for writing as well, which the rules forbid.
+    ...reads.flatMap((dir) => ["--add-dir", dir]),
     ...(promptFile ? ["--append-system-prompt-file", promptFile] : []),
+    // Else a resumed session goes on with the text it began with, its level, model and the person's memory included.
+    "--system-prompt-snapshot", "off",
     "--model", model,
     ...(effort ? ["--effort", effort] : []),
     ...(session ? ["--resume", session] : []),
@@ -265,17 +275,20 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  * The token comes from a command instead of `env_key`: on macOS any program of
  * the same user, also a sandboxed one, can read another program's environment.
  *
- * `review`: for reading over an answer. Nothing can be written, no picture
- * opened, and the search reads OpenAI's own copy of the web: with "live" the
- * model may open any address, and an address can carry the chat away.
+ * `review`: for reading over an answer. Nothing can be written and no picture
+ * opened. There and in a folder of the user's the search reads OpenAI's own copy
+ * of the web: with "live" the model may open any address, and an address can
+ * carry away what it has read. Codex makes "live" of "cached" where commands run
+ * with the user's rights (measured), so the provider says it as well.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
+  const cached = review || access === "folder";
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
 ${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
-web_search = "${review ? "cached" : "live"}"
+web_search = "${cached ? "cached" : "live"}"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
 project_root_markers = []
@@ -296,7 +309,7 @@ command = ${toml(tokenCommand[0])}
 args = ${toml(tokenCommand.slice(1))}
 timeout_ms = 30000
 refresh_interval_ms = 300000
-
+${cached ? "\n[model_providers.openai_chatgpt_plan.capabilities]\nexternal_web_access = false\n" : ""}
 [features]
 network_proxy = ${!open(commands)}
 shell_tool = ${Boolean(commands)}
@@ -320,7 +333,7 @@ enabled = false
 
 [projects.${toml(workspace)}]
 trust_level = "untrusted"
-${open(commands) ? "" : profile({ tmp, review, platform, locked })}
+${open(commands) ? "" : profile({ tmp, reads, review, platform, locked })}
 [shell_environment_policy]
 inherit = "core"
 ignore_default_excludes = false
@@ -332,7 +345,7 @@ TMPPREFIX = ${toml(path.join(tmp, "zsh"))}
 ${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}\n`}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}\n` : ""}`;
 }
 
-const profile = ({ tmp, review, platform, locked }) => `
+const profile = ({ tmp, reads, review, platform, locked }) => `
 [permissions.consens]
 extends = ":workspace"
 
@@ -342,7 +355,7 @@ extends = ":workspace"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
 ${platform === "win32" ? "" : '"/var/tmp" = "deny"\n'}${toml(tmp)} = "${review ? "deny" : "write"}"
-
+${reads.map((dir) => `${toml(dir)} = "read"\n`).join("")}
 [permissions.consens.filesystem.":workspace_roots"]
 "." = "${review ? "read" : "write"}"
 ${locked.map((name) => `${toml(name)} = "read"`).join("\n")}
