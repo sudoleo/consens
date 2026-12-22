@@ -27,9 +27,10 @@ from firebase_admin import firestore
 
 from app.core.observability import safe_exception
 from app.services import persistence_guard
-from app.services.agent_runs import in_history
+from app.services.agent_runs import early_marks, in_history
+from app.services.agent_sessions import review_tail
 from app.services.chat_store import (CHAT_STATUS_ACTIVE, TURN_PAGE_SIZE_MAX, ChatNotFound, TurnStatusConflict,
-                                     latest_question_preview)
+                                     latest_question_preview, turn_detail)
 
 COPIED_FIELDS = frozenset({
     "schema_version", "status", "question", "mode", "execution_mode", "deep_search", "selected_models",
@@ -84,6 +85,12 @@ def next_title(title):
 
 def _copied(turn, position, source_chat, through):
     copy = {key: value for key, value in turn.items() if key in COPIED_FIELDS}
+    if review_tail(turn):
+        # The answer stands, but only the original receives later reviews.
+        copy.update(status="completed", completed_at=turn["agent_answer_fixed_at"])
+        review = turn.get("agent_review") or {}
+        if review.get("status") in {"required", "running"}:
+            copy["agent_review"] = {**review, "status": "partial" if early_marks(review) else "failed"}
     settings = turn.get("agent_settings")
     if isinstance(settings, dict):
         copy["agent_settings"] = {key: value for key, value in settings.items() if key not in UNCOPIED_SETTINGS}
@@ -95,29 +102,40 @@ def _copied(turn, position, source_chat, through):
     return {**copy, "position": position, "copied_from": turn.get("copied_from") or source_chat}
 
 
-def _write_all(store, uid, chat_id, writes):
+def _write_all(store, uid, chat_id, writes, sources):
     """``(ref, document)`` pairs into the new chat, in as many commits as they need."""
     chat_ref = store._chat_ref(uid, chat_id)
 
-    def commit(batch):
+    def commit(batch, *, first):
         def operation(tx):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=store.db, transaction=tx)
             if not _live(chat_ref.get(transaction=tx).to_dict()):
                 raise ChatNotFound("Chat not found")
+            if first:
+                # A Google turn may have arrived while reading the source.
+                # Its rules must apply from the first copied message on.
+                google = False
+                for source in sources:
+                    data = store._chat_ref(uid, source).get(transaction=tx).to_dict()
+                    if not _live(data):
+                        raise ChatNotFound("Chat not found")
+                    google = google or bool(data.get("google_data"))
+                if google:
+                    tx.update(chat_ref, {"google_data": True})
             for ref, document in batch:
                 tx.set(ref, document)
         store._transaction(operation)
 
-    batch, size = [], 0
+    batch, size, first = [], 0, True
     for ref, document in writes:
         weight = persistence_guard.estimate_document_bytes(document)
         if batch and (size + weight > COPY_BYTES or len(batch) >= COPY_WRITES):
-            commit(batch)
-            batch, size = [], 0
+            commit(batch, first=first)
+            batch, size, first = [], 0, False
         batch.append((ref, document))
         size += weight
     if batch:
-        commit(batch)
+        commit(batch, first=first)
 
 
 def _attached(store, uid, source_chat, target_chat, turns):
@@ -174,7 +192,7 @@ def branch(store, uid, chat_id, turn_id=None):
     own = [(found, turn) for found, turn in own if in_history(turn)]
     if not own:
         raise ChatNotFound("Turn not found")
-    parts, title, google = [(chat_id, own)], data.get("title"), bool(data.get("google_data"))
+    parts, title = [(chat_id, own)], data.get("title")
     if side_of:
         parent = store._chat_ref(uid, side_of).get().to_dict() or {}
         if not _live(parent):
@@ -186,7 +204,6 @@ def branch(store, uid, chat_id, turn_id=None):
         before = [(found, turn) for found, turn in _turns(store, uid, side_of)
                   if turn["position"] <= known and in_history(turn)]
         parts, title = [(side_of, before), *parts], parent.get("title")
-        google = google or bool(parent.get("google_data"))
 
     created = store.create_chat(uid, title=next_title(title), execution_mode="agent")
     new_id = created["id"]
@@ -202,7 +219,7 @@ def branch(store, uid, chat_id, turn_id=None):
                 newest = (found, turn)
                 writes.append((store._turn_ref(uid, new_id, found), _copied(turn, position, source_chat, through)))
             writes.extend(_attached(store, uid, source_chat, new_id, turns))
-        _write_all(store, uid, new_id, writes)
+        _write_all(store, uid, new_id, writes, [source for source, _ in parts])
 
         def finish(tx):
             persistence_guard.ensure_account_write_allowed(uid=uid, db=store.db, transaction=tx)
@@ -213,9 +230,6 @@ def branch(store, uid, chat_id, turn_id=None):
                 "turn_count": position, "latest_question": latest_question_preview(newest[1]["question"]),
                 "updated_at": firestore.SERVER_TIMESTAMP, "agent_turn_id": newest[0],
                 **({"agent_selection": data["agent_selection"]} if data.get("agent_selection") else {}),
-                # The rules for Google data go with the data. The consent does
-                # not: it was given for the other chat, this one asks again.
-                **({"google_data": True} if google else {}),
             })
         store._transaction(finish)
     except Exception:
@@ -248,13 +262,20 @@ def open_side(store, uid, chat_id, *, fresh=False):
         data = parent_ref.get(transaction=tx).to_dict() or {}
         if not _live(data):
             raise ChatNotFound("Chat not found")
+        previous = data.get("side_chat_id")
+        # A concurrent tab may already have sent its first question.
+        if previous and not fresh and _live(store._chat_ref(uid, previous).get(transaction=tx).to_dict()):
+            return previous, None
         tx.update(parent_ref, {"side_chat_id": side})
-        return data.get("side_chat_id")
+        return side, previous
     try:
-        replaced = store._transaction(attach)
+        selected, replaced = store._transaction(attach)
     except Exception:
         store.delete_chat(uid, side)
         raise
+    if selected != side:
+        store.delete_chat(uid, side)
+        return selected, None
     if replaced:
         try:
             store.request_chat_deletion(uid, replaced)
@@ -271,11 +292,13 @@ def side_view(store, uid, chat_id):
     side = parent.get("side_chat_id")
     if not side:
         return None
-    try:
-        page = store.list_turn_details(uid, side, limit=TURN_PAGE_SIZE_MAX)
-    except ChatNotFound:
+    ref = store._chat_ref(uid, side)
+    if not _live(ref.get().to_dict()):
         return None
-    return {"chat_id": side, "turns": page["turns"]}
+    # The panel loads one page. It must include the current run to resume it.
+    newest = ref.collection("turns").order_by("position", direction=firestore.Query.DESCENDING)
+    turns = [turn_detail(row.id, row.to_dict(), {}) for row in newest.limit(TURN_PAGE_SIZE_MAX).stream()]
+    return {"chat_id": side, "turns": turns[::-1]}
 
 
 class Beside:
@@ -283,9 +306,6 @@ class Beside:
 
     def __init__(self, store, uid, chat_id):
         self.chat_id = chat_id
-        self.data = store._chat_ref(uid, chat_id).get().to_dict() or {}
-        if not _live(self.data):
-            raise ChatNotFound("Chat not found")
         cursor, turns = "", []
         while True:
             page = store.history_page(uid, chat_id, cursor, checked=True)
@@ -293,6 +313,11 @@ class Beside:
             cursor = page.get("next_cursor") or ""
             if not cursor:
                 break
+        # Check the parent's lifetime and Google rules after the last page:
+        # another tab may have added Google data while the history was read.
+        self.data = store._chat_ref(uid, chat_id).get().to_dict() or {}
+        if not _live(self.data):
+            raise ChatNotFound("Chat not found")
         self.turns = [turn for turn in turns if in_history(turn)]
         self.position = max((turn["position"] for turn in self.turns), default=0)
         newest = turns[-1] if turns else {}

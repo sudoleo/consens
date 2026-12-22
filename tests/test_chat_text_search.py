@@ -168,3 +168,79 @@ def test_an_answer_is_searchable_once_it_is_saved(client):
     entry = saved.db.collection("users").document(UID).collection("bookmarks").document("b_new").get().to_dict()
     assert entry[chat_text_search.INDEXED_FIELD] == chat_text_search.INDEX_VERSION
     assert find(saved, "which train")[0]["bookmark_id"] == "b_new"
+
+
+@pytest.mark.parametrize("removed", ["chat", "account", "google"])
+def test_a_write_finishing_after_removal_does_not_restore_cached_words(store, monkeypatch, removed):
+    from app.services.chat_store import ChatStore
+    chat_id, _ = chat(store, ("One", "Private words"))
+    assert find(store, "private") == []
+    transaction = ChatStore._transaction
+
+    def remove_after_commit(self, work):
+        result = transaction(self, work)
+        monkeypatch.setattr(ChatStore, "_transaction", transaction)
+        if removed == "chat":
+            store.delete_chat(UID, chat_id)
+        elif removed == "account":
+            store.delete_all_chats(UID)
+        else:
+            store._chat_ref(UID, chat_id).update({"google_data": True})
+            chat_text_search.delete_for_chat(store.db, UID, chat_id)
+        return result
+
+    monkeypatch.setattr(ChatStore, "_transaction", remove_after_commit)
+    index(store, chat_id)
+    assert kept(store) == [] and find(store, "private") == []
+
+
+def test_cache_limits_also_apply_to_new_messages(store, monkeypatch):
+    monkeypatch.setattr(chat_text_search, "MAX_PARTS", 1)
+    first, _ = chat(store, ("One", "First words"))
+    second, _ = chat(store, ("Two", "More words"))
+    index(store, first)
+    assert find(store, "first")
+    index(store, second, "b_two")
+    assert len(chat_text_search._parts(store.db, UID)) == 1
+    assert find(store, "more")
+    monkeypatch.setattr(chat_text_search, "CACHE_BYTES", 1)
+    index(store, second, "b_two")
+    assert UID not in chat_text_search._cache
+
+
+def test_the_excerpt_matches_the_original_letters_after_case_expansion(store):
+    chat_id, _ = chat(store, ("One", "İstanbul, schöne Straße am Fluss."))
+    index(store, chat_id)
+    [hit] = find(store, "SCHÖNE")
+    assert (hit["place"], hit["before"], hit["match"]) == ("answer", "İstanbul, ", "schöne")
+    assert find(store, "STRASSE")[0]["match"] == "Straße"
+
+
+def test_google_mark_removes_prior_words_even_when_no_answer_follows(client, monkeypatch):
+    from app.api.routers import agent
+    from app.services.agent_files import AgentFiles
+    http, saved = client
+    chat_id, _ = chat(saved, ("One", "Earlier words"))
+    index(saved, chat_id)
+    assert find(saved, "earlier")
+    monkeypatch.setattr(AgentFiles, "get", lambda *args: {"kind": "drive_file"})
+
+    def busy():
+        raise agent.AgentCapacityExceeded("busy")
+
+    monkeypatch.setattr(agent.agent_capacity, "acquire", busy)
+    sent = {"question": "Read this", "chat_id": chat_id, "client_request_id": "drive",
+            "bookmark_id": "b_one", "file_ids": ["f" * 32], "google_data_consent": True}
+    response = http.post("/agent", json=sent, headers=AUTH)
+    assert response.status_code == 503 and saved._chat_ref(UID, chat_id).get().to_dict()["google_data"]
+    assert kept(saved) == [] and find(saved, "earlier") == []
+
+
+def test_literal_symbols_and_umlauts_at_the_end_of_a_long_answer(store):
+    text = "a" * (chat_text_search.ANSWER_CHARS - 14) + " C++ ÖL <3 📎" + " " * 20 + "outside"
+    chat_id, _ = chat(store, ("Symbols?", text))
+    index(store, chat_id)
+    [hit] = find(store, "c++ öl")
+    assert hit["match"] == "C++ ÖL"
+    assert find(store, "outside") == []
+    assert find(store, "ßa") == []

@@ -30,10 +30,11 @@
     return { chatId: basis?.chatId || "", bookmarkId: basis?.bookmarkId || "" };
   }
 
-  let starting = null;
+  const starting = new Map();
   function start({ chatId, turnId = "", kept = false } = {}) {
-    starting = starting || copy({ chatId, turnId, kept }).finally(() => { starting = null; });
-    return starting;
+    const key = JSON.stringify([window.auth?.currentUser?.uid, chatId, turnId, kept]);
+    if (!starting.has(key)) starting.set(key, copy({ chatId, turnId, kept }).finally(() => starting.delete(key)));
+    return starting.get(key);
   }
   async function copy({ chatId, turnId, kept }) {
     const user = window.auth?.currentUser;

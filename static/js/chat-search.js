@@ -63,7 +63,7 @@
         const response = await fetch("/bookmarks/search", {
           method: "POST", signal: mine.signal,
           headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ query: term.slice(0, 200) })
+          body: JSON.stringify({ query: Array.from(term.slice(0, 400)).slice(0, 200).join("") })
         });
         const data = await response.json();
         if (request !== mine) return;
@@ -140,9 +140,10 @@
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (let at = 0; at < node.data.length; at += 1) {
         const letter = /\s/.test(node.data[at]) ? " " : node.data[at].toLowerCase();
-        if (letter.length !== 1 || (letter === " " && (!text || text.endsWith(" ")))) continue;
+        if (letter === " " && (!text || text.endsWith(" "))) continue;
         text += letter;
-        places.push([node, at]);
+        // Lowercasing a dotted capital I yields two offsets for one DOM letter.
+        for (let i = 0; i < letter.length; i += 1) places.push([node, at]);
       }
     }
     return { text, places };

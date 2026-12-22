@@ -120,3 +120,10 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     expect(window.App.toast).toHaveBeenCalledWith(expect.objectContaining({ tone: "error" }));
   });
 });
+
+it("does not treat a simultaneous keep as the copy of another answer", async () => {
+  const { window } = boot();
+  const start = window.App.chatBranch.start;
+  await Promise.all([start({ chatId: "main1", turnId: "t1" }), start({ chatId: "side1", kept: true })]);
+  expect(window.fetch.mock.calls.map(([url]) => url)).toEqual(["/agent/chats/main1/branch", "/agent/chats/side1/branch"]);
+});
