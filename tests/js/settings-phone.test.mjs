@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+// Settings on a phone: a page that is asked to turn round, or to go on,
+// while it still moves does so from where it stands.
+const BODY = `<dialog id="systemPromptModal" data-presentation="page"><div class="settings-modal-content">
+  <h2 id="settingsTitle" tabindex="-1">Settings</h2><h2 id="settingsPageTitle" tabindex="-1"></h2>
+  <button id="settingsBackButton"><span class="settings-back-label"></span></button>
+  <button id="settingsPageAction"></button><button id="closeSystemPromptModal"></button>
+  <div class="settings-layout">
+    <div class="settings-side"><p class="settings-large-title">Settings</p>
+      <nav class="settings-nav"><button data-settings-tab="displaySettingsSection">Display
+        <span class="settings-nav-value"></span></button></nav></div>
+    <div id="settingsBody"><section id="displaySettingsSection" class="settings-category">
+      <details id="ownKeySettings" data-settings-page><summary>Own key</summary></details>
+    </section></div>
+  </div></div></dialog><button id="editSystemPromptBtn"></button>`;
+
+const settle = () => new Promise(resolve => setTimeout(resolve));
+
+async function boot() {
+  const { window, document } = loadScripts(["static/js/motion.js", "static/js/settings-phone.js"], {
+    body: BODY,
+    before(window) {
+      window.matchMedia = query => ({ matches: query.includes("max-width"), addEventListener() {} });
+      // Long after Settings opened: a section then slides in.
+      Object.defineProperty(window.performance, "now", { value: () => 5000 });
+    },
+  });
+  const motions = [];
+  // Where a pane stands: at the start of its animation until at() moves it.
+  window.Element.prototype.animate = function (frames, options) {
+    const x = frame => parseFloat(/translateX\(([^p]+)px/.exec(frame.transform)[1]);
+    const motion = { pane: this, from: x(frames[0]), to: x(frames[1]), options, cancel: vi.fn(() => { motion.x = null; }) };
+    motion.x = motion.from;
+    motion.finished = new Promise(resolve => { motion.finish = () => { motion.x = motion.to; resolve(); }; });
+    motions.push(motion);
+    return motion;
+  };
+  const computed = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (node, pseudo) => {
+    const running = motions.findLast(motion => motion.pane === node && motion.x !== null);
+    return running ? { transform: `matrix(1, 0, 0, 1, ${running.x}, 0)` } : computed(node, pseudo);
+  };
+  document.querySelector(".settings-layout").getBoundingClientRect = () => ({ width: 400 });
+  const dialog = document.getElementById("systemPromptModal");
+  dialog.setAttribute("open", "");
+  await settle();
+  return {
+    window, document, dialog, motions,
+    side: document.querySelector(".settings-side"),
+    pane: document.getElementById("settingsBody"),
+    section: () => window.App.settingsPhone.follow("displaySettingsSection", { via: "nav" }),
+    page: () => document.querySelector("[data-settings-open-page]").click(),
+    back: () => window.App.settingsPhone.back(),
+    level: () => window.App.settingsPhone.level(),
+    ghosts: () => Array.from(document.querySelectorAll(".is-settings-ghost")),
+    last: count => motions.slice(-count).map(({ pane, from, to }) => [pane, from, to]),
+  };
+}
+
+describe("Settings pages under a quick second tap", () => {
+  it("turns an incoming section round where it stands, in the time that way takes", async () => {
+    const p = await boot();
+    p.section();
+    expect(p.last(2)).toEqual([[p.pane, 400, 0], [p.side, 0, -120]]);
+    const [top, under] = p.motions;
+    top.x = 100;
+    under.x = -90;
+    p.back();
+    expect(p.level()).toBe(0);
+    expect(p.last(2)).toEqual([[p.pane, 100, 400], [p.side, -90, 0]]);
+    expect(p.motions.at(-1).options.duration).toBe(0.75 * p.motions[0].options.duration);
+    p.motions.at(-1).x = -30;
+    p.motions.at(-2).x = 300;
+    p.section();
+    expect(p.last(2)).toEqual([[p.pane, 300, 0], [p.side, -30, -120]]);
+    p.motions.slice(-2).forEach(motion => motion.finish());
+    await settle();
+    expect(p.level()).toBe(1);
+    expect(p.document.querySelector("[data-settings-moving]")).toBeNull();
+    expect(p.pane.style.zIndex).toBe("");
+  });
+
+  it("lets a page fly out to its end under a second Back", async () => {
+    const p = await boot();
+    p.section();
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    p.page();
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    expect([p.level(), p.ghosts().length]).toEqual([2, 0]);
+    p.back();
+    const [out, section] = p.motions.slice(-2);
+    out.x = 180;
+    section.x = -60;
+    p.back();
+    expect(p.level()).toBe(0);
+    expect(p.last(2)).toEqual([[p.pane, -60, 400], [p.side, -120, 0]]);
+    // Still on its own way, not wiped off half across the screen.
+    expect(p.ghosts()).toEqual([out.pane]);
+    expect(out.cancel).not.toHaveBeenCalled();
+    out.finish();
+    await settle();
+    expect(p.ghosts()).toEqual([]);
+  });
+
+  it("brings the overview along when a page is opened before its section has covered it", async () => {
+    const p = await boot();
+    p.section();
+    p.motions[0].x = 200;
+    p.motions[1].x = -60;
+    p.page();
+    const [ghost] = p.ghosts();
+    expect(p.last(3)).toEqual([[p.pane, 400, 0], [ghost, 200, -120], [p.side, -60, -120]]);
+  });
+
+  it("takes no frame while closed, reads its values at rest and has them as it opens", async () => {
+    const p = await boot();
+    const value = p.document.querySelector(".settings-nav-value");
+    p.document.body.classList.toggle("is-a");
+    await settle();
+    expect(value.textContent).toBe("Light");
+    p.dialog.removeAttribute("open");
+    await settle();
+    const frames = vi.spyOn(p.window, "requestAnimationFrame");
+    p.document.body.classList.add("dark-mode");
+    p.document.body.classList.add("keyboard-open");
+    await settle();
+    expect(frames).not.toHaveBeenCalled();
+    expect(value.textContent).toBe("Light");
+    await vi.waitFor(() => expect(value.textContent).toBe("Dark"), { timeout: 3000 });
+    expect(frames).not.toHaveBeenCalled();
+    p.document.body.classList.remove("dark-mode");
+    p.dialog.setAttribute("open", "");
+    await settle();
+    expect(value.textContent).toBe("Light");
+  });
+});

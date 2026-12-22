@@ -364,6 +364,7 @@
     sidebar.setAttribute("aria-labelledby", "agentSidebarTitle");
     sidebar.tabIndex = -1;
     const header = node("div", "agent-sidebar-header");
+    header.setAttribute("data-sheet-head", "");
     const title = node("h2", "", "Agent activity"); title.id = "agentSidebarTitle";
     const close = node("button", "agent-sidebar-close"); close.type = "button";
     const cross = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -437,6 +438,23 @@
     scrim.setAttribute('aria-hidden', 'true');
     scrim.addEventListener('click', () => hide(true));
     document.body.append(scrim);
+    App.popover?.pull?.(sidebar, {
+      backdrop: scrim,
+      enabled: () => panelShown() && Boolean(pageQuery?.matches),
+      dim: fraction => {
+        scrim.toggleAttribute("data-dragging", fraction !== null);
+        if (fraction === null) scrim.style.removeProperty("opacity");
+        else scrim.style.opacity = String(1 - fraction);
+      },
+      dismiss: () => {
+        // The class first: the way out starts where the hand let go.
+        hide(true);
+        sidebar.style.removeProperty("translate");
+        scrim.removeAttribute("data-dragging");
+        scrim.style.removeProperty("opacity");
+        return true;
+      },
+    });
     wideQuery?.addEventListener?.('change', () => render());
     list.addEventListener("scroll", () => { if (current) prefs(current); }, { passive: true });
     sidebar._rows = new Map();
@@ -450,7 +468,7 @@
   }
   // The panel leaves the way it came: it slides and fades
   // out, the sheet's scrim with it, and is hidden only then. Asked to show
-  // again while leaving, it simply stays.
+  // again while leaving, it comes back from where it is.
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   // On a phone it is a page and goes down as pages do, at --dur-sheet-out.
   const pageQuery = window.matchMedia?.('(max-width: 640px)');
@@ -477,7 +495,8 @@
       sidebar.classList.remove("is-leaving"); scrim?.classList.remove("is-leaving");
       sidebar.hidden = true;
       if (scrim) scrim.hidden = true;
-    }, leaveMs());
+    // The way out starts with the next frame, not with this line.
+    }, leaveMs() + 40);
   }
   function hide(manual = false) {
     if (manual) openChat = "";

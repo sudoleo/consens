@@ -50,6 +50,13 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let temporary: Bool?
     public let guest: Bool
     public let submit: Submit
+    /// What the button does with an empty field and with words in it. Older pages say neither.
+    public let blank: Submit?
+    public let written: Submit?
+
+    public func submit(for draft: String) -> Submit {
+        (draft.contains { !$0.isWhitespace } ? written : blank) ?? submit
+    }
 
     public var visible: Bool { surface == .start || surface == .thread }
     public var showsHeader: Bool { visible || surface == .header }

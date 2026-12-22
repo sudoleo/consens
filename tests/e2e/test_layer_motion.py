@@ -2,12 +2,13 @@
 import pytest
 from playwright.sync_api import expect
 
+from test_mobile_navigation import with_agent_access
 from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
 
 
 @pytest.fixture()
 def phone(browser, phase4_server):
-    context, page = _real_firebase_page(browser, phase4_server, has_touch=True)
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, before_goto=with_agent_access)
     page.set_viewport_size({"width": 390, "height": 844})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))

@@ -17,6 +17,125 @@ import UIKit
         #expect(stops.position(90) == 0 && stops.position(440) == 1)
     }
 
+    @Test func theSpringTakesOverTheFingersSpeed() {
+        let stops = DraftStops(compact: 120, open: 320)
+        // Halfway there and on the way: five times the rest per second.
+        #expect(stops.push(500, from: 220, open: true) == 5)
+        #expect(stops.push(-500, from: 220, open: false) == 5)
+        // Let go while moving away from the stop.
+        #expect(stops.push(-500, from: 220, open: true) == -5)
+        // A flick right before the stop, and one on it.
+        #expect(stops.push(3000, from: 310, open: true) == 20)
+        #expect(stops.push(3000, from: 320, open: true) == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func theStartAndAChatTurnIntoEachOtherInOneMotion(back: Bool) throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        let field = try #require(chat.field)
+        let glass = try #require(field.superview?.superview)
+        func update(_ surface: ChatControls.Surface) throws {
+            let hint = surface == .start ? "Frag, was du willst" : "Nachricht an den Agenten..."
+            dock.update(try controls(surface, placeholder: hint), launching: false)
+        }
+        func settle() {
+            for _ in 0..<2 {
+                dock.setNeedsLayout()
+                dock.layoutIfNeeded()
+            }
+        }
+        let question = "Welche Runde lohnt sich ab Monaco im Dezember mit dem Rennrad?"
+        try update(back ? .thread : .start)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        if !back {
+            field.text = question
+            dock.textViewDidChange(field)
+        }
+        settle()
+        let from = glass.frame
+        let film = Film(window)
+        // The page takes the question and names the chat in one message.
+        if !back { chat.edited("") }
+        try update(back ? .start : .thread)
+        let to = glass.frame
+        #expect(field.text.isEmpty)
+        #expect(to.height == (back ? 120 : 50))
+        settle()
+        #expect(glass.frame == to)
+
+        let hint = try #require(field.superview?.firstLabel)
+        #expect(hint.text == (back ? "Frag, was du willst" : "Nachricht an den Agenten..."))
+        var last = from.height
+        try film.play(seconds: 0.6) {
+            let now = try #require(film.frame(of: glass))
+            // 5 points at the spring's fastest, on a 120 Hz screen.
+            #expect(abs(now.height - last) < 7)
+            #expect(back ? now.height >= last - 0.01 : now.height <= last + 0.01)
+            last = now.height
+            let words = try #require(film.frame(of: hint))
+            #expect(now.insetBy(dx: -0.5, dy: -0.5).contains(words))
+            #expect(abs(words.width - hint.intrinsicContentSize.width) < 1)
+        }
+        #expect(abs(last - to.height) < 0.5)
+    }
+
+    @Test func anotherTabTakesTheFieldAtOnceAndTheWayBackFadesItIn() throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        let field = try #require(chat.field)
+        let start = try controls(.start)
+        dock.update(start, launching: false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let glass = try #require(field.superview?.superview)
+        let place = glass.frame
+        let point = CGPoint(x: place.midX, y: place.midY)
+        #expect(dock.hitTest(point, with: nil) != nil)
+
+        dock.update(start, launching: false, leaving: true)
+        #expect(dock.isHidden && dock.hitTest(point, with: nil) == nil)
+        // The page's own word follows, and is no news.
+        dock.update(try controls(.covered), launching: false, leaving: true)
+        #expect(dock.isHidden && glass.frame == place)
+
+        let film = Film(window)
+        dock.update(start, launching: false)
+        #expect(!dock.isHidden && dock.hitTest(point, with: nil) != nil)
+        #expect(glass.frame == place)
+        var shades: [Float] = []
+        try film.play(seconds: 0.2) {
+            shades.append(try #require(dock.layer.presentation()).opacity)
+            #expect(film.frame(of: glass) == place)
+        }
+        #expect(shades.first == 0 && shades.last == 1)
+        #expect(shades == shades.sorted() && Set(shades).count > 8)
+    }
+
+    @Test func aSecondTapOnTheHandleKeepsTheTextFreeOfItsFadeUntilItRests() async throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        dock.update(try controls(.thread), launching: false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let field = try #require(chat.field)
+        field.text = String(repeating: "Wien 🚞\n", count: 12)
+        dock.textViewDidChange(field)
+        dock.layoutIfNeeded()
+        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
+        #expect(field.layer.mask != nil)
+        handle.sendActions(for: .touchUpInside)
+        #expect(field.layer.mask == nil)
+        try await Task.sleep(for: .milliseconds(120))
+        handle.sendActions(for: .touchUpInside)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while field.layer.mask == nil, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        // The fade has the final height. Over a moving field it cuts lines off.
+        #expect(field.layer.mask != nil)
+        #expect(field.layer.animationKeys() ?? [] == [])
+    }
+
     @Test func anExpandedDraftKeepsTheFieldAndSelectionAndYieldsToTheTray() throws {
         let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
@@ -218,5 +337,64 @@ import UIKit
         #expect(enter("") == compact)
         #expect(!field.isScrollEnabled)
         #expect(field.contentOffset == .zero)
+    }
+
+    private func controls(_ surface: ChatControls.Surface, placeholder: String = "Frage") throws -> ChatControls {
+        let json = """
+            {"channel":"test","revision":0,"focus":0,"surface":"\(surface.rawValue)","language":"de",
+             "text":"","placeholder":"\(placeholder)","title":"","model":"","newChat":false,"editable":true,
+             "attach":true,"dictate":false,"guest":false,"submit":"disabled"}
+            """
+        return try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8))
+    }
+
+    /// Nothing moves outside a window. Give the dock its first controls
+    /// before, or it is still on its way to them.
+    private func show(_ dock: ChatComposer.Dock) throws -> UIWindow {
+        try #require(!UIAccessibility.isReduceMotionEnabled)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.isHidden = false
+        dock.frame = controller.view.bounds
+        controller.view.addSubview(dock)
+        window.layoutIfNeeded()
+        return window
+    }
+}
+
+/// Stops the window's clock and turns it by hand, one 120 Hz frame at a
+/// time. What a frame shows then never depends on how busy the Mac is.
+@MainActor private struct Film {
+    let window: UIWindow
+    private let start: CFTimeInterval
+
+    init(_ window: UIWindow) {
+        self.window = window
+        CATransaction.flush()
+        start = window.layer.convertTime(CACurrentMediaTime(), from: nil)
+        window.layer.speed = 0
+        window.layer.timeOffset = start
+        CATransaction.flush()
+    }
+
+    func play(seconds: Double, each frame: () throws -> Void) throws {
+        for step in 0...Int(seconds * 120) {
+            window.layer.timeOffset = start + Double(step) / 120
+            CATransaction.flush()
+            try frame()
+        }
+    }
+
+    func frame(of view: UIView) -> CGRect? {
+        guard let layer = view.layer.presentation(), let root = window.layer.presentation() else { return nil }
+        return layer.convert(layer.bounds, to: root)
+    }
+}
+
+extension UIView {
+    fileprivate var firstLabel: UILabel? {
+        self as? UILabel ?? subviews.lazy.compactMap(\.firstLabel).first
     }
 }

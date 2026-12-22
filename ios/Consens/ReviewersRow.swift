@@ -82,8 +82,11 @@ final class ReviewersRow: UIButton {
         let around =
             (marks > 0 ? marks * 19 + (marks - 1) * icons.spacing + row.spacing : 0)
             + row.spacing + chevron.intrinsicContentSize.width
-        label.text = named
-        if named == nil || ceil(label.intrinsicContentSize.width) + around > width { label.text = counted }
+        // Measured outside the label: each new text there asks for another layout.
+        let font: [NSAttributedString.Key: Any] = [.font: label.font as Any]
+        let fits = named.map { ceil(($0 as NSString).size(withAttributes: font).width) + around <= width }
+        let words = fits == true ? named : counted
+        if label.text != words { label.text = words }
     }
 
     private func updateFont() {

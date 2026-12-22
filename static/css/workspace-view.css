@@ -799,7 +799,7 @@ body.workspace-view-resizing .workspace-view-resizer::after,
 
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
   .workspace-view { animation: workspace-view-rise var(--dur-sheet) var(--ease-out) both; }
-  .workspace-view.is-leaving { animation: workspace-view-sink var(--dur-sheet-out) var(--ease-in) both; }
+  .workspace-view.is-leaving { animation: workspace-view-sink var(--dur-sheet-out) var(--ease-leave) both; }
 
   @keyframes workspace-view-rise {
     from { transform: translateY(100%); }

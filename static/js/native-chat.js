@@ -24,7 +24,8 @@
 
   const menus = App.native.can("chat-menus") && App.native.can("pick-files");
   const voice = App.native.can("chat-voice");
-  let openMenu = null;
+  const kinds = ["model", "options", "reviewers"];
+  const openMenus = new Map();
   const maxNativeText = 262144;
   let channel = crypto.randomUUID();
   let account = App.authState?.uid;
@@ -142,28 +143,53 @@
     return { items: rows.filter(row => !row.section || row.children.length).map(row => encode(row)), actions };
   }
 
-  async function menu(request) {
+  function menuView(request) {
     reconcile();
     const view = surface();
-    if (!menus || !wired || failed || demoPreview() || !App.nativeModelMenu || request?.channel !== channel
-        || request.revision !== revision || view === "web" || view === "covered") return null;
+    return !menus || !wired || failed || demoPreview() || !App.nativeModelMenu || request?.channel !== channel
+      || request.revision !== revision || view === "web" || view === "covered" ? null : view;
+  }
+
+  // The app asks again for a menu it already holds. The same contents keep
+  // their key, and the rows of a menu still on screen keep working while a
+  // newer one is described: choose() checks every row against the page.
+  function describe(kind, view) {
+    const { items, actions } = menuContents(kind);
+    const json = JSON.stringify(items);
+    const paths = actions.map(action => action.path);
+    for (const [key, known] of openMenus) {
+      if (known.kind === kind && known.view === view && known.owner === account && known.revision === revision
+          && known.json === json && known.paths.join() === paths.join()) return { key, json };
+    }
+    const key = crypto.randomUUID();
+    openMenus.set(key, { kind, view, paths, json, owner: account, revision });
+    if (openMenus.size > 2 * kinds.length) openMenus.delete(openMenus.keys().next().value);
+    return { key, json };
+  }
+
+  // UIKit wants the rows in the frame a menu opens in. The app holds them
+  // ready. Nothing is loaded for that: Google Drive waits for the real +.
+  function menusAhead(request) {
+    const view = menuView(request);
+    return view && Object.fromEntries(kinds.map(kind => [kind, describe(kind, view)]));
+  }
+
+  async function menu(request) {
+    const view = menuView(request);
+    if (!view) return null;
     if (request.kind === "options" && App.agentDrive) {
       // The first + also learns whether this account can use Google. Don't
       // hold up the local camera and files menu on a slow connection.
       await Promise.race([App.agentDrive.refresh(), new Promise(resolve => setTimeout(resolve, 75))]);
-      reconcile();
-      if (request.channel !== channel || request.revision !== revision || view !== surface()) return null;
+      if (menuView(request) !== view) return null;
     }
-    const { items, actions } = menuContents(request.kind);
-    const key = crypto.randomUUID();
-    openMenu = { key, kind: request.kind, view, paths: actions.map(a => a.path), owner: account, revision };
-    return { key, json: JSON.stringify(items) };
+    return describe(request.kind, view);
   }
 
   function choose(message) {
-    const current = openMenu;
-    if (!current || current.key !== message.key || current.view !== surface() || !Number.isInteger(message.index)) return false;
-    openMenu = null;
+    const current = openMenus.get(message.key);
+    if (!current || current.view !== surface() || !Number.isInteger(message.index)) return false;
+    openMenus.delete(message.key);
     if (current.owner !== account || current.revision !== revision) return false;
     const path = current.paths[message.index];
     if (!path) return false;
@@ -173,12 +199,25 @@
     return true;
   }
 
+  function demoOffered() {
+    return demo?.isConnected && !demo.hidden && !demo.classList.contains("is-leaving")
+      && !document.body.matches(".single-agent-active:not(.is-guest)") && App.composer.isStartScreen();
+  }
+
   function submit() {
     if (!wired || demoPreview()) return "disabled";
-    if (demo?.isConnected && !demo.hidden && !demo.classList.contains("is-leaving") && !input.value
-        && !document.body.matches(".single-agent-active:not(.is-guest)") && App.composer.isStartScreen()) return "demo";
+    if (!input.value && demoOffered()) return "demo";
     if (send.disabled) return "disabled";
     return send.classList.contains("is-cancel-action") ? "stop" : "send";
+  }
+
+  // What the same button becomes with other words in the field. The app
+  // turns it with the first letter instead of waiting for the page.
+  function submitWith(words) {
+    if (!wired || demoPreview() || !App.canSend) return submit();
+    if (!words && demoOffered()) return "demo";
+    if (window.isRunActive?.()) return App.agentChat?.steering?.(words) ? "send" : "stop";
+    return App.canSend(words) ? "send" : "disabled";
   }
 
   // Account changes and restores can also write without an input event.
@@ -186,7 +225,7 @@
     const uid = App.authState?.uid;
     if (account && uid !== account) {
       channel = crypto.randomUUID();
-      openMenu = null;
+      openMenus.clear();
       focus = 0;
     }
     account = uid;
@@ -204,6 +243,12 @@
       - section.getBoundingClientRect().top - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50))));
   }
 
+  // A chat that still loads: the picker shows the chat before until then.
+  function openingModel() {
+    const id = App.runRegistry?.opening?.();
+    return id && window.bookmarksData?.find(item => item.id === id)?.model_label || "";
+  }
+
   function snapshot() {
     const title = byId("mobileChatTitle");
     const model = modelSelect()?._customModelPicker?.displayButton;
@@ -214,6 +259,7 @@
     const mark = menus && view === "start" && !text && !preview && plainStart();
     // The reviewers stand above the field and stay there while one writes.
     const label = menus && view === "start" && !preview && plainStart() && byId("composerModelLabel");
+    const now = submit(), typed = !!text.trim();
     const reviewers = label && !label.hidden ? label.textContent.trim() : "";
     const providers = reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
       ? byId("composerModelIcons")?.dataset.providers || "" : "";
@@ -231,12 +277,12 @@
       title: title?.classList.contains("is-shown")
         ? title.querySelector(".app-mobile-title-text")?.textContent.trim().slice(0, 300) || "" : "",
       model: wired && model && !model.disabled
-        ? model.querySelector(".model-picker-display-text")?.textContent.trim().slice(0, 200) || "" : "",
+        ? (openingModel() || model.querySelector(".model-picker-display-text")?.textContent.trim() || "").slice(0, 200) : "",
       editable: !input.disabled && !preview, attach: wired && !preview && !plus.disabled && !plus.hidden,
       dictate: wired && !preview && !!mic && !mic.hidden && !mic.disabled,
       temporary: wired && temporary && !temporary.hidden ? temporary.getAttribute("aria-pressed") === "true" : null,
       guest: wired && byId("authTopActions")?.hidden === false,
-      submit: submit(),
+      submit: now, blank: typed ? submitWith("") : now, written: typed ? now : submitWith("x"),
     };
   }
 
@@ -368,7 +414,7 @@
   function connect() {
     if (!App.nativeNavigation) return;
     App.nativeChat = {
-      sync, receive, menu, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
+      sync, receive, menu, menusAhead, ready, quoteTarget, focus: requestFocus, isEdit: event => nativeInput !== null && event === nativeInput,
       available: () => !failed, submitting: () => submitting,
     };
     // Never observe message text or the entire document for child changes.

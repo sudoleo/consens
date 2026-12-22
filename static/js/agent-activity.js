@@ -640,7 +640,9 @@
   function disclosure(view, open) {
     if (open) buildSteps(view);
     const host = view.details.parentElement;
-    const before = host.getBoundingClientRect().height;
+    const { top, height: before } = host.getBoundingClientRect();
+    // A second tap turns the fade round where it is, like the height.
+    const shown = view.disclosureMotion ? getComputedStyle(view.history).opacity : open ? 0 : 1;
     cancelMotion(view.disclosureMotion);
     cancelMotion(view.historyMotion);
     view.disclosureTarget = open;
@@ -650,12 +652,17 @@
     // closing. Keep the outgoing history painted until its short fade finishes.
     view.details.open = open;
     const after = host.getBoundingClientRect().height;
-    if (before && after && before !== after && !offscreenUpdate && !quietMotion?.matches && host.animate) {
+    // The glide ends where the window does: a hundred steps reach many
+    // screens down, and a glide over all of them is past the window in its
+    // first frame. What is below it changes at once, where nobody sees it.
+    const seen = Math.max(0, window.innerHeight - top);
+    const from = Math.min(before, Math.max(seen, after)), to = Math.min(after, Math.max(seen, before));
+    if (before && after && from !== to && !offscreenUpdate && !quietMotion?.matches && host.animate) {
       view.details.open = true;
       view.details.classList.toggle('is-closing', !open);
-      view.historyMotion = motion(view.history, [{ opacity: open ? 0 : 1 }, { opacity: open ? 1 : 0 }], () => false, 160);
+      view.historyMotion = motion(view.history, [{ opacity: shown }, { opacity: open ? 1 : 0 }], () => false, 160);
       view.disclosureMotion = motion(host, [
-        { height: `${before}px`, overflow: 'clip' }, { height: `${after}px`, overflow: 'clip' },
+        { height: `${from}px`, overflow: 'clip' }, { height: `${to}px`, overflow: 'clip' },
       ], () => {
         view.details.open = open;
         cancelMotion(view.historyMotion);

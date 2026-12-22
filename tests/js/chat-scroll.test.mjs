@@ -65,6 +65,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       }
     },
     grow(amount, entries) { height += amount; resize(entries); },
+    stall(ms) { now += ms; },
     moveAsk(to) { ask = to; },
     wheel(delta = -100) { result.window.dispatchEvent(new result.window.WheelEvent("wheel", { deltaY: delta })); },
     scroll(top) { y = top; result.window.dispatchEvent(new result.window.Event("scroll")); },
@@ -101,6 +102,26 @@ describe("conversation scroll", () => {
     app.window.App.chatScroll.sent();
     app.tick(15);
     expect(app.window.scrollY).toBe(2000);
+  });
+
+  // The tap also renders the new run: its first frame comes late. Counted
+  // from the tap, 60ms of the 240 were 58% of the way in that one frame.
+  it("starts the ride at its beginning however late the first frame comes", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    app.window.App.motion = { ms: () => 240 };
+    app.window.App.chatScroll.sent();
+    app.stall(64);
+    app.tick(1);
+    const first = app.window.scrollY;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(2000 * .2);
+    // Later frames keep the clock: the ride takes its time once, no longer.
+    app.tick(1);
+    expect(app.window.scrollY).toBeGreaterThan(first);
+    app.tick(13);
+    expect(app.window.scrollY).toBe(2000);
+    app.dom.window.close();
   });
 
   it("pins the first paragraph still in view when a correction above it adds lines", () => {
@@ -323,11 +344,23 @@ describe("conversation scroll", () => {
     // The reader at the end sees nothing move.
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 3200px)');
     expect(app.window.scrollY).toBe(2400);
-    app.scroll(1000);
+    app.scroll(1000); app.tick(1);
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 1800px)');
-    app.scroll(0);
+    app.scroll(0); app.tick(1);
     // Nothing held any more: the question's own floor, the turn beyond it.
     expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 900px)');
+    app.dom.window.close();
+  });
+
+  it('lets that room go once in a frame, however many scroll events ask', () => {
+    const app = boot({ askAt: 100, executing: true });
+    app.grow(0); app.scroll(2400); app.stop(); app.grow(-1500);
+    const measure = vi.spyOn(app.document.querySelector('.container'), 'getBoundingClientRect');
+    for (let y = 2300; y >= 1000; y -= 100) app.scroll(y);
+    expect(measure).not.toHaveBeenCalled();
+    app.tick(1);
+    expect(measure).toHaveBeenCalledTimes(1);
+    expect(floorOf(app)).toBe('max(calc(100dvh - 10px), 1800px)');
     app.dom.window.close();
   });
 

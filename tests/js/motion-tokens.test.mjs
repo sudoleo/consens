@@ -129,6 +129,19 @@ describe("motion tokens (C14)", () => {
     expect(offenders).toEqual([]);
   });
 
+  // --ease-in is 6 % of the way after 30 ms: a sheet the tap sends away
+  // seems to wait. Only the app's own block turns the curve round.
+  it("lets sheets, pages and their scrims leave at once in the app, calmly on the website", () => {
+    const foundation = read("static/css/foundation.css");
+    const app = /:root\.native-tabs \{([^}]*)\}/.exec(foundation);
+    expect(app[1]).toMatch(/--ease-leave:\s*var\(--ease-out\)/);
+    expect(foundation.replace(app[0], "").match(/--ease-leave:[^;]*/g)).toEqual(["--ease-leave: var(--ease-in)"]);
+    const css = APP_CSS.map(file => read(file)).join("\n");
+    const slow = css.match(/[^{}]*\{[^{}]*--dur-sheet-out\)[^{}]*var\(--ease-in\)[^{}]*\}/g) || [];
+    // The notice pushed off the screen is not a sheet.
+    expect(slow.map(rule => rule.split("{")[0].trim().split("\n").at(-1).trim())).toEqual([".toast"]);
+  });
+
   it("keeps the fallbacks of App.motion equal to foundation.css", () => {
     const foundation = read("static/css/foundation.css");
     const motion = read("static/js/motion.js");

@@ -1677,6 +1677,16 @@ it('without the setting a review renders as before, also while its run goes on',
   expect(details[1]).toBe(details[0]);
 });
 
+it('starts the bands of checked sentences by the clock that rests with them, and hands them over', () => {
+  const { window: w, body } = feedbackSetup();
+  const seen = [];
+  w.renderAuditChecking = vi.fn(() => seen.push(body.style.getPropertyValue('--checking-phase')));
+  w.App.textBands = { now: () => 1800 * 4 + 250, watch: vi.fn(() => seen.push('watched')) };
+  w.App.agentReview.render(body, feedbackReview('checking'), { key: 't1', ended: false });
+  expect(seen).toEqual(['-250ms', 'watched']);
+  expect(w.App.textBands.watch).toHaveBeenCalledWith(body);
+});
+
 it('shows no mark while the reviewers review and the agent checks their findings, then the review at once', () => {
   const { window: w, document: d, body } = feedbackSetup();
   // The reviewers still read: nothing at the sentences.

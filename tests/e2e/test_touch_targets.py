@@ -8,6 +8,7 @@ from playwright.sync_api import expect
 
 from test_phase4_frontend import _json, _real_firebase_page, phase4_server  # noqa: F401
 from test_agent_chat_frontend import CATALOG
+from test_mobile_navigation import with_agent_access
 from test_model_answer_reader import reader_screenshot
 
 # The tappable extent of an element along its centre row and column: how far
@@ -76,7 +77,7 @@ def _agent_answer_with_sources(page):
 
 @pytest.mark.parametrize("width", [320, 390])
 def test_composer_drawer_and_answer_take_a_finger(browser, phase4_server, width):
-    context, page = _real_firebase_page(browser, phase4_server, has_touch=True)
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True, before_goto=with_agent_access)
     try:
         page.set_viewport_size({"width": width, "height": 780})
         assert page.evaluate("matchMedia('(pointer: coarse)').matches")

@@ -315,7 +315,9 @@
     if (!App.agentChat) return;
     const agent = App.agentChat.isSelected?.() === true;
     if (armed && (!agent || !newChatShown() || guest())) { armed = false; keepArmed(); }
-    const fresh = agent && newChatShown() && !guest();
+    // A saved chat that still loads is no new chat. The choice made before
+    // stays: a load that fails gives the start screen back as it was.
+    const fresh = agent && newChatShown() && !registry().opening?.() && !guest();
     const button = document.getElementById("temporaryChatButton");
     if (button) {
       button.hidden = !(session || fresh);

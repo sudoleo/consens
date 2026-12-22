@@ -1341,7 +1341,7 @@ describe("Changing between Chat and Watches", () => {
       page: document.getElementById("watchDashboard") };
   }
 
-  it("swaps at the tap under the iPhone's tab bar and only fades in", () => {
+  it("swaps at the tap under the iPhone's tab bar: Watches fades in, the chat is simply there", () => {
     vi.useFakeTimers();
     try {
       const { window, document, page, scrolled, frame } = bootSwitch({ native: true });
@@ -1358,7 +1358,7 @@ describe("Changing between Chat and Watches", () => {
       tab(document, "chat");
       expect(page.hidden).toBe(true);
       expect(document.body.classList.contains("is-watch-view")).toBe(false);
-      expect(phases(document)).toEqual(["is-view-in"]);
+      expect(phases(document)).toEqual([]);
       // The chat stands where it was left.
       expect(scrolled).toEqual([0, 640]);
     } finally {
@@ -1415,20 +1415,20 @@ describe("Changing between Chat and Watches", () => {
   it("lets a running fade finish when the browser's Back asks for the same page again", () => {
     vi.useFakeTimers();
     try {
-      // Opened before the tab bar was ready, Watches has a history entry of its own.
       const { window, document, page, frame } = bootSwitch();
       tab(document, "watches");
       vi.advanceTimersByTime(120);
       frame();
       vi.advanceTimersByTime(240);
-      document.documentElement.classList.add("native-tabs-ready");
       const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
       tab(document, "chat");
       expect(back).toHaveBeenCalledTimes(1);
-      expect(page.hidden).toBe(true);
-      frame();
       window.history.replaceState(null, "", "/app");
       window.dispatchEvent(new window.PopStateEvent("popstate"));
+      expect(phases(document)).toEqual(["is-view-out", "is-switch-out"]);
+      vi.advanceTimersByTime(120);
+      expect(page.hidden).toBe(true);
+      frame();
       expect(phases(document)).toEqual(["is-view-settle"]);
       vi.advanceTimersByTime(240);
       expect(phases(document)).toEqual([]);

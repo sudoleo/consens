@@ -223,6 +223,13 @@ html.native-app {
     padding-bottom: var(--native-foot);
     border: 0;
   }
+  /* History slides off the chat only when Chat is what comes. On the way to
+     another tab the slide uncovered the chat for a moment: Watches takes its
+     place at once, Profile fades in over it. */
+  html.native-tabs-ready #appSidebar[data-goes-to="watches"] { transition: none; }
+  html.native-tabs-ready #appSidebar[data-goes-to="profile"] {
+    transition: transform 0s var(--ease-linear) var(--dur-state);
+  }
   html.native-tabs-ready #appSidebar .native-history-header {
     display: flex;
     flex: none;
@@ -442,13 +449,13 @@ html.native-app {
   /* Profile and Chat share the tab bar. Fade the whole page in place so
      its edge and scrim never travel behind the native editor. */
   html.native-tabs-ready #systemPromptModal[data-presentation="page"] {
-    background-color: transparent;
     opacity: 0;
     transition:
       opacity var(--dur-state) var(--ease-standard),
       display var(--dur-state) allow-discrete,
       overlay var(--dur-state) allow-discrete;
     &[open] { opacity: 1; }
+    &::before { content: none; }
     & > .settings-modal-content {
       translate: none;
       transition: none;

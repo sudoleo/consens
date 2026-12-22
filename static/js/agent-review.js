@@ -1819,11 +1819,12 @@
       const markSources = view && !exact ? view.mark(still, describeEdit) : null;
       if (noted) {
         const beat = App.motion?.ms?.('beat') ?? 1800;
-        body.style.setProperty('--checking-phase', `-${Math.round(performance.now() % beat)}ms`);
+        body.style.setProperty('--checking-phase', `-${Math.round((App.textBands?.now() ?? performance.now()) % beat)}ms`);
         window.renderAuditChecking?.(body, review.audit, { still, standing });
       }
       window.linkifyAgentSources?.(body, turnSources);
       markSources?.();
+      if (noted || markSources) App.textBands?.watch(body);
     });
     if (relight && App.streamReveal?.rewrite) App.streamReveal.rewrite(body, place, replacementWords);
     else place();

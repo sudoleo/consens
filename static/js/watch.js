@@ -466,7 +466,9 @@
       }
     };
     body.classList.remove(...VIEW_CLASSES);
-    if (open === isOpen || !animate || reducedMotion()) {
+    // Behind the app's other tabs the chat never went anywhere: back on it,
+    // it stands there at once instead of coming in from an empty screen.
+    if (open === isOpen || !animate || reducedMotion() || (!open && nativeTabs())) {
       swap();
       return;
     }

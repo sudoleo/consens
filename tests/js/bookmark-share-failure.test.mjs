@@ -79,7 +79,7 @@ const SHELL = `
   </dialog>`;
 const REASON = "This saved consensus can no longer be shared. Ask the question again to share it.";
 
-function dialogs() {
+function dialogs({ phone = false } = {}) {
   const resolve = vi.fn(async () => null);
   const harness = loadScripts(
     ["static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js", "static/js/notices.js",
@@ -88,7 +88,7 @@ function dialogs() {
       body: SHELL,
       before(window) {
         window.App = { showPopup: vi.fn(), trackAppEvent: vi.fn() };
-        window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+        window.matchMedia = () => ({ matches: phone, addEventListener() {}, removeEventListener() {} });
         window.auth = { currentUser: { uid: "owner", getIdToken: async () => "token" } };
         window.__consensioAuthState = { known: true, uid: "owner" };
         // A reopened saved chat whose preparation the server refuses.
@@ -108,6 +108,33 @@ function dialogs() {
 }
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+describe("My shared links on a phone", () => {
+  it("takes the Share sheet's place with the tap, from where the sheet stands", async () => {
+    const { window, document } = dialogs({ phone: true });
+    const modal = document.getElementById("shareModal");
+    const surface = modal.querySelector(".share-modal-content");
+    const closed = vi.fn();
+    modal.addEventListener("close", closed);
+    surface.getBoundingClientRect = () => ({ top: 420, height: 380 });
+    window.openShareDialog();
+    expect(modal.dataset.presentation).toBe("sheet");
+    const starts = [];
+    Object.defineProperty(surface, "offsetHeight", { get: () => {
+      starts.push([modal.dataset.presentation, surface.style.getPropertyValue("translate"),
+        surface.style.getPropertyValue("transition")]);
+      return 0;
+    } });
+    document.getElementById("shareListLink").click();
+    expect(modal.open).toBe(true);
+    expect(modal.dataset.presentation).toBe("page");
+    expect(document.getElementById("shareModalTitle").textContent).toBe("My shared links");
+    expect(starts).toEqual([["page", "0 420px", "none"]]);
+    expect(surface.style.cssText).toBe("");
+    await settle();
+    expect(closed).not.toHaveBeenCalled();
+  });
+});
 
 describe("a refused preparation in the Share dialog", () => {
   it("Share says why and lets the reader try again", async () => {

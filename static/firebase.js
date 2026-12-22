@@ -2448,6 +2448,7 @@ function bookmarkMeta(bookmark) {
     // Generated, or given by the person (Rename): either one stays.
     title_source: ["generated", "user"].includes(bookmark?.title_source) ? bookmark.title_source : "",
     mode: bookmark?.mode || "",
+    model_label: bookmark?.model_label || "",
     timestamp: bookmark?.timestamp || null,
     // Pin in the row menu (chat-list.js puts the chat on top). A save that
     // does not say leaves the pin as it was (upsertBookmarkMeta).
@@ -3735,6 +3736,15 @@ window.openBookmark = async function (bookmarkId) {
     window.App.composer?.expand?.();
     window.App.chatScroll?.opened?.();
   };
+  // Every opening ends with its chat or gives the view back: what is sent
+  // meanwhile waits for that (App.runRegistry.whenOpened). A chat deleted
+  // while it loads has no other view that would end it.
+  const giveBack = opening => {
+    if (requestEpoch !== bookmarkViewEpoch) return;
+    hideChatOpening(opening, { restore: true });
+    window.App.runRegistry?.failOpening?.();
+    syncActiveBookmark();
+  };
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.
   const cached = bookmarkViewCache.get(bookmarkId);
@@ -3750,9 +3760,10 @@ window.openBookmark = async function (bookmarkId) {
     // to leave first. The skeleton under it, else the chat before would show
     // once more. Without that menu nothing waits.
     if (!onScreen && underMenu) {
-      showChatOpening(bookmarkId);
+      window.App.runRegistry?.beginOpening?.(bookmarkId);
+      const opening = showChatOpening(bookmarkId);
       await nextPaint();
-      if (!viewIsCurrent()) return;
+      if (!viewIsCurrent()) return giveBack(opening);
     }
     if (!onScreen) show(cached);
     else if (fromWatches) window.App.chatScroll?.opened?.();
@@ -3783,15 +3794,13 @@ window.openBookmark = async function (bookmarkId) {
   const opening = showChatOpening(bookmarkId);
   try {
     const view = await loadBookmarkView(bookmarkId);
-    if (!viewIsCurrent()) return;
+    if (!viewIsCurrent()) return giveBack(opening);
     show(view);
     rememberBookmarkView(bookmarkId, view);
     trackAppEvent("app_bookmark_opened");
   } catch (error) {
+    giveBack(opening);
     if (!viewIsCurrent()) return;
-    hideChatOpening(opening, { restore: true });
-    window.App.runRegistry?.failOpening?.();
-    syncActiveBookmark();
     console.error("Error opening bookmark:", error);
     window.App?.showPopup?.("This chat couldn’t be opened. Try again.");
   } finally {

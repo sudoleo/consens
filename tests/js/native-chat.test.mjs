@@ -54,6 +54,23 @@ describe("the iPhone chat editor", () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it("names the model of a chat that is still loading", async () => {
+    const p = await phone();
+    const { App } = p.window;
+    p.document.body.insertAdjacentHTML("beforeend", '<select id="agentModelDropdown"></select>');
+    const displayButton = p.document.createElement("button");
+    displayButton.innerHTML = '<span class="model-picker-display-text">Muse Ember</span>';
+    p.document.getElementById("agentModelDropdown")._customModelPicker = { displayButton };
+    p.document.body.insertAdjacentHTML("beforeend", '<div id="agentModelControls"></div>');
+    let opening = "";
+    App.runRegistry = { opening: () => opening };
+    p.window.bookmarksData = [{ id: "a", model_label: "Claude Haiku" }, { id: "b", model_label: "" }];
+    const shown = async id => { opening = id; p.chat.sync(); await p.frame(); return p.last().model; };
+    expect(await shown("")).toBe("Muse Ember");
+    expect(await shown("a")).toBe("Claude Haiku");
+    expect(await shown("b")).toBe("Muse Ember");
+  });
+
   it("keeps a working HTML field until a capable host confirms the handoff", async () => {
     const old = await phone({ capable: false });
     expect(old.chat).toBeUndefined();
@@ -151,6 +168,70 @@ describe("the iPhone chat editor", () => {
     await p.frame();
     expect(p.command("stop")).toBe(true);
     expect(click).toHaveBeenCalledOnce();
+  });
+
+  it("says ahead of the first letter what the button becomes, and corrects it when that changes", async () => {
+    const p = await phone();
+    let ready = true, running = false;
+    p.window.App.canSend = words => ready && !!words.trim();
+    p.window.isRunActive = () => running;
+    p.window.App.agentChat = { steering: words => (words.trim() ? {} : null) };
+    p.chat.sync();
+    await p.frame();
+    expect(p.last()).toMatchObject({ submit: "disabled", blank: "disabled", written: "send" });
+    p.command("edit", { text: "Why" });
+    await p.frame();
+    expect(p.last()).toMatchObject({ submit: "send", blank: "disabled", written: "send" });
+    running = true;
+    p.chat.sync();
+    await p.frame();
+    expect(p.last()).toMatchObject({ blank: "stop", written: "send" });
+    p.window.App.agentChat.steering = () => null;
+    p.input.value = "";
+    p.send.disabled = false;
+    p.send.classList.add("is-cancel-action");
+    p.chat.sync();
+    await p.frame();
+    expect(p.last()).toMatchObject({ submit: "stop", blank: "stop", written: "stop" });
+    running = ready = false;
+    p.send.disabled = true;
+    p.chat.sync();
+    await p.frame();
+    expect(p.last()).toMatchObject({ submit: "disabled", blank: "disabled", written: "disabled" });
+  });
+
+  it("describes the menus ahead without loading anything and keeps an open one working", async () => {
+    const p = await phone();
+    const chosen = vi.fn(), refresh = vi.fn(async () => {});
+    let titles = ["A", "B"];
+    p.window.App.agentDrive = { refresh };
+    p.window.App.nativeModelMenu = () => ({
+      models: { title: "Model", children: titles.map(title => ({ title, run: () => chosen(title) })) },
+    });
+    p.document.getElementById("attachTrigger").hidden = true;
+    p.chat.sync();
+    await p.frame();
+    const { channel, revision } = p.last();
+    const ahead = () => p.chat.menusAhead({ channel, revision });
+    const first = ahead();
+    expect(Object.keys(first)).toEqual(["model", "options", "reviewers"]);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(p.chat.menusAhead({ channel: "other", revision })).toBeNull();
+    // The app asks once more as the menu opens. Its rows stay the same rows.
+    expect(await p.chat.menu({ kind: "model", channel, revision })).toEqual(first.model);
+    await p.chat.menu({ kind: "options", channel, revision });
+    expect(refresh).toHaveBeenCalledOnce();
+    titles = ["New", "A"];
+    const second = ahead();
+    expect(second.model.key).not.toBe(first.model.key);
+    expect(p.command("choice", { key: first.model.key, index: 1 })).toBe(false);
+    titles = ["New", "A", "B"];
+    ahead();
+    expect(p.command("choice", { key: second.model.key, index: 1 })).toBe(true);
+    expect(p.command("choice", { key: second.model.key, index: 1 })).toBe(false);
+    expect(chosen.mock.calls).toEqual([["A"]]);
+    p.cover(true);
+    expect(ahead()).toBeNull();
   });
 
   it("keeps another account, a selected conversation and a restored draft isolated", async () => {

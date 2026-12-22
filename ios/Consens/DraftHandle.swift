@@ -20,6 +20,14 @@ struct DraftStops {
         let extra = height - clamped
         return clamped + extra / (3 + abs(extra) / 10)
     }
+
+    /// The finger's speed as the spring takes it over, in ways to the stop per
+    /// second. From about 20 on the 0.32 s spring would shoot past the stop,
+    /// and the open one ends right below the header.
+    func push(_ speed: CGFloat, from height: CGFloat, open: Bool) -> CGFloat {
+        let way = (open ? self.open : compact) - height
+        return abs(way) < 1 ? 0 : min(20, max(-20, speed / way))
+    }
 }
 
 /// The hit target straddles the glass edge so a pull never has to start

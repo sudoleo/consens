@@ -1,0 +1,373 @@
+"""What moves in the iPhone app and is tapped again goes on from the frame it
+stands in. The frames are set by seeking the animations, so a busy machine
+sees the same ones."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+from test_agent_audit_frontend import finished_events, reviewer_sessions
+from test_ios_navigation import phone, state, tap
+from test_phase4_frontend import _json, phase4_server  # noqa: F401
+from test_touch_layers import lift, swipe
+
+HELPERS = """() => {
+window.frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+// Holds the moves of these elements at a share of their way.
+window.holdAt = (share, ...nodes) => {
+  const motions = nodes.flatMap(node => node.getAnimations());
+  for (const motion of motions) {
+    motion.pause();
+    motion.currentTime = motion.effect.getTiming().duration * share;
+    held.push(motion);
+  }
+  return motions.length;
+};
+window.held = [];
+window.letGo = () => held.splice(0).forEach(motion => { if (motion.playState === 'paused') motion.play(); });
+window.settled = node => Promise.allSettled(node.getAnimations({subtree: true}).map(motion => motion.finished));
+window.xOf = node => node.getBoundingClientRect().left;
+window.yOf = node => node.getBoundingClientRect().top;
+}"""
+
+
+@pytest.fixture()
+def app(browser, phase4_server):
+    with phone(browser, phase4_server) as page:
+        page.evaluate("""() => document.documentElement.classList.contains('native-tabs-ready')
+          || new Promise(done => new MutationObserver(() => {
+            if (document.documentElement.classList.contains('native-tabs-ready')) done();
+          }).observe(document.documentElement, {attributes: true}))""")
+        page.evaluate(HELPERS)
+        yield page
+
+
+def answered(page):
+    events = finished_events()
+    final = events[-1][1]
+    page.route("**/chats", lambda r: _json(r, {"chat": {"id": final["chat_id"], "execution_mode": "agent"}}))
+    page.route("**/agent/chats/*/turns/*/agents", lambda r: _json(r, {
+        "agents": reviewer_sessions(), "status": "succeeded"}))
+    page.route("**/agent", lambda r: r.fulfill(content_type="text/event-stream", body="".join(
+        f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events)))
+    page.locator("#questionInput").fill(final["turn"]["question"])
+    page.locator("#sendButton").click()
+    page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+    expect(page.locator("#agentAnswerActivity .agent-model-stack")).to_be_visible()
+
+
+def test_the_activity_page_turns_round_and_follows_the_finger(app):
+    answered(app)
+    frames = app.evaluate("""async () => {
+      const open = () => document.querySelector('#agentAnswerActivity .agent-model-stack').click();
+      const page = document.getElementById('agentSidebar');
+      const scrim = document.querySelector('.agent-sidebar-scrim');
+      const seen = {};
+      open();
+      await frame();
+      seen.moves = holdAt(.3, page, scrim);
+      seen.coming = [yOf(page), +getComputedStyle(scrim).opacity];
+      page.querySelector('.agent-sidebar-close').click();
+      seen.turned = [yOf(page), +getComputedStyle(scrim).opacity];
+      holdAt(.3, page, scrim);
+      seen.leaving = yOf(page);
+      open();
+      seen.back = yOf(page);
+      seen.inert = page.inert;
+      await settled(page);
+      seen.open = [yOf(page), !page.hidden];
+      return seen;
+    }""")
+    assert frames["moves"] >= 2, frames
+    assert 0 < frames["coming"][0] < 844
+    assert frames["turned"][0] == pytest.approx(frames["coming"][0], abs=2)
+    assert frames["turned"][1] == pytest.approx(frames["coming"][1], abs=.02)
+    assert frames["leaving"] > frames["turned"][0]
+    assert frames["back"] == pytest.approx(frames["leaving"], abs=2)
+    assert frames["open"] == [0, True] and not frames["inert"], frames
+
+    page = app.locator("#agentSidebar")
+    cdp = app.context.new_cdp_session(app)
+    swipe(cdp, app, (195, 40), (195, 140))
+    held = app.evaluate("""() => [yOf(agentSidebar), +getComputedStyle(document.querySelector('.agent-sidebar-scrim')).opacity]""")
+    assert held[0] == pytest.approx(100, abs=12)
+    assert held[1] == pytest.approx(1 - held[0] / 844, abs=.02)
+    lift(cdp)
+    app.wait_for_function("() => yOf(agentSidebar) === 0")
+    # Past a third it goes, from the hand down and not from the top again.
+    app.evaluate("""() => { window.tops = []; (function look() {
+      tops.push(agentSidebar.hidden ? null : yOf(agentSidebar)); requestAnimationFrame(look); })(); }""")
+    swipe(cdp, app, (195, 40), (195, 440))
+    lift(cdp)
+    expect(page).to_be_hidden()
+    tops = [top for top in app.evaluate("tops") if top is not None]
+    assert max(tops) > 380
+    assert all(after >= before - 1 for before, after in zip(tops, tops[1:])), tops
+    assert page.evaluate("el => el.style.translate") == ""
+
+
+def profile(page):
+    tap(page, "profile")
+    state(page, "profile")
+    page.evaluate("settled(systemPromptModal)")
+    # A section asked for together with Settings is there at once
+    # (settings-phone.js follow); later it slides in.
+    page.wait_for_timeout(500)
+
+
+def test_settings_pages_turn_round_where_they_are(app):
+    profile(app)
+    frames = app.evaluate("""async () => {
+      const pane = settingsBody, side = document.querySelector('.settings-side');
+      const seen = {};
+      document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+      seen.moves = holdAt(.3, pane, side);
+      seen.coming = [xOf(pane), xOf(side)];
+      settingsBackButton.click();
+      seen.turned = [xOf(pane), xOf(side)];
+      seen.level = App.settingsPhone.level();
+      holdAt(.3, pane, side);
+      seen.leaving = xOf(pane);
+      document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+      seen.again = xOf(pane);
+      await settled(pane);
+      await frame();
+      seen.end = [xOf(pane), App.settingsPhone.level(), !!document.querySelector('[data-settings-moving]')];
+      return seen;
+    }""")
+    assert frames["moves"] == 2
+    assert 0 < frames["coming"][0] < 390 and -117 < frames["coming"][1] < 0
+    assert frames["turned"] == pytest.approx(frames["coming"], abs=1)
+    assert frames["level"] == 0
+    assert frames["again"] == pytest.approx(frames["leaving"], abs=1)
+    assert frames["end"] == [0, 1, False]
+
+
+def test_a_finger_catches_a_settings_page_on_its_way(app):
+    profile(app)
+    caught = app.evaluate("""() => {
+      document.querySelector('[data-settings-tab=accountSettingsSection], #settingsAccountRow').click();
+      holdAt(.3, settingsBody, document.querySelector('.settings-side'));
+      return xOf(settingsBody);
+    }""")
+    assert 40 < caught < 300
+    cdp = app.context.new_cdp_session(app)
+    swipe(cdp, app, (8, 400), (48, 400))
+    assert app.evaluate("xOf(settingsBody)") == pytest.approx(caught + 30, abs=2)
+    lift(cdp)
+    app.evaluate("letGo()")
+    app.wait_for_function("() => !document.querySelector('[data-settings-moving]')")
+
+
+def test_back_during_the_last_of_a_swipe_goes_one_level_up(app):
+    profile(app)
+    app.evaluate("""async () => {
+      App.settingsTabs.activate(document.querySelector('[data-settings-open-page]').closest('.settings-category').id, {via: 'nav'});
+      await settled(systemPromptModal);
+      await frame();
+      document.querySelector('.settings-category:not([hidden]) [data-settings-open-page]').click();
+      await settled(systemPromptModal);
+      await frame();
+    }""")
+    assert app.evaluate("App.settingsPhone.level()") == 2
+    cdp = app.context.new_cdp_session(app)
+    swipe(cdp, app, (8, 400), (260, 400))
+    # Back is tapped while the page the finger let go still flies out.
+    app.evaluate("""() => window.addEventListener('pointerup', () => {
+      queueMicrotask(() => {
+        window.during = [App.settingsPhone.level(), xOf(document.querySelector('.is-settings-ghost'))];
+        App.settingsPhone.back();
+        during.push(App.settingsPhone.level(), xOf(document.querySelector('.is-settings-ghost')));
+      });
+    }, {once: true})""")
+    lift(cdp)
+    app.wait_for_function("() => window.during")
+    before, x, after, ghost = app.evaluate("during")
+    assert (before, after) == (1, 0)
+    assert ghost == pytest.approx(x, abs=2) and x > 200
+    app.wait_for_function("() => !document.querySelector('[data-settings-moving], .is-settings-ghost')")
+    assert app.evaluate("xOf(document.querySelector('.settings-side'))") == 0
+
+
+def test_a_sheet_that_turns_twice_goes_on_from_where_it_is(app):
+    frames = app.evaluate("""async () => {
+      const menu = document.createElement('div');
+      menu.className = 'claim-popover';
+      menu.id = 'turning';
+      menu.hidden = true;
+      document.body.append(menu);
+      const level = (name, height) => () => {
+        menu.querySelector('.level')?.remove();
+        menu.insertAdjacentHTML('beforeend', `<div class="level" data-name="${name}" style="height:${height}px">${name}</div>`);
+      };
+      level('first', 300)();
+      App.popover.register(menu, {close: () => { menu.hidden = true; App.popover.closed(menu); }});
+      menu.hidden = false;
+      App.popover.opened(menu);
+      await frame();
+      await settled(menu);
+      const body = () => menu.querySelector('.level');
+      const ghosts = () => [...document.querySelectorAll('[data-sheet=ghost]')];
+      const seen = {};
+      App.popover.turn(menu, level('second', 150));
+      holdAt(.3, menu, body(), ...ghosts());
+      seen.first = {x: xOf(body()), top: yOf(menu)};
+      App.popover.turn(menu, level('third', 400));
+      const ghost = ghosts().find(node => node.textContent.includes('second'));
+      seen.second = {leaves: xOf(ghost.querySelector('.level')), comes: xOf(body()), top: yOf(menu), ghostTop: yOf(ghost)};
+      holdAt(.3, menu, body(), ghost);
+      seen.half = xOf(body());
+      seen.other = xOf(ghost.querySelector('.level'));
+      App.popover.turn(menu, level('second', 150), {back: true});
+      seen.back = {comes: xOf(body()), leaves: xOf(ghosts().find(node => node.textContent.includes('third')).querySelector('.level'))};
+      letGo();
+      await Promise.all([menu, body(), ...ghosts()].map(settled));
+      await frame();
+      seen.end = [ghosts().length, menu.hasAttribute('data-sheet-turning'), xOf(body()), menu.querySelectorAll('.sheet-grip').length];
+      return seen;
+    }""")
+    first, second = frames["first"], frames["second"]
+    assert first["x"] > 60
+    assert second["leaves"] == pytest.approx(first["x"], abs=1)
+    assert second["comes"] > second["leaves"] + 300
+    assert second["top"] == pytest.approx(first["top"], abs=1)
+    assert second["ghostTop"] == pytest.approx(first["top"], abs=2)
+    assert frames["back"]["leaves"] == pytest.approx(frames["half"], abs=1)
+    assert frames["back"]["comes"] == pytest.approx(frames["other"], abs=1)
+    assert frames["end"][:2] == [0, False] and frames["end"][3] == 1
+
+
+def test_history_slides_off_the_chat_only(app):
+    look = """tab => {
+      dispatchEvent(new CustomEvent('consens-native:navigate', {detail: {tab}}));
+      const slides = appSidebar.getAnimations().filter(motion => motion.transitionProperty === 'transform');
+      return {right: appSidebar.getBoundingClientRect().right,
+        slides: slides.map(motion => motion.effect.getTiming().duration)};
+    }"""
+    for target, right, slides in (("watches", -2, []), ("profile", 390, [0]), ("chat", 390, [160])):
+        tap(app, "history")
+        state(app, "history")
+        app.evaluate("settled(appSidebar)")
+        frame = app.evaluate(look, target)
+        assert frame["right"] == pytest.approx(right, abs=1), target
+        assert frame["slides"] == slides, target
+        if target == "profile":
+            # It is still behind the page that fades in, and gone after.
+            assert float(app.evaluate("getComputedStyle(systemPromptModal).opacity")) < 1
+        app.wait_for_function("() => appSidebar.getBoundingClientRect().right <= 0")
+        # A finger or another tab finds the drawer as it always was.
+        app.wait_for_function("() => !appSidebar.dataset.goesTo")
+        app.evaluate("settled(document.body)")
+
+
+def test_back_on_chat_it_is_simply_there(app):
+    tap(app, "watches")
+    state(app, "watches")
+    app.wait_for_function("() => !document.body.className.includes('is-view')")
+    assert app.evaluate("""() => {
+      dispatchEvent(new CustomEvent('consens-native:navigate', {detail: {tab: 'chat'}}));
+      const chat = document.querySelector('.container');
+      return getComputedStyle(chat).display !== 'none' && getComputedStyle(chat).opacity === '1'
+        && !document.body.className.includes('is-view');
+    }""")
+
+
+def test_the_shared_links_rise_from_the_share_sheet(app):
+    app.route("**/api/my/shares", lambda r: _json(r, {"shares": []}))
+    app.wait_for_function("() => typeof window.openShareDialog === 'function' && window.auth?.currentUser")
+    app.evaluate("""async () => {
+      openShareDialog('confirm', {prepare: async () => 'result', title: 'Berlin?'});
+      await frame();
+      await settled(shareModal);
+    }""")
+    frames = app.evaluate("""async () => {
+      const surface = shareModal.querySelector('.share-modal-content');
+      const dim = () => +getComputedStyle(shareModal, '::before').opacity;
+      const seen = {sheet: yOf(surface)};
+      shareListLink.click();
+      seen.tap = [yOf(surface), shareModal.open, shareModal.dataset.presentation, dim(), shareModalTitle.textContent];
+      seen.grip = surface.querySelector('.sheet-grip').getClientRects().length > 0;
+      seen.moves = holdAt(.3, surface);
+      seen.rising = yOf(surface);
+      closeShareModal.click();
+      await frame();
+      seen.turned = yOf(surface);
+      return seen;
+    }""")
+    assert frames["sheet"] > 200
+    assert not frames["grip"]
+    assert frames["tap"] == [pytest.approx(frames["sheet"], abs=1), True, "page", 1, "My shared links"]
+    assert 0 < frames["rising"] < frames["sheet"]
+    assert frames["rising"] - 1 <= frames["turned"] < frames["rising"] + 260
+    expect(app.locator("#shareModal")).to_be_hidden()
+    app.evaluate("openShareDialog('list')")
+    expect(app.locator("#shareModalBody")).to_contain_text("You have no active shared links.")
+    app.wait_for_function("() => yOf(shareModal.querySelector('.share-modal-content')) === 0")
+
+
+def test_a_closing_sheet_moves_with_the_tap_and_its_dim_only_fades(app):
+    close = """async () => {
+      const root = document.documentElement;
+      App.confirm({title: 'Keep this file?'});
+      await frame();
+      await settled(appConfirmDialog);
+      const surface = appConfirmDialog.querySelector('.modal-content');
+      const height = surface.getBoundingClientRect().height, top = yOf(surface);
+      surface.querySelector('.confirm-cancel').click();
+      await frame();
+      const motions = appConfirmDialog.getAnimations({subtree: true}).filter(motion => motion.transitionProperty
+        && [appConfirmDialog, surface].includes(motion.effect.target));
+      const kinds = motions.map(motion => (motion.effect.pseudoElement || '') + motion.transitionProperty);
+      const share = {};
+      for (const motion of motions) { motion.pause(); motion.currentTime = 32; }
+      share.moved = (yOf(surface) - top) / height;
+      share.dim = +getComputedStyle(appConfirmDialog, '::before').opacity;
+      motions.forEach(motion => motion.finish());
+      await frame();
+      return {kinds, ...share, clear: getComputedStyle(appConfirmDialog).backgroundColor};
+    }"""
+    frame = app.evaluate(close)
+    assert "::beforeopacity" in frame["kinds"] and "translate" in frame["kinds"], frame
+    assert not any("background" in kind for kind in frame["kinds"])
+    assert frame["clear"] == "rgba(0, 0, 0, 0)"
+    # Two frames after the tap a good part of the way is behind it.
+    assert frame["moved"] > .4 and frame["dim"] < .6, frame
+    expect(app.locator("#appConfirmDialog")).to_be_hidden()
+    # The website keeps its calm start.
+    app.evaluate("document.documentElement.classList.remove('native-tabs', 'native-tabs-ready')")
+    frame = app.evaluate(close)
+    assert frame["moved"] < .15, frame
+
+
+def test_a_pulled_dialog_takes_its_dim_along(app):
+    app.evaluate("() => { window.answer = App.confirm({title: 'Keep this file?'}); }")
+    app.evaluate("async () => { await frame(); await settled(appConfirmDialog); }")
+    grip = app.locator("#appConfirmDialog .sheet-grip").bounding_box()
+    height = app.locator("#appConfirmDialog > .modal-content").bounding_box()["height"]
+    cdp = app.context.new_cdp_session(app)
+    dim = "+getComputedStyle(appConfirmDialog, '::before').opacity"
+    x, y = grip["x"] + grip["width"] / 2, grip["y"] + 10
+    pulled = height * .6
+    swipe(cdp, app, (x, y), (x, y + pulled))
+    held = app.evaluate(dim)
+    assert held == pytest.approx(.4, abs=.05)
+    app.evaluate("""() => { window.dims = []; (function look() {
+      if (appConfirmDialog.getClientRects().length) dims.push(+getComputedStyle(appConfirmDialog, '::before').opacity);
+      requestAnimationFrame(look); })(); }""")
+    lift(cdp)
+    expect(app.locator("#appConfirmDialog")).to_be_hidden()
+    dims = app.evaluate("dims")
+    assert max(dims) <= held + .02 and all(b <= a + .001 for a, b in zip(dims, dims[1:])), dims
+    assert app.evaluate("[appConfirmDialog.style.cssText, appConfirmDialog.hasAttribute('data-dimmed')]") == ["", False]
+
+
+def test_reduced_motion_stands_still(app):
+    app.emulate_media(reduced_motion="reduce")
+    tap(app, "profile")
+    state(app, "profile")
+    assert app.evaluate("""() => {
+      document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+      const still = !settingsBody.getAnimations().length && xOf(settingsBody) === 0;
+      settingsBackButton.click();
+      return still && App.settingsPhone.level() === 0;
+    }""")

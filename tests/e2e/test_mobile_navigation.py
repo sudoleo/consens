@@ -1107,6 +1107,8 @@ def test_iphone_safari_finds_the_page_colour_at_both_bars(browser, phase4_server
         page.set_viewport_size({'width': width, 'height': 820})
         expect(page.locator('#watchDashboard')).to_be_visible()
         expect(page.locator('.app-mobile-header')).to_be_visible()
+        # Narrower, the open sidebar becomes a drawer and slides out first.
+        page.wait_for_function("() => !document.getElementById('appSidebar').getAnimations().length")
         bars = page.evaluate(SAFARI_BAR_COLOURS)
         assert bars['top'] == bars['page'] and bars['bottom'] == bars['page'], bars
     finally:

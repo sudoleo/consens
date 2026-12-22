@@ -1,6 +1,7 @@
 import ConsensKit
 import Foundation
 import Testing
+import UIKit
 import WebKit
 
 @testable import Consens
@@ -92,8 +93,10 @@ import WebKit
         let shell = try await tabs(taking: false)
         let tap = Task.immediate { await shell.select(.profile) }
         #expect(shell.landing == .profile)
+        #expect(!shell.showsChat)
         await tap.value
         #expect(shell.landing == nil)
+        #expect(shell.showsChat)
         #expect(shell.navigation?.tab == .chat)
     }
 
@@ -139,12 +142,101 @@ import WebKit
         let last = try await shell.page.callJavaScript("return edits.at(-1).action") as? String
         #expect(last == "send")
         _ = try await shell.page.callJavaScript(
-            "return await App.native.setChatControls({...snapshot, revision:4, text:'', caret:0, submit:'stop'})")
+            "return await App.native.setChatControls({...snapshot, revision:4, text:'', caret:0, submit:'stop', written:'stop'})"
+        )
         #expect(shell.chat.draft.isEmpty)
         shell.chat.perform(.send)
         await shell.chat.finishEditing()
         let sent = try await shell.page.callJavaScript("return edits.filter(m => m.action === 'send').length") as? Int
         #expect(sent == 1)
+    }
+
+    @Test func theFirstLetterTurnsTheButtonBeforeThePageAnswers() async throws {
+        let shell = try await thread("App.nativeChat = { receive: () => true };", "{text:'', caret:0, submit:'stop'}")
+        #expect(shell.chat.submit == .stop)
+        shell.chat.edited("W")
+        #expect(shell.chat.submit == .send && shell.chat.controls?.submit == .stop)
+        shell.chat.edited("")
+        #expect(shell.chat.submit == .stop)
+    }
+
+    @Test func aMenuIsReadyBeforeItOpensAndLapsesWithItsDraft() async throws {
+        let shell = try await thread(
+            """
+            window.choices = [];
+            App.nativeChat = {
+                receive: message => { if (message.action === 'choice') choices.push(message.index); return true; },
+                menusAhead: () => ({ options: { key: crypto.randomUUID(), json: '[{"title":"Foto","run":3}]' } }),
+            };
+            """, "{menus:true}")
+        #expect(shell.chat.readyMenu(.options) == nil)
+        try await until { shell.chat.readyMenu(.options) != nil }
+        let action = try #require(shell.chat.readyMenu(.options)?.elements.first as? UIAction)
+        #expect(action.title == "Foto" && shell.chat.readyMenu(.reviewers) == nil)
+        action.performWithSender(nil, target: nil)
+        // The key serves once. The next menu is on its way.
+        #expect(shell.chat.readyMenu(.options) == nil)
+        await shell.chat.finishEditing()
+        #expect(try await shell.page.callJavaScript("return choices") as? [Int] == [3])
+        try await until { shell.chat.readyMenu(.options) != nil }
+        _ = try await shell.page.callJavaScript(
+            "return await App.native.setChatControls({...snapshot, menus:true, revision:9})")
+        #expect(shell.chat.readyMenu(.options) == nil)
+    }
+
+    @Test func onlySendWaitsForAPastedPhoto() async throws {
+        let shell = try await thread(
+            """
+            window.order = [];
+            App.nativeChat = { receive: m => { order.push(m.action + (m.files?.length ?? '')); return true; } };
+            """, "{}")
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1600)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1600, height: 1600))
+        }
+        shell.chat.paste([photo, photo])
+        shell.chat.perform(.latest)
+        shell.chat.perform(.send)
+        shell.chat.perform(.top)
+        await shell.chat.finishEditing()
+        let order = try await shell.page.callJavaScript("return order") as? [String]
+        #expect(order == ["latest", "paste2", "send", "top"])
+    }
+
+    @Test func aFieldThatMovesTellsABusyPageOnlyWhereItIsNow() async throws {
+        let shell = try await page()
+        let file = Self.checkout.appending(
+            path: "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/chat-controls.json")
+        _ = try await shell.page.callJavaScript(
+            """
+            window.heights = [];
+            App.nativeChat = {
+                receive: m => { if (m.action === 'height') heights.push(m.channel + ' ' + m.height); return true; }
+            };
+            window.snapshot = JSON.parse(fixture).request.payload;
+            return await App.native.setChatControls(snapshot)
+            """, arguments: ["fixture": try String(contentsOf: file, encoding: .utf8)])
+        // One turn of the main thread: the page answers nothing in between.
+        for height in stride(from: 100, through: 160, by: 10) { shell.chat.measured(CGFloat(height)) }
+        await shell.chat.finishEditing()
+        let heights = "return heights"
+        #expect(try await shell.page.callJavaScript(heights) as? [String] == ["c1 100", "c1 160"])
+        shell.chat.measured(120)
+        await shell.chat.finishEditing()
+        #expect(try await shell.page.callJavaScript(heights) as? [String] == ["c1 100", "c1 160", "c1 120"])
+
+        // Another chat learns the height even with one still on its way.
+        for height in [130, 140] { shell.chat.measured(CGFloat(height)) }
+        let json = try await shell.page.callJavaScript(
+            "return JSON.stringify({...snapshot, channel: 'c2'})")
+        let next = try JSONDecoder().decode(ChatControls.self, from: Data(try #require(json as? String).utf8))
+        for height in [150, 170] { shell.chat.measured(CGFloat(height)) }
+        shell.chat.accept(next)
+        shell.chat.measured(180)
+        await shell.chat.finishEditing()
+        let told = try await shell.page.callJavaScript(heights) as? [String]
+        #expect(told?.last == "c2 180")
+        #expect(told?.filter { $0.hasPrefix("c2") }.count == 1)
     }
 
     @Test func theNativeMicrophoneTapIsShortLivedAndSingleUse() async throws {
@@ -285,6 +377,25 @@ import WebKit
         #expect(replies == [disconnected, connected, disconnected, disconnected, "invalid"] as [AnyHashable])
         #expect(credentials.saved.map(\.config.origin) == [origin])
         #expect(credentials.stored == nil)
+    }
+
+    /// A chat in front. `setup` is the page's side, `changes` go over the shared fixture.
+    private func thread(_ setup: String, _ changes: String) async throws -> Shell {
+        let shell = try await page()
+        let file = Self.checkout.appending(
+            path: "ios/ConsensKit/Tests/ConsensKitTests/Fixtures/bridge/chat-controls.json")
+        _ = try await shell.page.callJavaScript(
+            """
+            \(setup)
+            window.snapshot = JSON.parse(fixture).request.payload;
+            return await App.native.setChatControls({...snapshot, ...\(changes)});
+            """, arguments: ["fixture": try String(contentsOf: file, encoding: .utf8)])
+        return shell
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(condition())
     }
 
     /// A ready page on its chat tab, that takes every tap or none.

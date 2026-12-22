@@ -112,7 +112,7 @@ html { scroll-padding-top: 54px; }
   transform-origin: 12px 12px;
 }
 .nav-menu[open]:not(.is-closing) > summary line:first-child { transform: rotate(45deg) translateY(3.5px); }
-.nav-menu[open]:not(.is-closing) > summary line:last-child {
+.nav-menu[open]:not(.is-closing) > summary line:last-of-type {
   transform: rotate(-45deg) translateY(-3.5px);
   stroke-dashoffset: 0;
 }

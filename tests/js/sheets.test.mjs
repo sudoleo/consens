@@ -175,6 +175,24 @@ describe("App.popover on a phone: one sheet", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("answers a tap on the dim in the app once the sheet has come half its way", async () => {
+    for (const [app, taps] of [[true, [100, 160]], [false, [160, 310]]]) {
+      const { window, document } = boot();
+      document.documentElement.classList.toggle("native-app", app);
+      let clock = 1000;
+      Object.defineProperty(window.performance, "now", { value: () => clock, configurable: true });
+      const { close } = openMenu(window, document);
+      await settle();
+      const scrim = document.querySelector(".sheet-scrim");
+      const closed = taps.map(after => {
+        clock = 1000 + after;
+        scrim.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+        return close.mock.calls.length;
+      });
+      expect(closed, app ? "app" : "website").toEqual([0, 1]);
+    }
+  });
+
   it("keeps a temporary menu until its sheet has finished leaving", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { window, document } = boot();
@@ -294,6 +312,74 @@ describe("App.popover on a phone: one sheet", () => {
     expect(document.getElementById("back")).not.toBeNull();
     expect(document.querySelectorAll("[data-sheet]")).toHaveLength(1);
     expect(document.querySelectorAll(".sheet-scrim")).toHaveLength(1);
+  });
+
+  it("goes on from where it stands when it turns again before it has arrived", async () => {
+    const { window, document } = boot();
+    const { menu } = openMenu(window, document);
+    await settle();
+    // Every turn below meets the one before three quarters through.
+    const motions = [];
+    window.Element.prototype.animate = function (frames) {
+      const motion = { el: this, frames, live: true };
+      motion.cancel = vi.fn(() => { motion.live = false; });
+      motion.finished = new Promise(resolve => { motion.finish = () => { motion.live = false; resolve(); }; });
+      motions.push(motion);
+      return motion;
+    };
+    const now = (el, name) => {
+      const motion = motions.findLast(one => one.live && one.el === el && name in one.frames[0]);
+      if (!motion) return null;
+      const [from, to] = motion.frames.map(frame => parseFloat(frame[name]));
+      return from + (to - from) * 0.75;
+    };
+    const computed = window.getComputedStyle.bind(window);
+    window.getComputedStyle = (node, pseudo) => {
+      const x = now(node, "translate");
+      return x === null ? computed(node, pseudo) : { translate: `${x}px`, opacity: String(now(node, "opacity") ?? 1) };
+    };
+    let height = 400;
+    menu.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 400, width: 400,
+      height: now(menu, "height") ?? height });
+    const turn = (name, tall, options) => {
+      const before = motions.length;
+      window.App.popover.turn(menu, () => {
+        menu.querySelectorAll("[role^='menuitem'], .level").forEach(node => node.remove());
+        menu.insertAdjacentHTML("beforeend", `<p class="level">${name}</p>`);
+        height = tall;
+      }, options);
+      const mine = motions.slice(before);
+      return {
+        mine,
+        ghost: mine.find(one => one.el.dataset.sheet === "ghost"),
+        level: mine.find(one => one.el === menu.querySelector(".level")),
+        size: mine.find(one => one.el === menu),
+      };
+    };
+
+    const one = turn("one", 200);
+    expect(one.level.frames).toEqual([{ translate: "400px 0" }, { translate: "0 0" }]);
+    const two = turn("two", 300);
+    expect(two.ghost.el.textContent).toContain("one");
+    expect(two.ghost.frames).toEqual([{ translate: "100px 0", opacity: 1 }, { translate: "-400px 0", opacity: 0 }]);
+    expect(two.level.frames[0]).toEqual({ translate: "500px 0" });
+    expect(two.size.frames).toEqual([{ height: "250px" }, { height: "300px" }]);
+    expect(two.ghost.el.style.height).toBe("250px");
+    // The end of the first turn is not the end of the second.
+    one.mine.forEach(motion => motion.finish());
+    await settle();
+    expect(menu.hasAttribute("data-sheet-turning")).toBe(true);
+    two.mine.forEach(motion => motion.finish());
+    await settle();
+    expect(menu.hasAttribute("data-sheet-turning")).toBe(false);
+    expect(document.querySelectorAll("[data-sheet=ghost]")).toHaveLength(0);
+
+    // Back again: what was leaving comes back from where it had got to.
+    const three = turn("three", 300);
+    const back = turn("two", 300, { back: true });
+    expect(back.ghost.frames).toEqual([{ translate: "100px 0", opacity: 1 }, { translate: "400px 0", opacity: 0 }]);
+    expect(back.level.frames).toEqual([{ translate: "-300px 0", opacity: 0.25 }, { translate: "0 0" }]);
+    expect(three.ghost.el.isConnected).toBe(false);
   });
 
   it("hands one sheet to the next menu opened in its place, on the same scrim", async () => {

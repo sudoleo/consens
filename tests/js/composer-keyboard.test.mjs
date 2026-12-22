@@ -67,7 +67,7 @@ function longThread() {
   column.append(answer);
   column.getBoundingClientRect = () => ({ bottom: 1200 });
   answer.getClientRects = () => [{}];
-  Object.defineProperty(document.documentElement, "scrollHeight", { value: 3000 });
+  Object.defineProperty(document.documentElement, "scrollHeight", { value: 3000, configurable: true });
   window.scrollY = 500;
   window.scrollTo = vi.fn((_, next) => { window.scrollY = next; });
   const animations = [];
@@ -265,10 +265,7 @@ describe("composer keyboard in the iPhone app", () => {
     Object.defineProperty(window.document.documentElement, "scrollHeight", { value: 3000 });
     window.scrollTo = (_, next) => { y = next; };
     window.document.querySelector(".container").getBoundingClientRect = () => ({ bottom: 1200 });
-    // The floor under the newest question (chat-scroll.js) grows before the
-    // room goes, never after: the page is never a frame shorter.
-    const roomWhenFloorMoved = [];
-    window.App.chatScroll = { floorTop: () => 2100, changed: () => roomWhenFloorMoved.push(body.classList.contains("keyboard-room")) };
+    window.App.chatScroll = { floorTop: () => 2100 };
     tell({ ...comes.detail, duration: 0 });
     expect(y).toBeGreaterThan(500);
     // Send: the thread jumps to its new question, below what rode up.
@@ -277,8 +274,44 @@ describe("composer keyboard in the iPhone app", () => {
     tell({ ...goes.detail, duration: 0 });
     expect(y).toBe(2100);
     expect(body.classList.contains("keyboard-room")).toBe(false);
-    expect(roomWhenFloorMoved).toEqual([true, true]);
     window.close();
+  });
+
+  // Each read of the layout after a write lays the whole chat out again: in
+  // one of 4,400 elements 8ms each, before the thread's first frame.
+  it.each([["up", [comes]], ["down", [comes, goes]]])("reads the page, writes once and reads once more on the way %s", (way, moves) => {
+    const { window, document, tell, body, section } = longThread();
+    const log = [];
+    const note = what => { if (log.at(-1) !== what) log.push(what); };
+    const reads = (object, name) => {
+      const own = object[name];
+      object[name] = function (...args) { note("read"); return own.apply(this, args); };
+    };
+    for (const element of [document.querySelector(".container"), section(), document.querySelector(".chat-input-container")]) {
+      reads(element, "getBoundingClientRect");
+    }
+    reads(window, "getComputedStyle");
+    let y = window.scrollY;
+    Object.defineProperty(window, "scrollY", { get: () => { note("read"); return y; }, set: next => { y = next; } });
+    const page = document.documentElement;
+    Object.defineProperty(page, "scrollHeight", { get: () => { note("read"); return 3000; } });
+    // The floor under the newest question (chat-scroll.js) and the room
+    // change between the same two layouts: a page laid out with only one of
+    // them is shorter, and the browser would clamp the offset.
+    const floors = [];
+    window.App.chatScroll = {
+      floorTop: () => 0, changed: () => note("read"),
+      fitFloor: () => { note("read"); floors.push(window.App.composerKeyboard.room()); note("write"); },
+    };
+    for (const style of [body.style, section().style]) {
+      const set = style.setProperty;
+      style.setProperty = function (...args) { note("write"); return set.apply(this, args); };
+    }
+    const toggle = body.classList.toggle;
+    body.classList.toggle = function (...args) { note("write"); return toggle.apply(this, args); };
+    for (const move of moves) { log.length = 0; tell(move.detail); }
+    expect(log).toEqual(["read", "write", "read"]);
+    expect(floors).toEqual(moves.map(move => move.detail.height));
   });
 
   it("keeps the open state for exactly as long as the keyboard, focus or not", async () => {

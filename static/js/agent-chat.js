@@ -1497,7 +1497,8 @@
     // to the agent with the card's answer (steer), or, for a key, into the
     // card's key field. Short enough for a phone beside the reviewers
     // ("Write your next message…" ended mid-word). A new chat has the words of every empty field (App.askPlaceholder).
-    input.placeholder = running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
+    input.placeholder = registry.opening() ? 'Ask a follow-up'
+      : running ? runningPlaceholder(openHold(registry.visible())) : basis?.chatId && !basis.continuationUnavailable
       ? 'Ask a follow-up' : App.temporaryChat?.armed?.() ? 'Ask in a temporary chat'
         : App.askPlaceholder?.() ?? input.placeholder;
   }
@@ -1806,11 +1807,10 @@
     return !context?.metadata?.agentReview?.versions?.length;
   }
   // What Send does now: null when it stops the response (an empty field).
-  function steering() {
+  function steering(text = document.getElementById("questionInput")?.value) {
     // While another chat loads, the field is already that chat's.
     const context = registry.opening() ? null : registry.visible();
-    const text = String(document.getElementById("questionInput")?.value || "").trim();
-    if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId) || !text) return null;
+    if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId) || !text?.trim()) return null;
     const hold = openHold(context);
     return { title: hold?.ask === "secret" ? "Into the key field"
       : hold ? "Send to the agent and let it go on"

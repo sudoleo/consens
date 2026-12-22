@@ -101,11 +101,21 @@
     // The app has already ticked, under the tap or at each stop of a slide.
     if (!previewed) App.haptic("selection");
     if (settings.open) App.modalDialog.close(settings);
-    if (drawer.classList.contains("active")) document.getElementById("sidebarToggleInner").click();
+    if (drawer.classList.contains("active")) {
+      // How History goes depends on what comes (native-navigation.css).
+      drawer.dataset.goesTo = target;
+      document.getElementById("sidebarToggleInner").click();
+    }
     if (target === "profile") document.getElementById("editSystemPromptBtn").click();
     else if (target === "history") document.getElementById("toggleSidebarButton").click();
     else if (target !== current()) {
       document.getElementById(target === "watches" ? "viewSwitchWatches" : "viewSwitchConsensus").click();
+    }
+    if (drawer.dataset.goesTo) {
+      // Only this change: a finger that closes the drawer later slides it.
+      // The next frame has styled it. Reading the style here instead would do
+      // the whole page's before the frame, and once more in it.
+      requestAnimationFrame(() => requestAnimationFrame(() => delete drawer.dataset.goesTo));
     }
     sync();
     return current() === target;
@@ -139,7 +149,9 @@
     }
     if (!hasTabs) return;
     App.nativeNavigation = {
-      chatInFront: () => current() === "chat" && !covered(),
+      // The app's own field and header would float over a history that the
+      // finger is pulling in from the edge.
+      chatInFront: () => current() === "chat" && !covered() && !drawer.classList.contains("is-dragging"),
       phone,
     };
 

@@ -9,13 +9,15 @@ struct ChatComposer: UIViewRepresentable {
     let launching: Bool
     /// The remembered start, as long as it stands in for the page's word.
     let start: ChatControls?
+    /// Another tab was chosen, whether or not the page has followed yet.
+    let leaving: Bool
 
     func makeUIView(context: Context) -> Dock {
         Dock(chat: chat)
     }
 
     func updateUIView(_ dock: Dock, context: Context) {
-        dock.update(chat.controls, launching: launching, start: start)
+        dock.update(chat.controls, launching: launching, start: start, leaving: leaving)
     }
 
     final class Dock: UIView, UITextViewDelegate {
@@ -23,7 +25,9 @@ struct ChatComposer: UIViewRepresentable {
         private let plus = UIButton(type: .system)
         private let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
         private let input = QuestionView()
-        private let hint = UILabel()
+        private let hint = HintLabel()
+        /// Moves with the field, while the hint in it stays as it is.
+        private let hintPlace = UIView()
         private let latest = UIButton(type: .system)
         private let reviewers: ReviewersRow
         private let handle = DraftHandle()
@@ -42,6 +46,7 @@ struct ChatComposer: UIViewRepresentable {
         /// from the first letter on.
         private var roomy = false
         private var measuredText = false
+        private var resizes = 0
         private var named = false
         private var longDraft = false
         private var compactHeight: CGFloat = 50
@@ -74,7 +79,7 @@ struct ChatComposer: UIViewRepresentable {
             equalTo: glass.contentView.leadingAnchor, constant: 16)
         private lazy var textTrailing = input.trailingAnchor.constraint(
             equalTo: glass.contentView.trailingAnchor, constant: -16)
-        private lazy var hintTop = hint.topAnchor.constraint(equalTo: input.topAnchor)
+        private lazy var hintTop = hintPlace.topAnchor.constraint(equalTo: input.topAnchor)
         private lazy var inline = [
             input.leadingAnchor.constraint(equalTo: inlineSlot.leadingAnchor),
             input.trailingAnchor.constraint(equalTo: inlineSlot.trailingAnchor),
@@ -84,13 +89,13 @@ struct ChatComposer: UIViewRepresentable {
             textLeading, textTrailing, input.bottomAnchor.constraint(equalTo: plus.topAnchor),
         ]
         private lazy var hintInline = [
-            hint.leadingAnchor.constraint(equalTo: inlineSlot.leadingAnchor),
-            hint.trailingAnchor.constraint(lessThanOrEqualTo: inlineSlot.trailingAnchor),
-            hint.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
+            hintPlace.leadingAnchor.constraint(equalTo: inlineSlot.leadingAnchor),
+            hintPlace.trailingAnchor.constraint(lessThanOrEqualTo: inlineSlot.trailingAnchor),
+            hintPlace.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
         ]
         private lazy var hintAbove = [
-            hint.leadingAnchor.constraint(equalTo: input.leadingAnchor),
-            hint.trailingAnchor.constraint(lessThanOrEqualTo: input.trailingAnchor), hintTop,
+            hintPlace.leadingAnchor.constraint(equalTo: input.leadingAnchor),
+            hintPlace.trailingAnchor.constraint(lessThanOrEqualTo: input.trailingAnchor), hintTop,
         ]
 
         init(chat: ChatSession) {
@@ -109,12 +114,13 @@ struct ChatComposer: UIViewRepresentable {
             content.addLayoutGuide(inlineSlot)
             content.addSubview(plus)
             content.addSubview(input)
-            content.addSubview(hint)
+            content.addSubview(hintPlace)
+            hintPlace.addSubview(hint)
             content.addSubview(mic)
             content.addSubview(submit)
             submit.addSubview(disc)
             disc.addSubview(submitContent)
-            for view in [plus, glass, input, hint, mic, submit, disc, submitContent, latest, reviewers] {
+            for view in [plus, glass, input, hintPlace, hint, mic, submit, disc, submitContent, latest, reviewers] {
                 view.translatesAutoresizingMaskIntoConstraints = false
             }
             // The higher edge wins. The guide moves with an interactive
@@ -160,6 +166,10 @@ struct ChatComposer: UIViewRepresentable {
                     disc.centerYAnchor.constraint(equalTo: submit.centerYAnchor),
                     submitContent.centerXAnchor.constraint(equalTo: disc.centerXAnchor),
                     submitContent.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
+                    hint.leadingAnchor.constraint(equalTo: hintPlace.leadingAnchor),
+                    hint.trailingAnchor.constraint(equalTo: hintPlace.trailingAnchor),
+                    hint.topAnchor.constraint(equalTo: hintPlace.topAnchor),
+                    hint.bottomAnchor.constraint(equalTo: hintPlace.bottomAnchor),
                 ] + inline + hintInline)
             plus.setImage(symbol("plus", size: 19, weight: .medium), for: .normal)
             plus.tintColor = .label
@@ -199,7 +209,7 @@ struct ChatComposer: UIViewRepresentable {
             hint.textColor = .secondaryLabel
             hint.adjustsFontSizeToFitWidth = true
             hint.baselineAdjustment = .alignCenters
-            hint.isUserInteractionEnabled = false
+            hintPlace.isUserInteractionEnabled = false
             hint.isAccessibilityElement = false
             hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -429,16 +439,18 @@ struct ChatComposer: UIViewRepresentable {
                 let projected = dragStart - pan.translation(in: self).y - pan.velocity(in: self).y * 0.13
                 let target = stops.shouldOpen(projected, wasOpen: detent)
                 if target != detent { chat.haptics?.play(.selection) }
-                settle(open: target)
+                settle(open: target, speed: -pan.velocity(in: self).y)
             case .cancelled, .failed:
                 if dragStart != nil { settle(open: opened) }
             default: break
             }
         }
 
-        private func settle(open: Bool) {
+        /// `speed`: how fast the finger was opening the draft, in points per second.
+        private func settle(open: Bool, speed: CGFloat = 0) {
             dragStart = nil
             opened = open
+            let push = stops.push(speed, from: fieldHeight.constant, open: open)
             let changes = {
                 self.resize()
                 self.layoutIfNeeded()
@@ -453,11 +465,14 @@ struct ChatComposer: UIViewRepresentable {
                 // A layer mask takes the final bounds immediately. Let
                 // UIKit clip the moving lines until the spring finishes.
                 input.resizing = true
+                resizes += 1
+                let resize = resizes
                 UIView.animate(
-                    springDuration: 0.32, bounce: 0.12, options: [.allowUserInteraction, .beginFromCurrentState],
-                    animations: changes
-                ) { [weak input] _ in
-                    input?.resizing = false
+                    springDuration: 0.32, bounce: 0.12, initialSpringVelocity: push,
+                    options: [.allowUserInteraction, .beginFromCurrentState], animations: changes
+                ) { [weak self] _ in
+                    // The next pull or tap can come before this one has settled.
+                    if let self, resize == resizes { input.resizing = false }
                 }
             }
         }
@@ -538,45 +553,74 @@ struct ChatComposer: UIViewRepresentable {
             }
         }
 
-        func update(_ controls: ChatControls?, launching: Bool, start: ChatControls? = nil) {
-            let wasHidden = isHidden
-            isHidden = !launching && controls?.visible != true
+        func update(_ controls: ChatControls?, launching: Bool, start: ChatControls? = nil, leaving: Bool = false) {
+            let known = launching || controls?.visible == true
+            let still = isHidden || window == nil || (UIAccessibility.isReduceMotionEnabled && !carried)
+            appear(launching || (known && !leaving))
+            input.isEditable = launching || controls?.editable == true
+            if known && still {
+                UIView.performWithoutAnimation { follow(controls, launching: launching, start: start, still: true) }
+            } else if known {
+                follow(controls, launching: launching, start: start, still: false)
+            } else {
+                // A covered or a web surface says nothing about the field of
+                // the next chat. It keeps its place and look while away, only
+                // never words that are no longer the draft.
+                takeDraft()
+            }
+            scheduleFocus()
+        }
+
+        /// The keyboard slides with Reduce Motion too, and the field on it. Set
+        /// down at once, the field would wait behind the keys. UIKit animates a
+        /// layer of its own around the glass view's.
+        private var carried: Bool {
+            sequence(first: glass.layer, next: \.superlayer).prefix { $0 !== layer }
+                .contains { $0.animationKeys()?.isEmpty == false }
+        }
+
+        /// The field goes at once: the page's list or sheet is there within a
+        /// few frames, and a fading field would be drawn across it.
+        private func appear(_ next: Bool) {
+            guard next == isHidden else { return }
+            isHidden = !next
+            alpha = next ? 0 : 1
+            guard next else { return }
+            let changes = { self.alpha = 1 }
+            if window == nil || UIAccessibility.isReduceMotionEnabled {
+                changes()
+            } else {
+                UIView.animate(
+                    withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .curveEaseOut], animations: changes)
+            }
+        }
+
+        private func takeDraft() {
+            guard input.text != chat.draft else { return }
+            dragStart = nil
+            opened = false
+            input.text = chat.draft
+            input.undoManager?.removeAllActions()
+            let end = chat.draft.utf16.count
+            input.selectedRange = NSRange(location: min(chat.caret ?? end, end), length: 0)
+            hint.isHidden = !input.text.isEmpty
+            measuredText = false
+            setNeedsLayout()
+        }
+
+        private func follow(_ controls: ChatControls?, launching: Bool, start: ChatControls?, still: Bool) {
             let spoken = controls?.language ?? start?.language
             let locale = spoken.map { Locale(identifier: $0.rawValue) } ?? .current
             let onStart = launching || controls?.surface == .start
             let offset = CGFloat(onStart ? BridgeManifest.current.tabBarHeight : 0) + 8
-            // Covered and web surfaces say nothing about the tab bar under
-            // the next chat. Keep the last resting place while away.
-            if !isHidden && (rest.constant != -offset || roomy != onStart) {
-                rest.constant = -offset
-                arrange(roomy: onStart)
-                if wasHidden {
-                    UIView.performWithoutAnimation { self.layoutIfNeeded() }
-                } else if window != nil && !UIAccessibility.isReduceMotionEnabled {
-                    UIView.animate(
-                        withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]
-                    ) {
-                        self.layoutIfNeeded()
-                    }
-                }
-            }
-            if input.text != chat.draft {
-                dragStart = nil
-                opened = false
-                input.text = chat.draft
-                input.undoManager?.removeAllActions()
-                let end = chat.draft.utf16.count
-                input.selectedRange = NSRange(location: min(chat.caret ?? end, end), length: 0)
-                measuredText = false
-                setNeedsLayout()
-            }
-            hint.isHidden = !input.text.isEmpty
+            let turns = rest.constant != -offset || roomy != onStart
+            let cleared = input.hasText && chat.draft.isEmpty
+            takeDraft()
             hint.text = controls?.placeholder ?? String(localized: "Ask anything", locale: locale)
             input.accessibilityLabel = hint.text
-            input.isEditable = launching || controls?.editable == true
             plus.isEnabled = !launching && controls?.attach == true
             if (plus.menu != nil) != (controls?.menus == true) {
-                plus.menu = controls?.menus == true ? chat.systemMenu(.options) : nil
+                plus.menu = controls?.menus == true ? chat.systemMenu(.options, on: plus) : nil
                 plus.showsMenuAsPrimaryAction = plus.menu != nil
                 plus.preferredMenuElementOrder = .fixed
             }
@@ -589,22 +633,42 @@ struct ChatComposer: UIViewRepresentable {
                 room = -1
                 setNeedsLayout()
             }
-            updateLatest(controls?.latestInset)
+            updateLatest(controls?.latestInset, fades: !turns)
             // The page speaks before it is ready. Until then the row keeps
             // the words of the last start, as the header does.
             present(onStart ? start ?? (launching ? nil : controls) : nil, ready: !launching && start == nil)
             mic.isHidden = launching || controls?.dictate != true
             micWidth.constant = mic.isHidden ? 0 : 44
             mic.accessibilityLabel = String(localized: "Dictate", locale: locale)
-            let next: ChatControls.Submit = launching ? .disabled : controls?.submit ?? .disabled
+            let next = launching ? .disabled : chat.submit
             if next != action || language != spoken || glyph.image == nil {
                 language = spoken
                 updateAction(next, locale: locale)
             }
-            scheduleFocus()
+            // The words of a sent question have to be gone before the field
+            // is measured, or it glides to their height and then jumps.
+            rest.constant = -offset
+            arrange(roomy: onStart)
+            guard bounds.width > 0, turns || cleared || still else { return }
+            let settle = {
+                // The first pass measures, the second lays out what it chose.
+                for _ in 0..<2 {
+                    self.setNeedsLayout()
+                    self.layoutIfNeeded()
+                }
+            }
+            if still {
+                settle()
+            } else {
+                UIView.animate(
+                    springDuration: 0.26, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                    animations: settle)
+            }
         }
 
-        private func updateLatest(_ inset: Int?) {
+        /// Leaving a chat takes its text away in one frame. A button that
+        /// faded would hang over the empty start.
+        private func updateLatest(_ inset: Int?, fades: Bool) {
             let visible = inset != nil
             guard visible != latest.isEnabled else { return }
             latest.isEnabled = visible
@@ -612,7 +676,8 @@ struct ChatComposer: UIViewRepresentable {
             latest.isAccessibilityElement = visible
             let reduce = UIAccessibility.isReduceMotionEnabled
             UIView.animate(
-                withDuration: reduce ? 0 : 0.18, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]
+                withDuration: reduce || !fades ? 0 : 0.18, delay: 0,
+                options: [.beginFromCurrentState, .allowUserInteraction]
             ) {
                 self.latest.alpha = visible ? 1 : 0
                 self.latest.transform = visible || reduce ? .identity : CGAffineTransform(translationX: 0, y: 6)
@@ -636,7 +701,7 @@ struct ChatComposer: UIViewRepresentable {
 
         private func present(_ controls: ChatControls?, ready: Bool) {
             if let controls, controls.reviewers?.isEmpty == false {
-                reviewers.show(controls, choices: controls.guest ? nil : chat.systemMenu(.reviewers))
+                reviewers.show(controls, choices: controls.guest ? nil : chat.systemMenu(.reviewers, on: reviewers))
                 reviewers.fit(glass.bounds.width - 28)
                 named = true
             } else {
@@ -664,6 +729,9 @@ struct ChatComposer: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             hint.isHidden = !input.text.isEmpty
             chat.edited(textView.text)
+            if glyph.image != nil, chat.submit != action {
+                updateAction(chat.submit, locale: language.map { Locale(identifier: $0.rawValue) } ?? .current)
+            }
             measure()
         }
 
@@ -675,6 +743,12 @@ struct ChatComposer: UIViewRepresentable {
             chat.editingChanged(false)
         }
     }
+}
+
+/// Its words and size change in one step. A frame that grew with the field
+/// would cut the end off words that are already drawn at their new size.
+private final class HintLabel: UILabel {
+    override func action(for layer: CALayer, forKey event: String) -> (any CAAction)? { NSNull() }
 }
 
 private final class QuestionView: UITextView {

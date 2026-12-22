@@ -53,12 +53,21 @@ struct ChatMenuEntry: Decodable {
 }
 
 extension ChatSession {
-    func systemMenu(_ kind: Action) -> UIMenu {
+    /// Rows handed over within the provider open with the menu. Any wait,
+    /// even one turn of the run loop, first shows UIKit's loading row.
+    func systemMenu(_ kind: Action, on button: UIButton) -> UIMenu {
         UIMenu(children: [
-            UIDeferredMenuElement.uncached { [weak self] complete in
-                Task { @MainActor in
-                    let elements = await self?.menu(kind) ?? []
-                    complete(elements)
+            UIDeferredMenuElement.uncached { [weak self, weak button] complete in
+                guard let self else { return complete([]) }
+                let ready = readyMenu(kind)
+                if let ready { complete(ready.elements) }
+                let opened = ContinuousClock.now
+                Task {
+                    let menu = await self.menu(kind)
+                    guard let ready else { return complete(menu?.elements ?? []) }
+                    // The rows may still settle while the menu grows, never under a finger.
+                    guard let menu, menu.json != ready.json, .now - opened < .milliseconds(200) else { return }
+                    button?.contextMenuInteraction?.updateVisibleMenu { $0.replacingChildren(menu.elements) }
                 }
             }
         ])
@@ -71,7 +80,7 @@ struct ModelMenuButton: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIButton {
         let button = UIButton(type: .system)
-        button.menu = chat.systemMenu(.model)
+        button.menu = chat.systemMenu(.model, on: button)
         button.showsMenuAsPrimaryAction = true
         button.preferredMenuElementOrder = .fixed
         button.accessibilityIdentifier = "chat.model"

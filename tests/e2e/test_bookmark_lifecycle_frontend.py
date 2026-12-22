@@ -216,7 +216,7 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
             'week': {'title': 'Running shoes', 'query': 'Adidas or Asics?', 'timestamp': ago[2]},
             'month': {'title': 'Garden', 'query': 'Where to plant tomatoes?', 'timestamp': ago[3]},
             'old': {'title': 'Tax return', 'query': 'Which form?', 'timestamp': ago[4],
-                    'pinned': True, 'pinned_at': ago[0]},
+                    'pinned': True, 'pinned_at': ago[1]},
         }
         meta = {key: {'id': key, 'mode': 'Agent', 'has_consensus': True, **value} for key, value in rows.items()}
         page.route('**/bookmarks?*', lambda r: _json(r, {
@@ -444,8 +444,13 @@ def test_the_field_belongs_to_the_chosen_chat(browser, phase4_server, width):
     try:
         page.wait_for_function("() => document.getElementById('agentModelDropdown')?.dataset.catalog === 'ready'")
         field = page.locator('#questionInput')
+        temporary = page.locator('#temporaryChatButton')
+        assert temporary.evaluate("el => !el.hidden")
         choose('alpha')
         page.wait_for_timeout(200)
+        # Already the saved chat's controls, not a new chat's until it arrives.
+        assert temporary.evaluate("el => el.hidden")
+        expect(field).to_have_attribute('placeholder', 'Ask a follow-up')
         arrive()
         expect(page.locator('#agentAnswerBody')).to_contain_text('Answer in alpha.')
         page.wait_for_timeout(500)
@@ -468,6 +473,61 @@ def test_the_field_belongs_to_the_chosen_chat(browser, phase4_server, width):
         expect(field).to_have_value('Half a thought about alpha')
         page.wait_for_timeout(500)
         assert page.evaluate(box) == empty
+        assert errors == []
+    finally:
+        context.close()
+
+
+def test_a_chat_deleted_while_it_opens_gives_the_view_back(browser, phase4_server):
+    """No opening stays pending: Send waits for it (App.runRegistry.whenOpened)."""
+    held, errors = [], []
+
+    def setup(page):
+        page.set_viewport_size({'width': 390, 'height': 800})
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.route('**/user_status', lambda r: _json(r, {'tier': 'pro', 'is_pro': True, 'agent_access': True, 'ai_consent': True}))
+        page.route('**/agent/models', lambda r: _json(r, CATALOG))
+        page.route('**/agent/chats/*/files*', lambda r: _json(r, {'files': [], 'documents': []}))
+        page.route('**/bookmark', lambda r: _json(r, {'status': 'deleted'}))
+        for key, letter in (('alpha', 'a'), ('beta', 'b'), ('gamma', 'c')):
+            serve(page, key, letter)
+
+    def serve(page, key, letter):
+        turn = {'id': letter * 32, 'question': f'Question in {key}', 'consensus': f'Answer in {key}.', 'status': 'completed',
+                'mode': 'Agent', 'execution_mode': 'agent', 'position': 1}
+        bookmark = {'id': key, 'query': turn['question'], 'title': turn['question'], 'mode': 'Agent', 'chat_id': letter * 32,
+                    'turn_id': turn['id'], 'responses': {'consensus': turn['consensus']}}
+        page.route(f'**/bookmarks/{key}/conversation*',
+                   lambda r: _json(r, {'chat_id': letter * 32, 'turns': [turn], 'has_more': False}))
+        page.route(f'**/bookmarks/{key}', lambda r: held.append((r, bookmark)) if key == 'gamma' else _json(r, {'bookmark': bookmark}))
+
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=setup)
+    answer = page.locator('#agentAnswerBody')
+
+    def settled():
+        page.wait_for_function("() => App.runRegistry.opening() === ''")
+        expect(page.locator('.thread-opening')).to_have_count(0)
+        expect(answer).to_contain_text('Answer in beta.')
+        assert page.evaluate("() => App.runRegistry.whenOpened()") is True
+
+    try:
+        page.wait_for_function("() => document.getElementById('agentModelDropdown')?.dataset.catalog === 'ready'")
+        for key in ('alpha', 'beta'):
+            page.evaluate("id => openBookmark(id)", key)
+            expect(answer).to_contain_text(f'Answer in {key}.')
+        # Still loading from the server.
+        page.evaluate("() => { openBookmark('gamma'); }")
+        page.wait_for_function("() => App.runRegistry.opening() === 'gamma'")
+        page.evaluate("() => { deleteBookmark('gamma'); }")
+        page.wait_for_timeout(100)
+        for route, bookmark in held:
+            _json(route, {'bookmark': bookmark})
+        settled()
+        # Seen a moment ago, drawn one frame later under the closing menu.
+        page.locator('#toggleSidebarButton').click()
+        expect(page.locator('.sidebar.active')).to_be_visible()
+        page.evaluate("() => { openBookmark('alpha'); deleteBookmark('alpha'); }")
+        settled()
         assert errors == []
     finally:
         context.close()

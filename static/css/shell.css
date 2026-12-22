@@ -2117,6 +2117,20 @@ body:not(.is-hero) .input-section::before {
     padding-bottom: var(--keyboard-room, 0px);
   }
 }
+/* Only <body> itself reads it. */
+@property --keyboard-room { syntax: '*'; inherits: false; }
+/* What the keyboard and the composer write on <body> and on the column is
+   inherited by all that is in them, and each change restyles all of it:
+   8ms for a keyboard or a typed line in a chat of 4,400 elements. Sheets,
+   Watches, the search and the composer read these; an answer or a row of
+   the list never does. The inheritance ends at their box, and with it the
+   restyle. */
+:is(.thread-history, .agent-answer, #bookmarksContainer) {
+  --keyboard-inset: initial;
+  --dur-keyboard: initial;
+  --ease-keyboard: initial;
+  --thread-composer-height: initial;
+}
 
 body:not(.is-hero) .consensus-section::before {
   display: none;
@@ -3951,6 +3965,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   .app-mobile-header.is-scrolled::before { opacity: 1; }
+  .app-mobile-header.is-edge-set::before { transition: none; }
 
   /* Mirror the composer's fade in the app. Anchor the stops to the lower
      edge so a taller status bar never changes the contrast behind the title. */

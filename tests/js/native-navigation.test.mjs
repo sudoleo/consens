@@ -47,8 +47,12 @@ function bar({ state = "complete" } = {}) {
     },
   });
   const settle = () => new Promise(resolve => setTimeout(resolve));
+  const goes = [];
+  document.getElementById("sidebarToggleInner").addEventListener("click", () => {
+    goes.push(document.getElementById("appSidebar").dataset.goesTo);
+  });
   return {
-    window, document, setNavigation, haptic, focus, settle,
+    window, document, setNavigation, haptic, focus, settle, goes,
     // As the app sends it, and what it reads from the answer.
     tap(tab, detail = { previewed: true }, cancelable = true) {
       return !window.dispatchEvent(
@@ -71,6 +75,29 @@ describe("a tap on the iPhone tab bar", () => {
       await p.settle();
     }
     expect(p.haptic).not.toHaveBeenCalled();
+  });
+
+  it("leaves the chat's own controls behind while a finger pulls the history in", async () => {
+    const p = bar();
+    await p.settle();
+    const drawer = p.document.getElementById("appSidebar");
+    const front = () => p.window.App.nativeNavigation.chatInFront();
+    expect(front()).toBe(true);
+    drawer.classList.add("is-dragging");
+    expect(front()).toBe(false);
+    drawer.classList.remove("is-dragging");
+    expect(front()).toBe(true);
+  });
+
+  // The stylesheet slides History off the chat, and only off the chat.
+  it("says what History makes way for, for that one change", async () => {
+    const p = bar();
+    for (const tab of ["watches", "profile", "chat"]) {
+      p.tap("history");
+      p.tap(tab);
+      await vi.waitFor(() => expect(p.document.getElementById("appSidebar").dataset.goesTo).toBeUndefined());
+    }
+    expect(p.goes).toEqual(["watches", "profile", "chat"]);
   });
 
   it("is taken on the active tab without a second message", async () => {

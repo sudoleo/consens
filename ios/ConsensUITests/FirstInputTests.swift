@@ -134,7 +134,10 @@ import XCTest
             history.tap()
             answers.withLock { $0 = true }
             XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: Self.firstPage))
-            XCTAssertTrue(model.isHittable)
+            // The header belongs to the chat: it leaves and comes back with it.
+            XCTAssertTrue(model.waitForNonExistence(timeout: 5))
+            app.buttons["navigation.chat"].tap()
+            XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: 5))
 
             // Signed out: the next start is another one, and unknown.
             app.buttons["Sign out"].tap()

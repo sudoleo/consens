@@ -43,7 +43,7 @@ public struct StartLook: Codable, Equatable, Sendable {
             named: named, providers: providers, caret: nil, latestInset: nil, trayHeight: nil, pasteLimit: nil,
             newChat: false,
             editable: false, attach: false, dictate: false, temporary: temporary ? false : nil, guest: guest,
-            submit: .disabled)
+            submit: .disabled, blank: nil, written: nil)
     }
 }
 

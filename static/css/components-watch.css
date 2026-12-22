@@ -1350,7 +1350,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
     padding: calc(env(safe-area-inset-top, 0px) + 60px) 20px calc(20px + env(safe-area-inset-bottom, 0px));
     border-radius: 0;
     translate: 100% 0;
-    transition: translate var(--dur-sheet-out) var(--ease-in);
+    transition: translate var(--dur-sheet-out) var(--ease-leave);
   }
   dialog.modal.wd-detail[data-presentation="page"][open] > .modal-content {
     translate: none;

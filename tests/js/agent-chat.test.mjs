@@ -1333,6 +1333,68 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // The steps of a finished run open and close by a height. 120 of them are
+  // 11,000 px: animated in full, the answer below was out of the window in
+  // the first frame, and on the way back it came in only near the end.
+  function stepsOf({ tall, top = 100, view = 800 }) {
+    const app = boot();
+    const { window, document } = app;
+    window.innerHeight = view;
+    const rides = [], fades = [];
+    window.Element.prototype.animate = function (frames) {
+      const animation = { effect: { target: this, getKeyframes: () => frames }, playState: 'running',
+        cancel() { this.playState = 'idle'; }, finish() { this.playState = 'finished'; this.onfinish?.(); } };
+      if (frames[0]?.height && this === document.getElementById('agentAnswerActivity')) rides.push(animation);
+      if (frames[0]?.opacity !== undefined && this.matches('.agent-activity-history')) fades.push(animation);
+      return animation;
+    };
+    const activity = window.App.agentActivity;
+    const host = document.getElementById('agentAnswerActivity');
+    const events = [];
+    activity.receive(events, {version:1, id:'p1', kind:'progress', text:'Comparing the plans.'});
+    activity.render(host, {events, running:false, status:'succeeded', elapsedMs:4000});
+    const disclosure = host.querySelector('details');
+    host.getBoundingClientRect = () => {
+      const height = disclosure.open ? 40 + tall : 40;
+      return { top, bottom: top + height, height, left: 0, right: 360, width: 360 };
+    };
+    return { ...app, disclosure, rides, fades,
+      heights: ride => ride.effect.getKeyframes().map(frame => parseFloat(frame.height)),
+      tap() { host.querySelector('summary').click(); } };
+  }
+
+  it('opens and closes many steps only as far as the window shows them', () => {
+    const app = stepsOf({ tall: 11000 });
+    app.tap();
+    expect(app.heights(app.rides.at(-1))).toEqual([40, 700]);
+    app.rides.at(-1).finish();
+    expect(app.disclosure.open).toBe(true);
+    app.tap();
+    expect(app.heights(app.rides.at(-1))).toEqual([700, 40]);
+    app.dom.window.close();
+  });
+
+  it('opens a few steps by their own height', () => {
+    const app = stepsOf({ tall: 300 });
+    app.tap();
+    expect(app.heights(app.rides.at(-1))).toEqual([40, 340]);
+    app.dom.window.close();
+  });
+
+  it('turns the steps round from the light they show', () => {
+    const app = stepsOf({ tall: 300 });
+    const opacities = () => app.fades.at(-1).effect.getKeyframes().map(frame => Number(frame.opacity));
+    app.tap();
+    expect(opacities()).toEqual([0, 1]);
+    // Halfway in, the second tap.
+    const own = app.window.getComputedStyle;
+    app.window.getComputedStyle = (element, ...rest) => element.matches?.('.agent-activity-history')
+      ? { opacity: '0.4' } : own.call(app.window, element, ...rest);
+    app.tap();
+    expect(opacities()).toEqual([.4, 0]);
+    app.dom.window.close();
+  });
+
   // A line that leaves the live lines fades where it stood: vanishing in one
   // frame made everything under it jump up.
   it('fades a line that leaves the live lines where it stood, out of the log', () => {

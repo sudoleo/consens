@@ -1093,13 +1093,27 @@ def test_bookmark_list_is_compact_and_cursor_paginated():
     [third] = second.json()["bookmarks"]
     assert third.pop("timestamp").startswith("2026-10-11T11:58:00")
     assert third == {
-        "id": "third_id", "query": "Third", "title": "Third", "title_source": "", "mode": "",
+        "id": "third_id", "query": "Third", "title": "Third", "title_source": "", "mode": "", "model_label": "",
         "pinned": False, "pinned_at": None, "project_id": None,
         "archived": False, "archived_at": None,
         "has_consensus": False, "model_count": 1,
         "source_count": 0, "attachment_count": 0,
     }
     assert second.json()["has_more"] is False
+
+
+def test_the_list_names_the_model_of_an_agent_chat_as_the_picker_does():
+    from app.core import config as cfg
+    entry = next(entry for entry in cfg.MODEL_CONFIGS.values() if entry.api_model != entry.internal_id)
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {
+        "agent_id": {"query": "A", "mode": "Agent", "consensus_model": entry.api_model},
+        "removed_id": {"query": "B", "mode": "Agent", "consensus_model": "gone/model"},
+        "compare_id": {"query": "C", "mode": "Normal", "consensus_model": entry.api_model},
+    })
+    rows = _list_bookmarks(database, "/bookmarks").json()["bookmarks"]
+    assert {row["id"]: row["model_label"] for row in rows} == {
+        "agent_id": entry.label, "removed_id": "", "compare_id": ""}
 
 
 def _write_bookmark(database, bookmark_id, patch_data, *, uid="uid-1"):

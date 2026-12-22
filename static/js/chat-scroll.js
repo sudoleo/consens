@@ -13,6 +13,11 @@
   let context = null, frame = 0, observer = null, button = null, reserve = null;
   let started = null, from = 0;
   let travel = 420;
+  // A ride that starts on the tap shares its first frame with whatever the
+  // tap set off. However late that frame comes, it draws one frame's travel:
+  // counted from the tap, 60ms of rendering were over half of the way.
+  const FIRST_FRAME_MS = 16;
+  let onTap = false;
   // "head": the current question to the top; "end": the end of the thread;
   // "latest": the end of the content as it was when "Latest message" was pressed.
   let jump = null, destination = null;
@@ -102,6 +107,13 @@
   // hold: the floor just grew for a reader who scrolls down next
   // (preserveAbove); the window is not there yet.
   let releaseFrame = 0;
+  // The room is let go once in a frame, however many events ask for it.
+  function releaseSoon() {
+    if (!releaseFrame) releaseFrame = window.requestAnimationFrame(() => {
+      releaseFrame = 0;
+      changed();
+    });
+  }
   function updateReserve(hold = false, measuring = false) {
     const column = container();
     if (!column) return;
@@ -164,10 +176,7 @@
       // the old peak can resize both observed boxes during delivery.
       // Only a release can wait. A growing floor prevents scroll clamping.
       if (measuring && peak < previousPeak) {
-        if (!releaseFrame) releaseFrame = window.requestAnimationFrame(() => {
-          releaseFrame = 0;
-          changed();
-        });
+        releaseSoon();
         return target;
       }
       floor = next;
@@ -361,6 +370,7 @@
       finish(); return;
     }
     if (started === null) { started = now; from = y; }
+    if (onTap) { onTap = false; started = Math.max(started, now - FIRST_FRAME_MS); }
     const progress = Math.min(1, Math.max(0, now - started) / travel);
     const eased = 1 - Math.pow(1 - progress, 3);
     write(Math.round(from + (target - from) * eased));
@@ -370,6 +380,10 @@
   // The offset the floor keeps in reach with or without the keyboard's
   // room: the newest question at the top.
   function floorTop() { return floor ? headTop() : null; }
+  // The floor alone, for a caller between its own reads and writes
+  // (composer-keyboard.js): nothing here reads the layout after the write,
+  // as syncButton in changed() would.
+  function fitFloor() { updateReserve(); }
   function changed(entries) {
     updateReserve(false, Array.isArray(entries));
     if (!valid()) { pause(); return; }
@@ -431,6 +445,7 @@
     App.composerKeyboard?.anchor?.();
     jump = kind;
     destination = null;
+    onTap = false;
     syncButton();
     if (desktop.matches || document.documentElement.classList.contains("native-chat")) {
       // Neither editor needs the mobile browser's keyboard layout pass.
@@ -438,6 +453,7 @@
       travel = App.motion?.ms("layer") ?? 320;
       started = window.performance.now();
       from = window.scrollY;
+      onTap = true;
       frame = window.requestAnimationFrame(step);
     } else {
       travel = 420;
@@ -506,7 +522,8 @@
   const ATTACH_SLACK = 8;
   window.addEventListener("scroll", () => {
     if (attached && window.scrollY < attachY - ATTACH_SLACK) detach();
-    if (holdingSpace) updateReserve();
+    // A ride measures in each of its frames anyway.
+    if (holdingSpace && !frame) releaseSoon();
     syncButton();
   }, { passive: true });
   let width = window.innerWidth;
@@ -527,6 +544,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, returnTo, floorTop,
+  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, returnTo, floorTop, fitFloor,
     writing: () => { if (attached || jump === "latest" || jump === "open") pause(); } };
 })();

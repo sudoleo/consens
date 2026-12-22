@@ -420,16 +420,33 @@
     document.getElementById("watchListLink").addEventListener("click", () => window.openWatchDashboard?.());
   }
 
-  // On a phone the list is a page, not a next step of the Share sheet: the
-  // sheet goes down and the page comes up in its place.
+  // On a phone the list is a page, not a next step of the Share sheet. The
+  // dialog stays open between the two: its surface goes on from where the
+  // sheet stands up to the top edge, under words that are the list's already.
   function showShareList() {
-    const { modal } = shareDialogEls();
-    if (!onPhone() || modal?.dataset.presentation === "page") {
+    const { modal, title } = shareDialogEls();
+    const surface = modal?.querySelector(".share-modal-content");
+    if (!onPhone() || !surface || modal.dataset.presentation === "page") {
       renderShareListView();
       return;
     }
-    closeShareDialog();
-    setTimeout(() => openShareDialog("list"), window.App.motion?.ms?.("sheet-out") ?? 200);
+    const { top } = surface.getBoundingClientRect();
+    const corners = getComputedStyle(surface).borderRadius;
+    modal.dataset.presentation = "page";
+    openShareDialog("list");
+    title.focus({ preventScroll: true });
+    // Its own transition brings it up (overlays.css), so a tap on the cross
+    // in the meantime turns it round where it is.
+    surface.style.setProperty("transition", "none");
+    surface.style.setProperty("translate", `0 ${top}px`);
+    void surface.offsetHeight;
+    surface.style.removeProperty("transition");
+    surface.style.removeProperty("translate");
+    const motion = window.App.motion;
+    if (!motion || motion.reduced() || typeof surface.animate !== "function") return;
+    const easing = motion.ease("out");
+    surface.animate({ borderRadius: [corners, "0px"] }, { duration: motion.ms("sheet"), easing });
+    for (const part of surface.children) part.animate({ opacity: [0, 1] }, { duration: motion.ms("state"), easing });
   }
 
   // ---- On a phone: a link's actions in a sheet ---------------------------

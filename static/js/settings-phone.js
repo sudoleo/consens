@@ -54,10 +54,11 @@
   const state = {
     level: 0,
     page: null,        // { target, row, title, action, scroll, onBack, onHide }
-    moving: null,      // the slide that runs: { finish }
+    moving: null,      // the slide that runs: { level, top, under, side, finish }, or the finger's { swiping }
     internal: false,   // a section opened from here, not from outside
     openedAt: 0,
     swipe: null,
+    resting: 0,        // the timer that reads closed Settings once it is quiet
     queued: false,
     hit: null,
   };
@@ -241,6 +242,7 @@
     // A window being closed still reports its last changes, with no
     // document left to read.
     if (!nodes.body?.isConnected || !window.document) return;
+    clearTimeout(state.resting);
     nodes.body.querySelectorAll(".settings-row[data-settings-choice]").forEach(row => {
       const id = row.dataset.settingsChoice;
       if (id === "theme") setRow(row, { value: t(dark() ? "Dark" : "Light") });
@@ -270,8 +272,19 @@
     syncBar();
   }
 
+  // The page's body changes its class with every keyboard, question and
+  // answer. Closed Settings wait until that has been quiet for a while, so
+  // the frames of those motions stay free and opening finds little to write.
+  // They are read anew as they open (bind), before their first frame.
+  const REST_MS = 1000;
+
   function refresh() {
-    if (state.queued || !nodes.body) return;
+    if (state.queued || !nodes.dialog) return;
+    if (!nodes.dialog.open) {
+      clearTimeout(state.resting);
+      state.resting = setTimeout(refreshNow, REST_MS);
+      return;
+    }
     state.queued = true;
     requestAnimationFrame(refreshNow);
   }
@@ -447,22 +460,50 @@
     return nodes.layout.getBoundingClientRect().width || window.innerWidth || 390;
   }
 
-  // Moves `top` and `under` from their offsets to theirs at the end, in px;
-  // `done` runs once both stand. Reduce motion: no travel, at once.
-  function slide({ top, under, from, to, duration, done }) {
-    finishMoving();
+  function offsetOf(pane) {
+    const matrix = /^matrix\(([^)]+)\)/.exec(getComputedStyle(pane).transform || "");
+    return matrix ? parseFloat(matrix[1].split(",")[4]) || 0 : 0;
+  }
+
+  // Ends the running slide and says where its panes stood, by level: the
+  // next one starts there, so a Back in the middle of a push turns it round
+  // instead of jumping to its end first. A page on its way out goes on by
+  // itself, or a second Back would wipe it off the screen half way.
+  function takeOver() {
+    const moving = state.moving;
+    if (!moving?.top) return {};
+    const at = { [moving.level]: offsetOf(moving.top), [moving.level - 1]: offsetOf(moving.under) };
+    if (moving.side) at[0] = offsetOf(nodes.side);
+    moving.finish({ letGo: true });
+    return at;
+  }
+
+  // Moves `top` (the pane of `level`) and `under` (the one below it) from
+  // their offsets to theirs at the end, in px; `done` runs once both stand,
+  // and a ghost among them is gone. `side`: where the overview stood below
+  // the two, when a page is opened before its section has covered it.
+  // Reduce motion: no travel, at once.
+  function slide({ level, top, under, from, to, side, done = () => {} }) {
     nodes.content.toggleAttribute("data-settings-moving", true);
     top.style.zIndex = "2";
+    const leaves = to[0] !== 0;
     let animations = [];
     let ended = false;
-    function end() {
+    function end({ letGo = false } = {}) {
       if (ended) return;
       ended = true;
       state.moving = null;
+      const [topMotion, underMotion, sideMotion] = animations;
+      if (letGo && leaves && isGhost(top)) topMotion.finished.then(() => top.remove(), () => top.remove());
+      else {
+        if (isGhost(top)) top.remove();
+        topMotion?.cancel();
+        top.style.removeProperty("z-index");
+      }
+      if (isGhost(under)) under.remove();
+      underMotion?.cancel();
+      sideMotion?.cancel();
       done();
-      for (const animation of animations) animation.cancel();
-      top.style.removeProperty("z-index");
-      for (const pane of [top, under]) pane.style.removeProperty("transform");
       nodes.content.removeAttribute("data-settings-moving");
       syncScrolled();
     }
@@ -471,18 +512,25 @@
       return;
     }
     const easing = App.motion?.ease?.("out") || "cubic-bezier(0.22, 1, 0.36, 1)";
-    const time = duration ?? (App.motion?.ms?.("layer") || 320);
-    const options = { duration: time, easing, fill: "forwards" };
-    animations = [
-      top.animate([{ transform: `translateX(${from[0]}px)` }, { transform: `translateX(${to[0]}px)` }], options),
-      under.animate([{ transform: `translateX(${from[1]}px)` }, { transform: `translateX(${to[1]}px)` }], options),
-    ];
-    state.moving = { finish: end };
-    animations[0].finished.then(end, () => {});
+    // What is already behind the page is not travelled again.
+    const share = Math.min(1, Math.abs(to[0] - from[0]) / width());
+    const options = { duration: Math.max(120, (App.motion?.ms?.("layer") || 320) * share), easing, fill: "forwards" };
+    const move = (pane, start, stop) =>
+      pane.animate([{ transform: `translateX(${start}px)` }, { transform: `translateX(${stop}px)` }], options);
+    animations = [move(top, from[0], to[0]), move(under, from[1], to[1])];
+    if (side !== undefined) animations.push(move(nodes.side, side, -width() * UNDER));
+    state.moving = { level, top, under, side: side !== undefined, finish: end };
+    animations[0].finished.then(() => end(), () => {});
   }
 
+  // Everything stands at its end now, also a page still flying out.
   function finishMoving() {
     state.moving?.finish();
+    nodes.layout?.querySelectorAll(".is-settings-ghost").forEach(ghost => ghost.remove());
+  }
+
+  function isGhost(pane) {
+    return pane.classList.contains("is-settings-ghost");
   }
 
   // The section once more, without ids: it slides away while the body
@@ -520,20 +568,21 @@
   }
 
   function showSection({ animate }) {
-    finishMoving();
+    const at = takeOver();
     if (state.page) dropPage();
     const wasOverview = state.level === 0;
     setLevel(1);
     refreshNow();
     if (animate && wasOverview) {
       const w = width();
-      slide({ top: nodes.body, under: nodes.side, from: [w, 0], to: [0, -w * UNDER], done: () => {} });
+      slide({ level: 1, top: nodes.body, under: nodes.side, from: [at[1] ?? w, at[0] ?? 0], to: [0, -w * UNDER] });
     }
     focusTitle();
   }
 
   function toOverview({ animate = true } = {}) {
     if (state.level === 0) return;
+    const at = takeOver();
     if (state.page) dropPage();
     const panel = currentPanel();
     const finish = () => {
@@ -545,7 +594,7 @@
     setLevel(0);
     if (animate) {
       const w = width();
-      slide({ top: nodes.body, under: nodes.side, from: [0, -w * UNDER], to: [w, 0], done: finish });
+      slide({ level: 1, top: nodes.body, under: nodes.side, from: [at[1] ?? 0, at[0] ?? -w * UNDER], to: [w, 0], done: finish });
     } else finish();
     const focusRow = panel?.id === "accountSettingsSection" ? nodes.accountRow : row;
     try { focusRow?.focus({ preventScroll: true }); } catch (_) { /* gone */ }
@@ -553,7 +602,7 @@
 
   function pushPage(target, options = {}) {
     if (!target || state.level !== 1) return;
-    finishMoving();
+    const at = takeOver();
     const animate = options.animate !== false;
     const ghost = animate && !reduced() ? ghostOf(nodes.body) : null;
     state.page = {
@@ -574,7 +623,7 @@
     setLevel(2);
     if (ghost) {
       const w = width();
-      slide({ top: nodes.body, under: ghost, from: [w, 0], to: [0, -w * UNDER], done: () => ghost.remove() });
+      slide({ level: 2, top: nodes.body, under: ghost, from: [w, at[1] ?? 0], to: [0, -w * UNDER], side: at[0] });
     }
     if (!options.keepFocus) focusTitle();
   }
@@ -593,14 +642,14 @@
 
   function popPage({ animate = true } = {}) {
     if (!state.page) return;
-    finishMoving();
+    const at = takeOver();
     const ghost = animate && !reduced() ? ghostOf(nodes.body) : null;
     const page = dropPage();
     setLevel(1);
     refreshNow();
     if (ghost) {
       const w = width();
-      slide({ top: ghost, under: nodes.body, from: [0, -w * UNDER], to: [w, 0], done: () => ghost.remove() });
+      slide({ level: 2, top: ghost, under: nodes.body, from: [at[2] ?? 0, at[1] ?? -w * UNDER], to: [w, 0], side: at[0] });
     }
     const row = page.row?.isConnected ? page.row : page.target.isConnected ? rowFor(page.target) : null;
     try { row?.focus?.({ preventScroll: true }); } catch (_) { /* gone */ }
@@ -958,7 +1007,7 @@
 
   function onPointerDown(event) {
     state.swipe = null;
-    if (!active() || event.pointerType !== "touch" || !event.isPrimary || state.level === 0 || state.moving) return;
+    if (!active() || event.pointerType !== "touch" || !event.isPrimary || state.level === 0 || state.moving?.swiping) return;
     const box = nodes.dialog.getBoundingClientRect();
     if (event.clientX - box.left > EDGE || openChoice) return;
     state.swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp,
@@ -966,7 +1015,11 @@
   }
 
   function startSwipe(swipe) {
+    // A page still on its way is caught where the finger meets it.
+    const at = takeOver();
     swipe.started = true;
+    swipe.level = state.level;
+    swipe.start = at[state.level] ?? 0;
     swipe.w = width();
     try { nodes.dialog.setPointerCapture(swipe.id); } catch (_) { /* the browser holds it */ }
     document.activeElement?.blur?.();
@@ -1009,7 +1062,7 @@
       swipe.lastX = event.clientX;
       swipe.lastT = event.timeStamp;
     }
-    swipe.dx = Math.max(0, Math.min(swipe.w, dx - SLOP));
+    swipe.dx = Math.max(Math.min(0, swipe.start), Math.min(swipe.w, swipe.start + dx - SLOP));
     if (!reduced()) place(swipe, swipe.dx);
     if (event.cancelable) event.preventDefault();
   }
@@ -1024,31 +1077,28 @@
     const commit = event.type === "pointerup" && (travelled > 0.35 || (swipe.velocity > 0.5 && travelled > 0.05));
     const from = [swipe.dx, -swipe.w * UNDER * (1 - travelled)];
     const to = commit ? [swipe.w, 0] : [0, -swipe.w * UNDER];
-    const full = App.motion?.ms?.("layer") || 320;
-    const duration = Math.max(120, full * (commit ? 1 - travelled : travelled));
-    const top = swipe.top;
-    const under = swipe.under;
+    const { level, top, under } = swipe;
     for (const pane of [top, under]) pane.style.removeProperty("transform");
     state.moving = null;
+    // The level changes as the page starts to leave, as with Back: a tap in
+    // the meantime already means the page below.
+    if (commit && level === 2) {
+      // What dropPage does, its element already back.
+      state.page = null;
+      swipe.page.onHide?.();
+      swipe.page.onBack?.();
+      nodes.body.scrollTop = swipe.page.scroll;
+      setLevel(1);
+      refreshNow();
+    } else if (commit) setLevel(0);
     slide({
-      top, under, from, to, duration,
+      level, top, under, from, to,
       done: () => {
-        if (swipe.ghost) {
-          swipe.ghost.remove();
-          if (commit) {
-            // The page is gone: what dropPage does, its element already back.
-            state.page = null;
-            swipe.page.onHide?.();
-            swipe.page.onBack?.();
-            setLevel(1);
-            refreshNow();
-          } else {
-            swipe.page.target.classList.add("is-settings-page");
-            nodes.body.setAttribute("data-settings-focus", "");
-            nodes.body.scrollTop = swipe.pageScroll;
-          }
-        } else if (commit) {
-          setLevel(0);
+        if (!commit && swipe.ghost) {
+          swipe.page.target.classList.add("is-settings-page");
+          nodes.body.setAttribute("data-settings-focus", "");
+          nodes.body.scrollTop = swipe.pageScroll;
+        } else if (commit && level === 1) {
           const query = nodes.search?.value.trim();
           if (query) App.settingsSearch?.run(query);
         }
@@ -1153,6 +1203,7 @@
     nodes.dialog.addEventListener("pointercancel", onPointerUp, true);
     // The theme turns with the body's class (App.motion.switchTheme).
     new MutationObserver(refresh).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    new MutationObserver(refresh).observe(nodes.dialog, { attributes: true, attributeFilter: ["open"] });
     document.getElementById("editSystemPromptBtn")?.addEventListener("click", () => {
       state.openedAt = performance.now();
       refresh();
@@ -1160,7 +1211,7 @@
     // A footnote follows its help, also when a module rewrites it. Only the
     // notes change here: they stand outside what is watched, so writing
     // them wakes nothing (the rows inside it are written by refresh).
-    const notes = new MutationObserver(syncNotes);
+    const notes = new MutationObserver(() => { if (nodes.dialog.open) syncNotes(); });
     nodes.body.querySelectorAll("[data-settings-group-note]").forEach(source => {
       notes.observe(source.closest(".settings-section") || source, { subtree: true, childList: true, characterData: true,
         attributes: true, attributeFilter: ["hidden", "data-settings-quiet"] });

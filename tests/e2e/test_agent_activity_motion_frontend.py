@@ -34,9 +34,9 @@ TRACK = """async () => {
 }"""
 
 
-@pytest.mark.parametrize("width", [1280, 390])
-def test_finished_activity_opens_and_closes_without_a_jump(browser, phase4_server, width):
-    context, page = _real_firebase_page(browser, phase4_server)
+def finished_run(browser, server, width, steps):
+    """A chat of one finished run with this many steps, at rest."""
+    context, page = _real_firebase_page(browser, server)
     try:
         page.set_viewport_size({"width": width, "height": 900})
         page.emulate_media(reduced_motion="no-preference")
@@ -45,7 +45,7 @@ def test_finished_activity_opens_and_closes_without_a_jump(browser, phase4_serve
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
         answer = " ".join(["The first option fits the budget and the evidence supports it."] * 12)
         activity = [{"version": 1, "id": f"r{i}", "kind": "reasoning", "format": "summary",
-                     "text": "Comparing the supporting evidence.\nChecking whether sources agree."} for i in range(3)]
+                     "text": "Comparing the supporting evidence.\nChecking whether sources agree."} for i in range(steps)]
         turn = {"id": "b" * 32, "status": "completed", "execution_mode": "agent", "question": "Which option fits?",
                 "created_at": "2026-09-20T10:00:00Z", "completed_at": "2026-09-20T10:00:18Z",
                 "consensus": answer, "agent_activity": activity,
@@ -65,7 +65,16 @@ def test_finished_activity_opens_and_closes_without_a_jump(browser, phase4_serve
         # Let the send's scroll to the question and the answer's reveal settle.
         page.wait_for_function("""() => document.getElementById('agentAnswer').getAnimations({ subtree: true })
           .every(a => a.playState !== 'running') && !document.body.classList.contains('chat-scroll-following')""")
+        return context, page, details
+    except BaseException:
+        context.close()
+        raise
 
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_finished_activity_opens_and_closes_without_a_jump(browser, phase4_server, width):
+    context, page, details = finished_run(browser, phase4_server, width, steps=3)
+    try:
         for opening in (True, False):
             frames = page.evaluate(TRACK)
             assert details.evaluate("el => el.open") == opening
@@ -80,5 +89,62 @@ def test_finished_activity_opens_and_closes_without_a_jump(browser, phase4_serve
             steps = [b["answer"] - a["answer"] for a, b in zip(frames, frames[1:])]
             wrong = [step for step in steps if (step < -1 if opening else step > 1)]
             assert not wrong, frames
+    finally:
+        context.close()
+
+
+def test_many_steps_glide_through_the_window_and_turn_round_where_they_are(browser, phase4_server):
+    """Steps longer than the window: the answer glides to its edge and back in
+    from it, instead of leaving in the first frame."""
+    context, page, details = finished_run(browser, phase4_server, 390, steps=80)
+    try:
+        # The glide stepped by hand, independent of the frame rate.
+        result = page.evaluate("""async () => {
+            const host = document.getElementById('agentAnswerActivity');
+            const summary = host.querySelector('details > summary');
+            const history = host.querySelector('.agent-activity-history');
+            const answer = document.getElementById('agentAnswerBody');
+            const read = () => [summary, answer].map(el => Math.round(el.getBoundingClientRect().top));
+            const settle = () => new Promise(resolve => setTimeout(resolve, 60));
+            const tap = () => {
+                summary.click();
+                const motions = [host, history].flatMap(el => el.getAnimations()).filter(a => !a.animationName);
+                motions.forEach(a => a.pause());
+                return motions;
+            };
+            const ride = async () => {
+                const motions = tap();
+                const [glide] = motions;
+                const rows = [];
+                for (const part of [0, .25, .5, .75, .99]) {
+                    motions.forEach(a => { a.currentTime = part * a.effect.getComputedTiming().duration; });
+                    rows.push(read());
+                }
+                motions.forEach(a => a.finish());
+                await settle();
+                return rows;
+            };
+            const view = innerHeight, start = read();
+            const open = await ride(), opened = [...read(), host.getBoundingClientRect().height];
+            const close = await ride(), closed = read();
+            // Tapped twice: half of the fade shows when it turns.
+            tap().forEach(a => { a.currentTime = 60; });
+            const shown = Number(getComputedStyle(history).opacity);
+            tap().forEach(a => { a.currentTime = 0; });
+            const turned = Number(getComputedStyle(history).opacity);
+            return {view, start, open, opened, close, closed, shown, turned};
+        }""")
+        view, start = result["view"], result["start"]
+        assert result["opened"][2] > view * 2, result
+        for rows in (result["open"], result["close"][::-1]):
+            # The tapped line stays; the answer is in sight all the way.
+            assert {line for line, _ in rows} == {start[0]}, result
+            tops = [top for _, top in rows]
+            assert tops == sorted(tops) and tops[0] - start[1] <= 20, result
+            assert all(top < view for top in tops[:-1]) and view - 40 < tops[-1] < view + 60, result
+        assert result["opened"][:1] == start[:1] and result["opened"][1] > view * 2, result
+        assert result["closed"] == start, result
+        assert 0.05 < result["shown"] < 0.95, result
+        assert abs(result["shown"] - result["turned"]) < 0.02, result
     finally:
         context.close()

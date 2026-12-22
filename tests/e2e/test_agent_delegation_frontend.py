@@ -169,7 +169,7 @@ def test_agent_sidebar_real_app_and_saved_view(browser, phase4_server, width, da
         expect(page.locator(".agent-sidebar-usage")).to_contain_text(re.compile(r'1[.,]050 tokens'))
         expect(page.locator('.agent-session-tokens').first).to_have_text(re.compile(r'1[.,]050 tokens'))
         expect(sidebar).not_to_contain_text('$')
-        assert sidebar.evaluate('el => getComputedStyle(el).animationName') == 'agent-sidebar-enter'
+        assert 'translate' in sidebar.evaluate('el => getComputedStyle(el).transitionProperty')
         sidebar.evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
         if width >= 1200:
             # On a wide screen the panel opens beside the column, which moves aside.

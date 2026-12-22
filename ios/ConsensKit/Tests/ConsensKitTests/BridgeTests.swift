@@ -74,6 +74,22 @@ import UniformTypeIdentifiers
         #expect(state.caret == edit["start"] as? Int)
         #expect(state.latestInset == 8)
         #expect(state.trayHeight == nil)
+        #expect(state.submit(for: "Warum") == .send && state.submit(for: " \n") == .stop)
+    }
+
+    @Test func anOlderPageDecidesTheButtonAlone() throws {
+        let fixture = try #require(try Fixture.json("chat-controls") as? [String: Any])
+        var request = try #require(fixture["request"] as? [String: Any])
+        var payload = try #require(request["payload"] as? [String: Any])
+        payload["blank"] = nil
+        payload["written"] = nil
+        request["payload"] = payload
+        let data = try JSONSerialization.data(withJSONObject: request)
+        guard case .chatControls(let state) = try BridgeRequest.decode(data).get() else {
+            Issue.record("Expected chat controls")
+            return
+        }
+        #expect(state.submit(for: "Warum") == .send && state.submit(for: "") == .send)
     }
 
     @Test func headerWithoutEditorCannotOfferEditingActions() throws {

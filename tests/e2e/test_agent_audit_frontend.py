@@ -776,6 +776,56 @@ def test_the_agent_checks_its_findings_under_a_sweep_without_a_mark(browser, pha
         context.close()
 
 
+def test_the_bands_rest_where_nobody_sees_them_and_go_on_in_step(browser, phase4_server):
+    """A band repaints its letters in every frame: outside the window and
+    under the history drawer it stands (text-bands.js)."""
+    context, page, errors = open_audit_page(browser, phase4_server, 390, False,
+                                            feedback_events("checking", handover=False), hang_live=True)
+    bands = """() => [...document.querySelectorAll('#agentAnswerBody .cx-claim.is-agent-checking')].map(span => {
+        const band = span.getAnimations().find(a => a.animationName === 'agent-checking-sweep');
+        return [band.playState, band.effect.getComputedTiming().progress]; })"""
+    states = lambda: [state for state, _ in page.evaluate(bands)]
+    in_step = lambda rows: max(at for _, at in rows) - min(at for _, at in rows) < 0.001
+    wait = lambda state, which="every": page.wait_for_function(
+        f"""state => ({bands})().{which}(([band]) => band === state)""", arg=state)
+    try:
+        swept = page.locator("#agentAnswerBody .cx-claim.is-agent-checking")
+        expect(swept.first).to_be_visible()
+        wait("running")
+        assert len(states()) > 1 and in_step(page.evaluate(bands))
+        # The last sentences leave the window, the first ones run on.
+        page.evaluate("""() => { [...document.querySelectorAll('#agentAnswerBody .is-agent-checking')].at(-1)
+            .closest('p').style.marginTop = '3000px'; }""")
+        wait("paused", "some")
+        rows = page.evaluate(bands)
+        assert rows[0][0] == "running" and rows[-1][0] == "paused", rows
+        # Its step into the grey is no band: it ends in any case.
+        assert swept.last.evaluate("el => getComputedStyle(el).animationPlayState") == "running, paused"
+        page.wait_for_timeout(200)
+        page.evaluate("""() => document.querySelectorAll('#agentAnswerBody p').forEach(p => { p.style.marginTop = ''; })""")
+        wait("running")
+        assert in_step(page.evaluate(bands)), page.evaluate(bands)
+        # Under the drawer all of them stand, and go on from there.
+        page.locator("#toggleSidebarButton").click()
+        wait("paused")
+        held = page.evaluate(bands)
+        page.wait_for_timeout(400)
+        assert page.evaluate(bands) == held and in_step(held), held
+        ran = page.evaluate("""async () => {
+            document.getElementById('sidebarToggleInner').click();
+            const span = document.querySelector('#agentAnswerBody .is-agent-checking');
+            while (span.classList.contains('is-band-resting')) await new Promise(requestAnimationFrame);
+            return span.getAnimations().find(a => a.animationName === 'agent-checking-sweep')
+                .effect.getComputedTiming().progress; }""")
+        # On the ring of one 1.8 s round, a twentieth is five frames.
+        assert abs((ran - held[0][1] + 0.5) % 1 - 0.5) < 0.05, (ran, held)
+        wait("running")
+        assert in_step(page.evaluate(bands)), page.evaluate(bands)
+        assert errors == []
+    finally:
+        context.close()
+
+
 NO_COUNTS = {"delivered": 0, "corrected": 0, "disputed": 0, "cut": 0}
 
 

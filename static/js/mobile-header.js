@@ -75,9 +75,16 @@
   // The bar's edge shows only once the page (or the Watch page, which
   // scrolls on its own) has moved beneath it.
   const bar = header.closest('.app-mobile-header');
+  // It fades in under a finger, over the first lines. A chat that opens at
+  // its newest question is far down in one step, and a fade would show the
+  // answers above between the buttons.
+  const STEP = 120;
+  let edgeAt = 0;
   function syncEdge() {
-    const watchScrolled = watch && !watch.hidden && watch.scrollTop > 0;
-    bar?.classList.toggle('is-scrolled', window.scrollY > 0 || Boolean(watchScrolled));
+    const at = Math.max(window.scrollY, watch && !watch.hidden ? watch.scrollTop : 0);
+    bar?.classList.toggle('is-edge-set', Math.abs(at - edgeAt) > STEP);
+    bar?.classList.toggle('is-scrolled', at > 0);
+    edgeAt = at;
   }
   window.addEventListener('scroll', syncEdge, {passive:true});
   watch?.addEventListener('scroll', syncEdge, {passive:true});

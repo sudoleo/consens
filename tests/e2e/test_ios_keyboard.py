@@ -126,3 +126,29 @@ def test_tapping_native_editor_while_chat_opens_keeps_the_keyboard_position(brow
         }""")
         assert lifted > start + 250
         assert lifted == settled
+
+
+def test_the_keyboards_values_end_at_the_chat_and_reach_its_field(browser, phase4_server):
+    """Inherited into the turns, each new value restyles the whole chat before
+    the keyboard's first frame. What reads them stands outside."""
+    with phone(browser, phase4_server, native_chat=True) as page:
+        open_thread(page)
+        page.evaluate("""() => {
+            document.querySelector('.thread-history').hidden = false;
+            document.querySelector('.thread-history').innerHTML = '<div class="turn"><p>An earlier answer.</p></div>';
+            dispatchEvent(new CustomEvent('consens-native:keyboard',
+                {detail: {height: 328, duration: 350, easing: 'ease-out'}}));
+        }""")
+        names = ["--keyboard-inset", "--dur-keyboard", "--ease-keyboard", "--thread-composer-height"]
+        read = """([selector, names]) => { const style = getComputedStyle(document.querySelector(selector));
+            return names.map(name => style.getPropertyValue(name).trim()); }"""
+        assert page.evaluate(read, [".input-section", names[:1]]) == ["328px"]
+        assert page.evaluate(read, [".input-section", names[1:3]]) == ["350ms", "ease-out"]
+        assert page.evaluate(read, [".container", names[3:]])[0].endswith("px")
+        assert page.evaluate(read, ["#appSidebar .sidebar-content", names[:1]]) == ["328px"]
+        for chat in (".thread-history .turn p", "#agentAnswerBody p", "#bookmarksContainer"):
+            assert page.evaluate(read, [chat, names]) == [""] * 4, chat
+        # The room under the chat is the body's own padding.
+        room = """selector => getComputedStyle(document.querySelector(selector)).getPropertyValue('--keyboard-room').trim()"""
+        assert page.evaluate(room, "body") == "328px"
+        assert page.evaluate(room, ".container") == ""

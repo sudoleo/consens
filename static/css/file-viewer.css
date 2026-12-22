@@ -40,7 +40,11 @@
 }
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
   .file-viewer { --preview-offset: 0 100%; transition-duration: var(--dur-sheet); }
-  .file-viewer.is-leaving { opacity: 1; transition-duration: var(--dur-sheet-out); }
+  .file-viewer.is-leaving {
+    opacity: 1;
+    transition-duration: var(--dur-sheet-out);
+    transition-timing-function: var(--ease-leave);
+  }
   @starting-style {
     .file-viewer:not([hidden]) { opacity: 1; }
   }

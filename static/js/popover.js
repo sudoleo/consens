@@ -278,6 +278,14 @@
     return Boolean(App.motion?.reduced?.());
   }
 
+  // While a sheet begins to rise, a tap on the dim was meant for what was
+  // there a moment ago. In the app the sheet covers most of its way in the
+  // first half, and a tap after that is an answer to it.
+  function dimWait() {
+    const app = document.documentElement.classList.contains("native-app");
+    return app ? motionMs("sheet") / 2 : motionMs("sheet");
+  }
+
   function sheetable(element) {
     return phone() && element.isConnected && !unsheeted.has(element)
       && element.getAttribute("data-popover-sheet") !== "off"
@@ -338,6 +346,7 @@
       el: element, root, scrim: null, grip: null, end: null, inert: [], observer: null, resize: null,
       leaving: false, down: false, timer: 0, height: 0, gliding: false, addedPopover: false, addedTabindex: false,
       risingUntil: from ? 0 : performance.now() + motionMs("sheet"),
+      dimUntil: from ? 0 : performance.now() + dimWait(),
       display: "", listeners: [],
     };
     current = record;
@@ -375,7 +384,8 @@
 
     if (from) {
       element.scrollTop = 0;
-      slide(record, from.el, { fromHeight: fromBox?.height || 0, back: false, done: () => finish(from) });
+      slide(record, from.el, { from: { x: 0, opacity: 1, next: null, height: fromBox?.height || 0 }, back: false,
+        done: () => finish(from) });
     }
   }
 
@@ -384,10 +394,8 @@
     scrim.className = "sheet-scrim";
     scrim.setAttribute("aria-hidden", "true");
     scrim.setAttribute("data-state", "in");
-    // While the sheet still rises a tap on the dim is no answer to it (the
-    // finger meant what was there a moment ago), as on the iPhone.
     const dismiss = () => {
-      if (current && !current.leaving && performance.now() >= current.risingUntil) requestClose(current, "scrim");
+      if (current && !current.leaving && performance.now() >= current.dimUntil) requestClose(current, "scrim");
     };
     scrim.addEventListener("click", dismiss);
     // A finger closes it as it lifts, not by the click WebKit makes of the
@@ -620,7 +628,43 @@
 
   // `draw` replaces what the panel shows. On a sheet the old level slides
   // out to the left and the new one in from the right (`back`: the other
-  // way), while the sheet's height glides from one to the other.
+  // way), while the sheet's height glides from one to the other. A second
+  // turn before the first has arrived takes over from it: what is on screen
+  // goes on from where it stands, and only the newest turn tidies up.
+  const turns = new WeakMap();
+
+  function xOf(node) {
+    return parseFloat(getComputedStyle(node).translate) || 0;
+  }
+
+  // Read before anything is redrawn. `x`, `opacity`: the level on screen;
+  // `next`: where the level that comes in starts, when it is the one that
+  // was just leaving; `height`: the sheet's height in this frame.
+  function takeOver(element, back) {
+    const height = element.getBoundingClientRect().height;
+    const running = turns.get(element);
+    const level = running?.levels.find(node => node.isConnected);
+    if (!level) return { x: 0, opacity: 1, next: null, height, moving: false };
+    const taken = { x: xOf(level), opacity: running.fades ? parseFloat(getComputedStyle(level).opacity) : 1,
+      next: null, height, moving: true };
+    if (running.back !== back && running.old.isConnected) {
+      taken.next = { x: xOf(running.old), opacity: parseFloat(getComputedStyle(running.old).opacity) };
+      running.done();
+    }
+    // Its frames would count as the height the new level needs.
+    running.size?.cancel();
+    return taken;
+  }
+
+  // The copy stands at the bottom like the sheet, so its words are only in
+  // place with the height the sheet has on its way. And a finger that
+  // already pulls the level moves nothing while the turn runs (movePage).
+  function catchGhost(ghost, from) {
+    if (!from.moving) return;
+    ghost.style.height = `${from.height}px`;
+    for (const child of ghost.children) child.style.removeProperty("translate");
+  }
+
   function turn(element, draw, { back = false } = {}) {
     if (reducedMotion() || typeof element.animate !== "function") {
       draw();
@@ -629,8 +673,10 @@
     // A dialog's sheet (modal-dialog.js) turns the same way: it has no
     // record here, and its ghost lies where it is (overlays.css).
     if (phone() && element.matches?.(DIALOG_SHEET) && !(current?.el === element)) {
-      const height = element.getBoundingClientRect().height;
+      const from = takeOver(element, back);
+      const height = from.height;
       const ghost = ghostOf(element);
+      catchGhost(ghost, from);
       element.after(ghost);
       const scrolled = element.scrollTop;
       draw();
@@ -644,15 +690,16 @@
           { duration: motionMs("sheet"), easing: App.motion?.ease?.("out") || "ease-out" });
       }
       slide({ el: element, grip: element.querySelector(":scope > .sheet-grip"), end: null }, ghost,
-        { fromHeight: height, back, done: () => ghost.remove() });
+        { from, back, done: () => ghost.remove() });
       return;
     }
     if (!current || current.el !== element || current.leaving) {
       draw();
       return;
     }
-    const height = element.getBoundingClientRect().height;
+    const from = takeOver(element, back);
     const ghost = ghostOf(element);
+    catchGhost(ghost, from);
     element.after(ghost);
     ghost.style.setProperty("display", current.display || "block", "important");
     raise(ghost, null);
@@ -663,7 +710,7 @@
     placeChrome(current);
     element.scrollTop = 0;
     if (scrolled) ghost.scrollTop = scrolled;
-    slide(current, ghost, { fromHeight: height, back, done: () => { lower(ghost); ghost.remove(); } });
+    slide(current, ghost, { from, back, done: () => { lower(ghost); ghost.remove(); } });
   }
 
   // The level a sheet turns away from: a still copy, out of reach.
@@ -681,7 +728,7 @@
     return ghost;
   }
 
-  function slide(record, old, { fromHeight, back, done }) {
+  function slide(record, old, { from, back, done }) {
     const { el } = record;
     const ease = App.motion?.ease?.("out") || "ease-out";
     const duration = motionMs("sheet");
@@ -694,21 +741,29 @@
     el.setAttribute("data-sheet-turning", "");
     const toHeight = el.getBoundingClientRect().height;
     const animations = [];
-    if (fromHeight && Math.abs(fromHeight - toHeight) > 1) {
-      animations.push(el.animate([{ height: `${fromHeight}px` }, { height: `${toHeight}px` }], { duration, easing: ease }));
+    const run = { old, back, done, levels: [], size: null, fades: Boolean(from.next) };
+    turns.set(el, run);
+    if (from.height && Math.abs(from.height - toHeight) > 1) {
+      run.size = el.animate([{ height: `${from.height}px` }, { height: `${toHeight}px` }], { duration, easing: ease });
+      animations.push(run.size);
     }
     const away = back ? width : -width;
-    animations.push(old.animate([{ translate: "0 0", opacity: 1 }, { translate: `${away}px 0`, opacity: 0 }],
+    animations.push(old.animate([{ translate: `${from.x}px 0`, opacity: from.opacity }, { translate: `${away}px 0`, opacity: 0 }],
       { duration, easing: ease }));
+    const start = { translate: `${from.next ? from.next.x : from.x - away}px 0` };
+    if (from.next) start.opacity = from.next.opacity;
     for (const child of el.children) {
       if (child === record.grip || child === record.end) continue;
-      animations.push(child.animate([{ translate: `${-away}px 0` }, { translate: "0 0" }], { duration, easing: ease }));
+      run.levels.push(child);
+      animations.push(child.animate([start, { translate: "0 0" }], { duration, easing: ease }));
     }
     Promise.all(animations.map(animation => animation.finished.catch(() => null))).then(() => {
+      done();
+      if (turns.get(el) !== run) return;
+      turns.delete(el);
       el.removeAttribute("data-sheet-turning");
       record.gliding = false;
       record.height = el.getBoundingClientRect().height;
-      done();
       edges(record);
     });
   }
@@ -1004,11 +1059,12 @@
       // The first tangent of the curve continues the finger's speed.
       const slope = Math.min(1, 0.3 * Math.max(0, speed) * duration / left);
       const easing = dismissed ? `cubic-bezier(0.3, ${slope}, 0.65, 1)` : App.motion?.ease?.("out") || "ease-out";
-      for (const layer of [surface, backdrop]) {
-        for (const animation of layer?.getAnimations?.() || []) {
-          if (["translate", "opacity", "background-color", "display", "overlay"].includes(animation.transitionProperty)) {
-            animation.effect?.updateTiming?.({ duration, easing });
-          }
+      // A dialog's scrim is its ::before, which only the subtree lists.
+      const dimming = (backdrop?.getAnimations?.({ subtree: true }) || [])
+        .filter(animation => (animation.effect?.target ?? backdrop) === backdrop);
+      for (const animation of [...(surface.getAnimations?.() || []), ...dimming]) {
+        if (["translate", "opacity", "display", "overlay"].includes(animation.transitionProperty)) {
+          animation.effect?.updateTiming?.({ duration, easing });
         }
       }
     }

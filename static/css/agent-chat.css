@@ -16,17 +16,19 @@
 @media (min-width: 1200px) {
   body.agent-sidebar-open .app-top-actions { right: calc(346px + 16px); }
 }
-.agent-sidebar:not([hidden]) { animation: agent-sidebar-enter var(--dur-state) var(--ease-out) both; }
-@keyframes agent-sidebar-enter {
-  from { opacity: var(--agent-enter-opacity, 0); transform: translate(var(--agent-enter-x), var(--agent-enter-y)); }
-  to { opacity: 1; transform: translate(0, 0); }
-}
 /* It leaves the way it came (agent-delegation.js setPanelVisible): the same
-   distance and direction, a little faster. */
-.agent-sidebar.is-leaving { animation: agent-sidebar-leave var(--dur-state) var(--ease-in) both; pointer-events: none; }
-@keyframes agent-sidebar-leave {
-  from { opacity: 1; transform: translate(0, 0); }
-  to { opacity: var(--agent-enter-opacity, 0); transform: translate(var(--agent-enter-x), var(--agent-enter-y)); }
+   distance and direction. Transitions, not keyframes: closed while it still
+   comes in, or opened again while it goes, it turns round where it stands. */
+.agent-sidebar {
+  opacity: 1; translate: none;
+  transition: opacity var(--dur-state) var(--ease-out), translate var(--dur-state) var(--ease-out);
+}
+.agent-sidebar.is-leaving {
+  opacity: var(--agent-enter-opacity, 0); translate: var(--agent-enter-x) var(--agent-enter-y);
+  transition-timing-function: var(--ease-in); pointer-events: none;
+}
+@starting-style {
+  .agent-sidebar:not([hidden]) { opacity: var(--agent-enter-opacity, 0); translate: var(--agent-enter-x) var(--agent-enter-y); }
 }
 .agent-sidebar-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 34px; padding-left: 2px; }
 .agent-sidebar-header h2 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
@@ -340,10 +342,9 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
     width: min(346px, calc(100vw - 2 * var(--space-3))); max-height: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .agent-sidebar-scrim:not([hidden]) { animation: agent-scrim-enter var(--dur-state) var(--ease-standard) both; }
-  @keyframes agent-scrim-enter { from { opacity: 0; } }
-  .agent-sidebar-scrim.is-leaving { animation: agent-scrim-leave var(--dur-state) var(--ease-standard) both; pointer-events: none; }
-  @keyframes agent-scrim-leave { to { opacity: 0; } }
+  .agent-sidebar-scrim { opacity: 1; transition: opacity var(--dur-state) var(--ease-standard); }
+  .agent-sidebar-scrim.is-leaving { opacity: 0; pointer-events: none; }
+  @starting-style { .agent-sidebar-scrim:not([hidden]) { opacity: 0; } }
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-sidebar:not([hidden]), .agent-inline-models, .agent-model-stack .agent-inline-model,
@@ -355,18 +356,21 @@ body.workspace-view-open .agent-workspace-toggle { color: var(--ink); background
    As the app's other pages (overlays.css, components-modals.css): the whole
    screen, up from the bottom edge and down again; a calm bar with the title
    in its middle, the cross at its right and, while the run works, Stop at
-   its left. Each call is a row in the sheets' anatomy: its model's mark at
-   22px in a 28px column, the name at 17px, its role and time at 15px in
-   --ink-3, the chevron that opens its details in place. It opens only from
-   its glyph under the answer (agent-delegation.js), never by itself. */
+   its left. A finger pulls it down like a sheet, from the bar or from the
+   top of the list (App.popover.pull). Each call is a row in the sheets'
+   anatomy: its model's mark at 22px in a 28px column, the name at 17px, its
+   role and time at 15px in --ink-3, the chevron that opens its details in
+   place. It opens only from its glyph under the answer
+   (agent-delegation.js), never by itself. */
 @media (max-width: 640px) {
   .agent-sidebar {
     --agent-enter-x: 0px; --agent-enter-y: 100%; --agent-enter-opacity: 1; --agent-panel-bg: var(--raise);
     inset: 0; width: auto; max-height: none; padding: 0;
     border: 0; border-radius: 0; box-shadow: none; font-size: 15px; line-height: 1.45;
   }
-  .agent-sidebar:not([hidden]) { animation-duration: var(--dur-sheet); animation-timing-function: var(--ease-out); }
-  .agent-sidebar.is-leaving { animation-duration: var(--dur-sheet-out); animation-timing-function: var(--ease-in); }
+  .agent-sidebar { transition-duration: var(--dur-sheet); }
+  .agent-sidebar.is-leaving { transition-duration: var(--dur-sheet-out); transition-timing-function: var(--ease-leave); }
+  .agent-sidebar[data-sheet-dragging], .agent-sidebar-scrim[data-dragging] { transition: none; }
   .agent-sidebar-header {
     position: relative; gap: 0; box-sizing: border-box; min-height: calc(52px + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) 4px 0; border-bottom: 1px solid var(--line-soft);
@@ -836,12 +840,15 @@ body.single-agent-active:not(.is-hero) .consensus-section { margin-top: 0; }
     transition: --checking-rest var(--dur-state) var(--ease-standard);
     animation: agent-checking-in var(--dur-state) var(--ease-standard) backwards,
       agent-checking-sweep var(--dur-beat) var(--ease-linear) infinite;
-    /* Every band runs at the page's clock (agent-review.js sets the phase):
-       a sentence built anew while it stands in the grey goes on where its
-       band was. */
+    /* Every band runs on one clock (text-bands.js; agent-review.js sets
+       the phase): a sentence built anew while it stands in the grey goes on
+       where its band was. */
     animation-delay: 0s, var(--checking-phase, 0s);
   }
   .cx-claim.is-agent-checking.is-standing:not(.is-still) { animation-name: none, agent-checking-sweep; }
+  /* Out of sight or under a layer (text-bands.js). The step into the grey
+     ends in any case. */
+  .cx-claim.is-agent-checking.is-band-resting { animation-play-state: running, paused; }
   .cx-claim.is-agent-checking.is-leaving:not(.is-still) { --checking-rest: var(--ink); }
   .cx-claim.is-agent-checking:not(.is-still) :is(.src-ref, code) { color: var(--checking-rest); }
   .cx-claim.is-agent-checking:not(.is-still) a:not([class]) { text-decoration-color: color-mix(in srgb, var(--checking-rest) 40%, transparent); }
@@ -958,6 +965,7 @@ body:is([data-consensus-highlight-mode="all"], [data-consensus-highlight-mode="c
     mask-size: 250% 100%; mask-repeat: no-repeat;
     animation: agent-correction-sweep calc(var(--dur-beat) * 2) var(--ease-linear) infinite;
   }
+  .agent-correction.is-band-resting { animation-play-state: paused; }
 }
 @keyframes agent-correction-sweep {
   from { mask-position: 100% 0; }

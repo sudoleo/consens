@@ -30,10 +30,15 @@ final class ChatSession {
     @ObservationIgnored weak var haptics: Haptics?
     @ObservationIgnored private var delivery: Task<Void, Never>?
     @ObservationIgnored private var outgoing: Task<Void, Never>?
+    @ObservationIgnored private var photos: Task<Void, Never>?
+    @ObservationIgnored private var menus: [Action: ReadyMenu] = [:]
+    @ObservationIgnored private var preparing: Task<Void, Never>?
     @ObservationIgnored private var hasDocument = false
     @ObservationIgnored private(set) var interacted = false
     @ObservationIgnored private var pendingFocus = false
     @ObservationIgnored private var height = 0
+    /// The channel of a height that has not gone out yet.
+    @ObservationIgnored private var heightQueued: String?
     @ObservationIgnored private var microphoneTap: ContinuousClock.Instant?
     @ObservationIgnored private var page: WebPage?
     @ObservationIgnored private var origin = ""
@@ -53,6 +58,8 @@ final class ChatSession {
         guard hasDocument || controls != nil else { return }
         delivery?.cancel()
         delivery = nil
+        preparing?.cancel()
+        menus = [:]
         pendingFocus = false
         controls = nil
         draft = ""
@@ -100,7 +107,11 @@ final class ChatSession {
         if next.visible && (changedOwner || old?.visible != true) && height > 0 {
             deliver(.height)
         }
+        if old != next { prepareMenus() }
     }
+
+    /// The button's action for the words on screen. The page confirms it on Send.
+    var submit: ChatControls.Submit { controls?.submit(for: draft) ?? .disabled }
 
     func focusIfRequested() {
         guard pendingFocus, controls?.visible == true, controls?.editable == true, let field, field.window != nil else {
@@ -182,7 +193,7 @@ final class ChatSession {
             guard controls.dictate else { return }
             microphoneTap = .now
         } else if action == .send || action == .stop {
-            guard controls.submit.rawValue == action.rawValue else { return }
+            guard submit.rawValue == action.rawValue else { return }
         }
         if let feedback = action.feedback { haptics?.play(feedback) }
         if delivery != nil {
@@ -226,33 +237,77 @@ final class ChatSession {
         deliver(.paste, pastedText: text)
     }
 
+    /// Encoding a few photos takes a moment. Only Send waits for them, so
+    /// that they go out with the question; Stop and the rest never do.
     func paste(_ images: [UIImage]) {
-        deliver(.paste, images: images)
+        guard let page, let controls else { return }
+        photos = Task { [weak self, photos, origin] in
+            await photos?.value
+            var files: [[String: Any]] = []
+            for (index, image) in images.enumerated() {
+                // Bound the bytes crossing WebKit. The page still enforces
+                // its own slots, compression and attachment permissions.
+                let size = CGSize(width: 1568, height: 1568)
+                let photo = await image.byPreparingThumbnail(ofSize: size) ?? image
+                let data = await Task.detached { photo.pngData()?.base64EncodedString() }.value
+                if let data { files.append(["name": "Image-\(index + 1).png", "mime": "image/png", "data": data]) }
+            }
+            guard self?.controls?.channel == controls.channel else { return }
+            _ = try? await page.callJavaScript(
+                Self.receive,
+                arguments: [
+                    "origin": origin,
+                    "message": [
+                        "channel": controls.channel, "revision": controls.revision, "action": Action.paste.rawValue,
+                        "files": files,
+                    ],
+                ])
+        }
     }
 
-    func menu(_ kind: Action) async -> [UIMenuElement] {
-        guard let page, let state = controls, state.menus == true, state.visible else { return [] }
-        interacted = true
-        await finishEditing()
-        guard belongs(to: state) else { return [] }
-        let reply = try? await page.callJavaScript(
-            """
-            if (location.origin === new URL(origin).origin && location.pathname === "/app")
-                return await window.App?.nativeChat?.menu?.({kind, channel, revision})
-            """,
-            arguments: ["origin": origin, "kind": kind.rawValue, "channel": state.channel, "revision": state.revision])
-        guard belongs(to: state) else { return [] }
-        guard let response = reply as? [String: String], let key = response["key"], UUID(uuidString: key) != nil,
-            let json = response["json"], let entries = ChatMenuEntry.decode(json), !entries.isEmpty
-        else {
-            // A partial web deployment must still leave the original controls reachable.
-            perform(kind)
-            return []
+    struct ReadyMenu {
+        let state: ChatControls
+        let json: String
+        let elements: [UIMenuElement]
+    }
+
+    func readyMenu(_ kind: Action) -> ReadyMenu? {
+        guard let menu = menus[kind], controls?.menus == true, controls?.visible == true, belongs(to: menu.state) else {
+            return nil
         }
-        var result = entries.map { entry in
+        interacted = true
+        if delivery != nil { flush() }
+        return menu
+    }
+
+    /// Asks once the page has come to rest. An older page has no such answer
+    /// and describes each menu as it opens.
+    private func prepareMenus() {
+        preparing?.cancel()
+        guard let page, let state = controls, state.menus == true, state.visible else { return }
+        preparing = Task { [weak self, origin] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let reply = try? await page.callJavaScript(
+                "if (location.origin === new URL(origin).origin) return window.App?.nativeChat?.menusAhead?.({channel, revision})",
+                arguments: ["origin": origin, "channel": state.channel, "revision": state.revision])
+            guard !Task.isCancelled, let self, belongs(to: state), let reply = reply as? [String: Any] else { return }
+            for kind in [Action.model, .options, .reviewers] {
+                menus[kind] = read(reply[kind.rawValue], for: kind, state: state)
+            }
+        }
+    }
+
+    private func read(_ reply: Any?, for kind: Action, state: ChatControls) -> ReadyMenu? {
+        guard let reply = reply as? [String: String], let key = reply["key"], UUID(uuidString: key) != nil,
+            let json = reply["json"], let entries = ChatMenuEntry.decode(json), !entries.isEmpty
+        else { return nil }
+        var elements = entries.map { entry in
             entry.element { [weak self] index in
-                guard let self, self.belongs(to: state) else { return }
-                self.deliver(.choice, choice: (key, index))
+                guard let self, belongs(to: state) else { return }
+                menus[kind] = nil
+                deliver(.choice, choice: (key, index))
+                prepareMenus()
             }
         }
         if kind == .model && !state.title.isEmpty {
@@ -260,19 +315,45 @@ final class ChatSession {
             let top = UIAction(title: label, image: UIImage(systemName: "arrow.up.to.line")) { [weak self] _ in
                 if self?.belongs(to: state) == true { self?.perform(.top) }
             }
-            result.append(UIMenu(options: .displayInline, children: [top]))
+            elements.append(UIMenu(options: .displayInline, children: [top]))
         }
-        return result
+        return ReadyMenu(state: state, json: json, elements: elements)
+    }
+
+    func menu(_ kind: Action) async -> ReadyMenu? {
+        guard let page, let state = controls, state.menus == true, state.visible else { return nil }
+        interacted = true
+        if delivery != nil { flush() }
+        await outgoing?.value
+        guard belongs(to: state) else { return nil }
+        let reply = try? await page.callJavaScript(
+            """
+            if (location.origin === new URL(origin).origin && location.pathname === "/app")
+                return await window.App?.nativeChat?.menu?.({kind, channel, revision})
+            """,
+            arguments: ["origin": origin, "kind": kind.rawValue, "channel": state.channel, "revision": state.revision])
+        guard belongs(to: state) else { return nil }
+        menus[kind] = read(reply, for: kind, state: state)
+        // A partial web deployment must still leave the original controls reachable.
+        if menus[kind] == nil { perform(kind) }
+        return menus[kind]
     }
 
     private func belongs(to state: ChatControls) -> Bool {
         controls?.channel == state.channel && controls?.revision == state.revision && controls?.surface == state.surface
     }
 
-    private func deliver(
-        _ action: Action, pastedText: String? = nil, images: [UIImage] = [], choice: (String, Int)? = nil
-    ) {
+    private static let receive =
+        "if (location.origin === new URL(origin).origin) return window.App?.nativeChat?.receive(message)"
+
+    private func deliver(_ action: Action, pastedText: String? = nil, choice: (String, Int)? = nil) {
         guard let page, let controls else { return }
+        if action == .height {
+            // It takes the height of the moment it goes out. A field that
+            // follows the keyboard would otherwise queue one per frame.
+            guard heightQueued != controls.channel else { return }
+            heightQueued = controls.channel
+        }
         var message: [String: Any] = [
             "channel": controls.channel, "revision": controls.revision, "action": action.rawValue,
         ]
@@ -281,8 +362,6 @@ final class ChatSession {
             message["index"] = index
         } else if let voice = controls.voice, [.voiceCancel, .voiceDraft, .voiceSend, .voiceRetry].contains(action) {
             message["key"] = voice.key.uuidString.lowercased()
-        } else if action == .height {
-            message["height"] = height
         } else if [.edit, .send, .stop, .dictate].contains(action) || pastedText != nil {
             let selection = field?.selectedRange ?? NSRange(location: draft.utf16.count, length: 0)
             message["text"] = draft
@@ -293,25 +372,18 @@ final class ChatSession {
         // WebKit can be busy parsing a large answer. Preserve the order
         // of a final edit, the tap and the next keystroke across that wait.
         // Start the handoff on touch-up, before UIKit begins resigning the
-        // keyboard. An ordinary tap has no attachment work to wait for.
+        // keyboard.
+        let attached = action == .send ? photos : nil
         outgoing = Task.immediate { [weak self, outgoing, origin] in
             await outgoing?.value
-            if !images.isEmpty {
-                var files: [[String: Any]] = []
-                for (index, image) in images.enumerated() {
-                    // Bound the bytes crossing WebKit. The page still enforces
-                    // its own slots, compression and attachment permissions.
-                    let size = CGSize(width: 1568, height: 1568)
-                    let photo = await image.byPreparingThumbnail(ofSize: size) ?? image
-                    let data = await Task.detached { photo.pngData()?.base64EncodedString() }.value
-                    if let data { files.append(["name": "Image-\(index + 1).png", "mime": "image/png", "data": data]) }
-                }
-                message["files"] = files
+            await attached?.value
+            if action == .height, let self {
+                if heightQueued == controls.channel { heightQueued = nil }
+                message["height"] = height
             }
             guard self?.controls?.channel == controls.channel else { return }
             let result = try? await page.callJavaScript(
-                "if (location.origin === new URL(origin).origin) return window.App?.nativeChat?.receive(message)",
-                arguments: ["origin": origin, "message": message])
+                Self.receive, arguments: ["origin": origin, "message": message])
             // A full attachment tray or a short normalized string leaves the
             // paste in the field, with UIKit's own undo and selection.
             if let pastedText, result as? Bool != true, let self,

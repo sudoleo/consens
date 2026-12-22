@@ -55,6 +55,8 @@
   --dur-sheet: 300ms;
   --dur-sheet-out: 200ms;
   --dur-release: 160ms;
+  /* How a sheet, a page or its scrim goes. */
+  --ease-leave: var(--ease-in);
 
   /* Press. Everything you press gives way by the same amount (and does not
      move at all with "reduce motion", below). */
@@ -94,6 +96,9 @@
     --dur-sheet: 240ms;
     --dur-sheet-out: 160ms;
     --dur-release: 120ms;
+    /* A sheet the tap sends away has to move in the first frame. --ease-in
+       is 6 % of the way after 30 ms, which reads as a late answer. */
+    --ease-leave: var(--ease-out);
   }
 }
 

@@ -138,15 +138,29 @@ def test_native_menus_keep_the_start_clear_and_choose_only_current_actions(brows
         assert page.evaluate("snapshots.at(-1).providers") == ""
         key, rows = native_menu(page, "model")
         assert not next(row for row in rows if row["title"] == "Reviewers")["children"][0]["checked"]
-        old_key, rows = native_menu(page, "options")
-        assert {"Camera", "Photos", "Files"} <= {row.get("title") for row in menu_items(rows)}
         key, rows = native_menu(page, "options")
+        assert {"Camera", "Photos", "Files"} <= {row.get("title") for row in menu_items(rows)}
+        ahead = page.evaluate("App.nativeChat.menusAhead(snapshots.at(-1)).options")
+        assert (ahead["key"], json.loads(ahead["json"])) == (key, rows)
         example = next(row for row in rows if row.get("title") == "Example questions")["children"][0]
-        assert not command(page, "choice", key=old_key, index=example["run"])
         assert command(page, "choice", key=key, index=example["run"])
+        assert not command(page, "choice", key=key, index=example["run"])
         page.wait_for_function("() => snapshots.at(-1).text && !snapshots.at(-1).mark")
         assert page.evaluate("questionInput.value === composerStarters.querySelector('button').dataset.question")
         assert all(row.get("title") != "Example questions" for row in native_menu(page, "options")[1])
+
+
+def test_the_app_knows_the_button_before_the_first_letter(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        def says(submit, blank, written):
+            page.wait_for_function("said => ['submit', 'blank', 'written'].map(key => snapshots.at(-1)[key]).join() === said",
+                                   arg=f"{submit},{blank},{written}", timeout=4000)
+
+        says("disabled", "disabled", "send")
+        assert command(page, "edit", text="Why?")
+        says("send", "disabled", "send")
+        assert command(page, "edit", text="")
+        says("disabled", "disabled", "send")
 
 
 def test_native_menu_does_not_replace_a_new_draft_or_reactivate_a_locked_choice(browser, phase4_server):

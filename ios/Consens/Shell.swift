@@ -34,6 +34,11 @@ final class Shell {
     private(set) var start: StartLook?
     /// The tab a finger chose, marked before the page has followed.
     private(set) var landing: AppNavigation.Tab?
+    /// Whether the chat's own controls belong on screen. They leave with the
+    /// tap on another tab, and the page reports its tab before its controls,
+    /// so they stay away in between. A refused tap brings them back. The
+    /// remembered start stays: no page stands behind it yet.
+    var showsChat: Bool { start != nil || (landing ?? navigation?.tab ?? .chat) == .chat }
     /// The page's theme. Until the page says it, the one it said last time;
     /// nil only before it ever did (the system's then).
     private(set) var appearance: Appearance?

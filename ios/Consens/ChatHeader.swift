@@ -10,62 +10,75 @@ struct ChatHeader: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 10) {
-                if controls.surface != .start {
-                    circle("line.3.horizontal", Text("History"), id: "history") { chat.perform(.history) }
-                }
-                if controls.demoPreview == true {
-                    // This is a local example. No answer was requested from the selected model.
-                    Label("Demo", systemImage: "play.rectangle")
-                        .font(.headline)
-                        .frame(minHeight: 44)
-                        .accessibilityAddTraits(.isHeader)
-                } else if !controls.model.isEmpty {
-                    if controls.menus == true && !controls.guest {
-                        modelLabel
-                            .accessibilityHidden(true)
-                            .overlay { ModelMenuButton(chat: chat, controls: controls) }
-                            .glassEffect(.regular.interactive(), in: .capsule)
-                    } else {
-                        Button {
-                            chat.perform(.model)
-                        } label: {
+                HStack(spacing: 10) {
+                    if controls.surface != .start {
+                        // Matched to the capsule, its icon would stand on the
+                        // model's name until the capsule has moved aside.
+                        circle("line.3.horizontal", Text("History"), id: "history") { chat.perform(.history) }
+                            .glassEffectTransition(.materialize)
+                    }
+                    if controls.demoPreview == true {
+                        // This is a local example. No answer was requested from the selected model.
+                        Label("Demo", systemImage: "play.rectangle")
+                            .font(.headline)
+                            .frame(minHeight: 44)
+                            .accessibilityAddTraits(.isHeader)
+                    } else if !controls.model.isEmpty {
+                        if controls.menus == true && !controls.guest {
                             modelLabel
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .accessibilityIdentifier("chat.model")
-                        .accessibilityHint(Text("Choose model"))
-                        .contextMenu {
-                            if !controls.title.isEmpty {
-                                Button {
-                                    chat.perform(.top)
-                                } label: {
-                                    Label(controls.title, systemImage: "arrow.up.to.line")
+                                .accessibilityHidden(true)
+                                .overlay { ModelMenuButton(chat: chat, controls: controls) }
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                        } else {
+                            Button {
+                                chat.perform(.model)
+                            } label: {
+                                modelLabel
+                            }
+                            .buttonStyle(.plain)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                            .accessibilityIdentifier("chat.model")
+                            .accessibilityHint(Text("Choose model"))
+                            .contextMenu {
+                                if !controls.title.isEmpty {
+                                    Button {
+                                        chat.perform(.top)
+                                    } label: {
+                                        Label(controls.title, systemImage: "arrow.up.to.line")
+                                    }
                                 }
                             }
                         }
+                    } else if controls.surface != .start && !controls.title.isEmpty {
+                        Button {
+                            chat.perform(.top)
+                        } label: {
+                            Text(verbatim: controls.title).font(.headline).lineLimit(1).frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
                     }
-                } else if controls.surface != .start && !controls.title.isEmpty {
-                    Button {
-                        chat.perform(.top)
-                    } label: {
-                        Text(verbatim: controls.title).font(.headline).lineLimit(1).frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
                 }
+                // Only this side. On Send the keyboard goes just before the
+                // page's word, and an animated goodbye would show buttons of
+                // the start that were not back on screen yet.
+                .animation(move, value: controls.surface == .start)
                 Spacer(minLength: 0)
-                if chat.editing {
-                    circle("keyboard.chevron.compact.down", Text("Hide keyboard"), id: "done", action: chat.endEditing)
-                } else {
-                    if controls.guest {
-                        login
-                    } else if let temporary = controls.temporary {
-                        temporaryButton(active: temporary)
-                    }
-                    if controls.newChat {
-                        circle("square.and.pencil", Text("New chat"), id: "new") { chat.perform(.new) }
+                HStack(spacing: 10) {
+                    if chat.editing {
+                        circle(
+                            "keyboard.chevron.compact.down", Text("Hide keyboard"), id: "done", action: chat.endEditing)
+                    } else {
+                        if controls.guest {
+                            login
+                        } else if let temporary = controls.temporary {
+                            temporaryButton(active: temporary)
+                        }
+                        if controls.newChat {
+                            circle("square.and.pencil", Text("New chat"), id: "new") { chat.perform(.new) }
+                        }
                     }
                 }
+                .animation(move, value: controls.newChat)
             }
         }
         .padding(.horizontal, 16)
@@ -73,8 +86,10 @@ struct ChatHeader: View {
         .foregroundStyle(Color(.ink))
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .environment(\.locale, Locale(identifier: controls.language.rawValue))
-        .animation(reduceMotion ? nil : .snappy(duration: 0.26), value: chat.editing)
+        .animation(move, value: chat.editing)
     }
+
+    private var move: Animation? { reduceMotion ? nil : .snappy(duration: 0.26) }
 
     @ViewBuilder private var login: some View {
         if controls.surface != .start {
@@ -138,6 +153,7 @@ struct ChatHeader: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.tint(active ? Color(.ink) : nil).interactive(), in: .circle)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: active)
         .accessibilityLabel(Text("Temporary chat"))
         .accessibilityIdentifier("chat.temporary")
         .accessibilityAddTraits(active ? .isSelected : [])

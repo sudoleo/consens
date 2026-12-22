@@ -20,7 +20,9 @@
       "dictate": false,
       "temporary": null,
       "guest": false,
-      "submit": "send"
+      "submit": "send",
+      "blank": "stop",
+      "written": "send"
     }
   },
   "edit": {

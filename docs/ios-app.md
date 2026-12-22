@@ -267,9 +267,17 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   scrollt nach oben. Der Wechsel zwischen Chat und Watches ersetzt im
   iPhone-Fenster den aktuellen Verlaufseintrag, damit ein ausstehendes
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
-  Profil blendet an Ort und Stelle über. Profil und Verlauf dunkeln
-  den Chat beim Wechsel nicht ab. Das ausgeblendete Eingabefeld behält
-  seinen Abstand zur Leiste, bis der nächste Chat seine Position vorgibt.
+  Profil blendet an Ort und Stelle über. Der Verlauf gleitet nur vom Chat
+  weg: Watches steht sofort an seiner Stelle, und unter Profil bleibt er,
+  bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
+  Profil und Verlauf dunkeln
+  den Chat beim Wechsel nicht ab. Eingabefeld und Kopfzeile des Chats gehen
+  mit dem Tipp auf einen anderen Tab (`Shell.showsChat`), nicht erst mit der
+  Meldung der Seite. Zurück blenden sie in 120 ms ein und nehmen dabei schon
+  Tipps an, auch wenn die Seite den Wechsel ablehnt. Der gemerkte Start
+  bleibt stehen, solange noch keine Seite dahinter liegt. Das ausgeblendete
+  Eingabefeld behält seinen Abstand zur Leiste, bis der nächste Chat seine
+  Position vorgibt.
 - **Profil** zeigt den Tarif und das übrige Tageskontingent des Kontos.
   Ein fehlender oder veralteter Wert bleibt verborgen. **Abbrechen**
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
@@ -318,7 +326,18 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   verbindet ein `UITextView` mit Plus, Mikrofon und Senden auf derselben
   Glasfläche. Auf dem Start hat es Platz: 120 pt hoch, der Text in 19 statt
   17 pt über den Tasten, zwei Zeilen passen ohne Bewegung hinein. Mit der
-  ersten Antwort wird daraus dasselbe Feld in 50 pt Höhe (`arrange`). Dort
+  ersten Antwort wird daraus dasselbe Feld in 50 pt Höhe (`arrange`). Senden
+  und **Neuer Chat** sind je eine Bewegung von 0,26 s: Text, Platzhalter und
+  Tasten stehen vor dem Messen fest, das Feld gleitet einmal zur endgültigen
+  Größe. Die Tab-Leiste nutzt dieselbe Feder und denselben Weg, damit der
+  Abstand zum Feld in jedem Bild gleich bleibt. Geht sie weg, ist sie nach
+  0,09 s verblasst, sonst schimmerte sie durch das Feld des öffnenden Chats.
+  Mit „Bewegung reduzieren“ steht das Feld sofort, außer die Tastatur trägt
+  es gerade: Dann fährt es mit, sonst läge es kurz hinter ihr (`carried`).
+  In der Kopfzeile rückt die
+  Modell-Taste im selben Tempo zur Seite und gibt die Verlaufs-Taste frei.
+  Beim Tippen wächst das Feld ohne Animation: Eine Feder schnitte die neue
+  Zeile an, bis das Feld hoch genug ist. Im Chat
   stehen eine kurze Frage und der Platzhalter zwischen den
   Tasten. Sobald der Text dort umbricht, nutzt er die Breite über den
   Tasten mit je 16 pt Rand. Den Wechsel zurück entscheidet weiter der Platz
@@ -332,7 +351,8 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
 - Bei längeren Entwürfen und genügend Platz erscheint `DraftHandle`.
   Tippen oder vertikales Ziehen auf seinem 104 × 44 pt großen Ziel
   erweitert dasselbe Textfeld. `DraftStops` berücksichtigt Geschwindigkeit
-  und Richtung beim Loslassen. `trayHeight` im Aufruf `chat-controls`
+  und Richtung beim Loslassen, und das Feld läuft im Tempo des Fingers
+  weiter. `trayHeight` im Aufruf `chat-controls`
   reserviert optional Platz für Zitate, Anhänge und die Warteschlange.
   Die Seite erhält die Zielhöhe beim Einrasten. Bei reduzierter Bewegung
   entfällt das Nachfedern.
@@ -355,6 +375,16 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Seite. Ein verspäteter Tastendruck kann dadurch eine abgeschickte Frage
   nicht zurückholen. Ein früher Entwurf und ein gleichzeitig
   wiederhergestellter Text bleiben gemeinsam editierbar.
+- Während ein gespeicherter Chat lädt (`App.runRegistry.opening()`), zeigt die
+  App schon dessen Bedienelemente: das Modell aus der Chatliste
+  (`model_label`), den Platzhalter für eine Nachfrage und keinen Knopf für
+  temporäre Chats. Kopf und Feld ändern sich dadurch nicht mehr, wenn der
+  Inhalt kommt.
+- Der runde Knopf wartet nicht auf die Seite: `blank` und `written` in
+  `chat-controls` sagen vorab, was er bei leerem Feld und mit Text tut
+  (Senden, Stopp, Demo, gesperrt). `ChatSession.submit` wählt nach dem Text im
+  Feld, die Seite prüft beim Senden erneut. Nur Senden wartet auf Fotos, die
+  gerade eingefügt wurden; Stopp, Verlauf und der Rest laufen daran vorbei.
 - `chat-controls` greift zusammen mit `navigation` bis 640 px. Erst eine
   Bestätigung mit `completed: true` aktiviert `html.native-chat`.
   `start` und `thread` zeigen die nativen Bedienelemente, `covered`
@@ -365,9 +395,17 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   `AnswerSymbols` erzeugt die Masken der Antwortaktionen lokal aus SF
   Symbols. Die Aktionen bleiben mit der Antwort im Scrollbereich.
 - Mit `chat-menus` und `pick-files` bauen `ChatMenu.swift` und `ChatSession`
-  die Menüs für Modell, Nachdenken, Prüfer und Plus beim Öffnen als
-  `UIMenu` auf. Die Seite validiert jede Auswahl über Schlüssel, Index und
-  den weiterhin passenden Pfad. Auf dem Start steht `ReviewersRow` über dem
+  die Menüs für Modell, Nachdenken, Prüfer und Plus als `UIMenu` auf. Sie
+  liegen bereit, bevor jemand tippt: 150 ms nach jeder Änderung an
+  `chat-controls` und nach jeder Auswahl holt die App alle drei mit
+  `menusAhead`. Ein Menü, das erst beim Öffnen fragt, zeigt eine Ladezeile und
+  springt danach auf seine Größe. Beim Öffnen fragt die App mit `menu` noch
+  einmal nach (erst das lädt Google Drive) und ersetzt die Zeilen, falls sich
+  in den ersten 200 ms etwas geändert hat. Die Tastatur bleibt dabei offen.
+  Gleicher Inhalt behält seinen Schlüssel; eine Auswahl verbraucht ihn. Die
+  Seite validiert jede Auswahl über Schlüssel, Index und den weiterhin
+  passenden Pfad. Kennt eine ältere Seite `menusAhead` nicht, entsteht das
+  Menü beim Öffnen. Auf dem Start steht `ReviewersRow` über dem
   Feld und fährt mit ihm über die Tastatur: die Zeichen aller Prüfer, dahinter
   „Claude und DeepSeek prüfen mit“. Ab drei Prüfern und wenn die Namen nicht in
   eine Zeile passen, nennt sie die Anzahl. Die Seite liefert beides
@@ -442,7 +480,9 @@ verwerfen die lokale Aufnahme.
 
 - Das native Feld folgt `keyboardLayoutGuide`, auch beim Ziehen und
   Zurückfedern der Tastatur. Die Seite erhält die Höhe des Felds als
-  `--native-editor-height`. Die erste Tastaturmeldung kann vor dem Laden
+  `--native-editor-height`. Ist sie noch beschäftigt, wartet je Chat nur eine
+  Meldung und nimmt beim Absenden die dann gültige Höhe mit. Die erste
+  Tastaturmeldung kann vor dem Laden
   der Web-Seite eintreffen. Bei der Übergabe wiederholt die App dann nur
   die aktuelle Kante ohne Animation. Return auf einer Hardware-Tastatur
   sendet eine sendebereite Frage. Shift-Return und die Bildschirmtastatur
@@ -553,7 +593,7 @@ App-Version**.
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
-| `chat-menus` | keine Anfrage | keine | `App.nativeChat.menu` liefert beim Öffnen eines Systemmenüs einen Einmalschlüssel und die Menühierarchie. |
+| `chat-menus` | keine Anfrage | keine | `App.nativeChat.menusAhead` liefert alle Menüs vorab, `App.nativeChat.menu` eines beim Öffnen: je einen Einmalschlüssel und die Menühierarchie. |
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |
 | `launch-dictation` | `{action, account}` | `{completed}` | `status` liest die Wahl, `enable` und `disable` ändern sie, `begin` prüft die einmalige Freigabe |
 | `sign-in.google` | `{}` | `{idToken}` | `firebase.js` meldet sich damit an (`signInWithCredential`); unten |

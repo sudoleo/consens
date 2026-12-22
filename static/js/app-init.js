@@ -308,27 +308,36 @@
           else syncSendAccess(window.userCanAskQuestions(), isGuestComposer(), hasUnverifiedSession());
         });
 
-        function syncSendAccess(canAsk, guest, unverified) {
+        function sendAccess(text, canAsk, guest) {
           const agent = window.App.agentChat?.isSelected?.();
           const agentBlocker = agent ? window.App.agentChat.sendBlocker() : null;
           const hasMinimumModels = agent
             ? !agentBlocker
             : (window.App.getSelectedModelCount?.() || 0) >= 2;
           // Files alone are a message too: they go out under their names.
-          const hasMessage = !agent || Boolean(String(window.App.quote?.compose?.(questionInput?.value || '') ?? questionInput?.value ?? '').trim())
+          const hasMessage = !agent || Boolean(String(window.App.quote?.compose?.(text) ?? text).trim())
             || Boolean(window.App.attachments?.messageText?.());
           // A stored Agent choice waits for the account's Agent access instead
           // of sending as Compare in the moment before it arrives.
           const mode = window.App.agentChat?.modeState?.();
           const modePending = window.App.runMode?.preference?.() === "agent" && !mode?.family && mode?.pending === true;
           const canStartRun = canAsk && hasMinimumModels && hasMessage && !modePending;
-          const sendButton = document.getElementById("sendButton");
           // A guest's Send asks for the sign-in (composer-invite.js), so it
           // works as soon as there is something to send.
-          const guestCanSend = guest && Boolean(questionInput?.value.trim());
+          const guestCanSend = guest && Boolean(text.trim());
+          return { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, enabled: canStartRun || guestCanSend };
+        }
+
+        // The iPhone app asks before the first letter arrives (native-chat.js).
+        window.App.canSend = text => sendAccess(text, window.userCanAskQuestions(), isGuestComposer()).enabled;
+
+        function syncSendAccess(canAsk, guest, unverified) {
+          const { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, enabled } =
+            sendAccess(questionInput?.value || "", canAsk, guest);
+          const sendButton = document.getElementById("sendButton");
           // While a response runs, the button is query-send.js's (Stop, or Send into it).
           if (sendButton && !sendButton.classList.contains("is-cancel-action") && !window.isRunActive?.()) {
-            const disabled = !canStartRun && !guestCanSend;
+            const disabled = !enabled;
             if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
             const title = !canAsk
               ? unverified

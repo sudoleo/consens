@@ -136,10 +136,18 @@ dialog.modal[open] > .modal-content {
   }
 }
 
+/* What is left of the scrim while a finger pulls the sheet. Only the scrim
+   inherits it, so nothing in the dialog is styled anew in every frame. */
+@property --dialog-dim {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
 /* On a phone a dialog is a sheet or a page (modal-dialog.js writes which as
-   data-presentation). The <dialog> stays the scrim and keeps its opacity,
-   so only the dim fades while the surface travels: up from the bottom
-   edge at --dur-sheet, down at --dur-sheet-out.
+   data-presentation). The <dialog> is clear and its ::before is the scrim:
+   a layer of its own only changes its opacity, where a fading background
+   repainted the whole screen in every frame. The surface travels in front:
+   up from the bottom edge at --dur-sheet, down at --dur-sheet-out.
    sheet  the surface of the popover sheets (section 3b): full width at the
           bottom, round top corners, a grip; as high as it needs, at most
           56px short of the safe area, scrolling inside. Its text starts
@@ -157,20 +165,35 @@ dialog.modal[open] > .modal-content {
   dialog.modal[data-presentation] {
     overflow: clip !important;
     opacity: 1;
-    background-color: transparent;
+    background: transparent;
     transition:
-      background-color var(--dur-sheet-out) var(--ease-in),
       display var(--dur-sheet-out) allow-discrete,
       overlay var(--dur-sheet-out) allow-discrete;
   }
 
   dialog.modal[data-presentation][open] {
-    background-color: var(--scrim);
+    transition-duration: var(--dur-sheet);
+  }
+
+  dialog.modal[data-presentation]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0;
+    transition: opacity var(--dur-sheet-out) var(--ease-leave);
+  }
+
+  dialog.modal[data-presentation][open]::before {
+    opacity: 1;
     transition-duration: var(--dur-sheet);
     transition-timing-function: var(--ease-out);
   }
 
-  dialog.modal[data-presentation]:has(> .modal-content[data-sheet-dragging]) {
+  /* Under the finger it follows at once (modal-dialog.js). */
+  dialog.modal[data-presentation][data-dimmed]::before {
+    --dialog-dim: inherit;
+    opacity: var(--dialog-dim);
     transition: none;
   }
 
@@ -185,7 +208,7 @@ dialog.modal[open] > .modal-content {
     margin: 0;
     translate: 0 100%;
     scale: none;
-    transition: translate var(--dur-sheet-out) var(--ease-in);
+    transition: translate var(--dur-sheet-out) var(--ease-leave);
   }
 
   dialog.modal[data-presentation][open] > .modal-content {
@@ -276,8 +299,11 @@ dialog.modal[open] > .modal-content {
     box-shadow: none;
   }
 
+  /* Left from the sheet this dialog was before (the shared links). */
+  dialog.modal[data-presentation="page"] > .modal-content > .sheet-grip { display: none; }
+
   @starting-style {
-    dialog.modal[data-presentation][open] { background-color: transparent; }
+    dialog.modal[data-presentation][open]::before { opacity: 0; }
     dialog.modal[data-presentation][open] > .modal-content { translate: 0 100%; scale: none; }
   }
 }
@@ -311,7 +337,7 @@ dialog.modal > .modal-content > .close-button {
 .claim-sheet-backdrop[hidden] {
   opacity: 0;
   transition-duration: var(--dur-state);
-  transition-timing-function: var(--ease-in);
+  transition-timing-function: var(--ease-leave);
 }
 
 :is(.memory-edit-backdrop > .memory-edit-dialog, .agent-google-overlay > .agent-google-sheet) {
@@ -325,7 +351,7 @@ dialog.modal > .modal-content > .close-button {
   translate: 0 8px;
   scale: 0.98;
   transition-duration: var(--dur-state);
-  transition-timing-function: var(--ease-in);
+  transition-timing-function: var(--ease-leave);
 }
 
 @starting-style {
@@ -347,7 +373,7 @@ dialog.modal > .modal-content > .close-button {
     translate: 0 100%;
     scale: none;
     transition-duration: var(--dur-sheet-out);
-    transition-timing-function: var(--ease-in);
+    transition-timing-function: var(--ease-leave);
   }
 
   @starting-style {
@@ -361,8 +387,8 @@ dialog.modal > .modal-content > .close-button {
   opacity: 0;
   translate: var(--reader-enter-x, 0px) var(--reader-enter-y, 8px);
   transition:
-    opacity var(--dur-state) var(--ease-in),
-    translate var(--dur-state) var(--ease-in),
+    opacity var(--dur-state) var(--ease-leave),
+    translate var(--dur-state) var(--ease-leave),
     display var(--dur-state) allow-discrete,
     overlay var(--dur-state) allow-discrete;
 }
@@ -384,7 +410,7 @@ dialog.modal > .modal-content > .close-button {
   animation: none;
   opacity: 0;
   transition:
-    opacity var(--dur-state) var(--ease-in),
+    opacity var(--dur-state) var(--ease-leave),
     display var(--dur-state) allow-discrete,
     overlay var(--dur-state) allow-discrete;
 }
@@ -632,7 +658,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   scale: none !important;
   pointer-events: none !important;
   transition:
-    translate var(--dur-sheet-out) var(--ease-in),
+    translate var(--dur-sheet-out) var(--ease-leave),
     display var(--dur-sheet-out) allow-discrete !important;
 }
 
@@ -913,7 +939,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   opacity: 0;
   pointer-events: none;
   transition-duration: var(--dur-sheet-out);
-  transition-timing-function: var(--ease-in);
+  transition-timing-function: var(--ease-leave);
 }
 
 @starting-style {

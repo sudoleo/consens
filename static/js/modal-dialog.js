@@ -147,16 +147,17 @@
       backdrop: dialog,
       enabled: () => dialog.open && phone() && dialog.dataset.presentation === "sheet",
       dim: fraction => {
-        if (fraction === null) dialog.style.removeProperty("background-color");
-        else dialog.style.setProperty("background-color",
-          `color-mix(in srgb, var(--scrim) ${Math.round((1 - fraction) * 100)}%, transparent)`);
+        dialog.toggleAttribute("data-dimmed", fraction !== null);
+        if (fraction === null) dialog.style.removeProperty("--dialog-dim");
+        else dialog.style.setProperty("--dialog-dim", String(1 - fraction));
       },
       dismiss: () => {
         if (options.get(dialog)?.keepOpen?.()) return false;
         // Keep the hand's position through beforetoggle's style read.
         close(dialog);
         surface.style.removeProperty("translate");
-        dialog.style.removeProperty("background-color");
+        dialog.removeAttribute("data-dimmed");
+        dialog.style.removeProperty("--dialog-dim");
         return true;
       },
     });

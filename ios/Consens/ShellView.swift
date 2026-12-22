@@ -16,6 +16,7 @@ struct ShellView: View {
 
     var body: some View {
         let phase = shell?.phase ?? .covered
+        let leaving = shell?.showsChat == false
         ZStack {
             Color(.ground).ignoresSafeArea()
             if let shell {
@@ -49,19 +50,24 @@ struct ShellView: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            ChatComposer(chat: chat, launching: phase == .covered, start: start?.controls)
+            let writable = phase == .covered || (phase == .ready && chat.controls?.visible == true && !leaving)
+            ChatComposer(chat: chat, launching: phase == .covered, start: start?.controls, leaving: leaving)
                 .ignoresSafeArea(.keyboard)
-                .accessibilityHidden(phase != .covered && (phase != .ready || chat.controls?.visible != true))
+                .accessibilityHidden(!writable)
                 .opacity(phase.failed ? 0 : 1)
                 .animation(fade, value: phase)
-                .allowsHitTesting(phase == .covered || (phase == .ready && chat.controls?.visible == true))
-            if phase == .ready, let controls = chat.controls, let voice = controls.voice {
-                DictationButtons(chat: chat, voice: voice)
-                    .environment(\.locale, Locale(identifier: controls.language.rawValue))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .ignoresSafeArea(.keyboard)
-                    .transition(.opacity)
+                .allowsHitTesting(writable)
+            let voice = phase == .ready ? chat.controls?.voice : nil
+            ZStack {
+                if let voice, let language = chat.controls?.language {
+                    DictationButtons(chat: chat, voice: voice)
+                        .environment(\.locale, Locale(identifier: language.rawValue))
+                        .transition(.opacity)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.keyboard)
+            .animation(fade, value: voice?.phase)
         }
         .preferredColorScheme(appearance.map { $0 == .dark ? .dark : .light })
         .onChange(of: scenePhase) { _, phase in
@@ -91,6 +97,12 @@ private struct ShellControls: View {
     let start: StartLook?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private let rising = AnyTransition.move(edge: .bottom).combined(with: .opacity)
+    /// The field of an opening chat stands where the bar just was, and both
+    /// are glass: the bar is gone before it has sunk.
+    private let sinking = AnyTransition.move(edge: .bottom)
+        .combined(with: .opacity.animation(.easeOut(duration: 0.09)))
+
     var body: some View {
         let ready = shell?.phase == .ready
         let navigation = start?.navigation ?? shell?.navigation
@@ -99,27 +111,33 @@ private struct ShellControls: View {
                 Spacer(minLength: 0)
                 if let navigation, navigation.visible {
                     AppTabBar(shell: shell, navigation: navigation)
-                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .identity : .asymmetric(insertion: rising, removal: sinking))
                 }
             }
             .frame(maxWidth: .infinity)
             // Before the page is ready the bar takes its place at once. Its
-            // entrance would otherwise still run when the cover falls.
-            .animation(reduceMotion || !ready ? nil : .easeOut(duration: 0.18), value: navigation?.visible)
+            // entrance would otherwise still run when the cover falls. After
+            // that it moves as the field does (ChatComposer): on New chat both
+            // rise by the bar's height, and the gap between them holds.
+            .animation(reduceMotion || !ready ? nil : .spring(duration: 0.26, bounce: 0), value: navigation?.visible)
             .ignoresSafeArea(.keyboard)
             // The shell keeps a tap on the remembered bar for the page.
             .allowsHitTesting(ready || (shell != nil && start != nil))
             .accessibilityHidden(!ready && start == nil)
-            if let controls = start?.controls ?? chat.controls, controls.showsHeader {
-                VStack {
+            let controls = start?.controls ?? chat.controls
+            let headed = controls?.showsHeader == true && shell?.showsChat != false
+            ZStack {
+                if headed, let controls {
                     ChatHeader(chat: chat, controls: controls)
-                    Spacer(minLength: 0)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 }
-                .ignoresSafeArea(.keyboard)
-                // Their menus come from the page.
-                .allowsHitTesting(ready && start == nil)
-                .accessibilityHidden(!ready || start != nil)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(.keyboard)
+            .animation(reduceMotion || !ready ? nil : .easeOut(duration: 0.12), value: headed)
+            // Their menus come from the page.
+            .allowsHitTesting(ready && start == nil)
+            .accessibilityHidden(!ready || start != nil)
         }
     }
 }

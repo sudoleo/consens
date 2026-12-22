@@ -282,7 +282,9 @@
       return;
     }
     sleepingEdge = null;
-    // Capture the thread and viewport before changing any keyboard CSS.
+    // Everything the old layout can answer is read before the first keyboard
+    // style is written, and what needs the new one after the last: each read
+    // in between would lay the whole chat out again before the ride starts.
     // The pending focus frame is superseded by this synchronous message.
     const offset = stopRide();
     // A keyboard requested inside a sheet belongs to the sheet. Leave
@@ -303,18 +305,33 @@
     const easing = typeof detail.easing === "string" && window.CSS?.supports("animation-timing-function", detail.easing)
       ? detail.easing : KEYBOARD_CURVE;
     if (window.App.motion?.reduced?.()) ms = 0;
+    // Interactive corrections already follow the finger, even mid-glide.
+    if (!ms) stopGlide();
+    const top = window.scrollY;
+    // Down, the thread goes back while the page still has the keyboard's
+    // room; up, it needs that room first.
+    const back = thread && was !== appCover ? returnTop(was, thread, top) : null;
+    if (back !== null && back !== top) window.scrollTo(0, back);
+    const resized = room !== Math.round(appCover);
+    setRoom(appCover);
     if (ms) {
       const body = document.body.style;
       body.setProperty("--dur-keyboard", `${ms}ms`);
       body.setProperty("--ease-keyboard", easing);
       glide(ms + 20);
-    } else {
-      // Interactive corrections already follow the finger, even mid-glide.
-      stopGlide();
     }
-    syncViewport(view);
-    if (appCover > room) setRoom(appCover);
-    carry(was, thread, ms, easing, offset);
+    syncViewport(view, thread);
+    if (thread && was !== appCover) {
+      if (back === null) carryUp(was, thread, top);
+      carriedTo = window.scrollY;
+      const moved = carriedTo - top;
+      carried = appCover ? Math.max(0, carried + moved) : 0;
+      if (resized) window.App.chatScroll?.changed?.();
+      startRide(moved + offset, ms, easing);
+    } else {
+      if (resized) window.App.chatScroll?.changed?.();
+      if (!appCover) carried = 0;
+    }
     if (appCover > KEYBOARD_MIN_PX) reveal(view.layoutHeight - appCover);
   }
 
@@ -330,18 +347,16 @@
   let ride = null;
 
   // The floor under the newest question (chat-scroll.js) ends the page a
-  // viewport below it with this room in it. Shrinking, the floor grows
-  // before the room goes; growing, it shrinks after: the page is never a
-  // frame shorter, which would clamp the offset and drop the thread.
+  // viewport below it with this room in it. Both change between the same two
+  // layouts: a page laid out with only one of them is shorter for that
+  // moment, which would clamp the offset and drop the thread.
   function setRoom(px) {
     const next = Math.max(0, Math.round(px));
     if (next === room) return;
-    const shrinks = next < room;
     room = next;
-    if (shrinks) window.App.chatScroll?.changed?.();
+    window.App.chatScroll?.fitFloor?.();
     document.body.classList.toggle(ROOM_CLASS, room > 0);
     document.body.style.setProperty("--keyboard-room", `${room}px`);
-    if (!shrinks) window.App.chatScroll?.changed?.();
   }
 
   // Where the thread's content ends now (it ends where its reserved space
@@ -384,42 +399,35 @@
     return Math.max(0, window.scrollY + delta, window.App.chatScroll?.floorTop?.() ?? 0);
   }
 
-  function carry(was, thread, ms, easing, offset) {
-    if (!thread || was === appCover) {
-      if (appCover < room) setRoom(appCover);
-      if (!appCover) carried = 0;
-      return;
-    }
-    const { end, safe } = thread;
-    // At rest the field already clears the home indicator.
-    const delta = Math.max(appCover, safe) - Math.max(was, safe);
-    const top = window.scrollY;
+  // At rest the field already clears the home indicator.
+  const travel = (was, safe) => Math.max(appCover, safe) - Math.max(was, safe);
+
+  // Where the thread goes as the keyboard sinks; null while it rises.
+  function returnTop(was, { safe }, top) {
     // A downward swipe scrolls the page before UIKit reports dismissal.
     // Only the part the finger hasn't already returned can ride back.
     carried = Math.max(0, carried - Math.max(0, carriedTo - top));
-    let target;
-    if (delta > 0) {
-      const edge = fieldTopOnKeyboard(safe);
-      const amount = edge === null ? 0 : Math.min(delta, Math.max(0, end - edge));
-      target = top + amount;
-    } else {
-      // Back down by what rode up, and at least as far as the room that
-      // goes away demands; the floor under the newest question keeps it at
-      // the top (chat-scroll.js floorTop).
-      const back = Math.min(carried, -delta);
-      const last = Math.max(root.scrollHeight - window.innerHeight - (room - appCover),
-        window.App.chatScroll?.floorTop?.() ?? 0);
-      target = Math.max(0, Math.min(top - back, last));
-    }
-    // Commit the scroll once, then undo it visually until the keyboard
-    // arrives. Per-frame scrolls cross WebKit's process boundary and run
-    // the page's scroll handlers on a different clock from the dock.
-    if (target !== top) window.scrollTo(0, target);
-    if (appCover < room) setRoom(appCover);
-    carriedTo = window.scrollY;
-    const moved = carriedTo - top;
-    carried = appCover ? Math.max(0, carried + moved) : 0;
-    const shift = moved + offset;
+    const delta = travel(was, safe);
+    if (delta > 0) return null;
+    // Back down by what rode up, and at least as far as the room that
+    // goes away demands; the floor under the newest question keeps it at
+    // the top (chat-scroll.js floorTop).
+    const last = Math.max(root.scrollHeight - window.innerHeight - (room - appCover),
+      window.App.chatScroll?.floorTop?.() ?? 0);
+    return Math.max(0, Math.min(top - Math.min(carried, -delta), last));
+  }
+
+  // The end of the thread up with the field, only as far as it needs.
+  function carryUp(was, { end, safe }, top) {
+    const edge = fieldTopOnKeyboard(safe);
+    const amount = edge === null ? 0 : Math.min(travel(was, safe), Math.max(0, end - edge));
+    if (amount) window.scrollTo(0, top + amount);
+  }
+
+  // The scroll is committed once; the ride undoes it visually until the
+  // keyboard arrives. Per-frame scrolls cross WebKit's process boundary and
+  // run the page's scroll handlers on a different clock from the dock.
+  function startRide(shift, ms, easing) {
     if (!ms || Math.abs(shift) < 1 || !root.animate) return;
 
     // The column contains the fixed dock. Keep it, the reserve and the
@@ -465,7 +473,8 @@
     return { layoutHeight, covered: layoutHeight - viewport.height, unzoomed };
   }
 
-  function syncViewport({ layoutHeight, covered, unzoomed }) {
+  // ``thread``: its geometry where the caller has read it already.
+  function syncViewport({ layoutHeight, covered, unzoomed }, thread) {
     if (frame) window.cancelAnimationFrame(frame);
     frame = 0;
     if (appKeyboard && !(unzoomed && covered > KEYBOARD_MIN_PX)) {
@@ -475,7 +484,7 @@
       // still move the field. The minimum only distinguishes a fresh keyboard
       // from browser chrome or a hardware keyboard's accessory bar.
       const following = appCover > 0 && appCover <= KEYBOARD_MIN_PX && root.classList.contains("native-chat")
-        && document.body.classList.contains(OPEN_CLASS) && appCover > threadGeometry()?.safe;
+        && document.body.classList.contains(OPEN_CLASS) && appCover > (thread === undefined ? threadGeometry() : thread)?.safe;
       const open = media.matches && (appCover > KEYBOARD_MIN_PX || following);
       write(open, appCover, layoutHeight - appCover, 0);
       heroRise(open, layoutHeight - appCover);

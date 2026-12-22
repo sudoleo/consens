@@ -318,7 +318,7 @@ def _bookmark_uid(request: Request):
 
 # What the sidebar list projects; see persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD.
 _BOOKMARK_LIST_FIELDS = [
-    "query", "title", "title_source", "mode", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
+    "query", "title", "title_source", "mode", "consensus_model", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
     persistence_guard.ARCHIVED_FIELD, persistence_guard.ARCHIVED_AT_FIELD,
     persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD,
 ]
@@ -328,6 +328,12 @@ _BOOKMARK_LIST_FIELDS = [
 # no cap of its own, so this is the bookmark cap: a smaller one, read in
 # document order, would leave out a fresh pin.
 MAX_PINNED_BOOKMARKS = persistence_guard.MAX_BOOKMARKS_PER_USER
+
+
+def _agent_model_label(data):
+    """The picker's name for an Agent chat's last model, "" when it is not configured any more."""
+    model = data.get("consensus_model") if data.get("mode") == "Agent" else None
+    return next((entry.label for entry in cfg.MODEL_CONFIGS.values() if entry.api_model == model), "") if model else ""
 
 
 def _bookmark_meta(bookmark_id, data, summary=None):
@@ -344,6 +350,8 @@ def _bookmark_meta(bookmark_id, data, summary=None):
         # browser asks for no generated name any more.
         "title_source": data.get("title_source") if data.get("title_source") in persistence_guard.KEPT_TITLE_SOURCES else "",
         "mode": str(data.get("mode") or ""),
+        # Named at the top of the iPhone app while the chat still loads.
+        "model_label": _agent_model_label(data),
         "timestamp": data.get("timestamp"),
         # Pinned in the row menu (pin_bookmark): the chat leads the list.
         "pinned": data.get("pinned") is True,

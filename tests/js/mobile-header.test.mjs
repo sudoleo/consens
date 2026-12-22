@@ -8,7 +8,7 @@ function boot(mobile = true) {
   const listeners = [];
   const media = {matches:mobile, addEventListener:(_, fn) => listeners.push(fn)};
   const env = loadScripts(['static/js/mobile-header.js'], {
-    body:`<header><button id="toggleSidebarButton"></button><nav id="viewSwitch"><button class="view-switch-btn">Watches</button></nav>
+    body:`<header class="app-mobile-header"><button id="toggleSidebarButton"></button><nav id="viewSwitch"><button class="view-switch-btn">Watches</button></nav>
       <div id="mobileConversationActions"><button id="mobileNewRunButton"></button></div></header>
       <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div id="desktopSidebarViews"></div><div class="sidebar-footer-row"></div></aside>
       <section id="consensusOutput"><div id="consensusAnswerBody">A completed answer.</div>
@@ -91,5 +91,22 @@ describe('mobile action placement', () => {
     document.getElementById('mobileNewRunButton').click();expect(newRun).toHaveBeenCalledOnce();
     document.querySelector('.sidebar').classList.add('active');
     document.querySelector('.view-switch-btn').click();expect(closeSidebar).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the edge under the bar', () => {
+  it('fades in under a finger and stands at once where a chat opens far down', () => {
+    const {window, document} = boot();
+    const bar = document.querySelector('.app-mobile-header');
+    const scroll = y => {
+      Object.defineProperty(window, 'scrollY', {value: y, configurable: true});
+      window.dispatchEvent(new window.Event('scroll'));
+      return ['is-scrolled', 'is-edge-set'].map(name => bar.classList.contains(name));
+    };
+    expect(scroll(12)).toEqual([true, false]);
+    expect(scroll(0)).toEqual([false, false]);
+    expect(scroll(5000)).toEqual([true, true]);
+    expect(scroll(5010)).toEqual([true, false]);
+    expect(scroll(0)).toEqual([false, true]);
   });
 });
