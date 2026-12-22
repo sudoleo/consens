@@ -1,0 +1,160 @@
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { once } from "node:events";
+
+import { App } from "../../connect/app.mjs";
+import { locate } from "../../connect/paths.mjs";
+import { FakeDriver } from "./fake_driver.mjs";
+
+const { WebSocketServer } = createRequire(import.meta.url)("ws");
+
+export const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export async function until(check, limit = 5000) {
+  const end = Date.now() + limit;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`waited in vain: ${check}`);
+    await sleep(5);
+  }
+}
+
+const folders = [];
+process.once("exit", () => folders.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+
+/** Folders go at the very end: programs still ending write into them. */
+export function tempDir() {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-connect-")));
+  folders.push(dir);
+  return dir;
+}
+
+/** The server's end of the line, as routers/connect.py speaks it. */
+export class FakeServer {
+  static async open(t, options = {}) {
+    const server = new FakeServer(options);
+    await once(server.http, "listening");
+    t.after(() => server.close());
+    return server;
+  }
+
+  constructor({ providers = ["claude", "chatgpt"], greet = true, window = 256 * 1024, pages = {} } = {}) {
+    Object.assign(this, { providers, greet, window, pages, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
+    this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
+    this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });
+    this.wss.on("connection", (socket, request) => {
+      this.lines += 1;
+      this.socket = socket;
+      this.headers.push(request.headers);
+      socket.on("message", (data) => this.receive(socket, JSON.parse(String(data))));
+    });
+  }
+
+  get base() { return `http://127.0.0.1:${this.http.address().port}`; }
+
+  /** Ordinary requests: `pages[path]` is a body, or a function of the sent JSON that returns [status, body]. */
+  async page(request, response) {
+    let text = "";
+    for await (const chunk of request) text += chunk;
+    const address = request.url.split("?")[0];
+    this.asked.push(address);
+    const found = this.pages[address];
+    const [status, body] = found === undefined ? [404, "{}"] : typeof found === "function" ? found(text ? JSON.parse(text) : {}) : [200, found];
+    response.writeHead(status).end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  }
+
+  tell(message) { this.socket.send(JSON.stringify(message)); }
+
+  welcome(more = {}) {
+    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, ...more });
+  }
+
+  receive(socket, message) {
+    this.said.push(message);
+    if (message.t === "hello") {
+      this.hellos.push(message);
+      if (this.greet) this.welcome();
+    }
+    const exchange = this.open.get(message.id);
+    if (!exchange || exchange.socket !== socket) return;
+    if (message.t === "res") Object.assign(exchange, { status: message.status, type: message.type });
+    if (message.t === "chunk") {
+      const part = Buffer.from(message.data, message.b64 ? "base64" : "utf8");
+      exchange.sizes.push(part.length);
+      exchange.parts.push(part);
+      if (exchange.refill) this.tell({ t: "pull", id: message.id, bytes: part.length });
+    }
+    if (message.t === "pull") exchange.pulled += message.bytes;
+    if (message.t === "end") Object.assign(exchange, { done: true, error: message.error });
+  }
+
+  /** Sends a request and returns what has come back so far; `finish()` waits for its end. */
+  request(method, target, body, { type = "application/json", window = this.window, refill = true } = {}) {
+    const [address, search = ""] = target.split("?");
+    const bytes = body === undefined ? Buffer.alloc(0) : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+    this.next += 1;
+    const id = this.next;
+    const exchange = { id, socket: this.socket, parts: [], sizes: [], pulled: 0, refill };
+    exchange.text = () => Buffer.concat(exchange.parts).toString("utf8");
+    exchange.finish = async () => {
+      await until(() => exchange.done || exchange.socket.readyState > 1);
+      const text = exchange.text();
+      return { status: exchange.status, type: exchange.type, error: exchange.error, bytes: Buffer.concat(exchange.parts), text, json: exchange.type === "application/json" && exchange.done ? JSON.parse(text) : null, frames: frames(text) };
+    };
+    this.open.set(id, exchange);
+    this.tell({ t: "req", id, method, path: address, query: Object.fromEntries(new URLSearchParams(search)), type: bytes.length ? type : "", length: bytes.length });
+    if (window) this.tell({ t: "pull", id, bytes: window });
+    for (let at = 0; at < bytes.length; at += 65536) this.tell({ t: "chunk", id, data: bytes.subarray(at, at + 65536).toString("base64"), b64: true });
+    this.tell({ t: "end", id });
+    return exchange;
+  }
+
+  async ask(method, target, body, options) { return this.request(method, target, body, options).finish(); }
+
+  cut() { this.socket.terminate(); }
+
+  close() {
+    for (const socket of this.wss.clients) socket.terminate();
+    this.wss.close();
+    this.http.close();
+    this.http.closeAllConnections();
+  }
+}
+
+export function frames(text) {
+  return text.split("\n\n").filter((block) => block.startsWith("id:")).map((block) => {
+    const [, seq, type, data] = /^id: (\d+)\nevent: (\w+)\ndata: ([^\n]*)$/.exec(block) || [];
+    return data && { seq: Number(seq), type, data: JSON.parse(data) };
+  }).filter(Boolean);
+}
+
+export async function computer(t, { server, home = tempDir(t), pace = 5, times = {}, start = true, ...options } = {}) {
+  const line = server || await FakeServer.open(t);
+  const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
+  const drivers = { claude: new FakeDriver("claude", { pace }), chatgpt: new FakeDriver("chatgpt", { pace }) };
+  const app = new App({
+    paths, device: { base: line.base, token: "cns_dev_test", name: "Test", dir: path.join(home, "accounts", "a") }, drivers,
+    awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, ...times } }, ...options,
+  });
+  app.runs.known = { at: Date.now(), value: {} };
+  t.after(() => app.stop());
+  if (start) {
+    await app.start();
+    await until(() => app.link.up);
+  }
+  return { app, server: line, drivers, paths, home };
+}
+
+export async function newChat(server, body = {}) {
+  return (await server.ask("POST", "/chats", body)).json.chat.id;
+}
+
+let requests = 0;
+export const question = (chat, text, more = {}) => {
+  requests += 1;
+  return { chat_id: chat, bookmark_id: chat, client_request_id: `req-${requests}`, question: text, stream: true, model_id: "plan:claude:opus", reasoning_effort: "default", file_ids: [], ...more };
+};

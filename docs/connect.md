@@ -289,18 +289,76 @@ Claude: `claude -p` mit `stream-json` in beide Richtungen, `--setting-sources ""
 `--strict-mcp-config`, Sandbox mit `failIfUnavailable`. ChatGPT:
 `codex app-server` über stdio mit eigenem `CODEX_HOME` unter `~/.consens`,
 Anmeldung „Continue with ChatGPT“ nach dem Open-Source-Weg (dynamische
-Registrierung, `agent_name_hint` = `consens`), Token nur in der Umgebung des
-Kindprozesses, eigenes Berechtigungsprofil (der eingebaute Modus
-`workspace-write` liest den ganzen Computer).
+Registrierung, `agent_name_hint` = `consens`), eigenes Berechtigungsprofil (der
+eingebaute Modus `workspace-write` liest den ganzen Computer). Den Token holt Codex
+über einen Befehl (`auth.command` → `consens-connect token`), nicht aus seiner
+Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
+anderen lesen.
 
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
-wach. Gemessen am 2026-12-22 auf dem Mac des Betreibers: Claude 0,9 s bis zum
-ersten Wort; Codex mit persönlicher Konfiguration 4,7 s.
+wach. Gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
+ersten Wort:
+- Claude (Sonnet, niedrige Denkstufe): kalt 1,1 s, wach 0,9 s, kalt mit
+  fortgesetzter Sitzung 1,0 s. Davon braucht der Start gut 0,1 s, der Rest ist das
+  Modell.
+- ChatGPT: Eigenanteil bis zur Anfrage bei OpenAI 0,09 s kalt und 0,01 s wach,
+  gemessen gegen einen nachgestellten OpenAI-Server. Dazu kommt kalt eine Abfrage der
+  Modellliste (ein Hin- und Rückweg, höchstens alle paar Minuten) und beim ersten
+  Start nach dem Laden einmalig 1,5 s Prüfung durch macOS. Die Zeit des Modells ist
+  erst mit einer echten Anmeldung messbar.
+- Die 4,7 s von Codex mit persönlicher Konfiguration waren 0,9 s Warten auf
+  MCP-Server und 3,4 s Denken auf der Stufe `xhigh`; beides gibt es hier nicht.
 
 **Zusammenarbeit.** Beide Anbieter arbeiten im selben Ordner. Jeder hat je Chat
 seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit
 seiner letzten Antwort in diesem Chat geschah. So übernimmt ChatGPT, wo Claude
 aufgehört hat, und umgekehrt.
+
+## Das Programm im Einzelnen
+
+**Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
+`bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
+`programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
+`settings.json`, `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
+33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet.
+
+**Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
+Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
+`absent`, ist es zu alt, `error` mit `update_required`.
+
+**Befehle.** Claude führt sie auf Mac und Linux in seiner Sandbox aus. Bei ChatGPT
+sind sie auf dem Mac aus, denn die Sandbox von Codex lässt Befehle die Umgebung
+anderer Programme lesen; unter Windows sind sie für beide aus. Ändern kann das nur
+der Nutzer an seinem Computer (`consens-connect commands on|off`). Ohne Befehle
+arbeitet ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
+
+**Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
+Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst den
+Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Nur während eine Antwort
+läuft, hält das Programm den Computer wach.
+
+**Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
+das Programm `static/connect/manifest.json`, sobald keine Antwort läuft. Es prüft
+Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`), höhere Version,
+Größe und SHA-256. Erreicht die neue Fassung nicht binnen drei Minuten `welcome`,
+läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.
+
+**Eine Fassung veröffentlichen.**
+1. Einmalig: `node scripts/build_connect.mjs --new-key <Datei außerhalb des Repos>`
+   und den ausgegebenen öffentlichen Teil in `connect/release-key.mjs` eintragen.
+   Solange er leer ist, aktualisiert sich kein Programm. Geht die Datei verloren,
+   müssen alle Rechner das Installationsskript noch einmal ausführen.
+2. `connect/version.mjs` erhöhen, dann
+   `CONSENS_CONNECT_SIGNING_KEY=<Datei> npm run build:connect` und einchecken. Ein
+   Bau ohne Schlüssel hinterlässt ein Manifest ohne Signatur: neue Installationen
+   gehen, vorhandene bleiben auf ihrer Fassung.
+3. Mit dem Deploy nennt der Server die Version aus `connect/version.mjs` jedem Rechner.
+
+**Eine neue Fassung von Codex oder Node**: Version und Prüfsummen in
+`connect/programs.mjs` bzw. in beiden Installationsskripten. Bei Codex und bei der
+Mindestfassung von Claude Code danach die Ausbruchsversuche wiederholen; auf dem Mac
+geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nicht.
 
 ## Oberfläche
 

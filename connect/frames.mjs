@@ -1,0 +1,267 @@
+/**
+ * One answer in the shapes consens' own agent gives the page: live frames as
+ * `POST /agent` sends them and the turn as the conversation route returns it
+ * (app/api/routers/agent.py, app/services/chat_store.py turn_detail), so the
+ * page draws both without knowing where they came from.
+ */
+import { createHash } from "node:crypto";
+
+const NOTE_CHARS = 8000;
+const REASONING_CHARS = 16_000;
+const REASONING_SHOWN = 4000;
+const REASONING_PAUSE = 700;
+const LINE_CHARS = 160;
+const MAX_ACTIVITY = 400;
+
+/** The page shows its own words for each code; these are for logs and older pages. */
+export const FAILURES = {
+  device_offline: "The computer was not connected for too long.",
+  signed_out: "Not signed in on this computer.",
+  limit_reached: "The plan's limit is reached.",
+  not_eligible: "This plan cannot be used here.",
+  model_unavailable: "This model is not available.",
+  provider_busy: "The provider is busy.",
+  provider_error: "The provider reported an error.",
+  sandbox_unavailable: "The protection for commands is not available on this computer.",
+  busy: "Another answer is still running on this computer.",
+  cancelled: "This response was stopped.",
+  interrupted: "The computer stopped while this answer was running.",
+  update_required: "The program on this computer needs an update.",
+  too_large: "This is too large.",
+};
+
+export const turnId = (chat, request) => createHash("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
+
+export const iso = (seconds) => (seconds ? new Date(seconds * 1000).toISOString() : null);
+
+const clean = (text) => text.replace(/^\s*(?:[-*•>]+\s+|\d{1,3}[.)]\s+)/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+const heading = (line) => clean(/^(?:#{1,6}\s+(.+?)\s*#*|\*\*([^*\n]+)\*\*)$/.exec(line.trim())?.slice(1).find(Boolean) || "").replace(/:$/, "");
+
+/** The newest complete thought, short enough for one line; nothing is ever cut in the middle. */
+export function reasoningLine(text) {
+  for (const line of text.split("\n").reverse()) {
+    const title = heading(line);
+    if (title && title.length <= LINE_CHARS) return title;
+    const sentences = clean(line).match(/[^.!?]+(?:[.!?](?!\s|$)[^.!?]*)*[.!?]+(?=\s|$)/g) || [];
+    const fitting = sentences.map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12 && sentence.length <= LINE_CHARS);
+    if (fitting.length) return fitting.at(-1);
+  }
+  return "";
+}
+
+export function reasoningSections(text) {
+  const sections = [];
+  let used = 0;
+  for (const line of text.split("\n")) {
+    const title = heading(line);
+    const words = title || clean(line);
+    if (!words) continue;
+    used += words.length;
+    if (used > REASONING_SHOWN) break;
+    if (title && title.length <= LINE_CHARS) sections.push({ title, text: "" });
+    else if (!sections.length) sections.push({ title: "", text: words });
+    else sections.at(-1).text += `${sections.at(-1).text ? "\n\n" : ""}${words}`;
+  }
+  return sections;
+}
+
+const TOOLS = {
+  command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
+  search: "web_search", fetch: "read_source",
+};
+
+function toolFields(tool) {
+  if (tool.name === "command") {
+    return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
+  }
+  if (tool.name === "search") return { queries: tool.query ? [tool.query] : [], ...(tool.sources ? { sources: tool.sources, count: 1 } : {}) };
+  if (tool.name === "fetch") {
+    let host = "";
+    try {
+      host = new URL(tool.url).hostname.replace(/^www\./, "");
+    } catch { /* shown without a name */ }
+    return { host, ...(tool.state === "succeeded" ? { read: "completed", sources: [{ url: tool.url, title: host }] } : {}) };
+  }
+  return tool.path === undefined ? {} : { path: tool.path };
+}
+
+/** Feeds a live buffer and a turn record from a provider's events. */
+export class Writer {
+  constructor({ turn, record, clock = Date.now }) {
+    Object.assign(this, { turn, record, clock });
+    this.step = 0;
+    this.acted = false;
+    this.writing = false;
+    this.thought = "";
+    this.said = "";
+    this.saidAt = 0;
+    this.tools = new Map();
+  }
+
+  get id() {
+    return `completion:${this.step}`;
+  }
+
+  activity(step, id, kind, data) {
+    const event = { version: 1, step_id: step, kind, id: `${step}/${id}`, ...data };
+    const { agent_activity: saved } = this.turn;
+    const existing = saved.find((item) => item.id === event.id);
+    if (existing) Object.assign(existing, event);
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage") saved.push({ ...event });
+    this.record("activity", { type: "activity", ...event });
+  }
+
+  status(id, data) {
+    this.activity(this.id, id, "status", data);
+  }
+
+  accepted() {
+    this.record("accepted", { chat_id: this.turn.chat_id, turn_id: this.turn.id });
+  }
+
+  started() {
+    this.record("started", { type: "started", chat_id: this.turn.chat_id, turn_id: this.turn.id });
+    this.status("started", { status: "working", settings: this.turn.agent_settings, clear_response: false });
+  }
+
+  /** Text or thoughts after a tool belong to the model's next step. */
+  advance() {
+    if (!this.acted) return;
+    this.closeThought();
+    this.acted = false;
+    this.writing = false;
+    this.step += 1;
+    this.status("started", { status: "working", settings: this.turn.agent_settings, clear_response: !this.turn.assistant_response });
+  }
+
+  handle(event) {
+    if (event.k === "text") this.text(event.text);
+    else if (event.k === "aside") this.aside(event.text);
+    else if (event.k === "reasoning") this.reasoning(event);
+    else if (event.k === "tool") this.tool(event);
+    else if (event.k === "note") {
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, from_user: true });
+      this.acted = true;
+    } else if (event.k === "usage") this.usage(event);
+  }
+
+  text(text) {
+    this.advance();
+    this.closeThought();
+    if (!this.writing) {
+      this.writing = true;
+      this.status("responding", { status: "responding" });
+    }
+    this.turn.assistant_response += text;
+    this.record("delta", { type: "delta", text });
+  }
+
+  aside(text) {
+    this.turn.assistant_response = "";
+    this.writing = false;
+    this.status("retract", { status: "working", clear_response: true });
+    this.activity(this.id, "note", "progress", { text: text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text });
+  }
+
+  reasoning({ id, text }) {
+    this.advance();
+    if (this.part && this.part !== id) this.thought += "\n\n";
+    this.part = id;
+    this.thought = (this.thought + text).slice(0, REASONING_CHARS);
+    if (this.clock() - this.saidAt < REASONING_PAUSE) return;
+    const line = reasoningLine(this.thought);
+    if (!line || line === this.said) return;
+    this.said = line;
+    this.saidAt = this.clock();
+    this.activity(this.id, "thinking", "progress", { text: line, summary_source: "provider_summary" });
+  }
+
+  closeThought() {
+    if (!this.thought) return;
+    const sections = reasoningSections(this.thought);
+    const line = reasoningLine(this.thought) || this.said || sections[0]?.title || sections[0]?.text.slice(0, LINE_CHARS) || "";
+    this.thought = "";
+    this.part = "";
+    this.said = "";
+    if (line) this.activity(this.id, "thinking", "progress", { text: line, sections, summary_source: "provider_summary" });
+  }
+
+  tool(tool) {
+    this.closeThought();
+    let place = this.tools.get(tool.id);
+    if (!place) {
+      place = { step: `${this.id}:${tool.id}`, at: this.clock() };
+      this.tools.set(tool.id, place);
+    }
+    this.acted = true;
+    this.activity(place.step, "tool", "tool", {
+      name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
+      ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
+  shared(file, index) {
+    this.activity(`share:${index}`, "tool", "tool", { name: "vm_share_file", status: "succeeded", path: file.name });
+  }
+
+  usage({ input_tokens, output_tokens }) {
+    const usage = { input_tokens, output_tokens };
+    this.turn.agent_usage = usage;
+    this.activity("run", "usage", "usage", { usage });
+  }
+
+  end() {
+    this.closeThought();
+  }
+}
+
+/** The turn as the page gets it. What only this program needs stays here. */
+export function publicTurn(turn) {
+  const { chat_id: _chat, provider: _provider, attachments, ...shown } = turn;
+  return {
+    ...shown, consensus: turn.assistant_response, model_answers: {},
+    ...(attachments ? { attachments: attachments.map(({ placed: _placed, ...file }) => file) } : {}),
+  };
+}
+
+export function chatMeta(chat) {
+  return {
+    schema_version: 1, id: chat.id, title: chat.title, status: "active", created_at: chat.created_at, updated_at: chat.updated_at,
+    turn_count: chat.turn_count, latest_question: chat.query.slice(0, 200), execution_mode: "agent",
+    ...(chat.temporary ? { temporary: true } : {}),
+  };
+}
+
+export function bookmarkMeta(chat) {
+  return {
+    id: chat.id, query: chat.query, title: chat.title || chat.query, title_source: chat.title_source || "",
+    mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at,
+    pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: false, archived_at: null,
+    has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
+    provider: chat.provider || "",
+  };
+}
+
+const FRAME_BYTES = 800_000;
+
+export function finalFrame(chat, turn) {
+  const shown = publicTurn(turn);
+  // The answer stands in here three times. A very long one keeps the name every reader uses.
+  if (Buffer.byteLength(turn.assistant_response) > FRAME_BYTES / 4) {
+    delete shown.assistant_response;
+    shown.agent_activity = shown.agent_activity.map(({ output: _output, sections: _sections, ...item }) => item);
+  }
+  return {
+    chat_id: chat.id, turn_id: turn.id, turn: shown, response: turn.assistant_response, execution_mode: "agent",
+    bookmark_meta: chat.temporary ? null : bookmarkMeta(chat), google_data: false, google_consent: false, temporary: chat.temporary === true,
+  };
+}
+
+export function errorFrame(chat, turn) {
+  const { code, error, resets_at: resetsAt } = turn.agent_failure;
+  const { chat_id, turn_id, turn: saved, response, bookmark_meta, temporary } = finalFrame(chat, turn);
+  return {
+    error, code, ...(resetsAt ? { resets_at: resetsAt } : {}), recoverable: true, recovery_state: "saved",
+    saved_answer: { chat_id, turn_id, turn: saved, response, bookmark_meta, temporary },
+  };
+}

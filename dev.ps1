@@ -348,10 +348,11 @@ try {
             $frontendTests = @($plan.frontend.files | Where-Object { $_ })
             $backendTests = @($plan.backend.files | Where-Object { $_ })
             foreach ($path in $frontendTests + $backendTests) { Assert-TestPathCharacters $path }
-            if ($plan.frontend.whole -or $frontendTests -or $plan.build_check) { $npm = Find-Npm }
+            if ($plan.frontend.whole -or $frontendTests -or $plan.build_check -or $plan.connect) { $npm = Find-Npm }
             if ($plan.frontend.whole) { Invoke-DevStep 'JavaScript tests' $npm @('test') }
             elseif ($frontendTests) { Invoke-DevStep 'JavaScript tests' $npm (@('test', '--') + $frontendTests) }
             if ($plan.build_check) { Invoke-DevStep 'Frontend build freshness (fix: npm run build)' $npm @('run', 'build:check') }
+            if ($plan.connect) { Invoke-DevStep 'Program for own plans (build: npm run build:connect)' $npm @('run', 'test:connect') }
             if ($plan.backend.whole) { Invoke-DevStep 'Backend tests' $python @('-m', 'pytest', 'tests', '-q') }
             elseif ($backendTests) { Invoke-DevStep 'Backend tests' $python (@('-m', 'pytest') + $backendTests + @('-q')) }
             if ($plan.ios -and $IsMacOS) { Invoke-DevStep 'iPhone app (scripts/check_ios.py)' $python @('scripts/check_ios.py') }

@@ -1,0 +1,74 @@
+/**
+ * One program per installation, and how its commands reach it. The socket is
+ * the lock as well: unlike a file it is gone when the program is gone.
+ */
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { createHash } from "node:crypto";
+
+export function address(paths) {
+  const key = createHash("sha256").update(paths.home).digest("hex").slice(0, 16);
+  if (process.platform === "win32") return `\\\\.\\pipe\\consens-connect-${key}`;
+  const file = path.join(paths.home, "connect.sock");
+  // The system cuts longer addresses off. TMPDIR differs between a terminal and the service.
+  return Buffer.byteLength(file) < 100 ? file : `/tmp/consens-${key}.sock`;
+}
+
+/** Resolves to the answer, or null when no program is running. */
+export function tell(paths, command, { timeout = 60_000 } = {}) {
+  return new Promise((resolve) => {
+    const socket = net.connect(address(paths));
+    let text = "";
+    const finish = () => {
+      socket.destroy();
+      try {
+        resolve(JSON.parse(text));
+      } catch {
+        resolve(null);
+      }
+    };
+    socket.setTimeout(timeout, finish);
+    socket.on("connect", () => socket.write(`${command}\n`));
+    socket.on("data", (chunk) => {
+      text += chunk;
+      if (text.endsWith("\n")) finish();
+    });
+    socket.on("error", finish);
+    socket.on("end", finish);
+  });
+}
+
+/** Resolves to the open server, or null when another program already answers. */
+export async function listen(paths, commands) {
+  const place = address(paths);
+  const serve = () => new Promise((resolve, reject) => {
+    const server = net.createServer((socket) => {
+      let text = "";
+      socket.on("error", () => {});
+      socket.setTimeout(120_000, () => socket.destroy());
+      socket.on("data", async (chunk) => {
+        text += chunk;
+        const end = text.indexOf("\n");
+        if (text.length > 100) socket.destroy();
+        if (end < 0) return;
+        const command = text.slice(0, end);
+        text = "";
+        const answer = Object.hasOwn(commands, command) ? await Promise.resolve(commands[command]()).catch(() => ({ error: true })) : { error: true };
+        socket.end(`${JSON.stringify(answer ?? {})}\n`);
+      });
+    });
+    server.once("error", reject);
+    server.listen(place, () => {
+      if (process.platform !== "win32") fs.chmodSync(place, 0o600);
+      resolve(server);
+    });
+  });
+  try {
+    return await serve();
+  } catch (error) {
+    if (error.code !== "EADDRINUSE" || await tell(paths, "status", { timeout: 3000 })) return null;
+    fs.rmSync(place, { force: true });
+    return serve();
+  }
+}

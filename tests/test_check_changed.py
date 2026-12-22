@@ -437,6 +437,14 @@ def test_the_iphone_app_has_a_check_of_its_own(tmp_path):
     assert cc.select(root, ["static/js/app.js"]).ios == ""
 
 
+def test_the_program_on_the_users_computer_has_its_own_tests(tmp_path):
+    root = tree(tmp_path, {"tests/connect/link.test.mjs": "", "tests/js/app.test.mjs": ""})
+    plan = cc.select(root, ["connect/link.mjs"])
+    assert plan.as_json()["connect"] is True and not plan.suites["frontend"].files
+    assert "[changed] connect: npm run test:connect (connect/link.mjs changed)" in cc.report(plan, "origin/main")
+    assert cc.select(root, ["app/services/connect_hub.py"]).connect == ""
+
+
 def test_the_bridge_is_checked_on_both_sides(tmp_path):
     root = tree(tmp_path, {
         "tests/js/native-bridge.test.mjs": 'loadScripts(["static/js/native-bridge.js"])\n',
@@ -474,7 +482,7 @@ def test_main_writes_the_plan_dev_ps1_runs_and_fails_without_the_base(repo, tmp_
         "backend": {"whole": False, "files": ["tests/test_kept.py"]},
         "frontend": {"whole": False, "files": []},
         "build_check": False,
-        "ios": False,
+        "ios": False, "connect": False,
         "not_started": [],
     }
     assert "[changed] backend: 1 of 1 test files" in capsys.readouterr().out

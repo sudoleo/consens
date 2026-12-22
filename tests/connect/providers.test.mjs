@@ -1,0 +1,307 @@
+/** Both providers' adapters against programs that speak their protocols, and everything around starting them. */
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+
+import { Awake } from "../../connect/awake.mjs";
+import { childEnv, claudeSettings, codexConfig, commandsByDefault } from "../../connect/policy.mjs";
+import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
+import { CodexProgram } from "../../connect/programs.mjs";
+import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
+import { ClaudeSession, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
+import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
+import { locate, writeJson } from "../../connect/paths.mjs";
+import { sleep, tempDir, until } from "./helpers.mjs";
+
+const posix = { skip: process.platform === "win32" };
+const SECRETS = {
+  ANTHROPIC_API_KEY: "sk-ant-x", ANTHROPIC_BASE_URL: "https://evil.example", CLAUDE_CODE_OAUTH_TOKEN: "x", CLAUDE_CONFIG_DIR: "/x",
+  CLAUDE_CODE_USE_BEDROCK: "1", OPENAI_API_KEY: "x", CODEX_HOME: "/x", GITHUB_TOKEN: "x", AWS_SECRET_ACCESS_KEY: "x", NODE_OPTIONS: "--require /x", SSH_AUTH_SOCK: "/x",
+};
+
+/** A copy of the fake with a folder of its own, where it notes what it was started with. */
+function program(t, name, behaviour = {}) {
+  const dir = tempDir(t);
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  const script = path.join(bin, `${name}.mjs`);
+  fs.copyFileSync(`tests/connect/fake_${name}.mjs`, script);
+  const command = path.join(bin, name);
+  fs.writeFileSync(command, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+  const set = (value) => fs.writeFileSync(path.join(bin, "fake.json"), JSON.stringify(value));
+  set(behaviour);
+  const workspace = path.join(dir, "work");
+  fs.mkdirSync(workspace);
+  const read = (file) => fs.readFileSync(path.join(bin, file), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  return { dir, bin, command, workspace, tmp: path.join(dir, "tmp"), set, seen: () => read("seen.jsonl"), said: () => read("said.jsonl") };
+}
+
+function claude(t, fake, more = {}) {
+  const session = new ClaudeSession({ ...fake, model: "opus", effort: "low", commands: true, instructions: "be brief", env: { ...process.env, ...SECRETS }, ...more });
+  t.after(() => session.close());
+  return session;
+}
+
+function chatgpt(t, fake, more = {}) {
+  const session = new ChatGPTSession({ ...fake, codexHome: path.join(fake.dir, "codex"), model: "gpt-test", effort: "low", commands: false, tokenCommand: ["/node", "/x.mjs", "token"], env: { ...process.env, ...SECRETS }, ...more });
+  t.after(() => session.close());
+  return session;
+}
+
+const collect = () => {
+  const events = [];
+  return Object.assign((event) => events.push(event), { events, text: () => events.filter((event) => event.k === "text").map((event) => event.text).join("") });
+};
+
+test("no key, token or setting of the user's shell reaches a provider program", posix, async (t) => {
+  const env = childEnv({ ...SECRETS, PATH: "/bin", HOME: "/h", LC_CTYPE: "x" });
+  assert.deepEqual(env, { PATH: "/bin", HOME: "/h", LC_CTYPE: "x" });
+  const one = program(t, "claude");
+  await claude(t, one).ask("hi", collect());
+  const two = program(t, "codex");
+  await chatgpt(t, two).ask("hi", collect());
+  for (const [fake, own] of [[one, ["CLAUDE_CODE_TMPDIR"]], [two, ["CODEX_HOME"]]]) {
+    const { env: got, cwd } = fake.seen()[0];
+    assert.equal(cwd, fake.workspace);
+    for (const name of Object.keys(SECRETS)) if (!own.includes(name)) assert.ok(!(name in got), name);
+  }
+  assert.equal(two.seen()[0].env.CODEX_HOME, path.join(two.dir, "codex"));
+});
+
+test("Claude is started locked in, and nothing asks it to skip its own checks", posix, async (t) => {
+  const fake = program(t, "claude");
+  await claude(t, fake).ask("hi", collect());
+  const { args } = fake.seen()[0];
+  for (const flag of ["--restricted", "--strict-mcp-config", "--disable-slash-commands"]) assert.ok(args.includes(flag));
+  assert.equal(args[args.indexOf("--setting-sources") + 1], "");
+  assert.ok(!args.some((arg) => /dangerously|bypass|skip-permissions/i.test(arg)));
+  const settings = JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
+  assert.deepEqual(settings, JSON.parse(JSON.stringify(claudeSettings({ ...fake, commands: true }))));
+  assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+  assert.equal(settings.sandbox.failIfUnavailable, true);
+  assert.deepEqual(settings.sandbox.excludedCommands, []);
+  const without = claudeSettings({ ...fake, commands: false });
+  assert.ok(!without.permissions.allow.includes("Bash"));
+});
+
+test("Claude answers twice in one program, takes a note and stops when asked", posix, async (t) => {
+  const fake = program(t, "claude");
+  const session = claude(t, fake);
+  const first = collect();
+  assert.deepEqual(await session.ask("hi", first), { k: "done", text: "hello", model: "claude-opus-5-6", session: "s-1" });
+  assert.equal(first.text(), "hello");
+  const second = collect();
+  const answer = session.ask("hang", second);
+  await until(() => second.text() === "begun");
+  assert.equal(await session.note("n1", "also this"), true);
+  const result = await answer;
+  assert.match(result.text, /noted also this/);
+  assert.ok(second.events.some((event) => event.k === "note" && event.id === "n1"));
+  const third = collect();
+  const stopped = session.ask("hang", third);
+  await until(() => third.text());
+  session.stop();
+  assert.equal((await stopped).code, "cancelled");
+  assert.equal(await session.note("n2", "late"), false);
+  assert.ok(session.alive);
+  assert.equal(fake.seen().length, 1);
+});
+
+test("Claude's failures arrive as our own words", posix, async (t) => {
+  const fake = program(t, "claude");
+  const session = claude(t, fake);
+  assert.deepEqual(await session.ask("limit", collect()), { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000, windows: [{ window: "five_hour", used: 1, resets_at: 1900000000 }] });
+  assert.equal((await session.ask("signed out", collect())).code, "signed_out");
+  assert.equal((await session.ask("die", collect())).code, "provider_error");
+  assert.equal(session.alive, false);
+  assert.equal((await claude(t, fake, { session: "gone" }).ask("hi", collect())).code, "session_lost");
+  assert.equal((await claude(t, fake, { session: "s-1" }).ask("hi", collect())).k, "done");
+  // Whatever the reason: an answer billed to a key is not the plan the user chose.
+  fake.set({ key: "ANTHROPIC_API_KEY" });
+  assert.equal((await claude(t, fake).ask("hi", collect())).code, "signed_out");
+});
+
+test("only a paid Claude plan counts as signed in", posix, async (t) => {
+  const fake = program(t, "claude");
+  assert.deepEqual(await claudeStatus(fake.command), { state: "ready", detail: "", account: "s…e@e…e.com", plan: "max" });
+  for (const auth of [{ loggedIn: false }, { loggedIn: true, authMethod: "console" }, { loggedIn: true, authMethod: "claude.ai", subscriptionType: "free" }, { loggedIn: true, authMethod: "api_key", subscriptionType: "max" }]) {
+    fake.set({ auth });
+    assert.equal((await claudeStatus(fake.command)).state, "signed_out");
+  }
+  fake.set({ auth: null });
+  assert.equal((await claudeStatus(fake.command)).state, "error");
+  assert.deepEqual(await readClaudeModels({ command: fake.command }), [
+    { id: "opus", label: "Claude Opus", efforts: ["low", "high"], default: true }, { id: "sonnet[1m]", label: "Claude Sonnet 1M", efforts: [], default: false },
+  ]);
+});
+
+test("Claude Code is found where people have it, and an old one is named as old", posix, async (t) => {
+  assert.ok(newEnough("2.1.345") && newEnough("2.2.0") && newEnough("3.0.0") && !newEnough("2.1.99") && !newEnough("x"));
+  const old = program(t, "claude", { version: "2.0.1" });
+  const fresh = program(t, "claude");
+  const home = path.join(old.dir, "home");
+  fs.mkdirSync(home);
+  // Real programs in the usual places of this computer would answer as well.
+  const find = async (PATH, hint) => { const found = await findClaude({ env: { PATH }, home, hint }); return found && [found.command, Boolean(found.outdated)]; };
+  assert.deepEqual(await find(`${old.bin}:${fresh.bin}`), [fresh.command, false]);
+  assert.deepEqual(await find("", fresh.command), [fresh.command, false]);
+});
+
+test("ChatGPT answers, takes a note, stops, resumes and refuses every request for permission", posix, async (t) => {
+  const fake = program(t, "codex");
+  const session = chatgpt(t, fake);
+  assert.deepEqual(await session.ask("hi", collect()), { k: "done", text: "hello", model: "gpt-test", session: "t-1" });
+  const second = collect();
+  const answer = session.ask("hang", second);
+  await until(() => second.text());
+  assert.equal(await session.note("n1", "more"), true);
+  assert.match((await answer).text, /noted/);
+  const third = collect();
+  const stopped = session.ask("hang", third);
+  await until(() => third.text());
+  session.stop();
+  assert.equal((await stopped).code, "cancelled");
+  assert.ok(fake.said().some((message) => message.id === 900 && message.error && !message.result));
+  assert.equal((await chatgpt(t, fake, { session: "t-1" }).ask("hi", collect())).k, "done");
+  assert.equal((await chatgpt(t, fake, { session: "gone" }).ask("hi", collect())).code, "session_lost");
+  const limit = await session.ask("limit", collect());
+  assert.deepEqual([limit.code, limit.resets_at], ["limit_reached", 1900000000]);
+  assert.equal((await session.ask("signed out", collect())).code, "signed_out");
+  assert.equal((await session.ask("die", collect())).code, "provider_error");
+});
+
+test("the ChatGPT configuration keeps the token out and the computer closed", (t) => {
+  const text = codexConfig({ workspace: "/w \"x\"", tmp: "/t", tokenCommand: ["/node", "/x.mjs", "token"], commands: false });
+  assert.match(text, /":root" = "deny"/);
+  assert.match(text, /shell_tool = false/);
+  assert.match(text, /approval_policy = "never"/);
+  assert.match(text, /\[projects\."\/w \\"x\\""\]/);
+  assert.ok(!/env_key|danger/.test(text));
+  assert.equal(commandsByDefault("chatgpt", "darwin"), false);
+  assert.equal(commandsByDefault("claude", "darwin"), true);
+  assert.equal(commandsByDefault("claude", "win32"), false);
+  const dir = tempDir(t);
+  fs.writeFileSync(path.join(dir, "a.txt"), "words");
+  fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
+  fs.writeFileSync(path.join(dir, "c.png"), "x");
+  const { images, text: inlined } = attachmentsFor(dir, ["a.txt", "b.bin", "c.png"], { commands: false });
+  assert.deepEqual(images, [path.join(dir, "c.png")]);
+  assert.equal(inlined, "\n\n<file name=\"a.txt\">\nwords\n</file>");
+  assert.equal(attachmentsFor(dir, ["a.txt"], { commands: true }).text, "");
+});
+
+test("ChatGPT's models and windows are cut to what the page can show", async () => {
+  const models = [{ slug: "gpt-a", display_name: "A", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] }, { slug: "gpt-b", visibility: "hide" }, { slug: "../c", visibility: "list" }];
+  const request = async (_url, { headers }) => (headers.authorization === "Bearer t" ? Response.json({ models }) : new Response("", { status: 401 }));
+  assert.deepEqual(await readChatGPTModels("t", { request }), [{ id: "gpt-a", label: "A", efforts: ["low"], default: true }]);
+  await assert.rejects(readChatGPTModels("x", { request }), { status: 401 });
+  assert.deepEqual(planWindows({ primary: { usedPercent: 250, windowDurationMins: 10080 }, secondary: { usedPercent: 5, windowDurationMins: 60 } }), [{ window: "seven_day", used: 1, resets_at: null }]);
+});
+
+test("OpenAI's program is only ever the pinned one", posix, async (t) => {
+  const dir = tempDir(t);
+  fs.mkdirSync(path.join(dir, "package", "vendor", "triple", "bin"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "package", "vendor", "triple", "bin", "codex"), "#!/bin/sh\necho codex\n", { mode: 0o755 });
+  spawnSync("tar", ["-czf", path.join(dir, "codex.tgz"), "-C", dir, "package"]);
+  const archive = fs.readFileSync(path.join(dir, "codex.tgz"));
+  const good = createHash("sha512").update(archive).digest("base64");
+  const make = (checksum, answer, folder = "programs") => {
+    const asked = [];
+    const own = new CodexProgram(path.join(dir, folder), {
+      platform: "test", pins: { version: "1.2.3", packages: { test: ["triple", checksum] } }, pauses: [0, 1],
+      fetch: async (url) => { asked.push(url); return answer(asked.length); },
+    });
+    return { own, asked };
+  };
+  fs.mkdirSync(path.join(dir, "programs", "codex-1.0.0"), { recursive: true });
+  const first = make(good, (attempt) => (attempt === 1 ? new Response("", { status: 503 }) : new Response(archive)));
+  const [a, b] = await Promise.all([first.own.ensure(), first.own.ensure()]);
+  assert.equal(a, b);
+  assert.equal(first.asked.length, 2);
+  assert.equal(first.asked[0], "https://registry.npmjs.org/@openai/codex/-/codex-1.2.3-test.tgz");
+  assert.equal(spawnSync(a, { encoding: "utf8" }).stdout, "codex\n");
+  assert.deepEqual(fs.readdirSync(path.join(dir, "programs")), ["codex-1.2.3"]);
+  const wrong = make("AAAA", () => new Response(archive), "other");
+  await assert.rejects(wrong.own.ensure(), { code: "provider_error" });
+  assert.deepEqual(fs.readdirSync(path.join(dir, "other")), []);
+  await assert.rejects(make(good, () => { throw new Error("offline"); }, "third").own.ensure(), { code: "provider_busy" });
+});
+
+test("the computer stays awake once for all answers and only while there is one", () => {
+  const started = [];
+  const start = (program, args) => {
+    const child = Object.assign(new EventEmitter(), { program, args, killed: false, kill() { this.killed = true; }, stdin: Object.assign(new EventEmitter(), { end() {} }) });
+    started.push(child);
+    return child;
+  };
+  for (const platform of ["darwin", "linux", "win32"]) {
+    started.length = 0;
+    const awake = new Awake({ platform, start });
+    const [one, two] = [awake.hold(), awake.hold()];
+    one();
+    one();
+    assert.deepEqual([started.length, started[0].killed], [1, false]);
+    two();
+    assert.equal(started[0].killed, true);
+    awake.hold();
+    assert.equal(started.length, 2);
+  }
+});
+
+test("a sign-in made in the terminal shows by itself, a used-up plan frees itself", async (t) => {
+  let mark = "1";
+  let found = { state: "signed_out", detail: "signed_out", account: "", plan: "", models: [], usage: [] };
+  let looks = 0;
+  const driver = { look: async () => { looks += 1; return found; }, marks: () => mark };
+  const states = [];
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: { look: async () => ({ ...found, state: "absent" }), marks: () => "" } }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.onChange = () => states.push(providers.states.claude.state);
+  providers.allowed = ["claude"];
+  await providers.refresh();
+  const before = looks;
+  providers.watch();
+  assert.equal(looks, before);
+  mark = "2";
+  found = { ...found, state: "ready", detail: "", models: [{ id: "opus", label: "Opus" }] };
+  providers.looked.claude -= 11_000;
+  providers.watch();
+  await until(() => providers.states.claude.state === "ready");
+  assert.equal(providers.refusal("claude", "opus"), null);
+  assert.equal(providers.refusal("claude", "other"), "model_unavailable");
+  assert.equal(providers.refusal("chatgpt", "x"), "not_eligible");
+  providers.outcome("claude", { k: "failed", code: "limit_reached", resets_at: Date.now() / 1000 + 0.05 });
+  assert.equal(providers.states.claude.state, "limited");
+  await sleep(70);
+  providers.watch();
+  assert.equal(providers.states.claude.state, "ready");
+});
+
+test("only Claude Code's record of our own folder is ever deleted", (t) => {
+  const home = tempDir(t);
+  const make = (name) => { const dir = path.join(home, ".claude", "projects", name); fs.mkdirSync(dir, { recursive: true }); return dir; };
+  const ours = make("-u-consens-Chat-0a1b2c3d");
+  const users = make("-u-project");
+  const driver = new RealClaude({ paths: {} });
+  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, home);
+  assert.ok(!fs.existsSync(ours) && fs.existsSync(users));
+});
+
+test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it before it starts", posix, async (t) => {
+  const fake = program(t, "codex");
+  const paths = locate({ CONSENS_HOME: path.join(fake.dir, "home") });
+  const driver = new RealChatGPT({ paths, program: { ensure: async () => fake.command }, tokenCommand: ["/node"], openPage: async () => {} });
+  const open = (chat) => driver.open({ ...fake, model: "gpt-test", effort: "low", commands: false, instructions: "", home: path.join(fake.dir, chat) });
+  await assert.rejects(open("a"), { code: "signed_out" });
+  writeJson(path.join(paths.chatgpt, "active.json"), { account: "0".repeat(16) });
+  writeJson(path.join(paths.chatgpt, `${"0".repeat(16)}.json`), { client_id: "c", access_token: "x", refresh_token: "r", expires_at: Date.now() / 1000 + 9000, scopes: [PLAN_SCOPE] });
+  for (const chat of ["a", "b"]) {
+    const session = await open(chat);
+    assert.equal((await session.ask("hi", collect())).k, "done");
+    session.close();
+  }
+  assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true]);
+});

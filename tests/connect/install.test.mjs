@@ -1,0 +1,231 @@
+/** Connecting a computer, the service, the lock and removing everything again. Nothing is installed for real. */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { spawn, spawnSync } from "node:child_process";
+
+import { address, listen, tell } from "../../connect/control.mjs";
+import { describe, examine, sleepMinutes } from "../../connect/doctor.mjs";
+import { checkBase, cleanCode, pair, plainAddress, readDevice } from "../../connect/pair.mjs";
+import { locate, writeJson } from "../../connect/paths.mjs";
+import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
+import { say } from "../../connect/text.mjs";
+import { countChats, uninstall } from "../../connect/uninstall.mjs";
+import { FakeServer, sleep, tempDir, until } from "./helpers.mjs";
+
+const CLI = path.resolve("connect/cli.mjs");
+const TOKEN = `cns_dev_${"a".repeat(43)}`;
+const mac = { skip: process.platform !== "darwin" };
+
+const account = (address = "someone@example.com") => ({
+  "/connect/pair/inspect": ({ code }) => (code === "K7QXM-3PRTA" ? [200, { account: address }] : [404, { code: "invalid_code" }]),
+  "/connect/pair": () => [201, { device_id: "d1", token: TOKEN }],
+});
+
+function place(t) {
+  const home = tempDir(t);
+  return locate({ CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens") });
+}
+
+test("codes are read the way people type them", () => {
+  assert.equal(cleanCode(" k7qxm 3prta "), "K7QXM-3PRTA");
+  assert.equal(cleanCode("K7QXM3PRTA"), "K7QXM-3PRTA");
+  for (const wrong of ["", "K7QXM", "K7QXM-3PRTA-X", "K7QXM/3PRTA"]) assert.equal(cleanCode(wrong), "");
+});
+
+test("only https, except to this computer itself", () => {
+  assert.equal(checkBase("https://www.consens.io/x"), "https://www.consens.io");
+  assert.equal(checkBase("http://127.0.0.1:8000"), "http://127.0.0.1:8000");
+  for (const wrong of ["http://www.consens.io", "http://127.0.0.1.evil.com", "file:///etc"]) assert.throws(() => checkBase(wrong));
+});
+
+test("the whole address is shown before anything is connected, and nothing happens without a yes", async (t) => {
+  const server = await FakeServer.open(t, { pages: account() });
+  const paths = place(t);
+  const asked = [];
+  for (const answer of ["n", "", null, "yes please"]) {
+    const device = await pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async (text) => { asked.push(text); return answer; } });
+    assert.equal(device, null);
+  }
+  assert.match(asked[0], /someone@example\.com/);
+  assert.ok(!server.asked.includes("/connect/pair"));
+  assert.ok(!fs.existsSync(paths.device));
+  await pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async () => "J" });
+  assert.equal(readDevice(paths).account, "someone@example.com");
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(paths.device).mode & 0o777, 0o600);
+    assert.equal(fs.statSync(paths.home).mode & 0o777, 0o700);
+  }
+});
+
+test("an address that could rewrite the question is refused", async (t) => {
+  for (const wrong of ["a@b.de\u001b[2K", "a@b.de\nc@d.de", "a @b.de", "", null, "аnna@example.com", "x".repeat(300)]) assert.equal(plainAddress(wrong), "");
+  const server = await FakeServer.open(t, { pages: account("me@example.com\u001b[1A\u001b[2K") });
+  await assert.rejects(pair({ paths: place(t), code: "K7QXM-3PRTA", base: server.base, print: () => {}, ask: async () => "j" }));
+  assert.ok(!server.asked.includes("/connect/pair"));
+});
+
+test("a code can be typed, and another account's connection is announced first", async (t) => {
+  const server = await FakeServer.open(t, { pages: account() });
+  const paths = place(t);
+  writeJson(paths.device, { id: "d0", token: TOKEN, account: "other@example.com", base: server.base });
+  const printed = [];
+  const answers = ["oops", "k7qxm-3prta", "j"];
+  await pair({ paths, base: server.base, lang: "en", print: (line) => printed.push(line), ask: async () => answers.shift() });
+  assert.match(printed.join("\n"), /ten characters[^]*other@example\.com/);
+  assert.equal(readDevice(paths).account, "someone@example.com");
+  await assert.rejects(pair({ paths, code: "AAAAA-AAAAA", base: server.base, ask: async () => "j" }), { code: "invalid_code" });
+});
+
+test("the mac service starts at login, comes back after a crash and stays away after a normal end", mac, (t) => {
+  const file = path.join(tempDir(t), "test.plist");
+  fs.writeFileSync(file, launchAgent({ command: ["/a b/node", "/x/<&>\"'.mjs", "run"], home: "/tmp/ü & x" }));
+  const { stdout, status } = spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", file], { encoding: "utf8" });
+  assert.equal(status, 0);
+  const read = JSON.parse(stdout);
+  assert.deepEqual(read.ProgramArguments, ["/a b/node", "/x/<&>\"'.mjs", "run"]);
+  assert.equal(read.EnvironmentVariables.CONSENS_HOME, "/tmp/ü & x");
+  assert.equal(read.RunAtLoad, true);
+  assert.deepEqual(read.KeepAlive, { SuccessfulExit: false });
+});
+
+test("the linux and windows services quote what their systems would read as signs", () => {
+  const unit = systemdUnit({ command: ["/home/a b/node", "/x/100%/$y.mjs", "run"], home: "/home/a b/.consens" });
+  assert.match(unit, /ExecStart="\/home\/a b\/node" "\/x\/100%%\/\$\$y\.mjs" "run"/);
+  assert.match(unit, /Restart=on-failure/);
+  const task = windowsTask({ command: ["C:\\Users\\A & B\\node.exe", "C:\\x.mjs", "run"], home: "C:\\Users\\A & B\\.consens", user: "PC\\A" });
+  assert.match(task, /--headless &#34;C:\\Users\\A &#38; B\\node\.exe&#34; C:\\x\.mjs run --home/);
+  assert.match(task, /LeastPrivilege/);
+});
+
+test("installing again replaces the running service, and removing takes the file away", async (t) => {
+  for (const [platform, first] of [["darwin", "bootout"], ["linux", "--user daemon-reload"], ["win32", "/End"]]) {
+    const home = tempDir(t);
+    const calls = [];
+    const service = new Service({
+      paths: locate({ CONSENS_HOME: home }), command: ["/node", "/x.mjs", "run"], home, platform, uid: 501,
+      execute: async (program, args) => { calls.push([program, ...args].join(" ")); return { code: 0 }; },
+    });
+    assert.equal(await service.install(), true);
+    assert.match(calls[0], new RegExp(first));
+    assert.ok(calls.every((call) => !/sudo/.test(call)));
+    assert.ok(service.file.startsWith(home) && service.installed());
+    await service.remove();
+    assert.ok(!service.installed());
+  }
+});
+
+test("a second program does not start beside the first, and a dead one's socket is no lock", async (t) => {
+  const paths = place(t);
+  fs.mkdirSync(paths.home, { recursive: true });
+  const door = await listen(paths, { status: () => ({ online: true }), stop: async () => { throw new Error("x"); } });
+  assert.deepEqual(await tell(paths, "status"), { online: true });
+  assert.deepEqual(await tell(paths, "stop"), { error: true });
+  assert.deepEqual(await tell(paths, "constructor"), { error: true });
+  assert.equal(await listen(paths, {}), null);
+  door.close();
+  const child = spawn(process.execPath, ["-e", `require("net").createServer().listen(${JSON.stringify(address(paths))}, () => console.log("up"))`]);
+  await new Promise((resolve) => { child.stdout.once("data", resolve); });
+  child.kill("SIGKILL");
+  await sleep(100);
+  const again = await listen(paths, { status: () => ({}) });
+  assert.ok(again);
+  again.close();
+});
+
+test("from the code to the running program and away again, in the program as it ships", { timeout: 60_000, skip: process.platform === "win32" }, async (t) => {
+  const server = await FakeServer.open(t, { pages: { ...account(), "/connect/profile": {} } });
+  const paths = place(t);
+  // A home without any provider program, so that nobody's real plan is asked.
+  const env = { PATH: "/usr/bin:/bin", HOME: path.dirname(paths.home), CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: server.base };
+  const type = (args, input) => new Promise((resolve) => {
+    const child = spawn("python3", [path.resolve("tests/connect/terminal.py"), process.execPath, CLI, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+    let text = "";
+    child.stdout.on("data", (chunk) => { text += chunk; });
+    child.stdin.end(input.map((line) => `${line}\n`).join(""));
+    child.on("close", () => resolve(text));
+  });
+  const paired = await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j"]);
+  assert.match(paired, /someone@example\.com/);
+  assert.equal(readDevice(paths)?.id, "d1", paired);
+
+  const running = spawn(process.execPath, [CLI, "run"], { env, stdio: "ignore" });
+  t.after(() => running.kill("SIGKILL"));
+  await until(async () => (await tell(paths, "status"))?.online, 15_000);
+  assert.equal(server.headers.at(-1).authorization, `Bearer ${TOKEN}`);
+  const status = spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" });
+  assert.match(status.stdout, /Verbunden mit someone@example\.com/);
+  const second = spawnSync(process.execPath, [CLI, "run"], { env, encoding: "utf8" });
+  assert.deepEqual([second.stdout.trim(), second.status], ["Das Programm läuft schon.", 3]);
+
+  // A crash brings the program back through the service; here the supervisor reports it.
+  const { pid } = await tell(paths, "status");
+  process.kill(pid, "SIGKILL");
+  assert.equal(await new Promise((resolve) => { running.once("exit", resolve); }), 1);
+
+  // Removed on the page: the program ends, forgets its token and says what to do.
+  const last = spawn(process.execPath, [CLI, "run"], { env, stdio: "ignore" });
+  t.after(() => last.kill("SIGKILL"));
+  await until(async () => (await tell(paths, "status"))?.online, 15_000);
+  server.tell({ t: "bye", reason: "revoked" });
+  assert.equal(await new Promise((resolve) => { last.once("exit", resolve); }), 0);
+  assert.ok(!fs.readFileSync(paths.device, "utf8").includes("cns_dev"));
+  assert.match(spawnSync(process.execPath, [CLI, "status"], { env, encoding: "utf8" }).stdout, /muss neu verbunden werden/);
+  const log = fs.readFileSync(paths.log, "utf8");
+  assert.ok(!log.includes("someone") && !log.includes("cns_dev"));
+});
+
+test("removing asks about the chats and leaves the user's own files", async (t) => {
+  const paths = place(t);
+  const folder = path.join(paths.files, "Chat-0a1b2c3d");
+  const empty = path.join(paths.files, "Chat-00000000");
+  for (const dir of [folder, empty]) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(folder, "mine.txt"), "x");
+  const seed = () => {
+    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder });
+    writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
+    writeJson(paths.device, { token: TOKEN });
+  };
+  const forgotten = [];
+  const parts = {
+    paths, service: { remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
+    account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
+  };
+  seed();
+  assert.equal(countChats(paths), 2);
+  assert.deepEqual(await uninstall({ ...parts, chats: false }), { signedIn: true, revoked: true });
+  assert.deepEqual(fs.readdirSync(paths.home), ["accounts"]);
+  assert.deepEqual(forgotten, []);
+  seed();
+  await uninstall({ ...parts, chats: true });
+  assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
+  assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
+  assert.deepEqual(forgotten.sort(), [empty, folder].sort());
+});
+
+test("the sleep setting is read as each system prints it", async () => {
+  const print = (stdout) => ({ execute: async () => ({ code: 0, stdout }) });
+  const text = "Battery Power:\n sleep                1\n displaysleep 2\nAC Power:\n Sleep On Power Button 1\n displaysleep         20\n sleep                15 (sleep prevented by x)\n";
+  assert.equal(await sleepMinutes({ platform: "darwin", ...print(text) }), 15);
+  assert.equal(await sleepMinutes({ platform: "win32", ...print("Min: 0x00000000\nMax: 0xffffffff\nNetz: 0x00000708\nAkku: 0x0000012c\n") }), 30);
+  assert.equal(await sleepMinutes({ platform: "linux", execute: async (_program, args) => ({ code: 0, stdout: args.at(-1).endsWith("type") ? "'suspend'" : "uint32 1200" }) }), 20);
+  assert.equal(await sleepMinutes({ platform: "linux", execute: async () => ({ code: -1, stdout: "" }) }), null);
+});
+
+test("every state has words, and the doctor finishes without anything installed", async (t) => {
+  for (const id of ["claude", "chatgpt"]) {
+    for (const state of ["absent", "signed_out", "ready", "limited", "installing", "signing_in", "error"]) {
+      for (const detail of ["", "update_required", "not_eligible", "provider_error"]) {
+        const [key, values] = describe(id, { state, detail, account: "" });
+        for (const lang of ["de", "en"]) assert.ok(!/undefined|\{|\}/.test(say(key, lang, { command: "x", ...values })));
+      }
+    }
+  }
+  const driver = { look: async () => { throw new Error("x"); } };
+  const lines = await examine({
+    paths: place(t), service: { installed: () => false }, base: "https://example.invalid", drivers: { claude: driver, chatgpt: driver },
+    request: async () => { throw new Error("offline"); }, minutes: async () => 10, sandbox: async () => false,
+  });
+  assert.deepEqual(lines.map(([, key]) => key).slice(1, 6), ["unpaired", "doctor.no_reach", "state.error", "state.error", "doctor.no_sandbox"]);
+});

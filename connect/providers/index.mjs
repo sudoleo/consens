@@ -1,0 +1,287 @@
+/**
+ * Which plans this computer has and what they can do right now. The state
+ * comes from the provider programs themselves; consens never holds a copy.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { iso } from "../frames.mjs";
+import { readJson, writeJson, writePrivate } from "../paths.mjs";
+import { commandsByDefault, validModel } from "../policy.mjs";
+import { run } from "../process.mjs";
+import { maskAccount } from "../text.mjs";
+import { ChatGPTSession, readChatGPTModels } from "./chatgpt.mjs";
+import { ClaudeSession, claudeStatus, findClaude, readClaudeModels } from "./claude.mjs";
+import { ChatGPTAccount } from "./siwc.mjs";
+
+export const PROVIDERS = ["claude", "chatgpt"];
+const EMPTY = { state: "absent", detail: "", account: "", plan: "", models: [], usage: [] };
+const WATCH_EVERY = 3000;
+const LOOK_AGAIN = 10_000;
+const FULL_LOOK = 10 * 60_000;
+
+/** Linux has a sandbox only where bubblewrap may make one, which some distributions forbid. */
+export async function sandboxReady() {
+  if (process.platform === "darwin") return fs.existsSync("/usr/bin/sandbox-exec");
+  if (process.platform !== "linux") return false;
+  const { code } = await run("bwrap", ["--ro-bind", "/", "/", "--unshare-all", "true"], { timeout: 5000 });
+  const { code: socat } = await run("socat", ["-V"], { timeout: 5000 });
+  return code === 0 && socat === 0;
+}
+
+/** Where Claude Code notes a sign-in. Only the time of the last change is looked at, never the content. */
+function claudeMarks(home = os.homedir()) {
+  return [path.join(home, ".claude.json"), path.join(home, ".claude", ".credentials.json")].map((file) => {
+    try {
+      return fs.statSync(file).mtimeMs;
+    } catch {
+      return 0;
+    }
+  }).join(" ");
+}
+
+export class RealClaude {
+  constructor({ paths, log = () => {} }) {
+    Object.assign(this, { paths, log, program: null });
+  }
+
+  async look() {
+    // `pair` runs in the user's own terminal and knows a PATH the service does not get.
+    const hint = readJson(this.paths.settings, {})?.claude;
+    this.program = await findClaude({ hint });
+    if (!this.program) return { ...EMPTY };
+    if (this.program.outdated) return { ...EMPTY, state: "error", detail: "update_required" };
+    const status = await claudeStatus(this.program.command);
+    const models = status.state === "ready" ? await readClaudeModels({ command: this.program.command }) : [];
+    return { ...EMPTY, ...status, models };
+  }
+
+  marks() {
+    return claudeMarks();
+  }
+
+  async open({ workspace, tmp, model, effort, commands, session, instructions }) {
+    if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions });
+  }
+
+  /**
+   * Claude Code keeps its own record of every session, in a folder named after
+   * the working folder. Ours ends in the random part this program chose, so
+   * nothing the user did elsewhere can be in it.
+   */
+  forget(workspace, home = os.homedir()) {
+    const name = workspace.replace(/[^a-zA-Z0-9]/g, "-");
+    if (name.length > 200 || !/-[0-9a-f]{8}$/.test(name)) return;
+    const folder = path.join(home, ".claude", "projects", name);
+    try {
+      if (fs.lstatSync(folder).isDirectory()) fs.rmSync(folder, { recursive: true, force: true });
+    } catch { /* Claude Code never ran there */ }
+  }
+}
+
+/**
+ * Codex asks OpenAI for its model list before the first word and keeps it for
+ * minutes, but per CODEX_HOME, of which every chat has its own.
+ */
+function passOn(from, to) {
+  const [ours, theirs] = [from, to].map((file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
+  if (ours <= theirs) return;
+  writePrivate(to, fs.readFileSync(from));
+  fs.utimesSync(to, new Date(ours), new Date(ours));
+}
+
+export class RealChatGPT {
+  constructor({ paths, program, tokenCommand, openPage, log = () => {} }) {
+    Object.assign(this, { paths, program, tokenCommand, openPage, log });
+    this.account = new ChatGPTAccount(paths.chatgpt);
+  }
+
+  async look() {
+    const { state, detail, email } = this.account.status();
+    const account = maskAccount(email);
+    if (state !== "ready") return { ...EMPTY, state, detail, account };
+    try {
+      const models = await readChatGPTModels(await this.account.accessToken());
+      return { ...EMPTY, state: "ready", account, models };
+    } catch (error) {
+      const code = error.status === 401 ? "signed_out" : error.status === 403 ? "not_eligible" : error.code || "provider_busy";
+      if (code === "signed_out" || code === "not_eligible") return { ...EMPTY, state: code === "signed_out" ? code : "error", detail: code, account };
+      // OpenAI cannot be reached right now, which says nothing about the sign-in.
+      return { ...EMPTY, state: "ready", account, models: null };
+    }
+  }
+
+  marks() {
+    try {
+      return String(fs.statSync(path.join(this.paths.chatgpt, "active.json")).mtimeMs);
+    } catch {
+      return "";
+    }
+  }
+
+  async login(progress) {
+    progress("installing");
+    await this.program.ensure();
+    progress("signing_in");
+    await this.account.signIn(this.openPage);
+  }
+
+  logout() {
+    return this.account.signOut();
+  }
+
+  async open({ workspace, tmp, model, effort, commands, session, instructions, home }) {
+    const command = await this.program.ensure();
+    // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
+    await this.account.accessToken();
+    const codexHome = path.join(home, "codex");
+    const shared = path.join(this.paths.chatgpt, "models_cache.json");
+    passOn(shared, path.join(codexHome, "models_cache.json"));
+    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, session, instructions, tokenCommand: this.tokenCommand });
+    opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
+    return opened;
+  }
+
+  forget() { /* its records lie in the chat's own folder and went with it */ }
+}
+
+export class Providers {
+  constructor({ drivers, paths, onChange = () => {}, log = () => {} }) {
+    Object.assign(this, { drivers, paths, onChange, log });
+    this.allowed = [];
+    this.states = Object.fromEntries(PROVIDERS.map((id) => [id, { ...EMPTY }]));
+    this.marks = {};
+    this.looking = {};
+    this.looked = {};
+    this.freeAt = {};
+    this.sandbox = false;
+  }
+
+  async start() {
+    this.sandbox = await sandboxReady();
+    this.timer = setInterval(() => this.watch(), WATCH_EVERY);
+    this.timer.unref();
+    await this.refresh();
+  }
+
+  stop() {
+    clearInterval(this.timer);
+  }
+
+  /** A sign-in made in a terminal shows up by itself; asking the program costs a second, so only after a change. */
+  watch() {
+    for (const id of PROVIDERS) {
+      const since = Date.now() - (this.looked[id] || 0);
+      const settled = ["ready", "limited"].includes(this.states[id].state);
+      const changed = this.marks[id] !== undefined && this.drivers[id].marks() !== this.marks[id];
+      if ((changed && !settled && since > LOOK_AGAIN) || (this.states[id].state === "absent" && since > 3 * LOOK_AGAIN) || since > FULL_LOOK) {
+        this.refresh(id);
+      }
+      const { state, usage } = this.states[id];
+      if (state === "limited" && this.freeAt[id] && Date.now() >= this.freeAt[id]) {
+        this.set(id, { state: "ready", detail: "", usage: usage.filter((entry) => Date.parse(entry.resets_at || "") > Date.now()) });
+      }
+    }
+  }
+
+  async refresh(only) {
+    await Promise.all((only ? [only] : PROVIDERS).map((id) => {
+      this.looking[id] ||= this.look(id).finally(() => { this.looking[id] = null; });
+      return this.looking[id];
+    }));
+  }
+
+  async look(id) {
+    const before = this.states[id];
+    if (["installing", "signing_in"].includes(before.state)) return;
+    this.marks[id] = this.drivers[id].marks();
+    let found;
+    try {
+      found = await this.drivers[id].look();
+    } catch (error) {
+      this.log("look_failed", { provider: id, error: error.code || error.name });
+      found = { ...EMPTY, state: "error", detail: "provider_error" };
+    }
+    this.looked[id] = Date.now();
+    if (["installing", "signing_in"].includes(this.states[id].state)) return;
+    const limited = found.state === "ready" && before.state === "limited" && (this.freeAt[id] || 0) > Date.now();
+    this.set(id, {
+      ...found, usage: this.states[id].usage, models: found.models?.length ? found.models : found.state === "ready" ? before.models : [],
+      ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
+    });
+  }
+
+  set(id, change) {
+    const next = { ...this.states[id], ...change };
+    if (JSON.stringify(next) === JSON.stringify(this.states[id])) return;
+    this.states[id] = next;
+    this.onChange();
+  }
+
+  /** What an answer told about the plan on its way. */
+  outcome(id, result) {
+    const usage = (result.windows || []).map((entry) => ({ ...entry, resets_at: iso(entry.resets_at) }));
+    const change = usage.length ? { usage } : {};
+    if (result.k === "done") {
+      this.freeAt[id] = 0;
+      this.set(id, { ...change, state: "ready", detail: "" });
+    } else if (result.code === "limit_reached") {
+      this.freeAt[id] = result.resets_at ? result.resets_at * 1000 : Date.now() + 30 * 60_000;
+      this.set(id, { ...change, state: "limited", detail: "limit_reached" });
+    } else {
+      this.set(id, change);
+      if (["signed_out", "not_eligible"].includes(result.code)) this.refresh(id);
+    }
+  }
+
+  /** null, or why this model cannot be asked. A used-up plan may be tried: only the provider knows when it is free. */
+  refusal(id, model) {
+    if (!this.allowed.includes(id)) return "not_eligible";
+    const { state, detail, models } = this.states[id];
+    if (state === "error") return detail || "provider_error";
+    if (!["ready", "limited"].includes(state)) return "signed_out";
+    if (!validModel(model) || (models.length && !models.some((entry) => entry.id === model))) return "model_unavailable";
+    return null;
+  }
+
+  label(id, model) {
+    return this.states[id].models.find((entry) => entry.id === model)?.label || model;
+  }
+
+  commands(id) {
+    const own = readJson(this.paths.settings, {})?.commands?.[id];
+    return this.sandbox && (typeof own === "boolean" ? own : commandsByDefault(id));
+  }
+
+  async login() {
+    if (!this.allowed.includes("chatgpt") || ["installing", "signing_in"].includes(this.states.chatgpt.state)) return;
+    try {
+      await this.drivers.chatgpt.login((state) => this.set("chatgpt", { state, detail: "" }));
+      this.set("chatgpt", { state: "signed_out", detail: "" });
+    } catch (error) {
+      this.log("login_failed", { code: error.code || error.name });
+      const cancelled = ["cancelled", "busy"].includes(error.code);
+      this.set("chatgpt", { state: "signed_out", detail: cancelled ? "cancelled" : error.code === "not_eligible" ? "not_eligible" : "provider_error" });
+      return;
+    }
+    await this.refresh("chatgpt");
+  }
+
+  async logout() {
+    const revoked = await this.drivers.chatgpt.logout();
+    this.set("chatgpt", { ...EMPTY, state: "signed_out" });
+    return revoked !== false;
+  }
+
+  /** For the line: only what the page shows, only the plans the server allows. */
+  shown() {
+    return Object.fromEntries(PROVIDERS.filter((id) => !this.allowed.length || this.allowed.includes(id)).map((id) => [id, this.states[id]]));
+  }
+}
+
+export function setCommands(paths, id, value) {
+  const settings = readJson(paths.settings, {}) || {};
+  writeJson(paths.settings, { ...settings, commands: { ...settings.commands, [id]: value } });
+}

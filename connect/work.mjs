@@ -1,0 +1,106 @@
+/** One version at work, started and restarted by the supervisor in cli.mjs. */
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+import { App } from "./app.mjs";
+import { listen } from "./control.mjs";
+import { logger } from "./log.mjs";
+import { forgetToken, readDevice } from "./pair.mjs";
+import { CodexProgram } from "./programs.mjs";
+import { RealChatGPT, RealClaude } from "./providers/index.mjs";
+import { RESTART, Updater, newer } from "./update.mjs";
+import { VERSION } from "./version.mjs";
+
+const LOOK_FOR_IDLE = 30_000;
+const ASK_AGAIN = 60 * 60_000;
+export const ALREADY = 3;
+
+/** The address carries the open sign-in, so it goes to the browser and nowhere else. */
+export function openPage(url, start = spawn) {
+  const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]]
+    : process.platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+  return new Promise((resolve, reject) => {
+    const child = start(program, args, { stdio: "ignore", detached: true, windowsHide: true });
+    child.once("error", () => reject(Object.assign(new Error("browser"), { code: "provider_error" })));
+    child.once("spawn", () => { child.unref(); resolve(); });
+  });
+}
+
+/** What launchd and systemd leave out of PATH, and where people keep Python and Git. */
+function widenPath() {
+  if (process.platform === "win32") return;
+  const more = ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
+  const known = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
+  process.env.PATH = [...known, ...more.filter((dir) => !known.includes(dir))].join(":");
+}
+
+export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
+  widenPath();
+  const log = logger(paths);
+  const device = readDevice(paths);
+  if (!device) return 0;
+  let app;
+  let finish;
+  const ended = new Promise((resolve) => { finish = resolve; });
+  // Asked for the lock first: a second program must not touch the first one's running chats.
+  const door = await listen(paths, {
+    status: () => ({ pid: process.pid, version: VERSION, online: Boolean(app?.link.up), allowed: app?.providers.allowed || [], providers: app?.providers.states || {} }),
+    login: () => { app.providers.login(); return { started: true }; },
+    logout: async () => ({ revoked: await app.logout() }),
+    refresh: async () => { await app.providers.refresh(); return {}; },
+    stop: () => { setTimeout(() => finish(0), 50); return {}; },
+  });
+  if (!door) return ALREADY;
+
+  const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
+  let asking = false;
+  let ready = false;
+  let timer;
+  // While an answer is running the update waits, however long that takes.
+  const update = async () => {
+    clearTimeout(timer);
+    if (asking || !updater.key) return;
+    if (!ready && app.runs.idle) {
+      asking = true;
+      ready = await updater.fetch();
+      asking = false;
+      if (!ready) {
+        timer = setTimeout(update, ASK_AGAIN);
+        return;
+      }
+    }
+    if (ready && app.runs.idle) finish(RESTART);
+    else timer = setTimeout(update, pause);
+  };
+
+  app = new App({
+    paths, device, log,
+    drivers: drivers || {
+      claude: new RealClaude({ paths, log }),
+      chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
+    },
+    onWelcome: ({ version }) => {
+      updater.settle();
+      if (newer(version, VERSION)) update();
+    },
+    onBye: (reason) => {
+      if (reason === "update_required") update();
+      if (reason === "revoked") {
+        forgetToken(paths);
+        finish(0);
+      }
+    },
+  });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
+  // One broken answer must not take the others down with it; the text of an error may hold content.
+  process.on("unhandledRejection", (error) => log("error", { error: error?.code || error?.name }));
+  log("started", { version: VERSION });
+  await app.start();
+  const code = await ended;
+  clearTimeout(timer);
+  app.stop();
+  door.close();
+  log("ended", { code });
+  return code;
+}

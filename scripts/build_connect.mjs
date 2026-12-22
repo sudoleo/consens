@@ -1,0 +1,77 @@
+/**
+ * Builds the program users run on their own computers (connect/) into
+ * static/connect/: one readable file and the manifest that vouches for it.
+ *
+ *   node scripts/build_connect.mjs              build
+ *   node scripts/build_connect.mjs --check      fail when static/connect does not match connect/
+ *   node scripts/build_connect.mjs --new-key F  make the release key once, in a file outside this repository
+ *
+ * CONSENS_CONNECT_SIGNING_KEY names the key file. Without it the manifest has no
+ * signature: new installations work, installed programs do not update.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+
+import { bundleName, signedText, trusted } from "../connect/update.mjs";
+import { VERSION } from "../connect/version.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = path.join(ROOT, "static", "connect");
+
+const publicPart = (key) => createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
+
+export async function bundle(version = VERSION) {
+  const { outputFiles } = await build({
+    entryPoints: [path.join(ROOT, "connect", "cli.mjs")], bundle: true, write: false, platform: "node", format: "esm", target: "node22",
+    legalComments: "none", charset: "utf8", absWorkingDir: ROOT, logLevel: "warning",
+    plugins: version === VERSION ? [] : [{
+      name: "version",
+      setup: ({ onLoad }) => onLoad({ filter: /connect\/version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),
+    }],
+  });
+  return Buffer.from(outputFiles[0].contents);
+}
+
+export function describe(bytes, version = VERSION, keyFile = "") {
+  const manifest = { version, file: bundleName(version), sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length, signature: "" };
+  if (keyFile) manifest.signature = sign(null, signedText(manifest), createPrivateKey(fs.readFileSync(keyFile))).toString("base64");
+  return manifest;
+}
+
+function newKey(file) {
+  const target = path.resolve(file);
+  if (!path.relative(ROOT, target).startsWith("..")) throw new Error("The key must not lie inside the repository.");
+  const { privateKey } = generateKeyPairSync("ed25519");
+  fs.writeFileSync(target, privateKey.export({ format: "pem", type: "pkcs8" }), { mode: 0o600, flag: "wx" });
+  console.log(`Private key: ${target}\nPut this into connect/release-key.mjs as RELEASE_KEY:\n${publicPart(privateKey)}`);
+}
+
+async function main(argv) {
+  if (argv[0] === "--new-key") return newKey(argv[1]);
+  const bytes = await bundle();
+  const manifestFile = path.join(OUT, "manifest.json");
+  const old = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, "utf8")) : {};
+  const manifest = describe(bytes, VERSION, process.env.CONSENS_CONNECT_SIGNING_KEY);
+  // The same program keeps the signature it was given on the machine that has the key.
+  if (!manifest.signature && old.sha256 === manifest.sha256 && old.version === VERSION) manifest.signature = old.signature;
+  const bundleFile = path.join(OUT, manifest.file);
+  if (argv.includes("--check")) {
+    const same = JSON.stringify(old) === JSON.stringify(manifest) && fs.existsSync(bundleFile) && fs.readFileSync(bundleFile).equals(bytes);
+    if (!same) {
+      console.error("static/connect does not match connect/. Run: npm run build:connect");
+      process.exitCode = 1;
+    }
+    return undefined;
+  }
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const name of fs.readdirSync(OUT)) if (/^consens-connect-.*\.mjs$/.test(name) && name !== manifest.file) fs.rmSync(path.join(OUT, name));
+  fs.writeFileSync(bundleFile, bytes);
+  fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`${manifest.file}, ${Math.round(bytes.length / 1024)} KB, ${trusted(manifest) ? "signed" : "not signed: installed programs will not update"}`);
+  return undefined;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) await main(process.argv.slice(2));
