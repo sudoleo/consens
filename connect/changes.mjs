@@ -18,7 +18,7 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 
 import { count, lineDiff, places } from "./diff.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { privateDir, readJson, writeJson } from "./paths.mjs";
+import { readJson, writeJson } from "./paths.mjs";
 import { plainName } from "./places.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -125,6 +125,7 @@ const copyOf = (job, name, { stamp }) => path.join(job.place, hash(`${name}\0${s
 const NAME = /^[0-9a-f]{32}$/;
 /** Nothing in a folder that somebody put a link in the place of. */
 const ownDir = (dir) => Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
+const plain = (stat) => stat.isFile() && stat.nlink === 1;
 const rightsOf = (mode) => mode.toString(8).padStart(3, "0");
 
 /** The files as they are now, those last worked on first. One that changed since it was listed is no longer what it was before. */
@@ -132,26 +133,32 @@ export function copy(job, { limits = LIMITS, over = () => false, ready = () => {
   let room = limits.copies;
   const wanted = [...job.before.files].filter(([, { size, one }]) => one && size <= limits.file)
     .sort(([, a], [, b]) => b.mtimeMs - a.mtimeMs).filter(([, { size }]) => { room -= size; return room >= 0; });
-  privateDir(path.dirname(job.place));
-  if (!ownDir(path.dirname(job.place))) return;
-  fs.mkdirSync(job.place, { recursive: true, mode: 0o700 });
-  if (!ownDir(job.place)) return;
+  for (const dir of [path.dirname(job.place), job.place]) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!ownDir(dir)) return;
+  }
   fs.utimesSync(job.place, new Date(), new Date());
   const begun = Date.now();
   for (const [name, file] of wanted) {
     if (over()) return;
     if (Date.now() - begun > HEAD_START) ready();
     const target = copyOf(job, name, file);
-    if (fs.lstatSync(target, { throwIfNoEntry: false })?.size === file.size) continue;
+    const there = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (there && (!plain(there) || there.size === file.size)) continue;
     const found = readText(job.folder, name, limits.file);
-    if (found?.stamp === file.stamp) fs.writeFileSync(target, found.bytes, { mode: 0o600 });
+    if (found?.stamp !== file.stamp) continue;
+    if (there) fs.rmSync(target);
+    // Only where nothing is, so never through a link.
+    fs.writeFileSync(target, found.bytes, { mode: 0o600, flag: "wx" });
   }
 }
 
 /** The text of a file before the answer, or null. One the disk took only half of is none. */
 function copied(job, name, file) {
+  const copy = copyOf(job, name, file);
   try {
-    const bytes = fs.readFileSync(copyOf(job, name, file));
+    if (!ownDir(path.dirname(job.place)) || !ownDir(job.place) || !plain(fs.lstatSync(copy))) return null;
+    const bytes = fs.readFileSync(copy);
     return bytes.length === file.size ? bytes : null;
   } catch {
     return null;
@@ -218,25 +225,37 @@ export function tidy(place, keep = null) {
   if (!keep && !fs.readdirSync(place).length) fs.rmdirSync(place);
 }
 
+/** The copies of a folder nobody worked in for a day go, and those of all but the last few. `used` are those somebody works in now. */
+export function clean(dir, used, limits = LIMITS) {
+  if (!ownDir(dir)) return;
+  fs.readdirSync(dir).filter((name) => NAME.test(name)).map((name) => path.join(dir, name))
+    .map((place) => ({ place, stat: fs.lstatSync(place, { throwIfNoEntry: false }) })).filter(({ stat }) => stat?.isDirectory())
+    .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)
+    .forEach(({ place, stat }, index) => { if (!used.includes(place) && (index >= limits.places || Date.now() - stat.mtimeMs > DAY)) tidy(place); });
+}
+
+/** What a thread cannot do it says, and goes on. */
+const log = (error) => parentPort.postMessage({ failed: error.code || error.name });
+const attempt = (work) => {
+  try {
+    return work();
+  } catch (error) {
+    log(error);
+    return null;
+  }
+};
+
 /** What the thread does: `before` an answer, and once more when it is told that the answer is over. */
 function look({ flag, limits, ...job }) {
-  const log = (error) => parentPort.postMessage({ failed: error.code || error.name });
-  const attempt = (work) => {
-    try {
-      return work();
-    } catch (error) {
-      log(error);
-      return null;
-    }
-  };
   const over = () => Atomics.load(flag, 0) === 1;
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
   let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
-  parentPort.once("message", ({ shown, alone }) => {
+  parentPort.once("message", ({ shown, used }) => {
     const end = Date.now() + limits.after - MARGIN;
     parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, log }), { limits, over: () => Date.now() > end })) });
-    if (alone) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
+    if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
+    attempt(() => clean(path.dirname(job.place), used, limits));
     parentPort.close();
   });
   attempt(() => {
@@ -247,7 +266,7 @@ function look({ flag, limits, ...job }) {
 }
 
 if (!isMainThread && workerData?.changes === "look") look(workerData);
-if (!isMainThread && workerData?.changes === "tidy") for (const place of workerData.places) try { tidy(place); } catch { /* the next time */ }
+if (!isMainThread && workerData?.changes === "clean") attempt(() => clean(workerData.dir, workerData.used, workerData.limits));
 
 /** Built into one file with the rest, this is that file: cli.mjs does nothing there in a thread. */
 const thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
@@ -265,7 +284,6 @@ export class Changes {
     this.jobs.add(job);
     job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits });
     job.ready = reply(job.worker, "ready", this.limits.before);
-    this.clean();
     return job;
   }
 
@@ -286,11 +304,11 @@ export class Changes {
   /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. */
   async finish(job) {
     if (!this.jobs.delete(job) || !job.worker) return null;
-    const { chat, turn, worker, place, flag } = job;
+    const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
     const changes = reply(worker, "changes", this.limits.after);
-    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), alone: ![...this.jobs].some((other) => other.place === place) });
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used() });
     return changes;
   }
 
@@ -300,20 +318,10 @@ export class Changes {
   /** The changed lines of one file of the list, or null. */
   lines(chat, turn, index) { return readJson(path.join(this.kept(chat), `${turn}.json`), null, { damaged: null })?.files?.[index] || null; }
 
-  /** The copies of a folder nobody worked in for a day go, and those of all but the last few. Never throws. */
-  clean() {
-    try {
-      if (!ownDir(this.dir)) return;
-      const used = new Set([...this.jobs].map((job) => job.place));
-      const old = fs.readdirSync(this.dir).filter((name) => NAME.test(name)).map((name) => path.join(this.dir, name))
-        .map((place) => ({ place, stat: fs.lstatSync(place, { throwIfNoEntry: false }) })).filter(({ stat }) => stat?.isDirectory())
-        .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)
-        .filter(({ place, stat }, index) => !used.has(place) && (index >= this.limits.places || Date.now() - stat.mtimeMs > DAY)).map(({ place }) => place);
-      if (old.length) this.run({ changes: "tidy", places: old });
-    } catch (error) {
-      this.log("changes_failed", { error: error.code || error.name });
-    }
-  }
+  used() { return [...this.jobs].map((job) => job.place); }
+
+  /** The same without an answer, for a day may pass without one. Never throws. */
+  clean() { this.run({ changes: "clean", dir: this.dir, used: this.used(), limits: this.limits }); }
 }
 
 /** What a thread says under this name, or null when it does not within `time`. */

@@ -374,12 +374,15 @@ test("with a chat go only the sessions of it that were written down, also in its
   make("-u-consens-Chat-0a1b2c3d", ours, theirs, codex);
   make("-u-consens-Plan-0a1b2c3d", ours);
   make("-u-project");
+  // Its helpers wrote something, and its own record is gone.
+  fs.rmSync(path.join(records, "-u-consens-Plan-0a1b2c3d", `${ours}.jsonl`));
+  for (const id of [ours, theirs]) fs.mkdirSync(path.join(records, id === ours ? "-u-consens-Plan-0a1b2c3d" : "-u-consens-Chat-0a1b2c3d", id, "subagents"), { recursive: true });
   const driver = new RealClaude({ paths: {} });
   const sessions = (origin) => [{ provider: "claude", id: ours, origin }, { provider: "chatgpt", id: codex, origin }];
   for (const name of ["Chat", "Plan"]) driver.forget(`/u/consens/${name}-0a1b2c3d`, sessions(`/u/consens/${name}-0a1b2c3d`), home);
   for (const folder of ["/u/project", "/u/../../x", ""]) driver.forget(folder, [], home);
   assert.deepEqual(fs.readdirSync(records).sort(), ["-u-consens-Chat-0a1b2c3d", "-u-project"], "an empty one of ours goes");
-  assert.deepEqual(fs.readdirSync(path.join(records, "-u-consens-Chat-0a1b2c3d")).sort(), [theirs, codex].map((id) => `${id}.jsonl`));
+  assert.deepEqual(fs.readdirSync(path.join(records, "-u-consens-Chat-0a1b2c3d")).sort(), [theirs, `${theirs}.jsonl`, `${codex}.jsonl`]);
 });
 
 test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it before it starts", posix, async (t) => {

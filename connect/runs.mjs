@@ -12,9 +12,9 @@ import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
-import { deriveTitle, sessionsOf } from "./store.mjs";
+import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
 import { keptFiles } from "./text.mjs";
-import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
+import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 const AT_ONCE = 2;
 /** One that waits for the person takes no place, but its program stays in memory. */
@@ -272,12 +272,30 @@ export class Runs {
     return [...new Set([...(place.path && this.made(folder) ? [folder] : []), ...reads])];
   }
 
-  /** Whether this is still the very folder this program made for one of its chats. Of one from before that was written down it is noted now. */
+  /** Whether this is still the very folder this program made for one of its chats. */
   made(folder) {
     const chat = folder ? [...this.store.chats.values()].find((other) => other.folder === folder) : null;
-    if (!chat || !openWorkspace(this.files, folder, chat.folder_at)) return false;
-    if (!chat.folder_at) this.store.keep({ ...chat, folder_at: identityOf(folder) });
-    return true;
+    return Boolean(chat) && (chat.folder_at ? openWorkspace(this.files, folder, chat.folder_at) : this.prove(chat));
+  }
+
+  /** Writes down which folder is the one of a chat from before that was done, if it can be shown. */
+  prove(chat) {
+    let at = "";
+    try {
+      at = provenWorkspace(this.files, chat.folder, askedAt(this.store.path(chat.id)));
+    } catch { /* a disk that does not answer proves nothing */ }
+    if (at) this.store.keep({ ...chat, folder_at: at });
+    return Boolean(at);
+  }
+
+  /** The same for all of them, once after the start, and in between everything else goes on. */
+  async proveAll() {
+    for (const { id } of [...this.store.chats.values()].filter((chat) => chat.folder && !chat.folder_at)) {
+      const chat = this.store.chats.get(id);
+      if (this.shut) return;
+      if (chat && !chat.folder_at) this.prove(chat);
+      await new Promise(setImmediate);
+    }
   }
 
   /** A chat goes down to `access`, at once. */

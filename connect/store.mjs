@@ -40,6 +40,14 @@ export function sessionsOf({ sessions, past = [], folder = "" }) {
   return [...all.values()];
 }
 
+/** When the questions of the chat in `dir` were asked, in order, each read only when it is wanted. One still being answered is no evidence of what was there before it. */
+export function* askedAt(dir) {
+  for (const name of fs.readdirSync(path.join(dir, "turns")).sort()) {
+    const turn = /^\d{6}\.json$/.test(name) ? readJson(path.join(dir, "turns", name), null, { damaged: null }) : null;
+    if (turn && turn.status !== "pending" && Date.parse(turn.created_at)) yield Date.parse(turn.created_at);
+  }
+}
+
 function fitting(chats, bytes) {
   let room = bytes;
   const end = chats.findIndex((chat, index) => {

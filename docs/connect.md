@@ -662,8 +662,12 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   der Rechner. Der Titel wird für den Ordner bereinigt. Auch Dateinamen aus Anhängen und Ergebnissen
   bestimmen nie einen Pfad. Schreiben nur dort. Der Rechner merkt sich, welcher Ordner es ist
   (`folder_at`, siehe `connect/identity.mjs`): Liegt dort später ein anderer, fasst das Programm ihn
-  nicht an und legt für den Chat einen neuen an. Bei älteren Chats trägt es das bei der nächsten
-  Antwort nach. Wer Ordner auf einen neuen Computer umzieht, bekommt ebenfalls neue.
+  nicht an und legt für den Chat einen neuen an. Bei Chats aus Fassungen, die das noch nicht
+  festhielten, trägt es das nach dem Start nach, wenn der Ordner es belegt: Sein Name endet auf die
+  Zufallskennung, und er ist höchstens eine Minute nach einer Frage dieses Chats entstanden, denn
+  angelegt wird er gleich nach ihr. Passt das nicht oder kennt die Platte die Entstehungszeit nicht,
+  zählt er nicht als Ordner des Chats: Er wird weder benutzt noch gelöscht. Wer Ordner auf einen
+  neuen Computer umzieht, bekommt ebenfalls neue.
 - Mit einem Chat gehen aus den Aufzeichnungen von Claude Code nur die Sitzungen, die das Programm
   zu ihm notiert hat, einzeln. Eigene Sitzungen des Nutzers im selben Ordner bleiben.
 - `~/.consens` (Programm, Chats, Zugänge) hat Rechte 0700, Dateien darin 0600.
@@ -1130,7 +1134,8 @@ alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächst
 
 Für das Vorher kopiert das Programm zu Beginn der Antwort Textdateien nach `~/.consens/changes`:
 bis 1 MB je Datei, 100 MB je Ordner, die zuletzt bearbeiteten zuerst, für höchstens drei Ordner und
-einen Tag. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind. Alles geschieht in
+einen Tag. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
+schreibt und liest das Programm dort nicht. Alles geschieht in
 einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
 die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
 Vergleich. Danach geht es ohne Liste oder mit einer unvollständigen weiter. Gemessen am Mac mit

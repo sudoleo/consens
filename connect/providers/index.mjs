@@ -95,9 +95,12 @@ export class RealClaude {
     const { provider = "claude", id = "", origin = "" } = session || {};
     if (provider !== "claude" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path.isAbsolute(origin)) return;
     const file = path.join(home, ".claude", "projects", recordsOf(origin), id);
-    try {
-      if (fs.lstatSync(`${file}.jsonl`).isFile()) for (const own of [`${file}.jsonl`, file]) fs.rmSync(own, { recursive: true, force: true });
-    } catch { /* never written, or gone */ }
+    // What its helpers wrote lies in a folder of the same name, and either may be there without the other.
+    for (const own of [`${file}.jsonl`, file]) {
+      try {
+        fs.rmSync(own, { recursive: true, force: true });
+      } catch { /* in use */ }
+    }
   }
 }
 
