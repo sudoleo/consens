@@ -757,7 +757,7 @@ proof = {key, at: Date.now(), nonce: 32 Hex-Zeichen, sign: base64url(ECDSA-SHA-2
 **Ein Chat, der einmal auf `folder` oder `all` gearbeitet hat, bleibt dabei:** Jede
 weitere Nachricht und Notiz braucht eine Unterschrift, auch auf `own` und nach dem
 Herunterstufen, denn die nächste Antwort liest alles, was vorher im Chat stand. Die
-Seite unterschreibt am einfachsten immer, sobald ihr Browser freigegeben ist; wo es
+Seite erkennt das an [`project.keyed`](#der-chat-project). Sie unterschreibt am einfachsten immer, sobald ihr Browser freigegeben ist; wo es
 nicht nötig ist, stört es nicht.
 
 Das dritte Feld ist Methode und Pfad, wie er hinter `/connect/d/{device_id}` steht,
@@ -789,6 +789,9 @@ gibt es dem Programm mit `account` zurück.
 `project: {id, name, access}` steht am Listeneintrag, in `bookmark_meta`, am `chat` und
 in `agent_settings` jedes Turns. `id` ist der Ordner aus der Liste oder leer, `name`
 sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigenen.
+Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
+auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
+409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
 
 `POST /agent` nimmt `project: {id, access}`:
 - Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
