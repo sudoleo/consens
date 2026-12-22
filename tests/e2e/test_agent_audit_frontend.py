@@ -1592,14 +1592,14 @@ def test_a_reviewers_pause_asks_the_user_above_the_field(browser, phase4_server,
         # The family of the agent's questions (UX audit 2026-10-29 C2): the
         # glyph hangs left, title, reason, evidence and the button share one edge.
         edges = card.evaluate("""el => [...el.querySelectorAll(
-            '.agent-hold-title, .agent-hold-reason, .agent-hold-evidence-text, .agent-hold-actions > button')]
+            '.agent-hold-title, .agent-hold-reason, .agent-hold-evidence-text, .agent-hold-actions > button:first-child')]
             .map(n => Math.round(n.getBoundingClientRect().x))""")
         glyph = card.locator(".agent-hold-glyph").bounding_box()
         assert len(set(edges)) == 1 and edges[0] > glyph["x"] + glyph["width"], edges
-        # One filled button; a message is the field below, Stop its Stop button (C3).
+        # Two equal buttons, none of them filled; a message is the field below (C3).
         buttons = card.locator(".agent-hold-actions > button")
-        expect(buttons).to_have_text(["Let it continue"])
-        assert buttons.evaluate("el => getComputedStyle(el).backgroundColor") != "rgba(0, 0, 0, 0)"
+        expect(buttons).to_have_text(["Stop here", "Let it continue"])
+        assert buttons.evaluate_all("all => all.map(el => getComputedStyle(el).backgroundColor)") == ["rgba(0, 0, 0, 0)"] * 2
         expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Or write to the agent…")
         if width < 700:
             # Never taller than the room between the header and the field (C4).

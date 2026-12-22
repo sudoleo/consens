@@ -2807,10 +2807,10 @@ describe("single-model agent chat", () => {
     expect(host.querySelector(".agent-hold-evidence-label .admin-only").textContent).toBe(" · Step 14");
     // No deadline until its last five minutes.
     expect(host.querySelector(".agent-hold-clock").hidden).toBe(true);
-    // One button: a message is the field below, Stop its Stop button;
-    // the field says so while the card is open.
+    // Two equal buttons, none of them the filled one; a message is the
+    // field below, which says so while the card is open.
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
-      ["Let it continue", "btn agent-hold-continue"]]);
+      ["Stop here", "agent-ask-choice agent-hold-deny"], ["Let it continue", "agent-ask-choice agent-hold-continue"]]);
     expect(input.placeholder).toBe("Or write to the agent…");
     const catalogFetch = window.fetch;
     const decisions = [];

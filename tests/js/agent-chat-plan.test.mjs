@@ -183,7 +183,7 @@ describe('a message on the own plan', () => {
       const running = send('Clean up');
       await vi.waitFor(() => expect(host.querySelector('.agent-hold-title')?.textContent).toBe('A reviewer paused the work'));
       expect(host.textContent).toContain('Security-critical step');
-      expect(host.textContent).toContain('This step was running and was cut off.');
+      expect(host.querySelector('[role=alert] > .agent-hold-reason + .agent-hold-ran').textContent).toBe('This step was running and was cut off.');
       expect(host.querySelector('.agent-hold-evidence-text').textContent).toBe('rm -r data');
       expect([...host.querySelectorAll('.agent-hold-actions button')].map(button => [button.textContent, button.classList.contains('btn')])).toEqual([['Stop here', false], ['Let it continue', false]]);
       await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());

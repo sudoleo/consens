@@ -2948,26 +2948,22 @@
     if (hold.ask) return askCard(context, hold, seen);
     if (hold.domain) return domainCard(context, hold, seen);
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
-    const { card, body, alert, title } = cardShell(kind, holdGlyphs.pause);
+    const { card, body, alert, title } = cardShell(`is-plain ${kind}`, holdGlyphs.pause);
     title.textContent = holdTitle(hold);
     alert.append(...reasonLines(hold));
-    if (hold.step) body.append(holdEvidence(hold));
-    if (hold.halt) {
-      // On the user's own computer the step can have changed something
-      // already, and going on is no safer than ending: neither is the filled one.
-      if (haltRan[hold.ran]) {
-        const ran = document.createElement("p");
-        ran.className = "agent-hold-note";
-        ran.textContent = haltRan[hold.ran];
-        body.append(ran);
-      }
-      body.append(cardStatus(), cardActions(
-        holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decideHold(context, seen, "deny")),
-        holdButton("Let it continue", "agent-ask-choice agent-hold-continue", () => decideHold(context, seen, "continue"))));
-      return card;
+    // On the user's own computer the step can have changed something already.
+    // To the user that matters most, so it stands before the step itself.
+    if (haltRan[hold.ran]) {
+      const ran = document.createElement("p");
+      ran.className = "agent-hold-ran";
+      ran.textContent = haltRan[hold.ran];
+      alert.append(ran);
     }
-    body.append(cardStatus(), cardActions(holdButton(hold.gate ? "Let it run" : "Let it continue",
-      "btn agent-hold-continue", () => decideHold(context, seen, "continue"))));
+    if (hold.step) body.append(holdEvidence(hold));
+    // Going on is no safer than ending: neither is the filled one.
+    body.append(cardStatus(), cardActions(
+      holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decideHold(context, seen, hold.halt ? "deny" : "stop")),
+      holdButton(hold.gate ? "Let it run" : "Let it continue", "agent-ask-choice agent-hold-continue", () => decideHold(context, seen, "continue"))));
     return card;
   }
   // The card goes the way it came: it fades and sinks 3px, then makes

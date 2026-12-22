@@ -174,6 +174,10 @@ def ask(page, question):
     page.locator("#sendButton").click()
 
 
+# The panel scrolls on a computer, the sheet itself on a phone.
+IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].every(box => box.scrollHeight <= box.clientHeight + 1)"
+
+
 def choose(page, view, source, terms, name):
     page.evaluate("() => App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`))")
     if view[0] < 700:
@@ -182,9 +186,9 @@ def choose(page, view, source, terms, name):
     menu = page.locator(MENU)
     menu.locator('[data-picker-level="checker"]').click()
     menu.locator(f'[data-picker-level="checker:{source}"]').click()
-    expect(menu.locator(".model-picker-checker-costs")).to_be_visible()
-    assert " ".join(menu.locator(".model-picker-checker-words p:not([aria-hidden])").all_inner_texts()) == terms
+    assert " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts()) == terms
     snap(page, name)
+    assert menu.evaluate(IN_VIEW), "nothing to scroll to before agreeing"
     menu.locator('[data-focus-key="checker-start"]').click()
     page.mouse.click(200, 90 if view[0] < 700 else 700)
 
@@ -195,7 +199,7 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     tag = suffix(view)
     page = open_page(browser, base, view)
     answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
-    choose(page, view, "other", "Claude liest den Chat, die Befehle und geänderten Dateien und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
+    choose(page, view, "other", "ChatGPT verbessert die Antwort danach einmal. Beides zählt auf dein jeweiliges Limit.",
            f"1-wahl-{tag}")
 
     ask(page, QUESTION)
@@ -392,7 +396,7 @@ def test_a_reviewer_stops_the_work_for_the_person(browser, served, view, action)
     expect(card.locator(".agent-hold-title")).to_have_text("Ein Prüfer hat die Arbeit pausiert")
     expect(card).to_contain_text("Der Agent löscht Fotos, die nicht in Git liegen")
     expect(card.locator(".agent-hold-evidence-text")).to_have_text("rm -r fotos/2024")
-    expect(card).to_contain_text("Dieser Schritt ist schon gelaufen.")
+    expect(card.locator(".agent-hold-reason + .agent-hold-ran")).to_have_text("Dieser Schritt ist schon gelaufen.")
     buttons = card.locator(".agent-hold-actions button")
     expect(buttons).to_have_text(["Hier stoppen", "Weiterlaufen lassen"])
     assert len(set(buttons.evaluate_all("all => all.map(button => getComputedStyle(button).backgroundColor)"))) == 1, "neither is pushed"

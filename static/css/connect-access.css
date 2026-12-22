@@ -61,6 +61,10 @@ body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name {
 .is-plain .agent-ask-choice {
   min-height: 38px; padding: 8px 16px; border-radius: 19px; background: none; box-shadow: inset 0 0 0 1px var(--line); font-weight: 500;
 }
+/* A reviewer's pause: what already happened stands out, the two ways on are equal. */
+.is-plain:is(.is-halt, .is-gate, .is-unchecked) .agent-hold-glyph { color: var(--partial); }
+.is-plain .agent-hold-reason { font-size: 14px; }
+.agent-hold-ran { margin: 5px 0 0; color: var(--ink); font-size: 14px; font-weight: var(--font-weight-semibold); text-wrap: pretty; }
 /* Answers with a word of explanation, or several at a time. */
 .agent-ask-rows { display: grid; margin-top: 10px; }
 .agent-ask-row {
@@ -91,6 +95,8 @@ body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name {
 @media (max-width: 640px) {
   .is-plain .agent-hold-actions:has(> .agent-hold-continue) { flex-direction: column-reverse; align-items: stretch; gap: 2px; margin-left: -32px; padding-bottom: 8px; }
   .is-plain .agent-hold-actions > .text-link { justify-content: center; text-align: center; }
+  .is-plain .agent-hold-actions:has(> .agent-ask-choice.agent-hold-continue) { flex-flow: row wrap; gap: 8px; padding-bottom: 16px; }
+  .is-plain .agent-hold-actions > .agent-ask-choice:is(.agent-hold-deny, .agent-hold-continue) { flex: 1 1 auto; justify-content: center; }
 }
 .agent-hold-step-reason.is-command { font-family: var(--font-mono); font-size: var(--font-size-xs); white-space: pre-wrap; }
 

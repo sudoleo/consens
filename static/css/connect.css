@@ -422,14 +422,16 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .model-picker-checker-depths > button { min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); cursor: pointer; transition: color var(--dur-press) var(--ease-standard), background-color var(--dur-press) var(--ease-standard); }
 @media (hover: hover) and (pointer: fine) { .model-picker-checker-depths > button:hover { color: var(--ink); } }
 .model-picker-checker-depths > button[aria-checked="true"] { background: var(--selected); color: var(--ink); font-weight: var(--font-weight-semibold); }
-.model-picker-checker-depth:has(+ .model-picker-checker-start) { scroll-margin-bottom: 60px; }
-[data-sheet] .model-picker-checker-depth:has(+ .model-picker-checker-start) { scroll-margin-bottom: 88px; }
 .model-picker-checker-depth > .model-picker-checker-notes { margin-top: 5px; }
 .model-picker-checker-notes { display: grid; }
 .model-picker-checker-notes > p { grid-area: 1 / 1; margin: 0; }
 .model-picker-checker-notes > [aria-hidden] { visibility: hidden; }
-/* The list ends above its button without half a line showing. */
-.model-picker-menu:not([data-sheet]) .model-picker-plan-models:has(+ .model-picker-checker-start) .model-picker-custom-option .model-picker-preset-hint { display: none; }
+/* Before somebody agrees, the terms, every choice and the button are in view at once. */
+.model-picker-menu:not([data-sheet]):has(.model-picker-checker-start) .model-picker-plan-models .model-picker-option { min-height: 36px; padding-block: 6px; }
+.model-picker-menu:not([data-sheet]):has(.model-picker-checker-start) .model-picker-preset-option:not(:has(.model-picker-pro-badge)) .model-picker-preset-hint { display: none; }
+.model-picker-menu:not([data-sheet]) .model-picker-checker-depth:has(+ .model-picker-checker-start) { margin-top: 3px; padding-top: 6px; }
+[data-popover][data-sheet].model-picker-menu.has-rail:has(.model-picker-checker-start) { max-height: min(var(--sheet-max), 620px) !important; }
+@media (max-height: 700px) { [data-popover][data-sheet].has-rail:has(.model-picker-checker-start) .model-picker-panel .model-picker-plan-models .model-picker-option { min-height: 44px; padding-block: 8px; } }
 .model-picker-checker-model { margin-left: 3px; color: var(--ink-3); font-weight: var(--font-weight-regular); }
 /* The one button under the list: as high as a row, so that it leads without shouting. */
 .model-picker-menu:not([data-sheet]) .model-picker-checker-start .connect-btn { min-height: 38px; height: 38px; font-size: var(--font-size-ui); }
@@ -493,7 +495,6 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 [data-popover][data-sheet].has-rail .model-picker-list > .model-picker-head > .model-picker-back-option { padding-left: 0 !important; }
 [data-sheet].has-rail .model-picker-checker-note { padding: 4px 20px 12px 10px; }
 [data-sheet].has-rail .model-picker-checker-words { gap: 6px; }
-[data-sheet].has-rail .model-picker-checker-costs { font-size: 13px; }
 [data-sheet].has-rail .model-picker-checker-depth { margin: 8px 20px 4px 10px; padding-top: 10px; }
 [data-sheet].has-rail .model-picker-checker-depths { gap: 0; margin-right: -8px; }
 [data-sheet].has-rail :is(.model-picker-checker-depth-name, .model-picker-checker-depths > button) { font-size: 15px; }
