@@ -88,6 +88,15 @@
     if (files.length) items.push({ section: true, children: files });
     items.push(...available("agentGoogleMenuOption", "envelope"));
     if (document.body.classList.contains("viewer-has-workspace")) items.push(...available("attachWorkspaceOption", "desktopcomputer"));
+    const prompts = byId("attachPromptsOption");
+    if (prompts && !prompts.hidden) {
+      const { title, run } = choice(prompts);
+      const children = (App.savedPrompts?.list() || []).map(prompt => ({
+        title: prompt.name, identity: prompt.id, run: () => App.savedPrompts.use(prompt),
+      }));
+      if (children.length) children.push({ section: true, children: [{ title: App.t("Edit prompts"), identity: "edit", symbol: "pencil", run }] });
+      items.push(children.length ? { title, symbol: "bookmark", children } : choice(prompts, "bookmark"));
+    }
     if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
       const children = [...document.querySelectorAll("#composerStarters .composer-starter[data-question]:not([hidden])")].map(el => ({
         title: el.textContent.trim(), identity: el.dataset.question, run: () => el.click(),

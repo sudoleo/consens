@@ -7,7 +7,6 @@
     "is added here and nowhere else -- there is no ?v= mark left to forget.",
     "Order is load order. An entry may be a plain path or {file, note}."
   ],
-
   "groups": [
     {
       "name": "head",
@@ -362,6 +361,26 @@
           "note": "App.chatSearch: the sidebar search through the words of the chats, their excerpt under a row and the way to that place. app-init.js (filterBookmarks) and firebase.js ask it at runtime."
         },
         {
+          "file": "static/js/commands.js",
+          "note": "App.commands: what the app can do by name, the keyboard shortcuts and their overview. Before saved-prompts.js, which adds its commands."
+        },
+        {
+          "file": "static/js/saved-prompts.js",
+          "note": "App.savedPrompts: the account's texts to use again (list, dialog, local copy). Before the two that offer them."
+        },
+        {
+          "file": "static/js/command-palette.js",
+          "note": "App.commandPalette: Cmd+K over commands, models, prompts and chats. After chat-search.js, whose finder it uses."
+        },
+        {
+          "file": "static/js/composer-slash.js",
+          "note": "The \"/\" menu of the message field and arrow up for earlier questions. Its Enter comes before the one of app-init.js."
+        },
+        {
+          "file": "static/js/read-aloud.js",
+          "note": "App.readAloud: an answer in the device's own voice. After commands.js; chat-branch.js places its cell at run time."
+        },
+        {
           "file": "static/js/connect-chats.js",
           "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
         },
@@ -430,7 +449,6 @@
       ]
     }
   ],
-
   "styles": [
     {
       "name": "app",

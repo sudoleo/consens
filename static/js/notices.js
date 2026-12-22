@@ -225,9 +225,10 @@
     return handle;
   }
 
-  // A line without an action that stays until it is closed: an error.
+  // A line that stays until it is closed: an error, or something that goes on
+  // for as long as the line shows ("Reading aloud").
   function stays(record) {
-    return !Number.isFinite(record.duration) && !record.action && !record.busy;
+    return !Number.isFinite(record.duration) && !record.busy;
   }
 
   // What comes waits its turn, ahead of the errors that stepped aside:

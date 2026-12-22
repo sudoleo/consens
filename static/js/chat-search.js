@@ -16,66 +16,79 @@
   const WAIT_MS = 250;
   const HIGHLIGHT = "chat-search";
 
-  // What the server found for `term`; kept while a longer term is asked for,
-  // so the rows do not leave and come back with every letter.
-  let found = { term: "", hits: new Map() };
-  let wanted = "";
-  let state = "idle";
-  let timer = 0;
-  let request = null;
   let uid = "";
 
   const clean = value => String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
-  const refresh = () => window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "");
 
-  function stop() {
-    clearTimeout(timer);
-    request?.abort();
-    request = null;
-  }
+  // One search field's questions to the server. ``changed`` runs when an
+  // answer (or its failure) is in. The sidebar and the command palette each
+  // have their own, so neither ends the other's.
+  function finder(changed) {
+    // What the server found for `term`; kept while a longer term is asked for,
+    // so the rows do not leave and come back with every letter.
+    let found = { term: "", hits: new Map() };
+    let wanted = "";
+    let state = "idle";
+    let timer = 0;
+    let request = null;
 
-  function look(value) {
-    const term = clean(value);
-    if (term === wanted && state !== "failed") return;
-    stop();
-    wanted = term;
-    if (!found.term || !term.startsWith(found.term)) found = { term: "", hits: new Map() };
-    if (term.length < MIN_CHARS || !window.auth?.currentUser) { state = "idle"; return; }
-    state = "asking";
-    timer = setTimeout(() => ask(term), WAIT_MS);
-  }
-
-  async function ask(term) {
-    const user = window.auth?.currentUser;
-    if (!user) { state = "idle"; return; }
-    const mine = request = new AbortController();
-    try {
-      const token = await user.getIdToken(false);
-      if (request !== mine) return;
-      const response = await fetch("/bookmarks/search", {
-        method: "POST", signal: mine.signal,
-        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ query: term.slice(0, 200) })
-      });
-      const data = await response.json();
-      if (request !== mine) return;
-      if (!response.ok || !Array.isArray(data.results)) throw new Error(String(response.status));
-      found = { term, hits: new Map(data.results.map(hit => [hit.bookmark_id, hit])) };
-      state = "ready";
-    } catch (error) {
-      if (request !== mine) return;
-      console.warn("Chat text search unavailable:", error);
-      state = "failed";
+    function reset() {
+      clearTimeout(timer);
+      request?.abort();
+      request = null;
+      wanted = "";
+      state = "idle";
+      found = { term: "", hits: new Map() };
     }
-    request = null;
-    refresh();
+
+    function look(value) {
+      const term = clean(value);
+      if (term === wanted && state !== "failed") return;
+      const kept = found.term && term.startsWith(found.term) ? found : null;
+      reset();
+      if (kept) found = kept;
+      wanted = term;
+      if (term.length < MIN_CHARS || !window.auth?.currentUser) return;
+      state = "asking";
+      timer = setTimeout(() => ask(term), WAIT_MS);
+    }
+
+    async function ask(term) {
+      const user = window.auth?.currentUser;
+      if (!user) { state = "idle"; return; }
+      const mine = request = new AbortController();
+      try {
+        const token = await user.getIdToken(false);
+        if (request !== mine) return;
+        const response = await fetch("/bookmarks/search", {
+          method: "POST", signal: mine.signal,
+          headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ query: term.slice(0, 200) })
+        });
+        const data = await response.json();
+        if (request !== mine) return;
+        if (!response.ok || !Array.isArray(data.results)) throw new Error(String(response.status));
+        found = { term, hits: new Map(data.results.map(hit => [hit.bookmark_id, hit])) };
+        state = "ready";
+      } catch (error) {
+        if (request !== mine) return;
+        console.warn("Chat text search unavailable:", error);
+        state = "failed";
+      }
+      request = null;
+      changed();
+    }
+
+    // What was found under the term now in the field, by chat.
+    function hits() {
+      return wanted && found.term && wanted.startsWith(found.term) ? found.hits : new Map();
+    }
+
+    return { look, hits, reset, asking: () => state === "asking", failed: () => state === "failed" };
   }
 
-  // The hit of a row under the term now in the field.
-  function hitOf(row) {
-    if (!wanted || !found.term || !wanted.startsWith(found.term)) return null;
-    return found.hits.get(row.dataset.id) || null;
-  }
+  const sidebar = finder(() => window.filterBookmarks?.(document.getElementById("chatSearch")?.value || ""));
+  const hitOf = row => sidebar.hits().get(row.dataset.id) || null;
 
   // The words under a row that is only there because of them.
   function show(row, hit) {
@@ -167,6 +180,12 @@
     const row = document.querySelector(`#bookmarksContainer .bookmark.has-hit[data-id="${CSS.escape(id)}"]`);
     const hit = row && hitOf(row);
     if (!hit) return false;
+    openAt(id, hit);
+    return true;
+  }
+
+  // Opens a chat at a hit.
+  function openAt(id, hit) {
     untint();
     let range = null;
     App.chatScroll?.returnTo?.(() => {
@@ -181,9 +200,9 @@
       return Math.max(0, box.top + window.scrollY - window.innerHeight * .3);
     });
     // The chat on screen is not drawn again and would stay where it is.
-    if (row.classList.contains("is-active") && !document.body.classList.contains("is-watch-view")) App.chatScroll?.opened?.();
+    const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(id)}"]`);
+    if (row?.classList.contains("is-active") && !document.body.classList.contains("is-watch-view")) App.chatScroll?.opened?.();
     else window.openBookmark(id);
-    return true;
   }
 
   // The tint shows where to look; it ends with the reader's next step, not
@@ -195,12 +214,11 @@
     const now = event.detail?.uid || "";
     if (now === uid) return;
     uid = now;
-    stop();
     untint();
-    wanted = "";
-    state = "idle";
-    found = { term: "", hits: new Map() };
+    sidebar.reset();
   });
 
-  App.chatSearch = Object.freeze({ look, hitOf, show, open, asking: () => state === "asking", failed: () => state === "failed" });
+  App.chatSearch = Object.freeze({
+    look: sidebar.look, asking: sidebar.asking, failed: sidebar.failed, hitOf, show, open, finder, openAt
+  });
 })();

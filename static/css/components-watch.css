@@ -1045,7 +1045,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
 /* --- The answer's actions under an Agent answer: Copy (answer-copy.js),
    Watch, Share, Continue in a new chat (chat-branch.js); in the side chat
    Use in chat (side-chat.js) --- */
-.agent-side-pill { display: none; }
+.agent-side-pill, .agent-listen-pill { display: none; }
 .agent-review > .consensus-share-pill:is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-branch-pill, .side-chat-take) { flex: 0 0 auto; order: 2; width: auto; min-height: 36px; height: auto; gap: 6px; padding: 6px 8px; color: var(--ink-2); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); line-height: normal; }
 /* Without an evidence row they stand in a row of their own, the
    same part at the same distances (agent-chat.css .agent-review). */

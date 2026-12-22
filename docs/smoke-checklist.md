@@ -85,7 +85,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Yesterday / Previous 7 days / …; einen alten Chat über ··· → Pin anheften
       → er steht sofort unter „Pinned“ und nach Reload weiterhin oben (die
       erste Seite holt ihn per `pinned == true`); Unpin → zurück an sein Datum.
-      Ctrl+K öffnet die Suche, ein Wort aus der Frage (nicht dem Titel) findet
+      In der Suche der Seitenleiste findet ein Wort aus der Frage (nicht dem Titel)
       den Chat. Ein Bild im Chat öffnen und schließen → es blendet mittig aus,
       ohne in die linke obere Ecke zu springen.
 - [ ] Suche im Text der Chats (echtes Firestore): ein Wort suchen, das nur in
@@ -999,7 +999,7 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Leertaste den Picker; Gäste sehen denselben Login-Hinweis. Nach einem
       Modellwechsel bleiben die neu gerenderten Icons anklickbar.
       Bei offener Desktop-Sidebar bleibt das Eingabefeld in der Viewport-Mitte.
-- [ ] Sidebar-Kopf (2026-11-20): Lupe oder Ctrl+K legt das Suchfeld über die
+- [ ] Sidebar-Kopf (2026-11-20): Die Lupe legt das Suchfeld über die
       Zeile, das Menüsymbol bleibt daneben bedienbar; Escape schließt und der
       Fokus steht auf der Lupe; ein leeres Feld schließt beim Wegtabben. Als
       Gast fehlt die Lupe, New chat reicht bis vor das Menüsymbol und ändert
