@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Access } from "../../connect/access.mjs";
+import { chatMeta } from "../../connect/frames.mjs";
 import { blocked } from "../../connect/places.mjs";
 import { plainText, visible } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
@@ -22,7 +23,7 @@ test("a signed message from an approved browser works in the folder that was cho
   const [asked] = drivers.claude.log;
   assert.deepEqual([asked.workspace, asked.access, asked.commands], [project, "folder", app.providers.commands("claude", "folder")]);
   const { bookmarks: [entry] } = (await server.ask("GET", "/bookmarks")).json;
-  assert.deepEqual(entry.project, { id: folder, name: "shop", access: "folder" });
+  assert.deepEqual(entry.project, { id: folder, name: "shop", access: "folder", keyed: true });
   assert.ok(!answer.text.includes(project), "the page never learns the path");
   const second = await browser.send(server, "POST /agent", question(chat, "again", { project: { id: folder, access: "all" } }));
   assert.equal(second.status, 200, second.text);
@@ -142,6 +143,29 @@ test("the level stands in every message: the chat alone gives none", async (t) =
   assert.equal((await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" })).json.project.access, "own");
   assert.equal((await browser.send(server, "POST /agent", question(chat, "again"))).status, 200);
   assert.deepEqual(codeOf(await server.ask("PATCH", `/chats/${chat}/access`, { access: "folder" })), [409, "access_denied"]);
+});
+
+test("a chat says itself that its messages need a signature, also on the lowest level", async (t) => {
+  const { server, app, browser, folder } = await granted(t);
+  const chat = await newChat(server);
+  const seen = async (id) => {
+    const { turns } = (await server.ask("GET", `/bookmarks/${id}/conversation`)).json;
+    const listed = (await server.ask("GET", "/bookmarks")).json.bookmarks.find((entry) => entry.id === id);
+    return [listed.project.keyed, chatMeta(app.store.get(id)).project.keyed, turns.at(-1).agent_settings.project.keyed];
+  };
+  const plain = await newChat(server);
+  assert.ok(!("keyed" in (await server.ask("POST", "/agent", question(plain, "hi"))).frames.at(-1).data.turn.agent_settings.project));
+  assert.deepEqual(await seen(plain), [undefined, undefined, undefined]);
+  assert.deepEqual((await server.ask("PATCH", `/chats/${plain}/access`, { access: "own" })).json.project, { id: "", name: "", access: "own" });
+
+  const { data } = (await browser.send(server, "POST /agent", inFolder(chat, "hi", folder))).frames.at(-1);
+  assert.deepEqual([data.turn.agent_settings.project.keyed, data.bookmark_meta.project.keyed], [true, true]);
+  assert.equal((await server.ask("POST", "/agent", question(chat, "again"))).json.project.keyed, true, "409 access_changed");
+  const lowered = (await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" })).json.project;
+  assert.deepEqual([lowered.access, lowered.keyed], ["own", true]);
+  await browser.send(server, "POST /agent", question(chat, "and now", { project: { id: folder, access: "own" } }));
+  assert.deepEqual(await seen(chat), [true, true, true]);
+  assert.ok(!("keyed" in app.store.get(chat).project), "the page's field is worked out, not kept");
 });
 
 test("a chosen folder that becomes a link, moves away or gets a new parent is not followed", { skip: process.platform === "win32" }, async (t) => {

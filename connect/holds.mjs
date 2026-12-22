@@ -12,8 +12,8 @@ const TEXT = 4000;
 const COMMAND = 20_000;
 const REMEMBERED = 200;
 
-/** The provider programs wait as long as we do (measured, docs/connect.md); past this nobody comes back any more. */
-export const HOLD_SECONDS = 43_200;
+/** Below what both provider programs were measured to hold a question open (docs/connect.md). */
+export const HOLD_SECONDS = 2400;
 
 const cut = (value, limit) => {
   const text = typeof value === "string" ? value : "";
