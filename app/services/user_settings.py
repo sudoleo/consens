@@ -179,6 +179,7 @@ class UserSettings(_Strict):
     # own, None the plan's first.
     plan_checker: Optional[Literal["other", "same", "consens", "off"]] = None
     plan_checker_known: Optional[str] = Field(default=None, pattern=r"^(other|same|consens)(,(other|same|consens)){0,2}$")
+    plan_checker_depth: Optional[Literal["answer", "work", "along"]] = None
     plan_checker_claude: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
     plan_checker_chatgpt: Optional[str] = Field(default=None, pattern=r"^[\w.:-]{1,80}$")
 

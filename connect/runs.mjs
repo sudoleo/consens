@@ -364,6 +364,7 @@ export class Runs {
       if (event.k === "limits") this.onLimits(provider, event.windows);
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
       if (run.over || event.k === "limits" || event.k === "session") return;
+      this.after?.heard(run, event);
       if (event.k === "wrote") {
         if (run.changing) this.undo.wrote(run.changing, event.steps);
         return;

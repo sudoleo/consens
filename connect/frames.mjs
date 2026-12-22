@@ -70,7 +70,7 @@ export function reasoningSections(text) {
   return sections;
 }
 
-const TOOLS = {
+export const TOOLS = {
   command: "vm_exec", read: "vm_read_file", write: "vm_write_file", edit: "vm_edit_file", view: "vm_view_image",
   search: "web_search", fetch: "read_source",
 };

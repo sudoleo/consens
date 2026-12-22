@@ -101,3 +101,9 @@ export function readsOnly(command, { folder, cwd }) {
   const commands = words(script(command));
   return Boolean(commands) && commands.every((one) => reads(one, folder, cwd));
 }
+
+/** Whether a command does nothing but read, wherever that is. It says when a reviewer has to look, never what may run. */
+export function onlyLooks(command) {
+  const commands = words(script(command) || command);
+  return Boolean(commands) && commands.every(([name, ...rest]) => Object.hasOwn(TOOLS, name) && (!TOOLS[name].must || rest.includes(TOOLS[name].must)));
+}

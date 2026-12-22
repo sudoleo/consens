@@ -46,9 +46,10 @@ def access_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
-def checks_of(value: object) -> bool:
-    """Whether the program has answers checked by itself (connect/checks.mjs)."""
-    return type(value) is int and value > 0
+def checks_of(value: object) -> int:
+    """How far the program can have answers checked by itself (connect/checks.mjs):
+    1 the answer, 2 also the work once it is done. 0: not at all."""
+    return value if type(value) is int and 0 < value < 100 else 0
 
 
 def outdated(version: object) -> bool:

@@ -475,14 +475,26 @@ def test_the_operator_says_what_checks_by_itself(monkeypatch, off, claude, chatg
     assert connect_access.automatic_checks(("claude",)) == {"claude": [source for source in claude if source != "other"]}
 
 
+@pytest.mark.parametrize(("off", "depths"), [
+    ("", ["work", "along"]), ("along", ["work"]), ("Work", []), ("claude", ["work", "along"]), ("all", []), ("alogn", []),
+])
+def test_the_operator_says_how_far_a_plan_looks(monkeypatch, off, depths):
+    monkeypatch.setenv("CONNECT_CHECK_OFF", off)
+    assert connect_access.check_depths() == depths
+    assert (connect_access.automatic_checks(("claude",))["claude"] == ["same", "consens"]) is (off in {"", "along", "Work"})
+
+
 def test_a_computer_hears_within_seconds_what_may_check_by_itself(server, monkeypatch):
     computer = server.connected(hello={"check": 1})
     assert computer.welcome["checks"] == ALL_CHECKS
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()  # noqa: E731
-    assert listed()["checks"] == ALL_CHECKS and listed()["devices"][0]["check"] is True
+    assert listed()["checks"] == ALL_CHECKS and listed()["devices"][0]["check"] == 1
+    assert computer.welcome["check_depths"] == listed()["check_depths"] == ["work", "along"]
     monkeypatch.setenv("CONNECT_CHECK_OFF", "claude:other")
     assert computer.next("welcome")["checks"] == {**ALL_CHECKS, "claude": ["same", "consens"]}
     assert listed()["checks"]["claude"] == ["same", "consens"]
+    monkeypatch.setenv("CONNECT_CHECK_OFF", "along")
+    assert computer.next("welcome")["check_depths"] == listed()["check_depths"] == ["work"]
     computer.close()
     until(lambda: not listed()["devices"][0]["online"])
     assert "check" not in listed()["devices"][0]

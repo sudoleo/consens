@@ -44,7 +44,7 @@ async function boot({ choice = 'consens', check = true, checks = OPEN, consent =
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
           return new Response(JSON.stringify({ checks: state.checks, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'] },
-            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: true } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt') } }] }));
+            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: 1 } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt') } }] }));
         }
         calls.push([method, path, body]);
         const given = await state.answer(method, path, body);

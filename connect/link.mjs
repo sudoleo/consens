@@ -182,7 +182,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), access: 1, check: 1,
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), access: 1, check: 2,
       });
     };
     socket.onmessage = ({ data }) => {

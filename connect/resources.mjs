@@ -35,6 +35,11 @@ export async function freeMemory({ platform = process.platform, execute = run, t
   return (total * (Number(stdout) || 0)) / 100;
 }
 
+export const SECOND_FREE = 2 * GB;
+
+/** Whether a second provider program may run beside the one that works. */
+export const roomForSecond = async ({ free = freeMemory } = {}) => await free() >= SECOND_FREE;
+
 /** Whether a provider program may stay ready for the next question. A weak or unplugged computer gets its memory back at once. */
 export async function mayStayWarm({ total = os.totalmem(), free = freeMemory, mains = pluggedIn } = {}) {
   return total >= WARM_TOTAL && await free() >= WARM_FREE && mains();

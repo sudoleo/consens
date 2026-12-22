@@ -15,7 +15,8 @@
  *
  * Reading over the answer to such a question (connect/review.mjs), it marks two
  * places, or: quota (used up), logout (signed out), clean (no objection),
- * garbled (no review at all), pause (nothing until stopped).
+ * garbled (no review at all), pause (nothing until stopped), misstep (also
+ * marks the first step of the work).
  *
  * Mending its answer (connect/mend.mjs), it does what `FakeDriver.mends` says:
  * "" corrects the first finding and says why the others stand, or: stands,
@@ -75,7 +76,7 @@ export class FakeSession {
       while (wants("pause") && !this.stopping && this.alive) await sleep(5);
       if (this.stopping) return failed("cancelled");
       await sleep(this.options.pace ?? 200);
-      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : FAKE_MARKS }) };
+      return { k: "done", session: this.id, model: this.options.model, text: wants("garbled") ? "I like it." : JSON.stringify({ marks: wants("clean") ? [] : [...FAKE_MARKS, ...(wants("misstep") ? [{ entry: 1, kind: "wrong", note: "Nobody asked for that." }, { entry: 99, kind: "doubtful", note: "There is no such step." }] : [])] }) };
     }
     if (wants("lost") && this.options.session) return { k: "failed", code: "session_lost" };
     if (wants("signedout")) return failed("signed_out");

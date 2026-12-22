@@ -82,8 +82,8 @@ export class FakeServer {
     return server;
   }
 
-  constructor({ providers = ["claude", "chatgpt"], checks = ALL_CHECKS, greet = true, window = 256 * 1024, pages = {} } = {}) {
-    Object.assign(this, { providers, checks, greet, window, pages, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
+  constructor({ providers = ["claude", "chatgpt"], checks = ALL_CHECKS, depths = ["work"], greet = true, window = 256 * 1024, pages = {} } = {}) {
+    Object.assign(this, { providers, checks, depths, greet, window, pages, asked: [], lines: 0, hellos: [], said: [], next: 0, open: new Map(), headers: [] });
     this.http = http.createServer((request, response) => this.page(request, response)).listen(0, "127.0.0.1");
     this.wss = new WebSocketServer({ server: this.http, maxPayload: 1024 * 1024 });
     this.wss.on("connection", (socket, request) => {
@@ -110,7 +110,7 @@ export class FakeServer {
   tell(message) { this.socket.send(JSON.stringify(message)); }
 
   welcome(more = {}) {
-    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, checks: this.checks, ...more });
+    this.tell({ t: "welcome", protocol: 2, heartbeat: 20, version: "1.0.0", minimum_version: "1.0.0", providers: this.providers, checks: this.checks, check_depths: this.depths, ...more });
   }
 
   receive(socket, message) {

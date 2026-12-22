@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { holdsKeys, namesKeyFile, withoutSecrets } from "../../connect/secrets.mjs";
+import { WorkLog, shortened } from "../../connect/worklog.mjs";
+
+const log = () => new WorkLog({ folder: "/home/anna/shop", home: "/home/anna" });
+const ran = (work, id, command, output = "", exit = 0) => {
+  work.add({ k: "tool", id, name: "command", state: "running", command });
+  work.add({ k: "tool", id, name: "command", state: "succeeded", command, output, exit_code: exit });
+};
+
+test("commands, changes and words of the work in their order, with numbers", () => {
+  const work = log();
+  work.add({ k: "aside", text: "I look at the prices first." });
+  ran(work, "1", "npm test", "2 failed", 1);
+  work.add({ k: "tool", id: "2", name: "edit", state: "running", path: "src/price.js" });
+  work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/src/price.js", hunks: [{ start: 3, marked: [" const a = 1;", "-const vat = 0.16;", "+const vat = 0.19;"] }] }] });
+  work.add({ k: "tool", id: "2", name: "edit", state: "succeeded", path: "src/price.js" });
+  work.add({ k: "note", id: "n", text: "Also round it." });
+  assert.deepEqual(work.summary(), [
+    { entry: 1, said: "I look at the prices first." },
+    { entry: 2, command: "npm test", output: "2 failed", exit_code: 1 },
+    { entry: 3, changed: [{ path: "src/price.js", lines: "@@ line 3\n const a = 1;\n-const vat = 0.16;\n+const vat = 0.19;" }] },
+    { entry: 4, user_added: "Also round it." },
+  ]);
+  assert.deepEqual(work.place(2), { entry_kind: "tool", entry_name: "vm_exec" });
+  assert.deepEqual(work.place(3), { entry_kind: "tool", entry_name: "vm_edit_file" });
+  assert.equal(work.place(9), null);
+});
+
+test("a change that is told before its tool is one entry, a deleted and a whole new file are told as such", () => {
+  const work = log();
+  work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/a.txt", was: null, text: "one\ntwo" }] });
+  work.add({ k: "tool", id: "1", name: "edit", state: "succeeded", path: "a.txt" });
+  work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/b.txt", was: "old", text: null }] });
+  work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/c.txt", was: "one\ntwo\nthree\n", text: "one\n2\nthree\n" }] });
+  assert.deepEqual(work.summary(), [
+    { entry: 1, changed: [{ path: "a.txt", lines: "+one\n+two" }] },
+    { entry: 2, changed: [{ path: "b.txt", deleted: true }] },
+    { entry: 3, changed: [{ path: "c.txt", lines: " one\n-two\n+2\n three" }] },
+  ]);
+});
+
+test("only the computer counts as work: a search, a page or a plain answer costs no larger check", () => {
+  const work = log();
+  work.add({ k: "text", text: "Hello" });
+  work.add({ k: "reasoning", id: "r", text: "Hm." });
+  work.add({ k: "tool", id: "1", name: "search", state: "succeeded", query: "vat" });
+  work.add({ k: "tool", id: "2", name: "fetch", state: "succeeded", url: "https://a.example/" });
+  work.add({ k: "tool", id: "3", name: "other", state: "succeeded" });
+  assert.equal(work.worked, false);
+  work.add({ k: "tool", id: "4", name: "read", state: "succeeded", path: "a.txt" });
+  assert.equal(work.worked, true);
+  assert.deepEqual(work.summary().at(-1), { entry: 5, read: "a.txt" }, "thoughts have no part in a check at the end");
+});
+
+test("a long work becomes shorter step by step until it fits, its beginning and its end stay", () => {
+  const work = log();
+  for (let i = 0; i < 40; i += 1) ran(work, `c${i}`, `step ${i}`, `begin ${"x".repeat(3900)} end`);
+  const some = JSON.stringify(work.summary());
+  assert.ok(some.length <= 60_000, String(some.length));
+  assert.equal(work.summary().length, 40);
+  for (let i = 40; i < 900; i += 1) ran(work, `c${i}`, `step ${i}`, `begin ${"x".repeat(3900)} end`);
+  const all = work.summary();
+  assert.ok(JSON.stringify(all).length <= 60_100);
+  assert.equal(all[0].command, "step 0");
+  assert.equal(all.at(-1).command, "step 899");
+  assert.equal(all.filter(({ left_out: gap }) => gap).length, 1);
+  assert.ok(work.chars < 1_000_000, "and it does not fill the memory");
+});
+
+test("both ends of a long text are kept", () => {
+  const text = shortened(`BEGIN${"x".repeat(5000)}END`, 100);
+  assert.match(text, /^BEGIN[^]*4908 characters left out[^]*END$/);
+});
+
+test("no name of the person's folder, no key and no password gets into it", () => {
+  const work = log();
+  ran(work, "1", "cat /home/anna/shop/x /home/anna/.zshrc", "export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz");
+  ran(work, "2", "cat .env", "HARMLESS=nothing here looks like a key");
+  work.add({ k: "wrote", steps: [{ path: "/home/anna/shop/.env.local", was: null, text: "PIN=1234" }] });
+  ran(work, "3", "curl -H 'Authorization: Bearer abcdef0123456789' https://a.example", `…f0123456789 rest\nok`);
+  const told = JSON.stringify(work.summary());
+  for (const word of ["anna", "sk-proj", "looks like a key", "1234", "abcdef", "f0123456789"]) assert.ok(!told.includes(word), word);
+  assert.match(told, /cat \.\/x ~\/\.zshrc/);
+  assert.match(told, /\.env\.local/);
+});
+
+test("what a key looks like", () => {
+  for (const [text, gone] of [
+    ["AWS AKIAABCDEFGHIJKLMNOP", "AKIAABCDEFGHIJKLMNOP"], ["ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ghp_"],
+    ["postgres://shop:hunter22@db.local/shop", "hunter22"], ['{"password": "correct horse"}', "correct horse"], ["DB_PASSWORD=Geheim99!", "Geheim99"],
+    ["SMTP_SECRET=abcdefgh", "abcdefgh"], ["client_secret: 9f8a7b6c5d", "9f8a7b6c5d"], ["mysql --password=geheim shop", "geheim"], ["my password is hunter22", "hunter22"],
+    ["-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----", "MIIabc"], ["-----BEGIN PRIVATE KEY-----\nMIIabc", "MIIabc"], ["MIIabc\n-----END PRIVATE KEY-----", "MIIabc"],
+  ]) {
+    const clean = withoutSecrets(text);
+    assert.ok(!clean.includes(gone), clean);
+    assert.match(clean, /\[removed\]/);
+  }
+});
+
+test("code that only speaks of keys stays readable", () => {
+  for (const text of [
+    "const token = readToken(file);", "password: string;", "secret = process.env.SECRET", "if (token === null) return;", "the token is checked first",
+    "https://a.example/a:b", "tokens: 1200", "const tokens = this.tokens;", "git log --oneline",
+  ]) assert.equal(withoutSecrets(text), text);
+});
+
+test("files that are there for keys are known by name", () => {
+  for (const name of [".env", "a/.env.production", "C:\\x\\.npmrc", "id_ed25519", "server.pem", "credentials.json"]) assert.equal(holdsKeys(name), true, name);
+  for (const name of [".env.example", "keys.js", "secrets.test.js", "monkey.txt", "environment.md"]) assert.equal(holdsKeys(name), false, name);
+  for (const command of ["cat .env", "head -5 /a/b/.env.local | sort", "openssl x509 -in 'server.pem'"]) assert.equal(namesKeyFile(command), true, command);
+  for (const command of ["cat .env.example", "npm test", "cat environment.md"]) assert.equal(namesKeyFile(command), false, command);
+});

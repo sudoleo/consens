@@ -65,8 +65,9 @@
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
-      // Whether it has answers checked by itself (plan-checker.js). Known only while it is there.
-      check: raw.check === true, providers };
+      // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
+      // Known only while it is there.
+      check: Number.isInteger(raw.check) ? raw.check : 0, providers };
   }
 
   function user() {
@@ -120,6 +121,7 @@
       state.mail = data?.mail === true;
       state.help = data?.help === true;
       state.checks = record(data?.checks) ? data.checks : {};
+      state.depths = Array.isArray(data?.check_depths) ? data.check_depths : [];
       state.reviewers = record(data?.reviewers) ? data.reviewers : {};
       state.status = "ready";
       state.loadedAt = Date.now();
@@ -964,6 +966,8 @@
     load, request, ask, inUse,
     // Who may check the answers of this plan by itself, as the operator says.
     checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
+    // How far a plan may look at the work of an answer, as the operator says.
+    depths: () => state.depths || [],
     // The families that read its answers at consens, without a lineup of the user's.
     reviewers: plan => (Array.isArray(state.reviewers?.[plan]) ? state.reviewers[plan] : []),
     // The state of the access moved on: every surface draws again.

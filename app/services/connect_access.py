@@ -18,6 +18,9 @@ MAIN_SWITCH = "CONNECT_ACCESS"
 PROVIDER_SWITCHES = {"claude": "CONNECT_CLAUDE", "chatgpt": "CONNECT_CHATGPT"}
 CHECK_SWITCH = "CONNECT_CHECK_OFF"
 CHECK_SOURCES = ("other", "same", "consens")
+# What one of the user's plans reads as a reviewer, beyond the answer itself:
+# the work once it is done, or along with it.
+CHECK_DEPTHS = ("work", "along")
 # Each level opens what the one before it opens. "testers" adds the accounts the
 # operator unlocked one by one (account_tier.set_connect_tester).
 _LEVELS = ("off", "admin", "testers", "all")
@@ -73,14 +76,29 @@ def automatic_checks(providers: tuple[str, ...]) -> dict[str, list[str]]:
     """Which reviewers may check by themselves, per answering provider: the
     other plan, the same one, consens' models. ``CONNECT_CHECK_OFF`` closes
     some; the click on an answer's button is never closed here."""
-    closed = {word.strip() for word in os.environ.get(CHECK_SWITCH, "").lower().split(",") if word.strip()}
-    known = {f"{provider}:{source}" for provider in PROVIDERS for source in CHECK_SOURCES} | set(PROVIDERS)
-    # A misspelt word must never leave open what was to be closed.
-    if closed - known:
+    closed = _closed_checks()
+    if closed is None:
         return {provider: [] for provider in providers}
     return {provider: [source for source in CHECK_SOURCES
                        if not closed & {provider, f"{provider}:{source}"} and (source != "other" or len(providers) > 1)]
             for provider in providers}
+
+
+def check_depths() -> list[str]:
+    """How far the user's own plans may look when they check. ``work`` in
+    ``CONNECT_CHECK_OFF`` closes the reading along as well, which sees no less."""
+    closed = _closed_checks()
+    if closed is None or "work" in closed:
+        return []
+    return [depth for depth in CHECK_DEPTHS if depth not in closed]
+
+
+def _closed_checks() -> set[str] | None:
+    """The words of the switch. None closes everything: a misspelt word must
+    never leave open what was to be closed."""
+    closed = {word.strip() for word in os.environ.get(CHECK_SWITCH, "").lower().split(",") if word.strip()}
+    known = {f"{provider}:{source}" for provider in PROVIDERS for source in CHECK_SOURCES}
+    return None if closed - known - set(PROVIDERS) - set(CHECK_DEPTHS) else closed
 
 
 def app_downloads() -> dict[str, str]:

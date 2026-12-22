@@ -188,7 +188,7 @@ class Line:
         self.exchanges: dict[int, Exchange] = {}
         self.providers: dict = {}
         self.access = 0
-        self.checks = False
+        self.checks = 0
         # What the computer said and Firestore does not know yet.
         self.unsaved: dict = {}
         self.heard = self.checked = time.monotonic()

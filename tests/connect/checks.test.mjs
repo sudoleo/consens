@@ -100,6 +100,37 @@ test("no notes, no second request; a sentence that stands keeps its mark and get
     ["Hello from the fake plan.", "disputed", "It is meant that way.", finding.id, 1]);
 });
 
+test("a reviewer that is to read the work gets what was done, and only then", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const { agent_review: review } = await (await asked(server, "command edit misstep", wish({ depth: "work" }))).done();
+  const [reader] = drivers.chatgpt.log;
+  const { work, answer } = JSON.parse(reader.text);
+  assert.equal(answer, "Hello from the fake plan.");
+  assert.deepEqual(work.map(({ entry, command, output, exit_code: code, changed }) => [entry, command || changed.map(({ path: file }) => file), output, code]),
+    [[1, "python3 sum.py", "42\n", 0], [2, ["notes.txt", "new/neu.txt"], undefined, undefined]]);
+  assert.match(reader.instructions, /Hold the answer against the work[^]*"entry": 3/);
+  assert.ok(!reader.text.includes(app.paths.home), "no folder of the person");
+  assert.deepEqual(review.audit.process, [{ model: "OpenAI", kind: "doubtful", note: "Nobody asked for that.", entry: 1, mark: 3, entry_kind: "tool", entry_name: "vm_exec" }]);
+  assert.equal(review.audit.feedback.counts.delivered, 1, "a note on the work does not go into the correction of the text");
+
+  // Without a step on the computer both are the same check, word for word.
+  const plain = async (more) => { await (await asked(server, "search clean", wish(more))).done(); return drivers.chatgpt.log.at(-1); };
+  const [deep, quick] = [await plain({ depth: "work" }), await plain()];
+  assert.deepEqual([deep.text, deep.instructions], [quick.text, quick.instructions]);
+  const { log } = await (await asked(server, "command clean")).done().then(() => ({ log: drivers.chatgpt.log.at(-1) }));
+  assert.equal(JSON.parse(log.text).work, undefined);
+});
+
+test("how deep a reviewer looks: only what the operator leaves open, and never at consens", async (t) => {
+  const { server, app } = await computer(t);
+  const read = (more) => app.checks.read({ source: "other", model_id: CHATGPT, ...more }, "claude")?.depth;
+  assert.deepEqual([read(), read({ depth: "work" }), read({ depth: "all" }), read({ depth: 7 })], ["answer", "work", "answer", "answer"]);
+  assert.equal(app.checks.read({ source: "consens", depth: "work" }, "claude").depth, undefined);
+  server.welcome({ check_depths: undefined });
+  await until(() => !app.checks.depths.length);
+  assert.equal(read({ depth: "work" }), "answer");
+});
+
 for (const [mends, skipped] of [["quota", "limit_reached"], ["garbled", "unreadable"], ["crash", "failed"]]) {
   test(`a correction that ends in ${skipped} leaves the answer and its marks`, async (t) => {
     const { server, drivers, app } = await computer(t);

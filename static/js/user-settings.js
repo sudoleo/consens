@@ -423,6 +423,7 @@
     // nobody until chosen; what was agreed to; and with which models.
     plan_checker: patternSetting("consensio.planChecker.v2", /^(other|same|consens|off)$/),
     plan_checker_known: patternSetting("consensio.planCheckerKnown.v1", /^(other|same|consens)(,(other|same|consens)){0,2}$/),
+    plan_checker_depth: patternSetting("consensio.planCheckerDepth.v1", /^(answer|work|along)$/),
     plan_checker_claude: patternSetting("consensio.planCheckerClaude.v1", /^[\w.:-]{1,80}$/),
     plan_checker_chatgpt: patternSetting("consensio.planCheckerChatgpt.v1", /^[\w.:-]{1,80}$/),
   });

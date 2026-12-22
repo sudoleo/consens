@@ -77,10 +77,10 @@ export class App {
     await this.providers.start();
   }
 
-  welcome({ providers, checks, version, minimum_version: minimum }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
-    this.checks.welcome(checks);
+    this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
     for (const run of this.runs.running.values()) if (!allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
     this.downSince = 0;

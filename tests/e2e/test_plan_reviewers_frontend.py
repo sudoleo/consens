@@ -43,7 +43,7 @@ LISTS = {"chatgpt": GPT, "claude": CLAUDE}
 
 def mac(check=True, **providers):
     """ChatGPT tells no program how much of a plan is left (docs/connect.md): no usage there."""
-    return ({"check": True} if check else {}) | device(**{"claude": {**provider("claude"), "models": CLAUDE}, "chatgpt": {**provider("chatgpt"), "models": GPT, "usage": []}} | providers)
+    return ({"check": 1} if check else {}) | device(**{"claude": {**provider("claude"), "models": CLAUDE}, "chatgpt": {**provider("chatgpt"), "models": GPT, "usage": []}} | providers)
 
 CHIP = "#composerReviewers"
 TASK = "Der Export verliert bei großen Dateien die letzten Zeilen. Woran liegt das?"
