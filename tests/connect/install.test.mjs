@@ -12,6 +12,9 @@ import { locate, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
+import { accessOf } from "../../connect/app.mjs";
+import { pairingNumber } from "../../connect/proof.mjs";
+import { Browser } from "./browser.mjs";
 import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const CLI = path.resolve("connect/cli.mjs");
@@ -90,6 +93,71 @@ test("a code can be typed, and another account's connection is announced first",
   assert.match(printed.join("\n"), /ten characters[^]*other@example\.com/);
   assert.equal(readDevice(paths).account, "someone@example.com");
   await assert.rejects(pair({ paths, code: "AAAAA-AAAAA", base: server.base, ask: async () => "j" }), { code: "invalid_code" });
+});
+
+test("a browser is approved in the terminal only with a yes beside its number, and connecting works without", async (t) => {
+  assert.equal(pairingNumber("K7QXM-3PRTA", "00112233445566778899aabbccddeeff"), "9470 9092", "the example in docs/connect.md");
+  const browser = await Browser.make("Safari\u202e, Mac");
+  const number = pairingNumber("K7QXM-3PRTA", browser.id);
+  assert.notEqual(pairingNumber("K7QXM-3PRTB", browser.id), number);
+  assert.notEqual(pairingNumber("K7QXM-3PRTA", (await Browser.make()).id), number);
+  const pages = { ...account(), "/connect/pair/inspect": () => [200, { account: "someone@example.com", key: { spki: browser.spki, name: browser.name } }] };
+  const server = await FakeServer.open(t, { pages });
+  const connect = async (answers, more = {}) => {
+    const paths = place(t);
+    const asked = [];
+    const device = await pair({ paths, code: "k7qxm3prta", base: server.base, lang: "de", print: () => {}, ask: async (text) => { asked.push(text); return answers.shift() ?? null; }, ...more });
+    assert.equal(readDevice(paths)?.id, "d1", "connected all the same");
+    return [device.browser, asked];
+  };
+  const [approved, asked] = await connect(["j", "j"]);
+  assert.equal(approved.id, browser.id);
+  assert.ok(asked[1].includes(number) && asked[1].includes("Safari, Mac"));
+  // Enter, a no, no terminal, or typing a number instead of comparing it.
+  for (const answer of ["", "n", undefined, "0000 0000", number]) assert.equal((await connect(["j", answer]))[0], null, String(answer));
+  const [left, once] = await connect(["j", "j"], { browsers: false });
+  assert.deepEqual([left, once.length], [null, 1], "under the desktop app only the account is asked for here");
+});
+
+/** Types into the program as it ships, in a home without any provider program, so that nobody's real plan is asked. */
+const typed = (paths, base) => (args, input) => new Promise((resolve) => {
+  const env = { PATH: "/usr/bin:/bin", HOME: path.dirname(paths.home), CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
+  const child = spawn("python3", [path.resolve("tests/connect/terminal.py"), process.execPath, CLI, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let text = "";
+  child.stdout.on("data", (chunk) => { text += chunk; });
+  child.stdin.end(input.map((line) => `${line}\n`).join(""));
+  child.on("close", () => resolve(text));
+});
+
+test("connected anew: the program before ends first, and under the app nothing is granted here", { timeout: 60_000, skip: process.platform === "win32" }, async (t) => {
+  let id = 0;
+  const server = await FakeServer.open(t, { pages: { ...account(), "/connect/pair": () => { id += 1; return [201, { device_id: `d${id}`, token: TOKEN, account_key: KEY }]; } } });
+  const paths = place(t);
+  const type = typed(paths, server.base);
+  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "1"]);
+  const now = () => accessOf(paths, readDevice(paths));
+  assert.equal(now().most, "all");
+
+  const before = now();
+  const seen = [];
+  const door = await listen(paths, {
+    status: () => ({ online: true }),
+    stop: () => { seen.push(before.read().most); setTimeout(() => { door.close(); seen.push("gone", before.read().most); }, 300); return {}; },
+  });
+  await type(["pair", "K7QXM-3PRTA", "--no-service"], ["j", "3"]);
+  assert.deepEqual(seen, ["all", "gone", "all"], "nothing is written while it still runs");
+  assert.equal(now().most, "own");
+  assert.throws(() => before.grant("all"), { code: "access_denied" });
+  assert.equal(now().most, "own");
+
+  const written = JSON.stringify(now().read());
+  let reloaded = 0;
+  const app = await listen(paths, { status: () => ({ host: "desktop", online: true }), reload: () => { reloaded += 1; return {}; } });
+  t.after(() => app.close());
+  const text = await type(["pair", "K7QXM-3PRTA"], ["j"]);
+  assert.match(text, /fragt dich jetzt die consens-App/);
+  assert.ok(!text.includes("Ganzer Computer"));
+  assert.deepEqual([reloaded, JSON.stringify(now().read()), now().most], [1, written, ""]);
 });
 
 test("the mac service starts at login, comes back after a crash and stays away after a normal end", mac, (t) => {
@@ -203,11 +271,12 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   for (const dir of [folder, empty]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(folder, "mine.txt"), "x");
   const seed = () => {
-    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder });
+    writeJson(path.join(paths.accounts, "a", "chats", "c1", "chat.json"), { folder, sessions: { claude: { id: "s2", origin: folder } }, past: [{ provider: "claude", id: "s1", origin: "/u/shop" }] });
     writeJson(path.join(paths.accounts, "a", "chats", "c2", "chat.json"), { folder: empty });
     writeJson(paths.device, { token: TOKEN, account: "a@example.com", key: "c0".repeat(12), base: "https://consens.example" });
   };
   const forgotten = [];
+  const gone = [];
   let there = true;
   const told = [];
   const request = async (url, { method, headers }) => {
@@ -216,7 +285,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
     return new Response(null, { status: 204 });
   };
   const parts = {
-    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir) => forgotten.push(dir) },
+    paths, request, service: { ours: () => true, remove: async () => {} }, claude: { forget: (dir, sessions) => { forgotten.push(dir); sessions.forEach(({ id, origin }) => gone.push(`${id} ${origin}`)); } },
     account: { record: () => ({ refresh_token: "r" }), signOut: async () => true },
   };
   seed();
@@ -229,6 +298,7 @@ test("removing asks about the chats and leaves the user's own files", async (t) 
   there = false;
   assert.equal((await uninstall({ ...parts, chats: true })).listed, true);
   assert.ok(!fs.existsSync(paths.home) && !fs.existsSync(empty));
+  assert.deepEqual(gone, ["s1 /u/shop", `s2 ${folder}`]);
   assert.ok(fs.existsSync(path.join(folder, "mine.txt")));
   assert.deepEqual(forgotten.sort(), [empty, folder].sort());
 });

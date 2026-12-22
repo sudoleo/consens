@@ -29,7 +29,7 @@ const SHOWN_FOLDERS = 50;
 const KEPT_FOLDERS = 200;
 const DEVICES = 20;
 const FOLDER_ID = /^[0-9a-f]{12}$/;
-const EMPTY = { version: 1, most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [], chosen: null };
+const EMPTY = { version: 1, connection: "", most: "", folders: [], devices: [], nonces: {}, floor: 0, declined: [], chosen: null };
 
 const WORDS = {
   proof_required: "This computer needs a confirmation from an approved device.",
@@ -40,6 +40,8 @@ const WORDS = {
   project_fixed: "A chat keeps the folder it began with.",
   folder_unknown: "This folder is not known on the computer.",
   folder_gone: "This folder cannot be used any more.",
+  folder_needed: "This chat began without a folder. Start a new one for it.",
+  chat_unsigned: "This chat has messages without a confirmation. Start a new one for more access.",
   busy: "A question is already open at the computer.",
   declined: "This was declined at the computer.",
   invalid_request: "invalid_request",
@@ -78,17 +80,23 @@ export class Access {
     Object.assign(this, { file, device, home, own, clock, onChange, onLess });
     this.waiting = new Map();
     this.question = null;
+    // Read now, or a program that needs it only after the computer was connected anew would take itself for the new one.
+    try {
+      this.known = this.state;
+    } catch { /* Whoever asks for it hears why. */ }
   }
 
   /** Read once, then this program is the only one that writes it. A damaged file grants nothing; one that cannot be read now is an error, not an empty one. */
   get state() {
     if (!this.known) {
-      const found = readJson(this.file, {}, { damaged: {} });
+      const found = this.read();
+      this.base = madeFor(found);
+      const ours = !this.base || !this.device || this.base === this.device;
       const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
       this.known = {
-        ...EMPTY, most: LEVELS.includes(found?.most) ? found.most : "",
+        ...EMPTY, connection: this.base, most: ours && LEVELS.includes(found?.most) ? found.most : "",
         folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
-        devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
+        devices: list(ours && found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
         nonces: found?.nonces && typeof found.nonces === "object" ? found.nonces : {},
         floor: Number.isSafeInteger(found?.floor) ? found.floor : 0,
         chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
@@ -98,10 +106,23 @@ export class Access {
     return this.known;
   }
 
-  /** On the disk first: what is not written down did not happen. */
+  read() { return readJson(this.file, {}, { damaged: {} }); }
+
+  /**
+   * On the disk first: what is not written down did not happen. The file
+   * belongs to one connection. When the computer was connected anew, a program
+   * still working for the one before must not write its own state over it, and
+   * may do nothing more either.
+   */
   save(change) {
-    const next = { ...this.state, ...change };
+    const next = { ...this.state, ...change, connection: this.device || this.state.connection };
+    if (madeFor(this.read()) !== this.base) {
+      this.known = { ...EMPTY };
+      this.onLess();
+      no(409, "access_denied");
+    }
     writeJson(this.file, next);
+    this.base = next.connection;
     this.known = next;
     this.onChange();
   }
@@ -149,6 +170,9 @@ export class Access {
     const real = realFolder(place);
     return real === place && !blocked(real, { home: this.home, own: this.own });
   }
+
+  /** Asked again right before something is put there or begins there: `place` as `place()` returned it. */
+  intact(place) { return !place.path || this.usable(place); }
 
   /** The open question at the computer, for the page. */
   get asking() {
@@ -228,7 +252,10 @@ export class Access {
     const { id, access } = wanted && typeof wanted === "object" ? wanted : {};
     if (typeof id !== "string" || !(id === "" || FOLDER_ID.test(id)) || !LEVELS.includes(access)) no(422, "invalid_request");
     if (chat.turn_count && id !== before.id) no(409, "project_fixed", { project: publicProject(chat) });
+    if (chat.turn_count && !id && access === "folder") no(409, "folder_needed", { project: publicProject(chat) });
     if (above(access, "own") && !this.grants(access)) no(409, "access_denied");
+    // The next answer reads all that was said before, and somebody without a key may have said it.
+    if (chat.turn_count && above(access, before.access) && !chat.signed) no(409, "chat_unsigned", { project: publicProject(chat) });
     const folder = id ? this.state.folders.find((entry) => entry.id === id && !entry.removed) : null;
     if (!folder && (access === "folder" || (id && access === "all") || (id && !chat.turn_count))) no(409, "folder_unknown");
     if (folder && access !== "own" && !this.usable(folder)) no(409, "folder_gone");
@@ -257,6 +284,22 @@ export class Access {
       ...(folder ? { folders: this.state.folders.map((other) => (other.id === folder ? { ...other, used_at: now } : other)) } : {}),
     });
     return key;
+  }
+
+  /**
+   * `admit` for what somebody says in a chat: `device` is the key it needed,
+   * `signed` whether it had one, also where none is needed. One that is wrong
+   * there is no reason to refuse the message, it just counts for nothing.
+   */
+  enter(request, needs) {
+    const device = this.admit(request, needs);
+    if (device) return { device, signed: true };
+    try {
+      return { device, signed: Boolean(this.admit(request, { always: true })) };
+    } catch (error) {
+      if (error instanceof Refusal) return { device, signed: false };
+      throw error;
+    }
   }
 
   verify({ action, json }, { id, spki }) {
@@ -344,5 +387,8 @@ export class Access {
     };
   }
 }
+
+/** Whose connection wrote the file, "" for none. */
+const madeFor = (found) => (typeof found?.connection === "string" ? found.connection : "");
 
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);

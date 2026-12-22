@@ -13,7 +13,7 @@ import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { within } from "./places.mjs";
-import { deriveTitle } from "./store.mjs";
+import { deriveTitle, sessionsOf } from "./store.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
@@ -89,7 +89,7 @@ export class Runs {
     run.finished = run.work();
   }
 
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "" }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "", signed = false }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const { path: folder, ...project } = place;
@@ -108,7 +108,7 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, project, ...(keyed({ ...chat, project }) ? { keyed: true } : {}), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...chat, project, ...(keyed({ ...chat, project }) ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
     };
     this.store.save(chat);
@@ -152,6 +152,7 @@ export class Runs {
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
       const ended = () => Boolean(run.stopping || run.over);
+      this.intact(run);
       const copy = async () => {
         const job = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: ended });
         if (run.over) this.undo?.finish(job);
@@ -161,6 +162,7 @@ export class Runs {
       // In a folder of the person's own, an attachment is a change like any other and goes with the rest.
       if (place.path) await copy();
       if (ended()) return stopped();
+      this.intact(run);
       for (const file of turn.attachments || []) {
         const source = this.store.path(run.chat, "files", file.id);
         file.placed = placeAttachment(folder, file, source);
@@ -189,6 +191,11 @@ export class Runs {
     }
   }
 
+  /** The copy, a place in the queue and a sign-in all take time, and the folder can be another one afterwards. */
+  intact({ place }) {
+    if (!this.access.intact(place)) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+  }
+
   showHold(run, hold, { id, state, ...more }) {
     run.live.record("hold", hold ? { type: "hold", hold } : { type: "hold", hold: null, id, decision: state });
     run.writer.hold(id || hold.id, { state, ...more });
@@ -213,9 +220,11 @@ export class Runs {
     const run = this.running.get(chatId);
     if (!run?.holds || run.request !== request || run.stopping) return "gone";
     // The same click again, because its first answer got lost on the way.
-    if (run.decided?.id === id && run.decided.action === answer.action) return "";
+    const { action, choice, choices, text } = answer;
+    const said = JSON.stringify([id, action, choice, choices, action === "steer" ? text : undefined]);
+    if (run.decided === said) return "";
     const wrong = run.holds.decide(id, answer);
-    if (!wrong) run.decided = { id, action: answer.action };
+    if (!wrong) run.decided = said;
     return wrong;
   }
 
@@ -234,13 +243,20 @@ export class Runs {
     if (this.warm?.chat === chatId && above(this.warm.place.access, access)) this.closeWarm();
   }
 
+  /** Somebody said something in this chat without a signature. It stays on the access it has. */
+  unsigned(chatId) {
+    const chat = this.store.get(chatId);
+    if (chat?.signed) this.store.save({ ...chat, signed: false });
+  }
+
   folder(chatId) {
     const chat = this.store.get(chatId);
     if (chat.folder && openWorkspace(this.files, chat.folder)) return chat.folder;
     const folder = createWorkspace(this.files, chat.title);
     // A provider's session belongs to the folder it began in.
     this.closeWarm();
-    this.store.save({ ...this.store.get(chatId), folder, sessions: {} });
+    const now = this.store.get(chatId);
+    this.store.save({ ...now, folder, sessions: {}, past: sessionsOf(now) });
     return folder;
   }
 
@@ -251,7 +267,14 @@ export class Runs {
 
   remember(chatId, provider, session) {
     const chat = this.store.get(chatId);
-    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
+    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session }, past: sessionsOf(chat) });
+  }
+
+  /** Known as soon as the provider program says so: cut off before its end, its record is there all the same. */
+  began(chatId, provider, id, origin) {
+    const chat = this.store.get(chatId);
+    const past = chat ? sessionsOf(chat) : [];
+    if (chat && !past.some((known) => known.id === id && known.origin === origin)) this.store.keep({ ...chat, past: [...past, { provider, id, origin }] });
   }
 
   async ask(run, folder) {
@@ -271,6 +294,7 @@ export class Runs {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
       entry = { key, chat: chatId, provider, tmp, place, session: null };
       const opening = this.drivers[provider].open({
@@ -298,6 +322,12 @@ export class Runs {
       this.discard(entry);
       return { k: "failed", code: "interrupted" };
     }
+    try {
+      this.intact(run);
+    } catch (error) {
+      this.discard(entry);
+      throw error;
+    }
     run.session = entry.session;
     run.entry = entry;
     if (run.stopping) return { k: "failed", code: run.stopping };
@@ -316,7 +346,8 @@ export class Runs {
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
-      if (run.over || event.k === "limits") return;
+      if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      if (run.over || event.k === "limits" || event.k === "session") return;
       if (event.k === "wrote") {
         if (run.changing) this.undo.wrote(run.changing, event.steps);
         return;
@@ -330,6 +361,7 @@ export class Runs {
     }));
     const result = await Promise.race([asking, given]);
     if (result.session) {
+      this.began(chatId, provider, result.session, folder);
       const read = result.k === "done" || result.code === "cancelled";
       this.remember(chatId, provider, { id: result.session, origin, seen: read ? turn.position : known?.seen || 0 });
     }
@@ -455,7 +487,11 @@ export class Runs {
   close(chat, turn, failure) {
     const now = new Date().toISOString();
     turn.updated_at = now;
-    for (const item of turn.agent_activity) if (item.kind === "tool" && item.status === "running") item.status = failure ? "cancelled" : "succeeded";
+    for (const item of turn.agent_activity) {
+      if (item.kind === "tool" && item.status === "running") item.status = failure ? "cancelled" : "succeeded";
+      // Only after a crash: nobody can answer it any more.
+      if (item.kind === "hold" && item.state === "waiting") item.state = "over";
+    }
     if (failure) {
       const code = FAILURES[failure.code] ? failure.code : "provider_error";
       const resetsAt = iso(failure.resets_at);

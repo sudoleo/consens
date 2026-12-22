@@ -213,7 +213,27 @@ class FirestoreConnectDevices:
             return {"status": "expired"}
         if item.get("device_id"):
             return {"status": "connected", "device_id": item["device_id"]}
-        return {"status": "waiting" if _live(item, now or _utcnow()) else "expired"}
+        if _live(item, now or _utcnow()):
+            return {"status": "waiting"}
+        self.cancel_pairing(uid, pairing_id, now=now)
+        return {"status": "expired"}
+
+    def cancel_pairing(self, uid: str, pairing_id: str, *, now: datetime | None = None) -> None:
+        """Nobody waits for this code any more: it goes, and the browser's name
+        and key with it. One already used stays as the answer to its page."""
+        uid = _validate_uid(uid)
+        now = now or _utcnow()
+
+        def operation(transaction):
+            devices, pairings = _slots(self._slots_ref(uid).get(transaction=transaction))
+            code_hash = pairings.get(str(pairing_id or ""), {}).get("code_hash")
+            if not code_hash:
+                return
+            del pairings[str(pairing_id)]
+            transaction.delete(self._pairing_ref(code_hash))
+            self._write_slots(transaction, uid, devices, pairings, now)
+
+        self._transaction(operation)
 
     # --- devices ------------------------------------------------------------
 
@@ -330,6 +350,21 @@ class FirestoreConnectDevices:
             return operation(tx)
 
         return run(transaction)
+
+
+def cleanup_expired_pairings(db=None, *, now: datetime | None = None, max_docs: int = 500) -> int:
+    """Codes of pages that were closed without a word (retention_maintenance.py, hourly)."""
+    if db is None:
+        from app.core.security import db_firestore
+
+        db = db_firestore
+    query = db.collection(PAIRINGS_COLLECTION).where(
+        filter=FieldFilter("expires_at", "<=", now or _utcnow())).limit(max_docs)
+    deleted = 0
+    for snapshot in query.stream():
+        snapshot.reference.delete()
+        deleted += 1
+    return deleted
 
 
 def delete_for_account(db, uid: str) -> None:

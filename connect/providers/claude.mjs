@@ -159,6 +159,7 @@ export class ClaudeTurn {
     if (event.parent_tool_use_id) return;
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;
+      if (this.session) this.emit({ k: "session", id: this.session });
       this.model = event.model || this.model;
     } else if (event.type === "system" && event.subtype === "status" && event.status === "compacting") this.emit({ k: "compact", state: "compacting" });
     else if (event.type === "system" && event.subtype === "compact_boundary") this.emit({ k: "compact", state: "compacted" });

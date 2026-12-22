@@ -12493,7 +12493,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
   `access…`, `…/hold`, `…/changes`, `…/undo` und `…/redo` nur durch. Erteilen kann er
   nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
-  (`connect/access.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
+  (`connect/access.mjs`). Läuft die
+  App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
+  Weniger an (`onlyLess` in `connect/person.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -13797,8 +13799,9 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   Projekten arbeiten). Trennen und Kontolöschung löschen
   das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
   `created_at`, `expires_at`, bei Codes für die App `challenge`, `key` (öffentlicher Schlüssel und Name des
-  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch oder mit einer der nächsten
-  Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
+  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch, beim Abbruch, nach
+  Ablauf (wenn die Seite fragt, sonst stündlich in `retention_maintenance.py`) oder mit
+  einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
 - `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,

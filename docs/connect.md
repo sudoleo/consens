@@ -96,8 +96,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Geheimnisses) gilt der Code nur zusammen mit diesem Geheimnis: `inspect` und
    `pair` verlangen es dann als `verifier`, sonst `invalid_code`. So bindet ihn die
    App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne. Mit
-   `{key: {spki, name}}` ist der Browser am neuen Rechner gleich
-   [freigegeben](#unterschrift).
+   `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
+   [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
+   [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
    SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
    Programm im Terminal danach. Befehle:
@@ -115,6 +116,35 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id`.
+
+Ein Programm aus dem Terminal, das hier noch mit der vorigen Verbindung läuft, endet,
+bevor die neue etwas erteilt. Läuft die App, übernimmt sie die neue Verbindung und fragt
+selbst nach der Stufe; das Terminal erteilt dann nichts.
+
+### Die Zahl beim Verbinden
+
+Wer eine Zeile fürs Terminal ausführt, soll damit nicht den Browser eines anderen
+freigeben. Hat die Seite beim Holen des Codes `key` mitgeschickt, zeigt sie deshalb neben
+der Zeile acht Ziffern (`1234 5678`), und das Terminal zeigt sie auch:
+
+```
+key  = Kennung des Browsers wie bei „Unterschrift“ (32 Hex-Zeichen)
+hash = SHA-256(JSON.stringify(["consens-pair-1", code, key]))      // code als "XXXXX-XXXXX"
+zahl = (die ersten 6 Bytes von hash als Zahl, höchstwertiges zuerst) % 100000000, mit Nullen auf 8 Stellen
+```
+
+Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 9092`.
+
+- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann kein
+  Außenstehender einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
+- Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
+  Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
+  sie keine.
+- Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
+  Zahl. Nur ein ausdrückliches Ja gibt ihn frei. Verbunden ist der Computer auch ohne;
+  der Browser fragt dann später wie jedes andere [Gerät](#unterschrift).
+- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
+  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
 
 Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 `invalid_code`). Grenze: 10 Versuche je Minute und Adresse, für `inspect` und
@@ -424,7 +454,8 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full | review_unreadable`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+too_large | disk_full | folder_gone | review_unreadable`. `folder_gone`: Der Ordner war bei
+der Frage noch gut, beim Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
@@ -689,6 +720,22 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 einmal nach dem Update. Bis dahin gilt `own`. Der Server und die Seite können sie
 nicht setzen, es gibt dafür keine Route.
 
+Die Datei gehört zu einer Verbindung (`connection`, die Kennung des Computers bei
+consens). Nach dem neuen Verbinden gilt nichts, was unter der vorigen erteilt war, nur die
+Ordnerliste bleibt. Ein Programm, das noch mit der vorigen arbeitet, schreibt die Datei
+nicht mehr, und seine Rechte enden.
+
+**Welche Ordner gehen.** Nie: Laufwerke, Benutzerordner, Systemordner, Ordner mit Programmen
+oder Schlüsseln, und kein Ordner, der einen davon enthält; ebenso die für alle Benutzer
+gemeinsamen (temporäre Ordner, `/Users/Shared`, `C:\Users\Public`). Ein Ordner darin geht
+bei den gemeinsamen. Geprüft wird der echte Pfad, beim Wählen, bei jeder Nachricht und
+noch einmal, unmittelbar bevor Anhänge abgelegt werden und das Anbieterprogramm beginnt.
+
+**Was auf `folder` niemand schreibt:** Dateien, die spätere Antworten oder Git steuern
+(`CLAUDE.md`, `AGENTS.md`, `.claude`, `.git`, `.husky` und ähnliche, `STEERING_FILES` und
+`GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
+für ein Repository hält, auch ohne den Namen `.git`.
+
 **Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
 hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
 führt genau diesen aus. Bloßes Lesen im Ordner des Chats (`ls`, `cat`, `rg` ohne
@@ -781,9 +828,10 @@ state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern
 `1234 5678`), die Seite zeigt denselben. Der Computer würfelt ihn, damit niemand einen
 Schlüssel passend zu einem Code suchen kann. Die Anfrage gilt 15 Minuten, höchstens
 drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
-`declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, ist gleich freigegeben: `POST
+`declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
-gibt es dem Programm mit `account` zurück. `DELETE /agent/connect/pairings/{pairing_id}`
+gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die
+[Zahl](#die-zahl-beim-verbinden). `DELETE /agent/connect/pairings/{pairing_id}`
 bricht ab und löscht Code, Schlüssel und Browsernamen sofort (200, auch wenn es sie nicht mehr
 gibt); die Seite ruft es, wenn jemand das Koppeln schließt. Ein abgelaufener Code
 verschwindet, sobald die Seite nach ihm fragt oder das Konto den nächsten holt.
@@ -834,7 +882,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder} | {kind: "network", host},
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host},
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -842,6 +890,9 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 - `command` ist der ganze Befehl aus der Anfrage des Anbieterprogramms. `why` stammt
   von der KI und ist nur Beiwerk. Unsichtbare Zeichen im Befehl zeigt die Seite an,
   statt sie wegzulassen.
+- `folder` ist relativ zum Ordner des Chats, leer für ihn selbst. Mit `outside: true` will der
+  Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
+  Ordners“. Den Pfad zeigt nur der Computer.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Eine offene Rückfrage steht auch in `running.hold` von `GET …/conversation`, und
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
@@ -881,7 +932,16 @@ nur als Text, den Befehl ganz und in fester Schrift.
 
 **Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
 `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
-sonst schreibt der Befehl die Datei. `pair` fragt nach der Adresse des Kontos auch nach
+sonst schreibt der Befehl die Datei.
+
+**Wer dort entscheidet.** Läuft die App, kommen ein Ja und alles, was mehr erlaubt, nur aus
+ihrem Fenster: Die Leitung zwischen App und Programm steht keinem anderen Programm offen.
+Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
+verweist es auf das Fenster (`window`). Ohne die App entscheidet das Terminal, also wer mit
+dem Benutzerkonto dieses Computers arbeitet, und dazu gehören auch die Programme, die
+unter ihm laufen. Wer das trennen will, nimmt die App.
+
+`pair` fragt nach der Adresse des Kontos auch nach
 der Stufe (Enter = „Ganzer Computer“).
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
@@ -891,7 +951,7 @@ pairing: {step: "confirm", account, browser, error}   // browser: Name des Brows
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
 person: null | {most, question: "" | "access" | "folder",
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
-  holds: [{chat, request, provider, title, hold}]}    // hold wie oben
+  holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
@@ -907,7 +967,7 @@ fragt später) und `person <JSON>` in einer Zeile:
 | `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
 
 `error`: leer, `missing`, `blocked`, `remote` (Ordner), `over` (hat sich erledigt),
-`invalid`, `disk_full`, `failed`. Ein Fenster öffnet sich bei `question`, bei `waiting`
+`invalid`, `disk_full`, `failed`, im Terminal auch `window` (das geht nur im Fenster der App). Ein Fenster öffnet sich bei `question`, bei `waiting`
 und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
 der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
 

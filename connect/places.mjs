@@ -12,8 +12,15 @@ import { run } from "./process.mjs";
 const SYSTEM = {
   darwin: ["/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/opt", "/dev", "/cores", "/private/etc", "/private/var"],
   linux: ["/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/boot", "/dev", "/proc", "/sys", "/run", "/var", "/opt", "/root", "/snap"],
-  win32: ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"].map((name) => process.env[name]).filter(Boolean),
+  win32: [
+    ...["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"].map((name) => process.env[name]).filter(Boolean),
+    "C:\\Windows", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\ProgramData",
+  ],
 };
+/** Where the users' own folders lie side by side, with one for all of them. */
+const USERS = { darwin: "/Users", linux: "/home", win32: path.dirname(process.env.PUBLIC || "C:\\Users\\Public") }[process.platform];
+/** Everybody's: no folder for a chat as a whole, but one in it is like any other. */
+const SHARED = { darwin: ["/private/tmp"], linux: ["/tmp", "/var/tmp", "/dev/shm"] }[process.platform] || [];
 /** The first name below the user's folder: programs and what they keep, not documents. */
 const PROGRAMS = new Set(["library", "appdata", "application data", "applications", "snap"]);
 /** Whoever may write there decides what the user's own programs do, or reads their keys. */
@@ -56,7 +63,7 @@ function driveRoot(real) {
 
 function cloudRoot(parts) {
   const [first, second, third, ...rest] = parts;
-  if (parts.length === 1) return CLOUD.test(first);
+  if (parts.length === 1) return CLOUD.test(first) || fold(first) === "library";
   if (fold(first) !== "library") return false;
   if (fold(second) === "mobile documents") return !third || !rest.length;
   if (fold(second) === "cloudstorage") return !third || !rest.length || (rest.length === 1 && CLOUD_ROOTS.has(rest[0].toLowerCase()));
@@ -66,13 +73,16 @@ function cloudRoot(parts) {
 /** Whether a real path is a place no chat gets. `own`: this program's folders. */
 export function blocked(real, { home = os.homedir(), own = [] } = {}) {
   const ours = [home, ...own].map((folder) => realFolder(folder) || folder);
+  const temporary = realFolder(os.tmpdir());
+  if ([...SYSTEM[process.platform] || [], ...SHARED, temporary].some((folder) => folder && within(real, folder))) return true;
+  if (USERS && (samePath(real, USERS) || samePath(path.dirname(real), USERS))) return true;
   if (driveRoot(real) || ours.some((folder) => within(real, folder)) || ours.slice(1).some((folder) => within(folder, real))) return true;
   if (real.split(path.sep).some((part) => KEYS.has(part.toLowerCase()))) return true;
   if (within(ours[0], real)) {
     const parts = path.relative(fold(ours[0]), fold(real)).split(path.sep);
     if (cloudRoot(parts)) return true;
     if (parts[0].startsWith(".") || (PROGRAMS.has(parts[0]) && parts[0] !== "library")) return true;
-  } else if (!within(realFolder(os.tmpdir()), real) && SYSTEM[process.platform]?.some((folder) => within(folder, real))) return true;
+  } else if (!within(temporary, real) && SYSTEM[process.platform]?.some((folder) => within(folder, real))) return true;
   return MARKS_OF_A_HOME.some((name) => fs.lstatSync(path.join(real, name), { throwIfNoEntry: false }));
 }
 
