@@ -316,7 +316,8 @@
       redraw(check);
       announce("Reviewing the answer…");
       try {
-        const review = await (own ? startOwn(check, id, own) : startConsens(check, id));
+        check.begun = own ? startOwn(check, id, own) : startConsens(check, id);
+        const review = await check.begun;
         if (current() && review !== undefined) check.review = review;
       } catch (error) {
         if (!current()) return;
@@ -389,6 +390,9 @@
     const { source, request_id: id } = check.review;
     check.stopping = true;
     redraw(check);
+    // One that overtook the start would find nothing to stop.
+    await Promise.resolve(check.begun).catch(() => {});
+    if (!running(check) || check.review.request_id !== id) return;
     try {
       await (source === "consens" ? App.connect.request("POST", `${atConsens(id)}/stop`)
         : App.connect.request("POST", `${base(check)}/agent/chats/${check.chat}/requests/${encodeURIComponent(id)}/stop`, {}));

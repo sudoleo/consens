@@ -197,6 +197,25 @@ it('stops at consens, and asks for nothing without a yes to the providers', asyn
   expect([refused.calls, refused.running()]).toEqual([[], false]);
 });
 
+it('lets a stop wait for the start it belongs to', async () => {
+  const { button, state, calls, row, words } = await boot();
+  let begin, id;
+  state.answer = (method, path, body) => {
+    if (path === REVIEW) { id = body.client_request_id; return new Promise(resolve => { begin = resolve; }); }
+    if (method === 'POST') return [202, {}];
+    return [200, { known: true, done: true, events: [{ seq: 2, data: { review: review({ source: 'plan', request_id: id, status: 'cancelled' }) } }] }];
+  };
+  button().click();
+  await vi.waitFor(() => expect(begin).toBeDefined());
+  row.querySelector('.plan-check-stop').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(calls).toHaveLength(1);
+  begin(new Response(new ReadableStream({}), { headers: { 'Content-Type': 'text/event-stream' } }));
+  await vi.waitFor(() => expect(button()?.textContent).toBe('Have Claude check this'));
+  expect(calls[1].slice(0, 2)).toEqual(['POST', `/connect/d/${DEVICE}/agent/chats/${CHAT}/requests/${id}/stop`]);
+  expect(words()).toBe('');
+});
+
 it('believes the computer no more than a model: known fields, no other address than the web', async () => {
   const { w } = await boot();
   const read = w.App.planReview.read(review({ status: 'succeeded', html: '<b>', audit: { ...found, feedback: { status: 'running' },

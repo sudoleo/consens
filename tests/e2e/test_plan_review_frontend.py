@@ -172,7 +172,8 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         shot(page, f"1-knopf-{suffix(view)}")
         assert not computer.asked
         before = places(page)
-        press(page, OTHERS).click()
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            press(page, OTHERS).click()
         expect(line).to_have_text("Antwort wird geprüft…")
         expect(hint).to_have_text(HINT)
         expect(press(page, "Stoppen")).to_be_visible()
@@ -231,7 +232,8 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         expect(press(page, OTHERS)).to_have_count(0)
         expect(page.locator(".plan-check-hint")).to_have_count(0)
         shot(page, f"5-zweites-abo-{suffix(view)}")
-        press(page, CLAUDE).click()
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            press(page, CLAUDE).click()
         expect(page.locator(".plan-check-run")).to_have_text("Antwort wird geprüft…")
         computer.end(found=False, who=(OPUS,))
         words = page.locator("#agentAnswer").get_by_text("Keine Einwände", exact=True)
@@ -301,9 +303,9 @@ def test_stop_and_failure_leave_the_answer_and_a_new_click(browser, phase4_serve
         expect(press(page, "Have Claude check this")).to_be_focused()
         expect(words).to_have_count(0)
 
-        press(page, "Have Claude check this").click()
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            press(page, "Have Claude check this").click()
         expect(page.locator(".plan-check-run")).to_be_visible()
-        page.wait_for_timeout(500)
         computer.end("failed", who=(OPUS,), code="review_unreadable", error="x")
         expect(words).to_have_text("The check didn’t work.")
         expect(page.locator("#answerStatus")).to_have_text("The check didn’t work.")
