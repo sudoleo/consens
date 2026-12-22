@@ -23,6 +23,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, WebSocke
 from firebase_admin import auth
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.requests import ClientDisconnect
+from starlette.responses import Response
 
 from app.core import config as cfg
 from app.core.observability import safe_exception
@@ -376,6 +377,28 @@ def _mail_new_computer(uid: str, name: str) -> None:
         logging.warning("Connect mail not sent category=%s", safe_exception(exc))
 
 
+@router.delete("/connect/device", status_code=204)
+@limiter.limit("20/minute")
+def leave(request: Request):
+    """The computer removes itself. One answer for every token, so that nobody
+    learns whether theirs was one, and for every repetition. Also while the
+    plans are closed: taking access away is always possible."""
+    try:
+        token_hash = hash_token(_bearer(request.headers.get("authorization")))
+    except InvalidToken:
+        return Response(status_code=204)
+    # First: a removal that ended before its line did is made good by the next.
+    line = hub.of_token(token_hash)
+    try:
+        device = devices.leave(token_hash) or (line.device if line else None)
+    except Exception as exc:
+        raise _unavailable("leave", exc) from None
+    if device is not None:
+        hub.drop(device.uid, device.device_id, "revoked")
+        logging.info("Connect computer left device=%s", device.device_id)
+    return Response(status_code=204)
+
+
 @router.get("/connect/profile")
 @limiter.limit("60/minute")
 async def computer_profile(request: Request):
@@ -498,7 +521,7 @@ async def computer_line(websocket: WebSocket):
         hub.unregister(line)
         line.lost()
         logging.info("Connect line closed device=%s", device.device_id)
-        await asyncio.shield(_save(device, line.unsaved))
+        await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}))
 
 
 async def _welcome(line: Line, providers) -> None:
@@ -522,8 +545,9 @@ async def _listen(line: Line) -> None:
         kind = message["t"]
         if kind == "providers":
             said = connect_state.providers_of(message.get("providers"))
-            if said != line.providers:
-                line.providers = line.unsaved["providers"] = said
+            if not connect_state.same_news(line.providers, said):
+                line.unsaved["providers"] = said
+            line.providers = said
         elif kind in {"res", "chunk", "end", "pull"} and not line.receive(message):
             await line.end("protocol")
             return
@@ -582,7 +606,7 @@ async def _keep(line: Line) -> None:
             await _in_background(_read_ahead, line.device.uid)
         if (recheck or line.unsaved) and line.device.device_id not in _saved:
             # The list of models stays shown while the computer is off.
-            fields, line.unsaved = line.unsaved, {}
+            fields, line.unsaved = {**line.unsaved, "providers": line.providers}, {}
             await _save(line.device, fields)
         await asyncio.sleep(ACCESS_SECONDS)
 

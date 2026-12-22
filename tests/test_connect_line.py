@@ -275,6 +275,43 @@ def test_the_list_names_the_apps_there_are_and_only_over_https(server, monkeypat
         assert set(apps()) == {"mac"}, wrong
 
 
+def test_a_computer_removes_itself_with_its_token_as_often_as_it_likes(server, monkeypatch):
+    computer, other = server.connected(), server.connected()
+    leave = lambda token: server.client.delete("/connect/device", headers={"Authorization": f"Bearer {token}"})  # noqa: E731
+    # Nobody learns from the answer whether a token was one.
+    strangers = [leave("cns_dev_" + "x" * 43), leave("x"), leave(UID), server.client.delete("/connect/device"),
+                 server.client.delete("/connect/device", headers={"Cookie": f"session={computer.token}"})]
+    assert len(server.repo.list(UID)) == 2
+    waiting = server.ask(computer, "GET", "bookmarks")
+    computer.next("req")
+    # Taking access away works with the plans closed, too, and for a blocked account.
+    server.inactive.add(UID)
+    answers = [leave(computer.token) for _ in range(3)]
+    assert {(answer.status_code, answer.content) for answer in answers + strangers} == {(204, b"")}
+    assert answers[0].headers["cache-control"] == "private, no-store"
+    assert computer.bye() == "revoked" and waiting.result(5).json()["code"] == "device_offline"
+    assert [row["id"] for row in server.repo.list(UID)] == [other.id]
+    assert Computer(server, computer.token, hello=False).bye() == "revoked"
+    assert server.ask(computer, "GET", "bookmarks").result(5).status_code == 404
+    assert server.hub.get(UID, other.id) is not None
+    server.inactive.clear()
+    monkeypatch.setenv("CONNECT_ACCESS", "off")
+    assert leave(other.token).status_code == 204 and server.repo.list(UID) == []
+
+
+def test_a_computer_that_repeats_its_goodbye_also_ends_a_line_left_open(server, monkeypatch):
+    computer = server.connected()
+    leave = lambda: server.client.delete("/connect/device", headers={"Authorization": f"Bearer {computer.token}"})  # noqa: E731
+    with monkeypatch.context() as broken:
+        broken.setattr(server.db, "run_transaction", lambda operation: 1 / 0)
+        assert leave().status_code == 503 and len(server.repo.list(UID)) == 1
+    # Gone from the database, by a process that ended before it could end the line.
+    server.repo.remove(UID, computer.id)
+    assert leave().status_code == 204 and computer.bye() == "revoked"
+    limiter.reset()
+    assert [leave().status_code for _ in range(21)][-1] == 429
+
+
 def test_only_chatgpt_can_be_signed_in_to_from_the_page(server):
     computer = server.connected()
     path = f"/agent/connect/devices/{computer.id}/providers"
@@ -542,6 +579,19 @@ def test_a_program_that_repeats_itself_writes_nothing(server, monkeypatch):
         computer.send(t="providers", providers={"chatgpt": {"state": "ready", "plan": f"p{number}"}})
         time.sleep(0.06)
     until(lambda: server.repo.list(UID)[0]["providers"]["chatgpt"]["plan"] == "p11")
+    # That a reading is fresh is shown at once and stored with the next thing worth storing.
+    time.sleep(0.6)
+    count, at = len(writes), ""
+    for second in range(12):
+        at = f"2026-12-22T10:00:{second:02}+00:00"
+        computer.send(t="providers", providers={"chatgpt": {"state": "ready", "plan": "p11", "usage_at": at}})
+        time.sleep(0.06)
+    until(lambda: server.hub.get(UID, computer.id).providers["chatgpt"]["usage_at"] == at)
+    listed = server.client.get("/agent/connect", headers=headers()).json()["devices"][0]
+    assert listed["providers"]["chatgpt"]["usage_at"] == at and len(writes) == count
+    computer.close()
+    until(lambda: server.repo.list(UID)[0]["providers"]["chatgpt"]["usage_at"] == at)
+    del writes[count:]
     assert len(writes) <= 4 and all(later - earlier >= 0.4 for earlier, later in zip(writes, writes[1:]))
 
 
@@ -555,6 +605,7 @@ def test_a_program_that_repeats_itself_writes_nothing(server, monkeypatch):
     ("GET", f"agent/chats/{CHAT}/live?request_id=r%3A1&after=7", None),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/stop", None), ("POST", f"agent/chats/{CHAT}/requests/r.1/notes", {"text": "x"}),
     ("POST", f"agent/chats/{CHAT}/requests/r-1/notes/{NOTE}/now", None), ("GET", f"files/{CHAT}", None),
+    ("POST", "usage", {}),
 ])
 def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, method, path, body):
     computer = server.connected()
@@ -573,7 +624,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", ""), ("GET", "bookmarks/"), ("GET", "bookmarks%2F" + CHAT), ("GET", f"files/{CHAT}/..%2f..%2fetc"),
     ("GET", f"files/{CHAT}%252F{FILE}"), ("GET", f"files/{CHAT}/%2e%2e"), ("GET", f"files/{CHAT}//{FILE}"), ("PUT", "bookmarks"),
-    ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
+    ("GET", "usage"), ("POST", "usage/claude"), ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
     ("POST", "bookmarks"), ("GET", "agent"), ("GET", "device.json"), ("POST", f"agent/chats/{CHAT}/requests/a..b/stop"),
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
@@ -609,7 +660,8 @@ def test_a_foreign_and_an_unknown_computer_look_the_same(server):
 
 @pytest.mark.parametrize(("status", "type", "expected"), [
     (200, "text/html", 502), (200, None, 502), (401, "application/json", 502), (302, "application/json", 502),
-    (True, "application/json", 502), (409, "application/json", 409), (204, "", 204), (200, "text/event-stream", 502),
+    (True, "application/json", 502), (409, "application/json", 409), (204, "", 204), (202, "application/json", 202),
+    (200, "text/event-stream", 502),
 ])
 def test_only_known_statuses_and_types_come_back(server, status, type, expected):
     computer = server.connected()

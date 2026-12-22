@@ -210,8 +210,8 @@ def test_what_a_computer_says_is_cut_to_its_form():
                    "models": [{"id": "opus", "label": "Opus\x00 5.6 " + "x" * 200, "efforts": ["low", "LOW DOWN", 3], "default": 1},
                               {"id": "opus"}, {"id": "<script>"}, "x", *({"id": f"m{i}"} for i in range(80))],
                    "usage": [{"window": "five_hour", "used": 7, "resets_at": "2026-12-22T18:00:00+01:00"},
-                             {"window": "seven_day", "used": float("nan")}, {"window": "year", "used": 0}], "secret": "x"},
-        "chatgpt": {"state": ["ready"], "detail": "limit_reached", "account": "s…e@e…e.com", "usage": 3},
+                             {"window": "seven_day", "used": float("nan")}, {"window": "year", "used": 0}], "usage_at": "2026-12-22T10:00:00.123Z", "secret": "x"},
+        "chatgpt": {"state": ["ready"], "detail": "limit_reached", "account": "s…e@e…e.com", "usage": 3, "usage_at": "soon"},
         "gemini": {"state": "ready"}})
     claude, chatgpt = said["claude"], said["chatgpt"]
     assert set(said) == {"claude", "chatgpt"} and "secret" not in claude
@@ -219,6 +219,8 @@ def test_what_a_computer_says_is_cut_to_its_form():
     assert claude["models"][0]["efforts"] == ["low"] and claude["models"][0]["default"] is False
     assert len(claude["models"]) == 30 and len(claude["models"][0]["label"]) <= 80
     assert claude["usage"] == [{"window": "five_hour", "used": 1.0, "resets_at": "2026-12-22T17:00:00+00:00"}]
-    assert chatgpt == {"state": "error", "detail": "limit_reached", "account": "s…e@e…e.com", "plan": "", "models": [], "usage": []}
+    assert chatgpt == {"state": "error", "detail": "limit_reached", "account": "s…e@e…e.com", "plan": "", "models": [], "usage": [],
+                       "usage_at": ""}
+    assert claude["usage_at"] == "2026-12-22T10:00:00.123000+00:00"
     assert connect_state.providers_of([1]) == {}
     assert connect_state.outdated("0.9.9") and connect_state.outdated(None) and not connect_state.outdated("1.0.0")

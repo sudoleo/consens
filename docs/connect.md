@@ -102,6 +102,13 @@ Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 `pair` zusammen. Der sechste Rechner bekommt 409 `too_many_computers`. Für jeden
 neuen Rechner geht eine Mail an das Konto.
 
+`DELETE /connect/device` (Geräte-Token) → 204: Der Computer trennt sich selbst.
+Eintrag und Token sind sofort weg, eine offene Leitung endet mit `bye revoked`. Auch
+ein unbekanntes, ungültiges oder schon entferntes Token bekommt 204, damit niemand
+erfährt, ob es eines war; der Aufruf lässt sich also wiederholen. Er geht auch bei
+geschlossenem Schalter, höchstens 20-mal je Minute und Adresse. 503 heißt: nicht
+getrennt, später noch einmal.
+
 Weitere Routen (angemeldet): `GET /agent/connect` → `{enabled, providers,
 devices: [Device], apps: {mac?, windows?}}`; `DELETE /agent/connect/devices/{id}`;
 `PATCH /agent/connect/devices/{id} {name}`;
@@ -210,7 +217,7 @@ Logs: Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
 `device_offline`, sofort. Ein fremder Rechner ist 404 `not_found` wie ein
 unbekannter.
 
-- **Status**: 200, 201, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
+- **Status**: 200, 201, 202, 204, 400, 403, 404, 409, 410, 413, 415, 422, 429, 500, 502,
   503. Jeder andere wird 502 `provider_error`; 401 würde den Nutzer bei consens
   abmelden.
 - **Typ**: `application/json`, für `POST /agent` auch `text/event-stream`. Dateien:
@@ -413,7 +420,7 @@ Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
 **Fakten für Datenschutzerklärung und Hilfeseite.**
 - Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,
   Zeitpunkt des Verbindens, letzte Verbindung und der Stand der Abos (Zustand, gekürzte
-  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster). Dazu der
+  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster mit Zeitpunkt). Dazu der
   SHA-256 des Zugangstokens, nie das Token. Ein Verbindungscode gilt 10 Minuten.
 - Durchgereicht und nicht gespeichert: Chats samt Titeln, Nachrichten, Antworten und
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.
