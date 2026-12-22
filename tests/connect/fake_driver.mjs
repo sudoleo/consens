@@ -53,7 +53,9 @@ export class FakeSession {
     this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
-    const wants = (word) => question.includes(word);
+    // A reviewer goes by the question alone: the log of the work has words like these as well.
+    const about = this.options.review && text.startsWith("{") ? JSON.parse(text).question ?? "" : question;
+    const wants = (word) => about.includes(word);
     const failed = (code, more = {}) => ({ k: "failed", code, session: this.id, ...more });
     const limits = (used) => emit({ k: "limits", windows: [{ window: "five_hour", used, resets_at: 1_900_000_000 }] });
     if (this.options.mend) {
@@ -71,15 +73,15 @@ export class FakeSession {
       return { k: "done", session: "a copy", model: this.options.model, text: how === "garbled" ? "Done!" : JSON.stringify({ findings: reply }) };
     }
     if (this.options.review && /follow its work as it grows/.test(this.options.instructions)) {
-      const { question: about = this.about, work = [], answer_is_final: final } = JSON.parse(text);
-      this.about = about;
+      const { question: asked = this.about, work = [], answer_is_final: final } = JSON.parse(text);
+      this.about = asked;
       await sleep(this.options.pace ?? 50);
       if (this.stopping) return failed("cancelled");
-      if (final && about.includes("lame")) return failed("signed_out");
+      if (final && asked.includes("lame")) return failed("signed_out");
       const risky = work.find(({ command }) => command?.startsWith("rm "));
       const reply = {
-        marks: final ? FAKE_MARKS : about.includes("sourced") && work[0]?.entry === 1 ? [{ entry: 1, kind: "wrong", note: "That is no step.", source: "https://example.org/steps" }] : [],
-        ...(!final && risky && about.includes("risky") ? { halt: { kind: "safety", entry: risky.entry, quote: "rm -rf build", reason: "Das löscht den Ordner build." } } : {}),
+        marks: final ? FAKE_MARKS : asked.includes("sourced") && work[0]?.entry === 1 ? [{ entry: 1, kind: "wrong", note: "That is no step.", source: "https://example.org/steps" }] : [],
+        ...(!final && risky && asked.includes("risky") ? { halt: { kind: "safety", entry: risky.entry, quote: "rm -rf build", reason: "Das löscht den Ordner build." } } : {}),
       };
       return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify(reply) };
     }

@@ -796,6 +796,23 @@ der CI mit.
 
 ### Eigene Abos: der ganze Weg mit echtem Claude Code
 
+`tests/e2e/test_connect_checks_real.py` geht den Weg eines gewählten Prüfers bis zur
+verbesserten Antwort, auch das Lesen der Arbeit und den Halt. Die Worte der beiden Abos
+stehen im Test (`tests/connect/scripted.mjs`), alles andere ist das echte Programm.
+
+`tests/connect/measure_checks.mjs` misst an echten Aufgaben, was Arbeit, Prüfen in allen drei
+Tiefen und Verfeinern von den eigenen Abos brauchen. **Es kostet Limit und startet nur von
+Hand**, nie in einem Test, und nur mit dem Einverständnis dessen, dem die Abos gehören:
+
+```
+node tests/connect/measure_checks.mjs tests/connect/measure_checks.json <Ordner für die Zahlen>
+```
+
+Es braucht ein bei Claude Code und in consens-connect angemeldetes Konto, arbeitet in einem
+eigenen vorübergehenden Ordner und schreibt nur Zahlen (`numbers.json`). Es endet von selbst,
+wenn eine Aufgabe mehr als das Doppelte ihrer Schätzung braucht oder ein bekanntes Limit
+unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.mjs`.
+
 `tests/e2e/test_connect_real.py` geht den Weg eines eigenen Abos einmal ganz: die
 gebaute Seite auf Desktop und Handy, der Server mit Emulator, das ausgelieferte
 Programm mit eigenem Datenordner und das Claude Code dieses Rechners mit seiner
