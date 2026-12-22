@@ -18,7 +18,6 @@
   if (!connect || !scene) return;
   const { PROVIDERS } = connect;
   const WELCOME_KEY = "consensio.planWelcome.v1";
-  const HELP = "/help/connect";
   const CLAUDE_SETUP = "https://code.claude.com/docs/en/setup";
   const CLAUDE_SIGN_IN = "https://code.claude.com/docs/en/authentication";
   // A line's life counts from its arrival: against `expires_at`, a computer
@@ -40,7 +39,8 @@
       lead: "A small app on your Mac connects it. You can write from anywhere.",
       download: "Download for Mac", other: "Download for Windows", here: "Connect this Mac",
       what: "What happens on my Mac?", whatTitle: "What happens on your Mac",
-      open: "Confirm your account there. Then it goes on here by itself.",
+      get: "Open consens in your downloads", open: "Confirm your account there. Then it goes on here by itself.", again: "Download again",
+      update: "Update consens on your Mac", newer: "Download the new version and open it. Your chats and sign-ins stay.",
       waiting: "Waiting for your Mac", connected: "Your Mac is connected", joining: "Your Mac is being connected",
       confirm: "Confirm your account in consens on your Mac.",
       awake: "Your Mac has to be on and awake for this.",
@@ -50,9 +50,10 @@
     },
     windows: {
       lead: "A small app on your PC connects it. You can write from anywhere.",
-      download: "Download for Windows", other: "Download for Mac", here: "Connect this PC",
+      download: "Get it from the Microsoft Store", other: "Download for Mac", here: "Connect this PC",
       what: "What happens on my PC?", whatTitle: "What happens on your PC",
-      open: "It installs and opens itself then. Confirm your account there, and it goes on here by itself.",
+      get: "Install consens from the Microsoft Store", open: "Open it there and confirm your account. Then it goes on here by itself.", again: "Open the Store again",
+      update: "Update consens on your PC", newer: "The new version is in the Microsoft Store. Your chats and sign-ins stay.",
       waiting: "Waiting for your PC", connected: "Your PC is connected", joining: "Your PC is being connected",
       confirm: "Confirm your account in consens on your PC.",
       awake: "Your PC has to be on and awake for this.",
@@ -64,7 +65,7 @@
       lead: "A small app on your computer connects it. You can write from anywhere.",
       download: "", other: "", here: "Connect this computer",
       what: "What happens on my computer?", whatTitle: "What happens on your computer",
-      open: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
+      get: "", open: "", again: "", update: "Update consens on your computer", newer: "", waiting: "Waiting for your computer", connected: "Your computer is connected", joining: "Your computer is being connected",
       confirm: "Confirm your account in consens on your computer.",
       awake: "Your computer has to be on and awake for this.",
       keys: "Your sign-ins stay on your computer", running: "",
@@ -123,7 +124,8 @@
   };
   const planName = value => String(value || "").replace(/^\w/, letter => letter.toUpperCase());
 
-  let byPointer = false;
+  // Until a key is used: also a window the program on the computer opened.
+  let byPointer = true;
   document.addEventListener("pointerdown", () => { byPointer = true; }, { capture: true, passive: true });
   document.addEventListener("keydown", () => { byPointer = false; }, { capture: true });
 
@@ -139,7 +141,8 @@
   // when another one was asked for. `arrived`: when the computer came.
   const FRESH = { view: "invite", from: "", plan: "", device: "", known: null, asked: {}, error: "", update: "", welcome: false,
     started: false, arrived: 0, loadedAt: 0, handing: null };
-  const flow = { ...FRESH, platform: platformHere(), pairing: null, making: false };
+  // `build`: the program that was downloaded last, a key of connect.app().
+  const flow = { ...FRESH, platform: platformHere(), build: "", pairing: null, making: false };
   let ui = null;
   let timer = 0;
 
@@ -154,7 +157,7 @@
   // Which picture is due follows from what is known, never from a counter.
   function viewNow() {
     if (flow.handing) return "joining";
-    if (flow.update) return connect.app(flow.platform) && flow.view !== "wait" ? "update" : flow.view === "wait" ? "wait" : "line";
+    if (flow.update) return handheld() ? "elsewhere" : flow.view === "wait" ? "wait" : connect.app(flow.platform) ? "update" : "line";
     const device = computer();
     if (device) {
       if (flow.welcome) return "welcome";
@@ -266,8 +269,7 @@
   };
   const lead = text => node("p", "connect-lead", text);
   function big(label, run, { icon = "", logo = "", light = false, href = "", focus = "main" } = {}) {
-    const press = href ? node("a", "connect-btn") : button("connect-btn");
-    if (href) Object.assign(press, { href, download: "" });
+    const press = href ? toProgram(node("a", "connect-btn"), href) : button("connect-btn");
     if (run) press.addEventListener("click", run);
     press.classList.toggle("is-light", light);
     if (!light) press.dataset.main = "";
@@ -310,17 +312,44 @@
       : plans[0] === "claude" ? "Use your Claude plan in consens" : "Use your ChatGPT plan in consens";
   }
 
+  // A file for the Mac; for Windows a page of the Store, which stands beside
+  // this one.
+  function toProgram(anchor, href) {
+    return Object.assign(anchor, flow.platform === "windows" ? { href, target: "_blank", rel: "noopener" } : { href, download: "" });
+  }
+
+  const programs = () => ["mac", "mac_intel", "windows"].map(system => connect.app(system));
+
   // The one main way for this system: the download where there is a program
   // for it, else the line for the terminal.
   function wayIn() {
     const words = say(), href = connect.app(flow.platform);
-    return href ? big(words.download, downloading, { icon: "download", href }) : big(words.here, () => go("line"));
+    return href ? big(words.download, () => downloading(flow.platform), { icon: "download", href }) : big(words.here, () => go("line"));
   }
-  function downloading() {
+  // The other Mac program; whoever took the wrong one finds it while waiting.
+  function otherMac() {
+    if (flow.platform !== "mac") return null;
+    const build = flow.view === "wait" && flow.build === "mac_intel" ? "mac" : "mac_intel";
+    const href = connect.app(build);
+    if (!href || !connect.app("mac")) return null;
+    const other = toProgram(node("a", "connect-link", build === "mac" ? "Mac with Apple chip" : "Mac with Intel processor"), href);
+    other.dataset.focus = "other-mac";
+    other.addEventListener("click", () => downloading(build));
+    return other;
+  }
+  function downloading(build) {
+    flow.build = build;
     flow.loadedAt = Date.now();
     App.trackAppEvent?.("app_connect_download");
     // The click itself starts the download first.
     setTimeout(() => go("wait"), 0);
+  }
+
+  function sendLink(address) {
+    const canShare = App.native?.can?.("share") || typeof navigator.share === "function";
+    const main = canShare ? big("Send the link to my computer", () => App.share({ title: "consens.io", url: address }))
+      : big("Copy the link", () => App.userMemory.copy(address, main.lastChild));
+    return main;
   }
 
   function plansOnScreen() {
@@ -330,17 +359,17 @@
 
   const VIEWS = {
     invite: {
-      key: () => [connect.allowed(), flow.platform, connect.app(flow.platform)],
+      key: () => [connect.allowed(), flow.platform, programs()],
       draw() {
         const words = say();
         const other = { mac: "windows", windows: "mac" }[flow.platform];
         return [scene.stage({ platform: flow.platform, plans: connect.allowed() }), body(headline(invitation()), lead(words.lead),
-          end(wayIn(), foot(quiet(words.what, () => go("what"), "what"),
-            other && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
+          end(wayIn(), foot(otherMac(), quiet(words.what, () => go("what"), "what"),
+            other && !otherMac() && connect.app(other) ? quiet(words.other, () => { flow.platform = other; draw(); }, "other") : null)))];
       },
     },
     what: {
-      key: () => [flow.platform, connect.app(flow.platform)],
+      key: () => [flow.platform, connect.app(flow.platform), connect.guide()],
       draw() {
         const words = say(), app = connect.app(flow.platform);
         const facts = node("ul", "connect-facts");
@@ -356,35 +385,36 @@
           fact.append(scene.icon(icon), said);
           facts.append(fact);
         }
-        return [body(headline(words.whatTitle), facts, end(wayIn(), foot(node("span", "", words.awake), link("connect-link", "More about this", HELP))))];
+        return [body(headline(words.whatTitle), facts, end(wayIn(), foot(node("span", "", words.awake), connect.guide() && link("connect-link", "More about this", connect.guide()))))];
       },
     },
     wait: {
-      key: () => [flow.platform, connect.app(flow.platform)],
+      key: () => [flow.platform, flow.build, programs()],
       draw() {
         const words = say();
-        const again = node("a", "connect-link", "Download again");
-        Object.assign(again, { href: connect.app(flow.platform), download: "" });
+        const again = toProgram(node("a", "connect-link", words.again), connect.app(flow.build) || connect.app(flow.platform));
         again.dataset.focus = "again";
-        return [scene.stage({ platform: flow.platform, cursor: true }), body(headline("Open consens in your downloads"), lead(words.open),
-          end(waiting(words.waiting), foot(again)))];
+        return [scene.stage({ platform: flow.platform, cursor: true }), body(headline(words.get),
+          lead(flow.update ? "It takes the place of the old version. Then it goes on here by itself." : words.open),
+          end(waiting(words.waiting), foot(again, otherMac())))];
       },
     },
     line: { key: () => [flow.update], draw: drawLine, refresh: refreshLine },
     update: {
-      key: () => [flow.platform, connect.app(flow.platform)],
-      draw: () => [scene.stage({ platform: flow.platform }), body(headline("Update consens on your computer"),
-        lead("The program normally updates itself. If it doesn’t, download it once more. Your chats and sign-ins stay."), end(wayIn()))],
+      key: () => [flow.platform, programs()],
+      draw: () => [scene.stage({ platform: flow.platform }), body(headline(say().update), lead(say().newer), end(wayIn(), foot(otherMac())))],
+    },
+    // On a phone there is nothing to download: the link goes to the computer.
+    elsewhere: {
+      key: () => [flow.platform],
+      draw: () => [scene.stage({ platform: flow.platform }), body(headline(say().update), lead("Open this link there. Your chats and sign-ins stay."),
+        end(sendLink(`${site()}/app?connect=desktop-update`)))],
     },
     phone: {
       key: () => [connect.allowed()],
       draw() {
-        const address = `${site()}/app#connect`;
-        const canShare = App.native?.can?.("share") || typeof navigator.share === "function";
-        const main = canShare ? big("Send the link to my computer", () => App.share({ title: "consens.io", url: address }))
-          : big("Copy the link", () => App.userMemory.copy(address, main.lastChild));
         return [scene.stage({ platform: "", plans: connect.allowed() }), body(headline(invitation()),
-          lead("Set it up once on your computer, then you can write from here too."), end(main, foot(node("span", "", "Or open consens.io there"))))];
+          lead("Set it up once on your computer, then you can write from here too."), end(sendLink(`${site()}/app#connect`), foot(node("span", "", "Or open consens.io there"))))];
       },
     },
     joining: {
@@ -396,9 +426,10 @@
       },
     },
     away: {
-      key: () => [computer()?.name],
+      key: () => [computer()?.name, connect.guide()],
       draw: () => [scene.stage({ platform: system(), plans: connect.allowed(), away: true }),
-        body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."), end(waiting(say().waiting)))],
+        body(headline(t("{computer} isn’t reachable", { computer: computer().name })), lead("Wake it up, then it goes on here by itself."),
+          end(waiting(say().waiting), connect.guide() && foot(link("connect-link", "More about this", connect.guide("device_offline")))))],
     },
     connected: {
       key: () => [flow.device, flow.asked, flow.error, connect.allowed().map(plan => { const { state, detail, plan: tariff } = planState(plan); return [plan, state, detail, tariff]; })],
@@ -542,7 +573,7 @@
     const index = PLATFORMS.findIndex(([id]) => id === flow.platform);
     tabs.style.setProperty("--segment", String(index));
     radios.forEach((radio, at) => { radio.setAttribute("aria-checked", String(at === index)); radio.tabIndex = at === index ? 0 : -1; });
-    write(title, flow.update ? "Update consens on your computer" : WORDS[flow.platform].line);
+    write(title, flow.update ? WORDS[flow.platform].update : WORDS[flow.platform].line);
     write(where, WORDS[flow.platform].where);
     const command = flow.pairing?.commands?.[flow.platform] || "";
     const over = expired();
@@ -614,6 +645,9 @@
         }
       } catch (error) { if (error?.name === "AbortError") return; }
     } else await connect.load({ force: true });
+    // The new version is there: the window goes on with this computer.
+    const updated = flow.update && connect.devices().find(device => device.id === flow.update && device.online && !device.updateRequired);
+    if (updated) Object.assign(flow, { update: "", view: "invite", device: updated.id });
     adoptComputer();
     if (!had && flow.device) came();
     draw();
@@ -665,11 +699,14 @@
     return shown;
   }
 
+  // `device`: the one that is out of date; without it the program on this
+  // very computer has asked, which is one of the same system.
   function update(device) {
     if (!connect.allowed().length || !App.modalDialog) return false;
     build();
-    const stale = connect.devices().find(item => item.id === device);
-    Object.assign(flow, FRESH, { asked: {}, update: device || "update", platform: stale ? connect.systemOf(stale.platform) : flow.platform });
+    const here = connect.devices().filter(item => item.updateRequired && connect.systemOf(item.platform) === platformHere());
+    const stale = connect.devices().find(item => item.id === device) || (!device && here.length === 1 && here[0]);
+    Object.assign(flow, FRESH, { asked: {}, update: device || stale?.id || "update", platform: stale ? connect.systemOf(stale.platform) : platformHere() });
     if (viewNow() === "line") pair();
     return appear();
   }
@@ -924,9 +961,10 @@
   }
 
   async function disconnect(device) {
+    const guide = connect.guide("remove");
     const agreed = await App.confirm({ title: t("Disconnect {computer}?", { computer: device.name }), danger: true, confirmLabel: "Disconnect",
-      body: "Its chats disappear from this list and stay on the computer. A running answer stops. The help page says how to remove the program from the computer.",
-      link: { href: "/help/connect#remove", label: "Remove the program" } });
+      body: "Its chats disappear from this list and stay on the computer. A running answer stops.",
+      ...(guide && { link: { href: guide, label: "Remove the app" } }) });
     if (agreed && await change(device, "DELETE", "", undefined, "The computer couldn’t be disconnected. Try again.")) {
       App.toast?.({ message: t("{computer} is disconnected", { computer: device.name }) });
     }

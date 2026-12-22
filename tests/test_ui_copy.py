@@ -9,7 +9,10 @@ The copy rules, in short:
 - **Sentence case** for titles, buttons and labels ("Send feedback", not
   "Send Feedback"); proper names and the named features keep their capitals.
 - **"Log in"** is the verb ("Log in to share this answer"); "login",
-  "logout" and "sign in" are not used. **"email"**, never "e-mail".
+  "logout" and "sign in" are not used. Only the account at OpenAI or Anthropic
+  on the user's own computer is "signed in" (SIGN_IN_ELSEWHERE), as they say
+  it themselves, so nobody takes it for the consens account.
+  **"email"**, never "e-mail".
 - Typographic **’** in contractions and possessives, **…** for an ellipsis.
 - No internal names: the model behind Memory ("Luna"), "judges", "drawers",
   no build hash in Settings.
@@ -57,9 +60,18 @@ def test_the_thing_is_a_chat(name, pattern):
     assert offenders(pattern) == [], name
 
 
+# The accounts at OpenAI and Anthropic, never the one at consens.
+SIGN_IN_ELSEWHERE = {
+    "Sign in to {provider} on {computer}, then send your message again.",
+    "Sign in with your ChatGPT account, then you can start.",
+    "Sign-in open on your Mac", "Sign-in open on your PC", "Sign-in open on the computer",
+    "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
+}
+
+
 def test_one_style_for_logging_in_and_email():
     assert offenders(re.compile(r"\b(log(in|out))\b", re.I)) == []
-    assert offenders(re.compile(r"\bsign(ed|ing)?[ -]?in\b", re.I)) == []
+    assert offenders(re.compile(r"\bsign(ed|ing)?[ -]?in\b", re.I), allow=SIGN_IN_ELSEWHERE) == []
     assert offenders(re.compile(r"\be-mail", re.I)) == []
 
 

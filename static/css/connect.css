@@ -318,6 +318,7 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .plan-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 /* On the card's own tone a light button needs no edge. */
 .plan-card-actions .connect-btn.is-light { box-shadow: none; }
+.plan-card-help { align-self: center; margin-left: 8px; font-size: 13px; line-height: 18px; }
 @media (max-width: 640px) {
   .plan-card { margin-inline: -4px; padding: 16px; }
   .plan-card-body { font-size: 0.9375rem; }
@@ -387,6 +388,8 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
 .model-picker-plan-foot::before { content: ""; height: 1px; margin: 0 10px 5px; background: var(--line); }
 .model-picker-value-option .model-picker-option-label { flex: none; }
 .model-picker-value-option .model-picker-group-count { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-input-container .agent-model-controls .model-picker-option.model-picker-value-option:not(:has(.model-picker-value-note)) { align-items: baseline; }
+.model-picker-value-option .model-picker-option-chevron { align-self: center; }
 .model-picker-value-words { flex: 1; display: grid; gap: 1px; min-width: 0; }
 .model-picker-value-note { color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); line-height: 1.35; }
 .model-picker-usage-link { text-decoration: none; }
@@ -395,10 +398,13 @@ dialog.modal.connect-dialog > .modal-content.connect-sheet .connect-platforms + 
   grid-template: minmax(0, 1fr) / 56px minmax(0, 1fr);
   gap: 0;
   /* Head, foot and as many models as the longest side has. */
-  height: calc(196px + var(--rail-rows, 3) * 36px);
+  height: calc(200px + var(--rail-rows, 3) * 36px);
   padding: 0 !important;
   overflow: hidden;
 }
+/* A plan's side with more to say (a note, a button) grows: its last line,
+   when the limit is full again, must not be cut. */
+.model-picker-menu.has-rail.is-open:not([data-sheet]):has(.model-picker-plan-foot) { height: auto; min-height: calc(200px + var(--rail-rows, 3) * 36px); }
 .model-picker-menu.has-rail:not([data-sheet]) > .model-picker-rail { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .model-picker-menu.has-rail:not([data-sheet]) > .model-picker-panel { overflow: hidden auto; padding: 7px; overscroll-behavior: contain; scrollbar-width: thin; }
 .model-picker-menu.has-rail:not([data-sheet]) .model-picker-custom-head {
