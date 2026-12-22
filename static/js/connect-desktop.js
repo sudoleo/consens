@@ -74,7 +74,8 @@
   let agreed = false;
 
   async function hand() {
-    const made = await App.connect.request("POST", "/agent/connect/pairings", CHALLENGE.test(call?.state) ? { challenge: call.state } : {});
+    const made = await App.connect.request("POST", "/agent/connect/pairings",
+      { ...(CHALLENGE.test(call?.state) ? { challenge: call.state } : {}), ...(await App.connectSetup.pairingKey?.()) });
     const target = address(call, made?.code);
     if (!target) throw new Error("That didn’t work. Try again.");
     // For the way back: which computer that was.

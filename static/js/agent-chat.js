@@ -396,6 +396,7 @@
     if (select.disabled) App.collapseExpandedModelPicker?.(select, { ownLevelsOnly: true });
     if (effort.disabled || effort.parentElement.hidden) App.collapseExpandedModelPicker?.(effort);
     window.syncCustomModelPickers?.();
+    App.connectAccess?.chip();
   }
   // The Agent's settings card (agent-settings.js): the pick for the next
   // message, in this chat and as the account's choice, as if made in the picker.
@@ -656,6 +657,7 @@
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId });
       // Copy first among the answer's actions (answer-copy.js), for any
       // answer that stands, also in a temporary chat.
+      App.connectAccess?.changes(document.getElementById('agentAnswerBody'), basis.currentTurn);
       App.answerCopy?.button?.(document.getElementById('agentAnswerBody'), {
         eligible: basis.currentTurn?.status !== 'pending' && Boolean(String(basis.consensus || '').trim()) });
       App.planReview?.attach(document.getElementById('agentAnswerBody'), basis.currentTurn, { eligible: own && Boolean(String(basis.consensus || '').trim()) });
@@ -696,6 +698,7 @@
       App.followup?.markWatchRun?.(document.getElementById("threadAsk"), null);
       App.answerCopy?.button?.(document.getElementById("agentAnswerBody"), {});
       App.planReview?.attach(document.getElementById("agentAnswerBody"), null);
+      App.connectAccess?.changes(document.getElementById("agentAnswerBody"), null);
       App.watch?.answerButton?.(document.getElementById("agentAnswerBody"), {});
       App.answerShare?.button?.(document.getElementById("agentAnswerBody"), {});
       App.agentSettings?.render(document.getElementById("agentAnswerBody"), {});
@@ -979,6 +982,12 @@
     render();
     retryFailed();
   }
+  // Another folder was picked in an open chat (connect-access.js).
+  function anotherChat() {
+    startElsewhere({ ...selection() });
+  }
+  // The chat the next message goes to; "" for a new one.
+  const openChat = () => registry.visible()?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
   // The set-up ended (connect-setup.js): its first model is the pick.
   function choosePlan(model) {
     if (!canUse()) return;
@@ -1273,6 +1282,7 @@
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.
+    App.connectAccess?.changes(answerBody, running ? null : state.completedTurn);
     App.answerCopy?.button?.(answerBody, { eligible: stands && state.completedTurn?.status !== 'pending'
       && Boolean(String(answerBody?.dataset.markdown || '').trim()) });
     App.planReview?.attach(answerBody, state.completedTurn, { eligible: own && stands && Boolean(String(answerBody?.dataset.markdown || '').trim()) });
@@ -1534,6 +1544,9 @@
     else if (action === 'ask-consens') askConsens();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
+    else if (action === 'access') App.connectAccess?.open();
+    else if (action === 'access-reload') App.connectAccess?.reload();
+    else if (action === 'approve') App.connectAccess?.approve();
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
     else if (action?.startsWith('connect:')) {
       App.connectSetup?.open?.({ plan: action.slice('connect:'.length), device: chatSide() || selection().device_id || "" });
@@ -2373,6 +2386,8 @@
     return hold && registry.isExecuting(context.runId) && registry.isAuthCurrent(context) ? hold : null;
   }
   function holdClock(hold) {
+    // Only a deadline the user's computer named.
+    if ((hold.access || hold.kind === "ask") && !(hold.timeout_seconds > 0)) return "";
     // The server's time, unless this clock runs behind it.
     const at = Date.parse(hold.at);
     const since = Number.isFinite(at) ? Math.min(at, hold.receivedAt) : hold.receivedAt;
@@ -2386,7 +2401,7 @@
       return minutes > 1 ? App.t("The agent waits {count} more minutes", { count: minutes })
         : "The agent waits less than a minute more";
     }
-    if (hold.domain) {
+    if (hold.domain || hold.access) {
       return minutes > 1 ? App.t("Not allowed in {count} minutes without your decision", { count: minutes })
         : "Not allowed within a minute without your decision";
     }
@@ -2398,13 +2413,13 @@
   // locked and nothing said so. The pressed button says it is on its
   // way meanwhile, and the Stop button beside the field stays a Stop.
   const DECISION_TIMEOUT_MS = 15000;
-  async function postDecision(context, path, body) {
+  async function postDecision(context, path, body, { sign } = {}) {
     const url = `/agent/chats/${encodeURIComponent(context.metadata.chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/${path}`;
     let response = null, data = {};
     try {
       await App.withRequestDeadline(async signal => {
         const token = await window.auth.currentUser.getIdToken();
-        response = await chatFetch(url, { method: "POST", body: JSON.stringify(body), signal,
+        response = await chatFetch(url, { method: "POST", body: JSON.stringify(body), signal, ...(sign === undefined ? {} : { sign }),
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
         if (!response.ok) data = await response.json().catch(() => ({}));
       }, { timeoutMs: DECISION_TIMEOUT_MS });
@@ -2423,15 +2438,20 @@
   // every decision the card's `revision` the user saw: a
   // reviewer's halt that joined the card after it opens as the next card
   // instead of counting as decided with it.
-  async function decideHold(context, action, text = "", choice = null) {
+  // `choices`: the places of several answers. A question of the user's own
+  // computer takes a yes only from a browser that is allowed there (`proof`).
+  async function decideHold(context, action, text = "", choice = null, choices = null) {
     const hold = openHold(context);
     if (!hold || hold.deciding) return false;
+    const signs = hold.proof === true && action !== "deny";
+    if (signs && !(await App.connectAccess?.ready(planRun(context)))) return false;
+    if (openHold(context)?.id !== hold.id || openHold(context).deciding) return false;
     hold.deciding = action;
     hold.failed = "";
     renderHold();
     const revision = Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0;
     const { response, data } = await postDecision(context, "hold",
-      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }) });
+      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.
@@ -2442,7 +2462,8 @@
     // Refused (no room for another message) or lost: the card stays until
     // the run says the pause is over, so a decision stays possible; the
     // Stop button beside the field always is.
-    undecided(context, hold, refusal(data, "Your decision did not reach the server. Try again."));
+    undecided(context, hold, planRun(context) ? App.connectAccess?.refused(planRun(context), response ? data.code : "device_offline")
+      : refusal(data, "Your decision did not reach the server. Try again."));
     renderHold();
     return false;
   }
@@ -2840,6 +2861,12 @@
     return card;
   }
   function holdCard(context, hold) {
+    // From the user's own computer (connect-access.js).
+    const parts = { shell: cardShell, status: cardStatus, actions: cardActions, button: holdButton,
+      provider: App.connect?.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
+      decide: (action, { choice = null, choices = null } = {}) => decideHold(context, action, "", choice, choices) };
+    if (hold.access) return App.connectAccess.card(hold, parts);
+    if (hold.kind === "ask") return App.connectAccess.question(hold, parts);
     if (hold.ask) return askCard(context, hold);
     if (hold.domain) return domainCard(context, hold);
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
@@ -2948,7 +2975,7 @@
         for (const line of old) line.remove();
       }
       const title = host.querySelector(".agent-hold-title");
-      if (title && !hold.ask && !hold.domain) title.textContent = holdTitle(hold);
+      if (title && !hold.ask && !hold.domain && !hold.access) title.textContent = holdTitle(hold);
     }
     host.hidden = false;
     fitHold();
@@ -3181,7 +3208,7 @@
       record.followup = Boolean(basis.currentTurn || basis.historyTurns?.length);
       // Kept for a reload of this tab, like a run sent here.
       writePending(uid, [...readPending(uid).filter(item => item.body.client_request_id !== requestId), record].slice(-4));
-      resume(record, uid, { basis: basis.chatId === chatId ? basis : null });
+      resume(record, uid, { basis: basis.chatId === chatId ? basis : null, hold: turn.hold });
       return true;
     } finally {
       followingElsewhere.delete(requestId);
@@ -3193,7 +3220,7 @@
   // the reviewers check every answer and their notes reach the agent. With
   // reviewers only for the workspace it is not known before the answer.
   const refinesAnswer = body => body.findings_to_agent === true && body.reviewers === "always";
-  async function resume(record, uid, { basis = null } = {}) {
+  async function resume(record, uid, { basis = null, hold = null } = {}) {
     if (!canUse() || window.auth.currentUser.uid !== uid) return;
     const body = { ...record.body, recover_only: false };
     const settings = record.settings || { model_id: body.model_id, reasoning_effort: body.reasoning_effort };
@@ -3211,6 +3238,7 @@
           comparisonModels: body.comparison_models ?? null,
           googleSelection: body.google_selection || null, googleDataConsent: body.google_data_consent === true },
         metadata: { draftQuestion: "", quotedContext: "", fileIds: body.file_ids || [], agentActivity: [],
+          ...(hold ? { hold: { ...hold, receivedAt: Date.now() } } : {}),
           agentSettings: settings, chatId: body.chat_id, requestSent: true, resumed: true,
           findingsToAgent: refinesAnswer(body),
           // Knows none of its chat's earlier turns (run-registry findByBookmarkId).
@@ -3780,6 +3808,8 @@
     if (basis && (!basis.chatId || basis.continuationUnavailable)) {
       App.showPopup?.("Reopen this saved chat before continuing."); return;
     }
+    // What the AI may touch there, as it stands beside the model now.
+    const planProject = own ? await App.connectAccess?.forMessage(own.device_id, home || "") : undefined;
     // A temporary chat (temporary-chat.js): the first message of a new chat
     // starts one while the (+) switch is on; a later message, or a retry,
     // stays in it. Its runs carry its token, so leaving it stops them.
@@ -3817,7 +3847,7 @@
             comparisonModels: own ? {} : comparisonModels,
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
-            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}) },
+            temporary, projectId, ...(own ? { planDevice: own.device_id } : {}), ...(planProject ? { planProject } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
           metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}),
@@ -3919,6 +3949,7 @@
         google_data_consent: context.config.googleDataConsent === true,
         timezone: deviceTimezone(),
         ...(context.config.projectId ? { project_id: context.config.projectId } : {}),
+        ...(context.config.planProject ? { project: context.config.planProject } : {}),
         // Who checks this message's work: what the composer showed (Settings >
         // Agent); nobody without a chosen reviewer ("No cross-check").
         reviewers: Object.keys(context.config.comparisonModels).length ? App.words.reviewerSetting() : "off",
@@ -3961,7 +3992,7 @@
     pick: () => selection(), modelLabel, effortLabel, applyPick,
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
-    choosePlan, atConsens: () => chatSide() === "",
+    choosePlan, anotherChat, openChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, send, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning,

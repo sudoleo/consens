@@ -61,7 +61,9 @@
     const providers = {};
     for (const id of state.allowed) providers[id] = readProvider(raw.providers?.[id]);
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
-      online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true, providers };
+      online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
+      // Whether its program knows levels of access (connect-access.js).
+      access: Number.isInteger(raw.access) ? raw.access : 0, providers };
   }
 
   function user() {
@@ -69,15 +71,18 @@
     return current && current.uid === state.uid ? current : null;
   }
 
-  async function request(method, path, body) {
+  // `sign`: {device, line} of a request that a computer takes only from a
+  // browser it knows (connect-key.js).
+  async function request(method, path, body, sign = null) {
     const current = user();
     if (!current) throw new Error("Log in first.");
     const asked = generation;
     return App.withRequestDeadline(async signal => {
       const token = await current.getIdToken();
-      const response = await fetch(path, { method, signal, headers: { Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const init = { method, signal, headers: { Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }) } };
+      const response = await (sign ? App.connectKey.sent({ uid: state.uid, ...sign, body, sign: true }, text => fetch(path, { ...init, body: text }))
+        : fetch(path, { ...init, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
       const data = await App.readJson(response);
       if (asked !== generation) throw Object.assign(new Error("Account changed"), { name: "AbortError" }); // i18n-ignore
       if (!response.ok) throw App.httpError(response, data);
@@ -93,6 +98,11 @@
     App.agentChat?.render?.();
     schedule();
   }
+
+  // This page's own questions to one computer; `path` as it stands behind
+  // /connect/d/{device}.
+  const ask = (device, method, path, body, { sign = false } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`, body,
+    sign ? { device, line: `${method} ${path}` } : null);
 
   function load({ force = false } = {}) {
     if (!state.allowed.length || !user()) return Promise.resolve(false);
@@ -167,6 +177,7 @@
     version++;
     loading = null;
     Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
+    projects.clear();
     for (const listener of Array.from(listeners)) listener({ account: true });
     schedule();
     if (allowed.length) load();
@@ -530,6 +541,7 @@
       disk_full: [diskFull(device), again],
       too_large: [t("This message is too large for {provider}", vars), [other]],
     }[code];
+    if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
     return simple ? { title: simple[0], tone: "partial", body: "", actions: simple[1] } : null;
   }
 
@@ -564,7 +576,8 @@
   // the empty field; once something is written the line under it says it.
   function sendBlocker(value) {
     const pick = entry(value);
-    if (!pick || pick.available) return null;
+    if (!pick) return null;
+    if (pick.available) return App.connectAccess?.blocker(pick.device_id) || null;
     if (pick.reason === "loading") return { message: "Loading your plans…", loading: true };
     const field = pick.unavailable_reason;
     const message = pick.reason === "offline" ? `${field} ${t("It may be asleep or switched off.")}` : field;
@@ -587,6 +600,9 @@
   const authors = new Map();
   // Temporary chats: nothing of them is written down in this browser.
   const temporaryChats = new Set();
+  // Which level of access a chat has, as its computer said last.
+  const projects = new Map();
+  const LEVELS = ["own", "folder", "all"];
 
   const FILE_LIMIT = 5 * 1024 * 1024;
   const CHAT_ID = /^pc_(.+)_([0-9a-f]{32})$/;
@@ -602,7 +618,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "project"];
   const ROUTES = [
     { method: "GET", path: /^\/bookmarks\/([^/]+)\/conversation$/, to: id => `/bookmarks/${id}/conversation`, query: true },
     { method: "PATCH", path: /^\/bookmarks\/([^/]+)\/title$/, to: id => `/bookmarks/${id}/title`, body: ["title"] },
@@ -614,6 +630,8 @@
       to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
   ];
@@ -628,8 +646,13 @@
   const refusal = (status, code) => ({ ok: false, status, headers: { get: () => null },
     json: async () => ({ code }), text: async () => JSON.stringify({ code }), blob: async () => new Blob([]) });
 
-  // {url, options, device, read} of a plan chat's request, a ready answer
-  // ({answer}), or null for every other request.
+  // Work on the user's real files begins, or is told something, only with this
+  // browser's signature.
+  const reaches = project => ["folder", "all"].includes(project?.access);
+
+  // {url, options, device, chat} of a plan chat's request, with `line`, `body`
+  // and `sign` where it may need a signature; a ready answer ({answer}), or
+  // null for every other request.
   function route(url, options = {}) {
     const method = String(options.method || "GET").toUpperCase();
     const [path, query = ""] = String(url).split("?");
@@ -639,8 +662,11 @@
       const own = chat(body.chat_id);
       if (!own) return null;
       if (parse(body.model_id)) authors.set(body.chat_id, parse(body.model_id).plan);
-      return { device: own.device, url: `${base(own.device)}/agent`,
-        options: { ...options, body: JSON.stringify({ ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat }) } };
+      const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
+      // Looking for an answer begins nothing: it carries no level.
+      if (sent.recover_only) delete sent.project;
+      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: reaches(sent.project),
+        options: { ...options, body: JSON.stringify(sent) } };
     }
     const segment = path.split("/").map(part => { try { return decodeURIComponent(part); } catch (_) { return part; } })
       .find(part => part.startsWith("pc_"));
@@ -654,8 +680,10 @@
       if (!match) continue;
       const parts = match.slice(1);
       parts[0] = own.chat;
-      return { device: own.device, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
-        options: { ...options, ...(entry.body ? { body: JSON.stringify(only(bodyOf(options), entry.body)) } : {}) } };
+      const body = entry.body && only(bodyOf(options), entry.body);
+      return { device: own.device, chat: segment, files: entry.files === true, url: base(own.device) + entry.to(...parts) + (entry.query && query ? `?${query}` : ""),
+        ...(/\/(?:notes|hold)$/.test(path) ? { line: `${method} ${entry.to(...parts)}`, body, sign: options.sign ?? reaches(projects.get(segment)) } : {}),
+        options: { ...options, ...(body ? { body: JSON.stringify(body) } : {}) } };
     }
     return { answer: refusal(404, "not_available") };
   }
@@ -690,12 +718,50 @@
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes"];
   const FAILURE = ["code", "error_code", "resets_at", "retry_after"];
-  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error"]);
+  const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold"]);
 
   const record = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
   function readFailure(value, device, plan) {
     return { ...only(value, FAILURE), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
+  }
+
+  function readProject(raw) {
+    if (!record(raw) || !LEVELS.includes(raw.access)) return null;
+    return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access };
+  }
+
+  const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
+
+  // What an answer changed in its folder (changed-files.js).
+  function readChanges(raw) {
+    if (!record(raw) || !Array.isArray(raw.files)) return null;
+    // Its place in the list is the file's address: nothing is left out here.
+    const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
+      kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
+      lines: file?.lines === true, ...(["large", "newer"].includes(file?.kept) ? { kept: file.kept } : {}) }));
+    return files.length ? { files, more: amount(raw.more), undo: ["ready", "undone"].includes(raw.undo) ? raw.undo : "",
+      ...(["large", "space", "shared"].includes(raw.note) ? { note: raw.note } : {}) } : null;
+  }
+
+  // A question that waits for the user (connect-access.js draws it).
+  function readHold(raw, device) {
+    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask"].includes(raw.kind)) return null;
+    const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), proof: raw.proof === true };
+    // The computer's own time, as this device's clock would say it.
+    const at = (typeof raw.at === "number" ? raw.at : Date.parse(raw.at)) - (App.connectAccess?.ahead(device) || 0);
+    if (Number.isFinite(at)) hold.at = new Date(at).toISOString();
+    if (raw.kind === "ask") {
+      const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 600) }));
+      const choices = (Array.isArray(raw.choices) ? raw.choices : []).map(item => text(item, 300));
+      return { ...hold, ask: "choice", request: text(raw.request, 2000), choices, options, multiple: raw.multiple === true };
+    }
+    const access = record(raw.access) ? raw.access : {};
+    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300) } };
+    if (access.kind === "command" && typeof access.command === "string") {
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600) } };
+    }
+    return null;
   }
 
   function readTurn(raw, device, chatId) {
@@ -708,6 +774,10 @@
     turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
+    const project = readProject(settings.project), changes = readChanges(raw.changes), hold = readHold(raw.hold, device);
+    if (project) turn.agent_settings.project = project;
+    if (changes) turn.changes = changes;
+    if (hold) turn.hold = hold;
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, parse(turn.agent_settings.model_id)?.plan || "");
     }
@@ -720,10 +790,17 @@
     return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device } } : rest;
   }
 
+  function learn(id, raw) {
+    const project = readProject(raw);
+    if (project) projects.set(id, project);
+    return project;
+  }
+
   function readEntry(raw, device) {
     const id = chatId(device, raw?.id);
     if (!id) return null;
     if (PROVIDERS[raw.provider]) authors.set(id, raw.provider);
+    learn(id, raw.project);
     return { id, chat_id: id, title: text(raw.title, 300), query: text(raw.query, 2000) || text(raw.title, 300), title_source: "user",
       timestamp: raw.timestamp || null, mode: "Agent", execution_mode: "agent", project_id: null,
       pinned: raw.pinned === true, pinned_at: raw.pinned === true ? raw.pinned_at || null : null };
@@ -734,7 +811,10 @@
     const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
       "has_more", "next_cursor", "file", "files", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
-    if (record(raw.chat)) data.chat = { id: chatId(device, raw.chat.id) };
+    if (record(raw.chat)) {
+      data.chat = { id: chatId(device, raw.chat.id) };
+      learn(data.chat.id, raw.chat.project);
+    }
     for (const name of ["bookmark", "bookmark_meta"]) if (record(raw[name])) data[name] = readEntry(raw[name], device);
     for (const name of ["bookmarks", "pinned"]) {
       if (Array.isArray(raw[name])) data[name] = raw[name].map(item => readEntry(item, device)).filter(Boolean);
@@ -759,6 +839,7 @@
 
   function readFrame(type, data, device) {
     if (!FRAMES.has(type) || !record(data)) return null;
+    if (type === "hold") return { hold: readHold(data.hold, device) };
     return type === "activity" ? readActivity(data, device) : readData(data, device);
   }
 
@@ -775,20 +856,34 @@
     return view && (failure.plan || failure.code === "disk_full") ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
   }
 
-  function readResponse(response, device) {
-    const json = async () => readData(await App.readJson(response), device);
+  function readResponse(response, device, chat = "") {
+    const json = async () => {
+      const data = await App.readJson(response);
+      // Another window has changed the level: from here on it is this one.
+      if (chat && ["access_changed", "project_fixed"].includes(data?.code) && learn(chat, data.project)) App.connectAccess?.settle(chat);
+      return readData(data, device);
+    };
     return { ok: response.ok, status: response.status, headers: response.headers, body: response.body,
       json, text: async () => JSON.stringify(await json()), blob: () => response.blob() };
+  }
+
+  // Every request that may carry a signature leaves here.
+  async function send(own, init) {
+    const response = await App.connectKey.sent({ uid: state.uid, device: own.device, line: own.line, body: own.body, sign: own.sign },
+      body => fetch(own.url, { ...init, body }));
+    // The level of the message is the chat's from now on.
+    if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
+    return response;
   }
 
   function planFetch(url, options) {
     const own = route(url, options);
     if (!own) return null;
     if (own.answer) return Promise.resolve(own.answer);
-    return fetch(own.url, own.options).then(response => {
+    return (own.line && App.connectKey ? send(own, own.options) : fetch(own.url, own.options)).then(response => {
       // A program that keeps no list of files has none to show.
       if (own.files && response.status === 404) return { ...refusal(404, ""), ok: true, status: 200, json: async () => ({ files: [] }) };
-      return readResponse(response, own.device);
+      return readResponse(response, own.device, own.chat);
     });
   }
 
@@ -797,7 +892,8 @@
   function stream(url, payload) {
     const own = route(url, { method: "POST", body: payload });
     if (!own?.url) return null;
-    return { url: own.url, payload: JSON.parse(own.options.body), response: response => readResponse(response, own.device),
+    return { url: own.url, payload: own.body, send: init => (App.connectKey ? send(own, init) : fetch(own.url, { ...init, body: own.options.body })),
+      response: response => readResponse(response, own.device, own.chat),
       frame: (type, data) => readFrame(type, data, own.device) };
   }
 
@@ -837,7 +933,10 @@
     PROVIDERS, FILE_LIMIT, app, guide, systemOf, setAccess, side, leftOf, menuRows, title, author: id => authors.get(id) || "", setAuthor: (id, plan) => { if (PROVIDERS[plan]) authors.set(id, plan); },
     isTemporary: id => temporaryChats.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
-    load, request, inUse,
+    load, request, ask, inUse,
+    // The state of the access moved on: every surface draws again.
+    changed: emit, user: () => state.uid, readChanges,
+    project: id => projects.get(id) || null, learn,
     // Whether the server can send the way to the computer by email.
     mail: () => state.mail,
     // Chats on a computer: `chat(id)` tells one from its id.

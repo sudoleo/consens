@@ -1772,6 +1772,34 @@
   const secretStates = { ...askStates, continue: 'You saved it in the workspace', deny: 'You did not give it' };
   // A choice card: the answer picked is the agent's words.
   const choiceStates = { ...askStates, choose: 'You chose: {choice}' };
+  // A question of the user's own computer (docs/connect.md "Rückfragen"): a no
+  // never stops the answer.
+  const planWaits = { waiting: 'Waiting for you', deny: 'You did not allow it', steer: 'You answered in your own words',
+    timeout: 'No answer in time', over: 'Over when the response ended', ended: 'Over when the response ended' };
+  const accessHeads = { command: ['The AI asks to run a command', 'The AI asked to run a command'],
+    network: ['The AI asks to open {host}', 'The AI asked to open {host}'] };
+  const accessStates = { command: { ...planWaits, continue: 'You allowed it once', always: 'You allowed it for this chat' },
+    network: { ...planWaits, continue: 'You allowed it for this chat' } };
+  function updatePlanHold(node, item) {
+    const signature = stamp(item);
+    if (node._signature === signature) return;
+    node._signature = signature;
+    node._item = item;
+    const { access } = item;
+    const states = access ? accessStates[access.kind] || accessStates.command : { ...planWaits, choose: 'You chose: {choice}' };
+    const state = Object.hasOwn(states, item.state) ? item.state : 'waiting';
+    node.dataset.state = state;
+    const now = state === 'waiting' ? 0 : 1;
+    // The words of the answers picked.
+    const picked = typeof item.choice === 'string' ? item.choice.slice(0, 400) : '';
+    node._head.textContent = access ? App.t((accessHeads[access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
+      : ['The AI asks you something', 'The AI asked you something'][now];
+    const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String(item.request || '').slice(0, 400);
+    node._reason.textContent = words;
+    node._reason.classList.toggle('is-command', access?.kind === 'command');
+    node._reason.hidden = state === 'waiting' || !words;
+    node._state.textContent = state === 'choose' ? picked ? App.t(states.choose, { choice: picked }) : 'You answered' : states[state];
+  }
   function holdView(className) {
     const node = document.createElement('div');
     node.className = className;
@@ -1786,6 +1814,7 @@
     return node;
   }
   function updateHold(node, item) {
+    if (item.access || item.halt === 'ask') { updatePlanHold(node, item); return; }
     if (item.ask) {
       const states = item.ask === 'confirm' ? confirmStates : item.ask === 'secret' ? secretStates
         : item.ask === 'choice' ? choiceStates : askStates;
@@ -2128,7 +2157,7 @@
     // A request for a domain and a step not every reviewer could check have no
     // reviewer's reason of their own, yet stay in the history: every opened
     // pause names its kind (halt).
-    const holds = events.filter(item => item.kind === 'hold' && (item.reason || item.domain || item.halt));
+    const holds = events.filter(item => item.kind === 'hold' && (item.reason || item.domain || item.halt || item.access || item.request));
     // Asked once per event and render: Sets, not includes over every event.
     const isProgress = new Set(progress), isReasoning = new Set(reasoning), isTool = new Set(tools), isHold = new Set(holds);
     const textOnly = textOnlyReview(review);
@@ -2144,12 +2173,14 @@
     const comparingModels = !reviewing && review?.comparisons?.some(c => c.status === 'running');
     const reviewStage = reviewing ? "Reviewing the answer…" : comparingModels ? "Comparing perspectives…" : null;
     const waiting = running && latest?.status === 'waiting';
+    // The provider's program shortens a long chat before it goes on.
+    const compacting = latest?.status === 'compacting' && !afterLatest.some(item => item.kind === 'tool');
     // The run keeps going on the server while the browser is offline or
     // asleep; say that instead of a step that may be long over.
     // A reviewer's halt: the work waits for the user's decision (the card above the field).
     const held = running && holds.some(item => (item.state || 'waiting') === 'waiting');
     // The agent's own question waits for the user, not for a decision on a pause.
-    const asking = held && holds.some(item => item.ask && (item.state || 'waiting') === 'waiting');
+    const asking = held && holds.some(item => (item.ask || item.access) && (item.state || 'waiting') === 'waiting');
     // The answer stands and its check is over: the run only saves now. Its
     // status line ("Writing answer…") came back for that moment and left with
     // the end, a row in and out of the open history just as the marks arrived.
@@ -2174,7 +2205,7 @@
     const step = activeTool || written;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
-      : asking ? 'Waiting for you' : held ? 'Paused' : waiting ? 'Waiting for available tokens…' : reviewStage
+      : asking ? 'Waiting for you' : held ? 'Paused' : waiting ? 'Waiting for available tokens…' : reviewStage || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm ? calmStep(step) : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
@@ -2221,7 +2252,8 @@
     pinPage(view, tools);
     // The step the agent is on, for the live view's line.
     if (running || finished) reportStep(view, running ? workspaceStep(tools, activeTool, heading, held) : null);
-    const paragraphs = events.flatMap(item => isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
+    const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
+      ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
       ? [{id:item.id, text:item.text, kind:item.from_user ? 'user' : 'progress'}]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]

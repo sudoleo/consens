@@ -663,6 +663,12 @@
 
   const expired = () => Boolean(flow.pairing) && flow.pairing.ends <= Date.now();
 
+  // The browser that connects a computer is allowed there from the start.
+  async function pairingKey() {
+    const key = await App.connectKey?.of(connect.user());
+    return key ? { key: { spki: key.spki, name: App.connectKey.name() } } : {};
+  }
+
   // A code that is still valid serves again when the window comes back.
   async function pair() {
     if (flow.making || (flow.pairing && !expired())) return;
@@ -670,7 +676,7 @@
     flow.error = "";
     flow.pairing = null;
     try {
-      const made = await connect.request("POST", "/agent/connect/pairings", {});
+      const made = await connect.request("POST", "/agent/connect/pairings", await pairingKey());
       if (!made?.pairing_id || !made.commands) throw new Error("That didn’t work. Try again.");
       flow.pairing = { ...made, ends: Date.now() + LINE_LASTS };
     } catch (error) {
@@ -906,7 +912,8 @@
     more.setAttribute("aria-label", t("Options for {computer}", { computer: device.name }));
     head.append(words, more);
     const plans = node("ul", "connect-plans");
-    plans.append(...connect.allowed().map(plan => planItem(device, plan)));
+    plans.append(...connect.allowed().map(plan => planItem(device, plan)),
+      ...(App.connectApprove?.rows(device, { openRow: foldRow, node, data, action, rerender: renderSettings }) || []));
     item.append(head, plans);
     return item;
   }
@@ -935,6 +942,32 @@
     if (state === "signing_in") return planRowIn(plan, "Waiting for your sign-in", way("Open again"));
     if (detail === "not_eligible") return planRowIn(plan, "Not with this account", way("Other account"));
     return planRowIn(plan, "Not signed in yet", way("Sign in"));
+  }
+
+  // The folders and the devices of a computer (connect-approve.js).
+  function foldRow(device, name, label, value, draw) {
+    const key = `${device.id}-${name}`;
+    const shown = settings.open === key;
+    const item = node("li", "connect-plan-item");
+    const row = button("connect-plan connect-access-row", undefined, () => {
+      settings.open = shown ? "" : key;
+      renderSettings();
+    });
+    row.dataset.focus = `fold-${key}`;
+    row.setAttribute("aria-expanded", String(shown));
+    const words = node("span", "connect-plan-words");
+    words.append(node("strong", "", label));
+    const right = node("span", "connect-plan-value");
+    right.append(data("span", "", value), scene.icon("chevron"));
+    row.append(scene.icon(name, "connect-icon connect-access-icon"), words, right);
+    item.append(row);
+    if (!shown) return item;
+    const list = node("ul", "connect-access-list");
+    list.id = `connect-details-${key}`;
+    row.setAttribute("aria-controls", list.id);
+    list.append(...draw());
+    item.append(list);
+    return item;
   }
 
   function openRow(device, plan, tariff) {
@@ -1137,5 +1170,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch, { once: true });
   else watch();
 
-  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld });
+  App.connectSetup = Object.freeze({ open, update, handOver, begun, handheld, pairingKey });
 })();

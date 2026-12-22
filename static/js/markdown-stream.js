@@ -1675,12 +1675,8 @@ async function streamSSERequest(url, payload, signal, deltaRenderers, requestOpt
   try {
     // A chat of the user's own plan streams from their computer (connect.js).
     const own = window.App?.connect?.stream?.(url, { ...payload, stream: true }) || null;
-    const answered = await fetch(own ? own.url : url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...requestOptions.headers },
-      body: JSON.stringify(own ? own.payload : { ...payload, stream: true }),
-      signal
-    });
+    const init = { method: "POST", headers: { "Content-Type": "application/json", ...requestOptions.headers }, signal };
+    const answered = await (own ? own.send(init) : fetch(url, { ...init, body: JSON.stringify({ ...payload, stream: true }) }));
     const response = own ? own.response(answered) : answered;
     requestOptions.onResponse?.(response);
 
