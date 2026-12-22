@@ -723,14 +723,27 @@ nicht setzen, es gibt dafür keine Route.
 
 Die Datei gehört zu einer Verbindung (`connection`, die Kennung des Computers bei
 consens). Nach dem neuen Verbinden gilt nichts, was unter der vorigen erteilt war, nur die
-Ordnerliste bleibt. Ein Programm, das noch mit der vorigen arbeitet, schreibt die Datei
-nicht mehr, und seine Rechte enden.
+Ordnerliste bleibt. Den Wechsel trägt allein das Koppeln ein (`Access.begin`). Ein
+Programm, das noch mit der vorigen Verbindung arbeitet, liest den Stand vor jedem Start neu,
+beginnt dann nichts mehr, auf keiner Stufe, und schreibt die Datei nicht. Hört es
+`bye revoked`, löscht es nur seine eigene Verbindung aus `device.json`, nie eine neuere.
+
+Jede Änderung liest die Datei unter einer Sperre neu und ändert nur, was gemeint war
+(`locked` in `connect/paths.mjs`): Wer zugleich einen Ordner hinzufügt, holt keine höhere
+Stufe zurück. Eine Sperre, deren Programm nicht mehr lebt, gilt nicht.
 
 **Welche Ordner gehen.** Nie: Laufwerke, Benutzerordner, Systemordner, Ordner mit Programmen
 oder Schlüsseln, und kein Ordner, der einen davon enthält; ebenso die für alle Benutzer
 gemeinsamen (temporäre Ordner, `/Users/Shared`, `C:\Users\Public`). Ein Ordner darin geht
 bei den gemeinsamen. Geprüft wird der echte Pfad, beim Wählen, bei jeder Nachricht und
 noch einmal, unmittelbar bevor Anhänge abgelegt werden und das Anbieterprogramm beginnt.
+
+Erteilt ist ein Pfad: Ein neu geklontes Projekt am selben Platz fragt nicht noch einmal.
+**Eine Antwort gehört dagegen zu genau dem Ordner, in dem sie begonnen hat** (`identityOf` in
+`connect/places.mjs`: Inode und Entstehungszeit, ohne die Nummer des Laufwerks, die ein
+Neustart ändern kann). Liegt dort inzwischen ein anderer, beginnt nichts (`folder_gone`), am
+Ende gibt es keine Dateiliste, und Zurücknehmen und Wiederholen fassen nichts an (409
+`undo_unavailable`).
 
 **Was auf `folder` niemand schreibt:** Dateien, die spätere Antworten oder Git steuern
 (`CLAUDE.md`, `AGENTS.md`, `.claude`, `.git`, `.husky` und ähnliche, `STEERING_FILES` und
@@ -978,7 +991,7 @@ die Antwort dort nichts geändert hat:
 
 ```
 {files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"],
-          sure?: false, kept?: "large" | "newer" | "unsure" | "failed"}],
+          sure?: false, kept?: "large" | "linked" | "newer" | "unsure" | "failed"}],
  more: 0, undo: "ready" | "undone" | "", note?: "large" | "space" | "shared"}
 ```
 
@@ -997,12 +1010,29 @@ dieselbe Datei ebenfalls bearbeitet hat. Solche Dateien bleiben beim Zurücknehm
 sind, außer der Mensch nennt sie. Die Seite fragt deshalb vorher einmal, zeigt sie
 mit Namen und schickt die gewählten in `also`.
 
+Was sich vor oder nach der Antwort nicht ansehen ließ (Lesefehler), steht nicht in der Liste und
+wird nie zurückgenommen: Unbekannt heißt nicht, dass es die Datei nicht gab.
+
 | `kept` | Diese Datei bleibt, wie sie ist, denn |
 |---|---|
 | `large` | sie ist zu groß zum Sichern (steht schon vor dem Zurücknehmen da) |
-| `newer` | jemand hat sie seither geändert |
+| `linked` | sie hat noch einen zweiten Namen (Hardlink), der dabei verloren ginge (steht schon vorher da) |
+| `newer` | jemand hat sie seither geändert, auch nur ihre Rechte, wenn sie gelöscht würde |
 | `unsure` | sie ist nicht belegt und stand nicht in `also` |
 | `failed` | sie ließ sich nicht schreiben (keine Rechte, von einem Programm gesperrt) |
+
+**Zurücknehmen und Wiederholen löschen und überschreiben nie etwas endgültig.** Was dort liegt,
+wird zuerst durch Umbenennen beiseitegelegt und erst dann verglichen, denn bis zum Umbenennen
+kann ein Editor speichern:
+
+- Ist es nicht, was erwartet war, kommt genau diese Fassung an ihren Platz zurück (`newer`).
+- Sonst kommt die andere Fassung an den freien Platz, nie über etwas, das inzwischen dort
+  liegt, und die verdrängte bleibt in der Sicherung, solange es sie gibt.
+- Lässt sich eine Fassung nicht zurücklegen, bleibt sie in der Sicherung, und die Datei ist
+  `failed`.
+- Zuerst kommt zurück, was fehlt. Ging dabei etwas schief, geht auch nichts Neues weg.
+- Beiseite liegt sie in der Sicherung selbst, nach einem Absturz also nicht im Projekt. Nur auf
+  einem anderen Laufwerk liegt sie bis zum Ende als `.consens-….tmp` im Projektordner.
 
 `shared`: Zur selben Zeit hat noch eine Antwort in diesem Ordner, darüber oder darin
 gearbeitet. Beide Listen zeigen, was sich dort in ihrer Zeit geändert hat, und keine
@@ -1015,21 +1045,28 @@ nicht geraten. Die nächste Antwort, die dort allein arbeitet, hat wieder einen 
   alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten
 - `POST /chats/{chat}/turns/{turn}/undo {also: [Pfade]}` und `…/redo {}` → 200 `{changes}`.
   `also` nennt Pfade aus `files` und darf fehlen; ein anderer Pfad ist 422
-  `invalid_request`. Was über die 200 Einträge hinausgeht und nicht belegt ist, bleibt.
-  `redo` braucht kein `also`: Es bringt nur wieder, was zurückgenommen wurde.
+  `invalid_request`, auch einer jenseits der 200 Einträge. Was dort nicht belegt ist, bleibt.
+  `redo` braucht kein `also`: Je Datei steht fest, ob das Zurücknehmen sie wirklich geändert
+  hat, und nur diese bringt es wieder.
 - 409 `busy`, solange in diesem Ordner eine Antwort läuft; 409 `undo_unavailable`, wenn es
   die Sicherung nicht mehr gibt.
-- 409 `undo_failed`, dazu `changes`: Es ging nicht oder nicht ganz. `undo` steht darin
-  weiter auf dem alten Stand, und derselbe Knopf versucht es noch einmal. Dateien mit
-  `kept: "failed"` blieben liegen, die anderen sind schon zurück. Trägt keine das, ist
-  nichts geändert, meist weil der Platz auf der Platte fehlt.
-- Geschrieben wird zuerst alles in neue Dateien daneben, dann wird umbenannt: Eine Datei
-  ist immer ganz die alte oder ganz die neue. Was gewollt ist, steht vorher auf der
-  Platte; bricht es mittendrin ab, bringt es der nächste Start oder der nächste Aufruf zu Ende.
+- 409 `undo_failed`, dazu `changes`: Es ging nicht oder nicht ganz, und derselbe Knopf versucht
+  es noch einmal. `kept: "failed"` nennt die Dateien, an denen es lag. Vorbereitet wird alles,
+  bevor sich die erste Datei ändert; scheitert schon das, ist nichts geändert (ohne `failed`
+  meist, weil der Platz auf der Platte fehlt). Später sind die übrigen schon zurück.
+- `undo` sagt in jeder Antwort, wie die Dateien wirklich stehen. Vorhaben und Abschluss stehen in
+  zwei Dateien neben der Sicherung. Fehlt der Abschluss, weil das Programm abbrach oder die
+  Platte ihn nicht nahm (auch dann `undo_failed`), vergleicht das Lesen die Dateien selbst,
+  und der nächste Start oder der nächste Aufruf bringt es zu Ende.
 
 Gesichert wird vor jeder Antwort unter `~/.consens/undo`: Dateien bis 20 MB, zusammen
 500 MB, ohne Links, `.git`, `node_modules`, `venv` und Bauordner; die letzten zehn Antworten
-je Chat, sieben Tage. Änderungen außerhalb des Ordners nimmt nichts zurück.
+je Chat, sieben Tage. Änderungen außerhalb des Ordners nimmt nichts zurück. Eine Sicherung, die
+sich nicht lesen lässt, stört nur sich selbst und bleibt ebenso lange liegen.
+
+**Grenze:** Inhalt und Rechte kommen zurück, erweiterte Attribute (Finder-Tags, Herkunft, ACLs)
+nicht, denn Node kann sie nicht lesen. Eine zurückgeholte Datei hat keine; mit der verdrängten
+Fassung bleiben sie in der Sicherung.
 
 **Schreibt das Programm selbst**, außerhalb einer Antwort (etwa beim Wählen einer von
 mehreren Fassungen), gilt dasselbe über `Undo` in `connect/undo.mjs`:
@@ -1130,6 +1167,10 @@ Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst
 Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher, endet auch
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
+
+**Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
+annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
+niemand mehr ist, wird ersetzt.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
 das Programm `static/connect/manifest.json`, sobald keine Antwort läuft. Es prüft
