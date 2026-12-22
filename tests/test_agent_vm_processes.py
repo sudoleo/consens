@@ -356,12 +356,12 @@ def test_a_refusal_at_the_cap_names_the_chats_of_running_temporary_processes(she
 
 def test_the_supervisor_ends_a_process_at_its_time_limit(shell, tmp_path):
     run, root = shell
-    directory = prepare(root, "33333333", "echo started; sleep 30", tmp_path.as_posix(), seconds=1)
+    directory = prepare(root, "33333333", "sleep 30; echo late", tmp_path.as_posix(), seconds=1)
     run(start_command(directory, "consens-33333333", wait=0, root=root))
     assert wait_for(f"{directory}/exit_code", seconds=20)
     state, _, output = parse_status(run(status_command(directory))[1])
     # coreutils timeout: 124 after its limit.
-    assert state == 124 and output == "started\n"
+    assert state == 124 and output == ""
 
 
 def ending(directory, seconds=2):

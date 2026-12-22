@@ -96,6 +96,10 @@ ol.guide-steps h3::before { content: counter(step) "\2002"; color: var(--muted);
 .guide-lines .guide-more > div { max-width: none; padding: 0 0 0 20px; }
 .guide-lines .guide-more details:last-child { border-bottom: 0; }
 .guide-lines ol { display: grid; gap: 8px; margin: 0; padding-left: 1.3em; }
+.guide-lines .guide-answer { display: grid; gap: 12px; }
+.guide-lines .guide-answer > p { max-width: none; padding: 0; }
+.guide-lines .guide-answer ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.guide-lines .guide-answer strong { color: var(--heading); font-weight: var(--font-weight-medium); }
 @media (min-width: 960px) {
   .guide-lines { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 0 32px; }
   .guide-lines > div { margin-top: -10px; }

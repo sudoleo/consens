@@ -1,0 +1,346 @@
+/**
+ * What an answer changed in its folder, for the list below it. This only
+ * looks: nothing here ever writes to that folder, and nothing can be put back.
+ *
+ *   changes/<folder>/<id>              a text file as it was before an answer, for a day at most
+ *   chats/<chat>/changes/<turn>.json   the changed lines of one answer, as long as there is the chat
+ *
+ * All of it happens in a thread of its own, one per answer, because a large
+ * folder or a slow disk would hold up everything else here. An answer waits for
+ * it `before` it begins and `after` it, at most so many milliseconds. Whatever
+ * takes longer, is too large or does not work is missing in the list, or has no
+ * lines there.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+
+import { count, lineDiff, places } from "./diff.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
+import { readJson } from "./paths.mjs";
+import { plainName } from "./places.mjs";
+import { openNoLinks } from "./workspace.mjs";
+
+const MB = 1024 * 1024;
+export const LIMITS = { file: MB, copies: 100 * MB, places: 3, files: 20_000, depth: 40, before: 1500, after: 500, shown: MB };
+const DAY = 86_400_000;
+const LISTED = 200;
+const SHOWN_LINES = 200_000;
+/** Copying goes first for this long, for an answer may write at once, and then beside the answer. */
+const HEAD_START = 200;
+/** What the thread keeps back of `after`, for the way there and back. */
+const MARGIN = 100;
+/** Then a thread that is still at it is ended. Nobody waits for it any more. */
+const LATE = 30_000;
+const SKIP = new Set([
+  ".git", "node_modules", "venv", ".venv", "__pycache__", "site-packages", "target", ".next", ".nuxt", ".cache", ".gradle", ".tox",
+  ".mypy_cache", ".pytest_cache", "deriveddata", ".cc-writes", ".ds_store",
+]);
+/** Made by a build only where something is built; elsewhere it may be anybody's folder. */
+const BUILT = new Set(["build", "dist", "out"]);
+const BUILDS = ["package.json", "pyproject.toml", "setup.py", "Cargo.toml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "composer.json"];
+
+/** One file as it stands in a list. `one`: it has no second name, which may belong to a file elsewhere. */
+const entryOf = ({ size, mtimeMs, ctimeMs, ino, nlink, mode, birthtimeMs }) => ({
+  size, mtimeMs, ino, stamp: `${size} ${mtimeMs} ${ctimeMs} ${ino}`, one: nlink === 1, mode: mode & 0o777, born: birthtimeMs,
+});
+
+const nobody = () => ({ files: new Map(), dirs: new Set(), unseen: new Set(), whole: true });
+
+/**
+ * Every plain file of a folder. Links are left alone, wherever they lead.
+ * `unseen` is what nobody looked at or the disk said nothing about. A folder
+ * that was there `before` the answer is treated as it was then: with its
+ * Makefile gone, `dist` would otherwise suddenly be full of new files.
+ */
+export function list(folder, { limits = LIMITS, before = null, over = () => false } = {}) {
+  const found = nobody();
+  const { files, dirs, unseen } = found;
+  const visit = (dir, depth) => {
+    const here = path.relative(folder, dir);
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+      if (fs.realpathSync(dir) !== dir) throw new Error("link");
+    } catch {
+      unseen.add(here);
+      return;
+    }
+    const names = new Set(entries.map((entry) => entry.name));
+    const builds = BUILDS.some((name) => names.has(name));
+    for (const entry of entries) {
+      if (files.size >= limits.files || over()) {
+        found.whole = false;
+        return;
+      }
+      if (SKIP.has(plainName(entry.name))) continue;
+      const full = path.join(dir, entry.name);
+      const name = path.relative(folder, full);
+      if (entry.isDirectory()) {
+        if (before?.unseen.has(name) || (builds && BUILT.has(entry.name) && !before?.dirs.has(name))) unseen.add(name);
+        else if (depth >= limits.depth) found.whole = false;
+        else {
+          dirs.add(name);
+          visit(full, depth + 1);
+        }
+      }
+      if (!entry.isFile()) continue;
+      try {
+        files.set(name, entryOf(fs.lstatSync(full)));
+      } catch (error) {
+        if (error.code !== "ENOENT") unseen.add(name);
+      }
+    }
+  };
+  visit(folder, 0);
+  return found;
+}
+
+/** Whether `name` or a folder it lies in is one of these. */
+function under(names, name) {
+  if (names.has("")) return true;
+  for (let at = name; at !== "."; at = path.dirname(at)) if (names.has(at)) return true;
+  return false;
+}
+
+/** A text with its stamp, read through one handle that was checked, or null for anything else. */
+function readText(folder, name, limit) {
+  let handle;
+  try {
+    handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
+    const stat = fs.fstatSync(handle);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) return null;
+    const bytes = fs.readFileSync(handle);
+    return bytes.length > limit || bytes.includes(0) ? null : { bytes, stamp: entryOf(stat).stamp };
+  } catch {
+    return null;
+  } finally {
+    if (handle !== undefined) fs.closeSync(handle);
+  }
+}
+
+const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 32);
+const copyOf = (job, name, { stamp }) => path.join(job.place, hash(`${name}\0${stamp}`));
+const NAME = /^[0-9a-f]{32}$/;
+/** Nothing in a folder that somebody put a link in the place of. */
+const ownDir = (dir) => Boolean(fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
+const plain = (stat) => stat.isFile() && stat.nlink === 1;
+const rightsOf = (mode) => mode.toString(8).padStart(3, "0");
+
+/** The files as they are now, those last worked on first. One that changed since it was listed is no longer what it was before. */
+export function copy(job, { limits = LIMITS, over = () => false, ready = () => {} } = {}) {
+  let room = limits.copies;
+  const wanted = [...job.before.files].filter(([, { size, one }]) => one && size <= limits.file)
+    .sort(([, a], [, b]) => b.mtimeMs - a.mtimeMs).filter(([, { size }]) => { room -= size; return room >= 0; });
+  for (const dir of [path.dirname(job.place), job.place]) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!ownDir(dir)) return;
+  }
+  fs.utimesSync(job.place, new Date(), new Date());
+  const begun = Date.now();
+  for (const [name, file] of wanted) {
+    if (over()) return;
+    if (Date.now() - begun > HEAD_START) ready();
+    const target = copyOf(job, name, file);
+    const there = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (there && (!plain(there) || there.size === file.size)) continue;
+    const found = readText(job.folder, name, limits.file);
+    if (found?.stamp !== file.stamp) continue;
+    if (there) fs.rmSync(target);
+    // Only where nothing is, so never through a link.
+    fs.writeFileSync(target, found.bytes, { mode: 0o600, flag: "wx" });
+  }
+}
+
+/** The text of a file before the answer, or null. One the disk took only half of is none. */
+function copied(job, name, file) {
+  const copy = copyOf(job, name, file);
+  try {
+    if (!ownDir(path.dirname(job.place)) || !ownDir(job.place) || !plain(fs.lstatSync(copy))) return null;
+    const bytes = fs.readFileSync(copy);
+    return bytes.length === file.size ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What is different in the folder now, for the turn, or null. `job.after` is how it was found. */
+export function compare(job, { limits = LIMITS, over = () => false } = {}) {
+  const { before, folder } = job;
+  // Another folder lies there by now, and nothing in it is this answer's.
+  if (!sameFolder(job.at, identityOf(folder))) return null;
+  const after = list(folder, { limits, before, over });
+  job.after = after;
+  const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
+    .filter((name) => ![before, after].some(({ unseen }) => under(unseen, name)));
+  const found = [];
+  const shown = [];
+  let room = limits.shown;
+  for (const name of names) {
+    const [old, now] = [before.files.get(name), after.files.get(name)];
+    if (old?.stamp === now?.stamp) continue;
+    // A list that stopped halfway says nothing about what is not in it.
+    if (!now && !after.whole) continue;
+    if (!old && !before.whole && now.born < job.begun) continue;
+    const looks = found.length < LISTED && !over();
+    const was = looks && old ? copied(job, name, old) : null;
+    const is = looks && now ? readText(folder, name, limits.file)?.bytes || null : null;
+    const same = was && is ? was.equals(is) : old && now && old.size === now.size && old.mtimeMs === now.mtimeMs && old.ino === now.ino;
+    const rights = old && now && old.mode !== now.mode ? { rights: [rightsOf(old.mode), rightsOf(now.mode)] } : {};
+    if (same && !rights.rights) continue;
+    const diff = !same && (!old || was) && (!now || is) ? lineDiff(String(was || ""), String(is || "")) : [];
+    const { added, removed } = count(diff);
+    const file = { path: name.split(path.sep).join("/"), kind: !old ? "added" : !now ? "deleted" : "changed", added, removed };
+    // Other line ends are no lines to show.
+    const part = places(diff, Math.min(room, SHOWN_LINES));
+    for (const [, text] of part.lines) room -= text.length + 1;
+    const lines = part.lines.length > 0;
+    shown.push(lines ? { path: file.path, kind: file.kind, ...part } : null);
+    found.push({ ...file, lines, ...rights });
+  }
+  // Looking took its time, and what was found is another folder's then as well.
+  if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
+  const written = write(job, shown.slice(0, LISTED));
+  return { files: found.slice(0, LISTED).map((file) => (written ? file : { ...file, lines: false })), more: Math.max(0, found.length - LISTED) };
+}
+
+/** Returns whether the lines are there to be shown. */
+function write({ shown, log }, files) {
+  if (!files.some(Boolean)) return true;
+  const written = `${shown}.new`;
+  try {
+    // Only this one folder is made: a chat deleted meanwhile must not get its own back.
+    if (!fs.existsSync(path.dirname(shown))) fs.mkdirSync(path.dirname(shown), { mode: 0o700 });
+    fs.writeFileSync(written, JSON.stringify({ files }), { mode: 0o600 });
+    fs.renameSync(written, shown);
+    return true;
+  } catch (error) {
+    fs.rmSync(written, { force: true });
+    log(error);
+    return false;
+  }
+}
+
+/** Takes the copies out of a folder of ours, except those named. What is not called like one stays, and with it the folder. */
+export function tidy(place, keep = null) {
+  if (!ownDir(path.dirname(place)) || !ownDir(place)) return;
+  for (const name of fs.readdirSync(place)) if (NAME.test(name) && !keep?.has(name) && fs.lstatSync(path.join(place, name)).isFile()) fs.rmSync(path.join(place, name), { force: true });
+  if (!keep && !fs.readdirSync(place).length) fs.rmdirSync(place);
+}
+
+/** The copies of a folder nobody worked in for a day go, and those of all but the last few. `used` are those somebody works in now. */
+export function clean(dir, used, limits = LIMITS) {
+  if (!ownDir(dir)) return;
+  fs.readdirSync(dir).filter((name) => NAME.test(name)).map((name) => path.join(dir, name))
+    .map((place) => ({ place, stat: fs.lstatSync(place, { throwIfNoEntry: false }) })).filter(({ stat }) => stat?.isDirectory())
+    .sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)
+    .forEach(({ place, stat }, index) => { if (!used.includes(place) && (index >= limits.places || Date.now() - stat.mtimeMs > DAY)) tidy(place); });
+}
+
+/** What a thread cannot do it says, and goes on. */
+const log = (error) => parentPort.postMessage({ failed: error.code || error.name });
+const attempt = (work) => {
+  try {
+    return work();
+  } catch (error) {
+    log(error);
+    return null;
+  }
+};
+
+/** What the thread does: `before` an answer, and once more when it is told that the answer is over. */
+function look({ flag, limits, ...job }) {
+  const over = () => Atomics.load(flag, 0) === 1;
+  const until = Date.now() + limits.before - MARGIN;
+  job.before = nobody();
+  let ready = () => { ready = () => {}; parentPort.postMessage({ ready: true }); };
+  parentPort.once("message", ({ shown, used }) => {
+    const end = Date.now() + limits.after - MARGIN;
+    parentPort.postMessage({ changes: attempt(() => compare(Object.assign(job, { shown, log }), { limits, over: () => Date.now() > end })) });
+    if (!used.includes(job.place)) attempt(() => tidy(job.place, new Set([job.before, job.after || nobody()].flatMap(({ files }) => [...files].map(([name, file]) => path.basename(copyOf(job, name, file)))))));
+    attempt(() => clean(path.dirname(job.place), used, limits));
+    parentPort.close();
+  });
+  attempt(() => {
+    job.before = list(job.folder, { limits, over: () => over() || Date.now() > until });
+    copy(job, { limits, over, ready: () => ready() });
+  });
+  ready();
+}
+
+if (!isMainThread && workerData?.changes === "look") look(workerData);
+if (!isMainThread && workerData?.changes === "clean") attempt(() => clean(workerData.dir, workerData.used, workerData.limits));
+
+/** Built into one file with the rest, this is that file: cli.mjs does nothing there in a thread. */
+const thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
+
+export class Changes {
+  /** `kept(chat)` is the folder for what is shown of a chat's answers. The one above it is there as long as the chat. */
+  constructor({ dir, kept, limits = {}, log = () => {}, start = thread }) {
+    Object.assign(this, { dir, kept, limits: { ...LIMITS, ...limits }, log, start });
+    this.jobs = new Set();
+  }
+
+  /** Before an answer. `ready` resolves when it may begin to write. `finish` or `drop` has to follow. Never throws: without it only the list is missing. */
+  begin({ chat, turn, folder }) {
+    const job = { chat, turn, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
+    this.jobs.add(job);
+    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits });
+    job.ready = reply(job.worker, "ready", this.limits.before);
+    return job;
+  }
+
+  run(data) {
+    const failed = (error) => this.log("changes_failed", { error: error.code || error.name });
+    try {
+      const worker = this.start(data);
+      worker.on("error", failed);
+      worker.on("message", ({ failed: code }) => { if (code) failed({ code }); });
+      worker.unref();
+      return worker;
+    } catch (error) {
+      failed(error);
+      return null;
+    }
+  }
+
+  /** After an answer. Resolves to what is different in its folder, for the turn, or null when that takes too long. Never rejects. */
+  async finish(job) {
+    if (!this.jobs.delete(job) || !job.worker) return null;
+    const { chat, turn, worker, flag } = job;
+    Atomics.store(flag, 0, 1);
+    setTimeout(() => worker.terminate(), LATE).unref();
+    const changes = reply(worker, "changes", this.limits.after);
+    worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), used: this.used() });
+    return changes;
+  }
+
+  /** For an answer that ended without its list. */
+  drop(job) { if (this.jobs.delete(job)) job.worker?.terminate(); }
+
+  /** The changed lines of one file of the list, or null. */
+  lines(chat, turn, index) { return readJson(path.join(this.kept(chat), `${turn}.json`), null, { damaged: null })?.files?.[index] || null; }
+
+  used() { return [...this.jobs].map((job) => job.place); }
+
+  /** The same without an answer, for a day may pass without one. Never throws. */
+  clean() { this.run({ changes: "clean", dir: this.dir, used: this.used(), limits: this.limits }); }
+}
+
+/** What a thread says under this name, or null when it does not within `time`. */
+function reply(worker, key, time) {
+  if (!worker) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (value = null) => {
+      clearTimeout(timer);
+      worker.off("message", said).off("exit", gone);
+      resolve(value);
+    };
+    // Its word may have come in while everything here was busy.
+    const timer = setTimeout(() => setImmediate(done), time);
+    const said = (message) => { if (key in message) done(message[key]); };
+    const gone = () => done();
+    worker.on("message", said).on("exit", gone);
+  });
+}

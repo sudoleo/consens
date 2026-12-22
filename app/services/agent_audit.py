@@ -1555,7 +1555,9 @@ def locate_quote(answer, quote):
 
 
 _CELL_BORDER = re.compile(r"(?<!\\)\|")
-_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
+# Keep the padding inside each optional border: two adjacent runs of
+# whitespace backtrack quadratically on a padded cell starting with a dash.
+_TABLE_SEPARATOR = re.compile(r"^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$")
 
 
 def _cells(line, offset=0):

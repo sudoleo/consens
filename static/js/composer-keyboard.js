@@ -458,7 +458,15 @@
     const el = document.activeElement;
     if (!typing() || composer()?.contains(el) || el.closest(LAYERS)) return;
     const below = el.getBoundingClientRect().bottom + FIELD_GAP_PX - edge;
-    if (below > 0) window.scrollBy({ top: below, behavior: window.App?.scrollBehavior?.() || "auto" });
+    if (below > 0) scrollerOf(el).scrollBy({ top: below, behavior: window.App?.scrollBehavior?.() || "auto" });
+  }
+
+  // The drawer scrolls by itself, and the page behind it must not.
+  function scrollerOf(el) {
+    for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+      if (/^(auto|scroll)$/.test(window.getComputedStyle(box).overflowY)) return box;
+    }
+    return window;
   }
 
   function readViewport() {

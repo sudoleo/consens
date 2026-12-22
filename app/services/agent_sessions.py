@@ -706,7 +706,7 @@ class AgentSessionStore:
             return update
         return self._agent_transaction(uid, operation)
 
-    def add_user_note(self, uid, chat_id, turn_id, text, *, now=False):
+    def add_user_note(self, uid, chat_id, turn_id, text, *, now=False, note_id=None):
         """A message of the user into the running response (DelegationLoop
         takes it before its next step; ``now``: it breaks off what runs, see
         DelegationLoop._hurry). At most USER_NOTES_MAX per response."""
@@ -719,9 +719,15 @@ class AgentSessionStore:
             if data.get("run_status") != "running" or data.get("cancel_requested"):
                 raise TurnStatusConflict("This response is no longer running. Send your message as a new one.")
             notes = list(data.get("user_notes") or [])
+            if note_id:
+                for saved in notes:
+                    if saved.get("id") == note_id:
+                        if saved.get("text") != text:
+                            raise TurnStatusConflict("This message ID is already in use.")
+                        return saved
             if len(notes) >= USER_NOTES_MAX:
                 raise TurnStatusConflict("This response already has the most messages it takes while it runs.")
-            note = {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
+            note = {"id": note_id or uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
                     "at": datetime.now(timezone.utc).isoformat(), **({"now": True} if now else {})}
             tx.update(ref, {"user_notes": [*notes, note]})
             return note

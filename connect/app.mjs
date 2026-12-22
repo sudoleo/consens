@@ -1,9 +1,16 @@
 /** The program itself: chats, provider programs and the line to consens, put together. */
+import path from "node:path";
+
+import { Access } from "./access.mjs";
 import { Api } from "./api.mjs";
 import { Awake } from "./awake.mjs";
+import { Changes } from "./changes.mjs";
 import { Link } from "./link.mjs";
 import { LiveRuns } from "./live.mjs";
-import { dropTmp, freshTmp, privateDir, writeJson } from "./paths.mjs";
+import { decideHere, shownHold } from "./person.mjs";
+import { connectedAs } from "./pair.mjs";
+import { dropTmp, freshTmp, locked, privateDir, writeJson } from "./paths.mjs";
+import { plainText } from "./proof.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
@@ -11,30 +18,60 @@ import { ChatStore } from "./store.mjs";
 import { VERSION } from "./version.mjs";
 
 const CLEAN_EVERY = 10 * 60_000;
+/** Takes a thread each time, and what it clears away is a day old. */
+const SWEEP_EVERY = 60 * 60_000;
 const LAST_WAIT = 4000;
 export const PLATFORM = { darwin: "mac", win32: "windows" }[process.platform] || "linux";
+
+const openAccess = (paths, device, more = {}) => new Access({
+  file: path.join(device.dir, "access.json"), device: device.id, own: [paths.home, paths.files], replaced: () => !connectedAs(paths, device), ...more,
+});
+
+/** What the chats of `device`'s account may do here. Takes the lock of the device, so never call it where that is held. */
+export function accessOf(paths, device, more = {}) {
+  const access = openAccess(paths, device, more);
+  // Connected, and cut off before the file knew of it. Nothing of what the connection before was allowed counts, and nobody is locked out.
+  try {
+    if (!access.connected) whileConnected(paths, device, () => { if (!access.connected) access.begin("", null); });
+  } catch { /* Then it grants nothing until the next start. */ }
+  return access;
+}
+
+/** Does `work` only while `device` is the connection this computer has, and nobody can change that meanwhile. Returns whether it did. */
+function whileConnected(paths, device, work) {
+  return locked(paths.device, () => {
+    if (!connectedAs(paths, device)) return false;
+    work();
+    return true;
+  });
+}
+
+/** What the person chose while this very `device`, as `pair` returned it, was being connected. Returns false when the computer has another connection by now: then the choice counts for nothing. */
+export const beginAccess = (paths, device, level, browser) => whileConnected(paths, device, () => openAccess(paths, device).begin(level, browser));
 
 export class App {
   /**
    * `device` = {base, token, name, dir}: where consens is, what identifies
    * this computer there, and the folder of this account's chats.
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, home }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit });
     // What a crash left behind; no answer of a former process can still use it. A new one is made for the first question.
     dropTmp(paths);
     let tmp;
     this.store = new ChatStore(privateDir(device.dir), { log });
     this.live = new LiveRuns();
+    this.access = accessOf(paths, device, { home, onChange: () => this.onChange(), onLess: () => this.runs.enforce() });
+    this.changes = new Changes({ dir: paths.changes, kept: (chat) => this.store.path(chat, "changes"), log });
     this.providers = new Providers({ drivers, paths, log, session: (id) => this.runs.session(id), onChange: () => this.changed() });
     this.runs = new Runs({
       store: this.store, live: this.live, drivers, files: paths.files, tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, awake: () => awake.hold(),
-      profile: () => this.profile(), commands: (id) => this.providers.commands(id),
+      access: this.access, changes: this.changes, profile: () => this.profile(), commands: (id, access) => this.providers.commands(id, access),
       onOutcome: (id, result, since) => this.providers.outcome(id, result, since), onLimits: (id, windows) => this.providers.report(id, windows), onChange: () => this.onChange(),
     });
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, log,
-      forgetSessions: (folder) => Object.values(drivers).forEach((driver) => driver.forget?.(folder)),
+      store: this.store, live: this.live, runs: this.runs, reviews: new Reviews(this.runs), providers: this.providers, access: this.access, changes: this.changes, terminal, log,
+      forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
       url: `${device.base.replace(/^http/, "ws")}/connect/ws`, token: device.token, name: device.name, platform: PLATFORM,
@@ -53,9 +90,12 @@ export class App {
 
   async start() {
     this.runs.recover();
+    this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
+    this.changes.clean();
+    this.sweeper = setInterval(() => this.changes.clean(), SWEEP_EVERY);
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
-    this.guard = setInterval(() => { this.checkLink(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
+    this.guard = setInterval(() => { this.checkLink(); this.runs.enforce(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
     this.link.start();
     await this.providers.start();
   }
@@ -112,7 +152,26 @@ export class App {
 
   /** Nobody can press Stop while the line is down, so an answer nobody can reach ends after an hour. */
   checkLink() {
-    if (this.downSince && Date.now() - this.downSince >= this.unlinkedLimit) this.runs.stopAll("device_offline");
+    if (!this.downSince) return;
+    for (const run of [...this.runs.running.values()]) {
+      // One that waits for the person can be answered at the computer as well, and it uses nothing.
+      if (!run.holds?.open && Date.now() - Math.max(this.downSince, run.decidedAt || 0) >= this.unlinkedLimit) this.runs.stop(run.chat, run.request, "device_offline");
+    }
+  }
+
+  /** What a person at this computer can decide, for its window and its terminal. */
+  local() {
+    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open).map(({ chat, request, provider, holds: { hold, folder } }) => {
+      const { title, temporary } = this.store.get(chat) || {};
+      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
+    });
+    return { ...this.access.local(), holds };
+  }
+
+  /** `request` as in person.mjs. Resolves to how things stand after it, with `error` when it did not work. */
+  async person(request) {
+    const error = await decideHere(this, request);
+    return { ...this.local(), error };
   }
 
   clean() {
@@ -129,6 +188,7 @@ export class App {
   /** Resolves when the provider programs are gone, or a moment later if one will not go. */
   stop() {
     clearInterval(this.cleaner);
+    clearInterval(this.sweeper);
     clearInterval(this.guard);
     this.providers.stop();
     const gone = this.runs.shutdown();

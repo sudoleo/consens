@@ -110,6 +110,7 @@ fn end(others: &[Retained<NSRunningApplication>]) {
     }
 }
 
+/// With LSMultipleInstancesProhibited in Info.plist this would report success and start nothing while this process still runs.
 fn open(app: &Path) -> bool {
     done(Command::new("/usr/bin/open").arg("-n").arg(app))
 }

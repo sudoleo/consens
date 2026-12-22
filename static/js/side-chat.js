@@ -88,6 +88,7 @@
     }
     return state;
   }
+  const current = state => chats.get(state.mainId) === state && uid() === owner;
   const running = state => state?.entries.find(entry => entry.state === "running" || entry.state === "stopping") || null;
 
   // ---- The server ---------------------------------------------------------------
@@ -112,6 +113,7 @@
     if (state.loaded || state.loading) return state.loading;
     state.failed = false;
     state.loading = api(sidePath(state)).then(({ side }) => {
+      if (!current(state)) return;
       state.id = side?.chat_id || "";
       state.entries = (side?.turns || []).map(turn => ({ turn, question: turn.question, requestId: turn.client_request_id || "",
         state: turn.status === "pending" && turn.client_request_id ? "running" : "done", events: turn.agent_activity || [], text: "",
@@ -120,9 +122,14 @@
       // Asked before a reload, still being answered.
       for (const entry of state.entries) {
         if (entry.state !== "running") continue;
+        // Recovery must repeat the original selection, even an empty
+        // comparison set: the server checks the request identity.
+        const saved = entry.turn.agent_settings || {};
         entry.turn = null;
         run(state, entry, { chat_id: state.id, question: entry.question, client_request_id: entry.requestId,
-          bookmark_id: bookmarkId() }, { post: false });
+          bookmark_id: bookmarkId(), model_id: saved.selection?.model_id ?? null,
+          reasoning_effort: saved.selection?.reasoning_effort || "default", comparison_models: saved.comparison_selection ?? null,
+          google_data_consent: saved.google_data_consent === true }, { post: false });
       }
     }).catch(error => {
       if (error?.name !== "AbortError") state.failed = true;
@@ -171,22 +178,29 @@
     App.trackAppEvent?.("app_side_chat_asked", { first: state.entries.length === 1 });
     entry.controller = new AbortController();
     const { signal } = entry.controller;
+    // A different chat can be on screen by the time creation returns.
+    const body = requestBody(state, entry);
     const start = async () => {
-      if (state.id && !state.fresh) return;
+      if (state.reset) await state.reset;
+      if (signal.aborted || !current(state) || entry.stopped || (state.id && !state.fresh)) return;
       const { chat_id: id } = await api(sidePath(state), { method: "POST", body: state.fresh ? { fresh: true } : {}, signal });
       state.id = id;
       state.fresh = false;
     };
+    const send = () => {
+      if (signal.aborted || !current(state) || entry.stopped) return;
+      return run(state, entry, { ...body, chat_id: state.id }, { throws: true });
+    };
     try {
       await start();
       try {
-        await run(state, entry, requestBody(state, entry), { throws: true });
+        await send();
       } catch (error) {
         // Gone a day after its last message, with this page still open.
-        if (error.status !== 404 || entry.accepted) throw error;
+        if (error.status !== 404 || entry.accepted || entry.stopped || !current(state)) throw error;
         state.id = "";
         await start();
-        await run(state, entry, requestBody(state, entry), { throws: true });
+        await send();
       }
     } catch (error) { fail(state, entry, error); }
   }
@@ -202,7 +216,7 @@
     const handlers = {
       accepted() { entry.accepted = true; },
       started() { entry.accepted = true; },
-      quota(event) { if (uid() === owner) App.agentChat?.receiveBudget?.(event.token_budget, owner); },
+      quota(event) { if (current(state)) App.agentChat?.receiveBudget?.(event.token_budget, owner); },
       activity(event) {
         if (!lives()) return;
         App.agentActivity?.receive(entry.events, event);
@@ -240,6 +254,7 @@
       let result;
       if (post) {
         const auth = await headers();
+        if (!lives() || !current(state)) throw new DOMException("Stopped", "AbortError");
         const streaming = App.withRequestDeadline((requestSignal, onProgress) => window.streamSSERequest("/agent", body, requestSignal,
           Object.fromEntries(Object.keys(handlers).map(type => [type, { receive: (data, seq) => deliver(type, data, seq),
             append: (text, seq) => deliver(type, { text }, seq) }])),
@@ -296,7 +311,7 @@
     controls();
   }
   function fail(state, entry, error) {
-    if (entry.state === "done" || uid() !== owner) return;
+    if (entry.state === "done" || !current(state)) return;
     const failure = App.errorFields?.(error?.failure || error?.data) || {};
     App.aiConsent?.refused?.(failure);
     entry.state = "failed";
@@ -430,11 +445,16 @@
     }
     return { node: liveNode(entry) };
   }
+  function release(entry) {
+    if (entry.frame) { cancelAnimationFrame(entry.frame); entry.frame = 0; }
+    // A live activity owns a repeating clock even when detached.
+    App.agentActivity?.dispose?.(entry.activity);
+    entry.node = entry.body = entry.activity = null;
+  }
   function replace(entry) {
     const old = entry.node;
     if (!old?.isConnected) return;
-    if (entry.frame) { cancelAnimationFrame(entry.frame); entry.frame = 0; }
-    App.agentActivity?.dispose?.(entry.activity);
+    release(entry);
     const built = place(entry);
     entry.node = built.node;
     old.replaceWith(built.node);
@@ -595,6 +615,7 @@
     if (!state) return;
     if (running(state)) stop(state);
     const before = { entries: state.entries, fresh: state.fresh };
+    state.entries.forEach(release);
     const empty = state.entries = [];
     state.fresh = true;
     draw();
@@ -606,9 +627,13 @@
       if (view === state) draw();
     } }, onExpire() {
       // Gone for good, also for the next visit.
-      if (undone() || !state.id || uid() !== owner) return;
-      api(sidePath(state), { method: "POST", body: { fresh: true } })
-        .then(({ chat_id: id }) => { if (!undone()) { state.id = id; state.fresh = false; } }).catch(() => {});
+      if (undone() || !state.id || !current(state)) return;
+      // The next question must join this reset. A second fresh request
+      // would delete the chat the first one just created.
+      state.reset = api(sidePath(state), { method: "POST", body: { fresh: true } })
+        .then(({ chat_id: id }) => {
+          if (state.entries === empty) { state.id = id; state.fresh = false; }
+        }).catch(() => {}).finally(() => { state.reset = null; });
     } });
   }
   async function keepIt() {
@@ -642,9 +667,11 @@
     fitKeyboard();
   }
   // The keyboard of a phone covers the page instead of shrinking it: the
-  // sheet takes what is left, so its field stands above the keys.
+  // sheet takes what is left, so its field stands above the keys. In the
+  // iPhone app the visible part never shrinks; there --keyboard-inset
+  // (composer-keyboard.js) lifts the field, in side-chat.css.
   function fitKeyboard() {
-    if (!ui) return;
+    if (!ui || App.native?.can("keyboard")) return;
     const screen = view && document.body.classList.contains("side-chat-covers") ? window.visualViewport : null;
     if (!screen) { ui.panel.style.removeProperty("height"); ui.panel.style.removeProperty("top"); return; }
     ui.panel.style.height = `${screen.height}px`;
@@ -660,7 +687,7 @@
   function open({ quote = "", trigger = null } = {}) {
     const chat = beside();
     if (!chat) return false;
-    owner = uid();
+    syncOwner();
     ui = ui || build();
     const wasOpen = Boolean(view);
     const state = stateOf(chat.chatId);
@@ -695,6 +722,7 @@
   function close({ focus = true, immediate = false } = {}) {
     if (!view) return;
     const { trigger } = ui;
+    view.entries.forEach(release);
     view = null;
     ui.trigger = null;
     document.body.classList.remove("side-chat-open", "side-chat-docked", "side-chat-covers");
@@ -725,13 +753,20 @@
   });
   window.addEventListener("consensio:run-registry-change", sync);
   window.addEventListener("consensio:run-mode-change", sync);
-  window.addEventListener("consensio:auth-state", () => {
+  function syncOwner() {
     if (uid() !== owner) {
       close({ focus: false, immediate: true });
       for (const state of chats.values()) for (const entry of state.entries) entry.controller?.abort();
       chats.clear();
+      if (ui) {
+        ui.input.value = ui.quoteText.textContent = ui.status.textContent = "";
+        ui.list.replaceChildren();
+      }
       owner = uid();
     }
+  }
+  window.addEventListener("consensio:auth-state", () => {
+    syncOwner();
     sync();
   });
   window.addEventListener("resize", () => { if (view) layout(); });

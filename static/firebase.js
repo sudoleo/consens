@@ -156,6 +156,8 @@ async function performLogout() {
     await settingsSent;
     await deletesSent;
     await temporaryLeft;
+    // This browser is no longer allowed on the user's computers.
+    await Promise.race([window.App?.connectAccess?.leave?.(), new Promise(resolve => setTimeout(resolve, 3000))]);
     await signOut(auth);
     setActiveAuthIdentity(null);
     resetLoadedRunAfterLogout();
@@ -4221,7 +4223,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
     else if (item.dataset.action === "instructions") window.App.projectInstructions?.open(meta.project_id, { opener: button });
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
-    else if (item.dataset.action === "download") window.App.chatDownload?.(bookmarkId);
+    else if (item.dataset.action === "download") window.App.chatDownload?.save(bookmarkId);
     else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
     else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.

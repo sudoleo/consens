@@ -1,5 +1,5 @@
 //! With a state on standard input:
-//!   consens --picture <pair|leave> <light|dark> <file>   a window's picture, without showing one or coming to the front
+//!   consens --picture <pair|access|device|hold|leave> <light|dark> <file>   a window's picture, without showing one or coming to the front
 //!   consens --picture menu <light|dark>                  opens the menu for two seconds; only the system can draw it, and only on the screen
 use std::process::exit;
 

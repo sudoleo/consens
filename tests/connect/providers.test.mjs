@@ -8,14 +8,14 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Awake } from "../../connect/awake.mjs";
-import { childEnv, claudeSettings, codexConfig, commandsByDefault, rulePath } from "../../connect/policy.mjs";
+import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
-import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
-import { ClaudeSession, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
+import { ChatGPTSession, ChatGPTTurn, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
+import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
-import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { computer, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const SECRETS = {
@@ -201,9 +201,9 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   assert.match(text, /approval_policy = "never"/);
   assert.match(text, /\[projects\."\/w \\"x\\""\]/);
   assert.ok(!/env_key|danger/.test(text));
-  assert.equal(commandsByDefault("chatgpt", "darwin"), false);
-  assert.equal(commandsByDefault("claude", "darwin"), true);
-  assert.equal(commandsByDefault("claude", "win32"), false);
+  assert.equal(containedByDefault("chatgpt", "darwin"), false);
+  assert.equal(containedByDefault("claude", "darwin"), true);
+  assert.equal(containedByDefault("claude", "win32"), false);
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, "a.txt"), "words");
   fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
@@ -363,17 +363,37 @@ test("Claude Code says that the plan is used up, and a Stop does not hide it", p
     // One that does not listen is ended.
     if (deaf) session.close();
     assert.deepEqual(await answer, { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000 });
+    assert.deepEqual(emit.events.filter(({ k }) => k === "spent"), [{ k: "spent", resets_at: 1900000000 }], "at once");
   }
 });
 
-test("only Claude Code's record of our own folder is ever deleted", (t) => {
+test("Codex says that the plan is used up, and a Stop does not hide it", () => {
+  const said = [];
+  for (const codexErrorInfo of ["usageLimitExceeded", "serverOverloaded"]) {
+    const turn = new ChatGPTTurn({ workspace: "", emit: ({ k }) => said.push(k), finish: ({ code }) => said.push(code), thread: "t", model: "gpt-test" });
+    for (const willRetry of [true, false]) turn.notification("error", { threadId: "t", willRetry, error: { codexErrorInfo } });
+    turn.notification("turn/completed", { threadId: "t", turn: { status: "interrupted" } });
+  }
+  assert.deepEqual(said, ["spent", "limit_reached", "cancelled"]);
+});
+
+test("with a chat go only the sessions of it that were written down, also in its own folder", (t) => {
   const home = tempDir(t);
-  const make = (name) => { const dir = path.join(home, ".claude", "projects", name); fs.mkdirSync(dir, { recursive: true }); return dir; };
-  const ours = make("-u-consens-Chat-0a1b2c3d");
-  const users = make("-u-project");
+  const records = path.join(home, ".claude", "projects");
+  const [ours, theirs, codex] = ["1", "2", "3"].map((digit) => `${digit.repeat(8)}-1111-4111-8111-${"1".repeat(12)}`);
+  const make = (name, ...ids) => { const dir = path.join(records, name); fs.mkdirSync(dir, { recursive: true }); for (const id of ids) fs.writeFileSync(path.join(dir, `${id}.jsonl`), "{}"); };
+  make("-u-consens-Chat-0a1b2c3d", ours, theirs, codex);
+  make("-u-consens-Plan-0a1b2c3d", ours);
+  make("-u-project");
+  // Its helpers wrote something, and its own record is gone.
+  fs.rmSync(path.join(records, "-u-consens-Plan-0a1b2c3d", `${ours}.jsonl`));
+  for (const id of [ours, theirs]) fs.mkdirSync(path.join(records, id === ours ? "-u-consens-Plan-0a1b2c3d" : "-u-consens-Chat-0a1b2c3d", id, "subagents"), { recursive: true });
   const driver = new RealClaude({ paths: {} });
-  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, home);
-  assert.ok(!fs.existsSync(ours) && fs.existsSync(users));
+  const sessions = (origin) => [{ provider: "claude", id: ours, origin }, { provider: "chatgpt", id: codex, origin }];
+  for (const name of ["Chat", "Plan"]) driver.forget(`/u/consens/${name}-0a1b2c3d`, sessions(`/u/consens/${name}-0a1b2c3d`), home);
+  for (const folder of ["/u/project", "/u/../../x", ""]) driver.forget(folder, [], home);
+  assert.deepEqual(fs.readdirSync(records).sort(), ["-u-consens-Chat-0a1b2c3d", "-u-project"], "an empty one of ours goes");
+  assert.deepEqual(fs.readdirSync(path.join(records, "-u-consens-Chat-0a1b2c3d")).sort(), [theirs, `${theirs}.jsonl`, `${codex}.jsonl`]);
 });
 
 test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it before it starts", posix, async (t) => {
@@ -390,6 +410,13 @@ test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it be
     session.close();
   }
   assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true]);
+});
+
+test("Claude Code's session is known before its answer ends", () => {
+  const seen = [];
+  const turn = new ClaudeTurn({ workspace: "/u/shop", emit: (event) => seen.push(event), finish: () => {} });
+  turn.message({ type: "system", subtype: "init", session_id: "s-1", model: "m" });
+  assert.deepEqual(seen, [{ k: "session", id: "s-1" }]);
 });
 
 test("the rules name a place as Claude Code does on each system", () => {

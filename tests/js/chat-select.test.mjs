@@ -95,6 +95,24 @@ describe("selecting chats", () => {
     expect(picked()).toEqual(["a", "c"]);
   });
 
+  it("starts by name with nothing picked, and only when there is something to pick", async () => {
+    const { window, document, app, press, count, picked } = await boot();
+    expect(app.chatSelect.possible()).toBe(true);
+    app.chatSelect.start();
+    expect(count()).toBe("Select chats");
+    const disabled = () => [...document.querySelectorAll(".chat-select-action:disabled")].map(node => node.dataset.action);
+    expect(disabled()).toEqual(["settle", "move", "delete"]);
+    // A list that changes meanwhile does not end it.
+    document.querySelector('.bookmark[data-id="d"]').remove();
+    await settle();
+    press("b");
+    expect(picked()).toEqual(["b"]);
+    expect(disabled()).toEqual([]);
+    app.chatSelect.stop();
+    window.bookmarksData = [];
+    expect(app.chatSelect.possible()).toBe(false);
+  });
+
   it("drops a chat that is gone from the list", async () => {
     const { window, document, app, press, count } = await boot();
     app.chatSelect.start("a");

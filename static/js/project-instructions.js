@@ -14,6 +14,7 @@
 //   open(projectId, {opener, text})   ``text``: words that were not saved
 //   show(projectId)   the project of the visible chat or of the new one
 //                     (chat-list.js), null for none
+//   current()         that project, or null (commands.js)
 //   reset()           logout
 // Needs: App.chatProjects, App.modalDialog, App.toast.
 // =====================================================================
@@ -190,5 +191,5 @@
     show(null);
   }
 
-  App.projectInstructions = Object.freeze({ open, show, reset, icon: GLYPH });
+  App.projectInstructions = Object.freeze({ open, show, current: () => shown, reset, icon: GLYPH });
 })();

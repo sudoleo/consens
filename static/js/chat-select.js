@@ -3,8 +3,9 @@
 // App.chatSelect: several chats of the sidebar at once: settle them, move
 // them to a project or delete them.
 //
-// It starts with "Select" in a chat's menu (firebase.js), with a mouse also
-// by Cmd/Ctrl-click, or Shift-click for every chat from the open one to it.
+// It starts with "Select" in a chat's menu (firebase.js), by name with
+// nothing picked yet (commands.js), with a mouse also by Cmd/Ctrl-click, or
+// Shift-click for every chat from the open one to it.
 // From then on a click on a row picks it instead of opening it, a bar over
 // the sidebar's foot names the number and the actions, and Escape, its cross
 // or taking the last pick back ends it. A picked chat keeps its place: the
@@ -17,7 +18,8 @@
 // server is that computer.
 //
 // Exports: window.App.chatSelect
-//   start(id), stop(), active()
+//   start(id), stop(), active()   start() without an id picks none yet
+//   possible()                     whether the list has a chat to pick
 //   send(action, ids, projectId)   POST /bookmarks/bulk; resolves with
 //        {done, missing, failed} as Sets, throws {stale} for another account
 //        and whatever refused every chat alike (a deleted project)
@@ -63,6 +65,9 @@
   function active() {
     return Boolean(bar);
   }
+  function narrow() {
+    return Boolean(window.matchMedia?.("(max-width: 1099px)").matches);
+  }
   function selectable(row) {
     const id = row?.dataset.id;
     return Boolean(id) && !row.matches(".is-pending, .is-deleting, .is-undo-pending, .is-renaming")
@@ -75,12 +80,22 @@
       && selectable(row) && !seen.has(row.dataset.id) && seen.add(row.dataset.id));
   }
 
-  function start(id) {
-    if (!id) return;
-    picked.add(id);
-    anchor = id;
+  function possible() {
+    return Boolean(window.auth?.currentUser) && [...document.querySelectorAll(ROWS)].some(selectable);
+  }
+
+  function start(id = "") {
+    if (id) { picked.add(id); anchor = id; }
+    else reveal();
     open();
     paint();
+  }
+
+  // The list may be out of sight when the selection starts by name.
+  function reveal() {
+    const sidebar = document.querySelector(".sidebar");
+    const closed = narrow() ? !sidebar?.classList.contains("active") : sidebar?.classList.contains("collapsed");
+    if (closed) App.commands?.run("sidebar");
   }
 
   function toggle(id) {
@@ -133,8 +148,9 @@
     }
     if (!bar) return;
     const count = picked.size;
-    bar.querySelector(".chat-select-count").textContent = count === 1
-      ? App.t("1 chat selected") : App.t("{n} chats selected", { n: count });
+    bar.querySelector(".chat-select-count").textContent = !count ? App.t("Select chats")
+      : count === 1 ? App.t("1 chat selected") : App.t("{n} chats selected", { n: count });
+    bar.querySelectorAll('.chat-select-action:not([data-action="close"])').forEach(node => { node.disabled = !count; });
   }
 
   // Rows come and go (a page loads, a chat is deleted elsewhere): the marks
@@ -142,8 +158,9 @@
   function follow() {
     if (!active()) return;
     const known = new Set((window.bookmarksData || []).map(meta => meta?.id));
+    const empty = !picked.size;
     [...picked].forEach(id => { if (!known.has(id)) picked.delete(id); });
-    if (picked.size) paint();
+    if (picked.size || empty) paint();
     else stop();
   }
 
@@ -256,7 +273,7 @@
     if (sidebar && typeof MutationObserver === "function") {
       new MutationObserver(() => {
         if (active() && !sidebar.getClientRects().length) stop();
-        else if (active() && window.matchMedia?.("(max-width: 1099px)").matches && !sidebar.classList.contains("active")) stop();
+        else if (active() && narrow() && !sidebar.classList.contains("active")) stop();
         else if (active() && sidebar.classList.contains("collapsed")) stop();
       }).observe(sidebar, { attributes: true, attributeFilter: ["class"] });
     }
@@ -269,5 +286,5 @@
     if (active() && (window.auth?.currentUser?.uid || "") !== owner) stop();
   });
 
-  App.chatSelect = Object.freeze({ start, stop, active, send });
+  App.chatSelect = Object.freeze({ start, stop, active, possible, send });
 })();

@@ -697,10 +697,16 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         if google_data:
             def mark_google(tx):
                 files.guard(uid, payload.chat_id, tx)
+                ref = store._chat_ref(uid, payload.chat_id)
+                if not temporary and not chat_data.get("google_data"):
+                    count = ref.get(transaction=tx).to_dict().get("turn_count", 0)
+                    chat_text_search.remove_on_google_mark(store.db, uid, payload.chat_id, tx, count)
                 # The consent covers this chat from now on (the browser offers
                 # it once per chat); every request still has to carry it.
-                tx.update(store._chat_ref(uid, payload.chat_id), {"google_data": True, "google_consent": True})
+                tx.update(ref, {"google_data": True, "google_consent": True})
             store._transaction(mark_google)
+            if not temporary and not chat_data.get("google_data"):
+                chat_text_search.forget_chat(uid, payload.chat_id)
         if payload.google_selection:
             from app.services.google_connections import GoogleConnections, configuration
             configuration()
@@ -1282,6 +1288,7 @@ def restore_agent_vm(request: Request, chat_id: str, turn_id: str):
 
 class AgentNoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
     text: str = Field(min_length=1, max_length=4000)
     # "Send now": the message breaks off what runs (DelegationLoop._hurry).
     now: bool = False
@@ -1319,7 +1326,7 @@ def add_agent_note(request: Request, chat_id: str, request_id: str, payload: Age
         turn_id = _running_turn_id(store, uid, chat_id, request_id)
         if turn_id is None:
             return JSONResponse({"error": _NOT_RUNNING, "code": "not_running"}, status_code=409)
-        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now)
+        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now, note_id=payload.note_id)
         loop = agent_background.run_loop(uid, chat_id, request_id)
         if loop is not None:
             # This process runs it: the run has it at once.

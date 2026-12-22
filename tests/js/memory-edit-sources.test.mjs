@@ -3,7 +3,7 @@
  * answer, including the Agent answer that is currently on screen, not only to
  * answers that already moved into the chat history.
  */
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const contexts = [];
@@ -122,6 +122,15 @@ it("only acts once on the current range and account, and sends titles to UIKit",
   window.App.authState.generation++;
   menu.choose("user", "ask");
   expect(asked).toEqual([]);
+  // A newer app draws whatever the page lists; the older one knows its keys.
+  window.App.sideChat = { available: () => true, open: vi.fn() };
+  expect(menu.open("list", { list: true }).map(item => [item.action, item.title, Boolean(item.symbol)])).toEqual([
+    ["ask", "Ask about this", true], ["side", "Ask on the side", true],
+    ["add", "Remember", true], ["correct", "Correct memory", true],
+  ]);
+  menu.choose("list", "side");
+  expect(window.App.sideChat.open).toHaveBeenCalledOnce();
+  select(ctx, second);
   menu.open("active");
   menu.choose("active", "ask");
   select(ctx, second);
@@ -136,4 +145,34 @@ it("does not offer to quote your own question or change memory as a guest", () =
   expect(menu.open("guest")).toBeNull();
   ctx.window.auth.currentUser = { uid: "first" };
   expect(menu.open("user")).toEqual({ add: "Remember", correct: "Correct memory" });
+});
+
+it("does not quote a previous account's selection after a silent account change", () => {
+  const ctx = boot('<div id="agentAnswerBody"><p>Private words</p></div>');
+  const { window, document } = ctx;
+  const quotes = [];
+  window.App.sideChat = { available: () => true, open: ({ quote }) => quotes.push(quote) };
+  window.auth.currentUser = { uid: "first" };
+  select(ctx, document.querySelector("#agentAnswerBody p"));
+  const button = document.querySelector('[data-selection-action="side"]');
+  expect(button.hidden).toBe(false);
+  window.auth.currentUser = { uid: "next" };
+  button.click();
+  expect(quotes).toEqual([]);
+});
+
+it("takes Escape before the side chat and returns focus to its field", () => {
+  const ctx = boot('<aside class="side-chat"><div class="thread-history-answer"><p>Words</p></div><textarea class="side-chat-input"></textarea></aside>');
+  const { window, document } = ctx;
+  window.auth.currentUser = { uid: "first" };
+  const field = document.querySelector(".side-chat-input");
+  field.focus();
+  select(ctx, document.querySelector(".thread-history-answer p"));
+  const menu = document.getElementById("memorySelectionMenu");
+  expect(menu.hidden).toBe(false);
+  const escape = new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  field.dispatchEvent(escape);
+  expect(escape.defaultPrevented).toBe(true);
+  expect(menu.hidden).toBe(true);
+  expect(document.activeElement).toBe(field);
 });

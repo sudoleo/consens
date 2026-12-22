@@ -199,7 +199,7 @@ def test_chat_search_without_a_match_says_so(browser, phase4_server):
 def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
     """Pinned chats lead (the first page brings them whatever their age), the
     rest stand under Today / Yesterday / Previous 7 days / …, Pin and Unpin
-    move a chat at once, and Ctrl+K searches the names and the questions."""
+    move a chat at once, and the sidebar's search reads the names and the questions."""
     context, page = _real_firebase_page(browser, phase4_server)
     pins, errors = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -258,9 +258,9 @@ def test_chats_stand_in_date_groups_and_pin_to_the_top(browser, phase4_server):
                                         'Previous 30 days', 'month', year, 'old']
         assert pins == [('week', True), ('old', False)]
 
-        # Ctrl+K searches; the question counts too, empty groups say nothing.
+        # The search: the question counts too, empty groups say nothing.
         page.evaluate('() => document.activeElement.blur()')
-        page.keyboard.press('ControlOrMeta+k')
+        page.locator('#bookmarkSearchTrigger').click()
         expect(page.locator('#chatSearch')).to_be_focused()
         page.keyboard.type('old house')
         expect(page.locator('.bookmark[data-id="yesterday"]')).to_be_hidden()

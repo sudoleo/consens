@@ -1,0 +1,177 @@
+// =====================================================================
+// commands.js
+// App.commands: what the app can do, by name. One list for the command
+// palette (command-palette.js), the "/" menu of the message field
+// (composer-slash.js), the keyboard shortcuts and their overview.
+//
+// Most commands are a control that is already on the page: running one
+// clicks it, and it is offered only while the control is. So a command can
+// never do more than its button, and needs no rule of its own for guests,
+// phones or Compare.
+//
+//   { id, title, group, words, slash, keys, target | when + run }
+//     title   English; shown and searched in the page's language too
+//     words   more words it is found by
+//     slash   its name in the "/" menu
+//     keys    { key, shift }: with Cmd on a Mac, Ctrl elsewhere
+//     listed  false: a shortcut only
+//     target  selector of the control, the last usable one counts. It may
+//             stand in a closed menu, unless `shown` asks for it on screen
+//
+// Exports: window.App.commands
+//   add(command)      a module's own command
+//   available()       the commands that can run now
+//   run(id)           false when it cannot run now
+//   keysOf(command)   how its shortcut is written here, or ""
+//   showShortcuts()   the overview
+// =====================================================================
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const onApple = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+  const t = text => App.t ? App.t(text) : text;
+
+  const signedIn = () => Boolean(window.auth?.currentUser);
+  const byId = id => document.getElementById(id);
+
+  // The page of Settings a command leads to. Settings opens itself first: a
+  // guest gets the login there.
+  function settings(section) {
+    byId("editSystemPromptBtn")?.click();
+    App.settingsTabs?.activate(section, { focus: true });
+  }
+
+  const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
+  const list = [
+    { id: "palette", title: "Search and commands", group: "App", keys: { key: "k" }, listed: false, run: () => App.commandPalette.open() },
+    { id: "new-chat", title: "New chat", group: "Chat", words: "start neu", slash: "new", keys: { key: "o", shift: true }, target: "#newRunButton" },
+    { id: "temporary", title: "Temporary chat", group: "Chat", words: "private incognito privat", slash: "temporary", target: "#temporaryChatButton" },
+    { id: "side", title: "Ask on the side", group: "Chat", words: "side chat", slash: "side", target: "#sideChatButton" },
+    { id: "branch", title: "Continue in a new chat", group: "Chat", words: "branch fork copy kopie", slash: "branch", target: `${LAST_ANSWER} .agent-branch-pill`, shown: true },
+    { id: "copy-answer", title: "Copy the last answer", group: "Chat", words: "clipboard zwischenablage", slash: "copy", target: `${LAST_ANSWER} .agent-copy-pill`, shown: true },
+    { id: "share", title: "Share the last answer", group: "Chat", words: "link public", slash: "share", target: `${LAST_ANSWER} .agent-share-pill`, shown: true },
+    { id: "download", title: "Download as Markdown", group: "Chat", words: "export file save datei exportieren", slash: "download", when: () => Boolean(App.chatDownload?.openChat()), run: () => App.chatDownload.save(App.chatDownload.openChat()) },
+    { id: "project-instructions", title: "Project instructions", group: "Chat", words: "rules context regeln", when: () => Boolean(App.projectInstructions?.current()), run: () => App.projectInstructions.open(App.projectInstructions.current()) },
+    { id: "model", title: "Choose a model", group: "Chat", words: "switch llm", slash: "model", target: "#composerModelPicker" },
+    { id: "reviewers", title: "Reviewers", group: "Chat", words: "check cross-check", slash: "reviewers", target: "#composerReviewers" },
+    { id: "files", title: "Add files", group: "Chat", words: "attach upload pdf anhang", slash: "files", target: "#attachUploadOption" },
+    { id: "workspace", title: "Open the workspace", group: "Chat", words: "computer browser terminal vm", slash: "workspace", target: "#composerWorkspaceButton", needs: signedIn },
+    { id: "focus", title: "Go to the message field", group: "Chat", words: "write composer", keys: { key: "Escape", shift: true, plain: true }, when: () => usable(byId("questionInput")), run: () => byId("questionInput").focus() },
+
+    { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
+    { id: "watches", title: "Watches", group: "App", words: "monitor schedule", target: "#viewSwitchWatches" },
+    { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
+    { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },
+    { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", target: ".theme-toggle" },
+    { id: "settings", title: "Settings", group: "App", words: "preferences options einstellungen", keys: { key: "," }, target: "#editSystemPromptBtn" },
+    { id: "settings-agent", title: "Settings: Agent", group: "App", words: "instructions reviewers anweisungen", when: signedIn, run: () => settings("agentSettingsSection") },
+    { id: "settings-memory", title: "Settings: Memory", group: "App", words: "remember gedächtnis", when: signedIn, run: () => settings("memorySettingsSection") },
+    { id: "settings-connections", title: "Settings: Connections", group: "App", words: "github google claude chatgpt", when: signedIn, run: () => settings("connectionsSettingsSection") },
+    { id: "settings-display", title: "Settings: Display", group: "App", words: "font size language schrift sprache", when: signedIn, run: () => settings("displaySettingsSection") },
+    { id: "settings-account", title: "Settings: Account", group: "App", words: "plan usage logout konto", when: signedIn, run: () => settings("accountSettingsSection") },
+    { id: "shortcuts", title: "Keyboard shortcuts", group: "App", words: "keys hotkeys tastenkürzel hilfe", keys: { key: "/" }, run: () => showShortcuts() }
+  ];
+
+  function usable(control) {
+    return Boolean(control) && !control.disabled && !control.closest("[inert]") && getComputedStyle(control).display !== "none";
+  }
+  function controlOf(command) {
+    return [...document.querySelectorAll(command.target)]
+      .filter(control => usable(control) && (!command.shown || control.checkVisibility?.() !== false)).pop() || null;
+  }
+  function can(command) {
+    if (command.needs && !command.needs()) return false;
+    return command.target ? Boolean(controlOf(command)) : !command.when || Boolean(command.when());
+  }
+
+  const available = () => list.filter(command => command.listed !== false && can(command));
+  function run(id) {
+    const command = list.find(item => item.id === id);
+    if (!command || !can(command)) return false;
+    if (command.target) controlOf(command).click();
+    else command.run();
+    return true;
+  }
+  function add(command) {
+    const at = list.findIndex(item => item.id === command.id);
+    if (at >= 0) list[at] = command;
+    else list.push(command);
+  }
+
+  // --- Shortcuts ---------------------------------------------------------
+
+  function keysOf({ keys } = {}) {
+    if (!keys) return "";
+    const key = keys.key === "Escape" ? "Esc" : keys.key.toUpperCase();
+    if (onApple) return `${keys.shift ? "⇧" : ""}${keys.plain ? "" : "⌘"}${key}`;
+    return [keys.plain ? "" : t("Ctrl"), keys.shift ? t("Shift") : "", key].filter(Boolean).join("+");
+  }
+
+  // On a Mac only Cmd counts: Ctrl+K deletes to the end of the line there.
+  function pressed(event, keys) {
+    if (String(event.key).toLowerCase() !== keys.key.toLowerCase()) return false;
+    const modifier = onApple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (keys.plain ? event.metaKey || event.ctrlKey : !modifier) return false;
+    // "/" stands on Shift+7 on a German keyboard.
+    return keys.key === "/" || event.shiftKey === Boolean(keys.shift);
+  }
+
+  for (const command of list) {
+    if (!command.keys || !command.target) continue;
+    const { key, shift } = command.keys;
+    document.querySelectorAll(command.target).forEach(control => {
+      control.setAttribute("aria-keyshortcuts", [onApple ? "Meta" : "Control", shift && "Shift", key.toUpperCase()].filter(Boolean).join("+"));
+    });
+  }
+
+  document.addEventListener("keydown", event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return;
+    const command = list.find(item => item.keys && pressed(event, item.keys));
+    // An open dialog keeps its keys: what the command would change is behind it.
+    if (!command || document.querySelector("dialog[open]") || !can(command)) return;
+    event.preventDefault();
+    run(command.id);
+  });
+
+  // What the message field and the lists do with keys, for the overview.
+  const FIELD_KEYS = [
+    ["Send", ["Enter"]],
+    ["New line", ["⇧Enter", "Shift+Enter"]],
+    ["Commands and your prompts", ["/"]],
+    ["Your last question again", ["↑"]],
+    ["Send now, while an answer is being written", ["⌘Enter", "Ctrl+Enter"]]
+  ];
+
+  let dialog = null;
+  function row(name, keys) {
+    const line = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = t(name);
+    const value = document.createElement("dd");
+    const key = document.createElement("kbd");
+    key.textContent = keys;
+    value.append(key);
+    line.append(term, value);
+    return line;
+  }
+  function showShortcuts() {
+    if (!dialog?.isConnected) {
+      dialog = document.createElement("dialog");
+      dialog.id = "shortcutsDialog";
+      dialog.className = "modal";
+      dialog.setAttribute("aria-labelledby", "shortcutsTitle");
+      dialog.innerHTML = `<div class="modal-content share-modal-content shortcuts-content">
+        <button type="button" class="close close-button" aria-label="Close dialog">${App.closeIcon?.() || ""}</button>
+        <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+        <div class="shortcuts-body"><h3>Everywhere</h3><dl></dl><h3>Message field</h3><dl></dl></div></div>`;
+      dialog.querySelector(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
+      document.body.append(dialog);
+    }
+    const [everywhere, field] = dialog.querySelectorAll("dl");
+    everywhere.replaceChildren(...list.filter(item => item.keys).map(item => row(item.title, keysOf(item))));
+    field.replaceChildren(...FIELD_KEYS.map(([name, keys]) => row(name, onApple ? keys[0] : keys[1] || keys[0])));
+    App.modalDialog.open(dialog, { opener: byId("questionInput") });
+  }
+
+  App.commands = Object.freeze({ add, available, run, keysOf, showShortcuts, onApple });
+})();

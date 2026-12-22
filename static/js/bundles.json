@@ -7,7 +7,6 @@
     "is added here and nowhere else -- there is no ?v= mark left to forget.",
     "Order is load order. An entry may be a plain path or {file, note}."
   ],
-
   "groups": [
     {
       "name": "head",
@@ -103,6 +102,10 @@
         {
           "file": "static/js/native-chat.js",
           "note": "The iPhone editor and toolbar use the navigation and composer state before the Firebase download. Actions stay with the page."
+        },
+        {
+          "file": "static/js/native-entry.js",
+          "note": "Siri, Shortcuts, the icon's menu and files opened with the iPhone app. After native-navigation.js and native-chat.js."
         },
         {
           "file": "static/js/notices.js",
@@ -354,12 +357,28 @@
           "note": "App.connect: the user's own Claude and ChatGPT plans (docs/connect.md): what the page knows of the connected computers, the plan models of the picker, the card of a message that stopped there, and the one place that sends a plan chat's requests to its computer. Before agent-chat.js, chat-list.js and every module that asks it at runtime; firebase.js leaves the access in App.planAccess."
         },
         {
+          "file": "static/js/connect-key.js",
+          "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
+        },
+        {
+          "file": "static/js/changed-files.js",
+          "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+        },
+        {
+          "file": "static/js/connect-access.js",
+          "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the level in the model menu and beside the model, what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; model-picker.js, agent-mode.js, agent-chat.js and thread-history.js ask it at runtime."
+        },
+        {
           "file": "static/js/plan-offer.js",
           "note": "App.planOffer: where the app mentions the user's own plan before one is connected (the card of a used-up allowance, the last row of the model menu, /app#connect) and the wish made on a phone. Needs App.connect and App.userSettings at load; agent-chat.js, model-picker.js and connect-setup.js ask it at runtime."
         },
         {
           "file": "static/js/connect-scene.js",
           "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
+        },
+        {
+          "file": "static/js/connect-approve.js",
+          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
         },
         {
           "file": "static/js/connect-setup.js",
@@ -372,6 +391,26 @@
         {
           "file": "static/js/chat-search.js",
           "note": "App.chatSearch: the sidebar search through the words of the chats, their excerpt under a row and the way to that place. app-init.js (filterBookmarks) and firebase.js ask it at runtime."
+        },
+        {
+          "file": "static/js/commands.js",
+          "note": "App.commands: what the app can do by name, the keyboard shortcuts and their overview. Before saved-prompts.js, which adds its commands."
+        },
+        {
+          "file": "static/js/saved-prompts.js",
+          "note": "App.savedPrompts: the account's texts to use again (list, dialog, local copy). Before the two that offer them."
+        },
+        {
+          "file": "static/js/command-palette.js",
+          "note": "App.commandPalette: Cmd+K over commands, models, prompts and chats. After chat-search.js, whose finder it uses."
+        },
+        {
+          "file": "static/js/composer-slash.js",
+          "note": "The \"/\" menu of the message field and arrow up for earlier questions. Its Enter comes before the one of app-init.js."
+        },
+        {
+          "file": "static/js/read-aloud.js",
+          "note": "App.readAloud: an answer in the device's own voice. After commands.js; chat-branch.js places its cell at run time."
         },
         {
           "file": "static/js/connect-chats.js",
@@ -442,7 +481,6 @@
       ]
     }
   ],
-
   "styles": [
     {
       "name": "app",

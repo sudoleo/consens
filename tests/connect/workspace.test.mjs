@@ -6,8 +6,9 @@ import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 
 import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
-import { changedFiles, createWorkspace, openWorkspace, placeAttachment, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
-import { tempDir, until } from "./helpers.mjs";
+import { identityOf } from "../../connect/identity.mjs";
+import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
+import { settled, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 
@@ -16,6 +17,32 @@ test("names are decoration", () => {
     ["../../etc/passwd", "etc passwd"], ["..", "x"], ["", "x"], [".ssh", "ssh"], ["CON", "x"], ["nul.txt", "x"], ["a/b\\c:d", "a b c d"],
     ["Steuer 2026 – Übersicht", "Steuer 2026 Übersicht"], ["\u0000\n\u202e", "x"], ["日本語", "日本語"], ["a".repeat(200), "a".repeat(60)],
   ]) assert.equal(safeName(given, "x"), wanted, JSON.stringify(given));
+});
+
+test("a folder from before its identity was written down shows itself by its name and by when it was made", async (t) => {
+  const root = path.join(tempDir(t), "consens");
+  const folder = createWorkspace(root, "Plan");
+  await settled(folder);
+  const now = Date.now();
+  const proven = (...asked) => provenWorkspace(root, folder, asked);
+  assert.equal(proven(now - 3600_000, now - 500, now + 3600_000), identityOf(folder));
+  for (const asked of [[], [now - 61_500], [now + 10_000]]) assert.equal(proven(...asked), "", String(asked));
+  const other = path.join(fs.realpathSync(root), "Plan");
+  fs.mkdirSync(other);
+  assert.equal(provenWorkspace(root, other, [Date.now()]), "");
+  // Disks that do not know when a folder was made say nothing, or on Linux when it was changed last.
+  const { statSync } = fs;
+  t.after(() => { fs.statSync = statSync; });
+  const at = BigInt(now) * 1_000_000n;
+  for (const [platform, birthtimeNs] of [[process.platform, 0n], ["linux", at]]) {
+    const was = Object.getOwnPropertyDescriptor(process, "platform");
+    fs.statSync = (...args) => (args[1]?.bigint ? { ino: 5n, birthtimeNs, ctimeNs: at } : statSync(...args));
+    Object.defineProperty(process, "platform", { value: platform });
+    const said = proven(now);
+    Object.defineProperty(process, "platform", was);
+    fs.statSync = statSync;
+    assert.equal(said, "", String(birthtimeNs));
+  }
 });
 
 test("two chats with one title get two folders", (t) => {
@@ -27,9 +54,11 @@ test("two chats with one title get two folders", (t) => {
   if (process.platform !== "win32") for (const place of [root, a]) assert.equal(fs.statSync(place).mode & 0o777, 0o700);
   assert.ok(!openWorkspace(root, path.dirname(root)));
   fs.mkdirSync(path.join(a, ".claude", ".cc-writes"), { recursive: true });
-  assert.ok(removeEmptyWorkspace(a));
+  assert.ok(!removeEmptyWorkspace(root, a), "nobody knows whose it is");
+  assert.ok(removeEmptyWorkspace(root, a, identityOf(a)));
+  assert.ok(removeEmptyWorkspace(root, a) && removeEmptyWorkspace(root, ""));
   fs.writeFileSync(path.join(b, "x"), "");
-  assert.ok(!removeEmptyWorkspace(b));
+  assert.ok(!removeEmptyWorkspace(root, b, identityOf(b)));
 });
 
 test("a folder swapped for a link is not used any more", posix, (t) => {

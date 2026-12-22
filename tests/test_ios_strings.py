@@ -25,6 +25,12 @@ LOCALIZED = re.compile(r'(?:String\(\s*localized:|\bText\(|\bButton\(|\bLabel\()
 # the refresh intent's title.
 WIDGET_LOCALIZED = re.compile(
     r'(?:\.configurationDisplayName\(|\.description\(|LocalizedStringResource = )' + LITERAL)
+# The app's intents and shortcuts (Shortcuts.swift), by the arguments that
+# hold a text.
+APP_LOCALIZED = re.compile(
+    r'(?:LocalizedStringResource = |IntentDescription\(|Summary\(|\btitle: |requestValueDialog: |shortTitle: )' + LITERAL)
+# A parameter in a summary: "Ask \\(\\.$question)" is "Ask ${question}".
+PARAMETER = re.compile(r"\\\(\\\.\$(\w+)\)")
 # An interpolation in the code is a format specifier in the catalog's key:
 # "\(count) items" is "%lld items", "\(text) ago" is "%@ ago".
 INTERPOLATION = re.compile(r"\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)")
@@ -40,9 +46,9 @@ def catalog(target, name):
 
 
 def texts(target):
-    pattern_sets = [LOCALIZED] + ([WIDGET_LOCALIZED] if target == WIDGET else [])
+    pattern_sets = [LOCALIZED, WIDGET_LOCALIZED if target == WIDGET else APP_LOCALIZED]
     return {
-        ESCAPE.sub(unescape, INTERPOLATION.sub("{}", text))
+        ESCAPE.sub(unescape, INTERPOLATION.sub("{}", PARAMETER.sub(r"${\1}", text)))
         for path in target.rglob("*.swift")
         for pattern in pattern_sets
         for text in pattern.findall(path.read_text(encoding="utf-8"))
@@ -95,3 +101,28 @@ def test_the_widget_is_named_as_the_app():
     english = re.search(r"^INFOPLIST_KEY_CFBundleDisplayName = (.+)$", config, re.M)[1]
     entry = catalog(WIDGET, "InfoPlist.xcstrings")["strings"]["CFBundleDisplayName"]
     assert {unit["stringUnit"]["value"] for unit in entry["localizations"].values()} == {english}
+
+
+def test_siri_knows_every_phrase_in_german():
+    strings = catalog(APP, "AppShortcuts.xcstrings")["strings"]
+    code = (APP / "Shortcuts.swift").read_text(encoding="utf-8")
+    phrases = {
+        text.replace("\\(.applicationName)", "${applicationName}")
+        for group in re.findall(r"phrases: \[([^\]]*)\]", code)
+        for text in re.findall(LITERAL, group)
+    }
+    english = {
+        value for entry in strings.values()
+        for value in entry["localizations"]["en"]["stringSet"]["values"]
+    }
+    assert phrases and phrases == english
+    for key, entry in strings.items():
+        german = entry["localizations"]["de"]["stringSet"]["values"]
+        # iOS drops a phrase that does not name the app.
+        assert german and all("${applicationName}" in value for value in german), key
+
+
+def test_the_icons_menu_has_its_titles_in_the_catalog():
+    plist = (ROOT / "ios" / "Config" / "Info.plist").read_text(encoding="utf-8")
+    titles = re.findall(r"<key>UIApplicationShortcutItemTitle</key>\s*<string>([^<]+)</string>", plist)
+    assert titles and set(titles) <= set(catalog(APP, "InfoPlist.xcstrings")["strings"])

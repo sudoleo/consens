@@ -39,6 +39,7 @@ def _cleanup_steps():
     from app.services.agent_memory import cleanup_memory_change_logs
     from app.services.notification_outbox import cleanup as cleanup_outbox
     from app.services.workspace_guard import cleanup_expired_trails
+    from app.services.connect_devices import cleanup_expired_pairings
     from app.services.sign_in_links import cleanup_expired as cleanup_sign_in_links
     return (
         ("expired_pending_deleted", cleanup_expired_pending),
@@ -57,6 +58,7 @@ def _cleanup_steps():
         ("notification_outbox_deleted", cleanup_outbox),
         ("workspace_trails_deleted", cleanup_expired_trails),
         ("sign_in_links_deleted", cleanup_sign_in_links),
+        ("connect_pairings_deleted", cleanup_expired_pairings),
     )
 
 

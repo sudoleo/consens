@@ -148,7 +148,7 @@ test("a full disk ends the answer, not the program, and nothing is lost", async 
   assert.equal((await server.ask("POST", "/agent", question(chat, "again"))).frames.at(-1).type, "final");
 });
 
-test("the program starts on a full disk and shows the chats it has", async (t) => {
+test("the chats are there on a full disk as well", async (t) => {
   const one = await computer(t);
   const chat = await newChat(one.server);
   await one.server.ask("POST", "/agent", question(chat, "hi"));
@@ -164,8 +164,10 @@ test("Stop while the provider program is still being opened works at once and le
   const chat = await newChat(server);
   const open = drivers.claude.open.bind(drivers.claude);
   let late;
+  let opened;
+  const opening = new Promise((resolve) => { opened = resolve; });
   drivers.claude.open = async (options) => {
-    await sleep(400);
+    await opening;
     late = await open(options);
     return late;
   };
@@ -173,10 +175,10 @@ test("Stop while the provider program is still being opened works at once and le
   const answer = server.request("POST", "/agent", asked);
   await until(() => !app.runs.idle);
   await sleep(50);
-  const from = Date.now();
   await server.ask("POST", `/agent/chats/${chat}/requests/${asked.client_request_id}/stop`, {});
   assert.equal((await answer.finish()).frames.at(-1).data.code, "cancelled");
-  assert.ok(Date.now() - from < 200);
+  assert.equal(late, undefined);
+  opened();
   await until(() => late && !late.alive);
   assert.equal(app.runs.warm, null);
 });

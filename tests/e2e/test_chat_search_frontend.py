@@ -52,10 +52,10 @@ def test_a_word_of_an_earlier_answer_finds_the_chat_and_opens_it_there(browser, 
         page.evaluate("async () => { await __switchE2EUser('account-a'); await window.loadBookmarks(); }")
         page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
         rows = page.locator('#bookmarksContainer .bookmark')
-        if width < 700:
+        if width < 1100:
             page.locator('#toggleSidebarButton').click()
-        else:
-            page.keyboard.press('ControlOrMeta+k')
+        if width >= 700:
+            page.locator('#bookmarkSearchTrigger').click()
         field = page.locator('#chatSearch')
         field.fill('trastevere')
         expect(rows.filter(visible=True)).to_have_count(1)
@@ -118,7 +118,7 @@ def test_the_words_of_an_answer_are_found_on_the_real_server(browser, journey_se
         found = app.request('POST', '/bookmarks/search', {'query': 'evidence agrees'}).json()['results']
         assert [hit['chat_id'] for hit in found] == [chat_id]
         assert app.request('POST', '/bookmarks/search', {'query': 'evidence agrees'}, uid='journey-' + 'f' * 32).json()['results'] == []
-        page.keyboard.press('ControlOrMeta+k')
+        page.locator('#bookmarkSearchTrigger').click()
         page.locator('#chatSearch').fill('evidence agrees')
         expect(row.locator('.bookmark-hit mark')).to_have_text('evidence agrees')
         _shot(page, 'chat-search-real')

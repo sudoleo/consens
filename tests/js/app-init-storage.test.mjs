@@ -152,10 +152,15 @@ describe("app-init.js mit funktionierendem localStorage", () => {
   it("schreibt Theme und Sidebar wie bisher", async () => {
     const { window, document, errors } = await bootApp({ prefersDark: true });
 
-    // Ohne gespeichertes Theme gilt die Systempraeferenz und wird gemerkt.
-    expect(storedValue(window, "theme")).toBe("dark");
-    document.querySelector(".theme-toggle").click();
+    // Ohne Wahl gilt das System; gemerkt wird nur eine Wahl, die davon abweicht.
+    const toggle = document.querySelector(".theme-toggle");
+    expect(document.body.classList.contains("dark-mode")).toBe(true);
+    expect(storedValue(window, "theme")).toBeNull();
+    toggle.click();
     expect(storedValue(window, "theme")).toBe("light");
+    toggle.click();
+    expect(document.body.classList.contains("dark-mode")).toBe(true);
+    expect(storedValue(window, "theme")).toBeNull();
 
     // Der Gast beginnt eingeklappt; sein Klick oeffnet, und das wird gemerkt.
     document.getElementById("toggleSidebarButton").click();

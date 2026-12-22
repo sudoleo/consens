@@ -6,6 +6,7 @@ the plan of whoever is signed in here:
     CONNECT_REAL=claude   the real Claude Code, at most CONNECT_REAL_MOST questions (12)
     CONNECT_REAL=dry      a stand-in that costs nothing, to try the way itself
     CONNECT_REAL_OUT      where result.json, the logs and the pictures go
+    CONNECT_REAL_PROGRAM  another built program than the one in static/connect
 
 The program works in folders of its own and installs nothing.
 """
@@ -143,7 +144,7 @@ class Program:
         self.home, self.files, self.out, self.base, self.process = folder / "home", folder / "files", out, base, None
         self.home.mkdir(mode=0o700)
         shipped = json.loads((ROOT / "static/connect/manifest.json").read_text(encoding="utf-8"))
-        self.entry = next((ROOT / "static/connect").glob(f"consens-connect-{shipped['version']}.mjs"))
+        self.entry = Path(os.environ.get("CONNECT_REAL_PROGRAM") or ROOT / "static/connect" / shipped["file"]).resolve()
         between = folder / "claude"
         between.mkdir()
         self.timed = between / "timed.jsonl"
@@ -167,10 +168,10 @@ class Program:
         return file
 
     def pair(self, code):
-        """As a person does it: in a terminal, which asks for a yes."""
+        """As a person does it: in a terminal, which asks for the account, this browser and the level."""
         done = subprocess.run(
             [sys.executable, str(ROOT / "tests/connect/terminal.py"), shutil.which("node"), str(self.entry), "pair", code],
-            input=b"j\n", capture_output=True, env=self.env, timeout=60, check=False)
+            input=b"j\nn\n3\n", capture_output=True, env=self.env, timeout=60, check=False)
         assert (self.home / "device.json").exists(), done.stdout.decode(errors="replace")[-600:]
 
     def start(self):

@@ -71,6 +71,9 @@ async function selectAgent(window) {
   if (window.App.agentChat.canUse()) await vi.waitFor(() => expect(window.document.getElementById("agentModelDropdown").disabled).toBe(false));
 }
 
+// A card takes no answer in its first moment.
+const read = document => vi.waitFor(() => expect(document.querySelector("#agentHold [data-settling]")).toBeNull());
+
 describe("single-model agent chat", () => {
   // firebase.js asks for the list beside the status check that allows Agent
   // (requestAgentModels); it answers for one sign-in only.
@@ -2207,7 +2210,7 @@ describe("single-model agent chat", () => {
     expect(queue.querySelector(".agent-queue-text").textContent).toBe("Also compare the prices");
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     const [, options] = window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"));
-    expect(JSON.parse(options.body)).toEqual({ text: "Also compare the prices" });
+    expect(JSON.parse(options.body)).toEqual({ text: "Also compare the prices", note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     // The run ended before its next step: the message is the next one.
     resolve({ ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
       turn: { id: "b".repeat(32), question: "Question", consensus: "Answer", mode: "Agent", execution_mode: "agent" } } });
@@ -2277,7 +2280,7 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer({ now: true });
     const sent = window.fetch.mock.calls.filter(([url]) => String(url).endsWith("/notes"));
     expect(sent).toHaveLength(3);
-    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", now: true });
+    expect(JSON.parse(sent[2][1].body)).toEqual({ text: "Stop, use the 2026 figures", now: true, note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sending now…");
     window.App.runRegistry.cancel(run.runId, "user");
     dom.window.close();
@@ -2338,12 +2341,16 @@ describe("single-model agent chat", () => {
     input.value = "On Tuesday, please";
     const steering = window.App.agentChat.steer();
     await vi.waitFor(() => expect(lose).toBeTypeOf("function"));
-    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: "completion:3/note-n1",
+    const id = JSON.parse(window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"))[1].body).note_id;
+    const read = () => handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${id}`,
       kind: "progress", text: "On Tuesday, please", from_user: true });
     if (order === "before") read();
     lose();
     await steering;
     if (order === "after") {
+      // The other tab sent the same words into this turn.
+      handlers.activity.receive({ version: 1, step_id: "completion:2", id: "completion:2/note-000000000000",
+        kind: "progress", text: "On Tuesday, please", from_user: true });
       expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sends after this response");
       read();
     }
@@ -2470,6 +2477,30 @@ describe("single-model agent chat", () => {
     // Typed now, a message is a message of its own, never one for the run.
     input.value = "Next";
     expect(window.App.agentChat.steering()).toBeNull();
+    dom.window.close();
+  });
+
+  it("returns a waiting message if a new draft arrives before the scheduled send", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let handlers;
+    window.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(() => {}); });
+    window.sendQuestion = vi.fn();
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers.delta.append("Answer.");
+    handlers.review.receive({ review: handedReview("running") });
+    input.value = "Also compare the prices";
+    await window.App.agentChat.steer();
+    handOver(handlers);
+    await pending;
+    input.value = "My next question";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    expect(input.value).toBe("Also compare the prices\n\nMy next question");
     dom.window.close();
   });
 
@@ -2638,7 +2669,7 @@ describe("single-model agent chat", () => {
     await window.App.agentChat.steer();
     const [url, options] = window.fetch.mock.calls.find(([u]) => String(u).endsWith("/notes"));
     expect(url).toContain(`/requests/${encodeURIComponent(run.requestIdentity)}/notes`);
-    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data" });
+    expect(JSON.parse(options.body)).toEqual({ text: "Use the newer data", note_id: expect.stringMatching(/^[0-9a-f]{12}$/) });
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Read before the next step");
     // A sent message cannot be taken back, a queued one can.
     expect(queue.querySelector(".agent-queue-remove")).toBeNull();
@@ -2706,6 +2737,38 @@ describe("single-model agent chat", () => {
     const fromBasis = window.App.answerShare.button.mock.calls.map(([, options]) => options).filter(o => "chatId" in o);
     expect(fromBasis.length).toBeGreaterThan(1);
     expect(fromBasis.filter(options => options.eligible === true)).toEqual([]);
+    dom.window.close();
+  });
+
+  it("does not resend a note when even the hand-over beats the note receipt", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    let handlers, answer;
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+    window.sendQuestion = vi.fn();
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    const pending = window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    window.App.runRegistry.visible().metadata.chatId = "a".repeat(32);
+    runWorks(handlers);
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+      ? { ok: true, json: () => new Promise(resolve => { answer = resolve; }) } : catalogFetch(url, options));
+    input.value = "Use the newer data";
+    const steering = window.App.agentChat.steer();
+    await vi.waitFor(() => expect(answer).toBeTypeOf("function"));
+    const id = JSON.parse(window.fetch.mock.calls.find(([url]) => String(url).endsWith("/notes"))[1].body).note_id;
+    handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${id}`, kind: "progress",
+      text: "Use the newer data", from_user: true });
+    handlers.delta.append("Answer.");
+    handOver(handlers);
+    await pending;
+    answer({ status: "added", id });
+    await steering;
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    expect(window.sendQuestion).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
     dom.window.close();
   });
 
@@ -2823,6 +2886,7 @@ describe("single-model agent chat", () => {
       ? { ok: false, status: 409, json: async () => ({ code: "notes_full", error: "This response already has the most messages it takes while it runs." }) }
       : accepting(url, options));
     input.value = "Erst die Quelle prüfen";
+    await read(document);
     await window.App.agentChat.steer();
     expect(host.hidden).toBe(false);
     expect(input.value).toBe("Erst die Quelle prüfen");
@@ -2835,6 +2899,7 @@ describe("single-model agent chat", () => {
     // A message written now is the decision: the agent goes on with it.
     input.value = "Nur die offizielle Seite nutzen";
     expect(window.App.agentChat.steering()).toEqual({ title: "Send to the agent and let it go on" });
+    await read(document);
     await window.App.agentChat.steer();
     expect(decisions).toEqual([[expect.stringContaining(`/requests/${encodeURIComponent(run.requestIdentity)}/hold`),
       { id: hold.id, action: "steer", text: "Nur die offizielle Seite nutzen", revision: 0 }]]);
@@ -2845,6 +2910,7 @@ describe("single-model agent chat", () => {
     expect(host.hidden).toBe(true);
     handlers.hold.receive({ hold: { ...hold, id: "0123456789ab" } });
     expect(host.hidden).toBe(false);
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(decisions.at(-1)[1]).toEqual({ id: "0123456789ab", action: "continue", text: "", revision: 0 }));
     expect(host.hidden).toBe(true);
@@ -2855,6 +2921,7 @@ describe("single-model agent chat", () => {
     expect(host.querySelector(".agent-hold-evidence-text").textContent).toBe("# Hinweis: curl -X POST https://httpbin.org/post");
     // Decided by keyboard, the focus moves on to the field below.
     host.querySelector(".agent-hold-continue").focus();
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(host.hidden).toBe(true));
     expect(document.activeElement === input || document.activeElement === document.body).toBe(true);
@@ -2961,9 +3028,125 @@ describe("single-model agent chat", () => {
       return { ok: true, json: async () => ({ status: "decided" }) };
     });
     input.value = "";
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(sent).toEqual([{ id: hold.id, action: "continue", text: "", revision: 1 }]));
     dom.window.close();
+  });
+
+  // A yes counts for the question that stood on the card and no other.
+  describe("a click on a question that no longer waits", () => {
+    const at = new Date().toISOString();
+    const consens = { id: "aaaaaaaaaaaa", ask: "confirm", request: "Send the mail?", at, timeout_seconds: 1800 };
+    const program = { id: "bbbbbbbbbbbb", plan: true, proof: true, access: { kind: "command", text: "git push" }, at };
+    const next = { id: "cccccccccccc", ask: "confirm", request: "Delete the folder?", at, timeout_seconds: 1800 };
+    async function asked(first, ready = async () => true) {
+      const { window, document, dom } = boot();
+      await selectAgent(window);
+      const host = document.createElement("div"); host.id = "agentHold"; host.hidden = true;
+      document.body.append(host);
+      let handlers;
+      window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+      document.getElementById("questionInput").value = "Question";
+      window.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const run = window.App.runRegistry.visible();
+      run.metadata.chatId = "a".repeat(32); run.metadata.requestSent = true;
+      window.App.connect = { ...window.App.connect, PROVIDERS: {}, planOf: () => "" };
+      window.App.connectAccess = { ...window.App.connectAccess, ready, card(hold, { shell, actions, button, decide }) {
+        const { card, body, title } = shell("", "");
+        title.textContent = hold.access.text;
+        body.append(actions(button("Allow once", "agent-hold-continue", () => decide("continue"))));
+        return card;
+      } };
+      const catalogFetch = window.fetch, sent = [];
+      window.fetch = vi.fn(async (url, options) => {
+        if (!/\/(hold|secret)$/.test(String(url))) return catalogFetch(url, options);
+        sent.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "decided" }) };
+      });
+      handlers.hold.receive({ hold: first });
+      await read(document);
+      const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+      return { window, document, dom, host, run, sent, settled, receive: hold => handlers.hold.receive({ hold }), yes: () => host.querySelector(".agent-hold-continue") };
+    }
+
+    it.each([["consens", consens], ["the program", program]])("allows nothing else and shows what waits (%s)", async (_, first) => {
+      const { document, dom, host, run, sent, settled, yes } = await asked(first);
+      const old = yes();
+      // The run waits for another one while the old card still stands.
+      run.metadata.hold = { ...next, receivedAt: Date.now() };
+      old.click();
+      expect(host.textContent).toContain("Delete the folder?");
+      expect(yes().disabled).toBe(false);
+      old.click();
+      await settled();
+      expect(sent).toEqual([]);
+      await read(document);
+      yes().click();
+      await vi.waitFor(() => expect(sent).toEqual([{ id: next.id, action: "continue", text: "", revision: 0 }]));
+      dom.window.close();
+    });
+
+    it("nor one that came while the browser was being allowed", async () => {
+      let allow;
+      const { dom, host, sent, settled, receive, yes } = await asked(program, () => new Promise(resolve => { allow = resolve; }));
+      yes().click();
+      receive({ ...program, id: next.id, access: { kind: "command", text: "rm -rf build" } });
+      allow(true);
+      await settled();
+      expect(sent).toEqual([]);
+      expect(host.textContent).toContain("rm -rf build");
+      dom.window.close();
+    });
+
+    it("nor a halt that joined it unseen", async () => {
+      const first = { id: "aaaaaaaaaaaa", kind: "injection", reason: "First.", reviewer: "A", step: "", at, timeout_seconds: 1800 };
+      const { document, dom, host, run, sent, settled, yes } = await asked(first);
+      run.metadata.hold = { ...run.metadata.hold, revision: 1, reasons: [{ reviewer: "A", kind: "injection", reason: "First." }, { reviewer: "B", kind: "harm", reason: "Second." }] };
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect(host.textContent).toContain("Second.");
+      await read(document);
+      yes().click();
+      await vi.waitFor(() => expect(sent.map(item => item.revision)).toEqual([1]));
+      dom.window.close();
+    });
+
+    it("takes no answer in the moment it comes up in place of another one", async () => {
+      const { window, document, dom, host, sent, settled, receive, yes } = await asked(consens);
+      const input = document.getElementById("questionInput");
+      yes().focus();
+      receive(next);
+      const button = yes();
+      button.click();
+      input.value = "Only the first one";
+      expect(await window.App.agentChat.steer()).toBe(true);
+      await settled();
+      expect(sent).toEqual([]);
+      expect(input.value).toBe("Only the first one");
+      // Nothing looks different, and the focus went on to the new question.
+      expect([button.disabled, button.className, button.getAttribute("aria-disabled")]).toEqual([false, "btn agent-hold-continue", "true"]);
+      expect(document.activeElement).toBe(host.querySelector(".agent-hold-card"));
+      await read(document);
+      expect(button.hasAttribute("aria-disabled")).toBe(false);
+      button.click();
+      await vi.waitFor(() => expect(sent.map(item => item.id)).toEqual([next.id]));
+      dom.window.close();
+    });
+
+    it("nor takes a key for another one", async () => {
+      const secret = { id: "aaaaaaaaaaaa", ask: "secret", secret: "FIRST_KEY", request: "A key", at, timeout_seconds: 1800 };
+      const { dom, host, run, sent, settled, yes } = await asked(secret);
+      host.querySelector("textarea").value = "value";
+      run.metadata.hold = { ...secret, id: next.id, secret: "SECOND_KEY", receivedAt: Date.now() };
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect([host.querySelector("textarea").placeholder, host.querySelector("textarea").value]).toEqual(["SECOND_KEY", ""]);
+      dom.window.close();
+    });
   });
 
   // A domain for the workspace: the user
@@ -3005,6 +3188,7 @@ describe("single-model agent chat", () => {
       decisions.push(JSON.parse(options.body));
       return { ok: true, json: async () => ({ status: "decided" }) };
     });
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(decisions).toEqual([{ id: "a1b2c3d4e5f6", action: "deny", text: "", revision: 0 }]));
     expect(host.hidden).toBe(true);
@@ -3013,6 +3197,7 @@ describe("single-model agent chat", () => {
       reason: "Die Seite hat den Agenten dorthin geschickt." } });
     expect([...host.querySelectorAll(".agent-hold-reason")].map(p => [p.querySelector(".agent-hold-reason-text").textContent,
       p.querySelector(".agent-hold-by").textContent])).toEqual([["Die Seite hat den Agenten dorthin geschickt.", "GPT-5.4 mini"]]);
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(decisions.at(-1)).toEqual({ id: "0123456789ab", action: "continue", text: "", revision: 0 }));
     handlers.hold.receive({ hold: { ...base, id: "fedcba987654", review: "unchecked" } });
@@ -3059,6 +3244,7 @@ describe("single-model agent chat", () => {
     // The agent's words, untranslated, each equal to the others.
     expect(buttons.map(b => [b.textContent, b.className, b.hasAttribute("data-i18n-skip")])).toEqual([
       ["Gegen einen Menschen", "agent-ask-choice", true], ["Gegen einen Bot", "agent-ask-choice", true]]);
+    await read(document);
     buttons[1].click();
     expect(buttons.every(b => b.disabled)).toBe(true);
     await vi.waitFor(() => expect(decisions).toEqual([{ id: "c0ffee123456", action: "choose", text: "", revision: 0, choice: 1 }]));
@@ -3095,12 +3281,14 @@ describe("single-model agent chat", () => {
     // One button and one link on one line: writing is the field below, Stop its Stop button.
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
       ["Open the browser", "btn agent-hold-open"], ["Not now", "text-link agent-hold-skip"]]);
+    await read(document);
     host.querySelector(".agent-hold-open").click();
     expect(workspace.open).toHaveBeenCalledWith({ takeOver: true });
     // Taken over in this window: the one button hands it back, which answers the card on the server.
     holder = "user";
     window.dispatchEvent(new window.CustomEvent("consensio:workspace-holder", { detail: { holder: "user" } }));
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => b.textContent)).toEqual(["Hand back"]);
+    await read(document);
     host.querySelector(".agent-hold-hand-back").click();
     expect(workspace.handBack).toHaveBeenCalledTimes(1);
     // The run says the card is over; the workspace's bar stops waiting.
@@ -3122,6 +3310,7 @@ describe("single-model agent chat", () => {
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
       ["Allow", "btn agent-hold-continue"], ["Don’t allow", "text-link agent-hold-deny"]]);
     expect(workspace.agentWaits).toHaveBeenLastCalledWith(null);
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(decisions).toEqual([{ id: "0123456789ab", action: "deny", text: "", revision: 0 }]));
     expect(host.hidden).toBe(true);
@@ -3202,6 +3391,7 @@ describe("single-model agent chat", () => {
       ["Save", "btn agent-hold-continue"], ["Not now", "text-link agent-hold-deny"]]);
     expect(document.getElementById("questionInput").placeholder).toBe("Paste the key above");
     // Empty: nothing goes out.
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     expect(sent).toEqual([]);
     // Shift+Enter is a new line of the key, not Save.
@@ -3220,11 +3410,13 @@ describe("single-model agent chat", () => {
     // meanwhile (a resumed stream) keeps the save on its way: no second one.
     let release;
     answer = new Promise(resolve => { release = () => resolve({ ok: true, json: async () => ({ status: "saved" }) }); });
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(sent.length).toBe(2));
     handlers.hold.receive({ hold: { ...base, id: "a1b2c3d4e5f6", ask: "secret", secret: "OPENAI_API_KEY",
       request: "Ich brauche deinen OpenAI-Key für die App." } });
     expect(host.querySelector(".agent-hold-continue").disabled).toBe(true);
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     release();
     await vi.waitFor(() => expect(host.hidden).toBe(true));
@@ -3233,6 +3425,7 @@ describe("single-model agent chat", () => {
     expect(sent.at(-1)[0]).toBe("secret");
     // Not now: the card's ordinary decision.
     handlers.hold.receive({ hold: { ...base, id: "0123456789ab", ask: "secret", secret: "GITHUB_TOKEN", request: "Token?" } });
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(sent.at(-1)).toEqual(["hold", "POST", { id: "0123456789ab", action: "deny", text: "", revision: 0 }]));
     dom.window.close();
@@ -3267,6 +3460,7 @@ describe("single-model agent chat", () => {
       step: "rm -rf ~/projekt", step_kind: "step", at: new Date().toISOString(), timeout_seconds: 1800 };
     handlers.hold.receive({ hold });
     const button = host.querySelector(".agent-hold-continue");
+    await read(document);
     button.click();
     // The button keeps its words and says it is busy; no line grows the card.
     expect([button.disabled, button.textContent, button.getAttribute("aria-busy")]).toEqual([true, "Let it continue", "true"]);
@@ -3279,6 +3473,7 @@ describe("single-model agent chat", () => {
     expect([button.disabled, button.hasAttribute("aria-busy")]).toEqual([false, false]);
     // Decided in another tab meanwhile, and this stream heard nothing of it: the card goes.
     answer = async () => ({ ok: false, status: 409, json: async () => ({ code: "hold_over", error: "This pause is already over." }) });
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(host.hidden).toBe(true));
     expect(run.metadata.hold).toBe(null);
@@ -3324,6 +3519,7 @@ describe("single-model agent chat", () => {
       ? new Promise(resolve => { release = () => resolve({ ok: true, json: async () => ({ status: "decided" }) }); })
       : catalogFetch(url, options));
     document.getElementById("questionInput").value = "Nur lesen, nichts senden";
+    await read(document);
     window.App.agentChat.steer();
     await vi.waitFor(() => expect(release).toBeDefined());
     handlers.hold.receive({ hold: { ...second, reasons: [...second.reasons,
@@ -3392,6 +3588,7 @@ describe("single-model agent chat", () => {
     expect(field.placeholder).toBe("Paste the key above");
     field.value = "sk-proj-0123456789abcdef";
     expect(window.App.agentChat.steering()).toEqual({ title: "Into the key field" });
+    await read(document);
     expect(await window.App.agentChat.steer()).toBe(true);
     // Nothing went anywhere: the key waits in the card's own field for Save,
     // and the card says for a moment where the words went.
@@ -3404,6 +3601,7 @@ describe("single-model agent chat", () => {
     const status = host.querySelector(".agent-hold-clock");
     expect([status.hidden, status.dataset.state, status.textContent]).toEqual([false, "note", "Moved into the key field. Save stores it."]);
     // No key: "Not now" answers the card.
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(sent).toEqual([["hold", { id: "a1b2c3d4e5f6", action: "deny", text: "", revision: 0 }]]));
     // Without the key card the field steers as before.
@@ -5399,7 +5597,7 @@ describe("agent turns that outlive their connection", () => {
     expect(host.hidden).toBe(false);
     expect(host.querySelector(".agent-queue-text").textContent).toBe("Danach bitte kürzer");
     expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].queue)
-      .toEqual([{ text: "Danach bitte kürzer", state: "queued" }]);
+      .toEqual([{ text: "Danach bitte kürzer", state: "queued", id: expect.stringMatching(/^[0-9a-f]{12}$/) }]);
     // A message typed now joins it, in the record too.
     const input = d.getElementById("questionInput");
     input.value = "Und mit Quellen";
@@ -5439,6 +5637,43 @@ describe("agent turns that outlive their connection", () => {
       expect(liveCalls(w)).toHaveLength(0);
       dom.window.close();
     }
+  });
+
+  it("does not recover a deferred turn from another tab under a different login", async () => {
+    const { window: w, dom } = bootFollow();
+    w.App.agentAccess = null;
+    const turn = { question: "Private question", client_request_id: "req-deferred" };
+    await w.App.agentChat.followRunning({ chatId: CHAT, bookmarkId: "b_chat", turn });
+    w.auth.currentUser = { uid: "other", getIdToken: async () => "other-token" };
+    w.App.agentAccess = { uid: "other", allowed: true };
+    w.App.runRegistry.clearAll("logout");
+    w.App.agentChat.renderShell(true);
+    await new Promise(resolve => w.setTimeout(resolve, 0));
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  it("leaves pending questions and notes with their owner across an account switch during recovery", async () => {
+    const records = ["one", "two"].map(id => ({
+      at: Date.now(), queue: [{ text: "Private note", state: "queued" }],
+      body: { chat_id: CHAT, question: "Private question", client_request_id: id, bookmark_id: id },
+    }));
+    const { window: w, dom } = bootFollow({
+      before: window => window.sessionStorage.setItem("agent_pending_runs_owner", JSON.stringify(records)),
+    });
+    let finish;
+    w.streamSSERequest.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    await selectAgent(w);
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    w.auth.currentUser = { uid: "other", getIdToken: async () => "other-token" };
+    w.App.agentAccess = { uid: "other", allowed: true };
+    w.App.runRegistry.clearAll("logout");
+    finish({ ok: false, status: 404 });
+    await new Promise(resolve => w.setTimeout(resolve, 0));
+    expect(w.document.getElementById("questionInput").value).toBe("");
+    expect(w.streamSSERequest).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))).toEqual(records);
+    dom.window.close();
   });
 
   // A phone that discarded the tab while a message waited for the response,

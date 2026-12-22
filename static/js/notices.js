@@ -88,6 +88,7 @@
     const field = rect && document.body.classList.contains("is-hero") && getComputedStyle(composer).position === "fixed"
       ? composer.querySelector(".chat-input-container")?.getBoundingClientRect() : null;
     if (field?.height && field.top < bottomEdge) lift = Math.max(lift, window.innerHeight - field.top + 4);
+    lift += window.App.nativeChat?.aboveField?.() || 0;
     region.style.setProperty("--toast-lift", `${Math.round(lift)}px`);
   }
 
@@ -225,9 +226,10 @@
     return handle;
   }
 
-  // A line without an action that stays until it is closed: an error.
+  // A line that stays until it is closed: an error, or something that goes on
+  // for as long as the line shows ("Reading aloud").
   function stays(record) {
-    return !Number.isFinite(record.duration) && !record.action && !record.busy;
+    return !Number.isFinite(record.duration) && !record.busy;
   }
 
   // What comes waits its turn, ahead of the errors that stepped aside:

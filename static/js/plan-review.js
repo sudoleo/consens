@@ -182,6 +182,14 @@
   function button(label, way, check) {
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
+    // Who checks: the plan's own logo.
+    const logo = way.own && App.createModelMark?.(App.connect.PROVIDERS[way.own.plan].family);
+    if (logo) {
+      const mark = node("span", "connect-mark plan-check-mark");
+      mark.setAttribute("aria-hidden", "true");
+      mark.append(logo);
+      press.prepend(mark);
+    }
     press.addEventListener("click", event => {
       const unread = !way.own && !explained();
       if (unread && !hintStands(check)) {

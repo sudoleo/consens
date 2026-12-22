@@ -4727,9 +4727,10 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   stroke-linecap: round; stroke-linejoin: round;
 }
 .chat-select-action:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.chat-select-action:disabled { opacity: .4; cursor: default; }
 .chat-select-action[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
 @media (hover: hover) and (pointer: fine) {
-  .chat-select-action:hover { background: var(--hover); color: var(--ink); }
+  .chat-select-action:not(:disabled):hover { background: var(--hover); color: var(--ink); }
 }
 .chat-select-bar { transition: opacity var(--dur-state) var(--ease-out); }
 .chat-select-bar.is-leaving { opacity: 0; pointer-events: none; }
@@ -4909,6 +4910,8 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   /* Searching: the list alone, its end above the keyboard. */
   .sidebar:has(> .sidebar-head.is-searching) > :is(.sidebar-pinned, .sidebar-settings) { display: none; }
   .sidebar:has(> .sidebar-head.is-searching) > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }
+  /* Room to scroll the last chats above the keyboard while one is renamed. */
+  body.keyboard-open .sidebar.active > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }
 
   .sidebar .sidebar-model-entry {
     gap: 14px; min-height: 52px; padding: 0 12px; font-size: var(--font-size-base);

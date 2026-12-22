@@ -1,9 +1,11 @@
 // =====================================================================
 // chat-download.js
-// App.chatDownload(id): a chat of the sidebar as a Markdown file ("Download
-// as Markdown" in its menu, firebase.js). The server writes the document
-// (chat_export.py): messages this page has not loaded are in it too.
-// Its row waits, as while a chat opens.
+// App.chatDownload: a chat of the sidebar as a Markdown file ("Download as
+// Markdown" in its menu, firebase.js, and by name for the open one,
+// commands.js). The server writes the document (chat_export.py): messages
+// this page has not loaded are in it too.
+//   save(id)     its row waits, as while a chat opens
+//   openChat()   the id of the chat on screen when it can be saved, or ""
 // =====================================================================
 (function () {
   "use strict";
@@ -21,7 +23,14 @@
     return [...document.querySelectorAll("#bookmarksContainer .bookmark[data-id]")].filter(row => row.dataset.id === id);
   }
 
-  async function chatDownload(id) {
+  // A chat on the user's own computer has no copy on the server.
+  function openChat() {
+    const registry = App.runRegistry;
+    const id = (registry?.visible?.() ? registry.visible().bookmark : { id: registry?.getSelectedConversationIdentity?.()?.bookmarkId })?.id;
+    return id && !App.connect?.chat?.(id) && (window.bookmarksData || []).some(meta => meta?.id === id) ? id : "";
+  }
+
+  async function save(id) {
     const user = window.auth?.currentUser;
     const meta = (window.bookmarksData || []).find(item => item?.id === id);
     if (!user || !meta || loading.has(id)) return;
@@ -54,5 +63,5 @@
     }
   }
 
-  App.chatDownload = chatDownload;
+  App.chatDownload = Object.freeze({ save, openChat });
 })();

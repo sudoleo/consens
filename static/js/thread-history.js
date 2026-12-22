@@ -343,6 +343,7 @@
         window.App.answerCopy?.button?.(answerBody, { eligible: turnData.status !== "pending"
           && Boolean(String(turnData.consensus || "").trim()) });
         window.App.planReview?.attach(answerBody, turnData, { eligible: finished });
+        window.App.connectAccess?.changes(answerBody, turnData);
         // A Watch belongs to the chat (agent_watches.py):
         // its pill stands under the newest answer only, not under each one.
         window.App.watch?.answerButton?.(answerBody, { question: turnData.question, history: true, eligible: false });
@@ -350,8 +351,11 @@
         // screen when it is pressed (share-dialog.js).
         window.App.answerShare?.button?.(answerBody, { turnId: turnId || "", question: turnData.question,
           eligible: finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true });
-        window.App.chatBranch?.button?.(answerBody, { turnId: turnId || "",
-          eligible: finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true });
+        const branches = finished && !turnData.agent_settings?.device_id && turnData.agent_settings?.temporary !== true;
+        window.App.chatBranch?.button?.(answerBody, { turnId: turnId || "", eligible: branches });
+        // Its question goes back into the field in a new chat, unless a Watch
+        // asked it or it had files: the field gets words back, not files.
+        if (branches && turnId && !turnData.agent_settings?.watch_run && !attachmentsMeta.length) window.App.chatBranch?.pencil?.(questionBubble);
         // Documents and mail attachments of this turn stay with its answer;
         // agent-workspace.js fills the row from the chat's file list.
         if (turnId) {

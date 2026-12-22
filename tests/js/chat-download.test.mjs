@@ -24,10 +24,10 @@ function boot({ status = 200, title = "Rom: 3 Tage / Mai?" } = {}) {
 describe("downloading a chat", () => {
   it("saves the server's document under the chat's name", async () => {
     const { window, app, file, row } = boot();
-    const done = app.chatDownload("a");
+    const done = app.chatDownload.save("a");
     expect(row.classList.contains("is-loading")).toBe(true);
     // A second press while it loads asks for nothing more.
-    app.chatDownload("a");
+    app.chatDownload.save("a");
     await done;
     expect(window.fetch).toHaveBeenCalledTimes(1);
     expect(window.fetch.mock.calls[0][0]).toMatch(/^\/bookmarks\/a\/markdown\?zone=\w+/);
@@ -37,13 +37,25 @@ describe("downloading a chat", () => {
 
   it("names a chat without a title by its question", async () => {
     const { app, file } = boot({ title: "" });
-    await app.chatDownload("a");
+    await app.chatDownload.save("a");
     expect(app.saveFile).toHaveBeenCalledWith(file, "Which train.md");
+  });
+
+  it("is offered for the open chat once the list has it, never for one on the user's computer", () => {
+    const { app } = boot();
+    expect(app.chatDownload.openChat()).toBe("");
+    app.runRegistry = { visible: () => null, getSelectedConversationIdentity: () => ({ bookmarkId: "a" }) };
+    expect(app.chatDownload.openChat()).toBe("a");
+    app.connect = { chat: () => ({ device: "d" }) };
+    expect(app.chatDownload.openChat()).toBe("");
+    delete app.connect;
+    app.runRegistry.visible = () => ({ bookmark: { id: "not_saved_yet" } });
+    expect(app.chatDownload.openChat()).toBe("");
   });
 
   it("says so when it failed", async () => {
     const { app, row } = boot({ status: 500 });
-    await app.chatDownload("a");
+    await app.chatDownload.save("a");
     expect(app.saveFile).not.toHaveBeenCalled();
     expect(app.showPopup).toHaveBeenCalledWith("The chat couldn’t be downloaded. Try again.");
     expect(row.classList.contains("is-loading")).toBe(false);

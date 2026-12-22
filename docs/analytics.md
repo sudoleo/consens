@@ -27,7 +27,7 @@ Seit 2026-10-15 tippen Gäste und melden sich beim Senden an
 `open_app` → `app_guest_send` → `signup`/`login` → `ask` mit `after_login`.
 `source` sagt, woher der Text kam: `example` = eine Beispielfrage unter dem
 leeren Feld, `pasted` = ein eingefügter Text ab 200 Zeichen (meist eine fremde
-KI-Antwort zum Prüfen), `link` = eine Frage aus `/app#q=` (Suchkürzel,
+KI-Antwort zum Prüfen), `link` = eine Frage aus `/app#q=` oder von Siri und Kurzbefehlen (Suchkürzel,
 Kurzbefehl; seit 2026-11-16), sonst `typed`.
 Erfolgsquote eines Modus: `answer` mit `status=ok` ÷ `ask` mit demselben `mode`.
 Ein vom Nutzer abgebrochener Lauf sendet `ask`, aber kein `answer`; ein vom

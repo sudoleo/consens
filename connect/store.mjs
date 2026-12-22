@@ -1,7 +1,7 @@
 /**
  * The chats of one consens account on this computer:
  *
- *   chats/<id>/chat.json            title, list entry, provider sessions
+ *   chats/<id>/chat.json            title, list entry, provider sessions (all of them, sessionsOf)
  *   chats/<id>/turns/000001.json    one question with its answer
  *   chats/<id>/files/<id>[.json]    attachments and shared results
  *
@@ -23,6 +23,30 @@ export const TITLE_CHARS = 120;
 export const ID = /^[0-9a-f]{32}$/;
 
 export const deriveTitle = (text) => String(text || "").replace(/\s+/g, " ").trim().slice(0, TITLE_CHARS).trim();
+
+/**
+ * Every session a provider program ever kept for this chat, as `{provider, id,
+ * origin}` with the folder it worked in: only one is gone on with, but all of
+ * them hold what was said and go with the chat.
+ */
+export function sessionsOf({ sessions, past = [], folder = "" }) {
+  const all = new Map(past.map((session) => [`${session.id} ${session.origin}`, session]));
+  for (const [provider, session] of Object.entries(sessions || {})) {
+    if (!session?.id) continue;
+    // Codex' own origin names more than the folder, and before there were others it was always the chat's.
+    const origin = provider === "claude" && session.origin ? session.origin : folder;
+    if (![...all.values()].some(({ id }) => id === session.id)) all.set(`${session.id} ${origin}`, { provider, id: session.id, origin });
+  }
+  return [...all.values()];
+}
+
+/** When the questions of the chat in `dir` were asked, in order, each read only when it is wanted. One still being answered is no evidence of what was there before it. */
+export function* askedAt(dir) {
+  for (const name of fs.readdirSync(path.join(dir, "turns")).sort()) {
+    const turn = /^\d{6}\.json$/.test(name) ? readJson(path.join(dir, "turns", name), null, { damaged: null }) : null;
+    if (turn && turn.status !== "pending" && Date.parse(turn.created_at)) yield Date.parse(turn.created_at);
+  }
+}
 
 function fitting(chats, bytes) {
   let room = bytes;

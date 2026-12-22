@@ -29,6 +29,15 @@ def test_a_chat_is_saved_as_markdown_from_its_menu(journey):
     assert f'What does a new clutch cost? {j.uid}' in text and text.count('\n## ') == 3
     expect(page.locator('.bookmark.is-loading')).to_have_count(0)
 
+    # The open chat, by name.
+    assert not page.evaluate("() => App.commands.run('download')")
+    row.locator('> p').click()
+    page.wait_for_function("() => App.chatDownload.openChat()")
+    page.locator('#questionInput').fill('/down')
+    with page.expect_download() as again:
+        page.keyboard.press('Enter')
+    assert again.value.suggested_filename == download.value.suggested_filename
+
     page.set_viewport_size({'width': 390, 'height': 844})
     reload(page)
     row.locator('.bookmark-menu-button').dispatch_event('click', {'detail': 1})

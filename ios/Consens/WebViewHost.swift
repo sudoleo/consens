@@ -84,6 +84,8 @@ enum WebViewTuning {
         // each axis from the page's overscroll-behavior on every update, so
         // the page decides where it may overshoot (components-input.css).
         scroll.alwaysBounceHorizontal = false
+        // "Find in chat" (Shell.perform); a hardware keyboard's Cmd+F too.
+        webView.isFindInteractionEnabled = true
         // Should anything still show past the page, it is the app's ground.
         webView.underPageBackgroundColor = UIColor(resource: .ground)
         webView.window?.backgroundColor = UIColor(resource: .ground)

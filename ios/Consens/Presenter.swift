@@ -53,6 +53,11 @@ enum Presenter {
         frontmost()?.present(safari, animated: true)
     }
 
+    /// A page of the web in front would hide where the person wants to go.
+    static func closeBrowser() {
+        (frontmost() as? SFSafariViewController)?.dismiss(animated: false)
+    }
+
     /// An alert with OK, and `cancel` if given; with `field`, a text field
     /// holding it. Returns the field's text (empty without one), or nil if
     /// the person cancelled.

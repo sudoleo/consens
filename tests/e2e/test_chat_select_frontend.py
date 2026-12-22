@@ -1,6 +1,7 @@
 """Several chats of the sidebar at once, in Chromium against the real routes
 and the Firestore emulator (the journey harness of test_persisted_journeys.py):
 picked from a chat's menu or with a modifier, then moved, settled or deleted."""
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -119,8 +120,13 @@ def test_chats_are_picked_moved_settled_and_deleted_together(journey):
     expect(row(page, clutch)).to_be_visible()
     assert stored(j, clutch)['archived'] is False
 
-    # Deleting asks once; the others stay.
-    select_from_menu(page, clutch)
+    # By name it starts empty and brings the list back. Deleting asks once; the others stay.
+    page.evaluate("() => App.commands.run('sidebar')")
+    expect(page.locator('.sidebar')).to_have_class(re.compile('collapsed'))
+    assert page.evaluate("() => App.commands.run('select-chats')")
+    expect(count).to_have_text('Select chats')
+    expect(bar.locator('[data-action="delete"]')).to_be_disabled()
+    row(page, clutch).locator('> p').click()
     row(page, mars).locator('> p').click()
     bar.locator('[data-action="delete"]').click()
     dialog = page.locator('dialog[open]')

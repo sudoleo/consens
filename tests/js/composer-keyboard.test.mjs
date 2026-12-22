@@ -311,6 +311,24 @@ describe("composer keyboard in the iPhone app", () => {
     expect(floors).toEqual(moves.map(move => move.detail.height));
   });
 
+  it("scrolls the drawer, not the page, for a field in it that the keyboard would cover", async () => {
+    const { window, document, tell, settle } = phone({ app: true });
+    const drawer = document.createElement("div");
+    drawer.style.overflowY = "auto";
+    drawer.innerHTML = '<div><input type="text" id="rename"></div>';
+    document.body.append(drawer);
+    const field = document.getElementById("rename");
+    field.getBoundingClientRect = () => ({ top: 780, bottom: 820 });
+    drawer.scrollBy = vi.fn();
+    window.scrollBy = vi.fn();
+    field.focus();
+    tell(comes.detail);
+    await settle(40);
+    expect(drawer.scrollBy).toHaveBeenCalled();
+    expect(drawer.scrollBy.mock.calls[0][0].top).toBeGreaterThan(820 - (LAYOUT.height - comes.detail.height));
+    expect(window.scrollBy).not.toHaveBeenCalled();
+  });
+
   it("keeps the open state for exactly as long as the keyboard, focus or not", async () => {
     const { window, tell, body } = phone({ app: true });
     tell(comes.detail);
