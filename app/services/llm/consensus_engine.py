@@ -654,8 +654,6 @@ _CURRENCY_AFTER_QUANTITY_RE = re.compile(
     re.IGNORECASE,
 )
 
-_SENTENCE_TAIL_TOKEN_RE = re.compile(r"[^\s]+$")
-
 # Deutsche Ordinalzahlen tragen einen Punkt: "am 10. Oktober", "der 3. Platz".
 # Folgt auf eine kurze Zahl mit Punkt eines dieser Woerter, ist der Punkt kein
 # Satzende. Sonst zerfaellt "Das Rennen ist fuer den **10. Oktober 2026**
@@ -691,10 +689,10 @@ def _continues_after_dot(fragment: str, following: str = "") -> bool:
     text = fragment.rstrip()
     if not text.endswith("."):
         return False
-    match = _SENTENCE_TAIL_TOKEN_RE.search(text[:-1])
-    if not match:
+    before_dot = text[:-1]
+    if not before_dot or before_dot[-1].isspace():
         return False
-    token = match.group(0).lower().strip("(\"'“„«")
+    token = before_dot.rsplit(None, 1)[-1].lower().strip("(\"'“„«")
     if not token:
         return False
     if len(token) == 1 and token.isalpha():

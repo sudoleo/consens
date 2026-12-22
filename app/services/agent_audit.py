@@ -1552,7 +1552,7 @@ def locate_quote(answer, quote):
 
 
 _CELL_BORDER = re.compile(r"(?<!\\)\|")
-_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$")
+_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 
 
 def _cells(line, offset=0):

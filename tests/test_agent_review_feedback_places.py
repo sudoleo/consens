@@ -55,6 +55,15 @@ def test_a_body_cell_of_a_table_is_a_place_and_stays_a_cell():
     assert [line.count("|") for line in out.split("\n") if line.startswith("|")] == [4, 4, 4, 4]
 
 
+@pytest.mark.parametrize("rule", ["|:-:|:-:|:-:|", "|--|--|--|", "| - | - | - |", "| :-- | --: | :-: |"])
+def test_a_table_with_a_short_rule_has_places_too(rule):
+    """GFM takes one dash per column, so the page shows a table here."""
+    answer = TABLE.replace("|---|---|---|", rule)
+    assert place(answer, "Keine: kein Graph-Editor")[2] == CELL
+    assert not fb.safe_place(answer, answer.index("Werkzeug |"), answer.index("Werkzeug |") + 8)
+    assert not fb.safe_place(answer, answer.index("-"), answer.index("-") + 1)
+
+
 @pytest.mark.parametrize("reply", [
     "Teilweise | eigene Tools",                       # a new cell
     "Teilweise:\neigene Tools",                       # a new row

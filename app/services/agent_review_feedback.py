@@ -597,7 +597,7 @@ _PICTURE = re.compile(r"picture:p\d+")
 _SENTENCE_END = re.compile(r"[.!?…:;][\s*_\"'”’)\]]*$")
 _BLOCK_LINE = re.compile(r"^\s*(?:#|\||>|```|~~~|\$\$)")
 _TABLE_LINE = re.compile(r"^\s*\|")
-_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$")
+_TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$")
 _CELL_BORDER = re.compile(r"(?<!\\)\|")
 # An inline formula as the page renders one (static/js/math-render.js
 # DOLLAR_INLINE_RE, LATEX_SIGNAL_RE, MAX_INLINE_MATH_CHARS): a "$" pair whose

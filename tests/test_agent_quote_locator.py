@@ -3,6 +3,8 @@
 Every mark of every turn goes through it: a quote it cannot find leaves its
 mark unplaced (agent_audit.place_marks).
 """
+import time
+
 import pytest
 
 from app.services.agent_audit import locate_quote
@@ -81,6 +83,16 @@ def test_sentence_offsets_point_at_the_sentence_not_an_earlier_copy(text, senten
     _, sentences = _enumerate_consensus_sentences(text, limit=None, spans=spans)
     assert [text[start:end] for start, end in spans] == sentences
     assert spans[-1][0] == text.rindex(sentence)
+
+
+def test_one_very_long_word_costs_one_pass():
+    """Data without a blank in the text of an answer: the split holds the GIL,
+    so its time is everyone's."""
+    text = "Der Inhalt steht hier: " + "a1" * 20000 + " als Block. Danach folgt ein Satz. Er hat ca. 14 Wörter."
+    started = time.perf_counter()
+    _, sentences = _enumerate_consensus_sentences(text, limit=None)
+    assert time.perf_counter() - started < 1
+    assert sentences[1:] == ["Danach folgt ein Satz.", "Er hat ca. 14 Wörter."]
 
 
 @pytest.mark.parametrize("quote", ["...tickets to the top cost 14 euros", "… Tickets to the top cost 14 euros.",
