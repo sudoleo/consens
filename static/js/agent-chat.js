@@ -2936,6 +2936,8 @@
     body.append(cardStatus(), actions);
     return card;
   }
+  // Whether the step a reviewer stopped at did anything already (connect/pause.mjs).
+  const haltRan = { yes: "This step has already run.", cut: "This step was running and was cut off.", no: "This step has not run yet." };
   function holdCard(context, hold, seen) {
     if (hold.plan) {
       return App.connectAccess[hold.access ? "card" : "question"](hold, {
@@ -2950,6 +2952,20 @@
     title.textContent = holdTitle(hold);
     alert.append(...reasonLines(hold));
     if (hold.step) body.append(holdEvidence(hold));
+    if (hold.halt) {
+      // On the user's own computer the step can have changed something
+      // already, and going on is no safer than ending: neither is the filled one.
+      if (haltRan[hold.ran]) {
+        const ran = document.createElement("p");
+        ran.className = "agent-hold-note";
+        ran.textContent = haltRan[hold.ran];
+        body.append(ran);
+      }
+      body.append(cardStatus(), cardActions(
+        holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decideHold(context, seen, "deny")),
+        holdButton("Let it continue", "agent-ask-choice agent-hold-continue", () => decideHold(context, seen, "continue"))));
+      return card;
+    }
     body.append(cardStatus(), cardActions(holdButton(hold.gate ? "Let it run" : "Let it continue",
       "btn agent-hold-continue", () => decideHold(context, seen, "continue"))));
     return card;

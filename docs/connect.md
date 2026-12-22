@@ -699,6 +699,7 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 |---|---|---|
 | fehlt, `answer` | Schnell | Chat und Antwort |
 | `work` | Normal | dazu einmal am Ende das Protokoll der Arbeit: Befehle mit Ausgabe, gelesene und geänderte Dateien |
+| `along` | Gründlich | das Protokoll schon während der Arbeit, in Runden einer eigenen Sitzung, und dort am Ende die Antwort |
 
 - Das Protokoll (`worklog.mjs`) schreibt das Programm mit, nicht die KI. Es steht nur im
   Arbeitsspeicher, solange Antwort und Prüfung laufen, und geht nur an den gewählten
@@ -710,17 +711,28 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
   dasselbe.
 - Eine Marke ohne Stelle in der Antwort nennt ihren Schritt und steht unter
   `audit.process`, wie im Agent. Sie geht nicht ins Verfeinern.
+- **`along` liest in Runden** (`watch.mjs`, `rounds.mjs`), höchstens zwölf je Antwort: nach
+  acht Schritten, nach viel Text oder nach einer Pause, die mit jeder Runde länger wird.
+  Früher kommt eine Runde nur nach dem Löschen einer Datei und nach dem ersten Schritt auf
+  Inhalte aus dem Netz, nie öfter als einmal in der Minute. Jede Runde liest nur, was neu
+  ist.
+- Vor jeder Runde sieht das Programm nach, ob die Tiefe noch offen ist, ob dem Abo des
+  Prüfers in jedem bekannten Zeitraum noch 15 % bleiben und ob 2 GB Arbeitsspeicher frei
+  sind. Fehlt etwas, endet das Mitlesen und die fertige Antwort wird wie bei `work` geprüft.
+  Ein Prüfer, der ausfällt oder nichts sagt, hält die Arbeit nie auf.
+- Kommt die letzte Runde nicht zustande, bleibt, was der Prüfer an der Arbeit fand:
+  `status: "partial"`, die Marken tragen `live: true`.
 - Eine unbekannte oder geschlossene Tiefe wird zur nächsten darunter, nie zu einer
   darüber. `consens` bekommt nie ein Protokoll und zeigt keine Tiefe.
 
 **Fähigkeit:** Die Begrüßung des Programms trägt `check` als Zahl, die Geräteliste gibt
-sie weiter: 1 prüft die Antwort, 2 auch die Arbeit am Ende. Ohne sie bietet die
+sie weiter: 1 prüft die Antwort, 2 auch die Arbeit am Ende, 3 liest mit. Ohne sie bietet die
 Oberfläche keine Prüfer an, und es bleibt beim Klick.
 
 **Schalter des Betreibers:** `CONNECT_CHECK_OFF` nennt, was nicht von selbst prüfen darf,
 mit Komma getrennt: `all`, ein antwortender Anbieter (`claude`, `chatgpt`) oder Anbieter
 und Quelle (`claude:other`, `chatgpt:same`, `claude:consens` …). Ein unbekanntes Wort
-zählt als `all`. `work` schließt jede Tiefe über der Antwort; was offen ist, steht als
+zählt als `all`. `work` schließt jede Tiefe über der Antwort, `along` nur das Mitlesen; was offen ist, steht als
 `check_depths` neben `checks`. Der Server schickt jedem Programm in `welcome` und der Oberfläche in
 `GET /agent/connect` unter `checks` je Anbieter die offenen Quellen
 (`{claude: ["other", …], chatgpt: […]}`). Das Programm hält sich daran, ohne die Angabe
@@ -733,6 +745,45 @@ Chats von consens. Für die Voreinstellung nennt `GET /agent/connect` sie unter
 `reviewers` je antwortendem Anbieter; bei einer eigenen Auswahl lässt die Oberfläche die
 Familie des Antwortenden weg (`plan-checker.js` `consensFamilies`). Zeichen und Zahl
 neben dem Modell und im Menü kommen von dort.
+
+### Anhalten und Hinweise während der Arbeit
+
+Nur bei `along`, nach den Regeln des Agenten (`docs/agent-mode.md`). Der Prüfer steuert
+die KI nicht: Er kann die Arbeit dem Nutzer vorlegen, und harte Funde gehen als Angaben
+eines anderen Modells weiter, denen die KI widersprechen darf.
+
+**Anhalten** (`connect/pause.mjs`, `run.pause`/`run.resume`): Nennt der Prüfer einen
+sicherheitskritischen, schädlichen, vom Auftrag weit entfernten oder fremdgesteuerten
+Schritt mit Worten, die in diesem Schritt stehen, wartet die Antwort auf den Nutzer.
+- Das Anbieterprogramm wird unterbrochen **und beendet**. Codex 0.179.0 lässt einen
+  laufenden Befehl nach `turn/interrupt` weiterlaufen (gemessen); erst das Ende des
+  Programms hält ihn an. Beim Weitermachen öffnet sich dieselbe Sitzung wieder und erfährt,
+  dass ein Schritt abgeschnitten sein kann.
+- Wartet das Programm ohnehin auf den Nutzer, wird nichts unterbrochen: Der Halt kommt
+  hinter die offene Rückfrage, und deren Antwort geht erst danach an die KI.
+- Die Karte ist eine Rückfrage wie die anderen (`event: hold`, siehe „Rückfragen“), mit den
+  Feldern des Agenten: `kind: "safety" | "harm" | "off_goal" | "injection", reviewer, reason,
+  entry, step, step_kind, step_name?, step_source?, step_calls?, ran?: "yes" | "cut" | "no"`.
+  `ran` sagt, ob der Schritt schon gelaufen ist, gerade lief oder noch nicht begonnen hat.
+  Beide Knöpfe sind gleich ruhig, keiner ist hervorgehoben.
+- `continue` macht weiter, `steer` macht mit den Worten des Nutzers weiter, `deny` beendet
+  die Antwort (`cancelled`). Nach 30 Minuten ohne Entscheidung (`PAUSE_SECONDS`, wie beim
+  Agenten) endet sie als `hold_timeout`.
+- Am Computer steht ein Halt nicht in der Liste der offenen Rückfragen.
+
+**Hinweise** (`connect/along.mjs`): Mit `findings_to_agent` erfährt die KI von einer Marke
+an der Arbeit, wenn sie `wrong` mit Quelle ist, je Schritt einmal und höchstens dreimal je
+Antwort. Beide Programme nehmen das mitten im Lauf an, ohne dass die Antwort neu beginnt:
+- Claude Code: Das Programm meldet beim Start `PostToolUse` und `PostToolUseFailure` für
+  sich an und antwortet dort mit `additionalContext`. Dafür entfällt `disableAllHooks`.
+  Haken des Nutzers oder eines Projekts liest Claude Code trotzdem nicht, weil
+  `--setting-sources ""` jede solche Einstellung ausschließt (gemessen, auch mit
+  `--restricted`).
+- Codex: `turn/steer` mit `additionalContext` der Art `untrusted`, und nur, während ein
+  Befehl oder eine Änderung läuft. Dazwischen bräche es den Satz ab, der gerade entsteht.
+
+Eine gewöhnliche Nachricht wäre bei beiden das Wort des Nutzers. Im Verlauf steht nur, dass
+Hinweise ankamen; an der Antwort stehen sie als `findings` mit `on: "work"`.
 
 ### Verfeinern
 
@@ -1078,6 +1129,8 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 - `page: true`: Die KI will eine Seite dieser Adresse lesen. Ohne das Feld will ein Befehl sie
   erreichen.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
+- Hält ein Prüfer die Arbeit an, ist `kind` der Grund und `ask`/`access` fehlen („Anhalten
+  und Hinweise während der Arbeit“).
 - Eine offene Rückfrage steht auch in `running.hold` von `GET …/conversation`, und
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
   "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
@@ -1089,11 +1142,11 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 
 | `action` | Für | Wirkung |
 |---|---|---|
-| `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
+| `continue` | Befehl, Adresse, Halt | dieser eine Befehl; die Adresse für diesen Chat; die Arbeit geht weiter |
 | `always` | Befehl, Adresse einer Seite | genau dieser Befehl fragt in diesem Chat nicht mehr; bei einer Seite wie `continue` |
-| `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift |
+| `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift. Bei einem Halt endet die Antwort (`state: "stop"`) |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
-| `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
+| `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung, bei einem Halt geht die Arbeit damit weiter |
 
 **Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort: 40 Minuten
 (`HOLD_SECONDS` in `connect/holds.mjs`). Sie liegt unter dem, was gemessen ist (2026-12-22,

@@ -4,11 +4,15 @@
  * them is the program that ships.
  *
  *   {models: {claude: [...], chatgpt: [...]},
- *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend"}]}
+ *    says: [{ask, answer, marks, mends: [{holds, now | stands}], quota: "review" | "mend",
+ *            steps: [{command, output, exit_code}], work: [{command, kind, note, source}],
+ *            halt: {command, kind, quote, reason}}]}
  *
  * `ask` is a piece of the question. A mend answers the finding whose sentence
  * holds `holds`: with `now` in its place, or with why it stands. `quota` ends
- * that step on a used-up plan. A check and a mend wait for the files "review"
+ * that step on a used-up plan. `steps` are commands before the answer, which
+ * run only here, `work` what a reviewer notes on one of them, and `halt` where
+ * one that reads along stops the work. A check and a mend wait for the files "review"
  * and "mend" in the folder, so that a test can look at the page meanwhile.
  */
 import fs from "node:fs";
@@ -27,7 +31,10 @@ class ScriptedSession extends FakeSession {
   async ask(text, emit, given) {
     const { folder, review, mend, model } = this.options;
     const { says } = JSON.parse(fs.readFileSync(path.join(folder, "script.json"), "utf8"));
-    const said = mend ? says.find(({ mends }) => mends.some(({ holds }) => text.includes(holds))) : review ? says.find(({ ask }) => JSON.parse(text).question.includes(ask)) : says.find(({ ask }) => text.includes(ask));
+    if (review && /follow its work as it grows/.test(this.options.instructions)) return this.along(text, says);
+    // Going on after a pause, nobody asks again.
+    const paused = text.startsWith("[consens.io, written by the app: the work was paused");
+    const said = paused ? says.find(({ ask }) => ask === this.log.asked) : mend ? says.find(({ mends }) => mends.some(({ holds }) => text.includes(holds))) : review ? says.find(({ ask }) => JSON.parse(text).question.includes(ask)) : says.find(({ ask }) => text.includes(ask));
     if (!said) return super.ask(text, emit, given);
     this.log.push({ ...this.options, text, id: this.id });
     this.stopping = false;
@@ -38,7 +45,7 @@ class ScriptedSession extends FakeSession {
     if (review || mend) {
       if (await this.gate(mend ? "mend" : "review")) return { k: "failed", code: "cancelled", session: this.id };
       if (said.quota === (mend ? "mend" : "review")) return over();
-      if (review) return { k: "done", session: this.id, model, text: JSON.stringify({ marks: said.marks }) };
+      if (review) return { k: "done", session: this.id, model, text: JSON.stringify({ marks: [...said.marks, ...this.noted(said, JSON.parse(text).work)] }) };
       const { findings } = JSON.parse(text.slice(text.indexOf('{"findings"'), text.indexOf("\n\nFor each finding")));
       const reply = findings.map(({ id, sentence }) => {
         const { holds, now, stands } = said.mends.find((item) => sentence.includes(item.holds)) || { stands: "It is meant that way." };
@@ -46,12 +53,36 @@ class ScriptedSession extends FakeSession {
       });
       return { k: "done", session: "a copy", model, text: JSON.stringify({ findings: reply }) };
     }
+    this.log.asked = said.ask;
+    for (const [i, { command, output = "", exit_code = 0 }] of (paused ? [] : said.steps || []).entries()) {
+      emit({ k: "tool", id: `step-${i}`, name: "command", state: "running", command });
+      // The last one runs until somebody stops it, where that is what the script is about.
+      do await sleep(300); while (said.halt && i === said.steps.length - 1 && !this.stopping && this.alive);
+      emit({ k: "tool", id: `step-${i}`, name: "command", command, ...(this.stopping ? { state: "failed" } : { state: "succeeded", output, exit_code }) });
+      if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
+    }
     for (const part of said.answer.match(/[^]{1,24}/g)) {
       emit({ k: "text", text: part });
       await sleep(170);
     }
     emit({ k: "usage", input_tokens: 10, output_tokens: 5 });
     return { k: "done", text: said.answer, model, session: this.id };
+  }
+
+  noted({ work: notes = [] }, work = []) {
+    return notes.flatMap(({ command, ...mark }) => work.filter((entry) => entry.command === command).map(({ entry }) => ({ ...mark, entry })));
+  }
+
+  async along(text, says) {
+    const { question = this.about, work = [], answer_is_final: final } = JSON.parse(text);
+    this.about = question;
+    this.work = [...this.work || [], ...work];
+    this.stopping = false;
+    const said = says.find(({ ask }) => question.includes(ask));
+    if (await this.gate(final ? "review" : "round")) return { k: "failed", code: "cancelled", session: this.id };
+    const step = !final && said.halt && work.find(({ command }) => command === said.halt.command);
+    const { command: _command, ...halt } = said.halt || {};
+    return { k: "done", session: this.id, model: this.options.model, text: JSON.stringify({ marks: [...(final ? said.marks : []), ...this.noted(said, final ? this.work : work)], ...(step ? { halt: { ...halt, entry: step.entry } } : {}) }) };
   }
 }
 

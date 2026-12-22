@@ -137,13 +137,13 @@ export class Holds {
     this.next();
   }
 
-  /** The answer ends. Whoever still waits gets a no. */
-  close(state = "over") {
+  /** The answer ends. Whoever still waits gets a no. `stopped` by the person: that decides a halt as well. */
+  close(state = "over", stopped = false) {
     this.over = true;
     const waiting = this.queue;
     this.queue = [];
     for (const entry of waiting) entry.resolve({ action: state });
-    if (this.open) this.drop(this.open, state);
+    if (this.open) this.drop(this.open, stopped && this.open.request.halt ? "deny" : state);
   }
 }
 

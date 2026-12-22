@@ -82,7 +82,9 @@
     const say = (state, words, short, hint, title = words) => ({ ...base, state, words, short, hint, title });
     if (why?.kind === "limited") {
       const at = freeAt(device, plan), time = at && clock(at);
-      return at ? say("limited", t("{provider} checks from {time}", { ...names, time }), t("Checks from {time}", { time: time.split(",")[0] }), t("Used up until {time}", { time }))
+      // Beside the model the day is enough; its hour stands in the menu.
+      const day = time && time.split(",")[0];
+      return at ? say("limited", t("{provider} checks from {time}", { ...names, time: day }), t("Checks from {time}", { time: day }), t("Used up until {time}", { time }), t("{provider} checks from {time}", { ...names, time }))
         : say("limited", t("{provider} is used up for now", names), t("{provider} used up", names), t("Used up for now"));
     }
     if (!models.length || (why && why.kind !== "offline")) {

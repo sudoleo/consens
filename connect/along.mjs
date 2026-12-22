@@ -83,6 +83,8 @@ export const spare = (windows, now = Date.now()) => windows.every(({ used, reset
 export function alongside(run, { runs, reviews, providers, allowed, room }) {
   const { check, turn, log } = run;
   const label = reviews.voice(check.provider);
+  // On the card and in the activity it goes by its model, as every reviewer does.
+  const name = providers.label(check.provider, check.model);
   const halted = new Set();
   const findings = new Findings();
   const watch = new Watch({
@@ -97,7 +99,7 @@ export function alongside(run, { runs, reviews, providers, allowed, room }) {
     ended: (result, startedAt) => runs.onOutcome(check.provider, result, startedAt),
     found: (marks) => { if (check.mend) findings.heard(label, marks); },
     halt: ({ kind, entry, reason, quote }) => {
-      if (halted.has(entry) || !run.pause({ kind, reason, reviewer: label, ...shownStep(log, { entry, quote }) })) return;
+      if (halted.has(entry) || !run.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;
       halted.add(entry);
       log.app(`You paused the work at step ${entry} (${kind}). The user decides whether it goes on.`);
     },

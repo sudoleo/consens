@@ -83,6 +83,17 @@ it.each([
   expect(calls).toEqual([]);
 });
 
+it('reads what was said about the work, and takes nothing else from it', async () => {
+  const { w } = await boot();
+  const mark = { model: 'Claude', kind: 'wrong', note: 'This deletes the original.', source: 'https://example.org/a', entry: 3, entry_kind: 'tool', entry_name: 'vm_exec', live: true };
+  const { audit } = w.App.planReview.read(review({ status: 'partial', source: 'plan', audit: { reviewers: [], claims: [], unplaced: [],
+    process: [{ ...mark, html: '<b>' }, { ...mark, entry: 'x', entry_kind: 'odd', live: 'yes' }],
+    feedback: { status: 'done', counts: { delivered: 1 }, findings: [{ id: 'e3', on: 'work', kind: 'wrong', voices: 1, hard: true, state: 'open', delivered: 'live', notes: [mark] }, { id: 's1', on: 'x' }] } } }), ANSWER);
+  const { entry, entry_kind, live, ...plain } = mark;
+  expect(audit.process).toEqual([{ ...plain, entry, entry_kind, live }, plain]);
+  expect(audit.feedback.findings.map(finding => finding.on)).toEqual(['work', 'answer']);
+});
+
 it('leaves an answer of consens and an unfinished one alone', async () => {
   const { w, body, turn, button } = await boot();
   w.App.planReview.attach(body, { ...turn, plan_chat: undefined }, { eligible: true });

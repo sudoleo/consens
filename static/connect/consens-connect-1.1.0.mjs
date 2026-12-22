@@ -2579,13 +2579,13 @@ var Holds = class {
     this.onChange();
     this.next();
   }
-  /** The answer ends. Whoever still waits gets a no. */
-  close(state = "over") {
+  /** The answer ends. Whoever still waits gets a no. `stopped` by the person: that decides a halt as well. */
+  close(state = "over", stopped = false) {
     this.over = true;
     const waiting = this.queue;
     this.queue = [];
     for (const entry of waiting) entry.resolve({ action: state });
-    if (this.open) this.drop(this.open, state);
+    if (this.open) this.drop(this.open, stopped && this.open.request.halt ? "deny" : state);
   }
 };
 var said = ({ kind, access, ask, request, choices, reviewer, reason, entry }) => reason ? { halt: kind, reviewer, reason, entry } : kind === "ask" ? { halt: kind, ask, request, choices } : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2e3), folder: access.folder, ...access.outside ? { outside: true } : {} } : access };
@@ -4024,7 +4024,7 @@ ${keptFiles(kept, path10.basename(folder), this.known.value.language)}`);
     if (!run2.stopping) {
       run2.stopping = reason;
       run2.halt();
-      run2.holds?.close();
+      run2.holds?.close("over", reason === "cancelled");
       run2.session?.stop();
     }
     return true;
@@ -5080,6 +5080,7 @@ var spare = (windows, now2 = Date.now()) => windows.every(({ used, resets_at: at
 function alongside(run2, { runs: runs2, reviews, providers, allowed, room }) {
   const { check, turn, log } = run2;
   const label = reviews.voice(check.provider);
+  const name = providers.label(check.provider, check.model);
   const halted = /* @__PURE__ */ new Set();
   const findings = new Findings();
   const watch = new Watch({
@@ -5098,7 +5099,7 @@ function alongside(run2, { runs: runs2, reviews, providers, allowed, room }) {
       if (check.mend) findings.heard(label, marks);
     },
     halt: ({ kind, entry, reason, quote }) => {
-      if (halted.has(entry) || !run2.pause({ kind, reason, reviewer: label, ...shownStep(log, { entry, quote }) })) return;
+      if (halted.has(entry) || !run2.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;
       halted.add(entry);
       log.app(`You paused the work at step ${entry} (${kind}). The user decides whether it goes on.`);
     }

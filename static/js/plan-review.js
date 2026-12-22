@@ -56,6 +56,10 @@
 
   const readMark = raw => ({ model: text(raw.model), kind: kind(raw.kind), note: text(raw.note),
     ...filled({ source: link(raw.source), mark: count(raw.mark), target: text(raw.target), quote: text(raw.quote), check_question: text(raw.check_question), finding: text(raw.finding) }) });
+  // A note on a step of the work, not on the answer (connect/worklog.mjs `place`).
+  const ENTRIES = ["context", "tool", "step"];
+  const readWork = raw => ({ ...readMark(raw), ...filled({ entry: count(raw.entry), entry_kind: ENTRIES.includes(raw.entry_kind) ? raw.entry_kind : "", entry_name: text(raw.entry_name) }),
+    ...(raw.live === true ? { live: true } : {}) });
 
   const FINDING_STATES = ["open", "checking", "corrected", "disputed"];
   // What the plan that answered made of the notes (docs/connect.md "Verfeinern").
@@ -63,7 +67,7 @@
     if (!["live", "checking", "done"].includes(raw.status)) return null;
     const counts = record(raw.counts);
     return { status: raw.status, ...filled({ skipped: text(raw.skipped) }),
-      findings: list(raw.findings).map(item => ({ id: text(item.id), on: "answer", kind: kind(item.kind), voices: count(item.voices) || 1, hard: item.hard === true,
+      findings: list(raw.findings).map(item => ({ id: text(item.id), on: item.on === "work" ? "work" : "answer", kind: kind(item.kind), voices: count(item.voices) || 1, hard: item.hard === true,
         state: FINDING_STATES.includes(item.state) ? item.state : "open",
         ...filled({ delivered: text(item.delivered), before: text(item.before), after: text(item.after), reason: text(item.reason) }),
         notes: list(item.notes).map(readMark) })),
@@ -86,7 +90,7 @@
           ...(reviewer.failure ? { failure: filled({ code: text(record(reviewer.failure).code), resets_at: text(record(reviewer.failure).resets_at) }) } : {}) })),
         claims: list(audit.claims).map(claim => ({ anchor: text(claim.anchor), audit: true, kind: kind(claim.kind), agree: [],
           dissent: list(claim.dissent).map(readMark), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }) })),
-        unplaced: list(audit.unplaced).map(readMark), process: [],
+        unplaced: list(audit.unplaced).map(readMark), process: list(audit.process).map(readWork),
         ...(feedback ? { feedback } : {}) },
       ...(feedback && (review.status === "running" || feedback.status !== "done") ? { going: true } : {}) };
   }

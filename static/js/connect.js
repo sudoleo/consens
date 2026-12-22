@@ -760,14 +760,27 @@
       ...(["large", "space", "shared"].includes(raw.note) ? { note: raw.note } : {}) } : null;
   }
 
-  // A question that waits for the user (connect-access.js draws it).
+  // Why a reviewer stops the work (connect/along.mjs), as with consens' own agent.
+  const HALTS = ["safety", "harm", "off_goal", "injection"];
+  const STEP_KINDS = ["call", "file", "result", "context"];
+
+  // A question that waits for the user (connect-access.js draws it), or a
+  // reviewer's halt (the card of consens' own agent, agent-chat.js holdCard).
   function readHold(raw, device) {
-    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask"].includes(raw.kind)) return null;
+    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", ...HALTS].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
     const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true };
     // The computer's own time, as this device's clock would say it.
     const at = (typeof raw.at === "number" ? raw.at : Date.parse(raw.at)) - (App.connectAccess?.ahead(device) || 0);
     if (Number.isFinite(at)) hold.at = new Date(at).toISOString();
+    if (HALTS.includes(raw.kind)) {
+      const calls = (Array.isArray(raw.step_calls) ? raw.step_calls : []).filter(record).slice(0, 8)
+        .map(call => ({ tool: text(call.tool, 80), text: App.connectAccess.visible(text(call.text, 2000)) }));
+      return { ...hold, plan: false, halt: true, reviewer: text(raw.reviewer, 80), reason: text(raw.reason, 1000), step: App.connectAccess.visible(text(raw.step, 2000)),
+        step_kind: STEP_KINDS.includes(raw.step_kind) ? raw.step_kind : "context", step_name: text(raw.step_name, 80), step_source: text(raw.step_source, 500),
+        ...(calls.length ? { step_calls: calls } : {}), ...(Number.isSafeInteger(raw.entry) ? { entry: raw.entry } : {}),
+        ...(["yes", "cut", "no"].includes(raw.ran) ? { ran: raw.ran } : {}) };
+    }
     if (raw.kind === "ask") {
       const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 600) }));
       const choices = (Array.isArray(raw.choices) ? raw.choices : []).map(item => text(item, 300));
@@ -805,7 +818,8 @@
 
   function readActivity(item, device) {
     const { settings, ...given } = item;
-    const rest = item.kind === "hold" ? { ...given, plan: true } : given;
+    // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
+    const rest = item.kind !== "hold" ? given : HALTS.includes(item.halt) ? { ...given, state: item.state === "over" ? "ended" : item.state } : { ...given, plan: true };
     return record(settings) ? { ...rest, settings: { ...only(settings, ["model_id", "reasoning_effort", "label"]), device_id: device } } : rest;
   }
 

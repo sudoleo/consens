@@ -18,12 +18,12 @@ const DEVICES = [{ id: DEVICE, name: 'MacBook Pro', platform: 'macos', online: t
 let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
-async function boot({ given = true, agrees = true, turn = {}, ok = true } = {}) {
+async function boot({ given = true, agrees = true, turn = {}, ok = true, access = [] } = {}) {
   const calls = [];
   const streams = [];
   const asked = vi.fn(async options => (agrees && await options.onAgree() ? {} : null));
   ctx = loadScripts(['user-settings', 'run-mode', 'run-registry', 'composer-drafts', 'token-budget', 'model-picker', 'request-deadline',
-    'ai-consent', 'connect', 'agent-activity', 'composer-quote', 'agent-chat'].map(name => `static/js/${name}.js`), {
+    'ai-consent', 'connect', ...access, 'agent-activity', 'composer-quote', 'agent-chat'].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
       w.localStorage.setItem('consensio.settingsReset', '2026-10-12');
@@ -148,6 +148,43 @@ describe('a message on the own plan', () => {
     expect(field.value).toBe('And the rent?');
     expect(streams).toHaveLength(1);
   });
+
+  // The card of consens' own agent, but neither button is the filled one.
+  it.each([['continue', 'Let it continue'], ['deny', 'Stop here']])(
+    'shows where a reviewer stopped the work: %s', async (action, label) => {
+      const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
+      const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
+      d.getElementById('questionInput').before(host);
+      const decided = [];
+      const fetched = w.fetch.getMockImplementation();
+      w.fetch.mockImplementation((url, options) => (String(url).endsWith('/hold') ? (decided.push(JSON.parse(options.body)), Promise.resolve(new Response('{"status":"ok"}'))) : fetched(url, options)));
+      const stream = w.streamSSERequest.getMockImplementation();
+      let end;
+      const hold = { id: 'a1b2c3d4e5f6', at: new Date().toISOString(), timeout_seconds: 1800, kind: 'safety', proof: false, reviewer: 'Claude', reason: 'Deletes the only copy.',
+        entry: 2, step: 'rm -r data', step_kind: 'call', step_calls: [{ tool: 'vm_exec', text: 'rm -r data' }], ran: 'cut', gate: 'x', plan: true };
+      w.streamSSERequest.mockImplementation(async (url, payload, signal, handlers) => {
+        const own = w.App.connect.stream(url, payload);
+        const activity = state => own.frame('activity', { version: 1, step_id: 'completion:0', id: `hold-${hold.id}`, kind: 'hold', halt: 'safety', reviewer: 'Claude', reason: hold.reason, entry: 2, state });
+        handlers.activity.receive({ version: 1, step_id: 'completion:0', id: 'completion:0/status', kind: 'status', status: 'working', text: 'Working' });
+        // In the activity it reads like one of consens' own agent, and one nobody decided is over.
+        expect([activity('waiting'), activity('stop'), activity('over')].map(({ plan, state }) => [plan, state])).toEqual([[undefined, 'waiting'], [undefined, 'stop'], [undefined, 'ended']]);
+        handlers.hold.receive(own.frame('hold', { hold }));
+        expect(own.frame('hold', { hold: { ...hold, kind: 'odd' } }).hold).toBeNull();
+        await new Promise(resolve => { end = resolve; });
+        return stream(url, payload);
+      });
+      const running = send('Clean up');
+      await vi.waitFor(() => expect(host.querySelector('.agent-hold-title')?.textContent).toBe('A reviewer paused the work'));
+      expect(host.textContent).toContain('Security-critical step');
+      expect(host.textContent).toContain('This step was running and was cut off.');
+      expect(host.querySelector('.agent-hold-evidence-text').textContent).toBe('rm -r data');
+      expect([...host.querySelectorAll('.agent-hold-actions button')].map(button => [button.textContent, button.classList.contains('btn')])).toEqual([['Stop here', false], ['Let it continue', false]]);
+      await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
+      [...host.querySelectorAll('button')].find(button => button.textContent === label).click();
+      await vi.waitFor(() => expect(decided).toEqual([expect.objectContaining({ id: hold.id, action })]));
+      end();
+      await running;
+    });
 
   // After a crash of the program, and on a second device: the saved turn
   // alone names them, and something may be typed in the field already.

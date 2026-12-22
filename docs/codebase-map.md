@@ -12526,7 +12526,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
   (`planChecker.consensFamilies`). Was die Prüfer der eigenen Abos von der Arbeit sehen
   („Tiefe“, `plan_checker_depth`), schreibt `connect/worklog.mjs` mit; `connect/secrets.mjs`
-  nimmt Schlüssel vorher heraus. Tests: `tests/connect/worklog.test.mjs`,
+  nimmt Schlüssel vorher heraus. Bei „Gründlich“ liest ein Prüfer in Runden mit
+  (`connect/watch.mjs`, `connect/rounds.mjs`), `connect/along.mjs` bindet ihn an die Antwort,
+  und `connect/pause.mjs` hält sie an (`run.pause`/`run.resume`), bis der Nutzer entschieden
+  hat; die Karte ist die des Agenten (`agent-chat.js holdCard`, `hold.halt`). Harte Funde
+  erreichen die KI über `hints` in `connect/providers/`. Tests:
+  `tests/connect/worklog.test.mjs`, `tests/connect/along.test.mjs`,
+  `tests/connect/watch.test.mjs`, `tests/connect/rounds.test.mjs`,
   `tests/connect/checks.test.mjs`,
   `tests/js/plan-checker.test.mjs`, `tests/e2e/test_plan_reviewers_frontend.py`,
   `tests/connect/corrections.test.mjs`, `tests/test_connect_corrections.py`.

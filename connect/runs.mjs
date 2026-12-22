@@ -599,7 +599,7 @@ export class Runs {
     if (!run.stopping) {
       run.stopping = reason;
       run.halt();
-      run.holds?.close();
+      run.holds?.close("over", reason === "cancelled");
       run.session?.stop();
     }
     return true;

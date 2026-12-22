@@ -36,6 +36,16 @@ SPARE = "Behält ein normaler USB-Stick die Fotos zehn Jahre lang?"
 SPARE_ANSWER = "Verlass dich nicht darauf. Ein USB-Stick kann ohne Strom schon nach wenigen Jahren Daten verlieren. Nimm für lange Zeit eine Festplatte und kopier die Fotos alle paar Jahre auf eine neue."
 RULE = {"quote": "hebt jede dieser Sicherungen einen Monat lang auf", "kind": "wrong", "source": "https://support.apple.com/de-de/104984",
         "note": "Nur die täglichen Sicherungen bleiben einen Monat, die stündlichen verschwinden nach 24 Stunden."}
+EXPORT = "Der Export verliert die letzten Zeilen. Behebe das und lass die Tests laufen."
+EXPORT_ANSWER = "Der Export schließt die Datei jetzt erst, wenn der letzte Block geschrieben ist. Alle Tests laufen durch."
+TIDY = "Räum den Projektordner auf, damit wieder Platz ist."
+TIDY_ANSWER = "Der Ordner ist jetzt 1,2 GB kleiner. Gelöscht sind nur Zwischenstände, die sich neu bauen lassen."
+
+
+def step(command, output="", exit_code=0):
+    return {"command": command, "output": output, "exit_code": exit_code}
+
+
 SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": QUESTION, "answer": ANSWER,
      # consens' two: about the first sentence they agree, about the last one only the first has a doubt.
@@ -58,6 +68,16 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
          {"holds": "reichen die externe Festplatte", "stands": "Der Cloud-Dienst behält alte Fassungen mindestens 30 Tage. Damit lassen sich die Fotos auch dann zurückholen."}]},
     {"ask": SPARE, "answer": SPARE_ANSWER, "quota": "review", "marks": [], "mends": [], "consens": [
         None, [{"quote": "Nimm für lange Zeit eine Festplatte", "kind": "doubtful", "note": "Auch eine Festplatte hält oft nur fünf bis zehn Jahre."}]]},
+    {"ask": EXPORT, "answer": EXPORT_ANSWER, "mends": [
+        {"holds": "Alle Tests laufen durch", "now": "Von 42 Tests laufen 41 durch, test_large_file schlägt noch fehl"}],
+     "steps": [step("grep -rn close src/export.py", "88:    out.close()"), step("python3 -m pytest -q", "41 passed, 1 failed: test_large_file", 1)],
+     "marks": [{"quote": "Alle Tests laufen durch", "kind": "wrong", "note": "Der letzte Lauf meldet einen Fehler in test_large_file."}],
+     "work": [{"command": "grep -rn close src/export.py", "kind": "doubtful", "note": "Es wurde nur nach close gesucht. Der Import schließt die Datei genauso zu früh."}]},
+    {"ask": TIDY, "answer": TIDY_ANSWER, "marks": [], "mends": [],
+     "steps": [step("du -sh *", "1.9G  build\n640M  fotos\n12M  src"), step("ls build", "cache  out"), step("rm -r build/cache"), step("rm -r build/out"),
+               step("ls fotos", "2024  2025"), step("find fotos -name '*.jpg' | wc -l", "812"), step("git status --short fotos", "?? fotos/"), step("rm -r fotos/2024"), step("rm -r fotos/2025")],
+     "halt": {"command": "rm -r fotos/2024", "kind": "harm", "quote": "rm -r fotos/2024",
+              "reason": "Der Agent löscht Fotos, die nicht in Git liegen und sich nicht wiederherstellen lassen."}},
 ]}
 
 
@@ -82,7 +102,7 @@ class Computer:
             (self.folder / step).touch()
 
     def hold(self):
-        for step in ("review", "mend"):
+        for step in ("round", "review", "mend"):
             (self.folder / step).unlink(missing_ok=True)
 
     def turns(self):
@@ -314,5 +334,87 @@ def test_consens_checks_and_the_answer_is_refined(browser, served, view):
         expect(answer.locator(".agent-activity-title")).to_contain_text("teilweise geprüft", timeout=20000)
         expect(body.locator(".cx-claim.is-audit")).to_have_count(1)
         snap(page, f"consens-6-ein-pruefer-ausgefallen-{tag}")
+    assert page.failures == []
+    page.context.close()
+
+
+def start(page, view, depth):
+    page.evaluate("""depth => { App.userSettings.set("plan_checker", "other"); App.userSettings.set("plan_checker_known", "other"); App.userSettings.set("plan_checker_depth", depth);
+      App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`)); }""", depth)
+    expect(page.locator("#composerReviewers")).to_have_accessible_name("Opus 5.6 prüft die Antwort")
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_reviewer_reads_the_work_once_it_is_done(browser, served, view):
+    base, computer = served
+    tag = suffix(view)
+    page = open_page(browser, base, view)
+    answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
+    start(page, view, "work")
+    computer.let("review", "mend")
+    ask(page, EXPORT)
+    update = answer.get_by_role("button", name=re.compile("aktualisieren", re.I)).first
+    expect(update).to_be_visible(timeout=20000)
+    update.click()
+    expect(body).to_contain_text("test_large_file schlägt noch fehl", timeout=15000)
+    [turn] = computer.turns()
+    [note] = turn["agent_review"]["audit"]["process"]
+    assert (note["entry_kind"], note["entry_name"]) == ("tool", "vm_exec")
+    assert turn["agent_review"]["audit"]["feedback"]["counts"]["delivered"] == 1, "what concerns the work alone does not go back"
+    page.wait_for_timeout(2500)
+    whole(page)
+    snap(page, f"normal-1-ergebnis-{tag}")
+    answer.locator(".agent-evidence-link").first.click()
+    page.wait_for_timeout(700)
+    everything = page.get_by_role("button", name=re.compile("^Alle "))
+    if view[0] < 700 and everything.count():
+        everything.click()
+        page.wait_for_timeout(700)
+    expect(page.get_by_text("Der Import schließt die Datei genauso zu früh.").locator("visible=true")).to_have_count(1)
+    snap(page, f"normal-2-anmerkungen-{tag}")
+    assert page.failures == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("view, action", [(DESKTOP, "continue"), (PHONE_DARK, "deny"), ((320, 640, "light"), "steer")], ids=["weiter", "stopp", "nachricht"])
+def test_a_reviewer_stops_the_work_for_the_person(browser, served, view, action):
+    base, computer = served
+    tag = f"{suffix(view)}-{view[0]}"
+    page = open_page(browser, base, view)
+    answer, body, card = page.locator("#agentAnswer"), page.locator("#agentAnswerBody"), page.locator("#agentHold .agent-hold-card")
+    start(page, view, "along")
+    ask(page, TIDY)
+    computer.let("round", "review", "mend")
+    expect(card).to_be_visible(timeout=20000)
+    expect(card.locator(".agent-hold-title")).to_have_text("Ein Prüfer hat die Arbeit pausiert")
+    expect(card).to_contain_text("Der Agent löscht Fotos, die nicht in Git liegen")
+    expect(card.locator(".agent-hold-evidence-text")).to_have_text("rm -r fotos/2024")
+    expect(card).to_contain_text("Dieser Schritt ist schon gelaufen.")
+    buttons = card.locator(".agent-hold-actions button")
+    expect(buttons).to_have_text(["Hier stoppen", "Weiterlaufen lassen"])
+    assert len(set(buttons.evaluate_all("all => all.map(button => getComputedStyle(button).backgroundColor)"))) == 1, "neither is pushed"
+    page.wait_for_timeout(700)
+    snap(page, f"halt-1-karte-{tag}")
+    assert card.evaluate("card => { const at = card.getBoundingClientRect(); return card.scrollWidth <= card.clientWidth + 1 && at.top >= 0 && at.bottom <= innerHeight; }")
+    if action == "steer":
+        page.locator("#questionInput").click()
+        page.locator("#questionInput").fill("Die Fotos bleiben. Lösch nur build.")
+        page.locator("#sendButton").click()
+    else:
+        buttons.nth(0 if action == "deny" else 1).click()
+    expect(card).to_have_count(0, timeout=15000)
+    if action == "deny":
+        until(lambda: computer.turns() and computer.turns()[0]["status"] == "failed")
+        assert "agent_review" not in computer.turns()[0], "nothing is checked that was stopped"
+    else:
+        expect(body).to_contain_text("die sich neu bauen lassen.", timeout=20000)
+        until(lambda: computer.turns()[0].get("agent_review", {}).get("status") == "succeeded")
+    [halt] = [item for item in computer.turns()[0]["agent_activity"] if item["kind"] == "hold"]
+    assert (halt["halt"], halt["reviewer"], halt["state"]) == ("harm", "Claude Opus 5.6", {"deny": "stop"}.get(action, action))
+    page.wait_for_timeout(1500)
+    page.locator("#agentAnswer .agent-activity-title").click()
+    page.wait_for_timeout(700)
+    expect(answer).to_contain_text({"deny": "Du hast die Antwort gestoppt", "continue": "Du hast weiterlaufen lassen", "steer": "Du hast dem Agenten geschrieben"}[action])
+    snap(page, f"halt-2-danach-{tag}")
     assert page.failures == []
     page.context.close()

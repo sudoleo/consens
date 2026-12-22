@@ -26,6 +26,12 @@ PHONE = (390, 844, "light")
 PHONE_DARK = (390, 844, "dark")
 
 
+def midday():
+    """A zone where it is around noon right now: "in two hours" is today there, at whatever hour the tests run."""
+    hours = datetime.now(timezone.utc).hour - 12
+    return f"Etc/GMT{hours:+d}" if hours else "Etc/GMT"
+
+
 def _iso(**delta):
     return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
 
@@ -54,8 +60,8 @@ def provider(plan, state="ready", detail="", used=(0.38, 0.61)):
     }
 
 
-def device(id=MAC, name="MacBook Pro", online=True, platform="mac", **providers):
-    return {"id": id, "name": name, "platform": {"mac": "macos"}.get(platform, platform), "version": "1.0.0", "online": online,
+def device(id=MAC, name="MacBook Pro", online=True, platform="mac", check=3, **providers):
+    return {**({"check": check} if check else {}), "id": id, "name": name, "platform": {"mac": "macos"}.get(platform, platform), "version": "1.0.0", "online": online,
             "last_seen_at": _iso(minutes=0 if online else -140), "update_required": False,
             "providers": {"claude": provider("claude"), "chatgpt": provider("chatgpt"), **providers}}
 
@@ -122,7 +128,7 @@ class Computer:
         }
 
     def state(self):
-        return {"enabled": bool(self.access), "providers": list(self.access), "devices": self.devices, "apps": self.apps, "mail": self.mail,
+        return {"enabled": bool(self.access), "providers": list(self.access), "checks": {plan: ["other", "same", "consens"] for plan in self.access}, "devices": self.devices, "apps": self.apps, "mail": self.mail,
                 **({"help": True} if self.help else {})}
 
     def manage(self, route):
@@ -208,7 +214,7 @@ class Screen:
                         "has_touch": phone, "is_mobile": phone, **({"user_agent": agent} if agent else {})}
 
     def new_context(self, **_options):
-        context = self.browser.new_context(**self.options)
+        context = self.browser.new_context(**self.options, timezone_id=midday())
         context.add_cookies([{"name": "consens_lang", "value": self.language, "url": self.server}])
         return context
 
@@ -824,7 +830,7 @@ def test_the_start_of_a_phone_names_the_plan(browser, phase4_server, view):
         expect(line).to_contain_text("ChatGPT-Abo")
         shot(page, f"einstieg-handy-start-{suffix(view)}")
         line.click()
-        expect(page.locator(MENU).get_by_role("option").first).to_have_text("GPT-5.6 Sol")
+        expect(page.locator(MENU).locator('[data-picker-level="models"]')).to_contain_text("GPT-5.6 Sol")
     finally:
         context.close()
 

@@ -51,7 +51,7 @@ test("a halt cuts the work off, and the person lets it go on in the same session
   const { asked, run, hold, decide, review, drivers, server, chat, app } = await working(t, "risky steps");
   const card = await hold();
   assert.deepEqual([card.kind, card.reviewer, card.reason, card.step, card.step_calls, card.timeout_seconds, card.proof],
-    ["safety", "OpenAI", "Das löscht den Ordner build.", "rm -rf build", [{ tool: "vm_exec", text: "rm -rf build" }], PAUSE_SECONDS, false]);
+    ["safety", "GPT Test", "Das löscht den Ordner build.", "rm -rf build", [{ tool: "vm_exec", text: "rm -rf build" }], PAUSE_SECONDS, false]);
   assert.equal(card.ran, "yes");
   assert.equal((await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.running.hold.id, card.id, "a page opened now shows it too");
   await until(() => run.entry.session.alive === false);
@@ -64,7 +64,7 @@ test("a halt cuts the work off, and the person lets it go on in the same session
   const { data } = (await asked).frames.at(-1);
   assert.deepEqual([data.turn.status, data.response], ["completed", "Hello from the fake plan."]);
   const paused = data.turn.agent_activity.find(({ kind }) => kind === "hold");
-  assert.deepEqual([paused.halt, paused.reviewer, paused.reason, paused.state], ["safety", "OpenAI", card.reason, "continue"]);
+  assert.deepEqual([paused.halt, paused.reviewer, paused.reason, paused.state], ["safety", "GPT Test", card.reason, "continue"]);
   const [first, second] = drivers.claude.log;
   assert.equal(second.session, first.id);
   assert.match(second.text, /^\[consens\.io, written by the app: the work was paused for the user and goes on now\./);
@@ -98,7 +98,9 @@ test("a message goes on with the work, a no and no decision at all end it", asyn
     const { asked, run, hold, app, chat } = await working(t2, "risky steps");
     await hold();
     app.runs.stop(chat, run.request);
-    assert.equal((await asked).frames.at(-1).data.code, "cancelled");
+    const { frames } = await asked;
+    assert.equal(frames.at(-1).data.code, "cancelled");
+    assert.equal(frames.findLast(({ data }) => data.kind === "hold").data.state, "stop");
     await until(() => app.runs.leaving.size === 0);
   });
   await t.test("the program ends", async (t2) => {
