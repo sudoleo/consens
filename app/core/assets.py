@@ -312,6 +312,12 @@ def _own_plans() -> str:
     return connect_access.public_plans()
 
 
+def _app_downloads() -> dict[str, str]:
+    from app.services import connect_access
+
+    return connect_access.app_downloads()
+
+
 def register_asset_globals(templates) -> None:
     """Expose the /app asset helpers to its Jinja2Templates instance."""
 
@@ -325,6 +331,7 @@ def register_asset_globals(templates) -> None:
     register_answer_globals(templates)
     # The footer stands on every page and links the guide only while it is public.
     templates.env.globals["own_plans"] = _own_plans
+    templates.env.globals["app_downloads"] = _app_downloads
 
 
 # Local dependencies a stylesheet or ES module pulls in by URL. Their bytes

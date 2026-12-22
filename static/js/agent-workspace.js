@@ -53,7 +53,7 @@
   };
   let chat = '', owner = '', turn = '', data = null, error = '', generation = 0, controller = null;
   let lastStart = -Infinity, timer = null, retryTimer = null, inflight = null, waiting = null, rendered = '';
-  let revision = 0, retried = false;
+  let revision = 0, retried = false, connection = 0;
   // The demo's files (static/demo.js, demo()): fileId -> file with its
   // static addresses; the answer body that shows them.
   const demoFiles = new Map();
@@ -136,6 +136,17 @@
     if (window.auth?.currentUser?.uid !== user.uid) throw new Error('Account changed.');
     if (!response.ok) throw App.httpError(response, await App.readJson(response).catch(() => ({})));
     return response;
+  }
+  // The old request can still be in flight when the computer comes back.
+  // Only replay reads, once, and only for the same open chat.
+  async function readAcrossReconnect(read) {
+    const before = connection, id = chat, uid = owner;
+    try { return await read(); }
+    catch (failure) {
+      if (before === connection || id !== chat || uid !== owner || uid !== window.auth?.currentUser?.uid
+          || failure.name === 'AbortError') throw failure;
+      return read();
+    }
   }
   // A file step failed: the server's sentence or ours, never the engine's.
   const fileError = (failure, context) => App.userError(failure, { context, fallback: context ? undefined : 'The file request failed. Try again.' });
@@ -600,7 +611,7 @@
   // new places; the body's observer fills them before the frame is drawn,
   // always with the same figure, so a picture never loads or blinks again.
   function fillPictures(body, chatId, shown, scope, hold = false) {
-    if (!body || (!shown.length && !body._pictureState)) return;
+    if (!body || (!shown.length && !body._pictureState && !(data?.files?.length && App.connect?.chat?.(chatId)))) return;
     body._pictureState = { chatId, shown, scope, hold };
     if (!body._pictureWatch && typeof MutationObserver === 'function') {
       body._pictureWatch = new MutationObserver(() => placePictures(body));
@@ -608,8 +619,37 @@
     }
     placePictures(body);
   }
+  // An unchanged file is shared only once. Resolve a later Markdown
+  // reference from the same chat's snapshots, never from the filesystem.
+  function referencedPictures(body, chatId, own) {
+    if (chatId !== chat || !data?.files?.length || !App.connect?.chat?.(chatId)) return own;
+    const refs = body.querySelectorAll('.blocked-remote-image[data-local-picture]');
+    if (!refs.length) return own;
+    const earlier = new Set();
+    for (const row of historyRows()) {
+      if (row._answerBody === body) break;
+      earlier.add(row.dataset.agentTurnResources);
+    }
+    // Connect lists snapshots oldest first. A later edit must not change
+    // the picture that an earlier answer showed.
+    const pathOf = file => String(file.origin?.path || file.name || '').replaceAll('\\', '/').normalize('NFC');
+    const byPath = new Map();
+    for (const file of data.files) {
+      if (file.kind !== 'vm_file' || !earlier.has(file.turn_id) || !isPicture(file) || !available(file)) continue;
+      byPath.set(pathOf(file), file);
+    }
+    for (const file of own) byPath.set(pathOf(file), file);
+    const shown = new Set(own);
+    for (const ref of refs) {
+      const file = byPath.get(ref.dataset.localPicture);
+      ref.classList.toggle('is-unresolved', !file);
+      if (file) shown.add(file);
+    }
+    return [...shown];
+  }
   function placePictures(body) {
-    const { chatId, shown, scope, hold } = body._pictureState;
+    const { chatId, shown: own, scope, hold } = body._pictureState;
+    const shown = hold ? own : referencedPictures(body, chatId, own);
     const figures = body._figures ||= new Map();
     // Each figure is drawn again only when its picture or a removal question about it changes.
     for (const file of shown) {
@@ -724,7 +764,7 @@
     if (!entry) {
       entry = { url: '', ready: false };
       const blob = demoFiles.has(file.id) ? demoFetch(file.demo.preview || file.demo.file)
-        : request(`/agent/chats/${chatId}/files/${file.id}?preview=1`).then(response => response.blob());
+        : readAcrossReconnect(() => request(`/agent/chats/${chatId}/files/${file.id}?preview=1`).then(response => response.blob()));
       entry.load = (file.picture === 'svg'
         ? blob.then(bytes => readBlob(bytes, 'readAsText')).then(svg => { entry.svg = svg; })
         : blob.then(readDataUrl).then(url => { entry.url = url; })).then(() => { entry.ready = true; return entry; });
@@ -1142,8 +1182,8 @@
     const chatId = chat, uid = owner, seq = ++generation;
     controller?.abort(); controller = new AbortController();
     try {
-      const response = await request(`/agent/chats/${chatId}/files`, { signal: controller.signal });
-      const body = await App.readJson(response);
+      const { signal } = controller;
+      const body = await readAcrossReconnect(async () => App.readJson(await request(`/agent/chats/${chatId}/files`, { signal })));
       if (seq !== generation || chatId !== chat || uid !== window.auth?.currentUser?.uid) return;
       data = { files: Array.isArray(body.files) ? body.files : [] }; error = ''; revision++;
       clearTimeout(retryTimer); retryTimer = null; retried = false;
@@ -1213,6 +1253,28 @@
     project();
     return inflight || Promise.resolve();
   }
+
+  // The file list and a picture can each have failed during a reconnect.
+  let offline = new Set();
+  App.connect?.subscribe?.(() => {
+    const devices = App.connect.devices();
+    const id = App.connect.chat(chat)?.device;
+    const back = id && offline.has(id) && devices.some(device => device.id === id && device.online);
+    offline = new Set(devices.filter(device => !device.online).map(device => device.id));
+    if (!back || owner !== window.auth?.currentUser?.uid) return;
+    connection++;
+    if (error && !inflight && !retryTimer) schedule();
+    for (const body of [document.getElementById('agentAnswerBody'), ...historyRows().map(row => row._answerBody)]) {
+      if (body?._pictureState?.chatId !== chat || !body._figures) continue;
+      let failed = false;
+      for (const old of body._figures.values()) {
+        if (!old.figure.classList.contains('is-failed')) continue;
+        old.signature = '';
+        failed = true;
+      }
+      if (failed) placePictures(body);
+    }
+  });
 
   // ---- upload -----------------------------------------------------------------------
   async function upload(context, headers, signal) {

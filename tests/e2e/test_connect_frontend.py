@@ -1230,7 +1230,8 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         row = page.locator(".sidebar .bookmark.run-entry")
         expect(row.locator(".run-entry-status")).to_have_text("Arbeitet")
         expect(row.locator(".plan-chat-mark")).to_have_css("opacity", "0")
-        assert row.evaluate("el => el.querySelector('.run-entry-status').getBoundingClientRect().left - el.querySelector('p').getBoundingClientRect().right") >= 0
+        # The name glides out of the way (layout.css), so its place counts once it stands.
+        page.wait_for_function("el => el.querySelector('.run-entry-status').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
     finally:
         context.close()
 

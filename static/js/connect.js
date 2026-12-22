@@ -31,6 +31,7 @@
   let generation = 0;
   let loading = null;
   let timer = 0;
+  let offlineDevice = "", retryMs = 0;
   // Counts what this module knows: a surface draws again when it moved on.
   let version = 0;
   const listeners = new Set();
@@ -92,11 +93,11 @@
 
   function emit() {
     version++;
+    schedule();
     for (const listener of Array.from(listeners)) {
       try { listener(); } catch (error) { console.error("Drawing the own plans failed:", error); }
     }
     App.agentChat?.render?.();
-    schedule();
   }
 
   // This page's own questions to one computer; `path` as it stands behind
@@ -153,16 +154,22 @@
     clearTimeout(timer);
     timer = 0;
     const picked = entry(App.agentChat?.pick?.());
-    if (!picked || !picked.reason || !state.allowed.length) return;
+    // A service update can take the computer off the line for just a
+    // second. Back off to the normal interval if it really stays away.
+    const offline = picked?.reason === "offline" ? picked.device_id : "";
+    retryMs = offline && offline === offlineDevice ? Math.min(20000, retryMs * 2) : 2000;
+    offlineDevice = offline;
+    if (!picked?.reason || !state.allowed.length) return;
     timer = setTimeout(() => {
+      timer = 0;
       if (document.visibilityState === "hidden") return;
       load({ force: true });
-    }, 20000);
+    }, offline ? retryMs : 20000);
   }
 
   function comeBack() {
     if (document.visibilityState === "hidden" || !state.devices.length) return;
-    load();
+    load({ force: entry(App.agentChat?.pick?.())?.reason === "offline" });
   }
 
   // firebase.js, from /user_status: {claude: bool, chatgpt: bool}, or nothing
@@ -463,6 +470,8 @@
     const before = App.firstFrame?.plan?.() || null;
     if (!state.known) return before;
     const pick = entry(App.agentChat?.pick?.());
+    // Switching chats can select a computer already known to be away.
+    if ((pick?.reason === "offline" ? pick.device_id : "") !== offlineDevice) schedule();
     if (!pick) return null;
     const provider = PROVIDERS[pick.plan];
     const away = !pick.available && pick.reason !== "loading";

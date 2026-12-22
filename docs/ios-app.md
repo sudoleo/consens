@@ -21,8 +21,8 @@ Hülle hat genau einen neuen Vertrag, die Brücke (unten).
   accept`; ohne sie scheitern auf dem Mac auch `git` und `python3`).
 - Kein Paketmanager, keine Fremdabhängigkeit: nur Apple-Frameworks.
 - `ios/Consens.xcodeproj` in Xcode öffnen, Schema `Consens`, ein iPhone-
-  Simulator, Run. Signieren braucht erst ein Gerät oder TestFlight
-  (`DEVELOPMENT_TEAM` in `ios/Config/Base.xcconfig` ist leer).
+  Simulator, Run. Ein Konto in Xcode braucht erst ein Gerät oder TestFlight
+  (Team: `DEVELOPMENT_TEAM` in `ios/Config/Base.xcconfig`).
 
 ## Aufbau
 
@@ -56,8 +56,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `ConsensKeychainGroup`; App und Widget lesen sie beim Start
   (`OpsKeychainGroup`). Fehlt sie oder ist sie leer, bricht der Start ab wie
   ohne Herkunft, statt still im eigenen Schlüsselbund zu suchen.
-- **Keine App-Gruppe:** Ein kostenloses persönliches Team kann keine
-  registrieren (gemessen, „Veröffentlichen“). Mehr als den Schlüssel müssen
+- **Keine App-Gruppe:** Sie müsste registriert werden, die
+  Schlüsselbund-Gruppe nicht. Mehr als den Schlüssel müssen
   App und Widget nicht teilen: Die letzten Zahlen (`ops-snapshot.json`) und
   eine Pause (`ops-pause.json`) schreibt und liest nur das Widget, im
   Cache-Ordner seines eigenen Containers.
@@ -867,41 +867,32 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
 
 ## Veröffentlichen
 
-TestFlight und App Store brauchen das bezahlte Apple-Developer-Konto
-(Einzelperson). Eine Einreichung gibt es nur auf ausdrückliche Ansage, wie
-einen Deploy.
+Das Team in `ios/Config/Base.xcconfig` (`DEVELOPMENT_TEAM`, gilt für alle
+Ziele) ist das bezahlte Apple-Developer-Konto (Einzelperson). Eine
+Einreichung bei TestFlight oder im App Store gibt es nur auf ausdrückliche
+Ansage, wie einen Deploy.
 
-Aufs eigene iPhone, App und Widget zusammen:
+Aufs eigene iPhone, App und Widget zusammen, im Hauptordner (`<UDID>` nennt
+`xcrun devicectl list devices`):
 
-- **Bezahltes Team:** die Team-ID als `DEVELOPMENT_TEAM` in
-  `ios/Config/Base.xcconfig` eintragen (gilt für alle Ziele). Registrieren
-  muss man nichts: Mit automatischer Signierung legt Xcode die App-IDs beim
-  ersten Build fürs Gerät an, und eine Schlüsselbund-Gruppe unter der
-  eigenen Team-ID braucht keine Registrierung.
-- **Kostenloses persönliches Team** (ohne Änderung im Repo): im Hauptordner
-  bauen und installieren. `<UDID>` nennt `xcrun devicectl list devices`, die
-  Team-ID steht als Organisationseinheit (OU) im Zertifikat „Apple
-  Development“ in der Schlüsselbundverwaltung.
+```sh
+xcodebuild build -project ios/Consens.xcodeproj -scheme Consens -configuration Release -destination 'id=<UDID>' -derivedDataPath ios/build/device -allowProvisioningUpdates -allowProvisioningDeviceRegistration
+xcrun devicectl device install app --device <UDID> ios/build/device/Build/Products/Release-iphoneos/Consens.app
+```
 
-  ```sh
-  xcodebuild build -project ios/Consens.xcodeproj -scheme Consens -configuration Release -destination 'id=<UDID>' -derivedDataPath ios/build/device -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM=<Team-ID> CONSENS_BUNDLE_ID=io.consens.app.personal
-  xcrun devicectl device install app --device <UDID> ios/build/device/Build/Products/Release-iphoneos/Consens.app
-  ```
-
-  `CONSENS_BUNDLE_ID` gibt App, Widget und Schlüsselbund-Gruppe eigene
-  Kennungen (`io.consens.app.personal`, `….widget`, `<Team-ID>.….shared`);
+- Registrieren muss man dafür nichts: Xcode signiert App und Widget mit dem
+  Sammelprofil des Teams (`*`, gilt ein Jahr), das auch jede
+  Schlüsselbund-Gruppe unter der Team-ID erlaubt. `io.consens.app` ist damit
+  noch nicht als App-ID angelegt; das brauchen erst Fähigkeiten wie Push
+  oder „Mit Apple anmelden“ und der App-Eintrag in App Store Connect.
+- **Zweite App daneben:** `CONSENS_BUNDLE_ID=<andere Kennung>` am Ende des
+  Build-Befehls gibt App, Widget und Schlüsselbund-Gruppe eigene Kennungen;
   ein `PRODUCT_BUNDLE_IDENTIFIER` auf der Kommandozeile gälte dagegen für
-  jedes Ziel, auch das Widget. Ein persönliches Profil gilt 7 Tage, danach
-  startet die App erst nach erneutem Bauen und Installieren wieder.
-  Gemessen am 21.12.2026: Die Profile eines persönlichen Teams erlauben
-  keine App-Gruppe (`com.apple.security.application-groups` leer), aber
-  jede Schlüsselbund-Gruppe unter der Team-ID (`<Team-ID>.*`).
+  jedes Ziel, auch das Widget.
 
-Im Simulator signiert Xcode ohne Team und gibt App und Widget die
-Entitlements als simulierte mit; vor der Gruppe steht dann die Team-ID des in
-Xcode angemeldeten Kontos oder `FAKETEAMID`, in Entitlements und Info.plist
-gleich. Der Schlüsselbund prüft die Gruppe dort trotzdem
-(`WidgetStoreTests.swift`).
+Im Simulator signiert Xcode ohne Profil und gibt App und Widget die
+Entitlements als simulierte mit. Der Schlüsselbund prüft die Gruppe dort
+trotzdem (`WidgetStoreTests.swift`).
 
 Datenschutz-Manifeste: `ios/Consens/PrivacyInfo.xcprivacy` nennt UserDefaults
 mit Grund `CA92.1` (das letzte Theme, die Wahl zum Diktieren beim Start),
