@@ -102,6 +102,7 @@ it("keeps the marked row when the words of the chats arrive under it", async () 
 it("runs a shortcut through its button, and only while the button is there", () => {
   const ctx = boot();
   const started = ctx.clicked("#newRunButton");
+  expect(ctx.document.getElementById("newRunButton").getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+O");
   expect(ctx.press("o", { metaKey: true })).toBe(false);
   expect(ctx.press("O", { metaKey: true, shiftKey: true })).toBe(true);
   expect(started).toHaveBeenCalledTimes(1);

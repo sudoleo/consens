@@ -113,6 +113,14 @@
     return keys.key === "/" || event.shiftKey === Boolean(keys.shift);
   }
 
+  for (const command of list) {
+    if (!command.keys || !command.target) continue;
+    const { key, shift } = command.keys;
+    document.querySelectorAll(command.target).forEach(control => {
+      control.setAttribute("aria-keyshortcuts", [onApple ? "Meta" : "Control", shift && "Shift", key.toUpperCase()].filter(Boolean).join("+"));
+    });
+  }
+
   document.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return;
     const command = list.find(item => item.keys && pressed(event, item.keys));

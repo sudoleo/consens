@@ -70,7 +70,8 @@
 .palette-hit > mark { background: none; color: var(--ink); font-weight: var(--font-weight-medium); }
 .palette-status { margin: 0; padding: 0 18px 16px; color: var(--ink-3); font-size: var(--font-size-ui); }
 .palette-status:empty { display: none; }
-kbd.palette-note, .shortcuts-body kbd { background: none; border: 0; box-shadow: none; font-family: inherit; letter-spacing: .02em; }
+/* The system's own font: Inter keeps ⌘ in a file no page loads for one key. */
+kbd.palette-note, .shortcuts-body kbd { background: none; border: 0; box-shadow: none; font-family: system-ui, sans-serif; letter-spacing: .02em; }
 
 /* --- "/" ------------------------------------------------------------------ */
 .slash-menu {
