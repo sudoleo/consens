@@ -38,6 +38,7 @@ REFUSALS = {
     "model_unavailable": {"status": 422, "error": "Choose a model of one of your plans."},
     "provider_error": {"status": 502, "error": "Your computer could not answer this request."},
     "disk_full": {"status": 507, "error": "There is no space left on your computer."},
+    "folder_gone": {"status": 409, "error": "This folder cannot be used any more."},
     "invalid_code": {"status": 404, "error": "This code is not valid any more. Create a new one in consens.io."},
     "invalid_name": {"status": 422, "error": "Give the computer a name of up to 60 characters."},
     "too_many_computers": {"status": 409, "error": "You can connect up to 5 computers. Remove one first."},
