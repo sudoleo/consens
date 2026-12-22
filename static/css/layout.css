@@ -198,12 +198,6 @@ body:has(.sidebar.collapsed) .app-nav-float {
   box-shadow: none;
 }
 
-/* JS blendet es für Pro- und Plus-Nutzer ein und beschriftet es mit dem
-   Namen der Stufe. */
-#proBadge {
-  display: none;
-}
-
 .pro-badge.is-plus {
   color: inherit;
   font-weight: inherit;

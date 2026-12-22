@@ -107,7 +107,7 @@ class Computer:
     def __init__(self, *devices, chats=(), turns=None, access=("claude", "chatgpt"), saved=(), consent=True, apps=None):
         self.saved, self.consent, self.apps = list(saved), consent, apps or {}
         self.devices, self.chats, self.turns, self.access = list(devices), list(chats), dict(turns or {}), access
-        self.pairing, self.calls, self.uploads = "waiting", [], []
+        self.pairing, self.calls, self.uploads, self.help = "waiting", [], [], False
 
     def routes(self):
         return {
@@ -121,7 +121,8 @@ class Computer:
         }
 
     def state(self):
-        return {"enabled": bool(self.access), "providers": list(self.access), "devices": self.devices, "apps": self.apps}
+        return {"enabled": bool(self.access), "providers": list(self.access), "devices": self.devices, "apps": self.apps,
+                **({"help": True} if self.help else {})}
 
     def manage(self, route):
         method, path = route.request.method, urlsplit(route.request.url).path
@@ -340,6 +341,52 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         context.close()
 
 
+@VIEWS
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_model_menu_fits_with_chatgpt_alone(browser, phase4_server, view, language):
+    """What most accounts see: one plan, two models. No line is cut off,
+    whatever the foot and the head carry."""
+    computer = Computer(device(), access=("chatgpt",), saved=SAVED)
+    del computer.devices[0]["providers"]["claude"]
+    context, page = open_app(browser, phase4_server, computer, view, language=language)
+    menu = page.locator(MENU)
+    tab = {"de": "ChatGPT, über dein Abo", "en": "ChatGPT, through your plan"}[language]
+
+    def fits(step):
+        page.wait_for_timeout(400)
+        cut = menu.evaluate("""menu => { const panel = menu.querySelector('.model-picker-panel'), box = panel.getBoundingClientRect();
+          const out = [...panel.querySelectorAll('*')].filter(el => el.checkVisibility() && el.getBoundingClientRect().height
+            && !el.closest('.sheet-end') && el.getBoundingClientRect().bottom > Math.min(box.bottom, innerHeight) + 1).map(el => el.className || el.tagName);
+          return [out, panel.scrollHeight - panel.clientHeight]; }""")
+        assert cut[0] == [] and cut[1] <= 1, (step, cut)
+        # The foot's words start where the models' names start.
+        lefts = menu.evaluate("""menu => [...menu.querySelectorAll('.model-picker-plan-models .model-picker-option-label, .model-picker-plan-foot .model-picker-option-label')]
+          .map(el => { const range = document.createRange(); range.selectNodeContents(el); return Math.round(range.getBoundingClientRect().left); })""")
+        assert max(lefts) - min(lefts) <= 1, (step, lefts)
+        lines = menu.evaluate("""menu => [...menu.querySelectorAll('.model-picker-value-option')].filter(row => row.querySelector('.model-picker-group-count')?.textContent)
+          .map(row => { const base = el => { const mark = document.createElement('span'); mark.style.cssText = 'display:inline-block;width:0;height:0'; el.append(mark);
+            const y = mark.getBoundingClientRect().bottom; mark.remove(); return y; };
+            return base(row.querySelector('.model-picker-option-label')) - base(row.querySelector('.model-picker-group-count')); })""")
+        assert all(abs(line) < 0.6 for line in lines), (step, lines)
+        shot(page, f"menue-nur-chatgpt-{step}{'' if language == 'de' else '-en'}-{suffix(view)}")
+
+    try:
+        open_models(page)
+        side(page, tab).click()
+        expect(menu.get_by_role("tab")).to_have_count(2)
+        expect(menu.get_by_role("option")).to_have_count(2)
+        fits("offen")
+        menu.get_by_role("option").first.click()
+        open_models(page)
+        fits("gewaehlt")
+        page.keyboard.press("Escape")
+        page.evaluate("() => { document.getElementById('agentModelDropdown').dataset.elsewhere = 'plans'; }")
+        open_models(page)
+        fits("anderer-chat")
+    finally:
+        context.close()
+
+
 def test_model_menu_by_keyboard(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer(device()))
     focused = "() => document.activeElement.dataset.focusKey || document.activeElement.textContent.trim()"
@@ -459,7 +506,8 @@ def test_a_narrow_field_keeps_mark_and_model(browser, phase4_server):
         context.close()
 
 
-APPS = {"mac": "https://downloads.example/consens.dmg", "windows": "https://downloads.example/consens-setup.exe"}
+APPS = {"mac": "https://downloads.example/consens.dmg", "mac_intel": "https://downloads.example/consens-intel.dmg",
+        "windows": "https://apps.microsoft.com/detail/9TEST"}
 WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 SYSTEMS = pytest.mark.parametrize("system", ["mac", "windows"])
 
@@ -486,6 +534,7 @@ def place(page):
 
 
 def serve_download(page):
+    page.context.route("https://apps.microsoft.com/**", lambda route: route.fulfill(body="<title>Store</title>", content_type="text/html"))
     page.route("https://downloads.example/**", lambda route: route.fulfill(
         body=b"program", headers={"Content-Type": "application/octet-stream", "Content-Disposition": "attachment"}))
 
@@ -503,18 +552,20 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         dialog = open_setup(page)
         expect(dialog.get_by_role("heading")).to_have_text("Nutze dein Claude- und ChatGPT-Abo in consens")
         expect(dialog.locator(".connect-notch")).to_have_count(1 if system == "mac" else 0)
-        download = dialog.get_by_role("link", name="Für den Mac laden" if system == "mac" else "Für Windows laden")
+        download = dialog.get_by_role("link", name="Für den Mac laden" if system == "mac" else "Im Microsoft Store laden")
+        expect(dialog.get_by_role("link", name="Mac mit Intel-Prozessor")).to_have_count(1 if system == "mac" else 0)
         places["invite"] = place(page)
         shot(page, f"einrichtung-1-{tag}{suffix(view)}")
-        dialog.get_by_role("button", name=f"Was passiert auf meinem {own}?").click()
+        dialog.get_by_role("button", name=f"Was passiert auf dem {own}?").click()
         expect(dialog.get_by_role("heading", level=2)).to_have_text(f"Was auf deinem {own} passiert")
         expect(dialog).to_contain_text(f"Dein {own} muss dafür an und wach sein.")
         places["what"] = place(page)
         shot(page, f"einrichtung-1b-{tag}{suffix(view)}")
         dialog.get_by_role("button", name="Zurück").click()
-        with page.expect_download():
+        with page.expect_download() if system == "mac" else page.expect_popup():
             download.click()
-        expect(dialog.get_by_role("heading")).to_have_text("Öffne consens in deinen Downloads")
+        expect(dialog.get_by_role("heading")).to_have_text(
+            "Öffne consens in deinen Downloads" if system == "mac" else "Installiere consens aus dem Microsoft Store")
         expect(dialog.locator(".connect-wait")).to_have_text(f"Warte auf deinen {own}")
         places["wait"] = place(page)
         shot(page, f"einrichtung-2-{tag}{suffix(view)}")
@@ -567,15 +618,17 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
 
 
 def test_who_may_use_one_plan_sees_one(browser, phase4_server):
-    computer = Computer(access=("chatgpt",), apps=APPS)
+    computer = Computer(access=("chatgpt",), apps={key: APPS[key] for key in ("mac", "windows")})
     context, page = open_app(browser, phase4_server, computer)
     try:
         dialog = open_setup(page)
         expect(dialog.get_by_role("heading")).to_have_text("Nutze dein ChatGPT-Abo in consens")
+        # Without an Intel program there is no word of it.
+        expect(dialog.get_by_role("link", name="Mac mit Intel-Prozessor")).to_have_count(0)
         expect(dialog.locator(".connect-logo")).to_have_count(1)
         shot(page, "einrichtung-1-nur-chatgpt-desktop-hell")
         dialog.get_by_role("button", name="Für Windows laden").click()
-        expect(dialog.get_by_role("link", name="Für Windows laden")).to_be_visible()
+        expect(dialog.get_by_role("link", name="Im Microsoft Store laden")).to_be_visible()
         expect(dialog.locator(".connect-notch")).to_have_count(0)
         computer.devices.append(device(chatgpt=provider("chatgpt", "signed_out", "signed_out")))
         computer.devices[0]["providers"].pop("claude")
@@ -687,8 +740,9 @@ CALL = "x" * 20 + "Ab9_-" * 5
     (f"connect=desktop&port=52431&port=52432&state={CALL}", 0),
     ("connect=desktop&port=52431&state=short", 0),
     (f"connect=desktop&port=52431&state={CALL}%26next%3Dhttps%3A%2F%2Fevil.example", 0),
-    (f"connect=mac&port=52431&state={CALL}", 0),
-], ids=["genuine", "low-port", "host-in-port", "two-ports", "short-state", "more-in-state", "old-name"])
+    (f"connect=mac&port=52431&state={CALL}", 52431),
+    (f"connect=desktop-update&port=52431&state={CALL}&connect=desktop", 0),
+], ids=["genuine", "low-port", "host-in-port", "two-ports", "short-state", "more-in-state", "old-name", "two-calls"])
 def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query, port):
     computer = Computer(apps=APPS)
     asked = []
@@ -715,6 +769,75 @@ def test_the_program_gets_its_code_and_nobody_else(browser, phase4_server, query
         expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
         assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
         assert page.evaluate("location.pathname + location.search") == "/app"
+    finally:
+        context.close()
+
+
+def test_the_program_comes_back_to_the_connected_computer(browser, phase4_server):
+    """connect=done, also in a tab that knows nothing of the way there."""
+    computer = Computer(device(claude=provider("claude", "signed_out", "signed_out"), chatgpt=provider("chatgpt", "signed_out", "signed_out")), apps=APPS)
+    context, page = open_app(browser, phase4_server, computer, path="/app?connect=done")
+    dialog = page.locator("#connectDialog")
+    try:
+        expect(dialog.get_by_role("heading")).to_have_text("Dein Mac ist verbunden")
+        expect(dialog.get_by_role("button", name="Weiter mit ChatGPT")).to_be_visible()
+        expect(dialog.get_by_role("link", name="Claude: So geht’s")).to_be_visible()
+        assert page.evaluate("location.pathname + location.search") == "/app"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("system, view", [("mac", DESKTOP), ("mac", DARK), ("windows", DESKTOP), ("mac", PHONE), ("mac", PHONE_DARK)],
+                         ids=["mac-hell", "mac-dunkel", "windows", "handy-hell", "handy-dunkel"])
+def test_a_newer_program_has_its_window(browser, phase4_server, system, view):
+    stale = device(name="MacBook Pro" if system == "mac" else "Studio-PC", platform=system)
+    stale["update_required"] = True
+    computer = Computer(stale, apps=APPS)
+    context, page = open_app(browser, phase4_server, computer, view, agent=WINDOWS if system == "windows" else "",
+                             handheld=view[0] < 700, path="/app?connect=desktop-update")
+    serve_download(page)
+    dialog = page.locator("#connectDialog")
+    tag = "windows-" if system == "windows" else ""
+    try:
+        expect(dialog.get_by_role("heading")).to_have_text(f"Aktualisiere consens auf deinem {'Mac' if system == 'mac' else 'PC'}")
+        assert page.evaluate("location.pathname + location.search") == "/app"
+        shot(page, f"neue-version-{tag}{suffix(view)}")
+        if view[0] < 700:
+            expect(dialog.get_by_role("link")).to_have_count(0)
+            expect(dialog.get_by_role("button", name=re.compile("Link"))).to_be_visible()
+            return
+        way = dialog.get_by_role("link", name="Mac mit Intel-Prozessor" if system == "mac" else "Im Microsoft Store laden")
+        with page.expect_download() if system == "mac" else page.expect_popup() as got:
+            way.click()
+        if system == "mac":
+            assert got.value.url == APPS["mac_intel"]
+            expect(dialog.get_by_role("link", name="Noch einmal laden")).to_have_attribute("href", APPS["mac_intel"])
+            expect(dialog.get_by_role("link", name="Mac mit Apple-Chip")).to_have_attribute("href", APPS["mac"])
+        shot(page, f"neue-version-2-{tag}{suffix(view)}")
+        stale["update_required"] = False
+        expect(dialog.get_by_role("heading")).to_have_text("Alles bereit", timeout=9000)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("open_page", [True, False])
+def test_help_is_linked_only_where_there_is_a_page(browser, phase4_server, open_page):
+    row = CHATS[0]["id"]
+    computer = Computer(device(), chats=CHATS, apps=APPS, turns={row: [turn(7, "Frage", "", failure={"code": "device_offline", "error": "x"})]})
+    computer.help = open_page
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        page.wait_for_function("() => (window.bookmarksData || []).length === 3")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+        expect(page.locator("#agentPlanCard .plan-card-title")).to_be_visible()
+        links = page.locator("#agentPlanCard a", has_text="Mehr dazu")
+        expect(links).to_have_count(1 if open_page else 0)
+        if open_page:
+            expect(links).to_have_attribute("href", "/help/connect#device_offline")
+            shot(page, "karte-mit-hilfe-desktop-hell")
+        dialog = open_setup(page, "{ another: true }")
+        dialog.get_by_role("button", name="Was passiert auf dem Mac?").click()
+        expect(dialog.get_by_role("link", name="Mehr dazu")).to_have_count(1 if open_page else 0)
     finally:
         context.close()
 

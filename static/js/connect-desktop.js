@@ -1,9 +1,10 @@
 // App.connectDesktop: the consens program on the user's computer opens
 // /app?connect=desktop&port=…&state=… in the browser (docs/connect.md,
-// "Einrichten ohne Terminal"). This page gets a code for the account that is
+// "Einrichten ohne Terminal"; an older one says connect=mac). This page gets a code for the account that is
 // signed in here and hands it to the program, which listens on this very
 // computer; the program shows the account and asks before it connects. It then
-// comes back with /app?connect=done.
+// comes back with /app?connect=done. /app?connect=desktop-update shows where a
+// newer program is.
 //
 // Anyone can put such an address behind a link. So the way out is written
 // here in full: 127.0.0.1, one port in the open range, one state of a fixed
@@ -21,7 +22,8 @@
   function read(raw) {
     const only = name => (Array.isArray(raw?.[name]) && raw[name].length === 1 ? String(raw[name][0]) : "");
     if (only("connect") === "done") return { done: true };
-    if (only("connect") !== "desktop") return null;
+    if (only("connect") === "desktop-update") return { update: true };
+    if (!["desktop", "mac"].includes(only("connect"))) return null;
     const port = only("port"), state = only("state");
     if (!/^[1-9]\d{3,4}$/.test(port) || Number(port) < 1024 || Number(port) > 65535 || !STATE.test(state)) return null;
     return { port: Number(port), state };
@@ -44,6 +46,7 @@
     try {
       const saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
       if (!saved || !(Date.now() - Number(saved.at) < LIFE_MS)) return null;
+      if (saved.update === true) return { update: true };
       if (typeof saved.pairing === "string") return { pairing: saved.pairing };
       return read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
     } catch (_) { return null; }
@@ -90,7 +93,7 @@
     if (!user) {
       if (!call || askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
       askedToSignIn = true;
-      App.openAuthModal("login", null, "connect", { lead: "Log in to connect your computer." });
+      App.openAuthModal("login", null, "connect", { lead: call.update ? "Log in to update consens on your computer." : "Log in to connect your computer." });
       return;
     }
     if (App.planAccess?.uid !== user.uid) return;
@@ -103,7 +106,8 @@
       return;
     }
     running = true;
-    if (done) finish().finally(() => { running = false; });
+    if (call?.update) { call = null; keep(null); App.connect.load({ force: true }).then(() => App.connectSetup.update()).finally(() => { running = false; }); }
+    else if (done) finish().finally(() => { running = false; });
     else App.connectSetup.handOver(hand).finally(() => { running = false; });
   }
 

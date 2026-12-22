@@ -26,7 +26,6 @@ const BODY = `
     </span>
   </div>
 </div>
-<span id="proBadge" class="pro-badge"></span>
 <a id="upgradeLink"></a>
 <label class="switch attach-menu-switch"><input type="checkbox" id="reasoningToggle"></label>
 `;
