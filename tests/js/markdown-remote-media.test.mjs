@@ -33,11 +33,20 @@ describe("untrusted model markup cannot load remote resources on render", () => 
     const output = render("![Bunny](hasen_bild.png) ![Chart](sandbox:/mnt/data/chart.png) ![Web](//cdn.example/x.png)");
     const notes = [...output.querySelectorAll(".blocked-remote-image")];
     expect(notes.map(note => note.classList.contains("is-local-ref"))).toEqual([true, true, false]);
+    expect(notes.map(note => note.dataset.localPicture)).toEqual(["hasen_bild.png", undefined, undefined]);
     // In a sentence it keeps its line; alone, its line goes with it.
     expect(output.querySelector(".local-ref-line")).toBeNull();
     const alone = render("![Bunny](hasen_bild.png)\n\nHere is your bunny.");
     expect(alone.querySelector("p.local-ref-line .is-local-ref")).not.toBeNull();
     expect(alone.querySelectorAll(".local-ref-line")).toHaveLength(1);
+    expect(output.querySelector("img")).toBeNull();
+  });
+
+  it("keeps relative picture names only as keys into the chat's own files", () => {
+    const output = render(["./birds/my%20pelican.svg", "../other.svg", "%2e%2e/other.svg", "/tmp/file.png",
+      "https://example.org/a.jpg", "//example.org/b.png", "file:///private/file.png", "pic.png?secret=1", "bad%ff.svg"]
+      .map(path => `![pic](${path})`).join(" "));
+    expect([...output.querySelectorAll("[data-local-picture]")].map(node => node.dataset.localPicture)).toEqual(["birds/my pelican.svg"]);
     expect(output.querySelector("img")).toBeNull();
   });
 

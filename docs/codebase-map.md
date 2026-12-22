@@ -8016,7 +8016,13 @@ lässt den alten stehen). Sie behält Zeichen und Schimmer und blendet weich üb
 (`fade`). **Die ersten Sekunden:** Ab dem Klick heißt die Zeile „Analyzing your
 message…“, bis das Modell sein erstes eigenes Zeichen gibt (`opening`: kein
 Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
-Antwort nehmen die Zeilen ohnehin weg). „Thinking…“ steht erst in den Pausen
+Antwort nehmen die Zeilen ohnehin weg). Bleibt danach Text stehen, etwa
+während ein verbundenes Modell eine Datei schreibt, zeigt `.is-answering`
+die vier Punkte `.agent-answer-pending` unter der Antwort, außerhalb des
+Markdown. Sie bleiben bei weiteren Textstücken im selben Element, bei
+reduzierter Bewegung oder erzwungenen Farben stehen sie still. Eine eigene
+Fortschrittszeile, Warten, Prüfen oder Laufende lösen sie ab.
+„Thinking…“ steht erst in den Pausen
 danach. Max 2026-11-11: „‚Denkt nach‘ ist kein Feedback, jeder User weiß, dass
 dann nichts passiert“; ein Balken und live einlaufende Gedanken waren
 angeboten, er wollte es schlicht („sowas wie ‚wird analysiert‘ instant nach
@@ -12554,12 +12560,20 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und `sidebar-quota.js`, Stile in `static/css/connect.css`. Leere Meldungen
   verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
   Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.
+  Ist der gewählte Rechner offline, fragt `connect.js` nach zwei Sekunden
+  erneut nach, verdoppelt bis 20 Sekunden und prüft bei Rückkehr sofort.
 - `connect.js` leitet die Vorschau aus dem Dateityp ab, auch für gespeicherte
   Antworten. `agent-workspace.js` zeigt SVGs über `ConsensusDiagram.paint`
   und HTML bis 2 MiB über die isolierte Seite `/agent/pages/written`.
   Der Browser lädt die Bytes nur vom verbundenen Rechner. Beim Wechsel in
   den Verlauf bindet `liveTurn.take` die Dateizeile an ihre Turn-ID, damit
   später eintreffende Dateien bei der richtigen Antwort erscheinen.
+  Relative Bildverweise in einer Folgeantwort vergleicht `agent-workspace.js`
+  mit dem zuletzt freigegebenen Bild desselben Pfades aus früheren Antworten
+  dieses Chats. Der Browser lädt nur die Datei-ID des Rechners. Der
+  Markdown-Pfad dient ausschließlich dem Vergleich. Ist der Rechner wieder
+  online, werden fehlgeschlagene Bildabrufe und die bei einem Fehler
+  ausstehende Dateiliste des geöffneten Chats erneut angefragt.
   Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
   `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
