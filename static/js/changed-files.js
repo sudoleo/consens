@@ -4,7 +4,7 @@
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key, files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?,
-//                       sure?: false, kept?: "large"|"newer"|"unsure"|"failed"}], more,
+//                       sure?: false, kept?: "large"|"linked"|"newer"|"unsure"|"failed"|"other"}], more,
 //          undo: "ready"|"undone"|"", note?: "large"|"space"|"shared",
 //          there(file) -> whether the answer itself shows this file (optional),
 //          lines(index) -> Promise of {lines: [[" "|"+"|"-"|"@", text]], from, cut},
@@ -22,6 +22,8 @@
   // So many rows stand at once; one more row than that is no reason to hide any.
   const FIRST = 6;
   const MOST_LINES = 3000;
+  // Known before anything goes back: these never do, so nobody is asked about them.
+  const NEVER = new Set(["large", "linked", "other"]);
   const MARKS = {
     code: "m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13",
     check: "m6.5 12.5 3.7 3.7 7.3-8",
@@ -173,10 +175,10 @@
   // Files that changed meanwhile without it being certain that the AI did it.
   // Asked by the user's own click on Undo; none is picked for them. Resolves
   // to the paths that go back too, or null when it was called off.
-  const unsureOf = view => view.files.filter(file => file.sure === false && file.kept !== "large");
+  const unsureOf = view => view.files.filter(file => file.sure === false && !NEVER.has(file.kept));
   function choice(view, opener) {
     const unsure = unsureOf(view);
-    const sure = view.files.filter(file => file.sure !== false && file.kept !== "large").length;
+    const sure = view.files.filter(file => file.sure !== false && !NEVER.has(file.kept)).length;
     const picked = new Set();
     const dialog = el("dialog", "modal connect-dialog changed-files-dialog");
     const sheet = el("div", "modal-content connect-sheet");
@@ -261,10 +263,12 @@
   function remark(view) {
     const kept = why => view.files.filter(file => file.kept === why).length;
     if (view.undo === "undone") {
-      const newer = kept("newer"), large = kept("large"), unsure = kept("unsure");
+      const newer = kept("newer"), large = kept("large"), linked = kept("linked"), unsure = kept("unsure"), other = kept("other");
       return [unsure === 1 ? t("One file stayed as it is because you didn’t pick it.") : unsure ? t("{count} files stayed as they are because you didn’t pick them.", { count: unsure }) : "",
         newer === 1 ? t("One file stayed as it is because it was changed again since.") : newer ? t("{count} files stayed as they are because they were changed again since.", { count: newer }) : "",
-        large === 1 ? t("One file stayed as it is because it is too large.") : large ? t("{count} files stayed as they are because they are too large.", { count: large }) : ""].filter(Boolean).join(" ");
+        large === 1 ? t("One file stayed as it is because it is too large.") : large ? t("{count} files stayed as they are because they are too large.", { count: large }) : "",
+        linked === 1 ? t("One file stayed as it is because it also exists under a second name.") : linked ? t("{count} files stayed as they are because they also exist under a second name.", { count: linked }) : "",
+        other === 1 ? t("One file was not undone.") : other ? t("{count} files were not undone.", { count: other }) : ""].filter(Boolean).join(" ");
     }
     if (view.undo) return "";
     if (view.note === "shared") return t("Another chat worked in this folder at the same time, so this can’t be undone here.");
@@ -282,7 +286,7 @@
   // Only new files, and the answer shows them all: one line instead of a second
   // list. One that did not go back has to be named again.
   const brief = view => Boolean(view.there) && !view.more && view.files.every(file => file.kind === "added"
-    && (!file.kept || (file.kept === "large" && view.undo !== "undone")) && view.there(file));
+    && (!file.kept || (NEVER.has(file.kept) && view.undo !== "undone")) && view.there(file));
 
   function fill(box, view, state) {
     const undone = view.undo === "undone";

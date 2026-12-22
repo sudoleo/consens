@@ -348,7 +348,6 @@
   "Choose another folder": "Anderen Ordner wählen",
   "Access": "Zugriff",
   "Ends the running answer.": "Beendet die laufende Antwort.",
-  "May {provider} open {host}?": "Darf {provider} {host} öffnen?",
   "May {provider} run this command?": "Darf {provider} diesen Befehl ausführen?",
   "Allow once": "Einmal erlauben",
   "Always allow in this chat": "In diesem Chat immer erlauben",
@@ -453,5 +452,11 @@
   "The AI asks to run a command outside the folder": "Die KI möchte einen Befehl außerhalb des Ordners ausführen",
   "The AI asked to run a command outside the folder": "Die KI wollte einen Befehl außerhalb des Ordners ausführen",
   "1 new file": "1 neue Datei",
-  "{count} new files": "{count} neue Dateien"
+  "{count} new files": "{count} neue Dateien",
+  "One file stayed as it is because it also exists under a second name.": "Eine Datei bleibt, wie sie ist, weil es sie noch unter einem zweiten Namen gibt.",
+  "{count} files stayed as they are because they also exist under a second name.": "{count} Dateien bleiben, wie sie sind, weil es sie noch unter einem zweiten Namen gibt.",
+  "One file was not undone.": "Eine Datei wurde nicht zurückgenommen.",
+  "{count} files were not undone.": "{count} Dateien wurden nicht zurückgenommen.",
+  "May {provider} read pages from {host}?": "Darf {provider} Seiten von {host} lesen?",
+  "May {provider} reach {host} with a command?": "Darf {provider} mit einem Befehl auf {host} zugreifen?"
 }

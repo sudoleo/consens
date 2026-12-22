@@ -10,7 +10,7 @@
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
  *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder; silent: with a command
- *   allow   asks for a command, host for an address, choose asks the person;
+ *   allow   asks for a command, host for an address, page for one to read, choose asks the person;
  *           the answer then says what came back
  *
  * Reading over the answer to such a question (connect/review.mjs), it marks two
@@ -46,8 +46,8 @@ export class FakeSession {
     this.id = options.session || `fake-${sessions}`;
   }
 
-  async ask(text, emit, { attachments = [], hold } = {}) {
-    this.log.push({ ...this.options, text, attachments, id: this.id });
+  async ask(text, emit, { attachments = [], hold, there } = {}) {
+    this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
     const wants = (word) => question.includes(word);
@@ -116,7 +116,7 @@ export class FakeSession {
       if (!wants("silent")) emit({ k: "wrote", steps: Object.entries(before).filter(([name, was]) => was !== read(name)).map(([name, was]) => ({ path: at(name), was, text: read(name) })) });
     }
     const asked = [
-      ["allow", { command: "git push", why: "to publish", folder: "" }], ["host", { host: "example.org" }],
+      ["allow", { command: "git push", why: "to publish", folder: "" }], ["host", { host: "example.org" }], ["page", { host: "example.org", page: true }],
       ["choose", { question: "Which colour?", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: wants("several") }],
     ].filter(([word]) => wants(word));
     for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);

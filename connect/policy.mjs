@@ -58,12 +58,17 @@ export function childEnv(source = process.env, extra = {}) {
   return { ...env, ...extra };
 }
 
-/** Which way commands go. `allowed` is what the person at the computer set by hand, if anything. */
+/**
+ * Which way commands go. `allowed` is what the person at the computer set by
+ * hand, if anything. In a folder of theirs Claude Code's sandbox has to keep
+ * commands away from what steers later answers and git, in every folder below
+ * as well. That was measured on a Mac only, so elsewhere each one asks.
+ */
 export function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false) return "";
   if (access === "all") return "free";
   if (!sandbox) return "asks";
-  if (provider === "claude") return "contained";
+  if (provider === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
   return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
 }
 
@@ -90,11 +95,12 @@ export function gitIdentity(home = os.homedir()) {
   return `${GIT_SAFE}[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
 }
 
-/** The variables that differ by what a chat may do. `file` is where `gitConfig` was written. */
+/** What Claude Code's commands find: the variables that differ by what a chat may do, and where each one begins. `file` is where `gitConfig` was written. */
 export function accessEnv({ access, env = process.env, file }) {
-  if (access === "own") return { GIT_CONFIG_GLOBAL: file };
-  const agent = env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
-  return access === "all" ? agent : { ...agent, GIT_CONFIG_GLOBAL: file };
+  // Always in the folder. After a `cd` a question would otherwise name another place than the command runs in.
+  const begin = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" };
+  const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
+  return { ...begin, ...agent, ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file }) };
 }
 
 /** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules, and `//c/path` the one with a drive. Any other matches nothing. */
@@ -132,7 +138,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       disableBypassPermissionsMode: "disable",
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
-      allow: [`Read(${rule}/**)`, `Edit(${rule}/**)`, ...(commands ? ["Bash"] : []), "WebSearch", "WebFetch"],
+      // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
+      allow: [`Read(${rule}/**)`, ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),

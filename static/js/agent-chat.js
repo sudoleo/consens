@@ -2101,6 +2101,8 @@
     // decides, nothing guesses at the words: a key someone writes into a
     // message unasked stays a message.
     const open = openHold(context);
+    // Words for the question before stay in the field.
+    if (open && settling.has(document.getElementById("agentHold"))) return true;
     if (open?.ask === "secret") {
       const field = document.querySelector("#agentHold .agent-ask-secret-input");
       if (!field || field.disabled) return true;
@@ -2120,7 +2122,7 @@
       // Paused by a reviewer: the message is the decision (renderHold). One
       // the agent did not get returns to its chat: by then another chat, or
       // another account, may have the field.
-      if (!(await decideHold(context, "steer", text)) && registry.isAuthCurrent(context)) {
+      if (!(await decideHold(context, askedBy(openHold(context)), "steer", text)) && registry.isAuthCurrent(context)) {
         App.composerDrafts?.giveBack(context, { text });
       }
       return true;
@@ -2398,6 +2400,7 @@
   const holdKinds = { safety: "Security-critical step", harm: "Possible damage", off_goal: "Far off your request",
     injection: "Prompt injection", unchecked: "Not checked" };
   let holdTimer = null;
+  let shownHold = null; // what the card in #agentHold asks (askedBy)
   // Every card names its deadline only in its last minutes: "Stops in 30
   // minutes" from the first second is a threat that does not count for 25
   // minutes.
@@ -2407,6 +2410,49 @@
   function openHold(context) {
     const hold = context?.metadata?.hold;
     return hold && registry.isExecuting(context.runId) && registry.isAuthCurrent(context) ? hold : null;
+  }
+  // A card, or a reason that joined it, may come up right under a finger on
+  // its way down, which meant what stood there before, or the page itself. So
+  // for a moment nobody can have read it, it takes no answer. Its buttons say
+  // so without looking different (data-settling), and none is `disabled`, which
+  // would drop the focus.
+  const SETTLE_MS = 500;
+  const settling = new WeakMap(); // host -> {timer, buttons}
+  function holdStill(event) {
+    if (!settling.has(event.currentTarget) || !event.target.closest("button, .agent-ask-secret")) return;
+    if (event.type === "keydown" && event.key !== "Enter") return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function settle(host) {
+    settled(host);
+    for (const type of ["click", "keydown"]) host.addEventListener(type, holdStill, true);
+    const buttons = [...host.querySelectorAll('button:not([aria-disabled="true"])')];
+    for (const button of buttons) {
+      button.dataset.settling = "";
+      button.setAttribute("aria-disabled", "true");
+    }
+    settling.set(host, { buttons, timer: setTimeout(settled, SETTLE_MS, host) });
+  }
+  function settled(host) {
+    const now = settling.get(host);
+    if (!now) return;
+    clearTimeout(now.timer);
+    settling.delete(host);
+    for (const button of now.buttons) {
+      delete button.dataset.settling;
+      button.removeAttribute("aria-disabled");
+    }
+  }
+  // What a card asks: the pause, and how many halts have joined it.
+  function askedBy(hold) {
+    return { id: hold.id, revision: Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0 };
+  }
+  function waitingFor(context, seen) {
+    const hold = openHold(context), now = hold && askedBy(hold);
+    if (now?.id === seen.id && now.revision === seen.revision) return hold;
+    renderHold();
+    return null;
   }
   function holdClock(hold) {
     // Only a deadline the user's computer named.
@@ -2463,16 +2509,23 @@
   // instead of counting as decided with it.
   // `choices`: the places of several answers. A question of the user's own
   // computer takes a yes only from a browser that is allowed there (`proof`).
-  async function decideHold(context, action, text = "", choice = null, choices = null) {
-    const hold = openHold(context);
+  // `seen`: what stood on the card. A card can outlive its question, while it
+  // fades or while the browser is being allowed, and the run may wait for
+  // another one by then: a yes never counts for that one, the card of the
+  // one that waits comes instead.
+  async function decideHold(context, seen, action, text = "", choice = null, choices = null) {
+    let hold = waitingFor(context, seen);
     if (!hold || hold.deciding) return false;
+    const { revision } = seen;
     const signs = hold.proof === true && action !== "deny";
-    if (signs && !(await App.connectAccess?.ready(planRun(context)))) return false;
-    if (openHold(context)?.id !== hold.id || openHold(context).deciding) return false;
+    if (signs) {
+      if (!(await App.connectAccess?.ready(planRun(context)))) return false;
+      hold = waitingFor(context, { id: hold.id, revision });
+      if (!hold || hold.deciding) return false;
+    }
     hold.deciding = action;
     hold.failed = "";
     renderHold();
-    const revision = Number.isInteger(hold.revision) && hold.revision > 0 ? hold.revision : 0;
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
@@ -2511,8 +2564,8 @@
   // a password field's value as the account's password once it disappeared,
   // and a single line dropped the line breaks of a PEM key. Enter saves,
   // Shift+Enter starts a new line.
-  async function saveSecret(context, input) {
-    const hold = openHold(context);
+  async function saveSecret(context, seen, input) {
+    const hold = waitingFor(context, seen);
     if (!hold || hold.deciding) return;
     if (!input.value.trim()) {
       input.focus();
@@ -2533,7 +2586,7 @@
     undecided(context, hold, refusal(data, "The key did not reach your workspace. Try again."));
     renderHold();
   }
-  function secretField(context, hold) {
+  function secretField(context, hold, seen) {
     const name = String(hold.secret || "");
     const field = document.createElement("div");
     field.className = "agent-ask-secret";
@@ -2550,7 +2603,7 @@
     input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
       event.preventDefault();
-      saveSecret(context, input);
+      saveSecret(context, seen, input);
     });
     const note = document.createElement("p");
     note.className = "agent-ask-secret-note";
@@ -2796,7 +2849,7 @@
   // are data (untranslated): the reason as the quiet line under the title,
   // like an ask card's request. "Allow
   // for this chat" is the decision "continue", "Don't allow" is "deny".
-  function domainCard(context, hold) {
+  function domainCard(context, hold, seen) {
     const { card, body, alert, title } = cardShell("agent-domain-card", holdGlyphs.domain);
     title.dataset.i18nSkip = "";
     title.textContent = App.t("The agent asks to reach {domain}", { domain: String(hold.domain || "") });
@@ -2812,8 +2865,8 @@
     what.className = "agent-hold-note";
     what.textContent = "The workspace reaches only package sources. If you allow it, the agent can reach this address for the rest of this chat.";
     body.append(what, cardStatus(), cardActions(
-      holdButton("Allow for this chat", "btn agent-hold-continue", () => decideHold(context, "continue")),
-      holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, "deny"))));
+      holdButton("Allow for this chat", "btn agent-hold-continue", () => decideHold(context, seen, "continue")),
+      holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, seen, "deny"))));
     return card;
   }
   // The agent hands a step to the user (ask_user, agent_ask.py):
@@ -2832,7 +2885,7 @@
   // Per question: "offered" (the open view took the browser for the user),
   // "user" (the user had it in this window, so a hand-back here answers it).
   const askSeen = new Map();
-  function askCard(context, hold) {
+  function askCard(context, hold, seen) {
     const kind = askTitles[hold.ask] ? hold.ask : "confirm";
     const { card, body, alert, title } = cardShell(`agent-ask-card is-${kind}`,
       holdGlyphs[kind === "choice" ? "confirm" : kind] || holdGlyphs.browser);
@@ -2849,15 +2902,15 @@
     let actions;
     if (kind === "confirm") {
       actions = cardActions(
-        holdButton("Allow", "btn agent-hold-continue", () => decideHold(context, "continue")),
-        holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, "deny")));
+        holdButton("Allow", "btn agent-hold-continue", () => decideHold(context, seen, "continue")),
+        holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, seen, "deny")));
     } else if (kind === "choice") {
       // The agent's answers are data (untranslated), all equal: none wears
       // the one filled button. Each is the decision "choose" with its
       // place; words in the field below answer as well (steer).
       const choices = (Array.isArray(hold.choices) ? hold.choices : []).slice(0, 4);
       actions = cardActions(...choices.map((choice, index) => {
-        const button = holdButton(String(choice), "agent-ask-choice", () => decideHold(context, "choose", "", index));
+        const button = holdButton(String(choice), "agent-ask-choice", () => decideHold(context, seen, "choose", "", index));
         button.dataset.i18nSkip = "";
         return button;
       }));
@@ -2865,12 +2918,12 @@
       // The field below takes no words for the agent while this card is
       // open (steer): what it holds moves into the key field. "Not
       // now" is the answer without a key.
-      const field = secretField(context, hold);
+      const field = secretField(context, hold, seen);
       const input = field.querySelector(".agent-ask-secret-input");
       body.append(field);
       actions = cardActions(
-        holdButton("Save", "btn agent-hold-continue", () => saveSecret(context, input)),
-        holdButton("Not now", "text-link agent-hold-deny", () => decideHold(context, "deny")));
+        holdButton("Save", "btn agent-hold-continue", () => saveSecret(context, seen, input)),
+        holdButton("Not now", "text-link agent-hold-deny", () => decideHold(context, seen, "deny")));
     } else {
       // The server knows a takeover from any window; this one's view only its own.
       const holding = kind === "takeover" || App.workspaceView?.holder?.() === "user";
@@ -2878,27 +2931,27 @@
         holding ? holdButton("Hand back", "btn agent-hold-hand-back", () => App.workspaceView?.handBack?.())
           : holdButton("Open the browser", "btn agent-hold-open", () => App.workspaceView?.open?.({ takeOver: true })),
         kind === "browser" && !holding ? holdButton("Not now", "text-link agent-hold-skip",
-          () => decideHold(context, "continue")) : null);
+          () => decideHold(context, seen, "continue")) : null);
     }
     body.append(cardStatus(), actions);
     return card;
   }
-  function holdCard(context, hold) {
+  function holdCard(context, hold, seen) {
     if (hold.plan) {
       return App.connectAccess[hold.access ? "card" : "question"](hold, {
         shell: cardShell, status: cardStatus, actions: cardActions, button: holdButton,
         provider: App.connect.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
-        decide: (action, { choice = null, choices = null } = {}) => decideHold(context, action, "", choice, choices) });
+        decide: (action, { choice = null, choices = null } = {}) => decideHold(context, seen, action, "", choice, choices) });
     }
-    if (hold.ask) return askCard(context, hold);
-    if (hold.domain) return domainCard(context, hold);
+    if (hold.ask) return askCard(context, hold, seen);
+    if (hold.domain) return domainCard(context, hold, seen);
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
     const { card, body, alert, title } = cardShell(kind, holdGlyphs.pause);
     title.textContent = holdTitle(hold);
     alert.append(...reasonLines(hold));
     if (hold.step) body.append(holdEvidence(hold));
     body.append(cardStatus(), cardActions(holdButton(hold.gate ? "Let it run" : "Let it continue",
-      "btn agent-hold-continue", () => decideHold(context, "continue"))));
+      "btn agent-hold-continue", () => decideHold(context, seen, "continue"))));
     return card;
   }
   // The card goes the way it came: it fades and sinks 3px, then makes
@@ -2984,10 +3037,17 @@
     const key = hold.ask === "browser" ? `${hold.id}:${App.workspaceView?.holder?.() || ""}` : hold.id;
     const reasons = reasonsKey(hold);
     const fresh = host.dataset.id !== key;
+    const asked = askedBy(hold);
+    const unread = !host.dataset.id || shownHold?.id !== asked.id || shownHold.revision !== asked.revision;
+    // The button in use goes with its card: the focus stays at this place, on the next question.
+    const held = fresh && host.contains(document.activeElement);
     if (fresh) {
       host.dataset.id = key;
       host.dataset.reasons = reasons;
-      host.replaceChildren(holdCard(context, hold));
+      shownHold = asked;
+      const card = holdCard(context, hold, shownHold);
+      card.tabIndex = -1;
+      host.replaceChildren(card);
     } else if (host.dataset.reasons !== reasons) {
       // The same pause with another reason (a second halt): only its
       // lines and its count change, the card with its decision stays.
@@ -3000,7 +3060,11 @@
       const title = host.querySelector(".agent-hold-title");
       if (title && !hold.ask && !hold.domain && !hold.access) title.textContent = holdTitle(hold);
     }
+    // The card stays while halts join: from here on it has shown them.
+    Object.assign(shownHold, asked);
     host.hidden = false;
+    if (held) host.firstElementChild.focus({ preventScroll: true });
+    if (unread) settle(host);
     fitHold();
     if (fresh) for (const field of host.querySelectorAll(".agent-hold-evidence-text")) fadeCut(field);
     // The one quiet line: a failed decision first, then the words just moved

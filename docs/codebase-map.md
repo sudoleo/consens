@@ -12546,8 +12546,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
   Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt), und
-  ein Nachsehen beim Rechner liest nur (`saved`). Tests: `tests/js/plan-review.test.mjs`,
-  `tests/e2e/test_plan_review_frontend.py`.
+  ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
+  Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
+  der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
+  inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
+  Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
+  nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:
+  `tests/js/plan-review.test.mjs`, `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.
@@ -12624,6 +12629,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
   `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
+- Eine Entscheidung gilt nur der Rückfrage, die auf der Karte stand (`id` und `revision`,
+  `askedBy`/`waitingFor` in `agent-chat.js`). Wartet inzwischen eine andere, geht nichts
+  hinaus und deren Karte erscheint. In ihrer ersten halben Sekunde nimmt eine Karte (oder
+  ein dazugekommener Grund) keine Antwort an, auch keine aus dem Eingabefeld (`settle`):
+  Niemand kann sie da gelesen haben. Wer `connectAccess.card` anderswo einsetzt, prüft beides
+  selbst.
 - Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
   Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
   wie das Programm (`connect/proof.mjs`).
@@ -12688,16 +12699,17 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - Echte Projekte: `access.mjs` hält Stufe, Ordner und freigegebene Geräte
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
-  ruft `admit`. `places.mjs` (echte Pfade, Sperrliste), `proof.mjs` (Unterschriften,
+  ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
+  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `proof.mjs` (Unterschriften,
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `undo.mjs` und `diff.mjs`: geänderte
-  Dateien und der Weg zurück (die Sicherung unter `undo/records` weiß, wie es steht, der
+  Dateien und der Weg zurück, `swap.mjs` tauscht darin Fassungen, ohne eine zu verlieren (die Sicherung unter `undo/records` weiß, wie es steht, der
   Turn trägt nur eine Abschrift). `wrote.mjs`: welche Änderungen belegt von der KI
   sind. `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
-  `tests/connect/{access,holds,levels,terminal,undo,wrote}.test.mjs`.
+  `tests/connect/{access,holds,levels,lossless,newer,terminal,undo,wrote}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
@@ -12720,7 +12732,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 
 - `src/stay.rs` ist der Prozess, der bleibt: Symbol, Menü, das Programm dahinter
   (`program.rs`) und ein Fenster, wenn es etwas zu fragen gibt (`window.rs`, eigener
-  Prozess, Seite in `ui/`). `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
+  Prozess, Seite in `ui/`). Wann sich eines öffnet, wie lange es bleibt und was Schließen
+  heißt, steht in `questions.rs`. `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.

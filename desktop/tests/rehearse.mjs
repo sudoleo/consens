@@ -4,9 +4,12 @@
  *   node desktop/tests/rehearse.mjs budget <program>            idle, already connected: memory, processor, disk. Shows only the symbol.
  *   node desktop/tests/rehearse.mjs pair <program> <pictures>   connects as a person would: browser, question, click.
  *                                                               Takes over screen and mouse, so only where nobody sits.
+ *   node desktop/tests/rehearse.mjs ask <program> <pictures> [look]
+ *                                                               every window that opens by itself, answered with one click. With
+ *                                                               "look" nobody clicks: three windows, a few seconds each.
  *   node desktop/tests/rehearse.mjs package <id> <pictures>     the same with an installed Windows package
  *   node desktop/tests/rehearse.mjs move <consens.app>          a first start from a disk image, an update and a broken update.
- *                                                               Writes to /Applications, so only on a Mac that is thrown away.
+ *                                                               Writes to /Applications and ~/.consens, so only on a Mac that is thrown away.
  *
  * Exit code 1 when something is not as docs/connect.md promises.
  */
@@ -16,14 +19,17 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 import { tell } from "../../connect/control.mjs";
+import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, run, total } from "./measure.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, run, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
 const SETTLE = 60;
-const WATCH = 180;
+const WATCH = 210;
+// As long as the slowest of the regular things the program does (app.mjs `guard`).
+const SLICE = 30;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const ACCOUNT = "max@beispiel.de";
 const DEVICE = { id: "d1", token: TOKEN, account: ACCOUNT, key: "c0".repeat(12), name: "Test" };
@@ -52,30 +58,51 @@ async function stage({ port = 0, ownHome = true } = {}) {
   const home = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-"))), "Jörg Müller");
   fs.mkdirSync(home, { recursive: true });
   const more = { CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), CONSENS_BASE: server.base };
-  return { server, home, more, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
+  return { server, home, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
+}
+
+/** Connected, and asked already how far the chats may go: no window opens. */
+function connected({ server, paths }) {
+  fs.mkdirSync(paths.home, { recursive: true });
+  fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  writeJson(path.join(readDevice(paths).dir, "access.json"), { version: 1, most: "own" });
 }
 
 async function budget(program) {
   const { server, home, paths, env } = await stage();
-  fs.mkdirSync(paths.home, { recursive: true });
-  fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  connected({ server, paths });
   const app = spawn(program, [], { env, stdio: "ignore" });
   try {
     await until(() => server.hellos.length, 30_000);
+    // What this machine takes for doing nothing, beside what the app takes.
+    const idle = spawn(path.join(path.dirname(program), WINDOWS ? "node.exe" : "consens-connect"), ["-e", "setInterval(() => {}, 5000)"], { stdio: "ignore" });
+    if (!WINDOWS) os.setPriority(idle.pid, 10);
     await sleep(SETTLE * 1000);
     const members = family(app.pid).filter(({ name }) => !/conhost/i.test(name));
-    const before = total(members);
+    const each = () => [...members, { pid: idle.pid }].map(({ pid }) => usage(pid).seconds);
+    const eachBefore = each();
+    const slices = [];
     const since = Date.now();
-    await sleep(WATCH * 1000);
-    const after = total(members);
-    const perHour = ((after.seconds - before.seconds) / WATCH) * 3600;
+    for (let passed = 0, last = total(members).seconds; passed < WATCH; passed += SLICE) {
+      await sleep(SLICE * 1000);
+      const { seconds } = total(members);
+      slices.push(seconds - last);
+      last = seconds;
+    }
+    const [after, eachAfter] = [total(members), each()];
+    const used = slices.reduce((sum, one) => sum + one, 0);
+    // A shared machine is several times slower for minutes, for a Node that does nothing as well. The middle slice is the app's.
+    const perHour = ([...slices].sort((a, b) => a - b)[Math.floor(slices.length / 2)] / SLICE) * 3600;
     const written = files(home).filter((file) => fs.statSync(file).mtimeMs > since);
     check("two processes", members.length === 2, members.map(({ name }) => name.split(/[\\/]/).at(-1)).join(", "));
     check("memory", after.memory <= LIMIT.memory, `${after.memory.toFixed(1)} of ${LIMIT.memory} MB`);
     // The clock of the system ticks in steps of 10 to 16 ms: two of them say nothing.
-    check("processor", after.seconds - before.seconds <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour, from ${WATCH} s`);
+    check("processor", used <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
+    const [shell, node, bare] = eachAfter.map((seconds, at) => `${(((seconds - eachBefore[at]) / WATCH) * 3600).toFixed(2)} s`);
+    console.log(`     the shell ${shell}, the program ${node}, a Node that only looks at the clock ${bare}`);
     check("nothing written", !written.length, written.join(", "));
     app.kill();
+    idle.kill();
     await sleep(3000);
     const left = members.filter(({ pid }) => { try { process.kill(pid, 0); return true; } catch { return false; } });
     check("nothing left after the end", !left.length, left.map(({ name }) => name).join(", "));
@@ -109,6 +136,32 @@ function report({ server, paths, root, pictures }) {
   hand("screen", path.join(pictures, "screen.png"));
 }
 
+/** What `consens-connect pair` and `commands on` ask for ends in a window as well, while the computer is connected. */
+async function fromTerminal({ server, paths, root, pictures }) {
+  const answered = async (name, height) => {
+    const window = await look(root).catch(() => null);
+    check(`${name}: the window opens`, Boolean(window));
+    if (!window) return;
+    await sleep(1200);
+    check(`${name}: the keyboard stays where it was`, hand("front", 0) !== String(window.pid));
+    hand("picture", window.id, path.join(pictures, `${name}.png`));
+    hand("click", window.x + window.width / 2, window.y + window.height - height);
+  };
+  const gone = () => until(() => !family(root()).some(({ name }) => name.includes("--window")), 10_000).catch(() => {});
+  await tell(paths, `connect ${JSON.stringify({ code: "K7QXM-3PRTA" })}`, { timeout: 5000 });
+  await answered("terminal-pair", 85);
+  await until(() => server.hellos.length > 1, 20_000).catch(() => {});
+  const { pairing } = await tell(paths, "status", { timeout: 5000 }) || {};
+  check("terminal-pair: connected anew after the click", server.hellos.length === 2 && pairing?.state === "done", JSON.stringify(pairing));
+  await gone();
+  await tell(paths, `person ${JSON.stringify({ do: "ask", what: "commands", ids: ["claude"] })}`, { timeout: 5000 });
+  await answered("terminal-commands", 85);
+  const given = () => readJson(paths.settings, {})?.commands?.claude === true;
+  await until(given, 10_000).catch(() => {});
+  check("terminal-commands: allowed after the click", given(), JSON.stringify(readJson(paths.settings, {})?.commands));
+  await gone();
+}
+
 async function pair({ server, paths, root, pictures, again }) {
   fs.mkdirSync(pictures, { recursive: true });
   // A browser that starts for the first time on a fresh machine takes its time.
@@ -134,6 +187,7 @@ async function pair({ server, paths, root, pictures, again }) {
   check("the window has gone", !family(root()).some(({ name }) => name.includes("--window")));
   const status = await tell(paths, "status", { timeout: 5000 });
   check("the program answers", status?.host === "desktop", JSON.stringify(status?.providers?.claude?.state));
+  await fromTerminal({ server, paths, root, pictures });
   if (!WINDOWS) {
     const chat = await newChat(server, { title: "Reiseplan Lissabon" });
     server.request("POST", "/agent", question(chat, "hang", { model_id: "plan:claude:opus" }));
@@ -150,6 +204,62 @@ async function pair({ server, paths, root, pictures, again }) {
     await sleep(700);
     hand("picture", menu[0], path.join(pictures, "menu.png"));
   }
+}
+
+const PERSON = {
+  most: "folder", question: "", folders: [], devices: [], waiting: [{ id: "d1", name: "iPhone, Safari", code: "2871 8768" }],
+  holds: [["short", "npm test"], ["long", Array.from({ length: 40 }, (_, line) => `echo ${line}`).join("\n")]].map(([id, command]) => ({
+    chat: "c1", request: "r1", provider: "claude", title: "Reiseplan Lissabon", hold: { id, kind: "access", access: { kind: "command", command, why: "", folder: "/tmp" } },
+  })),
+};
+
+/** One window by itself, as desktop/src/stay.rs starts it. The keyboard has to stay where it is. */
+async function ask(program, pictures, { kind, about = "", press, expect, name = kind, state = {} }, look) {
+  const before = hand("front", 0);
+  const app = spawn(program, ["--window", kind, "quiet"], { stdio: ["pipe", "pipe", "ignore"] });
+  const said = [];
+  app.stdout.on("data", (part) => said.push(...String(part).split("\n").filter(Boolean)));
+  const ended = new Promise((resolve) => { app.on("exit", resolve); });
+  try {
+    app.stdin.write(`${JSON.stringify({ language: "de", connection: "ready", account: ACCOUNT, person: { ...PERSON, ...state }, about })}\n`);
+    const at = () => hand("windows", app.pid).split("\n").find(Boolean)?.trim().split(" ").map(Number);
+    const window = await until(at, 30_000).catch(() => null);
+    check(`${name}: the window opens`, Boolean(window));
+    if (!window) return;
+    await sleep(1200);
+    const front = hand("front", 0);
+    check(`${name}: the keyboard stays where it was`, front !== String(app.pid), `${before} before, ${front} now, the window is ${app.pid}`);
+    const [id, x, y, width, height] = at() || window;
+    hand("picture", id, path.join(pictures, `${name}.png`));
+    if (look) return;
+    if (press) {
+      hand("click", ...press({ x, y, width, height }));
+      await until(() => said.length, 4000).catch(() => {});
+    }
+    check(`${name}: ${expect ? "one click answers" : "the click does nothing"}`, expect ? said.length === 1 && said[0].includes(expect) : !said.length, said.join(" "));
+  } finally {
+    app.stdin.end();
+    const gone = await Promise.race([ended.then(() => true), sleep(5000)]);
+    check(`${name}: the window goes when it is not needed any more`, Boolean(gone));
+    app.kill();
+  }
+}
+
+async function asks(program, pictures, look) {
+  fs.mkdirSync(pictures, { recursive: true });
+  hand("front", 0);
+  // From the lower edge: ui/page.css.
+  const up = (points) => ({ x, y, width, height }) => [x + width / 2, y + height - points];
+  const all = [
+    { kind: "device", about: "d1", press: up(85), expect: '"do":"approve"' },
+    { kind: "hold", about: "short", press: up(121), expect: '"action":"continue"' },
+    { kind: "hold", about: "long", name: "hold-long", press: up(121), expect: "" },
+    { kind: "commands", press: up(85), state: { question: "commands", commands: ["claude", "chatgpt"] }, expect: '"do":"commands"' },
+    { kind: "access", press: up(85), state: { most: "" }, expect: '"level":"all"' },
+    // Without choosing anything: the user's own folder, which the program refuses.
+    { kind: "folder", state: { question: "folder" }, press: ({ x, y, width, height }) => (WINDOWS ? [x + width - 150, y + height - 28] : [x + width - 55, y + height - 30]), expect: `"path":${JSON.stringify(os.homedir())}` },
+  ];
+  for (const one of look ? all.filter(({ kind, about }) => ["device", "folder"].includes(kind) || about === "short") : all) await ask(program, pictures, one, look);
 }
 
 /** Claude Code as recorded (tests/connect/fake_claude.mjs), where the settings say it is. */
@@ -195,9 +305,11 @@ async function pairPackage(id, pictures) {
 /** Each version comes on a disk image of its own, which asks nobody for the downloads folder. */
 async function move(app) {
   if (WINDOWS || !process.env.CI) throw new Error("Only in the CI: this replaces the app of whoever sits here.");
-  const { server, home, paths, more } = await stage({ ownHome: false });
-  fs.mkdirSync(paths.home, { recursive: true });
-  fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  const { server, home } = await stage({ ownHome: false });
+  // Where the app looks by itself: what `open` starts, and what that opens in turn, gets no environment of ours.
+  const paths = locate({});
+  if (fs.existsSync(paths.device)) throw new Error("This Mac is connected already.");
+  connected({ server, paths });
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
@@ -213,7 +325,7 @@ async function move(app) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
-    run("/usr/bin/open", [...Object.entries(more).flatMap(([key, value]) => ["--env", `${key}=${value}`]), path.join(volumes.at(-1), name)]);
+    run("/usr/bin/open", [path.join(volumes.at(-1), name)]);
   };
   const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
@@ -235,19 +347,21 @@ async function move(app) {
   } finally {
     try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }
     await sleep(3000);
+    fs.rmSync(paths.home, { recursive: true, force: true });
     fs.rmSync(there, { recursive: true, force: true });
     for (const volume of volumes) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
     server.close();
   }
 }
 
-const [what, target, pictures] = process.argv.slice(2);
+const [what, target, pictures, how] = process.argv.slice(2);
 if (what === "budget" && target) await budget(path.resolve(target));
 else if (what === "pair" && pictures) await pairProgram(path.resolve(target), path.resolve(pictures));
+else if (what === "ask" && pictures) await asks(path.resolve(target), path.resolve(pictures), how === "look");
 else if (what === "package" && pictures) await pairPackage(target, path.resolve(pictures));
 else if (what === "move" && target) await move(path.resolve(target));
 else {
-  console.error("budget <program> | pair <program> <pictures> | package <id> <pictures> | move <consens.app>");
+  console.error("budget <program> | pair <program> <pictures> | ask <program> <pictures> [look] | package <id> <pictures> | move <consens.app>");
   process.exit(2);
 }
 finish();

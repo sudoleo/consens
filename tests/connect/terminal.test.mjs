@@ -35,8 +35,8 @@ async function program(t) {
   const user = tempDir();
   const home = tempDir();
   const base = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
-  writeJson(base.device, { ...DEVICE, base: "https://consens.example" });
   const setup = await computer(t, { home, userHome: user });
+  writeJson(base.device, { ...DEVICE, token: setup.app.device.token, base: "https://consens.example" });
   const door = await listen(setup.paths || base, { person: (request) => setup.app.person(request) });
   t.after(() => door.close());
   const project = path.join(user, "Projekte", "mein shop");
@@ -192,11 +192,21 @@ test("the window: the same questions as one state, and what it answers", async (
   assert.equal((await over({ do: "grant", level: "own" })).most, "own", "less goes from everywhere");
   await say({ do: "grant", level: "folder" });
 
-  // Connected anew beside it, whatever was written meanwhile: the window asks from the beginning.
-  accessOf(paths, readDevice(paths)).grant("all");
-  await tell(paths, "reload");
-  assert.deepEqual([desktop.app.access.most, desktop.app.access.state.devices], ["", []]);
-  await say({ do: "grant", level: "folder" });
+  // Commands without a question: the terminal asks, the window answers.
+  const wish = (ids) => over({ do: "ask", what: "commands", ids });
+  assert.equal((await wish(["other"])).error, "invalid");
+  assert.equal((await wish(["chatgpt"])).error, "");
+  await shows(({ person }) => person.question === "commands" && person.commands.join() === "chatgpt");
+  assert.equal((await line.ask("GET", "/access")).json.asking, "", "none of the page's");
+  assert.equal((await over({ do: "commands" })).error, "window");
+  await say({ do: "decline" });
+  await shows(({ person }) => person.question === "" && !person.commands.length);
+  assert.equal(readJson(paths.settings)?.commands, undefined);
+  assert.equal((await say({ do: "commands" })).error, "over");
+  await wish(["claude", "chatgpt"]);
+  await say({ do: "commands" });
+  await shows(({ person, decided }) => person.question === "" && decided.do === "commands" && decided.error === "");
+  assert.deepEqual(readJson(paths.settings).commands, { claude: true, chatgpt: true });
 
   // While it pauses, access can still be taken away.
   await desktop.receive("pause");
@@ -225,6 +235,8 @@ test("what a crashed app leaves behind locks nobody out, and one that hangs is n
   assert.equal(await at.terminal.access(["all"]), 1);
   assert.match(at.text(), /antwortet gerade nicht/);
   assert.equal(accessOf(paths, readDevice(paths)).most, "folder");
+  assert.equal(await listen(paths, {}), null, "nor does a second program take its place");
+  assert.ok(silent.listening && fs.existsSync(address(paths)));
 });
 
 test("less is showing, taking away, a no and a lower level", () => {

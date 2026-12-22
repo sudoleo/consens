@@ -315,7 +315,7 @@ export class ClaudeSession {
     const { turn } = this;
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const response = turn?.hold && request.subtype === "can_use_tool"
-      ? await claudePermission(request, { access: this.access, commands: this.commands, hold: turn.hold, withdrawn }).catch(() => null) : null;
+      ? await claudePermission(request, { access: this.access, commands: this.commands, folder: this.workspace, there: turn.there, hold: turn.hold, withdrawn }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: response || { behavior: "deny", message: "Not available here." } } });
   }
@@ -336,7 +336,7 @@ export class ClaudeSession {
   }
 
   /** Resolves with the closing event, `done` or `failed`. Everything before goes to `emit`. */
-  ask(text, emit, { hold } = {}) {
+  ask(text, emit, { hold, there = () => true } = {}) {
     return new Promise((resolve) => {
       const finish = (event) => {
         if (this.turn !== turn) return;
@@ -344,7 +344,7 @@ export class ClaudeSession {
         resolve(event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish });
-      turn.hold = hold;
+      Object.assign(turn, { hold, there });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(() => {

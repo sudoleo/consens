@@ -41,10 +41,11 @@ export class Mender {
     this.opened.delete(chat);
   }
 
-  answered({ chat, turn, entry }) {
+  answered(run) {
+    const { chat, turn, entry, place, device, folder, at } = run;
     this.opened.delete(chat);
     if (!entry?.opened) return;
-    this.opened.set(chat, { turn: turn.id, ...entry.opened });
+    this.opened.set(chat, { turn: turn.id, from: { place, device, folder, at }, ...entry.opened });
     if (this.opened.size > KEPT) this.opened.delete(this.opened.keys().next().value);
   }
 
@@ -55,6 +56,12 @@ export class Mender {
     if (!chat || runs.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
     const session = chat.sessions?.[turn.provider];
     if (this.opened.get(chat.id)?.turn !== turn.id || !session?.id || session.seen !== turn.position || runs.shut) return "unavailable";
+    try {
+      // The copy can touch nothing, but it is opened where the answer worked.
+      runs.intact(this.opened.get(chat.id).from);
+    } catch {
+      return "unavailable";
+    }
     if (providers.usedUp(turn.provider)) return "limit_reached";
     return providers.unready(turn.provider) ? "unavailable" : "";
   }
@@ -105,7 +112,7 @@ export class Mender {
 
   async ask(run, turn, request) {
     const { runs } = this;
-    const { turn: _turn, ...opened } = this.opened.get(turn.chat_id);
+    const { turn: _turn, from: _from, ...opened } = this.opened.get(turn.chat_id);
     const { provider } = turn;
     const startedAt = Date.now();
     run.provider = provider;

@@ -189,6 +189,9 @@ export class Api {
     if (this.providers.refusal(provider, model) === "signed_out") {
       await this.providers.seen(provider);
       if (!this.store.get(id)) return missing();
+      // The same question may have come once more meanwhile. From here on nothing waits until it has its turn.
+      const meanwhile = this.store.findTurn(id, turnId(id, request));
+      if (meanwhile) return this.repeat(this.store.get(id), meanwhile, question, false);
     }
     const refusal = this.runs.refusal(id, request) || this.providers.refusal(provider, model);
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
@@ -389,6 +392,7 @@ export class Api {
     if (!place || !turn.changes.undo) return gone();
     if (!Array.isArray(also) || !this.undo.names(record, also)) return refuse(422, "invalid_request");
     const wanted = again ? "ready" : "undone";
+    if (!this.undo.here(record)) return gone();
     if (!record.intent && turn.changes.undo === wanted) return json(200, { changes: turn.changes });
     // Signed is for the folder the turn names, so nothing is written in any other.
     if (place !== this.folderOf(id, turn)) return gone();
@@ -396,9 +400,7 @@ export class Api {
     this.access.admit(asked, { access });
     let changes;
     try {
-      // What was begun and cut off comes first: until then nobody knows how the files stand.
-      if (record.intent) changes = this.undo.apply(id, turnId, record.intent.to === "ready", record.intent.also);
-      if (changes?.undo !== wanted) changes = this.undo.apply(id, turnId, again, also);
+      changes = this.undo.apply(id, turnId, again, also);
     } catch (error) {
       if (error.code !== "undo_failed") throw error;
       this.keepChanges(id, found, error.changes);

@@ -6,12 +6,12 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { accessOf } from "./app.mjs";
-import { taken, tell } from "./control.mjs";
+import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked, yes } from "./pair.mjs";
-import { locate, readJson, writeJson } from "./paths.mjs";
+import { BASE, PAIR_ERRORS, askCode, askTerminal, pair, readDevice, wasRevoked, yes } from "./pair.mjs";
+import { changeSettings, locate, readJson } from "./paths.mjs";
 import { commandMode, containedByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -61,19 +61,15 @@ class Cli {
   }
 
   async pair([code]) {
-    // The app does the work here and asks in its own window what the new connection may do.
-    let app = await this.hosted();
+    const ask = async (question) => {
+      const answer = await this.ask(question);
+      if (answer === null) this.unanswered = true;
+      return answer;
+    };
+    if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
     try {
-      device = await pair({
-        browsers: !app,
-        paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print,
-        ask: async (question) => {
-          const answer = await this.ask(question);
-          if (answer === null) this.unanswered = true;
-          return answer;
-        },
-      });
+      device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
     } catch (error) {
       this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);
@@ -84,21 +80,16 @@ class Cli {
       this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
       return 1;
     }
-    const level = app ? "" : await this.first();
-    app = await this.hosted();
-    if (app) this.say("pair.window");
-    else {
-      await this.quiet();
-      // Before anything connects: what an earlier connection was allowed is over.
-      accessOf(this.paths, readDevice(this.paths)).begin(level, device.browser);
-      this.say("access.now", { level: this.level(level) });
-      if (level === "folder") this.say("folder.hint");
-    }
+    const level = await this.first();
+    await this.quiet();
+    // Before anything connects: what an earlier connection was allowed is over.
+    accessOf(this.paths, readDevice(this.paths)).begin(level, device.browser);
+    this.say("access.now", { level: this.level(level) });
+    if (level === "folder") this.say("folder.hint");
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
-    if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    if (app) await tell(this.paths, "reload");
-    else if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
+    if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
+    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
     else if (!await this.service.install()) {
       this.say("pair.no_service");
       return 0;
@@ -110,6 +101,37 @@ class Cli {
     }
     this.say(live?.online ? "pair.done" : "pair.waiting");
     return 0;
+  }
+
+  /** The app connects, and its window asks whose account it is and what the chats may do. */
+  async pairInWindow(given, ask) {
+    if (!await this.hosted()) {
+      this.say("person.window");
+      return 1;
+    }
+    const code = await askCode({ code: given, ask, print: this.print, lang: this.lang });
+    if (!code) {
+      this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
+      return 1;
+    }
+    const begun = await tell(this.paths, `connect ${JSON.stringify({ code })}`);
+    if (!begun?.attempt) {
+      this.say(begun?.error === "busy" ? "pair.busy" : "access.old");
+      return 1;
+    }
+    this.say("pair.window");
+    let live;
+    do {
+      await sleep(500);
+      live = await tell(this.paths, "status", { timeout: 5000 });
+    } while (live?.pairing?.attempt === begun.attempt && live.pairing.state === "open");
+    const state = live?.pairing?.attempt === begun.attempt ? live.pairing.state : "network";
+    if (state === "done") this.say("pair.done");
+    else if (state === "declined") this.say("pair.declined");
+    else this.say(`error.${PAIR_ERRORS.includes(state) ? state : "network"}`, { home: this.paths.home });
+    const { account } = readDevice(this.paths) || {};
+    if (state !== "done" && account) this.say("pair.still", { account });
+    return state === "done" ? 0 : 1;
   }
 
   async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
@@ -247,6 +269,12 @@ class Cli {
     if ((value && !["on", "off"].includes(value)) || ids.some((id) => !NAMES[id])) {
       this.say("commands.usage");
       return 2;
+    }
+    if (value === "on" && (appSetUp(this.paths) || await this.hosted())) {
+      const asked = await this.terminal.tell({ do: "ask", what: "commands", ids });
+      if (!asked || !this.terminal.well(asked)) return 1;
+      this.say("commands.window");
+      return 0;
     }
     const sandbox = await sandboxReady();
     if (value) {

@@ -7,6 +7,7 @@
  * A step is `{path, was?, text}` for a whole file (null: there is none),
  * `{path, was?, hunks}` for lines in it, and `from` where it was moved.
  */
+import fs from "node:fs";
 import path from "node:path";
 
 import { realFolder } from "./places.mjs";
@@ -44,7 +45,9 @@ export function patched(text, hunks) {
     // Without old lines the number is that of the line before.
     const begin = Math.max(0, found.old.length ? start - 1 : start);
     if (begin < at || found.old.some((line, index) => from[begin + index] !== line)) return null;
-    out.push(...from.slice(at, begin), ...found.now);
+    // Not as arguments of one call: a file can have more lines than one takes.
+    for (; at < begin; at += 1) out.push(from[at]);
+    for (const line of found.now) out.push(line);
     at = begin + found.old.length;
   }
   return [...out, ...from.slice(at)].join("");
@@ -91,14 +94,17 @@ export class Wrote {
     this.held = 0;
   }
 
-  /** The name in the folder, also where the program wrote it with a link in front (/tmp on a Mac) or with a short name (Windows). */
-  name(file) {
+  /** The name in the folder, also where the program wrote it with a link in front (/tmp on a Mac) or with a short name (Windows). `there`: the file itself still is, so the disk knows how it is really called. */
+  name(file, there = false) {
     if (typeof file !== "string" || !file) return "";
     const full = path.resolve(this.folder, file);
+    try {
+      if (there && fs.lstatSync(full).isFile()) return path.relative(this.folder, fs.realpathSync.native(full));
+    } catch { /* gone again */ }
     // Its own folder may have gone as well.
-    let there = path.dirname(full);
-    while (!realFolder(there) && path.dirname(there) !== there) there = path.dirname(there);
-    return path.relative(this.folder, path.join(realFolder(there) || there, path.relative(there, full)));
+    let above = path.dirname(full);
+    while (!realFolder(above) && path.dirname(above) !== above) above = path.dirname(above);
+    return path.relative(this.folder, path.join(realFolder(above) || above, path.relative(above, full)));
   }
 
   add(steps) {
@@ -110,7 +116,7 @@ export class Wrote {
         this.steps = [];
         return;
       }
-      this.steps.push({ ...step, path: this.name(step.path), ...(step.from ? { from: this.name(step.from) } : {}) });
+      this.steps.push({ ...step, path: this.name(step.path, step.text !== null), ...(step.from ? { from: this.name(step.from) } : {}) });
     }
   }
 
@@ -123,9 +129,13 @@ export class Wrote {
     const states = new Map();
     const state = (name) => (states.has(name) ? states.get(name) : before(name));
     for (const step of this.steps) {
-      const source = state(step.from || step.path);
-      states.set(step.path, step.from && state(step.path) !== null ? undefined : this.next(step, source));
-      if (step.from) states.set(step.from, source === undefined ? undefined : null);
+      let next;
+      try {
+        if (!step.from || state(step.path) === null) next = this.next(step, state(step.from || step.path));
+      } catch { /* A report that cannot be played proves nothing about this file, and all about the others. */ }
+      states.set(step.path, next);
+      // Both ends of a move or neither, or going back would put the old one beside the new.
+      if (step.from) states.set(step.from, next === undefined ? undefined : null);
     }
     return states;
   }

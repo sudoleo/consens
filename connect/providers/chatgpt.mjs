@@ -252,7 +252,7 @@ export class ChatGPTSession {
     const { turn } = this;
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
     const result = turn?.hold ? await codexRequest(method, params || {}, {
-      folder: this.workspace, commands: this.commands, patches: this.patches, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
+      folder: this.workspace, commands: this.commands, patches: this.patches, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.steer(turn, text).catch(() => {}),
     }).catch(() => null) : null;
     this.asked.delete(id);
     this.lines.send(result ? { id, result } : { id, error: { code: -32601, message: "not available" } });
@@ -309,7 +309,7 @@ export class ChatGPTSession {
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
 
-  ask(question, emit, { attachments = [], hold } = {}) {
+  ask(question, emit, { attachments = [], hold, there = () => true } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -319,7 +319,7 @@ export class ChatGPTSession {
         resolve(event);
       };
       const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
-      turn.hold = hold;
+      Object.assign(turn, { hold, there });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {

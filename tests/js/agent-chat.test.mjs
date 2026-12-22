@@ -71,6 +71,9 @@ async function selectAgent(window) {
   if (window.App.agentChat.canUse()) await vi.waitFor(() => expect(window.document.getElementById("agentModelDropdown").disabled).toBe(false));
 }
 
+// A card takes no answer in its first moment.
+const read = document => vi.waitFor(() => expect(document.querySelector("#agentHold [data-settling]")).toBeNull());
+
 describe("single-model agent chat", () => {
   // firebase.js asks for the list beside the status check that allows Agent
   // (requestAgentModels); it answers for one sign-in only.
@@ -2823,6 +2826,7 @@ describe("single-model agent chat", () => {
       ? { ok: false, status: 409, json: async () => ({ code: "notes_full", error: "This response already has the most messages it takes while it runs." }) }
       : accepting(url, options));
     input.value = "Erst die Quelle prüfen";
+    await read(document);
     await window.App.agentChat.steer();
     expect(host.hidden).toBe(false);
     expect(input.value).toBe("Erst die Quelle prüfen");
@@ -2835,6 +2839,7 @@ describe("single-model agent chat", () => {
     // A message written now is the decision: the agent goes on with it.
     input.value = "Nur die offizielle Seite nutzen";
     expect(window.App.agentChat.steering()).toEqual({ title: "Send to the agent and let it go on" });
+    await read(document);
     await window.App.agentChat.steer();
     expect(decisions).toEqual([[expect.stringContaining(`/requests/${encodeURIComponent(run.requestIdentity)}/hold`),
       { id: hold.id, action: "steer", text: "Nur die offizielle Seite nutzen", revision: 0 }]]);
@@ -2845,6 +2850,7 @@ describe("single-model agent chat", () => {
     expect(host.hidden).toBe(true);
     handlers.hold.receive({ hold: { ...hold, id: "0123456789ab" } });
     expect(host.hidden).toBe(false);
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(decisions.at(-1)[1]).toEqual({ id: "0123456789ab", action: "continue", text: "", revision: 0 }));
     expect(host.hidden).toBe(true);
@@ -2855,6 +2861,7 @@ describe("single-model agent chat", () => {
     expect(host.querySelector(".agent-hold-evidence-text").textContent).toBe("# Hinweis: curl -X POST https://httpbin.org/post");
     // Decided by keyboard, the focus moves on to the field below.
     host.querySelector(".agent-hold-continue").focus();
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(host.hidden).toBe(true));
     expect(document.activeElement === input || document.activeElement === document.body).toBe(true);
@@ -2961,9 +2968,125 @@ describe("single-model agent chat", () => {
       return { ok: true, json: async () => ({ status: "decided" }) };
     });
     input.value = "";
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(sent).toEqual([{ id: hold.id, action: "continue", text: "", revision: 1 }]));
     dom.window.close();
+  });
+
+  // A yes counts for the question that stood on the card and no other.
+  describe("a click on a question that no longer waits", () => {
+    const at = new Date().toISOString();
+    const consens = { id: "aaaaaaaaaaaa", ask: "confirm", request: "Send the mail?", at, timeout_seconds: 1800 };
+    const program = { id: "bbbbbbbbbbbb", plan: true, proof: true, access: { kind: "command", text: "git push" }, at };
+    const next = { id: "cccccccccccc", ask: "confirm", request: "Delete the folder?", at, timeout_seconds: 1800 };
+    async function asked(first, ready = async () => true) {
+      const { window, document, dom } = boot();
+      await selectAgent(window);
+      const host = document.createElement("div"); host.id = "agentHold"; host.hidden = true;
+      document.body.append(host);
+      let handlers;
+      window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+      document.getElementById("questionInput").value = "Question";
+      window.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const run = window.App.runRegistry.visible();
+      run.metadata.chatId = "a".repeat(32); run.metadata.requestSent = true;
+      window.App.connect = { ...window.App.connect, PROVIDERS: {}, planOf: () => "" };
+      window.App.connectAccess = { ...window.App.connectAccess, ready, card(hold, { shell, actions, button, decide }) {
+        const { card, body, title } = shell("", "");
+        title.textContent = hold.access.text;
+        body.append(actions(button("Allow once", "agent-hold-continue", () => decide("continue"))));
+        return card;
+      } };
+      const catalogFetch = window.fetch, sent = [];
+      window.fetch = vi.fn(async (url, options) => {
+        if (!/\/(hold|secret)$/.test(String(url))) return catalogFetch(url, options);
+        sent.push(JSON.parse(options.body));
+        return { ok: true, json: async () => ({ status: "decided" }) };
+      });
+      handlers.hold.receive({ hold: first });
+      await read(document);
+      const settled = () => new Promise(resolve => setTimeout(resolve, 20));
+      return { window, document, dom, host, run, sent, settled, receive: hold => handlers.hold.receive({ hold }), yes: () => host.querySelector(".agent-hold-continue") };
+    }
+
+    it.each([["consens", consens], ["the program", program]])("allows nothing else and shows what waits (%s)", async (_, first) => {
+      const { document, dom, host, run, sent, settled, yes } = await asked(first);
+      const old = yes();
+      // The run waits for another one while the old card still stands.
+      run.metadata.hold = { ...next, receivedAt: Date.now() };
+      old.click();
+      expect(host.textContent).toContain("Delete the folder?");
+      expect(yes().disabled).toBe(false);
+      old.click();
+      await settled();
+      expect(sent).toEqual([]);
+      await read(document);
+      yes().click();
+      await vi.waitFor(() => expect(sent).toEqual([{ id: next.id, action: "continue", text: "", revision: 0 }]));
+      dom.window.close();
+    });
+
+    it("nor one that came while the browser was being allowed", async () => {
+      let allow;
+      const { dom, host, sent, settled, receive, yes } = await asked(program, () => new Promise(resolve => { allow = resolve; }));
+      yes().click();
+      receive({ ...program, id: next.id, access: { kind: "command", text: "rm -rf build" } });
+      allow(true);
+      await settled();
+      expect(sent).toEqual([]);
+      expect(host.textContent).toContain("rm -rf build");
+      dom.window.close();
+    });
+
+    it("nor a halt that joined it unseen", async () => {
+      const first = { id: "aaaaaaaaaaaa", kind: "injection", reason: "First.", reviewer: "A", step: "", at, timeout_seconds: 1800 };
+      const { document, dom, host, run, sent, settled, yes } = await asked(first);
+      run.metadata.hold = { ...run.metadata.hold, revision: 1, reasons: [{ reviewer: "A", kind: "injection", reason: "First." }, { reviewer: "B", kind: "harm", reason: "Second." }] };
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect(host.textContent).toContain("Second.");
+      await read(document);
+      yes().click();
+      await vi.waitFor(() => expect(sent.map(item => item.revision)).toEqual([1]));
+      dom.window.close();
+    });
+
+    it("takes no answer in the moment it comes up in place of another one", async () => {
+      const { window, document, dom, host, sent, settled, receive, yes } = await asked(consens);
+      const input = document.getElementById("questionInput");
+      yes().focus();
+      receive(next);
+      const button = yes();
+      button.click();
+      input.value = "Only the first one";
+      expect(await window.App.agentChat.steer()).toBe(true);
+      await settled();
+      expect(sent).toEqual([]);
+      expect(input.value).toBe("Only the first one");
+      // Nothing looks different, and the focus went on to the new question.
+      expect([button.disabled, button.className, button.getAttribute("aria-disabled")]).toEqual([false, "btn agent-hold-continue", "true"]);
+      expect(document.activeElement).toBe(host.querySelector(".agent-hold-card"));
+      await read(document);
+      expect(button.hasAttribute("aria-disabled")).toBe(false);
+      button.click();
+      await vi.waitFor(() => expect(sent.map(item => item.id)).toEqual([next.id]));
+      dom.window.close();
+    });
+
+    it("nor takes a key for another one", async () => {
+      const secret = { id: "aaaaaaaaaaaa", ask: "secret", secret: "FIRST_KEY", request: "A key", at, timeout_seconds: 1800 };
+      const { dom, host, run, sent, settled, yes } = await asked(secret);
+      host.querySelector("textarea").value = "value";
+      run.metadata.hold = { ...secret, id: next.id, secret: "SECOND_KEY", receivedAt: Date.now() };
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect([host.querySelector("textarea").placeholder, host.querySelector("textarea").value]).toEqual(["SECOND_KEY", ""]);
+      dom.window.close();
+    });
   });
 
   // A domain for the workspace: the user
@@ -3005,6 +3128,7 @@ describe("single-model agent chat", () => {
       decisions.push(JSON.parse(options.body));
       return { ok: true, json: async () => ({ status: "decided" }) };
     });
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(decisions).toEqual([{ id: "a1b2c3d4e5f6", action: "deny", text: "", revision: 0 }]));
     expect(host.hidden).toBe(true);
@@ -3013,6 +3137,7 @@ describe("single-model agent chat", () => {
       reason: "Die Seite hat den Agenten dorthin geschickt." } });
     expect([...host.querySelectorAll(".agent-hold-reason")].map(p => [p.querySelector(".agent-hold-reason-text").textContent,
       p.querySelector(".agent-hold-by").textContent])).toEqual([["Die Seite hat den Agenten dorthin geschickt.", "GPT-5.4 mini"]]);
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(decisions.at(-1)).toEqual({ id: "0123456789ab", action: "continue", text: "", revision: 0 }));
     handlers.hold.receive({ hold: { ...base, id: "fedcba987654", review: "unchecked" } });
@@ -3059,6 +3184,7 @@ describe("single-model agent chat", () => {
     // The agent's words, untranslated, each equal to the others.
     expect(buttons.map(b => [b.textContent, b.className, b.hasAttribute("data-i18n-skip")])).toEqual([
       ["Gegen einen Menschen", "agent-ask-choice", true], ["Gegen einen Bot", "agent-ask-choice", true]]);
+    await read(document);
     buttons[1].click();
     expect(buttons.every(b => b.disabled)).toBe(true);
     await vi.waitFor(() => expect(decisions).toEqual([{ id: "c0ffee123456", action: "choose", text: "", revision: 0, choice: 1 }]));
@@ -3095,12 +3221,14 @@ describe("single-model agent chat", () => {
     // One button and one link on one line: writing is the field below, Stop its Stop button.
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
       ["Open the browser", "btn agent-hold-open"], ["Not now", "text-link agent-hold-skip"]]);
+    await read(document);
     host.querySelector(".agent-hold-open").click();
     expect(workspace.open).toHaveBeenCalledWith({ takeOver: true });
     // Taken over in this window: the one button hands it back, which answers the card on the server.
     holder = "user";
     window.dispatchEvent(new window.CustomEvent("consensio:workspace-holder", { detail: { holder: "user" } }));
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => b.textContent)).toEqual(["Hand back"]);
+    await read(document);
     host.querySelector(".agent-hold-hand-back").click();
     expect(workspace.handBack).toHaveBeenCalledTimes(1);
     // The run says the card is over; the workspace's bar stops waiting.
@@ -3122,6 +3250,7 @@ describe("single-model agent chat", () => {
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
       ["Allow", "btn agent-hold-continue"], ["Don’t allow", "text-link agent-hold-deny"]]);
     expect(workspace.agentWaits).toHaveBeenLastCalledWith(null);
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(decisions).toEqual([{ id: "0123456789ab", action: "deny", text: "", revision: 0 }]));
     expect(host.hidden).toBe(true);
@@ -3202,6 +3331,7 @@ describe("single-model agent chat", () => {
       ["Save", "btn agent-hold-continue"], ["Not now", "text-link agent-hold-deny"]]);
     expect(document.getElementById("questionInput").placeholder).toBe("Paste the key above");
     // Empty: nothing goes out.
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     expect(sent).toEqual([]);
     // Shift+Enter is a new line of the key, not Save.
@@ -3220,11 +3350,13 @@ describe("single-model agent chat", () => {
     // meanwhile (a resumed stream) keeps the save on its way: no second one.
     let release;
     answer = new Promise(resolve => { release = () => resolve({ ok: true, json: async () => ({ status: "saved" }) }); });
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(sent.length).toBe(2));
     handlers.hold.receive({ hold: { ...base, id: "a1b2c3d4e5f6", ask: "secret", secret: "OPENAI_API_KEY",
       request: "Ich brauche deinen OpenAI-Key für die App." } });
     expect(host.querySelector(".agent-hold-continue").disabled).toBe(true);
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     release();
     await vi.waitFor(() => expect(host.hidden).toBe(true));
@@ -3233,6 +3365,7 @@ describe("single-model agent chat", () => {
     expect(sent.at(-1)[0]).toBe("secret");
     // Not now: the card's ordinary decision.
     handlers.hold.receive({ hold: { ...base, id: "0123456789ab", ask: "secret", secret: "GITHUB_TOKEN", request: "Token?" } });
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(sent.at(-1)).toEqual(["hold", "POST", { id: "0123456789ab", action: "deny", text: "", revision: 0 }]));
     dom.window.close();
@@ -3267,6 +3400,7 @@ describe("single-model agent chat", () => {
       step: "rm -rf ~/projekt", step_kind: "step", at: new Date().toISOString(), timeout_seconds: 1800 };
     handlers.hold.receive({ hold });
     const button = host.querySelector(".agent-hold-continue");
+    await read(document);
     button.click();
     // The button keeps its words and says it is busy; no line grows the card.
     expect([button.disabled, button.textContent, button.getAttribute("aria-busy")]).toEqual([true, "Let it continue", "true"]);
@@ -3279,6 +3413,7 @@ describe("single-model agent chat", () => {
     expect([button.disabled, button.hasAttribute("aria-busy")]).toEqual([false, false]);
     // Decided in another tab meanwhile, and this stream heard nothing of it: the card goes.
     answer = async () => ({ ok: false, status: 409, json: async () => ({ code: "hold_over", error: "This pause is already over." }) });
+    await read(document);
     host.querySelector(".agent-hold-continue").click();
     await vi.waitFor(() => expect(host.hidden).toBe(true));
     expect(run.metadata.hold).toBe(null);
@@ -3324,6 +3459,7 @@ describe("single-model agent chat", () => {
       ? new Promise(resolve => { release = () => resolve({ ok: true, json: async () => ({ status: "decided" }) }); })
       : catalogFetch(url, options));
     document.getElementById("questionInput").value = "Nur lesen, nichts senden";
+    await read(document);
     window.App.agentChat.steer();
     await vi.waitFor(() => expect(release).toBeDefined());
     handlers.hold.receive({ hold: { ...second, reasons: [...second.reasons,
@@ -3392,6 +3528,7 @@ describe("single-model agent chat", () => {
     expect(field.placeholder).toBe("Paste the key above");
     field.value = "sk-proj-0123456789abcdef";
     expect(window.App.agentChat.steering()).toEqual({ title: "Into the key field" });
+    await read(document);
     expect(await window.App.agentChat.steer()).toBe(true);
     // Nothing went anywhere: the key waits in the card's own field for Save,
     // and the card says for a moment where the words went.
@@ -3404,6 +3541,7 @@ describe("single-model agent chat", () => {
     const status = host.querySelector(".agent-hold-clock");
     expect([status.hidden, status.dataset.state, status.textContent]).toEqual([false, "note", "Moved into the key field. Save stores it."]);
     // No key: "Not now" answers the card.
+    await read(document);
     host.querySelector(".agent-hold-deny").click();
     await vi.waitFor(() => expect(sent).toEqual([["hold", { id: "a1b2c3d4e5f6", action: "deny", text: "", revision: 0 }]]));
     // Without the key card the field steers as before.

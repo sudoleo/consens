@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { iso } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
-import { privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
+import { changeSettings, privateDir, readJson, writeJson, writePrivate } from "../paths.mjs";
 import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
@@ -436,6 +436,5 @@ export class Providers {
 }
 
 export function setCommands(paths, id, value) {
-  const settings = readJson(paths.settings, {}) || {};
-  writeJson(paths.settings, { ...settings, commands: { ...settings.commands, [id]: value } });
+  changeSettings(paths, (settings) => ({ ...settings, commands: { ...settings.commands, [id]: value } }));
 }

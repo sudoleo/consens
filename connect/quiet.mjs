@@ -1,7 +1,7 @@
 /**
  * Codex has no tool of its own for reading a file: it uses `cat`, `sed -n` and
  * `rg`. Where every command asks first, a person would have to say yes dozens
- * of times to what "Dein Ordner" allows anyway. So a short list of commands
+ * of times to what "Deine Ordner" allows anyway. So a short list of commands
  * that can only read, and only in the folder, goes without a question.
  *
  * Everything not understood here asks. That is the rule for any change, too.
@@ -87,7 +87,7 @@ function reads(command, folder, cwd) {
 }
 
 /** Where it really is, whatever links lead there. */
-export function inside(folder, file) {
+function inside(folder, file) {
   try {
     return within(realFolder(folder) || folder, fs.realpathSync.native(file));
   } catch {

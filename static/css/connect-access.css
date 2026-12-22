@@ -53,7 +53,7 @@ body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name {
 .is-plain .agent-hold-evidence-text:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .is-plain .agent-hold-actions { justify-content: flex-end; gap: 6px; margin-top: 16px; background: none; }
 .is-plain .agent-hold-actions > .btn.agent-hold-continue { min-height: 38px; padding: 0 18px; border-radius: var(--radius-pill); }
-.is-plain .agent-hold-actions > .btn.agent-hold-continue[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.is-plain .agent-hold-actions > .btn.agent-hold-continue[aria-disabled="true"]:not([data-settling]) { opacity: 0.45; cursor: default; }
 .is-plain .agent-hold-actions > .text-link {
   min-height: 38px; padding: 0 14px; border-radius: var(--radius-pill); color: var(--ink-3); font-weight: 500; text-decoration: none;
 }

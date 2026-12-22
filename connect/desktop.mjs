@@ -1,6 +1,6 @@
 /**
  * The program under the desktop app (desktop/). The app is only a symbol and
- * two small windows: it starts this, shows the state it is told and hands over
+ * small windows: it starts this, shows the state it is told and hands over
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
@@ -18,11 +18,11 @@ import readline from "node:readline";
 
 import { App, accessOf } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
-import { listen, tell } from "./control.mjs";
+import { listen, taken, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
-import { PAIR_ERRORS, checkBase, forgetToken, leaving, pair, readDevice, release } from "./pair.mjs";
+import { PAIR_ERRORS, checkBase, cleanCode, forgetToken, leaving, pair, readDevice, release } from "./pair.mjs";
 import { decideHere, onlyLess } from "./person.mjs";
-import { readJson, writeJson } from "./paths.mjs";
+import { changeSettings, readJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { setPower } from "./resources.mjs";
@@ -38,7 +38,7 @@ const CHAT = /^[0-9a-f]{32}$/;
 
 export class Desktop {
   constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
-    Object.assign(this, { paths, base: checkBase(base), service, send, open, log, patience, options: app });
+    Object.assign(this, { paths, entry, base: checkBase(base), service, send, open, log, patience, options: app });
     this.drivers = drivers || realDrivers({ paths, log, entry });
     this.app = null;
     this.attempt = null;
@@ -53,6 +53,8 @@ export class Desktop {
     this.ended = new Promise((resolve) => { this.finish = resolve; });
     this.order = Promise.resolve();
     this.decided = null;
+    /** What became of the last code from a terminal: "open", "done", "declined" or an error. */
+    this.typed = { attempt: 0, state: "" };
   }
 
   /** Resolves to false when another desktop app is at work here already. */
@@ -64,27 +66,33 @@ export class Desktop {
       return false;
     }
     // An installation from the terminal: from now on the app does its work, with the same chats and the same connection.
-    if (this.service.ours()) {
+    const served = this.service.ours();
+    if (served) {
       // Written down first: whatever ends this program now, the app still hears that it has to begin with the computer.
       this.set("adopt", true);
       await this.service.remove();
     }
-    if (other) {
-      await tell(this.paths, "stop", { timeout: 5000 });
-      for (let i = 0; i < 100 && await tell(this.paths, "status", { timeout: 1000 }); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
-    }
+    if (other) await tell(this.paths, "stop", { timeout: 5000 });
+    // One that ends lets go of its place last, and one that hangs keeps it.
+    for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), allowed: this.app?.providers.allowed || [], providers: this.app?.providers.states || {} }),
+      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), allowed: this.app?.providers.allowed || [], providers: this.app?.providers.states || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },
-      // `consens-connect pair` in a terminal has written another connection.
-      reload: async () => { await this.then(() => this.again()); return {}; },
+      // `consens-connect pair` in a terminal.
+      connect: (request) => this.connectWith(cleanCode(request?.code)),
       show: () => { this.shown += 1; this.tell(); return {}; },
       person: (request) => this.asked(request),
       stop: () => { setTimeout(() => this.finish(0), 50); return {}; },
     });
     if (!this.door) return false;
+    // From now on a yes is given in this app's window only (control.mjs `appSetUp`).
+    try {
+      if (this.entry && readJson(this.paths.settings, {})?.app !== this.entry) changeSettings(this.paths, (settings) => ({ ...settings, app: this.entry }));
+    } catch (error) {
+      this.log("save_failed", { error: error.code || error.name });
+    }
     this.log("started", { version: VERSION, host: "desktop" });
     this.begin();
     const over = leaving(this.paths);
@@ -98,8 +106,7 @@ export class Desktop {
 
   set(name, value) {
     if (value === this.is(name)) return;
-    const { [name]: _, ...settings } = readJson(this.paths.settings, {}) || {};
-    writeJson(this.paths.settings, value ? { ...settings, [name]: true } : settings);
+    changeSettings(this.paths, ({ [name]: _, ...settings }) => (value ? { ...settings, [name]: true } : settings));
   }
 
   /** The line and the plans, if this computer is connected and not paused. */
@@ -153,7 +160,7 @@ export class Desktop {
   forget(device = this.device) {
     this.spent = device?.token;
     try {
-      forgetToken(this.paths);
+      forgetToken(this.paths, device?.token);
       return true;
     } catch (error) {
       this.log("save_failed", { error: error.code || error.name });
@@ -175,7 +182,7 @@ export class Desktop {
     const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5000 });
     const found = stdout.trim().split("\n").at(-1);
     if (!path.isAbsolute(found || "") || !fs.existsSync(found)) return;
-    writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: found });
+    changeSettings(this.paths, (settings) => ({ ...settings, claude: found }));
     this.app?.providers.refresh("claude");
   }
 
@@ -262,14 +269,6 @@ export class Desktop {
     return undefined;
   }
 
-  /** The connection was made elsewhere. What it may do is asked in the window, whatever the file says. */
-  async again() {
-    await this.close();
-    const device = readDevice(this.paths);
-    if (device) accessOf(this.paths, device).begin("", null);
-    this.begin();
-  }
-
   get access() { return this.app?.access || (this.device ? accessOf(this.paths, this.device) : null); }
 
   /** Over the socket. */
@@ -285,7 +284,7 @@ export class Desktop {
     const { app, device } = this;
     if (!device) return { error: "over" };
     const access = app ? null : accessOf(this.paths, device);
-    const now = app ? await app.person(request) : { error: await decideHere({ access }, request), ...access.local(), holds: [] };
+    const now = app ? await app.person(request) : { error: await decideHere({ access, paths: this.paths }, request), ...access.local(), holds: [] };
     this.decided = { do: String(request?.do || ""), error: now.error, count: (this.decided?.count || 0) + 1 };
     this.tell();
     return now;
@@ -293,44 +292,77 @@ export class Desktop {
 
   /** Opens consens in the browser and waits there for the code. Resolves when the attempt is over. */
   async connect() {
-    if (this.device) return;
-    if (this.attempt?.step === "browser") {
-      await this.open(this.attempt.url);
-      return;
+    if (this.device) {
+      if (this.attempt?.step === "failed") this.decline();
+      return undefined;
     }
-    if (this.attempt && this.attempt.step !== "failed") return;
+    if (this.attempt?.step === "browser") return this.open(this.attempt.url);
+    if (this.attempt && this.attempt.step !== "failed") return undefined;
     const arrival = new Arrival({ base: this.base, ...(this.options.lifetime ? { lifetime: this.options.lifetime } : {}) });
-    const attempt = { arrival, step: "browser", account: "", browser: "", level: "", error: "", decide: () => {} };
+    return this.pairing({ arrival, step: "browser" }, async (now) => {
+      const url = await arrival.start();
+      now({ url });
+      await this.open(url);
+      const code = await arrival.code;
+      now({ step: "checking" });
+      return { code, verifier: arrival.verifier };
+    });
+  }
+
+  /**
+   * A code somebody typed or was sent. It goes through the same window, also
+   * where the computer is connected already: then the connection it has ends
+   * only with the yes. No browser is approved with it, for nobody knows whose
+   * it is, and the window names none.
+   */
+  connectWith(code) {
+    if (!code) return { error: "invalid" };
+    if (this.attempt && this.attempt.step !== "failed") return { error: "busy" };
+    const typed = { attempt: this.typed.attempt + 1, state: "open" };
+    this.typed = typed;
+    this.pairing({ step: "checking", typed }, async () => ({ code }));
+    return { attempt: typed.attempt };
+  }
+
+  /** `source` resolves to the code. */
+  async pairing(more, source) {
+    const attempt = { arrival: null, step: "", account: "", browser: "", level: "", error: "", decide: () => {}, ...more };
     const now = (change) => { Object.assign(attempt, change); this.tell(); };
+    const { arrival, typed } = attempt;
+    const over = (state) => { if (typed) typed.state = state; };
     this.attempt = attempt;
     this.revoked = false;
     this.listed = false;
+    this.tell();
     try {
-      attempt.url = await arrival.start();
-      this.tell();
-      await this.open(attempt.url);
-      const code = await arrival.code;
-      now({ step: "checking" });
+      const { code, verifier } = await source(now);
       // Without a readable code there is nobody to ask for one: "" would make `pair` ask in a terminal.
       const device = await pair({
-        paths: this.paths, code: code || "-", verifier: arrival.verifier, base: this.base, ask: async () => null,
-        confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser, decide: resolve }); }) : false),
+        paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
+        confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
       });
+      if (!device) over("declined");
       if (this.attempt !== attempt) return;
       if (!device) {
         this.attempt = null;
-        arrival.settle({ over: true });
+        arrival?.settle({ over: true });
       } else {
         this.log("paired", {});
-        // What an earlier connection was allowed is over.
-        accessOf(this.paths, readDevice(this.paths)).begin(attempt.level, device.browser);
-        this.set("paused", false);
-        this.unfinished = null;
-        await this.then(() => { this.attempt = null; this.begin(); });
-        arrival.settle({ to: `${this.base}/app?connect=done` });
+        await this.then(async () => {
+          // What still works for the connection before ends first, and what that one was allowed is over.
+          await this.close();
+          accessOf(this.paths, readDevice(this.paths)).begin(attempt.level, typed ? null : device.browser);
+          this.set("paused", false);
+          this.unfinished = null;
+          this.attempt = null;
+          this.begin();
+        });
+        over("done");
+        arrival?.settle({ to: `${this.base}/app?connect=done` });
       }
     } catch (error) {
-      arrival.settle({ over: true });
+      over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
+      arrival?.settle({ over: true });
       if (this.attempt !== attempt) return;
       if (error.code === "over") this.attempt = null;
       else now({ step: "failed", error: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
@@ -354,7 +386,7 @@ export class Desktop {
     if (!attempt || attempt.step === "connecting") return;
     this.attempt = null;
     attempt.decide(false);
-    attempt.arrival.settle({ over: true });
+    attempt.arrival?.settle({ over: true });
     this.tell();
   }
 
@@ -409,7 +441,7 @@ export class Desktop {
 
   async stop() {
     clearTimeout(this.later);
-    this.attempt?.arrival.settle({ over: true });
+    this.attempt?.arrival?.settle({ over: true });
     await this.app?.stop();
     this.door?.close();
   }

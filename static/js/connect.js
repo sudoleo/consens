@@ -746,6 +746,7 @@
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
 
   // What an answer changed in its folder (changed-files.js).
+  const KEPT = ["large", "linked", "newer", "unsure", "failed"];
   function readChanges(raw) {
     if (!record(raw) || !Array.isArray(raw.files)) return null;
     // Its place in the list is the file's address: nothing is left out here.
@@ -753,7 +754,8 @@
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
       lines: file?.lines === true, ...(file?.sure === false ? { sure: false } : {}),
       ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}),
-      ...(["large", "newer", "unsure", "failed"].includes(file?.kept) ? { kept: file.kept } : {}) }));
+      // A newer program may name a reason this page does not know: the file stayed all the same.
+      ...(file?.kept ? { kept: KEPT.includes(file.kept) ? file.kept : "other" } : {}) }));
     return files.length ? { files, more: amount(raw.more), undo: ["ready", "undone"].includes(raw.undo) ? raw.undo : "",
       ...(["large", "space", "shared"].includes(raw.note) ? { note: raw.note } : {}) } : null;
   }
@@ -772,7 +774,7 @@
       return { ...hold, ask: "choice", request: text(raw.request, 2000), choices, options, multiple: raw.multiple === true };
     }
     const access = record(raw.access) ? raw.access : {};
-    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300) } };
+    if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300), page: access.page === true } };
     if (access.kind === "command" && typeof access.command === "string") {
       return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 300), outside: access.outside === true } };
     }

@@ -12,6 +12,7 @@ import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.
 import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
 import { followUp } from "./corrections.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
 import { overlap } from "./places.mjs";
 import { deriveTitle, sessionsOf } from "./store.mjs";
@@ -102,7 +103,9 @@ export class Runs {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const { path: folder, ...project } = place;
-    if (above(publicProject(chat).access, place.access)) chat = { ...chat, allowed: undefined };
+    // A yes was for this folder on this level and for nothing else.
+    const { access: level, id } = publicProject(chat);
+    if (level !== place.access || id !== place.id) chat = { ...chat, allowed: undefined };
     const position = chat.turn_count + 1;
     const settings = {
       model_id: modelId, model, label, reasoning_effort: effortId, file_ids: files.map((file) => file.id),
@@ -125,7 +128,7 @@ export class Runs {
     this.store.save(chat);
     const live = this.live.open(chatId, request);
     const writer = new Writer({ turn, record: (type, data) => live.record(type, data) });
-    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, check, folder, session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
+    const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, check, folder, at: folder ? identityOf(folder) : "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now() };
     run.holds = new Holds({
       signed: keyed(chat), show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       remembered: () => this.store.get(chatId)?.allowed || {},
@@ -163,10 +166,11 @@ export class Runs {
       const { turn, place } = run;
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
+      run.at ||= identityOf(folder);
       const ended = () => Boolean(run.stopping || run.over);
       this.intact(run);
       const copy = async () => {
-        const job = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: ended });
+        const job = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, at: run.at, over: ended });
         if (run.over) this.undo?.finish(job);
         else run.changing = job;
       };
@@ -203,9 +207,21 @@ export class Runs {
     }
   }
 
-  /** The copy, a place in the queue and a sign-in all take time, and the folder can be another one afterwards. */
-  intact({ place }) {
-    if (!this.access.intact(place)) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+  /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder can be another one, and the right to it or the device gone. */
+  intact({ place, device, folder, at }) {
+    if (!this.access.still({ ...place, device })) throw Object.assign(new Error("access"), { code: "cancelled" });
+    const there = place.path ? this.access.intact(place) : openWorkspace(this.files, folder);
+    if (!there || !sameFolder(at, identityOf(folder))) throw Object.assign(new Error("folder"), { code: "folder_gone" });
+  }
+
+  /** The same as a question. */
+  may(run) {
+    try {
+      this.intact(run);
+      return !run.stopping && !run.over;
+    } catch {
+      return false;
+    }
   }
 
   showHold(run, hold, { id, state, ...more }) {
@@ -298,13 +314,15 @@ export class Runs {
     const before = sessions[provider];
     // One without a place was made when every chat had only its own folder.
     const known = before && (before.origin ?? this.origin(provider, own, commands === "asks" ? "none" : commands)) === origin ? before : null;
-    let entry = this.warm?.key === key && this.warm.session.alive ? this.warm : null;
+    let entry = this.warm?.key === key && this.warm.session.alive && sameFolder(this.warm.at, run.at) ? this.warm : null;
     if (entry) {
       clearTimeout(entry.timer);
       this.warm = null;
     } else {
       this.closeWarm();
-      const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
+      const { memory, ...rest } = await this.readProfile();
+      // It comes from the server. Whoever has the account must not talk to an agent in the person's own files that way, nor through what it remembers of it.
+      const profile = { ...rest, ...(keyed(this.store.get(chatId)) || place.access !== "own" ? {} : { memory }), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
@@ -312,7 +330,7 @@ export class Runs {
         chat: chatId, workspace: folder, model, effort, commands, access: place.access, home: this.store.path(chatId),
         instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }),
       };
-      entry = { key, chat: chatId, provider, tmp, place, opened, session: null };
+      entry = { key, chat: chatId, provider, tmp, place, at: run.at, opened, session: null };
       const opening = this.drivers[provider].open({
         ...opened, tmp, session: known?.id || "",
         // A final usage notice can share the stdout chunk with turn/completed,
@@ -355,10 +373,8 @@ export class Runs {
     const asked = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     // The files are not as the provider left them, and it would build on what is no longer there.
     const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
-    const changes = last?.changes && this.undo ? this.undo.shown(last).changes : null;
-    const undone = changes?.undo === "undone" || changes?.files.some(({ kept }) => kept === "failed");
-    const told = followUp(last, (known?.seen || 0) >= turn.position - 1);
-    const question = [undone ? "[The person took back the file changes of the answer before this message.]" : "", told, asked].filter(Boolean).join("\n\n");
+    const undone = last && this.undo?.taken(last) ? "[The person took back the file changes of the answer before this message.]" : "";
+    const question = [undone, followUp(last, (known?.seen || 0) >= turn.position - 1), asked].filter(Boolean).join("\n\n");
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
@@ -371,7 +387,7 @@ export class Runs {
       }
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
-    }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn) });
+    }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn), there: () => this.may(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
