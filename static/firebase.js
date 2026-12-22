@@ -4015,6 +4015,8 @@ const BOOKMARK_MENU_ITEMS = [
   // it lives in one place.
   ["move", "Move to project", "move"],
   ["unproject", "Remove from project", "remove"],
+  // On a phone only: elsewhere a glyph in the chat says so (project-instructions.js).
+  ["instructions", "Project instructions", "instructions"],
   ["share", "Share", "M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"],
   // Done with it: out of the list, into the archive (settleBookmark).
   ["settle", "Settle", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9"],
@@ -4123,7 +4125,9 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
     if ((action === "move" || action === "unproject") && (!projects || !meta)) continue;
     if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
-    const path = projects?.icons?.[glyph] || glyph;
+    if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)
+        && window.App.popover?.phone?.())) continue;
+    const path = projects?.icons?.[glyph] || (glyph === "instructions" ? window.App.projectInstructions?.icon : glyph);
     const item = document.createElement("button");
     item.type = "button";
     item.className = `bookmark-menu-item${action === "delete" ? " is-destructive" : ""}`;
@@ -4183,6 +4187,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     if (item.dataset.action === "rename") startBookmarkRename(row);
     else if (item.dataset.action === "pin") pinBookmark(bookmarkId, meta?.pinned !== true);
     else if (item.dataset.action === "unproject") projects?.move?.(bookmarkId, null, { keyboard: event.detail === 0 });
+    else if (item.dataset.action === "instructions") window.App.projectInstructions?.open(meta.project_id, { opener: button });
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
     else if (item.dataset.action === "settle") settleBookmark(bookmarkId, { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.

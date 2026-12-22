@@ -876,6 +876,13 @@ class ProjectNameRequest(BaseModel):
     name: StrictStr = Field(min_length=1, max_length=1_000)
 
 
+class ProjectInstructionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # Trimmed and measured by chat_projects.clean_instructions.
+    instructions: StrictStr = Field(max_length=2 * chat_projects.MAX_INSTRUCTIONS_CHARS)
+
+
 class BookmarkProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -964,6 +971,46 @@ def delete_project(request: Request, project_id: str):
         logging.error("Project delete failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="The project could not be deleted.") from exc
     return {"status": "success"}
+
+
+@router.get("/projects/{project_id}/instructions")
+@limiter.limit("60/minute")
+def load_project_instructions(request: Request, project_id: str):
+    uid = _bookmark_uid(request)
+    _project_id_or_404(project_id)
+    try:
+        text = chat_projects.load_instructions(db_firestore, uid, project_id)
+        # Without a text the project may be gone: the dialog must not open on it.
+        if not text and all(entry["id"] != project_id for entry in chat_projects.list_projects(db_firestore, uid)):
+            raise chat_projects.ProjectNotFound("Project not found")
+    except chat_projects.ProjectNotFound as exc:
+        raise _project_not_found() from exc
+    except Exception as exc:
+        logging.error("Project instructions load failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The instructions could not be loaded.") from exc
+    return {"status": "success", "instructions": text}
+
+
+@router.put("/projects/{project_id}/instructions")
+@limiter.limit("30/minute")
+def save_project_instructions(request: Request, project_id: str, payload: ProjectInstructionsRequest):
+    """What the agent knows in every chat of the project, from each chat's
+    next message on. An empty text removes them."""
+    uid = _bookmark_uid(request)
+    _project_id_or_404(project_id)
+    try:
+        project = chat_projects.save_instructions(db_firestore, uid, project_id, payload.instructions)
+    except chat_projects.ProjectNotFound as exc:
+        raise _project_not_found() from exc
+    except ValueError as exc:
+        # The number is chat_projects.MAX_INSTRUCTIONS_CHARS (test_chat_projects).
+        raise HTTPException(status_code=422, detail="Instructions can have at most 8,000 characters.") from exc
+    except persistence_guard.AccountDeletionInProgress as exc:
+        raise HTTPException(status_code=409, detail="Account deletion is in progress") from exc
+    except Exception as exc:
+        logging.error("Project instructions save failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The instructions could not be saved.") from exc
+    return {"status": "success", "project": project}
 
 
 @router.get("/projects/{project_id}/bookmarks")

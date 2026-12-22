@@ -446,6 +446,27 @@ def available_agent_budget(request: Request):
 _TURN_READS = ThreadPoolExecutor(max_workers=24, thread_name_prefix="agent-turn-read")
 
 
+def _project_instructions(uid, payload, reads):
+    """The user's instructions of the project the chat sits in: "" for none,
+    None when they could not be read (the agent is told, the message goes
+    on). By the chat's own entry, before its first answer by the project the
+    chat was started in; a side question has its chat's. A temporary chat
+    sits in none."""
+    chat = reads["turn"].result()[0]
+    entry = reads["bookmark"].result()
+    try:
+        if chat.get("side_of"):
+            project_id = chat_projects.of_chat(db_firestore, uid, chat["side_of"])
+        elif chat.get("temporary") is True:
+            project_id = None
+        else:
+            project_id = (entry.to_dict() or {}).get(chat_projects.FIELD) if entry.exists else payload.project_id
+        return chat_projects.load_instructions(db_firestore, uid, project_id) if chat_projects.valid_id(project_id) else ""
+    except Exception as exc:
+        logging.warning("Agent project instructions unavailable category=%s", safe_exception(exc))
+        return None
+
+
 def _turn_reads(uid, payload, store, *, history=True):
     """Futures of what run_agent reads for a new message, all started at
     once. Each is taken where the route needs it, so a failing read
@@ -476,7 +497,11 @@ def _turn_reads(uid, payload, store, *, history=True):
         **({"history": lambda: store.history_page(uid, chat_id, checked=True)} if history else {}),
         "catalog": lambda: files.list(uid, chat_id, checked=True),
     }
-    return {name: _TURN_READS.submit(job) for name, job in jobs.items()}
+    reads = {name: _TURN_READS.submit(job) for name, job in jobs.items()}
+    # Waits in its worker for the chat and its entry, both submitted before
+    # it to the same first-in-first-out pool, so it never holds them up.
+    reads["project"] = _TURN_READS.submit(_project_instructions, uid, payload, reads)
+    return reads
 
 
 def sweep_after(store, uid, chat_id, recover):
@@ -786,6 +811,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                          reviewer_instructions=payload.reviewer_instructions if reviewers != "off" else None,
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          workspace_closed=preferences.vm == "on" and workspace_closed(chat_data, browser),
+                         project_instructions=reads["project"].result(),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
         if memory.writable and not watch_run:
             # The daily memory review comes a few hours after the account's

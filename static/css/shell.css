@@ -4683,6 +4683,34 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   font: inherit; font-size: var(--font-size-ui); line-height: 1.35; outline: none; box-shadow: 0 1px 0 var(--ink-3);
 }
 
+/* A project's instructions (project-instructions.js): App.confirm's surface
+   with one field of a fixed height, so a text that arrives moves nothing. */
+body .project-instructions-dialog > .confirm-modal-content { display: flex; flex-direction: column; }
+.project-instructions-dialog .confirm-modal-content p {
+  margin-bottom: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.project-instructions-dialog textarea,
+.project-instructions-dialog textarea:focus {
+  flex: 0 1 auto; box-sizing: border-box; width: 100%; height: min(42dvh, 300px); min-height: 96px; margin: 0;
+  padding: 12px 14px; border: 0; border-radius: 14px; background: var(--well); color: var(--ink);
+  font: inherit; font-size: var(--font-size-sm); line-height: 1.5; outline: none; box-shadow: none; resize: none;
+}
+.project-instructions-dialog textarea::placeholder { color: var(--ink-3); }
+.project-instructions-count {
+  min-height: 1.5em; margin: 4px 0 8px; color: var(--ink-3); font-size: var(--font-size-micro); line-height: 1.5;
+  text-align: right; font-variant-numeric: tabular-nums;
+}
+@media (min-width: 641px) {
+  body .project-instructions-dialog > .confirm-modal-content { width: min(560px, 92vw); }
+  .project-instructions-dialog .confirm-modal-actions { justify-content: flex-end; }
+  .project-instructions-dialog .confirm-modal-actions > button { flex: 0 0 auto; min-width: 104px; }
+}
+@media (max-width: 640px) {
+  .project-instructions-dialog textarea,
+  .project-instructions-dialog textarea:focus { height: min(46dvh, 380px); font-size: 16px; }
+  .project-instructions-dialog .confirm-modal-actions > button { min-height: 50px; font-size: 17px; }
+}
+
 /* ---- Phone: the bar, the chat's title -----------------------------------------
    Phone only (the bar's other rules above reach the tablet too). The glyphs
    stand optically on the screen's 20px edge: a 44px target round a 20-22px

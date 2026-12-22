@@ -172,7 +172,7 @@ def test_admin_get_lists_the_code_prompts_read_only(client):
         "agent", "agent_review_facts", "agent_temporary_chat", "agent_side_chat", "comparison", "agent_audit_blocks", "agent_watch_run",
         "audit_reviewer",
         "agent_vm", "agent_plan",
-        "agent_github", "agent_workspace_closed", "answers", "consensus",
+        "agent_github", "agent_project", "agent_workspace_closed", "answers", "consensus",
         "delegation_worker"]
     assert all(set(entry) == {"key", "label", "used_for", "source", "text"} for entry in entries)
     assert all(entry["label"] and entry["used_for"] and entry["source"] and entry["text"].strip() for entry in entries)
