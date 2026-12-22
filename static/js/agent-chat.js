@@ -2097,6 +2097,8 @@
     // decides, nothing guesses at the words: a key someone writes into a
     // message unasked stays a message.
     const open = openHold(context);
+    // Words for the question before stay in the field.
+    if (open && settling.has(document.getElementById("agentHold"))) return true;
     if (open?.ask === "secret") {
       const field = document.querySelector("#agentHold .agent-ask-secret-input");
       if (!field || field.disabled) return true;
@@ -2404,6 +2406,39 @@
   function openHold(context) {
     const hold = context?.metadata?.hold;
     return hold && registry.isExecuting(context.runId) && registry.isAuthCurrent(context) ? hold : null;
+  }
+  // A card, or a reason that joined it, may come up right under a finger on
+  // its way down, which meant what stood there before, or the page itself. So
+  // for a moment nobody can have read it, it takes no answer. Its buttons say
+  // so without looking different (data-settling), and none is `disabled`, which
+  // would drop the focus.
+  const SETTLE_MS = 500;
+  const settling = new WeakMap(); // host -> {timer, buttons}
+  function holdStill(event) {
+    if (!settling.has(event.currentTarget) || !event.target.closest("button, .agent-ask-secret")) return;
+    if (event.type === "keydown" && event.key !== "Enter") return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  function settle(host) {
+    settled(host);
+    for (const type of ["click", "keydown"]) host.addEventListener(type, holdStill, true);
+    const buttons = [...host.querySelectorAll('button:not([aria-disabled="true"])')];
+    for (const button of buttons) {
+      button.dataset.settling = "";
+      button.setAttribute("aria-disabled", "true");
+    }
+    settling.set(host, { buttons, timer: setTimeout(settled, SETTLE_MS, host) });
+  }
+  function settled(host) {
+    const now = settling.get(host);
+    if (!now) return;
+    clearTimeout(now.timer);
+    settling.delete(host);
+    for (const button of now.buttons) {
+      delete button.dataset.settling;
+      button.removeAttribute("aria-disabled");
+    }
   }
   // What a card asks: the pause, and how many halts have joined it.
   function askedBy(hold) {
@@ -2998,11 +3033,17 @@
     const key = hold.ask === "browser" ? `${hold.id}:${App.workspaceView?.holder?.() || ""}` : hold.id;
     const reasons = reasonsKey(hold);
     const fresh = host.dataset.id !== key;
+    const asked = askedBy(hold);
+    const unread = !host.dataset.id || shownHold?.id !== asked.id || shownHold.revision !== asked.revision;
+    // The button in use goes with its card: the focus stays at this place, on the next question.
+    const held = fresh && host.contains(document.activeElement);
     if (fresh) {
       host.dataset.id = key;
       host.dataset.reasons = reasons;
-      shownHold = askedBy(hold);
-      host.replaceChildren(holdCard(context, hold, shownHold));
+      shownHold = asked;
+      const card = holdCard(context, hold, shownHold);
+      card.tabIndex = -1;
+      host.replaceChildren(card);
     } else if (host.dataset.reasons !== reasons) {
       // The same pause with another reason (a second halt): only its
       // lines and its count change, the card with its decision stays.
@@ -3016,8 +3057,10 @@
       if (title && !hold.ask && !hold.domain && !hold.access) title.textContent = holdTitle(hold);
     }
     // The card stays while halts join: from here on it has shown them.
-    Object.assign(shownHold, askedBy(hold));
+    Object.assign(shownHold, asked);
     host.hidden = false;
+    if (held) host.firstElementChild.focus({ preventScroll: true });
+    if (unread) settle(host);
     fitHold();
     if (fresh) for (const field of host.querySelectorAll(".agent-hold-evidence-text")) fadeCut(field);
     // The one quiet line: a failed decision first, then the words just moved

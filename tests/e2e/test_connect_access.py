@@ -265,6 +265,48 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         context.close()
 
 
+@VIEWS
+def test_a_card_takes_no_answer_before_anyone_can_have_read_it(browser, phase4_server, view):
+    context, page, station = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        card = page.locator("#agentHold .agent-hold-card")
+        frame(page, "hold", hold={**COMMAND, "at": _iso()})
+        yes = card.locator(".agent-hold-continue")
+        yes.click(trial=True)
+        yes.focus()
+        page.mouse.move(2, 2)
+        page.wait_for_timeout(300)
+        # The next question comes, and the click and the Enter that were on their way fall on it.
+        seen = page.evaluate("""async hold => {
+          const look = () => { const style = getComputedStyle(document.querySelector('#agentHold .agent-hold-continue')); return [style.opacity, style.color, style.backgroundColor]; };
+          const before = look();
+          const next = new Promise(resolve => new MutationObserver(resolve).observe(document.querySelector('#agentHold'), { childList: true }));
+          window.__frame('hold', { hold });
+          await next;
+          const button = document.querySelector('#agentHold .agent-hold-continue');
+          button.click();
+          return { same: JSON.stringify(look()) === JSON.stringify(before), waits: button.getAttribute('aria-disabled'),
+            focus: document.activeElement === document.querySelector('#agentHold .agent-hold-card') };
+        }""", {**PAGE, "at": _iso()})
+        page.keyboard.press("Enter")
+        assert seen == {"same": True, "waits": "true", "focus": True}
+        page.wait_for_timeout(700)
+        assert not station.decisions
+        page.keyboard.press("Tab")
+        assert page.evaluate("() => document.activeElement.closest('.agent-hold-actions') !== null")
+        yes.click()
+        expect(card).to_have_count(0)
+        assert [said["id"] for said in station.decisions] == [PAGE["id"]]
+        # A button that waits for a choice keeps waiting.
+        frame(page, "hold", hold={**ROWS, "at": _iso()})
+        page.wait_for_timeout(700)
+        expect(yes).to_have_attribute("aria-disabled", "true")
+    finally:
+        context.close()
+
+
 def changed(files=FILES, **more):
     return {"files": files, "more": 0, "undo": "ready", **more}
 

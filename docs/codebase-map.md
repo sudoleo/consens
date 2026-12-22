@@ -12617,8 +12617,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
 - Eine Entscheidung gilt nur der Rückfrage, die auf der Karte stand (`id` und `revision`,
   `askedBy`/`waitingFor` in `agent-chat.js`). Wartet inzwischen eine andere, geht nichts
-  hinaus und deren Karte erscheint. Wer `connectAccess.card` anderswo einsetzt, prüft das
-  in seinem `decide` selbst.
+  hinaus und deren Karte erscheint. In ihrer ersten halben Sekunde nimmt eine Karte (oder
+  ein dazugekommener Grund) keine Antwort an, auch keine aus dem Eingabefeld (`settle`):
+  Niemand kann sie da gelesen haben. Wer `connectAccess.card` anderswo einsetzt, prüft beides
+  selbst.
 - Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
   Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
   wie das Programm (`connect/proof.mjs`).
