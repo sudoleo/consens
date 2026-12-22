@@ -627,6 +627,7 @@
       const own = Boolean(planComputer(basis.chatId));
       App.agentWorkspace?.refresh(basis.chatId);
       App.agentGoogle?.refreshActions?.(own ? null : basis.chatId);
+      if (own) App.planReview?.sync(basis.currentTurn);
       const failure = basis.currentTurn?.agent_failure;
       setAnswerChecking(document.getElementById("agentAnswerBody"), false, { fade: false });
       App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: basis.chatId,
@@ -656,6 +657,7 @@
       // answer that stands, also in a temporary chat.
       App.answerCopy?.button?.(document.getElementById('agentAnswerBody'), {
         eligible: basis.currentTurn?.status !== 'pending' && Boolean(String(basis.consensus || '').trim()) });
+      App.planReview?.attach(document.getElementById('agentAnswerBody'), basis.currentTurn, { eligible: own && Boolean(String(basis.consensus || '').trim()) });
       // A reopened chat's answer has its Watch pill too, with the question of
       // this turn, never one left from the chat shown before. It starts a
       // Watch in this chat (watch-sheet.js); a temporary chat keeps nothing,
@@ -692,6 +694,7 @@
       // No Watch run on screen, and none of its days (thread-history.js).
       App.followup?.markWatchRun?.(document.getElementById("threadAsk"), null);
       App.answerCopy?.button?.(document.getElementById("agentAnswerBody"), {});
+      App.planReview?.attach(document.getElementById("agentAnswerBody"), null);
       App.watch?.answerButton?.(document.getElementById("agentAnswerBody"), {});
       App.answerShare?.button?.(document.getElementById("agentAnswerBody"), {});
       App.agentSettings?.render(document.getElementById("agentAnswerBody"), {});
@@ -1112,6 +1115,7 @@
     const failure = state.error || state.completedTurn?.agent_failure;
     // A run on the user's own plan: nothing of consens is offered on it.
     const own = Boolean(planRun(context));
+    if (own && !running) App.planReview?.sync(state.completedTurn);
     // A message refused before it started is back in the composer instead.
     const retry = !running && context.metadata.requestSent && !context.metadata.restoreDraft;
     // The streamed text is fixed once the review holds it as a version: from
@@ -1237,6 +1241,7 @@
     // Share at the end of a review that may still correct a sentence.
     App.answerCopy?.button?.(answerBody, { eligible: stands && state.completedTurn?.status !== 'pending'
       && Boolean(String(answerBody?.dataset.markdown || '').trim()) });
+    App.planReview?.attach(answerBody, state.completedTurn, { eligible: own && stands && Boolean(String(answerBody?.dataset.markdown || '').trim()) });
     App.agentWatch?.render(answerBody, { key: context.runId,
       proposal: stands && state.completedTurn?.status === 'completed' ? state.completedTurn.agent_watch : null,
       chatId: context.metadata.chatId, turnId: state.completedTurn?.id || state.completedTurn?.turn_id });
@@ -3886,6 +3891,7 @@
     // firebase.js: a chat opened while its newest turn runs elsewhere.
     followRunning,
     tokenBudget: () => App.tokenBudget?.current?.() || null, receiveBudget,
+    refreshBudget: () => refreshBudget(catalogOwner),
     // demo.js: show (true) or release (false) the answer surface for the demo.
     // Returns the activity host for that turn, or null when released.
     demoView: on => {

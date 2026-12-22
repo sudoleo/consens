@@ -12053,7 +12053,10 @@ getrimmt, leer = keine; `reviewer-instructions.js` hält das Feld
 `off` aus; die Seite schickt den Text mit jeder geprüften Nachricht
 (`AgentRequest.reviewer_instructions`), Watch-Läufe lesen ihn mit `reviewers`;
 nur der Systemprompt der Prüfer enthält ihn, der Agent sieht und ändert ihn
-nie; siehe „Anweisung an die Prüfer“ in §4).
+nie; siehe „Anweisung an die Prüfer“ in §4),
+`plan_check_explained` (keine Wahl, steht nicht in Settings: `plan-review.js` setzt sie
+nach der ersten fertigen Gegenprüfung durch consens-Modelle, danach bleibt der Satz unter
+dem Knopf weg).
 **Ausgemustert (2026-10-31):** `agent_preferences` (Antworttiefe, Antwortstart,
 Agent-Freiheit, Antwortprüfung, Way of working, VM) mit dem Vergleichsmodus des
 Agenten: ein alter Tab, der sie noch schickt, bekommt sie einzeln in
@@ -12529,6 +12532,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Prozessspeicher, eine Stunde nach dem Ende. Der Beleg bekommt keinen Fingerabdruck des
   Inhalts. `reviewer_ids` lässt die Modellfamilie der Antwort weg. Kontolöschung:
   `drop_account`. Tests: `tests/test_connect_review.py`, ohne Modellaufruf.
+- Gegenprüfung auf der Seite: `App.planReview` (`static/js/plan-review.js`,
+  `static/css/plan-review.css`). `connect.js` liest `agent_review` eines Turns mit
+  `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
+  `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
+  `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
+  zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
+  Zeile der Antwort. Tests: `tests/js/plan-review.test.mjs`,
+  `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.

@@ -679,9 +679,12 @@
     return { ...only(value, FAILURE), plan, device_name: state.devices.find(item => item.id === device)?.name || "" };
   }
 
-  function readTurn(raw, device) {
+  function readTurn(raw, device, chatId) {
     if (!record(raw)) return null;
-    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent" };
+    // `plan_chat`: where a check of this answer is asked for (plan-review.js).
+    const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: chatId };
+    const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
+    if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
     turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
@@ -717,9 +720,9 @@
     for (const name of ["bookmarks", "pinned"]) {
       if (Array.isArray(raw[name])) data[name] = raw[name].map(item => readEntry(item, device)).filter(Boolean);
     }
-    if (record(raw.turn)) data.turn = readTurn(raw.turn, device);
-    if (record(raw.running)) data.running = readTurn(raw.running, device);
-    if (Array.isArray(raw.turns)) data.turns = raw.turns.map(turn => readTurn(turn, device)).filter(Boolean);
+    if (record(raw.turn)) data.turn = readTurn(raw.turn, device, data.chat_id);
+    if (record(raw.running)) data.running = readTurn(raw.running, device, data.chat_id);
+    if (Array.isArray(raw.turns)) data.turns = raw.turns.map(turn => readTurn(turn, device, data.chat_id)).filter(Boolean);
     if (record(raw.saved_answer)) data.saved_answer = readData(raw.saved_answer, device);
     if (Array.isArray(raw.events)) data.events = readFrames(raw.events, device);
     if (record(raw.reset)) {

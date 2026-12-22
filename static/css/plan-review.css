@@ -1,0 +1,32 @@
+/* The check of an own plan's answer (plan-review.js), in the row under the
+   answer. Its button and its line stand where the notes will: nothing in the
+   row moves from the click to the result. */
+.plan-check { display: contents; }
+.plan-check > * { order: -1; }
+.plan-check-press.connect-btn.is-light { background: var(--raise); box-shadow: none; }
+.plan-check-run { display: inline-flex; align-items: center; gap: 9px; min-height: 36px; color: var(--ink-3); font-size: var(--font-size-sm); }
+.plan-check-stop { color: var(--ink-3); font-size: var(--font-size-sm); }
+.plan-check-stop[aria-disabled] { opacity: 0.45; cursor: default; text-decoration: none; }
+.plan-check-words, .plan-check-hint { color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.45; text-wrap: pretty; }
+.plan-check-words { min-width: 0; padding: 7px 0; }
+.plan-check-hint { margin: 10px 0 0; }
+/* The row without evidence reaches 8px past the text for its glyphs' air. */
+.agent-watch-pill-row > .plan-check > :first-child { margin-left: 8px; }
+.agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
+.agent-review:has(> .plan-check:not(:empty)) > .agent-evidence-links { margin-left: 0; }
+/* One line says that it runs, also once the first notes are there. */
+.agent-review:has(> .plan-check > .plan-check-run) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
+
+@media (max-width: 640px) {
+  .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
+  .plan-check > :is(.plan-check-press, .plan-check-run) { order: 4; margin: -4px 0; }
+  .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
+  .plan-check-run { min-height: 40px; }
+  .plan-check-run, .plan-check-stop, .plan-check-words, .plan-check-hint { font-size: 0.9375rem; }
+  .plan-check > .plan-check-stop { order: 4; margin-left: 16px; }
+  .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 8px 0 0; }
+  /* Who asked for the check is told its result in words, below the row:
+     above it, the answer's end would move. */
+  .agent-review:has(> .plan-check) > .agent-evidence-grid > [data-glyph="clear"] > .consensus-tab-label { display: inline; }
+  .agent-review:has(> .plan-check) > .agent-review-status { order: 8; margin: 8px 0 0; }
+}

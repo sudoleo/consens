@@ -395,8 +395,7 @@ nichts springt.
 | Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen | sonst |
 | Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
 | Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
-| Inhalt | geht durch die Leitung wie jede Nachricht | geht an consens und von dort an die Prüfer |
-| Stand | Programm und Server fertig, Oberfläche offen | Programm und Server fertig, Oberfläche offen |
+| Inhalt | geht durch die Leitung wie jede Nachricht | der Chat bis zu dieser Antwort (Gespräch bis 60.000 Zeichen, Seitenadressen, Dateinamen) geht an consens und von dort an die Prüfer |
 
 Für beide gilt:
 - **Nur auf Klick, je Antwort.** Keine Automatik, keine Einstellung dafür, keine
@@ -405,6 +404,13 @@ Für beide gilt:
   wieder geht. Der Weg über consens steht dann als eigener, benannter Klick daneben.
 - Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
 - Ohne Befund steht dort „Keine Einwände“, auch am Handy in Worten.
+- **Abbruch und Fehler** lassen die Antwort, wie sie ist: Der Knopf steht wieder da,
+  daneben höchstens ein ruhiger Satz mit dem Grund. Kann gerade niemand prüfen
+  (Rechner aus), gibt es keinen Knopf.
+- **Jede Seite, die den Chat zeigt, folgt der laufenden Prüfung selbst**, auch nach
+  Neuladen, Abriss oder am anderen Gerät (`plan-review.js` `follow`): beim eigenen Abo
+  über `/live`, sonst über den Turn; bei consens über `GET …/reviews/{id}`, und fehlt sie
+  dort, fragt sie den Rechner. Eine neue Prüfung beginnt dabei nie.
 - **Das Ergebnis liegt beim Chat auf dem Rechner**, im Turn unter `agent_review`, in
   der Form der vorhandenen Prüfer (`mode: "audit"`). Dieselben Bausteine zeichnen es,
   auf jedem Gerät. Es gehört zu genau diesem Text (`answer_hash`); eine neu erzeugte
@@ -474,10 +480,11 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 ### Durch die Modelle von consens
 
 Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
-Nur beim ersten Mal steht unter dem Knopf „Frage und Antwort gehen dafür an consens.
-Die Prüfung nutzt dein Tageskontingent.“ („Your question and the answer go to consens
-for this. The check uses your daily allowance.“). Der Satz bleibt während dieser
-Prüfung stehen und kommt danach nie wieder; gemerkt wird das am Konto. Ist das
+Nur beim ersten Mal steht unter dem Knopf „Der Chat bis zu dieser Antwort geht dafür
+an consens. Die Prüfung nutzt dein Tageskontingent.“ („The chat up to this answer goes
+to consens for this. The check uses your daily allowance.“). Der Satz bleibt während
+dieser Prüfung stehen und kommt nach der ersten fertigen nie wieder; gemerkt wird das am
+Konto (`plan_check_explained`). Ist das
 Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
 KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
 
@@ -706,7 +713,9 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).
 - Prüfer laufen bei Abo-Nachrichten nie von selbst mit. Eine Prüfung gibt es je
-  Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung).
+  Antwort auf Klick, siehe [Gegenprüfung](#gegenprüfung). Knopf, Verlauf und Gründe
+  stehen in `static/js/plan-review.js` und `static/css/plan-review.css`, das Ergebnis
+  zeichnet `agent-review.js` wie jede Prüfung.
 
 ## Betrieb
 

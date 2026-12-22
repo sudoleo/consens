@@ -132,6 +132,11 @@ class UserSettings(_Strict):
     # (AgentRequest.reviewer_instructions).
     reviewer_instructions: Optional[str] = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)
 
+    # The check of an own plan's answer by consens' models (plan-review.js):
+    # once one is through, the sentence about what it sends stays away, on
+    # every device. No choice of the user, so Settings does not show it.
+    plan_check_explained: Optional[bool] = None
+
     @field_validator("system_prompt")
     @classmethod
     def _system_prompt(cls, value):

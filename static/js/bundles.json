@@ -354,6 +354,10 @@
           "note": "App.connectChats: the chats on the user's computers in the sidebar: their mark and state, and the newest ones kept in this browser. chat-list.js and firebase.js ask it at runtime."
         },
         {
+          "file": "static/js/plan-review.js",
+          "note": "App.planReview: the check of an answer of the user's own plan, by the other plan or by consens' models (docs/connect.md): its button, its progress and its words in the answer's row. Needs App.connect at load; connect.js reads a turn's review with it, agent-chat.js and thread-history.js attach it at runtime, agent-review.js draws what was found."
+        },
+        {
           "file": "static/js/agent-sign-ins.js",
           "note": "App.agentSignIns: the sites the workspace's browser is logged in to, in Settings → Connections. Uses App.httpError, App.readJson, App.userError and App.format (app-text.js); workspace-view.js reloads it after logging out everywhere."
         },

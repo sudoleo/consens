@@ -1,0 +1,219 @@
+// The check of an own plan's answer (static/js/plan-review.js) over the real
+// connect.js: who is offered, what one click sends, and how a check is found
+// again and kept. The page as a whole is in tests/e2e/test_plan_review_frontend.py.
+import { afterEach, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+const CHAT = '1'.repeat(32);
+const TURN = 'a'.repeat(32);
+const DEVICE = 'mac1';
+const REVIEW = `/connect/d/${DEVICE}/agent/chats/${CHAT}/turns/${TURN}/review`;
+const LATER = new Date(Date.now() + 90 * 60e3).toISOString();
+const ANSWER = 'The tower opened in 1925.';
+
+const plan = (more = {}) => ({ state: 'ready', models: [{ id: 'm', label: 'M', default: true }], usage: [], ...more });
+const usedUp = plan({ state: 'limited', usage: [{ window: 'five_hour', used: 1, resets_at: LATER }] });
+const review = (more = {}) => ({ mode: 'audit', status: 'running', source: 'consens', request_id: 'r1', answer_hash: 'h', created_at: new Date().toISOString(),
+  comparisons: [], audit: { reviewers: [] }, ...more });
+const found = { reviewers: [{ provider: 'gemini', provider_label: 'Gemini', model: { model: 'g', label: 'Gemini' }, status: 'completed' }],
+  claims: [{ anchor: ANSWER, audit: true, kind: 'wrong', agree: [], dissent: [{ model: 'Gemini', kind: 'wrong', note: 'It was 1889.', mark: 1 }] }], unplaced: [], process: [] };
+
+let ctx;
+afterEach(() => { ctx?.dom.window.close(); ctx = null; });
+
+/** `answer(method, path, body)` plays the computer and consens: [status, data], or a Response. */
+async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = true, plans = { claude: true, chatgpt: true },
+  answer = () => [404, { code: 'interrupted' }], budget = 'ok', explained, consent = true, saved, history = false } = {}) {
+  const calls = [];
+  const state = { answer, providers, online };
+  const settings = new Map([['plan_check_explained', explained]]);
+  ctx = loadScripts(['static/js/connect.js', 'static/js/plan-review.js'], {
+    body: `<p id="answerStatus"></p><div class="agent-answer"><div id="body" class="${history ? 'thread-history-answer-body' : ''}"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
+    before(w) {
+      w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      w.crypto.randomUUID ??= () => 'r1';
+      w.Response = Response;
+      w.App = {
+        withRequestDeadline: run => run(new AbortController().signal),
+        aiConsent: { ensure: vi.fn(async () => consent), refused: data => data?.error_code === 'ai_consent_required' },
+        userSettings: { get: name => settings.get(name), set: vi.fn((name, value) => { settings.set(name, value); }), onChange() {} },
+        tokenBudget: { view: () => ({ state: budget }), resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse: vi.fn() },
+        agentReview: { render: vi.fn() }, answerCopy: { button: vi.fn() }, agentChat: { render: vi.fn(), pick: () => null, refreshBudget: vi.fn() },
+      };
+      w.fetch = async (url, options = {}) => {
+        const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
+        if (path === '/agent/connect') {
+          return new Response(JSON.stringify({ devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online: state.online, providers: state.providers }] }));
+        }
+        calls.push([method, path, body]);
+        const given = await state.answer(method, path, body);
+        return given instanceof Response ? given : new Response(given[0] === 204 ? null : JSON.stringify(given[1]), { status: given[0] });
+      };
+    },
+  });
+  const { window: w, document: d } = ctx;
+  w.App.connect.setAccess('u1', plans);
+  await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
+  const body = d.getElementById('body');
+  body._copyPill = d.querySelector('.agent-copy-pill');
+  const turn = { id: TURN, status: 'completed', consensus: ANSWER, question: 'When?', plan_chat: `pc_${DEVICE}_${CHAT}`,
+    agent_settings: { model_id: 'plan:chatgpt:m' }, ...(saved ? { agent_review: w.App.planReview.read(saved, ANSWER) } : {}) };
+  const draw = () => { w.App.planReview.sync(turn); w.App.planReview.attach(body, turn, { eligible: true }); };
+  draw();
+  const row = d.querySelector('.agent-watch-pill-row');
+  return { w, d, body, turn, draw, calls, state, settings, row, button: () => row.querySelector('.plan-check-press'),
+    words: () => row.querySelector('.plan-check-words')?.textContent || '', hint: () => d.querySelector('.plan-check-hint')?.textContent || '',
+    running: () => Boolean(row.querySelector('.plan-check-run')) };
+}
+
+const sent = (calls, method, path) => calls.filter(([m, p]) => m === method && p === path);
+
+it.each([
+  ['the other plan, ready on the same computer', {}, 'Have Claude check this', ''],
+  ['consens, when there is no other plan', { providers: { claude: plan({ state: 'absent', models: [] }), chatgpt: plan() } }, 'Have other AIs check this', ''],
+  ['consens by name, when the other plan is used up', { providers: { claude: usedUp, chatgpt: plan() } }, 'Have other AIs check this', /^Claude can check again from /],
+  ['nobody, when the allowance is empty too', { providers: { claude: usedUp, chatgpt: plan() }, budget: 'out' }, undefined, /^Claude can .* From 01:00 you can have other AIs check this answer\.$/],
+  ['nobody, while the computer is away', { online: false }, undefined, ''],
+  ['nobody, once the plan of the answer is closed', { plans: { claude: true } }, undefined, ''],
+])('offers %s', async (_, options, label, words) => {
+  const { button, words: said, calls } = await boot(options);
+  expect(button()?.textContent).toBe(label);
+  if (words) expect(said()).toMatch(words);
+  else expect(said()).toBe('');
+  expect(calls).toEqual([]);
+});
+
+it('leaves an answer of consens and an unfinished one alone', async () => {
+  const { w, body, turn, button } = await boot();
+  w.App.planReview.attach(body, { ...turn, plan_chat: undefined }, { eligible: true });
+  expect(button()).toBeNull();
+  w.App.planReview.attach(body, { ...turn, status: 'failed' }, { eligible: true });
+  expect(button()).toBeNull();
+});
+
+it('writes a check by consens down first, keeps the result with the chat and then clears it there', async () => {
+  let ended = false;
+  const { w, d, turn, calls, state, button, hint, running, settings } = await boot({ providers: { claude: plan({ state: 'absent', models: [] }), chatgpt: plan() } });
+  let id;
+  state.answer = (method, path, body) => {
+    if (method === 'PATCH' && body.review) return [200, { review: { ...body.review, versions: [{ text: ANSWER, hash: 'h' }] } }];
+    if (method === 'PATCH') { id = body.request_id; return [200, { review: review({ request_id: id }), request: { question: 'When?', answer: ANSWER } }]; }
+    if (method === 'DELETE') return [204];
+    return [method === 'POST' ? 202 : 200, { review: review({ request_id: id, ...(ended ? { status: 'succeeded', audit: found } : {}) }) }];
+  };
+  expect(hint()).toContain('The chat up to this answer goes to consens');
+  button().click();
+  button()?.click();
+  await vi.waitFor(() => expect(sent(calls, 'GET', `/agent/connect/reviews/${id}`)).not.toHaveLength(0));
+  expect(calls.slice(0, 2).map(([method, path]) => [method, path])).toEqual([['PATCH', REVIEW], ['POST', '/agent/connect/reviews']]);
+  expect(calls[1][2]).toMatchObject({ review_id: id, written_by: 'chatgpt', request: { answer: ANSWER } });
+  expect(running() && hint() !== '').toBe(true);
+  expect(turn.agent_review).toBeUndefined();
+  expect(settings.get('plan_check_explained')).toBeUndefined();
+  ended = true;
+  await vi.waitFor(() => expect(sent(calls, 'DELETE', `/agent/connect/reviews/${id}`)).toHaveLength(1), { timeout: 5000 });
+  const stored = calls.findIndex(([method, , body]) => method === 'PATCH' && body.review);
+  expect(calls[stored][2].review).not.toHaveProperty('versions');
+  expect(stored).toBeLessThan(calls.findIndex(([method]) => method === 'DELETE'));
+  expect(turn.agent_review).toMatchObject({ status: 'succeeded', versions: [{ text: ANSWER }], audit: { claims: [{ anchor: ANSWER }] } });
+  expect(w.App.agentReview.render).toHaveBeenLastCalledWith(d.getElementById('body'), turn.agent_review, expect.objectContaining({ reveal: true }));
+  expect([running(), hint(), settings.get('plan_check_explained')]).toEqual([false, '', true]);
+  expect(sent(calls, 'POST', '/agent/connect/reviews')).toHaveLength(1);
+}, 10000);
+
+it.each([
+  ['too many at once', 429, { code: 'busy' }, 'There is too much going on right now. Try again in a moment.', true],
+  ['an empty allowance', 403, { error_code: 'token_budget_exhausted' }, 'From 01:00 you can have other AIs check this answer.', false],
+  ['a missing consent', 403, { error_code: 'ai_consent_required' }, '', true],
+])('takes the note back when consens refuses: %s', async (_, status, data, words, again) => {
+  const { button, words: said, state, calls, running } = await boot({ plans: { chatgpt: true } });
+  state.answer = (method, path, body) => (method === 'POST' ? [status, data]
+    : [200, body.code ? { review: null } : { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }]);
+  button().click();
+  await vi.waitFor(() => expect(sent(calls, 'PATCH', REVIEW)).toHaveLength(2));
+  await vi.waitFor(() => expect(running()).toBe(false));
+  expect(calls.at(-1)[2]).toMatchObject({ code: 'not_started' });
+  expect([said(), Boolean(button())]).toEqual([words, again]);
+});
+
+it('lets go of the answer to the click and follows the other plan like any page', async () => {
+  const { button, state, calls, turn } = await boot();
+  const cancel = vi.fn();
+  let id;
+  state.answer = (method, path, body) => {
+    if (method === 'POST') {
+      id = body.client_request_id;
+      return new Response(new ReadableStream({ cancel }), { headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    expect(path).toBe(`/connect/d/${DEVICE}/agent/chats/${CHAT}/live?request_id=${id}&after=0`);
+    return [200, { known: true, done: true, events: [{ seq: 2, type: 'final', data: { review: review({ source: 'plan', request_id: id, status: 'succeeded', audit: found }) } }] }];
+  };
+  button().click();
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe('succeeded'));
+  expect(cancel).toHaveBeenCalled();
+  expect(sent(calls, 'POST', REVIEW)[0][2]).toEqual({ model_id: 'plan:claude:m', reasoning_effort: 'default', client_request_id: id });
+});
+
+it('never clicks for the user: a check the program no longer knows is read from the chat', async () => {
+  const { state, calls, words, button } = await boot({ saved: review({ source: 'plan' }), answer: (method, path) => (path.includes('/live')
+    ? [200, { known: false, events: [] }]
+    : [200, { turns: [{ id: TURN, agent_review: review({ source: 'plan', status: 'failed', audit: { reviewers: [{ status: 'failed', failure: { code: 'interrupted' } }] } }) }] }]) });
+  await vi.waitFor(() => expect(words()).toBe('The check was interrupted.'));
+  expect(button().textContent).toBe('Have Claude check this');
+  expect(calls.every(([method]) => method === 'GET')).toBe(true);
+  expect(state.online).toBe(true);
+});
+
+it.each([
+  ['fetched by another device', 0, review({ status: 'succeeded', audit: found }), 'succeeded', 1],
+  ['lost with a restart', 61e3, review(), undefined, 2],
+])('asks the computer about a check consens does not have: %s', async (_, age, kept, status, patches) => {
+  const since = new Date(Date.now() - age).toISOString();
+  const { calls, turn, words } = await boot({ saved: review({ created_at: since }), answer: (method, path, body) => {
+    if (method === 'GET') return [404, { code: 'interrupted' }];
+    return [200, { review: body.code ? review({ status: 'failed', audit: { reviewers: [{ provider: 'consens', status: 'failed', failure: { code: 'interrupted' } }] } }) : kept }];
+  } });
+  await vi.waitFor(() => expect(sent(calls, 'PATCH', REVIEW)).toHaveLength(patches));
+  await vi.waitFor(() => expect(turn.agent_review?.status).toBe(status));
+  if (!status) await vi.waitFor(() => expect(words()).toBe('The check was interrupted.'));
+});
+
+it('waits a minute before it calls a check lost that another page may just begin', async () => {
+  const { calls, running } = await boot({ saved: review(), answer: method => (method === 'GET' ? [404, { code: 'interrupted' }] : [200, { review: review() }]) });
+  await vi.waitFor(() => expect(sent(calls, 'PATCH', REVIEW)).toHaveLength(1));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(calls.some(([, , body]) => body?.code)).toBe(false);
+  expect(running()).toBe(true);
+});
+
+it('stops at consens, and asks for nothing without a yes to the providers', async () => {
+  const stopped = await boot({ saved: review(), answer: () => [200, { review: review() }] });
+  stopped.row.querySelector('.plan-check-stop').click();
+  await vi.waitFor(() => expect(sent(stopped.calls, 'POST', '/agent/connect/reviews/r1/stop')).toHaveLength(1));
+  ctx.dom.window.close();
+  const refused = await boot({ consent: false });
+  refused.button().click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect([refused.calls, refused.running()]).toEqual([[], false]);
+});
+
+it('believes the computer no more than a model: known fields, no other address than the web', async () => {
+  const { w } = await boot();
+  const read = w.App.planReview.read(review({ status: 'succeeded', html: '<b>', audit: { ...found, feedback: { status: 'running' },
+    claims: [{ ...found.claims[0], kind: 'x', dissent: [{ ...found.claims[0].dissent[0], source: 'javascript:alert(1)', finding: 'f' }] }] } }), ANSWER);
+  expect(read).not.toHaveProperty('html');
+  expect(read.audit).not.toHaveProperty('feedback');
+  expect(read.audit.claims[0].kind).toBe('doubtful');
+  expect(read.audit.claims[0].dissent[0]).not.toHaveProperty('source');
+  expect(read.audit.claims[0].dissent[0]).not.toHaveProperty('finding');
+  for (const wrong of [null, [], { mode: 'x' }, review({ status: 'direct' }), review({ request_id: '' })]) expect(w.App.planReview.read(wrong)).toBeNull();
+});
+
+it('says the sentence under the newest answer only, until the click', async () => {
+  const { hint, button, state, running } = await boot({ history: true, plans: { chatgpt: true } });
+  expect(hint()).toBe('');
+  state.answer = () => new Promise(() => {});
+  button().click();
+  await vi.waitFor(() => expect(running()).toBe(true));
+  expect(hint()).toContain('goes to consens');
+});

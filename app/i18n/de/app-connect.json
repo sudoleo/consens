@@ -226,5 +226,15 @@
   "Nothing is known yet about the limits of your {provider} plan.": "Zu den Limits deines {provider}-Abos gibt es noch keine Angaben.",
   "{percent} of today’s allowance left, full again at {time}": "{percent} des heutigen Kontingents übrig, wieder voll um {time}",
   "{count} of {limit}": "{count} von {limit}",
-  "Limits": "Limits"
+  "Limits": "Limits",
+  "Have {provider} check this": "Von {provider} prüfen lassen",
+  "Have other AIs check this": "Von anderen KIs prüfen lassen",
+  "The chat up to this answer goes to consens for this. The check uses your daily allowance.": "Der Chat bis zu dieser Antwort geht dafür an consens. Die Prüfung nutzt dein Tageskontingent.",
+  "From {time} you can have other AIs check this answer.": "Ab {time} kannst du diese Antwort von anderen KIs prüfen lassen.",
+  "{provider} can check again from {time}.": "{provider} kann ab {time} wieder prüfen.",
+  "There is too much going on right now. Try again in a moment.": "Gerade läuft zu viel gleichzeitig. Versuch es gleich noch einmal.",
+  "This answer is too long to be checked.": "Diese Antwort ist zu lang für eine Prüfung.",
+  "The check was interrupted.": "Die Prüfung wurde unterbrochen.",
+  "No other AI can check this answer right now.": "Gerade kann keine andere KI diese Antwort prüfen.",
+  "The check didn’t work.": "Die Prüfung hat nicht geklappt."
 }

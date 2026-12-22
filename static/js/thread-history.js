@@ -311,6 +311,7 @@
       if (agentTurn) {
         const activity = document.createElement("div");
         activity.className = "agent-answer-activity";
+        window.App.planReview?.sync(turnData);
         window.App.agentActivity?.renderTurn(activity, turnData);
         answer.insertBefore(activity, answerBody);
         // One of the user's own plan has a code instead of a sentence.
@@ -341,6 +342,7 @@
         // Copy for every answer that stands, a stopped one too (answer-copy.js).
         window.App.answerCopy?.button?.(answerBody, { eligible: turnData.status !== "pending"
           && Boolean(String(turnData.consensus || "").trim()) });
+        window.App.planReview?.attach(answerBody, turnData, { eligible: finished });
         // A Watch belongs to the chat (agent_watches.py):
         // its pill stands under the newest answer only, not under each one.
         window.App.watch?.answerButton?.(answerBody, { question: turnData.question, history: true, eligible: false });
