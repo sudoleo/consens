@@ -18,7 +18,8 @@ import { locate, readJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
 import { HERE, WINDOWS, check, family, finish, hand, run, total } from "./measure.mjs";
 
-const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: 1 };
+// The machines of the CI are virtual and shared: they need more time for the same work.
+const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
 const SETTLE = 60;
 const WATCH = 180;
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -97,9 +98,21 @@ async function look(root, wanted = "--window", limit = 30_000) {
   }, limit);
 }
 
+/** What somebody who was not there needs to know when no window came. */
+function report({ server, paths, root, pictures }) {
+  console.log(`asked: ${server.asked.join(" ") || "nothing"}`);
+  console.log(family(root()).map(({ pid, name }) => `${pid} ${name} [${hand("windows", pid)}]`).join("\n") || "the app is not running");
+  if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-4000));
+  if (!WINDOWS) run("/usr/sbin/screencapture", ["-x", path.join(pictures, "screen.png")]);
+}
+
 async function pair({ server, paths, root, pictures, again }) {
   fs.mkdirSync(pictures, { recursive: true });
-  const window = await look(root);
+  // A browser that starts for the first time on a fresh machine takes its time.
+  const window = await look(root, "--window", 90_000).catch((error) => {
+    report({ server, paths, root, pictures });
+    throw error;
+  });
   check("the browser brought the question", server.asked.includes("/app"));
   await sleep(1000);
   hand("picture", window.id, path.join(pictures, "connect.png"));
@@ -144,6 +157,8 @@ function fakeClaude(home) {
 async function pairProgram(program, pictures) {
   const { server, home, paths, env } = await stage();
   if (!WINDOWS) fakeClaude(home);
+  // Builds the helper now: later it would stand still while the browser waits for its page.
+  hand("windows", process.pid);
   const app = spawn(program, [], { env, stdio: "ignore" });
   try {
     await pair({ server, paths, root: () => app.pid, pictures, again: () => spawn(program, [], { env, stdio: "ignore" }) });

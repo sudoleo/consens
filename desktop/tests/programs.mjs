@@ -68,6 +68,8 @@ async function codex() {
   }
   const end = await answer;
   check("Codex answers", end.k === "done", end.k === "done" ? `first word after ${(first / 1000).toFixed(2)} s, at most ${most.toFixed(0)} MB` : JSON.stringify(end));
+  // No account and no question of a person is in here, so what Codex says about itself may be shown.
+  if (end.k !== "done") console.log(session.lines.stderr);
   session.close();
   await session.gone;
 }
