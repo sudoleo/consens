@@ -30,6 +30,8 @@ function place(files = { "a.txt": "one\ntwo\n", "old.txt": "old\n" }, options = 
     },
   };
 }
+/** Back with everything, also what nothing proves to be the AI's. */
+const back = (undo) => undo.apply(CHAT, TURN, false, undo.record(CHAT, TURN)?.files.map((file) => file.path.split(path.sep).join("/")));
 const kinds = (changes) => Object.fromEntries(changes.files.map(({ path: name, kind, kept }) => [name, kept ? `${kind} ${kept}` : kind]));
 const blobs = (dir) => fs.readdirSync(path.join(dir, "places")).flatMap((name) => fs.readdirSync(path.join(dir, "places", name))).filter((name) => name !== "last.json").length;
 
@@ -45,7 +47,7 @@ test("changed, new and deleted files come back, and forth again", async () => {
   assert.deepEqual(kinds(changes), { "a.txt": "changed", "new/deep/b.txt": "added", "old.txt": "deleted", "tool.sh": "deleted" });
   assert.deepEqual([changes.undo, changes.more, changes.files[0].added, changes.files[0].removed], ["ready", 0, 2, 1]);
   assert.deepEqual(undo.diff(CHAT, TURN, 0).lines, [[" ", "one"], ["-", "two"], ["+", "2"], ["+", "three"]]);
-  assert.equal(undo.apply(CHAT, TURN).undo, "undone");
+  assert.equal(back(undo).undo, "undone");
   assert.deepEqual([read("a.txt"), read("old.txt"), fs.existsSync(at("new"))], ["one\ntwo\n", "old\n", false]);
   if (process.platform !== "win32") assert.equal(fs.statSync(at("tool.sh")).mode & 0o777, 0o755);
   assert.equal(undo.apply(CHAT, TURN, true).undo, "ready");
@@ -60,7 +62,7 @@ test("a file somebody changed since stays as it is, and a folder with something 
   write("a.txt", "mine\n");
   write("new/mine.txt", "mine\n");
   write("old.txt", "mine too\n");
-  assert.deepEqual(kinds(undo.apply(CHAT, TURN)), { "a.txt": "changed newer", "new/b.txt": "added", "old.txt": "deleted newer" });
+  assert.deepEqual(kinds(back(undo)), { "a.txt": "changed newer", "new/b.txt": "added", "old.txt": "deleted newer" });
   assert.deepEqual([read("a.txt"), read("old.txt"), read("new/mine.txt"), fs.existsSync(at("new/b.txt"))], ["mine\n", "mine too\n", "mine\n", false]);
 });
 
@@ -83,12 +85,12 @@ test("neither a link nor an exchanged folder leads the way back out of the folde
   fs.symlinkSync(outside, at("gone"));
   fs.rmSync(at("hard.txt"));
   fs.linkSync(path.join(outside, "a.txt"), at("hard.txt"));
-  assert.deepEqual([...new Set(undo.apply(CHAT, TURN).files.map(({ kept }) => kept))], ["newer"]);
+  assert.deepEqual([...new Set(back(undo).files.map(({ kept }) => kept))], ["newer"]);
   assert.deepEqual([fs.readFileSync(path.join(outside, "a.txt"), "utf8"), fs.readdirSync(outside).sort()], ["answer\n", ["a.txt", "secret"]]);
 
   fs.renameSync(folder, `${folder}-moved`);
   fs.symlinkSync(outside, folder);
-  assert.equal(undo.apply(CHAT, TURN), null, "the folder itself is a link now");
+  assert.equal(back(undo), null, "the folder itself is a link now");
   fs.rmSync(folder);
   fs.renameSync(`${folder}-moved`, folder);
 });
@@ -107,21 +109,37 @@ test("a folder exchanged between the look and the write is not written into", po
     }
     return real(file, flags, ...rest);
   };
-  assert.equal(kinds(undo.apply(CHAT, TURN))["sub/a.txt"], "changed newer");
-  assert.equal(fs.readFileSync(path.join(outside, "a.txt"), "utf8"), "answer\n");
+  assert.throws(() => back(undo), (error) => error.code === "undo_failed" && kinds(error.changes)["sub/a.txt"] === "changed failed" && error.changes.undo === "ready");
+  fs.openSync = real;
+  assert.deepEqual([fs.readFileSync(path.join(outside, "a.txt"), "utf8"), fs.readdirSync(outside)], ["answer\n", ["a.txt"]]);
+
+  // Exchanged at the very last moment: what is to be put in its place lies in the real folder only.
+  const last = place({ "sub/a.txt": "one\n" });
+  await last.answer(() => last.write("sub/a.txt", "answer\n"));
+  const rename = fs.renameSync;
+  t.after(() => { fs.renameSync = rename; });
+  fs.renameSync = (from, to) => {
+    if (to === last.at("sub/a.txt")) {
+      rename(last.at("sub"), last.at("sub2"));
+      fs.symlinkSync(outside, last.at("sub"));
+    }
+    return rename(from, to);
+  };
+  assert.throws(() => back(last.undo), { code: "undo_failed" });
+  assert.deepEqual([fs.readFileSync(path.join(outside, "a.txt"), "utf8"), fs.readdirSync(outside)], ["answer\n", ["a.txt"]]);
 });
 
 test("what is too large is named and left alone, and a folder that is too large has a list without a way back", async () => {
   const some = place({ "a.txt": "one\n", "film.bin": "x".repeat(200) }, { limits: { file: 100 } });
   const changes = await some.answer(() => { some.write("a.txt", "two\n"); some.write("film.bin", "y".repeat(200)); });
   assert.deepEqual([changes.undo, kinds(changes)], ["ready", { "a.txt": "changed", "film.bin": "changed large" }]);
-  some.undo.apply(CHAT, TURN);
+  back(some.undo);
   assert.deepEqual([some.read("a.txt"), some.read("film.bin")[0]], ["one\n", "y"]);
   for (const limits of [{ all: 5 }, { files: 1 }, { depth: 0 }]) {
     const all = place({ "a.txt": "one\n", "b/c.txt": "two\n" }, { limits });
     const said = await all.answer(() => all.write("a.txt", "three\n"));
     assert.deepEqual([said.undo, said.note, said.files[0].lines], ["", "large", false], JSON.stringify(limits));
-    assert.equal(all.undo.apply(CHAT, TURN), null);
+    assert.equal(back(all.undo), null);
   }
 });
 
@@ -148,7 +166,7 @@ test("answers that worked in a folder at the same time have a list and no way ba
 
   const later = await answer(() => write("a.txt", "later\n"));
   assert.deepEqual([later.undo, later.note], ["ready", undefined]);
-  undo.apply(CHAT, TURN);
+  back(undo);
   assert.deepEqual([read("a.txt"), read("sub/b.txt")], ["first\n", "both\n"]);
   // A folder beside it has nothing to do with it.
   const beside = place();
@@ -184,11 +202,126 @@ test("on a full disk the answer still comes, without a way back and without losi
   assert.deepEqual([changes.undo, changes.note], ["", "space"]);
   const later = place();
   await later.answer(() => later.write("a.txt", "answer\n"));
-  const real = fs.statfsSync;
-  t.after(() => { fs.statfsSync = real; });
-  fs.statfsSync = () => ({ bavail: 0, bsize: 4096 });
-  assert.equal(kinds(later.undo.apply(CHAT, TURN))["a.txt"], "changed newer");
+  const again = fullDisk(t);
+  assert.throws(() => back(later.undo), (error) => error.code === "undo_failed" && error.changes.undo === "ready");
+  again();
   assert.equal(later.read("a.txt"), "answer\n");
+  assert.equal(back(later.undo).undo, "undone");
+});
+
+test("a disk that fills up while files go back leaves every one of them whole, and says so", async (t) => {
+  const { folder, undo, write, read, at, answer } = place({ "a.txt": "one before\n", "b.txt": "two before\n", "gone/c.txt": "three before\n" });
+  await answer(() => { write("a.txt", "after\n"); write("b.txt", "after\n"); fs.rmSync(at("gone"), { recursive: true }); write("new.txt", "new\n"); });
+  const real = fs.writeSync;
+  t.after(() => { fs.writeSync = real; });
+  let room = 2;
+  fs.writeSync = (...args) => {
+    room -= 1;
+    if (room >= 0) return real(...args);
+    throw Object.assign(new Error("no space"), { code: "ENOSPC" });
+  };
+  assert.throws(() => back(undo), ({ code, changes }) => {
+    assert.deepEqual([code, changes.undo, changes.files.some(({ kept }) => kept)], ["undo_failed", "ready", false]);
+    return true;
+  });
+  assert.deepEqual([read("a.txt"), read("b.txt"), read("new.txt"), fs.readdirSync(folder)], ["after\n", "after\n", "new\n", ["a.txt", "b.txt", "new.txt"]]);
+  fs.writeSync = real;
+  assert.equal(back(undo).undo, "undone");
+  assert.deepEqual([read("a.txt"), read("b.txt"), read("gone/c.txt"), fs.existsSync(at("new.txt"))], ["one before\n", "two before\n", "three before\n", false]);
+});
+
+test("a file that cannot be written is named as such, and the same button tries again", async (t) => {
+  const { undo, write, read, answer, at } = place({ "a.txt": "one\n", "b.txt": "two\n" });
+  await answer(() => { write("a.txt", "after\n"); write("b.txt", "after\n"); });
+  const real = fs.renameSync;
+  t.after(() => { fs.renameSync = real; });
+  fs.renameSync = (from, to) => { if (to === at("b.txt")) throw Object.assign(new Error("held"), { code: "EIO" }); return real(from, to); };
+  assert.throws(() => back(undo), ({ code, changes }) => {
+    assert.deepEqual([code, changes.undo, kinds(changes)], ["undo_failed", "ready", { "a.txt": "changed", "b.txt": "changed failed" }]);
+    return true;
+  });
+  assert.deepEqual([read("a.txt"), read("b.txt")], ["one\n", "after\n"]);
+  fs.renameSync = real;
+  assert.deepEqual([back(undo).undo, read("b.txt")], ["undone", "two\n"]);
+});
+
+test("what nothing proves to be the AI's stays unless the person names it", async () => {
+  const { undo, write, read, at, folder } = place({ "a.txt": "one\n", "both.txt": "one\n", "old.txt": "old\n" });
+  const job = await undo.begin({ chat: CHAT, turn: TURN, folder });
+  const wrote = (name, was, text) => { fs.rmSync(at(name), { force: true }); if (text !== null) write(name, text); undo.wrote(job, [{ path: at(name), was, text }]); };
+  wrote("a.txt", "one\n", "two\n");
+  wrote("new.txt", null, "new\n");
+  wrote("old.txt", "old\n", null);
+  wrote("both.txt", "one\n", "two\n");
+  // The person saves one file of their own meanwhile, and one the AI has just written.
+  write("mine.txt", "mine\n");
+  write("both.txt", "two\nand mine\n");
+  const changes = undo.finish(job);
+  const unsure = ({ files }) => files.filter(({ sure }) => sure === false).map(({ path: name }) => name);
+  assert.deepEqual([changes.files.length, unsure(changes)], [5, ["both.txt", "mine.txt"]]);
+  const undone = undo.apply(CHAT, TURN);
+  assert.deepEqual([undone.undo, kinds(undone)], ["undone", { "a.txt": "changed", "both.txt": "changed unsure", "mine.txt": "added unsure", "new.txt": "added", "old.txt": "deleted" }]);
+  assert.deepEqual([read("a.txt"), read("mine.txt"), read("both.txt"), read("old.txt"), fs.existsSync(at("new.txt"))], ["one\n", "mine\n", "two\nand mine\n", "old\n", false]);
+  // What stayed is not brought back over what somebody has made of it since.
+  write("mine.txt", "mine, later\n");
+  assert.deepEqual(kinds(undo.apply(CHAT, TURN, true)), { "a.txt": "changed", "both.txt": "changed", "mine.txt": "added", "new.txt": "added", "old.txt": "deleted" });
+  assert.deepEqual([read("a.txt"), read("mine.txt")], ["two\n", "mine, later\n"]);
+  undo.apply(CHAT, TURN, false, ["both.txt"]);
+  assert.deepEqual([read("both.txt"), read("mine.txt")], ["one\n", "mine, later\n"]);
+});
+
+test("a folder nobody looked into before the answer is none of its work", posix, async (t) => {
+  const { undo, write, read, at, answer } = place({ Makefile: "all:\n", "dist/keep": "mine\n", "lib/dist/keep": "mine\n", "closed/keep": "mine\n" });
+  t.after(() => fs.chmodSync(at("closed"), 0o755));
+  fs.chmodSync(at("closed"), 0);
+  const changes = await answer(() => {
+    fs.rmSync(at("Makefile"));
+    fs.chmodSync(at("closed"), 0o755);
+    write("dist/keep", "built\n");
+    // And one that was looked into stays so, although something is built there now.
+    write("lib/package.json", "{}\n");
+    write("lib/dist/keep", "built\n");
+  });
+  assert.deepEqual(kinds(changes), { Makefile: "deleted", "lib/dist/keep": "changed", "lib/package.json": "added" });
+  back(undo);
+  assert.deepEqual([read("Makefile"), read("dist/keep"), read("lib/dist/keep"), read("closed/keep")], ["all:\n", "built\n", "mine\n", "mine\n"]);
+});
+
+test("a list that stopped at its limit is no proof that anything is gone", async () => {
+  const { undo, write, read, answer } = place({ "a.txt": "one\n", "b.txt": "two\n" }, { limits: { files: 2 } });
+  const changes = await answer(() => { write("a.txt", "changed\n"); write("a0.txt", "new\n"); });
+  assert.deepEqual([changes.undo, changes.note, kinds(changes)], ["", "large", { "a.txt": "changed", "a0.txt": "added" }]);
+  assert.equal(back(undo), null);
+  assert.equal(read("b.txt"), "two\n");
+});
+
+test("a file of which only the rights changed is listed and gets them back", posix, async () => {
+  const { undo, write, at, answer } = place({ "a.sh": "one\n", "b.sh": "two\n", "c.sh": "three\n" });
+  const rights = () => ["a.sh", "b.sh", "c.sh"].map((name) => (fs.statSync(at(name)).mode & 0o777).toString(8));
+  for (const name of ["a.sh", "b.sh", "c.sh"]) fs.chmodSync(at(name), 0o644);
+  const changes = await answer(() => { fs.chmodSync(at("a.sh"), 0o755); fs.chmodSync(at("b.sh"), 0); write("c.sh", "3\n"); fs.chmodSync(at("c.sh"), 0o700); });
+  assert.deepEqual(changes.files.map(({ path: name, kind, added, lines, rights: both, sure }) => [name, kind, added, lines, both, sure]), [
+    ["a.sh", "changed", 0, false, ["644", "755"], false], ["b.sh", "changed", 0, false, ["644", "000"], false], ["c.sh", "changed", 1, true, ["644", "700"], false],
+  ]);
+  back(undo);
+  assert.deepEqual(rights(), ["644", "644", "644"]);
+  undo.apply(CHAT, TURN, true);
+  assert.deepEqual(rights(), ["755", "0", "700"]);
+  back(undo);
+  // Whoever changed them again since keeps them.
+  undo.apply(CHAT, TURN, true);
+  fs.chmodSync(at("a.sh"), 0o600);
+  assert.equal(kinds(back(undo))["a.sh"], "changed newer");
+  assert.deepEqual(rights(), ["600", "644", "644"]);
+});
+
+test("a file that only got capital letters in its name does not go for good", async () => {
+  const { undo, at, answer, folder, read } = place({ "Notes.txt": "mine\n" });
+  await answer(() => fs.renameSync(at("Notes.txt"), at("notes.txt")));
+  back(undo);
+  assert.deepEqual([fs.readdirSync(folder), read("Notes.txt")], [["Notes.txt"], "mine\n"]);
+  undo.apply(CHAT, TURN, true);
+  assert.deepEqual([fs.readdirSync(folder), read("notes.txt")], [["notes.txt"], "mine\n"]);
 });
 
 test("only what changed is copied again, and old copies go", async () => {
@@ -214,14 +347,14 @@ test("a damaged or foreign record leads nowhere", async () => {
   const record = JSON.parse(fs.readFileSync(file, "utf8"));
   for (const wrong of ["{", "[]", JSON.stringify({ ...record, place: "../../x" }), JSON.stringify({ ...record, files: 1 })]) {
     fs.writeFileSync(file, wrong);
-    assert.equal(undo.apply(CHAT, TURN), null);
+    assert.equal(back(undo), null);
     assert.equal(undo.diff(CHAT, TURN, 0), null);
   }
   assert.ok(fs.existsSync(dir));
 });
 
 test("over the line: the list, the lines and the way back, signed in a folder of the user's own", async (t) => {
-  const { server, app, browser, folder, project: real } = await granted(t);
+  const { server, app, browser, folder, project: real, given } = await granted(t);
   const chat = await newChat(server);
   fs.writeFileSync(path.join(real, "notes.txt"), "mine\n");
   fs.writeFileSync(path.join(real, "alt.txt"), "old\n");
@@ -240,6 +373,9 @@ test("over the line: the list, the lines and the way back, signed in a folder of
   const other = await newChat(server);
   const slow = server.request("POST", "/agent", await browser.sign("POST /agent", question(other, "hush", { project: { id: folder, access: "folder" } })));
   await until(() => app.runs.worksIn(real));
+  for (const name of [given, path.dirname(given), path.join(given, "new")]) assert.ok(app.runs.worksIn(name), name);
+  if (process.platform !== "linux") assert.ok(app.runs.worksIn(given.toUpperCase()));
+  assert.ok(!app.runs.worksIn(path.join(path.dirname(given), "sho")));
   assert.equal((await browser.send(server, `POST ${base}/undo`)).json.code, "busy");
   await app.runs.stop(other, [...app.runs.running.values()][0].request);
   await slow.finish();
@@ -292,7 +428,7 @@ test("files this program writes itself, outside of an answer, have the same way 
   write("c.txt", "somebody else\n");
   const changes = undo.finish(job);
   assert.deepEqual([changes.undo, kinds(changes)], ["ready", { "a.txt": "changed", "new/deep/d.txt": "added", "src/b.txt": "deleted" }], "only what was named");
-  undo.apply(CHAT, TURN);
+  back(undo);
   assert.deepEqual([read("a.txt"), read("src/b.txt"), read("c.txt"), fs.existsSync(at("new"))], ["one\n", "one\n", "somebody else\n", false]);
   undo.apply(CHAT, TURN, true);
   assert.deepEqual([read("a.txt"), read("new/deep/d.txt")], ["two\n", "new\n"]);
@@ -306,7 +442,7 @@ test("files this program writes itself, outside of an answer, have the same way 
   const second = await begin(["a.txt"]);
   write("a.txt", "three\n");
   assert.deepEqual([undo.finish(second).note, undo.finish(beside).note], ["shared", "shared"]);
-  assert.equal(undo.apply(CHAT, TURN), null);
+  assert.equal(back(undo), null);
 });
 
 test("a folder that became a link is neither read nor written for such a file", posix, async () => {
@@ -320,11 +456,92 @@ test("a folder that became a link is neither read nor written for such a file", 
   undo.finish(job);
   fs.rmSync(at("src"), { recursive: true });
   fs.symlinkSync(outside, at("src"));
-  assert.deepEqual(undo.apply(CHAT, TURN).files.map(({ kept }) => kept), ["newer"]);
+  assert.deepEqual(back(undo).files.map(({ kept }) => kept), ["newer"]);
   assert.equal(fs.readFileSync(path.join(outside, "b.txt"), "utf8"), "secret\n");
 });
 
 test("lines that belong together", () => {
   assert.deepEqual(lineDiff("a\nb\nc\n", "a\nx\nc\n").map(([sign, line]) => sign + line), [" a", "-b", "+x", " c"]);
   assert.deepEqual(lineDiff("a\r\nb\r\n", "a\nb\n").map(([sign]) => sign), [" ", " "], "other line ends are no change of the text");
+});
+
+test("what a crash cut off is brought to its end by the next start or the next click", async () => {
+  const { undo, dir, folder, write, read, at, answer } = place({ "a.txt": "one\n", "b.txt": "two\n" });
+  await answer(() => { write("a.txt", "after\n"); write("b.txt", "after\n"); });
+  // The process ends after the first file.
+  const real = undo.settle;
+  let left = 1;
+  undo.settle = (...args) => { left -= 1; if (left < 0) throw new Error("killed"); return real.apply(undo, args); };
+  assert.throws(() => back(undo), /killed/);
+  assert.deepEqual([read("a.txt"), read("b.txt")], ["one\n", "after\n"]);
+  assert.equal(fs.readdirSync(folder).length, 3, "something still lies beside the files");
+  const next = new Undo({ dir });
+  next.resume(() => false);
+  assert.equal(read("b.txt"), "after\n", "not where it is no longer allowed");
+  next.resume(({ folder: where }, chat, turn) => where === folder && chat === CHAT && turn === TURN);
+  assert.deepEqual([read("a.txt"), read("b.txt"), fs.readdirSync(folder)], ["one\n", "two\n", ["a.txt", "b.txt"]]);
+  assert.deepEqual([next.record(CHAT, TURN).state, next.record(CHAT, TURN).intent], ["undone", undefined]);
+  assert.ok(fs.existsSync(at("a.txt")));
+});
+
+test("a turn that could not be saved says how its files really stand", async (t) => {
+  const { server, app, browser, folder, project: real } = await granted(t);
+  const chat = await newChat(server);
+  fs.writeFileSync(path.join(real, "notes.txt"), "mine\n");
+  const { turn } = (await browser.send(server, "POST /agent", question(chat, "edit", { project: { id: folder, access: "folder" } }))).frames.at(-1).data;
+  const base = `/chats/${chat}/turns/${turn.id}`;
+  const write = app.store.write;
+  app.store.write = () => { throw Object.assign(new Error("no"), { code: "EIO" }); };
+  assert.equal((await browser.send(server, `POST ${base}/undo`)).json.changes.undo, "undone");
+  // As after a restart, when only the disk knows.
+  app.store.late.clear();
+  app.store.write = write;
+  const stored = async () => (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns[0].changes.undo;
+  assert.equal(await stored(), "undone");
+  assert.equal((await browser.send(server, `POST ${base}/redo`)).json.changes.undo, "ready");
+  assert.equal(fs.readFileSync(path.join(real, "notes.txt"), "utf8"), "mine\nfrom the answer\n", "ready means it is there again");
+  assert.equal(await stored(), "ready");
+});
+
+test("over the line nobody is asked about what is proven, and the rest has to be named", async (t) => {
+  const { server, browser, folder, project: real } = await granted(t);
+  const project = { id: folder, access: "folder" };
+  const undo = async (text, also) => {
+    const chat = await newChat(server);
+    const { turn } = (await browser.send(server, "POST /agent", question(chat, text, { project }))).frames.at(-1).data;
+    return [turn.changes, await browser.send(server, `POST /chats/${chat}/turns/${turn.id}/undo`, also && { also })];
+  };
+  const [proven, done] = await undo("edit");
+  assert.deepEqual([proven.files.some(({ sure }) => sure === false), fs.readdirSync(real)], [false, []]);
+  assert.equal(done.json.changes.undo, "undone");
+  const [changes, kept] = await undo("edit silent");
+  assert.deepEqual(changes.files.map(({ sure }) => sure), [false, false]);
+  assert.deepEqual([...new Set(kept.json.changes.files.map((file) => file.kept))], ["unsure"]);
+  assert.equal(fs.readFileSync(path.join(real, "new/neu.txt"), "utf8"), "new\n");
+  fs.rmSync(path.join(real, "new"), { recursive: true });
+  assert.equal((await undo("edit silent", ["../../etc/hosts"]))[1].status, 422);
+  fs.rmSync(path.join(real, "new"), { recursive: true });
+  const [, named] = await undo("edit silent", ["new/neu.txt"]);
+  assert.deepEqual(named.json.changes.files.map((file) => [file.path, file.kept]), [["new/neu.txt", undefined], ["notes.txt", "unsure"]]);
+  assert.equal(fs.existsSync(path.join(real, "new")), false);
+});
+
+test("a Stop while the copy is made puts no attachment into the folder", async (t) => {
+  const { server, app, browser, folder, project: real } = await granted(t);
+  const chat = await newChat(server);
+  const file = "d".repeat(32);
+  await server.ask("PUT", `/files/${chat}/${file}?name=plan.txt`, Buffer.from("plan"), { type: "application/octet-stream" });
+  const begin = app.undo.begin;
+  let go;
+  app.undo.begin = async (job) => { await new Promise((resolve) => { go = resolve; }); return begin.call(app.undo, job); };
+  const body = question(chat, "hi", { project: { id: folder, access: "folder" }, file_ids: [file] });
+  const answer = server.request("POST", "/agent", await browser.sign("POST /agent", body));
+  await until(() => go);
+  await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+  go();
+  assert.equal((await answer.finish()).frames.at(-1).data.code, "cancelled");
+  assert.deepEqual([fs.readdirSync(real), app.undo.jobs.size, app.runs.idle], [[], 0, true]);
+  app.undo.begin = begin;
+  const { turn } = (await browser.send(server, "POST /agent", { ...body, client_request_id: "again" })).frames.at(-1).data;
+  assert.deepEqual(turn.changes.files.filter(({ path: name }) => name.startsWith("plan")).map(({ kind, sure }) => [kind, sure]), [["added", undefined]], "proven, because this program put it there");
 });

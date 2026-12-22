@@ -10,12 +10,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from anyio.to_thread import run_sync
 from cachetools import TTLCache
@@ -93,21 +91,6 @@ def _program_version() -> str:
 
 
 PROGRAM_VERSION = _program_version()
-
-
-def _app_downloads() -> dict[str, str]:
-    """Where the program is offered as an app, per system. A wrong address
-    counts as none: people install what they find there."""
-    found = {}
-    for system in ("mac", "mac_intel", "windows"):
-        url = os.environ.get(f"CONNECT_APP_{system.upper()}_URL", "").strip()
-        try:
-            parts = urlsplit(url)
-        except ValueError:
-            continue
-        if parts.scheme == "https" and parts.hostname and "@" not in parts.netloc and not re.search(r"\s", url):
-            found[system] = url
-    return found
 
 
 class BrowserKey(BaseModel):
@@ -233,7 +216,7 @@ def list_computers(request: Request):
             line.refreshed = time.monotonic()
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
-            "apps": _app_downloads(), "mail": mailer.is_configured(),
+            "apps": connect_access.app_downloads(), "mail": mailer.is_configured(),
             # Whoever may use a plan may read its guide /help/connect, also before it is public (pages.py).
             **({"help": True} if providers else {})}
 
@@ -294,6 +277,18 @@ def pairing_status(request: Request, pairing_id: str):
         return devices.pairing_status(uid, pairing_id)
     except Exception as exc:
         raise _unavailable("pairing status", exc) from None
+
+
+@router.delete("/agent/connect/pairings/{pairing_id}")
+@limiter.limit("30/minute")
+def cancel_pairing(request: Request, pairing_id: str):
+    """Whoever closes the page takes the code back. Also while the plans are closed."""
+    uid = _account(request)
+    try:
+        devices.cancel_pairing(uid, pairing_id)
+    except Exception as exc:
+        raise _unavailable("pairing", exc) from None
+    return {"status": "cancelled"}
 
 
 @router.patch("/agent/connect/devices/{device_id}")

@@ -121,6 +121,8 @@ dialog.modal.connect-dialog.approve-dialog > .modal-content.connect-sheet { heig
 .connect-access-words small { display: block; color: var(--ink-3); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .connect-access-entry > .connect-link { flex: none; color: var(--ink-3); }
 
+.is-plain .agent-hold-where { margin: 8px 0 0; color: var(--ink-3); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+
 @media (forced-colors: active) {
   .agent-hold .agent-hold-card.is-plain { border: 1px solid CanvasText; }
   .is-plain .agent-hold-evidence-text, .is-plain .agent-ask-choice, .agent-ask-row-check { border: 1px solid ButtonText; }

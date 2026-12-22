@@ -1,0 +1,218 @@
+"""Files returned by a subscription stay on the computer's own routes."""
+import pytest
+from playwright.sync_api import expect
+
+from test_connect_frontend import MAC, DESKTOP, PHONE, PHONE_DARK, SOL, Computer, ask, device, frame, open_app, pick, shot, suffix, turn
+from test_phase4_frontend import phase4_server, _json  # noqa: F401
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK])
+def test_work_continues_after_the_first_words_while_the_computer_draws(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.emulate_media(reduced_motion="no-preference")
+        pick(page, SOL)
+        ask(page, "Zeichne einen Pelikan auf einem Fahrrad als SVG.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        dots = page.locator("#agentAnswer .agent-answer-pending")
+        expect(dots).to_be_hidden()
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        frame(page, "delta", text="Ich zeichne den Pelikan als Vektorillustration.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Vektorillustration")
+        expect(dots).to_be_visible()
+        expect(dots).to_have_css("opacity", "1")
+        expect(dots).to_be_in_viewport()
+        expect(dots).to_have_attribute("aria-hidden", "true")
+        assert dots.evaluate("""el => {
+          const text = document.getElementById('agentAnswerBody').getBoundingClientRect();
+          const box = el.getBoundingClientRect();
+          const animations = el.getAnimations({subtree:true}).filter(a => a.animationName === 'consensusLoaderDots');
+          window.firstDot = animations[0];
+          return box.top >= text.bottom && Math.abs(box.left - text.left) < 2 && animations.length === 4
+            && animations.every(a => a.playState === 'running');
+        }""")
+        shot(page, f"zeichnung-{suffix(view)}")
+        frame(page, "delta", text=" Das Fahrrad wird mintgrün.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("mintgrün")
+        assert dots.evaluate("el => el.getAnimations({subtree:true}).includes(window.firstDot)")
+        for mode, colors in [("reduce", "none"), ("no-preference", "active")]:
+            page.emulate_media(reduced_motion=mode, forced_colors=colors)
+            expect(dots.locator("span").first).to_have_css("animation-name", "none")
+            expect(dots).to_be_visible()
+        page.emulate_media(reduced_motion="no-preference", forced_colors="none")
+        # Connect moves the preamble into history when the tool starts.
+        frame(page, "activity", version=1, step_id="completion:0", kind="status", id="completion:0/retract",
+              status="working", clear_response=True)
+        frame(page, "activity", version=1, step_id="completion:0", kind="progress", id="completion:0/note",
+              text="Ich zeichne den Pelikan als Vektorillustration. Das Fahrrad wird mintgrün.")
+        tool = dict(version=1, step_id="completion:0:draw", kind="tool", id="completion:0:draw/tool",
+                    name="vm_write_file", path="pelikan.svg")
+        frame(page, "activity", **tool, status="running")
+        expect(dots).to_be_hidden()
+        expect(page.locator("#agentAnswerActivity .agent-current-status")).to_contain_text("pelikan.svg")
+        frame(page, "activity", **tool, status="succeeded")
+        frame(page, "delta", text="Hier ist")
+        expect(dots).to_be_visible()
+        answer = turn(1, body["question"], "Hier ist die Zeichnung.", id="d" * 32, client_request_id=body["client_request_id"])
+        computer.turns[chat] = [answer]
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hier ist die Zeichnung.")
+        expect(dots).to_be_hidden()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE])
+def test_chatgpt_files_in_the_answer_and_saved_chat(browser, phase4_server, view):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        pick(page, SOL)
+        ask(page, "Draw a circle and give me its data.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        answer = turn(1, body["question"], "Here are both files.", client_request_id=body["client_request_id"])
+        computer.turns[chat] = [answer]
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        drawing = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><circle cx="40" cy="20" r="15"/></svg>'
+        csv = b"radius\n15\n"
+        files = [{"id": char * 32, "name": name, "kind": "vm_file", "mime": mime, "status": "ready",
+                  "turn_id": answer["id"], "size": len(data)}
+                 for char, name, mime, data in [("a", "circle.svg", "image/svg+xml", drawing), ("b", "data.csv", "text/csv", csv)]]
+        page.route(base, lambda route: _json(route, {"files": files}))
+        if view == PHONE:
+            # Even a chat with a cached empty list must retry a failed refresh.
+            page.route(base, lambda route: route.abort(), times=1)
+        page.route(base + "/" + files[0]["id"], lambda route: route.fulfill(body=drawing, content_type="application/octet-stream"))
+        page.route(base + "/" + files[1]["id"], lambda route: route.fulfill(body=csv, content_type="text/csv"))
+        frame(page, "accepted", chat_id=chat, turn_id=answer["id"])
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("window.__end()")
+        picture = page.locator("#agentAnswer .agent-vm-picture")
+        expect(picture).to_be_visible()
+        expect(picture.locator("img")).to_have_attribute("alt", "circle.svg")
+        page.wait_for_function("() => document.querySelector('.agent-vm-picture img')?.naturalWidth > 0", timeout=5000)
+        picture.locator(".agent-vm-picture-open").click()
+        expect(page.locator("#attachmentViewerBody .attachment-viewer-image")).to_be_visible()
+        page.keyboard.press("Escape")
+        row = page.locator("#agentAnswer .agent-file-row")
+        expect(row).to_contain_text("data.csv")
+        with page.expect_download(timeout=5000) as download:
+            row.locator(".agent-files-icon-btn").click()
+        assert download.value.path().read_bytes() == csv
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        expect(picture).to_be_visible()
+        page.wait_for_function("() => document.querySelector('.agent-vm-picture img')?.naturalWidth > 0", timeout=5000)
+        expect(row).to_contain_text("data.csv")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_show_it_here_reuses_the_existing_picture_from_this_chat(browser, phase4_server, interrupted):
+    chat = "a" * 32
+    first = turn(1, "Zeichne den Pelikan.", "Hier ist die Datei.")
+    second = turn(2, "Zeig sie mir hier.", "![Pelikan auf dem Fahrrad](Pelikan-auf-Radtour.svg)")
+    computer = Computer(device(), turns={chat: [first, second]})
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        drawing = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 40"><circle cx="40" cy="20" r="15"/></svg>'
+        name = "Pelikan-auf-Radtour.svg"
+        file = {"id": "c" * 32, "name": name, "kind": "vm_file", "mime": "image/svg+xml", "status": "ready",
+                "turn_id": first["id"], "size": len(drawing), "origin": {"source": "vm", "path": name}}
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.route(base, lambda route: _json(route, {"files": [file]}))
+        def serve_picture(route):
+            if interrupted and not restored:
+                return route.abort()
+            return route.fulfill(body=drawing, content_type="application/octet-stream")
+
+        restored = False
+        page.route(base + "/" + file["id"], serve_picture)
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        expect(page.locator("#threadHistory .agent-vm-picture")).to_have_count(1)
+        picture = page.locator("#agentAnswer .agent-vm-picture")
+        expect(picture).to_have_count(1)
+        picture.scroll_into_view_if_needed()
+        if interrupted:
+            expect(picture.locator(".agent-vm-picture-failed")).to_be_visible()
+            computer.devices[0]["online"] = False
+            page.evaluate("() => App.connect.load({ force: true })")
+            expect(page.locator("#questionInput")).to_have_attribute("placeholder", "MacBook Pro ist nicht erreichbar.")
+            computer.devices[0]["online"] = restored = True
+        page.wait_for_function("() => document.querySelector('#agentAnswer .agent-vm-picture img')?.naturalWidth > 0", timeout=7000)
+        expect(page.locator("#agentAnswer .blocked-remote-image")).to_be_hidden()
+        assert not any(name in url for url in requests)
+        picture.locator(".agent-vm-picture-open").click()
+        expect(page.locator("#attachmentViewerBody .attachment-viewer-image")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_html_from_computer_runs_in_the_written_page_sandbox(browser, phase4_server):
+    chat = "a" * 32
+    answer = turn(1, "Make a page", "Here it is.")
+    computer = Computer(device(), turns={chat: [answer]})
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        source = b'\xef\xbb\xbf<button onclick="this.textContent=42">Run</button>'
+        file = {"id": "c" * 32, "name": "example.html", "kind": "vm_file", "mime": "text/html", "status": "ready",
+                "turn_id": answer["id"], "size": len(source)}
+        page.route(base, lambda route: _json(route, {"files": [file]}))
+        page.route(base + "/" + file["id"], lambda route: route.fulfill(body=source, content_type="application/octet-stream"))
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        page.locator(".agent-page").scroll_into_view_if_needed(timeout=5000)
+        expect(page.locator(".agent-page-frame")).to_have_attribute("sandbox", "allow-scripts")
+        expect(page.locator(".agent-page-frame")).to_have_attribute("src", "/agent/pages/written")
+        button = page.frame_locator(".agent-page-frame").frame_locator("iframe").locator("button")
+        button.click(timeout=5000)
+        expect(button).to_have_text("42")
+        expect(page.locator(".agent-page-stage")).to_have_class("agent-page-stage is-fitted")
+        page.locator(".agent-page-open").click()
+        expect(page.frame_locator(".attachment-viewer-frame").frame_locator("iframe").locator("button")).to_have_text("Run")
+        with page.expect_download(timeout=5000) as download:
+            page.locator("#attachmentViewerBody .attachment-viewer-action").click()
+        assert download.value.path().read_bytes() == source
+    finally:
+        context.close()
+
+
+def test_slow_list_after_follow_up_belongs_to_the_original_answer(browser, phase4_server):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        pick(page, SOL)
+        ask(page, "Make a CSV.")
+        body = page.evaluate("window.__asked[0].body")
+        chat = body["chat_id"]
+        answer = turn(1, body["question"], "Done.", client_request_id=body["client_request_id"],
+                      agent_activity=[{"id": "share", "kind": "tool", "status": "succeeded", "name": "vm_share_file"}])
+        computer.turns[chat] = [answer]
+        base = f"**/connect/d/{MAC}/files/{chat}"
+        file = {"id": "a" * 32, "name": "late.csv", "kind": "vm_file", "mime": "text/csv", "status": "ready",
+                "turn_id": answer["id"], "size": 5}
+        held = []
+        page.route(base, lambda route: held.append(route))
+        frame(page, "accepted", chat_id=chat, turn_id=answer["id"])
+        frame(page, "final", response=answer["consensus"], turn=answer, chat_id=chat, turn_id=answer["id"],
+              bookmark_meta=computer.chats[0])
+        page.evaluate("() => { __end(); window.__frame = null; }")
+        page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
+        ask(page, "Now explain it.")
+        expect(page.locator("#threadHistory")).to_contain_text("Done.")
+        assert len(held) == 1
+        _json(held[0], {"files": [file]})
+        expect(page.locator("#threadHistory .agent-file-row")).to_contain_text("late.csv")
+        expect(page.locator("#agentAnswer .agent-file-row")).to_have_count(0)
+    finally:
+        context.close()

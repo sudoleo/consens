@@ -133,6 +133,9 @@ def test_retention_loop_runs_cleanup_before_first_sleep(monkeypatch):
     from app.services import sign_in_links
     monkeypatch.setattr(sign_in_links, "cleanup_expired",
         lambda: calls.append("sign_in_links") or 3)
+    from app.services import connect_devices
+    monkeypatch.setattr(connect_devices, "cleanup_expired_pairings",
+        lambda: calls.append("connect_pairings") or 2)
 
     async def stop_after_first_tick(seconds):
         raise asyncio.CancelledError
@@ -147,7 +150,7 @@ def test_retention_loop_runs_cleanup_before_first_sleep(monkeypatch):
 
     asyncio.run(exercise())
     assert calls == ["pending", "receipts", "shares", "work_logs", "temporary_chats", "chat_deletions", "memory",
-                     "memory_changes", "outbox", "sign_in_links"]
+                     "memory_changes", "outbox", "sign_in_links", "connect_pairings"]
     health = background_tasks.task_health_snapshot()["retention-maintenance"]
     assert health["details"] == {
         "expired_pending_deleted": 2,
@@ -165,6 +168,7 @@ def test_retention_loop_runs_cleanup_before_first_sleep(monkeypatch):
         "notification_outbox_deleted": 8,
         "workspace_trails_deleted": 0,
         "sign_in_links_deleted": 3,
+        "connect_pairings_deleted": 2,
     }
 
 

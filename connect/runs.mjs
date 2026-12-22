@@ -12,8 +12,8 @@ import { FAILURES, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.
 import { above, keyed, publicProject } from "./access.mjs";
 import { Holds } from "./holds.mjs";
 import { instructions, projectRules, withHistory } from "./instructions.mjs";
-import { within } from "./places.mjs";
-import { deriveTitle } from "./store.mjs";
+import { overlap } from "./places.mjs";
+import { deriveTitle, sessionsOf } from "./store.mjs";
 import { keptFiles } from "./text.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
@@ -79,7 +79,7 @@ export class Runs {
 
   /** Whether an answer works in this folder, above it or in it. */
   worksIn(folder) {
-    return [...this.running.values()].some((run) => run.folder && (within(run.folder, folder) || within(folder, run.folder)));
+    return [...this.running.values()].some((run) => run.folder && overlap(run.folder, folder));
   }
 
   /** Every run begins here, an answer or a review: `run.work` does it and ends it. */
@@ -89,7 +89,7 @@ export class Runs {
     run.finished = run.work();
   }
 
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "" }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, place = { id: "", name: "", access: "own", path: "" }, device = "", signed = false }) {
     const now = new Date().toISOString();
     let chat = this.store.get(chatId);
     const { path: folder, ...project } = place;
@@ -108,7 +108,7 @@ export class Runs {
     };
     this.store.saveTurn(turn);
     chat = {
-      ...chat, project, ...(keyed({ ...chat, project }) ? { keyed: true } : {}), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
+      ...chat, project, ...(keyed({ ...chat, project }) ? { keyed: true } : {}), signed: signed && (!chat.turn_count || chat.signed === true), title: chat.title || deriveTitle(question), query: question.slice(0, LISTED_QUESTION).toWellFormed(), updated_at: now, turn_count: position, turns: [...chat.turns, turn.id], running: position,
       model_label: label, attachment_count: files.length, provider: chat.answered ? chat.provider : provider,
     };
     this.store.save(chat);
@@ -151,13 +151,25 @@ export class Runs {
       const { turn, place } = run;
       const folder = place.path || this.folder(run.chat);
       run.folder = folder;
-      const copy = async () => { run.changing = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: () => Boolean(run.stopping || run.over) }); if (run.over) this.undo?.finish(run.changing); };
+      const ended = () => Boolean(run.stopping || run.over);
+      this.intact(run);
+      const copy = async () => {
+        const job = await this.undo?.begin({ chat: run.chat, turn: turn.id, folder, over: ended });
+        if (run.over) this.undo?.finish(job);
+        else run.changing = job;
+      };
+      const stopped = () => this.end(run, { k: "failed", code: run.stopping || "interrupted" });
       // In a folder of the person's own, an attachment is a change like any other and goes with the rest.
       if (place.path) await copy();
+      if (ended()) return stopped();
+      this.intact(run);
       for (const file of turn.attachments || []) {
-        file.placed = placeAttachment(folder, file, this.store.path(run.chat, "files", file.id));
+        const source = this.store.path(run.chat, "files", file.id);
+        file.placed = placeAttachment(folder, file, source);
+        if (run.changing) this.undo.wrote(run.changing, [{ path: file.placed, was: null, text: fs.readFileSync(source) }]);
       }
       if (!place.path) await copy();
+      if (ended()) return stopped();
       const before = place.path ? null : snapshot(folder);
       let result = await this.ask(run, folder);
       // The provider no longer has its own record of this chat. Nothing ran, so the history here takes its place.
@@ -166,16 +178,22 @@ export class Runs {
         this.discard(run.entry);
         result = await this.ask(run, folder);
       }
+      if (run.over) return undefined;
       // What the provider said last counts for its plan, whatever ends the answer itself.
       run.said = result;
       if (run.stopping) result = { ...result, k: "failed", code: run.stopping };
       if (result.k === "done" && result.text && !run.turn.assistant_response) run.writer.text(result.text);
       if (before) this.collect(run, folder, before);
-      this.end(run, result);
+      return this.end(run, result);
     } finally {
       clearInterval(saving);
       run.release();
     }
+  }
+
+  /** The copy, a place in the queue and a sign-in all take time, and the folder can be another one afterwards. */
+  intact({ place }) {
+    if (!this.access.intact(place)) throw Object.assign(new Error("folder"), { code: "folder_gone" });
   }
 
   showHold(run, hold, { id, state, ...more }) {
@@ -202,9 +220,11 @@ export class Runs {
     const run = this.running.get(chatId);
     if (!run?.holds || run.request !== request || run.stopping) return "gone";
     // The same click again, because its first answer got lost on the way.
-    if (run.decided?.id === id && run.decided.action === answer.action) return "";
+    const { action, choice, choices, text } = answer;
+    const said = JSON.stringify([id, action, choice, choices, action === "steer" ? text : undefined]);
+    if (run.decided === said) return "";
     const wrong = run.holds.decide(id, answer);
-    if (!wrong) run.decided = { id, action: answer.action };
+    if (!wrong) run.decided = said;
     return wrong;
   }
 
@@ -223,13 +243,20 @@ export class Runs {
     if (this.warm?.chat === chatId && above(this.warm.place.access, access)) this.closeWarm();
   }
 
+  /** Somebody said something in this chat without a signature. It stays on the access it has. */
+  unsigned(chatId) {
+    const chat = this.store.get(chatId);
+    if (chat?.signed) this.store.save({ ...chat, signed: false });
+  }
+
   folder(chatId) {
     const chat = this.store.get(chatId);
     if (chat.folder && openWorkspace(this.files, chat.folder)) return chat.folder;
     const folder = createWorkspace(this.files, chat.title);
     // A provider's session belongs to the folder it began in.
     this.closeWarm();
-    this.store.save({ ...this.store.get(chatId), folder, sessions: {} });
+    const now = this.store.get(chatId);
+    this.store.save({ ...now, folder, sessions: {}, past: sessionsOf(now) });
     return folder;
   }
 
@@ -240,13 +267,20 @@ export class Runs {
 
   remember(chatId, provider, session) {
     const chat = this.store.get(chatId);
-    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session } });
+    if (chat) this.store.keep({ ...chat, sessions: { ...chat.sessions, [provider]: session }, past: sessionsOf(chat) });
+  }
+
+  /** Known as soon as the provider program says so: cut off before its end, its record is there all the same. */
+  began(chatId, provider, id, origin) {
+    const chat = this.store.get(chatId);
+    const past = chat ? sessionsOf(chat) : [];
+    if (chat && !past.some((known) => known.id === id && known.origin === origin)) this.store.keep({ ...chat, past: [...past, { provider, id, origin }] });
   }
 
   async ask(run, folder) {
     const { chat: chatId, provider, model, effort, turn, place } = run;
     const commands = this.commands(provider, place.access);
-    const key = JSON.stringify([chatId, provider, model, effort, commands, place.access, folder]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, place.access, folder]);
     const origin = this.origin(provider, folder, commands);
     const { sessions, folder: own } = this.store.get(chatId);
     const before = sessions[provider];
@@ -260,11 +294,18 @@ export class Runs {
       this.closeWarm();
       const profile = { ...await this.readProfile(), ...(run.timezone ? { timezone: run.timezone } : {}) };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      this.intact(run);
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
       entry = { key, chat: chatId, provider, tmp, place, session: null };
       const opening = this.drivers[provider].open({
         chat: chatId, workspace: folder, tmp, model, effort, commands, access: place.access, session: known?.id || "",
-        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [] }), home: this.store.path(chatId),
+        instructions: instructions({ profile, commands, access: place.access, rules: place.path ? projectRules(folder) : [], model, label: turn.agent_settings.label }), home: this.store.path(chatId),
+        // A final usage notice can share the stdout chunk with turn/completed,
+        // before the promise continuation moves the session into warm.
+        onIdleLimits: (windows) => {
+          const active = this.running.get(chatId);
+          if (this.warm === entry || (active?.entry === entry && !active.stopping)) this.onLimits(provider, windows);
+        },
       }).then((session) => { entry.session = session; });
       // Opening may mean downloading Codex or waiting for a sign-in. Stop does not wait for that.
       await Promise.race([opening, run.halted]).catch((error) => {
@@ -281,6 +322,12 @@ export class Runs {
       this.discard(entry);
       return { k: "failed", code: "interrupted" };
     }
+    try {
+      this.intact(run);
+    } catch (error) {
+      this.discard(entry);
+      throw error;
+    }
     run.session = entry.session;
     run.entry = entry;
     if (run.stopping) return { k: "failed", code: run.stopping };
@@ -292,12 +339,19 @@ export class Runs {
     const attached = (turn.attachments || []).map((file) => ({ name: file.placed, source: this.store.path(chatId, "files", file.id) }));
     const asked = attached.length ? `${turn.question}\n\n[Attached files in the working folder: ${attached.map((file) => file.name).join(", ")}]` : turn.question;
     // The files are not as the provider left them, and it would build on what is no longer there.
-    const undone = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1))?.changes?.undo === "undone";
+    const last = turn.position > 1 && this.store.shown(() => this.store.turn(chatId, turn.position - 1));
+    const changes = last?.changes && this.undo ? this.undo.shown(last).changes : null;
+    const undone = changes?.undo === "undone" || changes?.files.some(({ kept }) => kept === "failed");
     const question = undone ? `[The person took back the file changes of the answer before this message.]\n\n${asked}` : asked;
     const asking = entry.session.ask(withHistory(missed, question), (event) => {
       run.heard = Date.now();
       if (event.k === "limits") this.onLimits(provider, event.windows);
-      if (run.over || event.k === "limits") return;
+      if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      if (run.over || event.k === "limits" || event.k === "session") return;
+      if (event.k === "wrote") {
+        if (run.changing) this.undo.wrote(run.changing, event.steps);
+        return;
+      }
       if (event.k === "note") this.delivered(run, event.id);
       run.writer.handle(event);
     }, { attachments: attached, hold: (request, withdrawn) => run.holds.ask(request, withdrawn) });
@@ -307,6 +361,7 @@ export class Runs {
     }));
     const result = await Promise.race([asking, given]);
     if (result.session) {
+      this.began(chatId, provider, result.session, folder);
       const read = result.k === "done" || result.code === "cancelled";
       this.remember(chatId, provider, { id: result.session, origin, seen: read ? turn.position : known?.seen || 0 });
     }
@@ -432,7 +487,11 @@ export class Runs {
   close(chat, turn, failure) {
     const now = new Date().toISOString();
     turn.updated_at = now;
-    for (const item of turn.agent_activity) if (item.kind === "tool" && item.status === "running") item.status = failure ? "cancelled" : "succeeded";
+    for (const item of turn.agent_activity) {
+      if (item.kind === "tool" && item.status === "running") item.status = failure ? "cancelled" : "succeeded";
+      // Only after a crash: nobody can answer it any more.
+      if (item.kind === "hold" && item.state === "waiting") item.state = "over";
+    }
     if (failure) {
       const code = FAILURES[failure.code] ? failure.code : "provider_error";
       const resetsAt = iso(failure.resets_at);

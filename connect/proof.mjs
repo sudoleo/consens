@@ -48,6 +48,17 @@ export function drawCode() {
   return `${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
 
+/**
+ * Beside the line for the terminal on the page, and in the terminal. consens
+ * draws the code after it has the key, so no outsider can look for a key with
+ * a wanted number.
+ */
+export function pairingNumber(code, key) {
+  const hash = createHash("sha256").update(JSON.stringify(["consens-pair-1", code, key])).digest();
+  const digits = String(hash.readUIntBE(0, 6) % 100_000_000).padStart(8, "0");
+  return `${digits.slice(0, 4)} ${digits.slice(4)}`;
+}
+
 /** What a browser signs: this computer, this request, this text, once. */
 export function signedText({ device, action, body, proof }) {
   return JSON.stringify(["consens-access-1", device, action, proof.key, proof.at, proof.nonce, JSON.stringify(body)]);

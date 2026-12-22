@@ -256,6 +256,18 @@ def test_the_browser_that_connects_a_computer_is_named_to_it_and_to_nobody_else(
         assert server.client.post("/agent/connect/pairings", headers=headers(), json={"key": wrong}).status_code == 422
 
 
+def test_closing_the_page_takes_the_code_and_the_name_back(server):
+    key = {"spki": "A" * 122 + "==", "name": "Annas iPhone"}
+    made = server.client.post("/agent/connect/pairings", headers=headers(), json={"key": key}).json()
+    address = f"/agent/connect/pairings/{made['pairing_id']}"
+    assert server.client.delete(address).status_code == 401
+    assert "Annas iPhone" in repr(server.db.__dict__)
+    for _ in range(2):
+        assert server.client.delete(address, headers=headers()).json() == {"status": "cancelled"}
+    assert "Annas iPhone" not in repr(server.db.__dict__)
+    assert server.client.post("/connect/pair/inspect", json={"code": made["code"]}).status_code != 200
+
+
 def test_the_list_says_whether_a_program_can_work_on_projects(server):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={"access": 1})
@@ -920,6 +932,20 @@ def test_a_full_disk_is_said_by_its_name(server):
     start_stream(computer, lambda number: computer.send(t="end", id=number, error="disk_full"))
     with stream(server, computer) as answer:
         assert '"code": "disk_full"' in "".join(answer.iter_text())
+
+
+def test_what_the_computer_says_about_a_folder_arrives_by_its_name(server):
+    computer = server.connected()
+    for code in ("folder_gone", "folder_needed", "chat_unsigned", "undo_failed", "hold_over"):
+        asked = server.ask(computer, "POST", "chats", json={})
+        computer.answer(computer.request()[0], {"code": code, "error": "x"}, status=409)
+        assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, code)
+    asked = server.ask(computer, "POST", "chats", json={})
+    computer.send(t="end", id=computer.request()[0]["id"], error="folder_gone")
+    assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, "folder_gone")
+    start_stream(computer, lambda number: computer.send(t="end", id=number, error="folder_gone"))
+    with stream(server, computer) as answer:
+        assert '"code": "folder_gone"' in "".join(answer.iter_text())
 
 
 def test_files_go_up_as_bytes_and_come_down_as_downloads(server, monkeypatch):

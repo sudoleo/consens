@@ -1,15 +1,19 @@
 /** Everything a person decides at the computer, over the terminal and over the window of the desktop app. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 
 import { accessOf } from "../../connect/app.mjs";
-import { listen } from "../../connect/control.mjs";
+import { address, listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
+import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
-import { decideHere } from "../../connect/person.mjs";
+import { realFolder } from "../../connect/places.mjs";
 import { Terminal, typedPath } from "../../connect/terminal.mjs";
+import { decideHere, onlyLess } from "../../connect/person.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, computer, newChat, question, tempDir, until } from "./helpers.mjs";
@@ -52,7 +56,7 @@ test("level, folders and devices from a terminal, with and without a running pro
   assert.equal(app.access.most, "all");
   assert.equal((await run("access", ["folder"]))[0], 0);
 
-  assert.match((await run("folder", [], [project.replace(" ", "\\ ")]))[1], /Freigegeben: .*mein shop$/);
+  assert.match((await run("folder", [], [process.platform === "win32" ? `"${project}"` : project.replace(" ", "\\ ")]))[1], /Freigegeben: .*mein shop$/);
   assert.match((await run("folder", ["."], [], { cwd: user }))[1], /kann consens nicht nehmen/);
   assert.match((await run("folder", [], ["gibt/es/nicht"]))[1], /gibt es nicht/);
   assert.match((await run("folder", [], [""]))[1], /1 {2}.*mein shop[\s\S]*Nichts geändert/);
@@ -149,7 +153,7 @@ test("the window: the same questions as one state, and what it answers", async (
   await say({ do: "folder", path: user });
   await shows(({ decided }) => decided.do === "folder" && decided.error === "blocked");
   await say({ do: "folder", path: path.join(user, "shop") });
-  await shows(({ person }) => person.folders[0]?.path === fs.realpathSync(path.join(user, "shop")));
+  await shows(({ person }) => person.folders[0]?.path === realFolder(path.join(user, "shop")));
 
   const browser = await Browser.make();
   await browser.send(line, "POST /access/devices", { spki: browser.spki, name: browser.name });
@@ -164,12 +168,69 @@ test("the window: the same questions as one state, and what it answers", async (
   assert.match((await answer.finish()).frames.at(-1).data.response, /"action":"continue"/);
   await shows(({ person }) => !person.holds.length);
 
+  // Another program of this user has only the socket: it sees, takes away and says no.
+  const at = (answers, ...rest) => { const one = typing(paths, answers, { home: user }); return [one, () => one.terminal[rest[0]](rest.slice(1))]; };
+  const type = async (answers, ...rest) => { const [one, go] = at(answers, ...rest); await go(); return one.text(); };
+  const other = await Browser.make("Other");
+  await other.send(line, "POST /access/devices", { spki: other.spki, name: other.name });
+  const second = line.request("POST", "/agent", question(await newChat(line), "allow"));
+  await shows(({ person }) => person.holds.length && person.waiting.length);
+  const { person: [open, waits] } = { person: [told.at(-1).person.holds[0], told.at(-1).person.waiting[0]] };
+  const over = (request) => tell(paths, `person ${JSON.stringify(request)}`);
+  const before = JSON.stringify(desktop.app.access.state);
+  const decide = { do: "decide", chat: open.chat, request: open.request, id: open.hold.id };
+  for (const request of [{ do: "grant", level: "all" }, { do: "grant", level: "folder" }, { do: "folder", path: user }, { do: "approve", id: waits.id }, { do: "begin" }, { ...decide, action: "continue" }, { ...decide, action: "always" }, { ...decide, action: "steer", text: "x" }, { ...decide, action: "choose", choice: 0 }, decide]) {
+    assert.equal((await over(request)).error, "window", JSON.stringify(request));
+  }
+  assert.equal(JSON.stringify(desktop.app.access.state), before);
+  assert.match(await type([], "access", "all"), /Öffne dafür die consens-App/);
+  assert.match(await type(["j", "j"], "asks"), /Ja sagst du in der consens-App[\s\S]*Öffne dafür/);
+  assert.equal(desktop.app.access.asked().length, 1);
+  await type(["n", "n"], "asks");
+  assert.match((await second.finish()).frames.at(-1).data.response, /"action":"deny"/);
+  assert.equal(desktop.app.access.asked().length, 0);
+  assert.equal((await over({ do: "grant", level: "own" })).most, "own", "less goes from everywhere");
+  await say({ do: "grant", level: "folder" });
+
+  // Connected anew beside it, whatever was written meanwhile: the window asks from the beginning.
+  accessOf(paths, readDevice(paths)).grant("all");
+  await tell(paths, "reload");
+  assert.deepEqual([desktop.app.access.most, desktop.app.access.state.devices], ["", []]);
+  await say({ do: "grant", level: "folder" });
+
   // While it pauses, access can still be taken away.
   await desktop.receive("pause");
   await until(() => told.at(-1).connection === "paused");
   assert.equal((await say({ do: "grant", level: "own" })).most, "own");
   await desktop.receive("resume");
   await shows(({ person }) => person.most === "own");
+});
+
+test("what a crashed app leaves behind locks nobody out, and one that hangs is not gone round", { skip: process.platform === "win32" }, async (t) => {
+  const paths = locate({ CONSENS_HOME: tempDir() });
+  writeJson(paths.device, { ...DEVICE, base: "https://consens.example" });
+  const crashed = spawnSync(process.execPath, ["-e", "require('net').createServer().listen(process.argv[1], () => process.kill(process.pid, 'SIGKILL'))", address(paths)]);
+  assert.equal(crashed.signal, "SIGKILL");
+  assert.ok(fs.existsSync(address(paths)));
+  assert.equal(await typing(paths, []).terminal.access(["folder"]), 0);
+  const { most } = accessOf(paths, readDevice(paths));
+  assert.equal(most, "folder");
+
+  // Takes the connection and says nothing.
+  fs.rmSync(address(paths));
+  const silent = net.createServer((socket) => socket.on("data", () => socket.destroy()));
+  await new Promise((resolve) => { silent.listen(address(paths), resolve); });
+  t.after(() => silent.close());
+  const at = typing(paths, []);
+  assert.equal(await at.terminal.access(["all"]), 1);
+  assert.match(at.text(), /antwortet gerade nicht/);
+  assert.equal(accessOf(paths, readDevice(paths)).most, "folder");
+});
+
+test("less is showing, taking away, a no and a lower level", () => {
+  for (const request of [{ do: "show" }, { do: "forget", id: "x" }, { do: "decide", action: "deny" }, { do: "grant", level: "own" }]) assert.equal(onlyLess(request, "folder"), true);
+  for (const request of [null, {}, { do: "grant", level: "folder" }, { do: "grant", level: "root" }, { do: "approve" }]) assert.equal(onlyLess(request, "folder"), false);
+  assert.equal(onlyLess({ do: "grant", level: "own" }, ""), false);
 });
 
 test("nothing but the known decisions, and a full disk grants nothing", async () => {

@@ -8,6 +8,8 @@ closed for everyone within a minute without touching the other one.
 from __future__ import annotations
 
 import os
+import re
+from urllib.parse import urlsplit
 
 from app.core.security import is_connect_tester, is_user_admin
 
@@ -63,6 +65,25 @@ def public_plans() -> str:
 
 def named(providers: tuple[str, ...]) -> str:
     return "both" if len(providers) > 1 else "".join(providers)
+
+
+def app_downloads() -> dict[str, str]:
+    """Where the program is offered as an app, per system. Without an address
+    a computer connects with the line for the terminal, and the public pages
+    say so. A wrong address counts as none: people install what they find there."""
+    found = {}
+    for system in ("mac", "mac_intel", "windows"):
+        url = os.environ.get(f"CONNECT_APP_{system.upper()}_URL", "").strip()
+        try:
+            parts = urlsplit(url)
+        except ValueError:
+            continue
+        if parts.scheme == "https" and parts.hostname and "@" not in parts.netloc and not re.search(r"\s", url):
+            found[system] = url
+    # The one for Intel stands below the button of the other and nowhere else.
+    if "mac" not in found:
+        found.pop("mac_intel", None)
+    return found
 
 
 def enabled(uid: str) -> bool:

@@ -96,8 +96,9 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Geheimnisses) gilt der Code nur zusammen mit diesem Geheimnis: `inspect` und
    `pair` verlangen es dann als `verifier`, sonst `invalid_code`. So bindet ihn die
    App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne. Mit
-   `{key: {spki, name}}` ist der Browser am neuen Rechner gleich
-   [freigegeben](#unterschrift).
+   `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
+   [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
+   [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
    SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
    Programm im Terminal danach. Befehle:
@@ -115,6 +116,35 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id`.
+
+Ein Programm aus dem Terminal, das hier noch mit der vorigen Verbindung läuft, endet,
+bevor die neue etwas erteilt. Läuft die App, übernimmt sie die neue Verbindung und fragt
+selbst nach der Stufe; das Terminal erteilt dann nichts.
+
+### Die Zahl beim Verbinden
+
+Wer eine Zeile fürs Terminal ausführt, soll damit nicht den Browser eines anderen
+freigeben. Hat die Seite beim Holen des Codes `key` mitgeschickt, zeigt sie deshalb neben
+der Zeile acht Ziffern (`1234 5678`), und das Terminal zeigt sie auch:
+
+```
+key  = Kennung des Browsers wie bei „Unterschrift“ (32 Hex-Zeichen)
+hash = SHA-256(JSON.stringify(["consens-pair-1", code, key]))      // code als "XXXXX-XXXXX"
+zahl = (die ersten 6 Bytes von hash als Zahl, höchstwertiges zuerst) % 100000000, mit Nullen auf 8 Stellen
+```
+
+Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 9092`.
+
+- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann kein
+  Außenstehender einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
+- Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
+  Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
+  sie keine.
+- Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
+  Zahl. Nur ein ausdrückliches Ja gibt ihn frei. Verbunden ist der Computer auch ohne;
+  der Browser fragt dann später wie jedes andere [Gerät](#unterschrift).
+- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
+  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
 
 Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 `invalid_code`). Grenze: 10 Versuche je Minute und Adresse, für `inspect` und
@@ -137,8 +167,10 @@ höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldu
 `help` steht da, wenn ein Abo für dieses Konto offen ist: Dieselben Konten dürfen die
 Anleitung `/help/connect` lesen, auch bevor sie öffentlich ist.
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
-`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
-Adresse, wird die App dort nicht angeboten.
+`CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`
+(`connect_access.app_downloads()`, in Vorlagen ebenso). Fehlt eine Adresse, wird die App
+dort nicht angeboten: Fenster und Anleitung führen auf diesem System über die Zeile für
+das Terminal. Die Adresse für Intel zählt nur zusammen mit der für den Mac.
 
 `POST /agent/connect/setup-mail` schickt den Weg vom Handy zum Computer: eine Mail
 mit `<Basis>/app#connect`. Sie geht nur an die Adresse des angemeldeten Kontos, die
@@ -423,7 +455,8 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full | review_unreadable`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+too_large | disk_full | folder_gone | review_unreadable`. `folder_gone`: Der Ordner war bei
+der Frage noch gut, beim Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
@@ -688,6 +721,22 @@ gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt is
 einmal nach dem Update. Bis dahin gilt `own`. Der Server und die Seite können sie
 nicht setzen, es gibt dafür keine Route.
 
+Die Datei gehört zu einer Verbindung (`connection`, die Kennung des Computers bei
+consens). Nach dem neuen Verbinden gilt nichts, was unter der vorigen erteilt war, nur die
+Ordnerliste bleibt. Ein Programm, das noch mit der vorigen arbeitet, schreibt die Datei
+nicht mehr, und seine Rechte enden.
+
+**Welche Ordner gehen.** Nie: Laufwerke, Benutzerordner, Systemordner, Ordner mit Programmen
+oder Schlüsseln, und kein Ordner, der einen davon enthält; ebenso die für alle Benutzer
+gemeinsamen (temporäre Ordner, `/Users/Shared`, `C:\Users\Public`). Ein Ordner darin geht
+bei den gemeinsamen. Geprüft wird der echte Pfad, beim Wählen, bei jeder Nachricht und
+noch einmal, unmittelbar bevor Anhänge abgelegt werden und das Anbieterprogramm beginnt.
+
+**Was auf `folder` niemand schreibt:** Dateien, die spätere Antworten oder Git steuern
+(`CLAUDE.md`, `AGENTS.md`, `.claude`, `.git`, `.husky` und ähnliche, `STEERING_FILES` und
+`GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
+für ein Repository hält, auch ohne den Namen `.git`.
+
 **Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
 hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
 führt genau diesen aus. Bloßes Lesen im Ordner des Chats (`ls`, `cat`, `rg` ohne
@@ -780,9 +829,10 @@ state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern
 `1234 5678`), die Seite zeigt denselben. Der Computer würfelt ihn, damit niemand einen
 Schlüssel passend zu einem Code suchen kann. Die Anfrage gilt 15 Minuten, höchstens
 drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
-`declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, ist gleich freigegeben: `POST
+`declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
 /agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
-gibt es dem Programm mit `account` zurück. `DELETE /agent/connect/pairings/{pairing_id}`
+gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die
+[Zahl](#die-zahl-beim-verbinden). `DELETE /agent/connect/pairings/{pairing_id}`
 bricht ab und löscht Code, Schlüssel und Browsernamen sofort (200, auch wenn es sie nicht mehr
 gibt); die Seite ruft es, wenn jemand das Koppeln schließt. Ein abgelaufener Code
 verschwindet, sobald die Seite nach ihm fragt oder das Konto den nächsten holt.
@@ -833,7 +883,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder} | {kind: "network", host},
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host},
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -841,6 +891,9 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 - `command` ist der ganze Befehl aus der Anfrage des Anbieterprogramms. `why` stammt
   von der KI und ist nur Beiwerk. Unsichtbare Zeichen im Befehl zeigt die Seite an,
   statt sie wegzulassen.
+- `folder` ist relativ zum Ordner des Chats, leer für ihn selbst. Mit `outside: true` will der
+  Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
+  Ordners“. Den Pfad zeigt nur der Computer.
 - `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
 - Eine offene Rückfrage steht auch in `running.hold` von `GET …/conversation`, und
   jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
@@ -855,15 +908,14 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 |---|---|---|
 | `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
 | `always` | Befehl | genau dieser Befehl fragt in diesem Chat nicht mehr |
-| `deny` | alle | nein, die KI macht ohne weiter |
+| `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
 | `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
 
 **Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort: 40 Minuten
 (`HOLD_SECONDS` in `connect/holds.mjs`). Sie liegt unter dem, was gemessen ist (2026-12-22,
 Mac, Claude Code 2.1.355 und Codex 0.179.0, nachgestellte Schnittstelle): Beide hielten
-eine offene Rückfrage 46 Minuten, dann endete die Messung, nicht die Rückfrage; ein Ja
-nach 12 Minuten führte den Befehl bei beiden aus. Danach
+eine offene Rückfrage 45 Minuten, und das Ja danach führte den Befehl bei beiden aus. Danach
 `timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
 „Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
 neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.
@@ -880,7 +932,16 @@ nur als Text, den Befehl ganz und in fester Schrift.
 
 **Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
 `asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
-sonst schreibt der Befehl die Datei. `pair` fragt nach der Adresse des Kontos auch nach
+sonst schreibt der Befehl die Datei.
+
+**Wer dort entscheidet.** Läuft die App, kommen ein Ja und alles, was mehr erlaubt, nur aus
+ihrem Fenster: Die Leitung zwischen App und Programm steht keinem anderen Programm offen.
+Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
+verweist es auf das Fenster (`window`). Ohne die App entscheidet das Terminal, also wer mit
+dem Benutzerkonto dieses Computers arbeitet, und dazu gehören auch die Programme, die
+unter ihm laufen. Wer das trennen will, nimmt die App.
+
+`pair` fragt nach der Adresse des Kontos auch nach
 der Stufe (Enter = „Ganzer Computer“).
 
 **Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
@@ -890,7 +951,7 @@ pairing: {step: "confirm", account, browser, error}   // browser: Name des Brows
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
 person: null | {most, question: "" | "access" | "folder",
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
-  holds: [{chat, request, provider, title, hold}]}    // hold wie oben
+  holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
@@ -906,7 +967,7 @@ fragt später) und `person <JSON>` in einer Zeile:
 | `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
 
 `error`: leer, `missing`, `blocked`, `remote` (Ordner), `over` (hat sich erledigt),
-`invalid`, `disk_full`, `failed`. Ein Fenster öffnet sich bei `question`, bei `waiting`
+`invalid`, `disk_full`, `failed`, im Terminal auch `window` (das geht nur im Fenster der App). Ein Fenster öffnet sich bei `question`, bei `waiting`
 und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
 der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
 
@@ -979,6 +1040,7 @@ job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only
 changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
 ```
 
+- Was in `only` steht, gilt als belegt (`sure`), denn das Programm schreibt es selbst.
 - `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
   gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
 - `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und
@@ -1005,15 +1067,28 @@ id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
 
-**Verbrauch.** Jede Antwort bringt den Stand ihres Abos mit; Fenster, die der Anbieter
-dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
+**Modell und Dateien.** Die Anweisungen jeder Sitzung nennen das ausgewählte
+Modell mit Anzeigenamen und Kennung des Anbieters. Ändert sich einer der beiden
+Werte, bekommt auch ein fortgesetzter Chat die passende Angabe. Dateien aus
+dem Chatordner erscheinen nach der Antwort am zugehörigen Turn. Die Oberfläche
+erkennt auch bei älteren Chats SVGs am MIME-Typ und zeichnet sie als Bilder.
+HTML-Dateien bis 2 MiB öffnet sie im isolierten Rahmen für HTML aus Antworten.
+Die Seite erhält den Inhalt im Browser per Nachricht. Die Leitung liefert SVG
+und HTML nur als Download. Einzelne Dateien kann die Oberfläche auf dem
+Computer nicht löschen.
+
+**Verbrauch.** Eine Antwort kann den Stand ihres Abos mitbringen. Fenster, die
+der Anbieter dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
 nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
 selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
 als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
 dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
 verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
-verweist auf die Seite „Usage“ in den ChatGPT-Einstellungen. Der Stand ist dort der der
-letzten Antwort.
+verweist auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
+Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
+Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
+des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
+Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
 
 **Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
 endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
@@ -1113,7 +1188,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - **Limits**: ein Fenster für alle, am Ring der Seitenleiste, aus der Modellauswahl und
   am Handy in den Einstellungen. Erst consens, dann ChatGPT und Claude, jeweils mit dem
   Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI). Dasselbe Konto auf zwei
-  Rechnern steht einmal da, mit dem frischeren Stand. Ist er älter als 15 Minuten oder
+  Rechnern steht einmal da, mit dem jüngsten gemeldeten Messwert. Ist er älter als 15 Minuten oder
   der Rechner aus, wird er grau und nennt seine Uhrzeit; bei ChatGPT steht sie immer
   da, weil nur eine Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
@@ -1223,6 +1298,8 @@ Sätze zum eigenen Abo in `/terms`. Jede Fassung ist ein ganzer Satz, nie aus Na
 zusammengesetzt. Der Normalfall ist `both`. Regeln für Claude auf diesen Seiten:
 „Claude Code“ nur als Text, kein Logo von Anthropic (auch nicht in den Bildern), kein
 eigener Anmeldeknopf, kein Eindruck einer Partnerschaft.
+Der Abschnitt der Startseite verlangt zusätzlich, dass es die App für mindestens ein System
+zum Herunterladen gibt (`app_downloads()`); alles andere hängt nur an `public_plans()`.
 
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie ist erst öffentlich,
 wenn ein Abo für alle offen ist, sonst 404. Wem ein Anbieter schon vorher offen steht
@@ -1233,11 +1310,17 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`, `#claude_missing`, `#claude_outdated`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
-JavaScript. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
+JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
+`app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
+Terminal oder in PowerShell einfügen und dort das Konto bestätigen. Symbol, Menü und
+Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
+für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
-in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Was ein Abo
+in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`. Die Terminals sind
+gezeichnet, ihre Worte kommen aus `static/connect/install.*` und `connect/text.mjs`: Wer dort
+etwas ändert, was beim Verbinden erscheint, macht `terminal-…` neu (`--only terminal-`). Was ein Abo
 zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für ChatGPT allein).
 
 **Fakten für Datenschutzerklärung und Hilfeseite.**

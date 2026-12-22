@@ -9,7 +9,7 @@
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
- *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder
+ *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder; silent: with a command
  *   allow   asks for a command, host for an address, choose asks the person;
  *           the answer then says what came back
  *
@@ -87,10 +87,14 @@ export class FakeSession {
     if (wants("huge")) fs.writeFileSync(path.join(this.options.workspace, "film.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
     if (wants("edit")) {
       const at = (name) => path.join(this.options.workspace, name);
+      const read = (name) => (fs.existsSync(at(name)) ? fs.readFileSync(at(name), "utf8") : null);
+      const before = { "notes.txt": read("notes.txt"), "new/neu.txt": read("new/neu.txt"), "alt.txt": read("alt.txt") };
       fs.appendFileSync(at("notes.txt"), "from the answer\n");
       fs.mkdirSync(at("new"), { recursive: true });
       fs.writeFileSync(at("new/neu.txt"), "new\n");
       fs.rmSync(at("alt.txt"), { force: true });
+      // A command that does the same is not reported.
+      if (!wants("silent")) emit({ k: "wrote", steps: Object.entries(before).filter(([name, was]) => was !== read(name)).map(([name, was]) => ({ path: at(name), was, text: read(name) })) });
     }
     const asked = [
       ["allow", { command: "git push", why: "to publish", folder: "" }], ["host", { host: "example.org" }],
@@ -132,7 +136,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [] });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [] });
   }
 
   async look() {
@@ -160,5 +164,5 @@ export class FakeDriver {
 
   async logout() { this.signedIn = false; }
 
-  forget(folder) { this.forgotten.push(folder); }
+  forget(folder, sessions = []) { this.forgotten.push(folder); this.sessions.push(...sessions); }
 }

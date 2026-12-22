@@ -8,7 +8,8 @@ afterEach(() => { ctx?.window.close(); ctx = null; });
 
 function boot(view = {}) {
   ctx = loadScripts(['static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
-    w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
+    const closed = new WeakMap();
+    w.App = { modalDialog: { bind: (dialog, { onClose }) => closed.set(dialog, onClose), open: dialog => { dialog.open = true; }, close: dialog => { dialog.open = false; closed.get(dialog)(); } }, t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
   } });
   const { document: d, window: w } = ctx;
   const answer = d.getElementById('answer');
@@ -51,6 +52,49 @@ describe('the list', () => {
   });
 });
 
+describe('new files the answer shows itself', () => {
+  const made = (path, more) => file(path, { kind: 'added', removed: 0, ...more });
+  const there = () => true;
+  const title = () => ctx.document.querySelector('.changed-files-title')?.textContent;
+  const rows = () => ctx.document.querySelectorAll('.changed-files-item').length;
+
+  it('are one line with the way back', () => {
+    const { box, draw } = boot({ files: [made('a.pdf'), made('b.pdf')], there });
+    expect([title(), rows(), box().querySelector('.changed-files-stat')]).toEqual(['2 new files', 0, null]);
+    expect(box().querySelector('.changed-files-undo')).not.toBe(null);
+    draw({ files: [made('a.pdf')] });
+    expect(title()).toBe('1 new file');
+    draw({ undo: '' });
+    expect(box()).toBe(null);
+  });
+
+  it.each([['another file', { there: ({ path }) => path === 'a.pdf' }], ['a changed one', { files: [made('a.pdf'), file('b.pdf')] }], ['more than the list holds', { more: 3 }]])(
+    'are a list with %s', (_, more) => {
+      boot({ files: [made('a.pdf'), made('b.pdf')], there, ...more });
+      expect(rows()).toBe(2);
+    });
+
+  it('go back in one line, and one that stays is named', async () => {
+    const { box, given } = boot({ files: [made('a.pdf'), made('b.pdf')], there });
+    given.onUndo.mockResolvedValueOnce({ files: [made('a.pdf'), made('b.pdf')], more: 0, undo: 'undone' });
+    box().querySelector('.changed-files-undo').click();
+    await settle();
+    expect([title(), rows()]).toEqual(['Changes undone', 0]);
+    given.onRedo.mockResolvedValueOnce({ files: [made('a.pdf', { sure: false }), made('b.pdf')], more: 0, undo: 'ready' });
+    box().querySelector('.changed-files-undo').click();
+    await settle();
+    // Not certain to be the AI's: asked about by name before anything goes back.
+    given.onUndo.mockResolvedValueOnce({ files: [made('a.pdf', { kept: 'unsure' }), made('b.pdf')], more: 0, undo: 'undone' });
+    box().querySelector('.changed-files-undo').click();
+    await settle();
+    expect(ctx.document.querySelector('.changed-files-pick .changed-files-base').textContent).toBe('a.pdf');
+    ctx.document.querySelector('.changed-files-go').click();
+    await settle();
+    expect(given.onUndo).toHaveBeenLastCalledWith([]);
+    expect(rows()).toBe(2);
+  });
+});
+
 describe('a difference', () => {
   it('is fetched once and numbered as the file is now', async () => {
     const { box, given } = boot();
@@ -88,6 +132,67 @@ describe('undoing', () => {
     expect(box().querySelector('.changed-files-undo').textContent).toBe('Redo');
     expect(box().querySelector('button.changed-files-file .changed-files-kind').textContent).toBe('Kept');
     expect(box().querySelector('.changed-files-note').textContent).toMatch(/^One file stayed/);
+  });
+
+  describe('files the user may have changed', () => {
+    const unsure = (path, more) => file(path, { sure: false, ...more });
+    function asked(files, more = {}) {
+      const ctx = boot({ files, onUndo: vi.fn(async () => ({ files, more: 0, undo: 'undone' })), ...more });
+      const press = () => ctx.box().querySelector('.changed-files-undo').click();
+      press();
+      const dialog = ctx.d.querySelector('dialog');
+      return { ...ctx, dialog, press, rows: [...dialog.querySelectorAll('.changed-files-pick')], go: dialog.querySelector('.changed-files-go') };
+    }
+
+    it('are asked about once, none picked, and named to the computer', async () => {
+      const { given, rows, go } = asked([file('a'), unsure('src/b'), unsure('c'), unsure('huge', { kept: 'large' })]);
+      expect(given.onUndo).not.toHaveBeenCalled();
+      expect(rows.map(row => [row.textContent, row.getAttribute('aria-checked')])).toEqual([['Select all', 'false'], ['bsrc', 'false'], ['c', 'false']]);
+      expect(go.textContent).toBe('Undo 1 file');
+      rows[1].click();
+      expect([rows[0].getAttribute('aria-checked'), go.textContent]).toEqual(['mixed', 'Undo 2 files']);
+      go.click();
+      await settle();
+      expect(given.onUndo.mock.calls).toEqual([[['src/b']]]);
+    });
+
+    it('picks all of 200 at once and lets them go again', () => {
+      const { rows, go } = asked(Array.from({ length: 200 }, (_, n) => unsure(`${n}`)));
+      expect(go.getAttribute('aria-disabled')).toBe('true');
+      rows[0].click();
+      expect(go.textContent).toBe('Undo 200 files');
+      expect(rows.every(row => row.getAttribute('aria-checked') === 'true')).toBe(true);
+      rows[0].click();
+      expect(rows.some(row => row.getAttribute('aria-checked') !== 'false')).toBe(false);
+    });
+
+    it('leaves everything as it is when it is called off', async () => {
+      const { given, dialog, press, d } = asked([unsure('a')]);
+      dialog.querySelector('.connect-link').click();
+      await settle();
+      expect(given.onUndo).not.toHaveBeenCalled();
+      press();
+      expect(d.querySelector('dialog[open]')).not.toBe(null);
+    });
+
+    it('is not asked again when the computer could not write', async () => {
+      const files = [unsure('a')];
+      const { box, given, rows, go, press, d } = asked(files, { onUndo: vi.fn(async () => ({ files: [unsure('a', { kept: 'failed' })], more: 0, undo: 'ready', again: '' })) });
+      rows[0].click();
+      go.click();
+      await settle();
+      expect(box().querySelector('.changed-files-words').textContent).toMatch(/^One file couldn’t be written/);
+      expect(box().querySelector('.changed-files-kind').textContent).toBe('Not written');
+      press();
+      await settle();
+      expect(given.onUndo.mock.calls).toEqual([[['a']], [['a']]]);
+      expect(d.querySelector('dialog[open]')).toBe(null);
+    });
+  });
+
+  it.each([[['644', '755'], 'Can be run now'], [['755', '644'], 'Can’t be run anymore'], [['644', '600'], 'Permissions changed']])('says what new rights mean (%j)', (rights, words) => {
+    const { box } = boot({ files: [file('run.sh', { added: 0, removed: 0, lines: false, rights })] });
+    expect(box().querySelector('.changed-files-kind').textContent).toBe(words);
   });
 
   it.each([['shared', 'Another chat worked'], ['large', 'The files are too large'], ['space', 'There is too little space']])(

@@ -26,7 +26,7 @@ async function boot({ knows = 1, access = {}, key = 'allowed', answer, chat = ''
       Object.assign(w, { TextEncoder, Uint8Array });
       w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
         agentChat: { pick: () => pick, openChat: () => chat, anotherChat: vi.fn() }, readJson: response => response.json(),
-        httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code }) };
+        httpError: (response, data) => Object.assign(new Error('no'), { status: response.status, code: data?.code, data }) };
       w.fetch = vi.fn(async (url, options = {}) => {
         const body = options.body ? JSON.parse(options.body) : undefined;
         const path = String(url).replace(`/connect/d/${DEVICE}`, '');
@@ -193,6 +193,12 @@ describe('the signature', () => {
     expect(calls[1].body.proof.nonce).not.toBe(calls[0].body.proof.nonce);
   });
 
+  it('works out the number the terminal shows (docs/connect.md)', async () => {
+    const { App } = await boot();
+    expect(await App.connectKey.number('K7QXM-3PRTA', '00112233445566778899aabbccddeeff')).toBe('9470 9092');
+    expect(await App.connectKey.number('', 'x')).toBe('');
+  });
+
   it('comes from a key nobody can read, one per account, gone after logging out', async () => {
     const { App } = await boot();
     const [one, again, other] = await Promise.all(['u1', 'u1', 'u2'].map(uid => App.connectKey.of(uid)));
@@ -221,12 +227,101 @@ describe('what stands in the way', () => {
   });
 });
 
+describe('what an answer changed', () => {
+  const file = (path, more = {}) => ({ path, kind: 'added', added: 1, removed: 0, lines: true, ...more });
+  async function drawn({ files, activity = [], answer, ...more }) {
+    const ctx = await boot({ answer });
+    let view;
+    ctx.App.changedFiles = { draw: (_, next) => { view = next; } };
+    const turn = { id: 't'.repeat(32), plan_chat: OWN, status: 'completed', agent_activity: activity, agent_settings: { project: { access: 'folder' } },
+      changes: ctx.App.connect.readChanges({ files, more: 0, undo: 'ready', ...more }) };
+    ctx.App.connectAccess.changes({}, turn);
+    return { ...ctx, view, turn };
+  }
+  const handed = path => ({ name: 'vm_share_file', status: 'succeeded', path });
+
+  it('knows which files the answer shows already, unless two share the name', async () => {
+    const there = async (...paths) => { const { view } = await drawn({ files: paths.map(path => file(path)), activity: [handed('bericht.pdf')] }); return view.files.map(view.there); };
+    expect(await there('out/bericht.pdf', 'a.js')).toEqual([true, false]);
+    expect(await there('a/bericht.pdf', 'b/bericht.pdf')).toEqual([false, false]);
+  });
+
+  it('names what the user picked, and nothing where there was no question', async () => {
+    const { view, calls, turn } = await drawn({ files: [file('a', { sure: false, rights: ['644', '755'] })],
+      answer: path => (path.endsWith('/undo') ? [200, { changes: { files: [file('a', { kept: 'unsure' })], more: 0, undo: 'undone' } }] : null) });
+    expect(view.files[0]).toMatchObject({ sure: false, rights: ['644', '755'] });
+    expect((await view.onUndo(['a'])).files[0].kept).toBe('unsure');
+    expect(turn.changes.undo).toBe('undone');
+    await view.onUndo([]);
+    expect(calls.map(({ body: { proof, ...rest } }) => [Boolean(proof), rest])).toEqual([[true, { also: ['a'] }], [true, {}]]);
+  });
+
+  it.each([[{ kept: 'failed' }, ''], [{}, 'Nothing was changed. Mac may be out of storage space. Free some up and try again.']])(
+    'says that it did not work and keeps the list (%j)', async (left, again) => {
+      const { view, turn } = await drawn({ files: [file('a')],
+        answer: path => (path.endsWith('/undo') ? [409, { code: 'undo_failed', changes: { files: [file('a', left)], more: 0, undo: 'ready' } }] : null) });
+      expect(await view.onUndo([])).toMatchObject({ undo: 'ready', again });
+      expect(turn.changes.files[0].kept).toBe(left.kept);
+    });
+});
+
+describe('the card of a message that was not taken', () => {
+  it('looks at the computer once, however often it is drawn', async () => {
+    const { App, calls } = await boot({ chat: OWN });
+    const draw = async () => { App.connectAccess.problem('folder_gone', { device: DEVICE, computer: 'Mac', retry: true }); await new Promise(resolve => setTimeout(resolve, 10)); };
+    await draw();
+    await draw();
+    expect(calls).toHaveLength(1);
+    App.connectAccess.going(DEVICE, OWN, project('own'));
+    await draw();
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('what only a new chat can have', () => {
+  it.each([['folder_needed', 'new-chat-folder'], ['chat_unsigned', 'new-chat']])('%s', async (code, action) => {
+    const { App } = await boot({ chat: OWN, answer: path => (path.endsWith('/access') && path.startsWith('/chats') ? [409, { code }] : null) });
+    expect(App.connectAccess.problem(code, { device: DEVICE, computer: 'Mac', retry: true }).actions[0]).toEqual([action, 'Start a new chat']);
+    App.toast = vi.fn();
+    App.agentChat.act = vi.fn();
+    App.connect.learn(OWN, { id: '', name: '', access: 'all' });
+    await App.connectAccess.choose('own');
+    App.toast.mock.calls[0][0].action.onAction();
+    expect(App.agentChat.act).toHaveBeenCalledWith(action);
+  });
+});
+
+describe('questions', () => {
+  it('stand beside each other, each with its own names and answers', async () => {
+    const { App, w } = await boot();
+    const d = w.document;
+    const el = tag => d.createElement(tag);
+    const drawn = [0, 1].map(() => {
+      const decide = vi.fn();
+      const kit = { decide, provider: 'Claude', status: () => el('p'), actions: (...all) => { const box = el('div'); box.append(...all.filter(Boolean)); return box; },
+        shell() { const card = el('section'), body = el('div'), alert = el('div'), title = el('h2'); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
+        button(words, className, run) { const node = el('button'); node.className = className; node.textContent = words; node.addEventListener('click', run); return node; } };
+      const node = App.connectAccess.question({ request: 'Which?', multiple: true, choices: ['A', 'B'], options: [] }, kit);
+      d.body.append(node);
+      return { node, decide, card: App.connectAccess.card({ access: { kind: 'command', command: 'ls', folder: '', outside: true } }, kit) };
+    });
+    const names = drawn.map(({ node }) => node.querySelector('[role=group]').getAttribute('aria-labelledby'));
+    expect(new Set(names).size).toBe(2);
+    names.forEach((id, index) => expect(drawn[index].node.contains(d.getElementById(id))).toBe(true));
+    drawn[0].node.querySelector('.agent-ask-row').click();
+    expect(drawn[1].node.querySelector('[aria-checked=true]')).toBe(null);
+    drawn[0].node.querySelector('.agent-hold-continue').click();
+    expect([drawn[0].decide.mock.calls, drawn[1].decide.mock.calls]).toEqual([[['choose', { choices: [0] }]], []]);
+    expect(drawn[0].card.querySelector('h2').textContent).toBe('May Claude run this command outside the folder?');
+  });
+});
+
 describe('reading what a computer sends', () => {
   it('stands in the iPhone menu too, and says what the computer waits for', async () => {
     const { App } = await boot({ access: { most: 'folder' }, answer: path => (path === '/access/ask' ? [202, { asking: 'access' }] : null) });
     App.toast = vi.fn();
     const { title, detail, children } = App.connectAccess.nativeRow();
-    expect([title, detail, children.map(row => row.title)]).toEqual(['Access', 'New folder', ['New folder', 'Your folder', 'Whole computer']]);
+    expect([title, detail, children.map(row => row.title)]).toEqual(['Access', 'New folder', ['New folder', 'Your folders', 'Whole computer']]);
     children[1].children[0].run();
     expect(App.connectAccess.nativeRow().detail).toBe('website');
     await children[2].run();

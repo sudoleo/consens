@@ -31,6 +31,7 @@
   let generation = 0;
   let loading = null;
   let timer = 0;
+  let offlineDevice = "", retryMs = 0;
   // Counts what this module knows: a surface draws again when it moved on.
   let version = 0;
   const listeners = new Set();
@@ -92,11 +93,11 @@
 
   function emit() {
     version++;
+    schedule();
     for (const listener of Array.from(listeners)) {
       try { listener(); } catch (error) { console.error("Drawing the own plans failed:", error); }
     }
     App.agentChat?.render?.();
-    schedule();
   }
 
   // This page's own questions to one computer; `path` as it stands behind
@@ -153,16 +154,22 @@
     clearTimeout(timer);
     timer = 0;
     const picked = entry(App.agentChat?.pick?.());
-    if (!picked || !picked.reason || !state.allowed.length) return;
+    // A service update can take the computer off the line for just a
+    // second. Back off to the normal interval if it really stays away.
+    const offline = picked?.reason === "offline" ? picked.device_id : "";
+    retryMs = offline && offline === offlineDevice ? Math.min(20000, retryMs * 2) : 2000;
+    offlineDevice = offline;
+    if (!picked?.reason || !state.allowed.length) return;
     timer = setTimeout(() => {
+      timer = 0;
       if (document.visibilityState === "hidden") return;
       load({ force: true });
-    }, 20000);
+    }, offline ? retryMs : 20000);
   }
 
   function comeBack() {
     if (document.visibilityState === "hidden" || !state.devices.length) return;
-    load();
+    load({ force: entry(App.agentChat?.pick?.())?.reason === "offline" });
   }
 
   // firebase.js, from /user_status: {claude: bool, chatgpt: bool}, or nothing
@@ -457,6 +464,8 @@
     const before = App.firstFrame?.plan?.() || null;
     if (!state.known) return before;
     const pick = entry(App.agentChat?.pick?.());
+    // Switching chats can select a computer already known to be away.
+    if ((pick?.reason === "offline" ? pick.device_id : "") !== offlineDevice) schedule();
     if (!pick) return null;
     const provider = PROVIDERS[pick.plan];
     const away = !pick.available && pick.reason !== "loading";
@@ -511,8 +520,8 @@
         actions: [other] };
     }
     if (code === "sandbox_unavailable") {
-      return { title: "No protected folder on this computer", tone: "dispute",
-        body: t("On {computer}, programs can’t be kept inside this chat’s folder. That is why nothing was run.", vars), actions: [other] };
+      return { title: "The answer couldn’t start", tone: "partial",
+        body: t("On {computer}, consens couldn’t make sure that {provider} stays within this chat’s access. That is why nothing was run.", vars), actions: [other] };
     }
     if (code === "update_required") {
       return { title: "The consens app is out of date", tone: "partial",
@@ -738,7 +747,9 @@
     // Its place in the list is the file's address: nothing is left out here.
     const files = raw.files.slice(0, 200).map(file => ({ path: typeof file?.path === "string" ? file.path.slice(0, 1000) : "",
       kind: ["added", "deleted"].includes(file?.kind) ? file.kind : "changed", added: amount(file?.added), removed: amount(file?.removed),
-      lines: file?.lines === true, ...(["large", "newer"].includes(file?.kept) ? { kept: file.kept } : {}) }));
+      lines: file?.lines === true, ...(file?.sure === false ? { sure: false } : {}),
+      ...(Array.isArray(file?.rights) && file.rights.length === 2 ? { rights: file.rights.map(value => text(value, 4)) } : {}),
+      ...(["large", "newer", "unsure", "failed"].includes(file?.kept) ? { kept: file.kept } : {}) }));
     return files.length ? { files, more: amount(raw.more), undo: ["ready", "undone"].includes(raw.undo) ? raw.undo : "",
       ...(["large", "space", "shared"].includes(raw.note) ? { note: raw.note } : {}) } : null;
   }
@@ -763,7 +774,7 @@
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300) } };
     if (access.kind === "command" && typeof access.command === "string") {
-      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600) } };
+      return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 300), outside: access.outside === true } };
     }
     return null;
   }
@@ -818,6 +829,15 @@
     if (!record(raw)) return raw;
     const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
       "has_more", "next_cursor", "file", "files", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
+    // The relay sends opaque bytes. Derive the preview from the computer's
+    // file list so saved answers work too. HTML uses the sandbox for written
+    // pages, with the same 2 MiB limit as a shared page (html_page.py).
+    if (Array.isArray(raw.files)) data.files = raw.files.filter(record).map(file => {
+      if (file.kind !== "vm_file") return file;
+      if (file.mime === "image/svg+xml") return { ...file, picture: "svg" };
+      if ((file.mime === "text/html" || /\.html?$/i.test(file.name)) && file.size <= 2 * 1024 * 1024) return { ...file, page: "html" };
+      return file;
+    });
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
     if (record(raw.chat)) {
       data.chat = { id: chatId(device, raw.chat.id) };

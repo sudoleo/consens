@@ -34,7 +34,9 @@ DIFF = {"path": FILES[0]["path"], "kind": "changed", "from": "12 12", "cut": Fal
     ["+", "    <input name=\"mail\" type=\"email\" required>"], [" ", "  </form>"], ["@", "40 42"], [" ", "  <footer>"],
     ["-", "    <a href=\"mailto:alt@example.org\">Mail</a>"], ["+", "    <a href=\"/impressum\">Impressum</a>"], [" ", "  </footer>"]]}
 COMMAND = {"id": "b00000000001", "timeout_seconds": 43200, "kind": "access", "proof": True,
-           "access": {"kind": "command", "command": "npm install --save-dev vite", "why": "Damit läuft die Vorschau der Seite.", "folder": "website"}}
+           "access": {"kind": "command", "command": "npm install --save-dev vite", "why": "Damit läuft die Vorschau der Seite.", "folder": ""}}
+OUTSIDE = {**COMMAND, "id": "b00000000005", "access": {**COMMAND["access"], "command": "brew install imagemagick", "why": "", "outside": True}}
+INSIDE = {**COMMAND, "id": "b00000000006", "access": {**COMMAND["access"], "command": "rm -rf *", "why": "", "folder": "src/pages"}}
 NETWORK = {"id": "b00000000002", "timeout_seconds": 43200, "kind": "access", "proof": True, "access": {"kind": "network", "host": "registry.npmjs.org"}}
 PLAIN = {"id": "b00000000003", "timeout_seconds": 43200, "kind": "ask", "ask": "choice", "proof": True, "multiple": False,
          "request": "Soll das Formular auch eine Kopie an den Absender schicken?", "choices": ["Ja", "Nein", "Nur auf Wunsch"], "options": []}
@@ -57,7 +59,7 @@ class Station(Computer):
         self.key, self.spki, self.name, self.nonces, self.signed, self.unsigned = "", "", "", set(), [], []
         self.others = [{"id": "c" * 32, "name": "Mac, Safari", "state": "allowed", "added_at": _iso(days=-20), "used_at": _iso(hours=-3)}]
         self.chosen = None
-        self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.changes = 0, [], {}, [], [], {}
+        self.ahead, self.answers, self.refuse, self.decisions, self.patches, self.changes, self.also = 0, [], {}, [], [], {}, []
 
     # What the computer keeps
 
@@ -152,7 +154,13 @@ class Station(Computer):
             return _json(route, {"status": "added", "id": body["note_id"]})
         if "/changes/" in path:
             return _json(route, DIFF)
-        self.changes = {**self.changes, "undo": "undone" if path.endswith("/undo") else "ready"}
+        undone = path.endswith("/undo")
+        if undone:
+            self.also.append(body.get("also"))
+        self.changes = {**self.changes, "undo": "undone" if undone else "ready", "files": [
+            {**item, "kept": "unsure"} if undone and item.get("sure") is False and item["path"] not in (body.get("also") or [])
+            else {name: value for name, value in item.items() if name != "kept"} if item.get("kept") in ("unsure", "failed") else item
+            for item in self.changes["files"]]}
         return _json(route, {"changes": self.changes})
 
 
@@ -294,6 +302,40 @@ def test_the_changed_files_open_and_go_back(browser, phase4_server, view):
         picture(page, "3c-rueckgaengig", view)
         box.locator(".changed-files-undo").click()
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_new_files_the_answer_shows_go_back_from_one_line(browser, phase4_server, view):
+    names = ["angebot.csv", "kontakte.csv"]
+    files = [{"path": f"export/{name}", "kind": "added", "added": 4, "removed": 0, "lines": True} for name in names]
+    files[1]["sure"] = False
+    context, page, station, row = saved(view, browser, phase4_server, changed(files))
+    answer = station.turns[row["id"]][0]
+    answer["agent_activity"] = [{"id": f"share:{n}", "kind": "tool", "status": "succeeded", "name": "vm_share_file", "path": name} for n, name in enumerate(names)]
+    page.route(f"**/connect/d/{MAC}/files/{row['id']}", lambda route: _json(route, {"files": [
+        {"id": char * 32, "name": name, "kind": "vm_file", "mime": "text/csv", "status": "ready", "turn_id": answer["id"], "size": 64} for char, name in zip("ab", names)]}))
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
+        expect(box.locator(".changed-files-item")).to_have_count(0)
+        expect(page.locator("#agentAnswer .agent-file-row")).to_have_count(2)
+        picture(page, "3g-neue-dateien", view)
+        # One of them is not certain to be the AI's, so it is asked about by name.
+        box.get_by_role("button", name="Änderungen rückgängig machen").click()
+        dialog = page.locator(".changed-files-dialog")
+        expect(dialog.get_by_role("checkbox")).to_have_count(1)
+        dialog.get_by_role("checkbox", name="kontakte.csv").click()
+        dialog.locator(".changed-files-go").click()
+        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
+        expect(box.locator(".changed-files-item")).to_have_count(0)
+        assert station.also == [["export/kontakte.csv"]] and any(line.endswith("/undo") for line in station.signed)
+        expect(dialog).to_have_count(0)
+        picture(page, "3h-neue-dateien-rueckgaengig", view)
+        box.locator(".changed-files-undo").click()
+        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
     finally:
         context.close()
 
@@ -503,8 +545,8 @@ def test_a_message_the_computer_does_not_take(browser, phase4_server):
         expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
         expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
         shot(page, "6-ordner-weg")
-        panel.get_by_role("button", name="Zugriff wählen").click()
-        expect(page.locator(f'{MENU} [data-focus-key="access:own"]')).to_be_visible()
+        panel.get_by_role("button", name="Ordner wählen").click()
+        expect(page.locator(f'{MENU} [data-focus-key="access:{BUDGET}"]')).to_be_visible()
     finally:
         context.close()
 
@@ -608,6 +650,261 @@ def test_two_hundred_files_and_long_paths(browser, phase4_server, view):
         page.keyboard.press("Enter")
         expect(box.locator(".file-diff")).to_have_count(1)
         assert fits(page)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_files_the_user_may_have_changed_are_asked_about(browser, phase4_server, view):
+    files = [FILES[0], {**FILES[1], "sure": False}, {**FILES[2], "sure": False},
+             {"path": "bauen.sh", "kind": "changed", "added": 0, "removed": 0, "lines": False, "rights": ["644", "755"], "sure": False}]
+    context, page, station, _ = saved(view, browser, phase4_server, changed(files))
+    try:
+        open_saved(page)
+        box, dialog = page.locator(".changed-files"), page.locator(".changed-files-dialog")
+        expect(box.locator(".changed-files-item").last).to_contain_text("Jetzt ausführbar")
+        box.locator(".changed-files-undo").click()
+        expect(dialog.get_by_role("heading")).to_have_text("Auch diese zurücknehmen?")
+        rows = dialog.get_by_role("checkbox")
+        expect(rows).to_have_count(4)
+        expect(dialog.locator('[aria-checked="true"]')).to_have_count(0)
+        go = dialog.locator(".changed-files-go")
+        expect(go).to_have_text("1 Datei zurücknehmen")
+        page.wait_for_timeout(400)
+        picture(page, "3d-rueckfrage", view)
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        assert not station.also
+        box.locator(".changed-files-undo").click()
+        dialog.get_by_role("checkbox", name="Alle auswählen").click()
+        expect(go).to_have_text("4 Dateien zurücknehmen")
+        rows.nth(2).click()
+        expect(rows.first).to_have_attribute("aria-checked", "mixed")
+        page.wait_for_timeout(400)
+        picture(page, "3e-rueckfrage-gewaehlt", view)
+        go.click()
+        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
+        assert station.also == [["src/components/formular.js", "bauen.sh"]] and any(line.endswith("/undo") for line in station.signed)
+        expect(box).to_contain_text("Eine Datei blieb, wie sie ist, weil du sie nicht ausgewählt hast.")
+        page.wait_for_timeout(400)
+        picture(page, "3f-rueckfrage-danach", view)
+        expect(dialog).to_have_count(0)
+    finally:
+        context.close()
+
+
+@NARROW
+def test_two_hundred_unsure_files_keep_the_button_in_sight(browser, phase4_server, view):
+    files = [{"path": f"{'ein-langer-ordnername/' * 6}datei-{number}.js", "kind": "changed", "added": 1, "removed": 3, "lines": True, "sure": False}
+             for number in range(200)]
+    context, page, station, _ = saved(view, browser, phase4_server, changed(files))
+    try:
+        open_saved(page)
+        page.locator(".changed-files-undo").click()
+        dialog = page.locator(".changed-files-dialog")
+        expect(dialog.get_by_role("heading")).to_have_text("Welche Dateien zurücknehmen?")
+        go = dialog.locator(".changed-files-go")
+        expect(go).to_have_attribute("aria-disabled", "true")
+        page.wait_for_timeout(600)
+        go.click(force=True)
+        expect(dialog).to_be_visible()
+        assert fits(page) and dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
+        shot(page, f"8b-viele-rueckfragen-{view[0]}")
+        dialog.locator(".changed-files-pick").last.scroll_into_view_if_needed()
+        for part in (".connect-title", ".is-all", ".changed-files-go", ".connect-link"):
+            expect(dialog.locator(part)).to_be_in_viewport(ratio=1)
+        dialog.locator(".is-all").click()
+        expect(go).to_have_text("200 Dateien zurücknehmen")
+        go.click()
+        expect(page.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
+        assert len(station.also[0]) == 200
+    finally:
+        context.close()
+
+
+def test_what_could_not_be_written_stays_and_is_tried_again(browser, phase4_server):
+    files = [{**FILES[0], "sure": False}, *FILES[1:]]
+    context, page, station, row = saved(PHONE, browser, phase4_server, changed(files))
+    try:
+        open_saved(page)
+        box, line = page.locator(".changed-files"), f"POST /chats/{row['id']}/turns/{1:032x}/undo"
+        station.refuse[line] = (409, {"code": "undo_failed", "changes": changed([{**files[0], "kept": "failed"}, *files[1:]])})
+        box.locator(".changed-files-undo").click()
+        dialog = page.locator(".changed-files-dialog")
+        dialog.get_by_role("checkbox").first.click()
+        dialog.locator(".changed-files-go").click()
+        expect(box).to_contain_text("Eine Datei ließ sich nicht schreiben.")
+        expect(box.locator(".changed-files-item").first).to_contain_text("Nicht geschrieben")
+        expect(dialog).to_have_count(0)
+        page.wait_for_timeout(400)
+        shot(page, "9c-nicht-geschrieben")
+        station.refuse.clear()
+        box.locator(".changed-files-undo").click()
+        expect(box.locator(".changed-files-title")).to_have_text("Rückgängig gemacht")
+        expect(box).not_to_contain_text("ließ sich nicht schreiben")
+        assert station.also == [[FILES[0]["path"]]]
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("code, title", [("chat_unsigned", "Für mehr Zugriff braucht es einen neuen Chat"),
+                                         ("folder_needed", "Für deine Ordner braucht es einen neuen Chat")])
+def test_what_only_a_new_chat_can_have_takes_the_words_along(browser, phase4_server, code, title):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": "", "name": "", "access": "own"})
+    station = Station(chats=[row], turns={row["id"]: [turn(1, "Hallo", "Hallo zurück.", "claude")]})
+    context, page, _ = start(browser, phase4_server, station=station)
+    try:
+        page.locator(".sidebar .bookmark", has_text="Kontaktseite").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Hallo zurück.")
+        access_menu(page).locator('[data-focus-key="access:all"]').click()
+        page.evaluate("refusal => { window.__refuse = refusal; }", {"status": 409, "code": code, "error": "x"})
+        page.locator("#questionInput").fill("Räum die Downloads auf.")
+        page.locator("#sendButton").click()
+        panel = page.locator(".plan-card:visible")
+        expect(panel).to_contain_text(title)
+        shot(page, f"6b-{code}")
+        page.evaluate("() => { window.__refuse = null; window.__asked = []; }")
+        panel.get_by_role("button", name="Neuen Chat starten").click()
+        expect(page.locator("#questionInput")).to_have_value("Räum die Downloads auf.")
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer")
+        menu = page.locator(f'{MENU} [data-focus-key="access:own"]')
+        if code == "folder_needed":
+            expect(menu).to_be_visible()
+            page.keyboard.press("Escape")
+        else:
+            expect(menu).to_have_count(0)
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => window.__asked.length > 0")
+        [body] = asked(page)
+        assert body["chat_id"] != row["id"] and body["project"] == {"id": "", "access": "all"} and body["question"] == "Räum die Downloads auf."
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_a_command_says_where_it_runs(browser, phase4_server, view):
+    context, page, _ = start(browser, phase4_server, view)
+    try:
+        in_folder(page)
+        begin(page)
+        card = page.locator("#agentHold .agent-hold-card")
+        for hold, name in ((INSIDE, ""), (OUTSIDE, "2f-befehl-ausserhalb")):
+            step = {"version": 1, "kind": "hold", "id": f"hold/hold-{hold['id']}", "halt": "access", "access": hold["access"]}
+            frame(page, "activity", **step, state="waiting")
+            frame(page, "hold", hold={**hold, "at": _iso()})
+            expect(card).to_contain_text(hold["access"]["command"])
+            if hold is INSIDE:
+                expect(card.locator(".agent-hold-where")).to_have_text("Im Ordner src/pages")
+            else:
+                expect(card.get_by_role("heading")).to_have_text("Darf Claude diesen Befehl außerhalb des Ordners ausführen?")
+                expect(card.locator(".agent-hold-where")).to_have_count(0)
+                expect(page.locator(".agent-hold-step:visible").last).to_contain_text("außerhalb des Ordners")
+                picture(page, name, view)
+            card.locator(".agent-hold-deny").click()
+            expect(card).to_have_count(0)
+            frame(page, "activity", **step, state="deny")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_folder_goes_while_the_answer_begins(browser, phase4_server, view):
+    row = chat_row(1, "Kontaktseite umbauen", provider="claude", project={"id": WEBSITE, "name": "website", "access": "folder", "keyed": True})
+    station = Station(chats=[row], turns={row["id"]: [turn(1, "Bau die Kontaktseite um.", "", "claude", failure={"code": "folder_gone", "error": "x"})]})
+    context, page, _ = start(browser, phase4_server, view, station)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row['id']}")
+        panel = page.locator(".plan-card:visible")
+        expect(panel).to_contain_text("Den Ordner gibt es nicht mehr")
+        expect(panel).to_contain_text("Er wurde auf MacBook Pro verschoben, umbenannt oder gelöscht.")
+        picture(page, "6c-ordner-weg-waehrenddessen", view)
+        station.folders[0]["gone"] = True
+        panel.get_by_role("button", name="Ordner wählen").click()
+        menu = page.locator(MENU)
+        expect(menu.locator(f'[data-focus-key="access:{BUDGET}"]')).to_be_visible()
+        settled(menu)
+        menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
+        expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
+        assert not page.evaluate("() => App.agentChat.openChat()")
+        expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_line_has_a_number_the_terminal_shows_too(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(), view, handheld=False)
+    try:
+        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        number = page.locator(".connect-number")
+        expect(number).to_contain_text("Am Computer steht dieselbe Zahl.")
+        expect(number.locator("strong")).to_have_text(re.compile(r"^\d{4} \d{4}$"))
+        digits = re.search(r"\d{4} \d{4}", number.inner_text()).group()
+        key = page.evaluate("() => App.connectKey.of(App.connect.user()).then(key => key.id)")
+        whole = hashlib.sha256(json.dumps(["consens-pair-1", "K7RQM-4WXTH", key], separators=(",", ":")).encode()).digest()
+        assert digits.replace(" ", "") == f"{int.from_bytes(whole[:6], 'big') % 100_000_000:08d}"
+        page.wait_for_timeout(400)
+        assert page.evaluate("() => { const view = document.querySelector('.connect-view'); return view.scrollHeight <= view.clientHeight; }")
+        picture(page, "11-zahl-beim-verbinden", view)
+    finally:
+        context.close()
+
+
+def test_a_browser_without_webcrypto_shows_no_number(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(), DESKTOP, before="Object.defineProperty(Crypto.prototype, 'subtle', { value: undefined });")
+    try:
+        page.evaluate("() => { App.connectSetup.open({ terminal: true }); }")
+        expect(page.locator("#connectDialog code")).to_contain_text("K7RQM")
+        expect(page.locator(".connect-number")).to_be_hidden()
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_nothing_is_decided_there_yet(browser, phase4_server, view):
+    """Connected in the terminal while the app runs: its window has the question."""
+    context, page, station = start(browser, phase4_server, view, Station(chats=CHATS, most=""))
+    try:
+        page.evaluate("id => { App.connectSetup.open({ device: id, fresh: true }); }", MAC)
+        dialog = page.locator("#connectDialog")
+        expect(dialog.locator(".connect-foot")).to_have_text("Leg auf MacBook Pro fest, womit die KI arbeiten darf.")
+        page.wait_for_timeout(400)
+        picture(page, "10-noch-offen-verbunden", view)
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        station.asking = "access"
+        page.evaluate("id => App.connectAccess.refresh(id, { force: true })", MAC)
+        menu = access_menu(page)
+        expect(menu.locator(".model-picker-access-note")).to_have_text("Auf MacBook Pro wartet eine Frage auf dich.")
+        picture(page, "10b-noch-offen-menue", view)
+        # What is picked meanwhile waits for the same answer, without a second question.
+        menu.locator('[data-focus-key="access:all"]').click()
+        expect(menu.locator('[data-focus-key="access:all"]')).to_contain_text("Bestätige es auf MacBook Pro.")
+        assert not [path for _, path in station.calls if path == "/access/ask"]
+        station.most, station.asking = "all", ""
+        expect(page.locator("#composerAccess")).to_contain_text("Ganzer Computer", timeout=6000)
+    finally:
+        context.close()
+
+
+def test_the_other_window_was_faster(browser, phase4_server):
+    """It said no, this one says yes: what counts is what the computer took."""
+    context, page, station = start(browser, phase4_server)
+    try:
+        in_folder(page)
+        begin(page)
+        chat = asked(page)[0]["chat_id"]
+        step = {"version": 1, "kind": "hold", "id": f"hold/hold-{COMMAND['id']}", "halt": "access", "access": COMMAND["access"]}
+        frame(page, "activity", **step, state="waiting")
+        frame(page, "hold", hold={**COMMAND, "at": _iso()})
+        card = page.locator("#agentHold .agent-hold-card")
+        expect(card).to_be_visible()
+        station.refuse = {line: (409, {"code": "hold_over"}) for line in [f"POST /agent/chats/{chat}/requests/{asked(page)[0]['client_request_id']}/hold"]}
+        card.locator(".agent-hold-continue").click()
+        expect(card).to_have_count(0)
+        assert not station.decisions
+        frame(page, "activity", **step, state="deny")
+        expect(page.locator(".agent-hold-step:visible")).to_contain_text("nicht erlaubt")
     finally:
         context.close()
 

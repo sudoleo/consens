@@ -1777,6 +1777,7 @@
   const planWaits = { waiting: '', deny: 'You did not allow it', steer: 'You answered in your own words',
     timeout: 'No answer in time', over: 'Over when the response ended', ended: 'Over when the response ended' };
   const accessHeads = { command: ['The AI asks to run a command', 'The AI asked to run a command'],
+    outside: ['The AI asks to run a command outside the folder', 'The AI asked to run a command outside the folder'],
     network: ['The AI asks to open {host}', 'The AI asked to open {host}'] };
   const accessStates = { command: { ...planWaits, continue: 'You allowed it once', always: 'You allowed it for this chat' },
     network: { ...planWaits, continue: 'You allowed it for this chat' } };
@@ -1796,7 +1797,7 @@
     const now = state === 'waiting' ? 0 : 1;
     // The words of the answers picked.
     const picked = typeof item.choice === 'string' ? item.choice.slice(0, 400) : '';
-    node._head.textContent = access ? App.t((accessHeads[access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
+    node._head.textContent = access ? App.t((accessHeads[access.kind === 'command' && access.outside === true ? 'outside' : access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
       : paused ? App.t('Paused by {reviewer}', { reviewer: String(item.reviewer) })
       : ['The AI asks you something', 'The AI asked you something'][now];
     const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String((paused ? item.reason : item.request) || '').slice(0, 400);
@@ -2246,6 +2247,9 @@
       settled ? 'succeeded' : status, note);
     renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
     view.details.classList.toggle("is-running", running);
+    // A provider can leave its first sentence on screen while it writes a
+    // file. The progress line has already given way to that sentence.
+    view.details.classList.toggle("is-answering", answering && inlinePhase && !saving && !reviewing && !progressLabel);
     view.details.classList.toggle("is-refining", refining);
     if (view.details.dataset.status !== status) view.details.dataset.status = status;
     // Completion collapses a manually opened live history only offscreen
@@ -2327,8 +2331,8 @@
     // Only a connection or waiting notice needs a separate line here.
     // The open timeline still names the current step.
     const reviewPhase = refines && !held && (answering || refining);
-    const standing = reviewPhase && !inlinePhase;
-    const standingStep = !reviewPhase ? '' : standing ? heading
+    const standing = (answering || refining) && !held && (reconnecting || waiting);
+    const standingStep = standing ? heading : !reviewPhase ? ''
       : progressLabel || (review?.versions?.length ? 'Refining the answer…' : 'Writing answer…');
     if (standing) {
       lines = [{ id: 'calm-status', kind: 'step', current: true, fade: true,

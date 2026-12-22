@@ -31,7 +31,7 @@
   };
   const LEVELS = [
     { id: "own", name: "New folder", what: "Every chat gets a folder of its own." },
-    { id: "folder", name: "Your folder", what: "Works in the folder you choose." },
+    { id: "folder", name: "Your folders", what: "Works in the folder you choose." },
     { id: "all", name: "Whole computer", what: "Works everywhere and doesn’t ask first." },
   ];
 
@@ -64,6 +64,7 @@
   const picks = new Map();
   let last = {};
   let timer = 0;
+  let ids = 0;
 
   const text = (value, limit = 200) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
   const list = value => (Array.isArray(value) ? value.filter(item => item && typeof item === "object") : []);
@@ -74,7 +75,7 @@
   function lane(id) {
     if (!lanes.has(id)) {
       lanes.set(id, { status: "idle", at: 0, most: "", asking: "", chosen: { id: "", at: "" }, folders: [], devices: [], key: { id: "", state: "unknown", code: "" },
-        seen: "", wanted: "", command: "", trouble: "" });
+        seen: "", wanted: "", command: "", trouble: "", checked: "" });
     }
     return lanes.get(id);
   }
@@ -182,7 +183,7 @@
     return folder ? { ...wanted, name: folder.name } : OWN;
   }
 
-  const nameOf = own => (own.access === "own" ? t("New folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folder"));
+  const nameOf = own => (own.access === "own" ? t("New folder") : own.access === "all" ? t("Whole computer") : own.name || t("Your folders"));
   const computer = id => connect.deviceName(id);
 
   // `folder`: the one of the list, for "folder".
@@ -212,13 +213,22 @@
       const data = await connect.ask(id, "PATCH", `/chats/${connect.chat(chat).chat}/access`, { access });
       connect.learn(chat, data?.project);
     } catch (error) {
-      if (error?.name !== "AbortError") App.toast?.({ message: t("The access couldn’t be changed. Try again."), tone: "error" });
+      if (error?.name === "AbortError") return;
+      const [title, , actions] = elsewhere(error?.code, id) || [];
+      App.toast?.(title ? { message: t(title), action: { label: actions[0][1], onAction: () => App.agentChat.act?.(actions[0][0]) } }
+        : { message: t("The access couldn’t be changed. Try again."), tone: "error" });
     }
   }
 
   // Asks at the computer. What comes of it arrives with the next look (take).
   async function askThere(id, what, wanted = "") {
     const own = lane(id);
+    // It stands open there already: this is what its answer is for.
+    if (own.asking === what) {
+      Object.assign(own, { wanted, trouble: "" });
+      connect.changed();
+      return;
+    }
     Object.assign(own, { wanted, command: "", trouble: "" });
     try {
       const data = await connect.ask(id, "POST", "/access/ask", { what });
@@ -288,6 +298,7 @@
   // On its way. Not taken, the message keeps its level for the next try: a
   // chat that has not begun yet knows none of its own.
   function going(id, chat, project) {
+    lane(id).checked = "";
     const has = connect.project(chat);
     if (has?.access === project.access && has.id === project.id) return;
     picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
@@ -329,23 +340,36 @@
     return code === "device_offline" ? t("{computer} isn’t reachable. Your answer did not arrive.", where) : t("Your answer did not arrive. Try again.");
   }
 
+  // What only a new chat can have.
+  function elsewhere(code, id) {
+    const where = { computer: computer(id) };
+    return { folder_needed: ["Your folders need a new chat", t("This chat began without one of your folders. Choose the folder in a new chat."), [["new-chat-folder", "Start a new chat"]]],
+      chat_unsigned: ["More access needs a new chat", t("Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.", where),
+        [["new-chat", "Start a new chat"], ["access", "Choose access"]]] }[code];
+  }
+
   // The card of a message that the computer did not take (connect.js card).
   function problem(code, { device, computer: where, retry }) {
     const again = retry ? [["retry", "Send again"]] : [];
-    const choice = ["access", "Choose access"];
+    const choice = ["access", "Choose access"], folder = ["access-folders", "Choose a folder"];
     const now = level(device, place()?.chat || "");
-    if (["device_unknown", "proof_required"].includes(code)) lane(device).status = "idle";
-    if (["folder_gone", "folder_unknown", "access_denied"].includes(code)) setTimeout(() => refresh(device, { force: true }));
+    // What this page knew was out of date. Once for each message: the card is
+    // drawn again with every change, also with the one this brings.
+    const own = lane(device);
+    if (["device_unknown", "proof_required", "folder_gone", "folder_unknown", "access_denied"].includes(code) && own.checked !== code) {
+      own.checked = code;
+      setTimeout(() => refresh(device, { force: true }));
+    }
     const cards = {
       access_changed: ["This chat’s access has changed", t("It now works here: {place}.", { place: nameOf(now) }), [...again, choice]],
       access_denied: [t("Not allowed on {computer}", { computer: where }), t("What this chat may do there was changed. Choose its access again."), [choice]],
       project_fixed: ["This chat stays in its folder", t("Start a new chat for another folder."), [choice]],
-      folder_unknown: ["The folder is no longer in your list", t("Choose it again on {computer}.", { computer: where }), [choice]],
-      folder_gone: ["The folder is no longer there", t("It was moved, renamed or deleted on {computer}.", { computer: where }), [choice]],
+      folder_unknown: ["The folder is no longer in your list", t("Choose it again on {computer}.", { computer: where }), [folder]],
+      folder_gone: ["The folder is no longer there", t("It was moved, renamed or deleted on {computer}. Another folder starts a new chat.", { computer: where }), [folder, ...again]],
       device_unknown: ["This device isn’t allowed yet", t("Allow it on {computer} once. Then send your message again.", { computer: where }), [["approve", "Allow"]]],
       proof_expired: ["The clocks don’t match", t("Set the time on this device and on {computer} to automatic, then try again.", { computer: where }), again],
     };
-    const [title, body, actions] = cards[code === "proof_required" ? "device_unknown" : code] || [];
+    const [title, body, actions] = cards[code === "proof_required" ? "device_unknown" : code] || elsewhere(code, device) || [];
     return title ? { title, tone: "partial", body, actions } : null;
   }
 
@@ -382,6 +406,10 @@
     return what === "folder" ? t("The window is open on {computer}.", { computer: computer(id) }) : t("Confirm it on {computer}.", { computer: computer(id) });
   }
 
+  // Nobody has said there yet how far the AI may go. The computer does not
+  // tell whether its window for that still stands open.
+  const undecided = id => t(lane(id).asking === "access" ? "A question is waiting for you on {computer}." : "Choose on {computer} what the AI may work with.", { computer: computer(id) });
+
   const handheld = () => App.connectSetup?.handheld?.() === true;
 
   function draw(menu, { view, running, back, enter, close }) {
@@ -392,7 +420,7 @@
     refresh(id);
     const now = level(id, chat);
     if (view === "folders") {
-      back("Your folder", "access", "access:folder");
+      back("Your folders", "access", "access:folder");
       const has = chat && connect.project(chat);
       if (has && own.folders.some(item => item.id !== has.id)) menu.append(el("p", "model-picker-access-note", "Another folder starts a new chat."));
       for (const folder of own.folders) {
@@ -417,6 +445,7 @@
         else { choose(item.id); close(); }
       } }));
     }
+    if (own.status === "ready" && !own.most && !own.wanted) menu.append(given(el("p", "model-picker-access-note", undecided(id))));
   }
 
   // The row of the menu's foot that leads there; null where there is none.
@@ -484,9 +513,9 @@
     if (button.getAttribute("aria-label") !== said) { button.setAttribute("aria-label", said); button.title = said; }
   }
 
-  function open() {
+  function open(level = "access") {
     App.composer?.expand?.();
-    App.openModelPicker?.(document.getElementById("agentModelDropdown"), { level: "access" });
+    App.openModelPicker?.(document.getElementById("agentModelDropdown"), { level });
   }
 
   // --- A question of the program -----------------------------------------------------------
@@ -503,11 +532,13 @@
   const visible = command => command.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\u115f\u1160\u3164\uffa0]/gu, sign => (sign === "\n" || sign === "\t" ? sign
     : `\\u{${sign.codePointAt(0).toString(16)}}`));
 
+  // `card` and `question` know no chat: several may stand at once (the chat's
+  // own and a helper's), each with its own `hold` and `decide`.
   function card(hold, { shell, status, actions, button, decide, provider }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
     given(title).append(...(access.kind === "network" ? around("May {provider} open {host}?", { provider, host: access.host })
-      : [t("May {provider} run this command?", { provider })]));
+      : [t(access.outside ? "May {provider} run this command outside the folder?" : "May {provider} run this command?", { provider })]));
     if (access.why) alert.append(given(el("p", "agent-ask-request", access.why)));
     if (access.command) {
       const box = el("figure", "agent-hold-evidence");
@@ -516,6 +547,7 @@
       words.setAttribute("role", "region");
       words.setAttribute("aria-label", t("Command"));
       box.append(words);
+      if (access.folder && !access.outside) box.append(given(el("figcaption", "agent-hold-where", t("In the folder {folder}", { folder: visible(access.folder) }))));
       body.append(box);
     }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
@@ -563,7 +595,8 @@
     const send = hold.multiple ? button("Send answer", "btn agent-hold-continue", () => { if (picked.size) decide("choose", { choices: [...picked].sort((a, b) => a - b) }); }) : null;
     const usable = () => send.setAttribute("aria-disabled", String(!picked.size));
     rows.setAttribute("role", "group");
-    rows.setAttribute("aria-labelledby", "agentHoldTitle");
+    title.id ||= `plan-question-${++ids}`;
+    rows.setAttribute("aria-labelledby", title.id);
     answers.forEach((answer, index) => {
       const row = given(button(answer.label, "agent-ask-row", () => {
         if (!hold.multiple) { decide("choose", { choice: index }); return; }
@@ -588,20 +621,38 @@
 
   // --- What an answer changed (changed-files.js) ------------------------------------------
 
+  // Which files the AI handed over: those stand in the answer already
+  // (agent-workspace.js). It names them without their folder, so of two with
+  // one name nobody knows which one it was.
+  function handedOver(turn) {
+    const nameIn = file => file.path.split("/").at(-1);
+    const handed = new Set((turn.agent_activity || []).filter(item => item.name === "vm_share_file" && item.status === "succeeded").map(item => item.path));
+    const names = turn.changes.files.map(nameIn);
+    return file => handed.has(nameIn(file)) && names.indexOf(nameIn(file)) === names.lastIndexOf(nameIn(file));
+  }
+
   // `turn`: a saved answer of a chat on the user's computer, else nothing is drawn.
   function changes(body, turn) {
     if (!body || !App.changedFiles) return;
     const own = turn?.changes && turn.status !== "pending" ? connect.chat(turn.plan_chat) : null;
     if (!own) { App.changedFiles.draw(body, null); return; }
     const base = `/chats/${own.chat}/turns/${turn.id || turn.turn_id}`;
-    const turning = way => async () => {
+    const turning = way => async (also = []) => {
       const sign = ["folder", "all"].includes(turn.agent_settings?.project?.access);
       if (sign && !(await ready(own.device))) return null;
-      const data = await connect.ask(own.device, "POST", `${base}/${way}`, {}, { sign });
-      turn.changes = connect.readChanges(data?.changes) || turn.changes;
-      return turn.changes;
+      try {
+        const data = await connect.ask(own.device, "POST", `${base}/${way}`, also.length ? { also } : {}, { sign });
+        turn.changes = connect.readChanges(data?.changes) || turn.changes;
+        return turn.changes;
+      } catch (error) {
+        const left = error?.code === "undo_failed" && connect.readChanges(error.data?.changes);
+        if (!left) throw error;
+        turn.changes = left;
+        return { ...left, again: left.files.some(file => file.kept === "failed") ? ""
+          : t("Nothing was changed. {computer} may be out of storage space. Free some up and try again.", { computer: computer(own.device) }) };
+      }
     };
-    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes,
+    App.changedFiles.draw(body, { key: `${turn.plan_chat}:${turn.id || turn.turn_id}`, ...turn.changes, there: handedOver(turn),
       lines: index => connect.ask(own.device, "GET", `${base}/changes/${index}`),
       onUndo: turning("undo"), onRedo: turning("redo"),
       // Why it did not happen, in words for the user.
@@ -645,7 +696,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, forMessage, going, sent, settle,
-    draw, value, nativeRow, visible, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, pause, question, changes, choose, without, keyed, holdsBack,
+    draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, pause, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },

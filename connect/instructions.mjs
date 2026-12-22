@@ -9,13 +9,13 @@ const MEMORY_CHARS = 12_000;
 const RULES_BYTES = 32 * 1024;
 
 const WHERE = {
-  own: "Your working folder belongs to this chat alone. Files the person attached are in it. A file you create or change there is shown to the person below your answer, so name it clearly and do not repeat its content. Files over 5 MB stay on the person's computer; the app says so by itself.",
+  own: "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
   folder: "Your working folder is a folder of the person's own, with their real files. Change only what the task needs. Files the person attached are in it. The person sees below your answer which files changed and can take the changes back.",
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder.",
 };
 
 const RUNS = {
-  "": "You cannot run commands here. Do not offer to, and do not say that you ran something.",
+  "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
   contained: "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries.",
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
   free: "",
@@ -60,7 +60,7 @@ export function projectRules(folder) {
  * from the server, so it stays out where an answer can reach their own files:
  * having the account must not be a way to talk to an agent there.
  */
-export function instructions({ profile = {}, commands, access = "own", rules = [], date = new Date() }) {
+export function instructions({ profile = {}, commands, access = "own", rules = [], model, label, date = new Date() }) {
   const { language, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile;
   let day = "";
   try {
@@ -70,6 +70,7 @@ export function instructions({ profile = {}, commands, access = "own", rules = [
   }
   return [
     "You answer a person in the consens app, in a chat window that shows Markdown.",
+    model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     "Answer directly and in plain words. Reply in the language of the question.",
     language ? `The app is set to this language: ${String(language).slice(0, 20)}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,

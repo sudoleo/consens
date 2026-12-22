@@ -954,6 +954,28 @@ def test_claude_code_is_missing_or_too_old(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("copied", [False, True], ids=["closed", "copied"])
+def test_a_line_nobody_took_along_is_dropped(browser, phase4_server, copied):
+    computer = Computer(apps=APPS)
+    context, page = open_app(browser, phase4_server, computer, before="Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })")
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        copy = dialog.get_by_role("button", name="Zeile kopieren")
+        expect(copy).to_be_enabled()
+        if copied:
+            copy.click()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        page.wait_for_timeout(300)
+        assert [path for method, path in computer.calls if method == "DELETE"] == ([] if copied else ["/agent/connect/pairings/p1"])
+        # The next window has a line that works.
+        open_setup(page, "{ terminal: true }")
+        expect(copy).to_be_enabled()
+        assert len([1 for method, path in computer.calls if method == "POST" and path.endswith("/pairings")]) == (1 if copied else 2)
+    finally:
+        context.close()
+
+
 def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer())
     try:
@@ -1210,7 +1232,8 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         row = page.locator(".sidebar .bookmark.run-entry")
         expect(row.locator(".run-entry-status")).to_have_text("Arbeitet")
         expect(row.locator(".plan-chat-mark")).to_have_css("opacity", "0")
-        assert row.evaluate("el => el.querySelector('.run-entry-status').getBoundingClientRect().left - el.querySelector('p').getBoundingClientRect().right") >= 0
+        # The name glides out of the way (layout.css), so its place counts once it stands.
+        page.wait_for_function("el => el.querySelector('.run-entry-status').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
     finally:
         context.close()
 
@@ -1338,7 +1361,7 @@ CARDS = {
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
-    "sandbox_unavailable": ("Kein geschützter Ordner auf diesem Computer", ["Anderes Modell wählen"]),
+    "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
     "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei.", ["Noch einmal versuchen"]),
     "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
@@ -1511,6 +1534,35 @@ def open_limits(page):
         side(page, "ChatGPT, über dein Abo").click()
         page.locator(MENU).locator('[data-picker-level="limits"]').click()
     expect(page.locator(LIMITS)).to_be_visible()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE])
+def test_limits_without_chatgpt_measurements_link_to_usage(browser, phase4_server, view):
+    computer = Computer(device(chatgpt={**provider("chatgpt"), "plan": "", "usage": [], "usage_at": ""}))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        if view == PHONE:
+            open_models(page)
+            side(page, "ChatGPT, über dein Abo").click()
+            expect(page.locator(MENU).locator(".model-picker-usage-link")).to_have_attribute("href", "https://chatgpt.com/settings/usage")
+            page.keyboard.press("Escape")
+            page.locator("#toggleSidebarButton").click(timeout=5000)
+            page.locator("#editSystemPromptBtn").click()
+            page.locator("#settingsAccountRow").click()
+            page.locator('[data-settings-open-page="settingsQuota"]').click()
+            host = "#settingsQuotaSources"
+        else:
+            open_limits(page)
+            host = LIMITS
+        group = page.locator(host).locator('[data-source^="chatgpt:"]')
+        expect(group.locator(".limit-bar")).to_have_count(0)
+        expect(group.locator(".limits-notes")).to_contain_text("ChatGPT-Einstellungen")
+        link = group.locator(".limits-manage")
+        expect(link).to_have_text("Nutzung ansehen")
+        expect(link).to_have_attribute("href", "https://chatgpt.com/settings/usage")
+        expect(link).to_be_in_viewport(ratio=0.99)
+    finally:
+        context.close()
 
 
 @VIEWS

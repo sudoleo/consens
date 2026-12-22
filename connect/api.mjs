@@ -9,7 +9,7 @@ import { FAILURES, bookmarkMeta, chatMeta, finalFrame, publicReview, publicTurn,
 import { noSpace } from "./paths.mjs";
 import { validEffort, validModel } from "./policy.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
-import { ID, deriveTitle } from "./store.mjs";
+import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { MAX_FILE, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
 
 export const JSON_LIMIT = 1024 * 1024;
@@ -148,10 +148,12 @@ export class Api {
   /** Resolves to whether the chat's folder stayed because the user's files are in it. */
   async deleteChat(id) {
     await this.runs.release(id);
-    const { folder, sessions } = this.store.get(id) || {};
+    const chat = this.store.get(id) || {};
+    const { folder } = chat;
+    // While the chat is still there: cut off in between, it is deleted once more and nothing is left behind.
+    this.forgetSessions(folder, sessionsOf(chat));
     this.store.delete(id);
     this.undo.forget(id);
-    this.forgetSessions(folder, Object.values(sessions || {}));
     return !removeEmptyWorkspace(folder);
   }
 
@@ -191,10 +193,10 @@ export class Api {
     if (refusal) return refuse(409, refusal, "", { recoverable: false });
     // Nothing waits between here and the start, so what is checked is what begins.
     const place = this.access.place(this.store.get(id), body.project);
-    const device = this.access.admit(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
+    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: keyed(this.store.get(id)) });
 
     const live = this.runs.start(id, {
-      place, device,
+      place, device, signed,
       request, question, provider, model, label: this.providers.label(provider, model), files,
       effort: effortId === "default" ? "" : effortId, modelId: body.model_id, effortId,
       timezone: typeof body.timezone === "string" ? body.timezone : "",
@@ -284,7 +286,7 @@ export class Api {
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
     if (this.runs.running.get(id)?.notes.size >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
     const { place } = this.runs.of(id).find((run) => run.request === request) || {};
-    if (place) this.access.admit(asked, { access: place.access, always: keyed(this.store.get(id)) });
+    if (place && !this.access.enter(asked, { access: place.access, always: keyed(this.store.get(id)) }).signed) this.runs.unsigned(id);
     if (await this.runs.note(id, request, { id: note, text })) return json(200, { status: "added", id: note });
     // A repeat whose first delivery the finished answer already took in.
     const turn = this.store.findTurn(id, turnId(id, request));
@@ -330,7 +332,9 @@ export class Api {
   /** Down only, and from anywhere: taking something away needs no proof. */
   lower({ json: { access } }, id) {
     if (!LEVELS.includes(access)) return refuse(422, "invalid_request");
-    if (above(access, publicProject(this.store.get(id)).access)) throw new Refusal(409, "access_denied");
+    const project = publicProject(this.store.get(id));
+    if (above(access, project.access)) throw new Refusal(409, "access_denied");
+    if (access === "folder" && !project.id) throw new Refusal(409, "folder_needed", { project });
     this.runs.lower(id, access);
     return json(200, { project: publicProject(this.store.get(id)) });
   }
@@ -339,7 +343,7 @@ export class Api {
     const { json: body } = asked;
     if (!REQUEST.test(request) || typeof body.id !== "string" || !ACTIONS.includes(body.action)) return refuse(422, "invalid_request");
     const hold = this.runs.running.get(id)?.holds?.hold;
-    if (hold?.id === body.id && hold.proof && body.action !== "deny") this.access.admit(asked, { always: true });
+    if (hold?.id === body.id && body.action !== "deny" && !this.access.enter(asked, { always: hold.proof }).signed) this.runs.unsigned(id);
     const wrong = this.runs.decide(id, request, body.id, body);
     if (wrong === "gone") return refuse(409, "not_running", "This response is no longer running.");
     if (wrong === "over") return refuse(409, "hold_over", "This question is over.");
@@ -351,26 +355,62 @@ export class Api {
     return found ? json(200, found) : refuse(404, "undo_unavailable", "These changes are not available any more.");
   }
 
+  /** The folder a turn worked in, as it is known now. */
+  folderOf(id, { agent_settings: { project } }) {
+    return project?.id && project.access !== "own" ? this.access.path(project.id) : this.store.get(id).folder;
+  }
+
+  allowed({ agent_settings: { project } }) {
+    const theirs = project?.id && project.access !== "own";
+    return this.access.still({ access: theirs ? "folder" : "own", id: theirs ? project.id : "" });
+  }
+
+  /** Whether what was begun in this folder before a crash may be brought to its end. */
+  mayTouch(folder, id, turnId) {
+    const turn = this.store.get(id) && this.store.shown(() => this.store.findTurn(id, turnId));
+    return Boolean(turn) && this.allowed(turn) && folder === this.folderOf(id, turn);
+  }
+
   /** Puts an answer's changes back, or brings them back again. */
   takeBack(asked, id, turnId, way) {
-    const turn = this.store.findTurn(id, turnId);
+    const found = this.store.findTurn(id, turnId);
+    const turn = found && this.undo.shown(found);
+    const { also = [] } = asked.json;
     const gone = () => refuse(409, "undo_unavailable", "These changes can no longer be taken back.");
     if (!turn?.changes || turn.status === "pending") return gone();
-    const { id: folder, access } = turn.agent_settings.project || publicProject(null);
     // A folder taken away since is out of reach for this as well.
-    if (!this.access.still({ access: folder && access !== "own" ? "folder" : "own", id: folder })) throw new Refusal(409, "access_denied");
+    if (!this.allowed(turn)) throw new Refusal(409, "access_denied");
+    const { access } = turn.agent_settings.project || publicProject(null);
     const again = way === "redo";
-    if (turn.changes.undo === (again ? "ready" : "undone")) return json(200, { changes: turn.changes });
-    const place = this.undo.record(id, turnId)?.folder;
+    const record = this.undo.record(id, turnId);
+    const place = record?.folder;
     if (!place || !turn.changes.undo) return gone();
+    if (!Array.isArray(also) || !this.undo.names(record, also)) return refuse(422, "invalid_request");
+    const wanted = again ? "ready" : "undone";
+    if (!record.intent && turn.changes.undo === wanted) return json(200, { changes: turn.changes });
     // Signed is for the folder the turn names, so nothing is written in any other.
-    if (place !== (folder && access !== "own" ? this.access.path(folder) : this.store.get(id).folder)) return gone();
+    if (place !== this.folderOf(id, turn)) return gone();
     if (this.runs.worksIn(place) || this.undo.besides(place).length) return refuse(409, "busy");
     this.access.admit(asked, { access });
-    const changes = this.undo.apply(id, turnId, again);
+    let changes;
+    try {
+      // What was begun and cut off comes first: until then nobody knows how the files stand.
+      if (record.intent) changes = this.undo.apply(id, turnId, record.intent.to === "ready", record.intent.also);
+      if (changes?.undo !== wanted) changes = this.undo.apply(id, turnId, again, also);
+    } catch (error) {
+      if (error.code !== "undo_failed") throw error;
+      this.keepChanges(id, found, error.changes);
+      return refuse(409, "undo_failed", "Not everything could be taken back. Nothing is lost.", { changes: error.changes });
+    }
     if (!changes) return gone();
-    this.store.saveTurn({ ...turn, changes });
+    this.keepChanges(id, found, changes);
     return json(200, { changes });
+  }
+
+  /** The files have changed by now, so this must not fail. How they stand is in the record of `undo` as well. */
+  keepChanges(id, turn, changes) {
+    const error = this.store.keep(this.store.get(id), { ...turn, changes });
+    if (error) this.log("save_failed", { chat: id, error: error.code || error.name });
   }
 
   files(_request, id) {

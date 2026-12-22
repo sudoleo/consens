@@ -53,7 +53,7 @@
   };
   let chat = '', owner = '', turn = '', data = null, error = '', generation = 0, controller = null;
   let lastStart = -Infinity, timer = null, retryTimer = null, inflight = null, waiting = null, rendered = '';
-  let revision = 0, retried = false;
+  let revision = 0, retried = false, connection = 0;
   // The demo's files (static/demo.js, demo()): fileId -> file with its
   // static addresses; the answer body that shows them.
   const demoFiles = new Map();
@@ -137,6 +137,17 @@
     if (!response.ok) throw App.httpError(response, await App.readJson(response).catch(() => ({})));
     return response;
   }
+  // The old request can still be in flight when the computer comes back.
+  // Only replay reads, once, and only for the same open chat.
+  async function readAcrossReconnect(read) {
+    const before = connection, id = chat, uid = owner;
+    try { return await read(); }
+    catch (failure) {
+      if (before === connection || id !== chat || uid !== owner || uid !== window.auth?.currentUser?.uid
+          || failure.name === 'AbortError') throw failure;
+      return read();
+    }
+  }
   // A file step failed: the server's sentence or ours, never the engine's.
   const fileError = (failure, context) => App.userError(failure, { context, fallback: context ? undefined : 'The file request failed. Try again.' });
   function button(label, action) {
@@ -200,11 +211,13 @@
   // The number of pages a card learned from its thumbnail, so a card drawn
   // again says it at once.
   const pageCounts = new Map();
+  // The computer offers file reads and uploads, but no DELETE route.
+  const removable = (chatId, file) => !demoFiles.has(file.id) && !App.connect?.chat?.(chatId);
   function previewItem(chatId, file, extra = {}) {
     return { key: file.id, name: file.name, title: extra.title, mime: file.mime, preview: file.preview, kind: file.kind,
       family: extra.family, load: () => openPreview(file.id),
       downloads: extra.downloads || [{ label: extension(file), run: () => download(chatId, file) }],
-      remove: extra.remove === false || demoFiles.has(file.id) ? null : () => removeFile(file.id) };
+      remove: extra.remove === false || !removable(chatId, file) ? null : () => removeFile(file.id) };
   }
   // A card's mark becomes its first page; under its name its type and pages.
   function previewMark(mark, meta, item, extra = []) {
@@ -268,15 +281,18 @@
     }
     return [...groups.values()];
   }
+  const sharedFile = activity => Array.isArray(activity) && activity.some(item => item?.name === 'vm_share_file' && item.status === 'succeeded');
   function currentTurn() {
     const registry = App.runRegistry;
     const context = registry?.visible?.();
     if (context && context.config?.executionMode === 'agent') {
       return { id: context.consensus?.completedTurn?.id || context.metadata?.agentTurnId || '',
+        shared: Boolean(error) && sharedFile(context.consensus?.completedTurn?.agent_activity || context.metadata?.agentActivity),
         fileIds: context.metadata?.fileIds || context.consensus?.completedTurn?.agent_settings?.file_ids || [] };
     }
     const basis = registry?.getSelectedConversationBasis?.({ includeHistory: false });
-    return { id: basis?.turnId || basis?.currentTurn?.id || '', fileIds: basis?.currentTurn?.agent_settings?.file_ids || [] };
+    return { id: basis?.turnId || basis?.currentTurn?.id || '',
+      shared: Boolean(error) && sharedFile(basis?.currentTurn?.agent_activity), fileIds: basis?.currentTurn?.agent_settings?.file_ids || [] };
   }
 
   // ---- menus and confirmation -------------------------------------------------
@@ -503,7 +519,7 @@
     for (const warning of file.warnings || []) main.append(node('span', 'agent-file-warning', warning));
     const actions = node('div', 'agent-file-actions');
     actions.append(downloadChip(chatId, file, '', false));
-    if (!demoFiles.has(file.id)) {
+    if (removable(chatId, file)) {
       actions.append(overflow(key, `More actions for ${file.name}`, [{ label: 'Remove…', danger: true,
         run: () => askToRemove(key) }]));
     }
@@ -595,7 +611,7 @@
   // new places; the body's observer fills them before the frame is drawn,
   // always with the same figure, so a picture never loads or blinks again.
   function fillPictures(body, chatId, shown, scope, hold = false) {
-    if (!body || (!shown.length && !body._pictureState)) return;
+    if (!body || (!shown.length && !body._pictureState && !(data?.files?.length && App.connect?.chat?.(chatId)))) return;
     body._pictureState = { chatId, shown, scope, hold };
     if (!body._pictureWatch && typeof MutationObserver === 'function') {
       body._pictureWatch = new MutationObserver(() => placePictures(body));
@@ -603,8 +619,37 @@
     }
     placePictures(body);
   }
+  // An unchanged file is shared only once. Resolve a later Markdown
+  // reference from the same chat's snapshots, never from the filesystem.
+  function referencedPictures(body, chatId, own) {
+    if (chatId !== chat || !data?.files?.length || !App.connect?.chat?.(chatId)) return own;
+    const refs = body.querySelectorAll('.blocked-remote-image[data-local-picture]');
+    if (!refs.length) return own;
+    const earlier = new Set();
+    for (const row of historyRows()) {
+      if (row._answerBody === body) break;
+      earlier.add(row.dataset.agentTurnResources);
+    }
+    // Connect lists snapshots oldest first. A later edit must not change
+    // the picture that an earlier answer showed.
+    const pathOf = file => String(file.origin?.path || file.name || '').replaceAll('\\', '/').normalize('NFC');
+    const byPath = new Map();
+    for (const file of data.files) {
+      if (file.kind !== 'vm_file' || !earlier.has(file.turn_id) || !isPicture(file) || !available(file)) continue;
+      byPath.set(pathOf(file), file);
+    }
+    for (const file of own) byPath.set(pathOf(file), file);
+    const shown = new Set(own);
+    for (const ref of refs) {
+      const file = byPath.get(ref.dataset.localPicture);
+      ref.classList.toggle('is-unresolved', !file);
+      if (file) shown.add(file);
+    }
+    return [...shown];
+  }
   function placePictures(body) {
-    const { chatId, shown, scope, hold } = body._pictureState;
+    const { chatId, shown: own, scope, hold } = body._pictureState;
+    const shown = hold ? own : referencedPictures(body, chatId, own);
     const figures = body._figures ||= new Map();
     // Each figure is drawn again only when its picture or a removal question about it changes.
     for (const file of shown) {
@@ -719,7 +764,7 @@
     if (!entry) {
       entry = { url: '', ready: false };
       const blob = demoFiles.has(file.id) ? demoFetch(file.demo.preview || file.demo.file)
-        : request(`/agent/chats/${chatId}/files/${file.id}?preview=1`).then(response => response.blob());
+        : readAcrossReconnect(() => request(`/agent/chats/${chatId}/files/${file.id}?preview=1`).then(response => response.blob()));
       entry.load = (file.picture === 'svg'
         ? blob.then(bytes => readBlob(bytes, 'readAsText')).then(svg => { entry.svg = svg; })
         : blob.then(readDataUrl).then(url => { entry.url = url; })).then(() => { entry.ready = true; return entry; });
@@ -788,7 +833,7 @@
     }
     // The viewer pages through the pictures of the same line or of the
     // pictures under the answer, as through a gallery (attachments.js).
-    const own = !demoFiles.has(file.id);
+    const own = removable(chatId, file);
     figure._picture = { fileId: file.id, name: file.name, mime: file.mime, size: file.size, title: name,
       page: web?.page || '', host: web?.host || '', ...(file.picture === 'svg' ? { picture: 'svg' } : {}),
       ...(own ? {} : { removable: false }) };
@@ -900,6 +945,8 @@
     const stage = node('div', 'agent-page-stage is-loading');
     const frame = pageFrame(file.name, 'agent-page-frame');
     stage.append(frame);
+    const local = Boolean(App.connect?.chat?.(chatId));
+    let source = null;
     let until = 0, loads = 0;
     // fitted: the height the place has from the page, 0 for the starting
     // place. bound: the page keeps the starting place. later: a height the
@@ -962,10 +1009,23 @@
       note.append(node('span', '', 'Page couldn’t load'), ' · ', retry);
       stage.append(note);
     };
-    const load = () => pageAddress(file.id, chatId).then(address => {
-      until = address.until;
-      frame.src = address.url;
-    }).catch(failed);
+    const load = async () => {
+      try {
+        if (local) {
+          // Only the fixed, sandboxed host receives the source, as for an
+          // HTML block in a reply. No chat bytes go to the page server.
+          const blob = await (await request(`/agent/chats/${chatId}/files/${file.id}`)).blob();
+          if (blob.size > 2 * 1024 * 1024) return failed();
+          source = await blob.text();
+          open.disabled = false;
+          frame.src = '/agent/pages/written';
+        } else {
+          const address = await pageAddress(file.id, chatId);
+          until = address.until;
+          frame.src = address.url;
+        }
+      } catch { failed(); }
+    };
     // The page anew, as it was shared: after a failure, after the user
     // changed what it shows, or when it got stuck ("Reload page" in its menu).
     const reload = () => {
@@ -982,21 +1042,23 @@
       // The frame loads again when its answer moves in the page (the live
       // answer joining the history). Past its address's time that load
       // found nothing: it gets a new address.
-      if (loads++ && Date.now() > until) load();
+      if (local) frame.contentWindow?.postMessage({ consensPage: { source, fit: true } }, '*');
+      else if (loads++ && Date.now() > until) load();
     });
-    whenNear(figure, load);
     const caption = node('figcaption', 'agent-vm-picture-caption');
     const name = node('span', 'agent-file-name', file.name);
     name.setAttribute('data-i18n-skip', '');
     caption.append(name);
     const open = node('button', 'agent-files-icon-btn agent-page-open'); open.type = 'button';
+    open.disabled = local;
+    whenNear(figure, load);
     open.setAttribute('aria-label', `Open ${file.name} larger`); open.title = 'Open larger';
     open.append(icon('expand'));
     open.addEventListener('click', () => App.attachments?.openStored?.({ fileId: file.id, name: file.name,
-      mime: file.mime, size: file.size, title: file.name, htmlPage: true }));
-    caption.append(open, downloadChip(chatId, file, '', false),
-      overflow(key, `More actions for ${file.name}`, [{ label: 'Reload page', run: reload },
-        { label: 'Remove…', danger: true, run: () => askToRemove(key) }]));
+      mime: file.mime, size: file.size, title: file.name, htmlPage: true, ...(local ? { htmlSource: source, removable: false } : {}) }));
+    const actions = [{ label: 'Reload page', run: reload }];
+    if (!local) actions.push({ label: 'Remove…', danger: true, run: () => askToRemove(key) });
+    caption.append(open, downloadChip(chatId, file, '', false), overflow(key, `More actions for ${file.name}`, actions));
     figure.append(stage, caption);
     const sync = () => {
       const box = [...figure.children].find(child => child.classList.contains('agent-files-confirm'));
@@ -1020,7 +1082,7 @@
 
   function signature(turnInfo) {
     const origins = (data?.files || []).filter(file => file.origin?.message_id).map(mailOrigin);
-    return JSON.stringify([chat, revision, turnInfo.id, turnInfo.fileIds, error, confirmKey, origins, answerWriting(),
+    return JSON.stringify([chat, revision, turnInfo.id, turnInfo.fileIds, turnInfo.shared, error, confirmKey, origins, answerWriting(),
       historyRows().map(row => row.dataset.agentTurnResources)]);
   }
   // The live answer is still being written: its Agent run executes.
@@ -1100,9 +1162,8 @@
       const selected = new Set(turnInfo.fileIds || []);
       const readable = files.filter(file => selected.has(file.id) && partial(file));
       if (readable.length) resources.append(partialNotice(readable));
-      if (error && selected.size) {
-        // Only worth a line when this answer's own files are missing: one
-        // quiet line, no surface and no technical reason, Retry as the text link.
+      if (error && (selected.size || turnInfo.shared || historyRows().some(row => row._sharedFile))) {
+        // One retry covers the whole list, including earlier answers.
         const notice = node('p', 'agent-files-error');
         notice.append(node('span', '', 'Files couldn’t load'), ' · ');
         const retry = node('button', 'text-link', 'Retry'); retry.type = 'button';
@@ -1121,14 +1182,14 @@
     const chatId = chat, uid = owner, seq = ++generation;
     controller?.abort(); controller = new AbortController();
     try {
-      const response = await request(`/agent/chats/${chatId}/files`, { signal: controller.signal });
-      const body = await App.readJson(response);
+      const { signal } = controller;
+      const body = await readAcrossReconnect(async () => App.readJson(await request(`/agent/chats/${chatId}/files`, { signal })));
       if (seq !== generation || chatId !== chat || uid !== window.auth?.currentUser?.uid) return;
       data = { files: Array.isArray(body.files) ? body.files : [] }; error = ''; revision++;
-      clearTimeout(retryTimer); retryTimer = null;
+      clearTimeout(retryTimer); retryTimer = null; retried = false;
     } catch (failure) {
       if (seq !== generation || failure.name === 'AbortError' || chatId !== chat) return;
-      if (!data && !retried) {
+      if (!retried && (!data || App.connect?.chat?.(chatId))) {
         // One silent retry: a chat that never used files should not flash an error.
         retried = true;
         retryTimer = setTimeout(() => { retryTimer = null; if (chat === chatId) refresh(chatId, true); }, RETRY_MS);
@@ -1192,6 +1253,28 @@
     project();
     return inflight || Promise.resolve();
   }
+
+  // The file list and a picture can each have failed during a reconnect.
+  let offline = new Set();
+  App.connect?.subscribe?.(() => {
+    const devices = App.connect.devices();
+    const id = App.connect.chat(chat)?.device;
+    const back = id && offline.has(id) && devices.some(device => device.id === id && device.online);
+    offline = new Set(devices.filter(device => !device.online).map(device => device.id));
+    if (!back || owner !== window.auth?.currentUser?.uid) return;
+    connection++;
+    if (error && !inflight && !retryTimer) schedule();
+    for (const body of [document.getElementById('agentAnswerBody'), ...historyRows().map(row => row._answerBody)]) {
+      if (body?._pictureState?.chatId !== chat || !body._figures) continue;
+      let failed = false;
+      for (const old of body._figures.values()) {
+        if (!old.figure.classList.contains('is-failed')) continue;
+        old.signature = '';
+        failed = true;
+      }
+      if (failed) placePictures(body);
+    }
+  });
 
   // ---- upload -----------------------------------------------------------------------
   async function upload(context, headers, signal) {
@@ -1268,10 +1351,11 @@
   }
   // Archived turns ask for their resources row while the thread renders; it
   // fills from the cached list now and again whenever the list changes.
-  function renderTurnResources(row, turnId) {
+  function renderTurnResources(row, turnId, activity) {
     if (!row || !/^[a-f0-9]{32}$/.test(String(turnId || ''))) return;
     row.classList.add('agent-resources', 'agent-turn-resources');
     row.dataset.agentTurnResources = turnId;
+    row._sharedFile = sharedFile(activity);
     row.hidden = true;
     if (row.isConnected) fillHistoryRow(row);
     rendered = '';

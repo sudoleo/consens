@@ -301,7 +301,7 @@
     </section>
 
     {% set plans = own_plans() %}
-    {% if plans %}{% include "partials/landing_own_plan.html" %}{% endif %}
+    {% if plans and app_downloads() %}{% include "partials/landing_own_plan.html" %}{% endif %}
 
     <section class="lc-end" aria-labelledby="start-title">
       <h2 class="lc-h2" id="start-title">Try it with your own question.</h2>

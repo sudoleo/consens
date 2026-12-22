@@ -64,6 +64,8 @@ export class App {
 
   async start() {
     this.runs.recover();
+    // Only where the folder may still be worked in. Otherwise it waits for somebody to press the button again.
+    this.undo.resume((record, chat, turn) => this.api.mayTouch(record.folder, chat, turn));
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guard = setInterval(() => { this.checkLink(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));
@@ -132,9 +134,9 @@ export class App {
 
   /** What a person at this computer can decide, for its window and its terminal. */
   local() {
-    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open).map(({ chat, request, provider, holds: { hold } }) => {
+    const holds = [...this.runs.running.values()].filter((run) => run.holds?.open).map(({ chat, request, provider, holds: { hold, folder } }) => {
       const { title, temporary } = this.store.get(chat) || {};
-      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold) };
+      return { chat, request, provider, title: temporary ? "" : plainText(title, 120), hold: shownHold(hold, folder) };
     });
     return { ...this.access.local(), holds };
   }
