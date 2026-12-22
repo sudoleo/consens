@@ -1554,7 +1554,8 @@ def test_limits_have_one_window(browser, phase4_server, view):
         # ChatGPT says from when it is: only an answer brings a new state.
         assert re.fullmatch(r"Plus · Stand \d\d:\d\d", chatgpt[1]) and _claude[1] == "Max"
         assert chatgpt[2:4] == ["5 Stunden", "62 % übrig"]
-        assert re.match(r"Wieder voll um \d\d:\d\d", chatgpt[4])
+        # The refill is two hours ahead: late in the evening that is tomorrow.
+        assert re.match(r"Wieder voll (um|morgen,) \d\d:\d\d", chatgpt[4])
         assert chatgpt[5:7] == ["Woche", "39 % übrig"]
         assert "€" not in window.inner_text()
         link = window.get_by_role("link", name="ChatGPT: Nutzung verwalten")
