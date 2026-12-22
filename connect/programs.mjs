@@ -9,8 +9,8 @@ import { createHash } from "node:crypto";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
-import { privateDir } from "./paths.mjs";
-import { run } from "./process.mjs";
+import { privateDir, replace, sweep } from "./paths.mjs";
+import { run, system } from "./process.mjs";
 
 export const CODEX = {
   version: "0.179.0",
@@ -58,17 +58,17 @@ export class CodexProgram {
       const archive = path.join(work, "codex.tgz");
       await this.download(archive, checksum);
       const folder = privateDir(path.join(work, "content"));
-      const { code } = await run("tar", ["-xzf", archive, "-C", folder], { timeout: 180_000 });
+      const { code } = await run(system("tar"), ["-xzf", archive, "-C", folder], { timeout: 180_000 });
       if (code !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
       fs.rmSync(this.folder, { recursive: true, force: true });
-      fs.renameSync(folder, this.folder);
+      replace(folder, this.folder);
       if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
       for (const name of fs.readdirSync(this.dir)) {
-        if (name.startsWith("codex-") && path.join(this.dir, name) !== this.folder) fs.rmSync(path.join(this.dir, name), { recursive: true, force: true });
+        if (name.startsWith("codex-") && path.join(this.dir, name) !== this.folder) sweep(path.join(this.dir, name));
       }
       return this.command;
     } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+      sweep(work);
     }
   }
 

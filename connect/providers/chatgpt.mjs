@@ -7,6 +7,7 @@ import { privateDir, writePrivate } from "../paths.mjs";
 import { childEnv, codexConfig, validEffort, validModel } from "../policy.mjs";
 import { JsonLines } from "../process.mjs";
 import { VERSION } from "../version.mjs";
+import { typeOf } from "../workspace.mjs";
 import { AGENT_NAME } from "./siwc.mjs";
 
 const REQUEST_TIMEOUT = 30_000;
@@ -85,14 +86,14 @@ function describe(item, workspace) {
 
 /** One question answered by Codex. Fed with its notifications, it emits ours. */
 export class ChatGPTTurn {
-  constructor({ workspace, emit, finish, thread, model }) {
-    Object.assign(this, { workspace, emit, finish, thread, model });
+  constructor({ workspace, emit, finish, thread, model, limits = {} }) {
+    Object.assign(this, { workspace, emit, finish, thread, model, limits });
     this.answer = new Answer(emit);
     this.id = "";
     this.usage = null;
-    this.windows = [];
     this.open = "";
     this.error = null;
+    this.notes = new Map();
   }
 
   notification(method, params) {
@@ -105,12 +106,20 @@ export class ChatGPTTurn {
     } else if (method === "item/reasoning/summaryTextDelta") {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
     } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
-    else if (method === "account/rateLimits/updated") this.windows = planWindows(params.rateLimits);
+    else if (method === "account/rateLimits/updated") {
+      mergeLimits(this.limits, params.rateLimits);
+      this.emit({ k: "limits", windows: planWindows(this.limits) });
+    }
     else if (method === "error" && !params.willRetry) this.error = params.error;
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
 
   item(item, completed) {
+    // Codex repeats a message once the model gets to see it.
+    if (item.type === "userMessage" && this.notes.has(item.clientId)) {
+      this.emit({ k: "note", ...this.notes.get(item.clientId) });
+      this.notes.delete(item.clientId);
+    }
     if (item.type === "agentMessage") {
       if (!completed && this.open && this.open !== item.id) this.answer.setAside();
       if (completed && item.text && this.open !== item.id) {
@@ -131,7 +140,7 @@ export class ChatGPTTurn {
       return;
     }
     this.emit({
-      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0, windows: this.windows,
+      k: "usage", input_tokens: this.usage?.inputTokens || 0, output_tokens: this.usage?.outputTokens || 0,
     });
     this.answer.settle("succeeded");
     this.finish({ k: "done", text: this.answer.text, model: this.model, session: this.thread });
@@ -139,11 +148,24 @@ export class ChatGPTTurn {
 
   fail(code) {
     this.answer.settle("failed");
-    const full = code === "limit_reached" && this.windows.filter((entry) => entry.used >= 1 && entry.resets_at);
+    const full = code === "limit_reached" && planWindows(this.limits).filter((entry) => entry.used >= 1 && entry.resets_at);
     this.finish({
       k: "failed", code, session: this.thread,
-      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}), ...(this.windows.length ? { windows: this.windows } : {}),
+      ...(full?.length ? { resets_at: Math.max(...full.map((entry) => entry.resets_at)) } : {}),
     });
+  }
+}
+
+/**
+ * Codex reports changes only: what is null in them is unchanged, not empty.
+ * Another bucket than `codex` counts one model or one app and says nothing
+ * about the plan.
+ */
+export function mergeLimits(known, update) {
+  if (update?.limitId && update.limitId !== "codex") return;
+  for (const slot of ["primary", "secondary"]) {
+    const change = Object.entries(update?.[slot] || {}).filter(([, value]) => value !== null);
+    if (change.length) known[slot] = { ...known[slot], ...Object.fromEntries(change) };
   }
 }
 
@@ -165,6 +187,7 @@ export class ChatGPTSession {
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = new Map();
+    this.limits = {};
     this.next = 0;
     privateDir(tmp);
     privateDir(codexHome);
@@ -172,6 +195,7 @@ export class ChatGPTSession {
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
       env: childEnv(env, { CODEX_HOME: codexHome, ...overrides }),
+      tmp: commands ? tmp : "",
       onMessage: (message) => this.message(message),
       onExit: () => {
         for (const { reject } of this.calls.values()) reject(new Error("exit"));
@@ -188,7 +212,12 @@ export class ChatGPTSession {
     return this.lines.alive;
   }
 
+  get gone() {
+    return this.lines.gone;
+  }
+
   message(message) {
+    this.heard = Date.now();
     if (message.id !== undefined && message.method) {
       this.lines.send({ id: message.id, error: { code: -32601, message: "not available" } });
     } else if (message.id !== undefined) {
@@ -196,7 +225,9 @@ export class ChatGPTSession {
       this.calls.delete(message.id);
       if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
       else call?.resolve(message.result || {});
-    } else if (message.method) this.turn?.notification(message.method, message.params || {});
+    } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
+    // Work nobody asked for would use up the plan unseen.
+    else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
   }
 
   request(method, params) {
@@ -225,8 +256,10 @@ export class ChatGPTSession {
     if (this.resuming) {
       try {
         await this.request("thread/resume", { threadId: this.thread, ...shared });
-      } catch {
-        throw Object.assign(new Error("session"), { code: "session_lost" });
+      } catch (error) {
+        // Only when Codex says so: after a timeout the record is still there, and a new session would forget it.
+        const lost = /no rollout found|thread not found/i.test(error.detail?.message || "");
+        throw Object.assign(new Error("session"), { code: lost ? "session_lost" : error.detail ? chatgptFailure(error.detail) : "provider_busy" });
       }
       return;
     }
@@ -235,7 +268,7 @@ export class ChatGPTSession {
   }
 
   ask(question, emit, { attachments = [] } = {}) {
-    const { images, text: inlined } = attachmentsFor(this.workspace, attachments, { commands: this.commands });
+    const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands });
     const text = question + inlined;
     return new Promise((resolve) => {
       const finish = (event) => {
@@ -243,7 +276,7 @@ export class ChatGPTSession {
         this.turn = null;
         resolve(event);
       };
-      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model });
+      const turn = new ChatGPTTurn({ workspace: this.workspace, emit, finish, thread: this.thread, model: this.model, limits: this.limits });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
@@ -251,7 +284,7 @@ export class ChatGPTSession {
         turn.thread = this.thread;
         const { turn: started } = await this.request("turn/start", {
           threadId: this.thread, model: this.model, ...(this.effort ? { effort: this.effort } : {}),
-          input: [{ type: "text", text }, ...images.map((file) => ({ type: "localImage", path: file }))],
+          input: [{ type: "text", text }, ...images.map((url) => ({ type: "image", url }))],
         });
         turn.id ||= started?.id || "";
         if (turn.stopping) this.interrupt(turn);
@@ -263,9 +296,9 @@ export class ChatGPTSession {
   async note(id, text) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
+    turn.notes.set(id, { id, text });
     try {
-      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text }] });
-      turn.emit({ k: "note", id, text });
+      await this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, clientUserMessageId: id, input: [{ type: "text", text }] });
       return true;
     } catch {
       return false;
@@ -291,15 +324,18 @@ export class ChatGPTSession {
   }
 }
 
-/** Pictures travel as input; without commands Codex has no other way to open a text file either. */
-export function attachmentsFor(workspace, names, { commands, limit = 100_000 } = {}) {
+/**
+ * Pictures travel as input; without commands Codex has no other way to open a
+ * text file either. Read from this program's own copy: in the chat's folder a
+ * command may have put something else under the name.
+ */
+export function attachmentsFor(files, { commands, limit = 100_000 } = {}) {
   const images = [];
   let text = "";
-  for (const name of names) {
-    const file = path.join(workspace, name);
-    if (IMAGES.test(name)) images.push(file);
+  for (const { name, source } of files) {
+    if (IMAGES.test(name)) images.push(`data:${typeOf(name)};base64,${fs.readFileSync(source, "base64")}`);
     else if (!commands) {
-      const content = fs.readFileSync(file);
+      const content = fs.readFileSync(source);
       if (content.length + text.length <= limit && !content.includes(0)) text += `\n\n<file name=${JSON.stringify(name)}>\n${content}\n</file>`;
     }
   }

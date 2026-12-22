@@ -73,6 +73,14 @@ const MESSAGES = {
   ],
   "error.rate_limited": ["Das waren zu viele Versuche. Warte eine Minute und versuche es noch einmal.", "Too many attempts. Wait a minute and try again."],
   "error.network": ["consens.io ist gerade nicht zu erreichen. Prüfe die Internetverbindung und versuche es noch einmal.", "consens.io cannot be reached right now. Check the internet connection and try again."],
+  "error.disk_full": [
+    "Auf diesem Computer ist kein Platz mehr. Mach etwas Platz frei und versuche es noch einmal.",
+    "There is no space left on this computer. Free up some space and try again.",
+  ],
+  "error.not_writable": [
+    "Der Ordner {home} lässt sich nicht beschreiben. Prüfe, ob er dir gehört, und versuche es noch einmal.",
+    "The folder {home} cannot be written to. Check that it belongs to you, then try again.",
+  ],
   "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
   "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
   "already": ["Das Programm läuft schon.", "The program is already running."],
@@ -148,7 +156,10 @@ const MESSAGES = {
   "uninstall.kept": ["Die Chats bleiben in {folder}.", "The chats stay in {folder}."],
   "uninstall.done": ["consens connect ist entfernt.", "consens connect has been removed."],
   "uninstall.files": ["Deine Dateien in {folder} sind noch da.", "Your files in {folder} are still there."],
-  "uninstall.site": ["Entferne den Computer noch in den Einstellungen auf consens.io aus der Liste.", "Also remove the computer from the list in the settings on consens.io."],
+  "uninstall.listed": [
+    "consens.io war nicht zu erreichen, deshalb steht dieser Computer dort noch in den Einstellungen. Entferne ihn dort.",
+    "consens.io could not be reached, so this computer is still listed there in the settings. Remove it there.",
+  ],
   "cancelled": ["Nichts geändert.", "Nothing changed."],
   "help": [
     `consens connect verbindet deine Abos bei Claude und ChatGPT mit consens.io.

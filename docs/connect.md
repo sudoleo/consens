@@ -127,7 +127,7 @@ Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required,
 providers: {claude: Provider, chatgpt: Provider}}`
 
-`Provider` = `{state, detail, account, plan, models, usage}`
+`Provider` = `{state, detail, account, plan, models, usage, usage_at}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
@@ -136,33 +136,90 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
+- `usage_at`: ISO-Zeit, zu der das Programm diesen Stand gehört hat, oder leer. Beides
+  übersteht einen Neustart des Programms und geht mit dem Abmelden oder einem anderen
+  Konto. Liegt `resets_at` in der Vergangenheit, hat das Fenster neu begonnen, und
+  `used` gilt nicht mehr
 
-## Einrichten ohne Terminal (Mac)
+## Einrichten ohne Terminal (Mac und Windows)
 
-Der Weg für alle, die kein Terminal kennen. Entwurf: vier Bilder, je ein Satz und
-ein Knopf. Die Zeile fürs Terminal bleibt für Windows, Linux und Fachleute hinter
-einem Link.
+Der Weg für alle, die kein Terminal kennen: je Fenster ein Satz und ein Knopf. Die
+Zeile fürs Terminal bleibt für Linux und Fachleute hinter einem Link.
 
-1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf „Für den Mac laden“.
+1. consens: „Claude und ChatGPT mit deinem eigenen Abo“, Knopf zum Laden der App.
 2. consens wartet und geht von selbst weiter.
-3. Der Nutzer öffnet die Mac-App. Sie würfelt `state`, lauscht auf
-   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=mac&port=<port>&state=<state>`
+3. Der Nutzer öffnet die App. Sie würfelt `state`, lauscht auf
+   `127.0.0.1:<port>` und öffnet `<Basis>/app?connect=desktop&port=<port>&state=<state>`
    im Browser. Die Seite holt mit dem angemeldeten Konto einen Code
    (`POST /agent/connect/pairings`) und leitet das Fenster auf
    `http://127.0.0.1:<port>/pair?code=<code>&state=<state>`. Die App nimmt nur ihren
    eigenen `state`, einmal, höchstens 10 Minuten lang, zeigt die **volle**
-   Kontoadresse und koppelt erst nach „Verbinden“. Danach leitet sie den Browser
-   auf `<Basis>/app?connect=done`. `port` ist eine Zahl von 1024 bis 65535, `state`
-   32 bis 64 Zeichen aus `A-Za-z0-9_-`; die Seite baut die Adresse selbst und leitet
-   nirgendwo anders hin.
-4. consens: „Dein Mac ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
+   Kontoadresse und koppelt erst nach „Verbinden“. Das Fenster zu schließen heißt
+   nein. Danach leitet sie den Browser auf `<Basis>/app?connect=done`. `port` ist
+   eine Zahl von 1024 bis 65535, `state` 32 bis 64 Zeichen aus `A-Za-z0-9_-`; die
+   Seite baut die Adresse selbst und leitet nirgendwo anders hin.
+4. consens: „Dein Computer ist verbunden“, je Anbieter „Bereit“ oder „Anmelden“.
 
-**Die Mac-App** (`mac/`) wohnt in der Menüleiste und ist die sichtbare Kontrolle:
-Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen, Pause, Mac trennen.
-Sie bringt Node und das Programm mit und enthält keine zweite Logik: Alles geht
-über den Steueranschluss des Programms (`connect/control.mjs`). Pause heißt: keine
-neuen Nachrichten, die Leitung ist zu, laufende Arbeit endet. Verteilt wird sie nur
-signiert und von Apple beglaubigt, weil macOS sonst vor ihr warnt.
+**Die App** (`desktop/`) ist ein Symbol in der Menüleiste oder neben der Uhr und die
+sichtbare Kontrolle: Punkt mit Zustand, was gerade läuft samt „Stopp“, Ordner öffnen,
+Pause, Trennen. Pause heißt: keine neuen Nachrichten, die Leitung ist zu, laufende
+Arbeit endet. Ein zweiter Start öffnet das Menü der App, die schon läuft.
+
+Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
+- Die Hülle in Rust zeichnet Symbol und Menü mit den Mitteln des Systems. Ein Fenster
+  gibt es nur für eine Frage, als eigener kurzer Prozess mit dem Browserteil des
+  Systems; danach ist dessen Speicher wieder frei.
+- Das Programm aus `connect/` läuft in mitgeliefertem Node als `consens-connect
+  desktop`. Über seine Ausgabe schreibt es bei jeder Änderung den ganzen Zustand als
+  eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
+  liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
+  `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `stop_run <chat>`,
+  `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
+  die Hülle es neu, mit wachsendem Abstand bis 60 s.
+
+Die Seite im Fenster kommt aus der App, kann nichts laden und darf nur um das bitten,
+was sie gerade zeigt; Klicks eines Skripts zählen nicht. Token und Code verlassen den
+Computer nicht über sie.
+
+Findet die App eine Installation aus dem Terminal, entfernt sie deren Dienst und
+arbeitet mit denselben Chats und derselben Verbindung weiter.
+
+**Autostart** trägt die App erst nach dem Verbinden ein und beim Trennen wieder aus
+(macOS `SMAppService`, Windows `StartupTask` des Pakets); im Menü lässt er sich
+abschalten. Nach dem Hochfahren wartet sie 30 s, ihre Prozesse haben niedrigere
+Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
+
+**Budget.** Die App muss auf einem schwachen Rechner unbemerkt bleiben. Wird eine
+Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
+`desktop/tests/rehearse.mjs budget`):
+
+| | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
+|---|---|---|
+| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node) |
+| Rechenzeit in Ruhe | 1 s je Stunde | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
+| Schreiben in Ruhe | nichts | nichts |
+| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
+| Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+
+Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code
+höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex gegen
+einen nachgestellten Server). Windows ist noch nicht gemessen.
+
+**Verteilung.** `node scripts/build_desktop.mjs --pack` baut für das System, auf dem es
+läuft. Ohne die Umgebungsvariablen, die dort unter SIGNING stehen, taugen die Pakete
+nur zum Probieren.
+- Mac: DMG und Zip, je eines für Apple-Chip und Intel (beide in einem wären über dem
+  Budget). Der Browser verrät den Chip nicht verlässlich, die Seite muss also fragen.
+  Verteilt wird nur signiert und von Apple beglaubigt, weil macOS sonst davor warnt;
+  das braucht ein bezahltes Apple-Entwicklerkonto. Aus Downloads oder dem DMG gestartet
+  kopiert sich die App nach Programme und startet dort neu; so ersetzt auch eine neue
+  Fassung die alte.
+- Windows: MSIX für den Microsoft Store, der es signiert und aktualisiert. Name und
+  Herausgeber kommen aus dem Partner Center. Ein eigenes Installationsprogramm gibt es
+  nicht: Unsigniert würde Windows davor warnen. Der Ordner aus
+  `desktop/target/app` läuft zum Probieren auch ohne Installation, dann ohne Autostart.
+- Eine eigene Aktualisierung hat die App nicht. Meldet der Server eine neuere Fassung,
+  steht „Neue Version laden“ im Menü und öffnet `<Basis>/app?connect=desktop-update`.
 
 ## Die Leitung: `GET /connect/ws`
 
@@ -178,7 +235,8 @@ Rechner → Server
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
 - `end {id, error?}`
-- `pull {id, bytes}`: so viel vom Anfragekörper darf noch kommen
+- `pull {id, bytes}`: so viel vom Anfragekörper darf über die ersten 64 KiB hinaus
+  noch kommen
 - `pong {n}`
 
 Server → Rechner
@@ -199,8 +257,14 @@ Genauer:
 - `bytes` in `pull` zählt den Inhalt nach dem Entpacken, ebenso die 64 KiB je
   `chunk`. Mit `b64: true` ist `data` Base64, sonst Text.
 - Der Server gibt nach jedem `req` 256 KiB frei und füllt nach, sobald der Browser
-  gelesen hat. Den Anfragekörper schickt er immer als Base64 und erst nach `pull`;
-  ohne Körper (`length: 0`) kommt gleich `end`.
+  gelesen hat. Den Anfragekörper schickt er immer als Base64. Die ersten 64 KiB
+  gehen ohne `pull` gleich nach `req` hinaus, das spart je Nachricht einen Hin- und
+  Rückweg. Für den Rest schickt der Rechner ein `pull` über `length` minus 65.536.
+  `end` folgt auf das letzte Stück, bei `length: 0` gleich auf `req`. Lehnt der Rechner
+  ab (`res` ohne `pull`), kommt vom Rest nichts mehr. Was zu einer schon beantworteten
+  `id` noch eintrifft, übergeht er.
+- Antworten gehören zu der Leitung, auf der ihre Anfrage kam. Nach dem Neuverbinden
+  schickt der Rechner auf der neuen nichts zu Anfragen der alten.
 - Wer mehr schickt als freigegeben, verliert diese Anfrage. Kaputtes JSON, ein
   falscher `chunk` oder eine nie vergebene `id` beenden die Leitung (`protocol`).
 - Frames einer Live-Antwort enden mit `\n\n`. Der Server reicht nur ganze Frames
@@ -247,7 +311,9 @@ Pfade, Feldnamen, Frames und Turn-Formen sind die der vorhandenen Agent-Routen
 Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 `{bookmark}` sind dieselbe Kennung (32 Hex-Zeichen, vom Rechner gewürfelt).
 
-- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`
+- `GET /bookmarks?cursor&limit`: Liste, neueste zuerst, je Eintrag `provider`.
+  `query` ist auf 500 Zeichen gekürzt. Eine Seite endet auch vor `limit`, wenn sie zu
+  groß würde (`has_more`), und `pinned` nennt dann nur die zuletzt angehefteten
 - `GET /bookmarks/{chat}/conversation?cursor&limit`: Turns samt `running`
 - `PATCH /bookmarks/{chat}/title`, `PATCH /bookmarks/{chat}/pin`
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
@@ -255,6 +321,10 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
 - `POST /agent` → SSE mit `accepted, started, delta, activity, reset, final,
   error`; `recover_only` liefert den gespeicherten Turn
+- `POST /usage {}` → 200 `{status: "success"}` sofort: Jemand sieht sich den Verbrauch
+  an. Der neue Stand kommt als gewöhnliches `providers` über die Leitung, meist nach
+  weniger als einer Sekunde, spätestens nach 10. Kommt keiner, bleiben `usage` und
+  `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `POST /agent/chats/{chat}/requests/{request}/stop`, `…/notes`, `…/notes/{id}/now`
 - `GET /files/{chat}` → `{files: [...]}`, Dateien wie bei
@@ -269,10 +339,33 @@ Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
 
+**Eine Notiz verschwindet nie.** `{status: "added"}` heißt: Der Rechner hat sie
+gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
+`note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
+Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
+`final.turn`, bei Fehlern in `saved_answer.turn` und im Verlauf. Das Feld fehlt, wenn
+alles gelesen ist. Die Oberfläche legt diese Texte zurück ins Eingabefeld, je `id`
+einmal. Bei 409 `not_running` hat der Rechner die Notiz nicht genommen, dann hat die
+Seite sie noch selbst; das gilt auch für die Wiederholung einer Notiz, die schon in
+`unread_notes` steht.
+
+**Lesefehler.** Kann der Rechner eine Datei gerade nicht lesen, antwortet er 500
+`provider_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
+derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
+
+**Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
+unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`).
+
+`/live` hält eine beendete Antwort nur verdichtet: Wer hinter dem Ende ist, bekommt
+`reset` mit dem Text und das letzte Ereignis mit dem ganzen Turn. Ältere beendete
+Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
+
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large`. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
+too_large | disk_full`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
+Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Texte
 schreibt die Oberfläche aus dem Code, Anbietertext geht nie ungeprüft hinaus.
 
 Die Oberfläche glaubt dem Rechner so wenig wie jeder Modellantwort: Text geht
@@ -289,6 +382,21 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
   bestimmen nie einen Pfad. Schreiben nur dort.
 - `~/.consens` (Programm, Chats, Zugänge) hat Rechte 0700, Dateien darin 0600.
   Chats liegen je consens-Konto getrennt; ein anderes Konto sieht sie nie.
+- Die Sandbox gilt für den Anbieter, nicht für das Programm selbst. Deshalb öffnet
+  das Programm im Chat-Ordner nichts über einen Link, auch nicht in einem Teil des
+  Pfads, prüft jede Datei am geöffneten Handle und liest nur aus diesem. Anhänge für
+  ChatGPT kommen aus der eigenen Ablage, nie aus dem Ordner.
+- Ohne Frage des Nutzers kein Modellaufruf. Hintergrundbefehle sind in Claude Code
+  abgeschaltet; beginnt ein Anbieterprogramm von selbst zu arbeiten, wird es beendet.
+- Es zahlt das Abo oder niemand. Vor der ersten Frage nennt Claude Code sein Konto;
+  hat es einen API-Schlüssel oder kein Abo, wird nichts gefragt (`signed_out`).
+- Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
+  den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
+  Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
+  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus.
+- Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
+  Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
+  Sitzung, Ordner und Ausgabe löst; es bleibt in der Sandbox gefangen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
@@ -308,7 +416,10 @@ Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
 anderen lesen.
 
 **Tempo.** Der Prozess für den letzten Chat bleibt nach einer Antwort 10 Minuten
-wach. Gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
+wach, aber nur auf einem Computer mit mindestens 12 GB Speicher, davon 3 GB frei, und
+am Strom (`connect/resources.mjs`, geprüft alle 2 Minuten); sonst endet er mit der
+Antwort. Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner nichts
+kostet: Claude kalt 1,0 s bis zum ersten Wort. Vor dieser Regel gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
 ersten Wort:
 - Claude (Sonnet, niedrige Denkstufe): kalt 1,1 s, wach 0,9 s, kalt mit
   fortgesetzter Sitzung 1,0 s. Davon braucht der Start gut 0,1 s, der Rest ist das
@@ -331,9 +442,34 @@ aufgehört hat, und umgekehrt.
 **Auf der Platte** (`~/.consens`): `node/`, `app/` (Programm und seine Fassungen),
 `bin/consens-connect`, `accounts/<Konto>/chats/`, `chatgpt/` (Anmeldung bei OpenAI),
 `programs/` (Codex, rund 150 MB, erst bei der ersten ChatGPT-Anmeldung), `device.json`,
-`settings.json`, `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
-33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet.
+33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
+entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
+nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+
+**Verbrauch.** Jede Antwort bringt den Stand ihres Abos mit; Fenster, die der Anbieter
+dabei weglässt, bleiben. Bei Claude fragt das Programm außerdem einmal nach dem Start,
+nach einer Anmeldung und auf `POST /usage`, höchstens einmal in der Minute, nie von
+selbst im Takt: Claude Code holt den Stand dann selbst (`get_usage` des Agent-SDK, dort
+als vorläufig bezeichnet), ohne ein Modell zu fragen. Läuft schon eines, antwortet
+dieses, sonst eines, das danach endet. Für ChatGPT gibt es keinen solchen Weg: Codex
+verweigert `account/rateLimits/read` bei der Anmeldung für fremde Programme, und OpenAI
+verweist auf die Seite „Usage“ in den ChatGPT-Einstellungen. Der Stand ist dort der der
+letzten Antwort.
+
+**Volle Platte.** Das Programm startet auch dann und zeigt die Chats; eine neue Frage
+endet mit `disk_full`. Vor einem Schritt, der sich nicht zurücknehmen lässt (Token bei
+OpenAI erneuern, Computer koppeln), belegt es den Platz für das Ergebnis und lässt den
+Schritt sonst sein. Ein Token, der einmal gilt, wird nie ein zweites Mal gesendet: Der
+neue gilt, sobald OpenAI geantwortet hat, auch wenn er noch nicht an seinem Platz liegt.
+
+**Entfernen.** `consens-connect uninstall` nimmt nur, was das Programm selbst angelegt
+hat, nach genauem Namen, und den Dienst nur, wenn er zu dieser Installation gehört.
+Alles andere in `~/.consens` bleibt. Entfernen und Trennen auf dem Computer
+nehmen ihn mit `DELETE /connect/device` (Geräte-Token) auch auf consens.io von der Liste.
+Das versucht das Programm einmal und höchstens 3 s lang; lokal ist er in jedem Fall
+getrennt. Klappt es nicht, sagt es in einem Satz, dass er noch in den Einstellungen steht.
 
 **Claude Code installiert der Nutzer selbst**, ab 2.1.345; ältere übergehen
 Einstellungen, die Dateien und Befehle im Ordner halten. Fehlt es, ist der Stand
@@ -347,7 +483,8 @@ arbeitet ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
 
 **Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
 Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst den
-Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Nur während eine Antwort
+Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher, endet auch
+die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt

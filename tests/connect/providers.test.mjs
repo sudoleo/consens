@@ -15,7 +15,7 @@ import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "
 import { ClaudeSession, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
-import { sleep, tempDir, until } from "./helpers.mjs";
+import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 const SECRETS = {
@@ -114,7 +114,7 @@ test("Claude answers twice in one program, takes a note and stops when asked", p
 test("Claude's failures arrive as our own words", posix, async (t) => {
   const fake = program(t, "claude");
   const session = claude(t, fake);
-  assert.deepEqual(await session.ask("limit", collect()), { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000, windows: [{ window: "five_hour", used: 1, resets_at: 1900000000 }] });
+  assert.deepEqual(await session.ask("limit", collect()), { k: "failed", code: "limit_reached", session: "s-1", resets_at: 1900000000 });
   assert.equal((await session.ask("signed out", collect())).code, "signed_out");
   assert.equal((await session.ask("die", collect())).code, "provider_error");
   assert.equal(session.alive, false);
@@ -188,10 +188,19 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   fs.writeFileSync(path.join(dir, "a.txt"), "words");
   fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
   fs.writeFileSync(path.join(dir, "c.png"), "x");
-  const { images, text: inlined } = attachmentsFor(dir, ["a.txt", "b.bin", "c.png"], { commands: false });
-  assert.deepEqual(images, [path.join(dir, "c.png")]);
+  const files = ["a.txt", "b.bin", "c.png"].map((name) => ({ name, source: path.join(dir, name) }));
+  const { images, text: inlined } = attachmentsFor(files, { commands: false });
+  assert.deepEqual(images, [`data:image/png;base64,${Buffer.from("x").toString("base64")}`]);
   assert.equal(inlined, "\n\n<file name=\"a.txt\">\nwords\n</file>");
-  assert.equal(attachmentsFor(dir, ["a.txt"], { commands: true }).text, "");
+  assert.equal(attachmentsFor(files, { commands: true }).text, "");
+});
+
+test("every folder in Codex' rules is a whole path on the system it is meant for", () => {
+  // Codex ends before its first word when one is not, and "/var/tmp" is none on Windows.
+  const rules = (options) => codexConfig({ tokenCommand: ["x"], commands: false, ...options }).split("[permissions.consens.filesystem]\n")[1].split("\n\n")[0]
+    .split("\n").map((line) => JSON.parse(line.split(" = ")[0])).filter((name) => !name.startsWith(":"));
+  assert.deepEqual(rules({ platform: "win32", workspace: "C:\\w", tmp: "C:\\t" }), ["C:\\t"]);
+  for (const platform of ["darwin", "linux"]) assert.deepEqual(rules({ platform, workspace: "/w", tmp: "/t" }), ["/var/tmp", "/t"]);
 });
 
 test("ChatGPT's models and windows are cut to what the page can show", async () => {
@@ -240,7 +249,7 @@ test("the computer stays awake once for all answers and only while there is one"
   };
   for (const platform of ["darwin", "linux", "win32"]) {
     started.length = 0;
-    const awake = new Awake({ platform, start });
+    const awake = new Awake({ platform, start, later: 0 });
     const [one, two] = [awake.hold(), awake.hold()];
     one();
     one();
@@ -252,7 +261,7 @@ test("the computer stays awake once for all answers and only while there is one"
   }
 });
 
-test("a sign-in made in the terminal shows by itself, a used-up plan frees itself", async (t) => {
+test("a look finds a sign-in made in the terminal, asks nothing in vain, and a used-up plan frees itself", async (t) => {
   let mark = "1";
   let found = { state: "signed_out", detail: "signed_out", account: "", plan: "", models: [], usage: [] };
   let looks = 0;
@@ -263,21 +272,38 @@ test("a sign-in made in the terminal shows by itself, a used-up plan frees itsel
   providers.allowed = ["claude"];
   await providers.refresh();
   const before = looks;
-  providers.watch();
+  await providers.seen();
   assert.equal(looks, before);
   mark = "2";
   found = { ...found, state: "ready", detail: "", models: [{ id: "opus", label: "Opus" }] };
   providers.looked.claude -= 11_000;
-  providers.watch();
-  await until(() => providers.states.claude.state === "ready");
+  await providers.seen("claude");
+  assert.equal(providers.states.claude.state, "ready");
+  providers.looked.claude -= 60_000;
+  await providers.seen("claude");
+  assert.equal(looks, before + 1);
   assert.equal(providers.refusal("claude", "opus"), null);
   assert.equal(providers.refusal("claude", "other"), "model_unavailable");
   assert.equal(providers.refusal("chatgpt", "x"), "not_eligible");
   providers.outcome("claude", { k: "failed", code: "limit_reached", resets_at: Date.now() / 1000 + 0.05 });
   assert.equal(providers.states.claude.state, "limited");
-  await sleep(70);
-  providers.watch();
-  assert.equal(providers.states.claude.state, "ready");
+  await until(() => providers.states.claude.state === "ready");
+  assert.equal(looks, before + 1);
+});
+
+test("an answer that began before the plan was used up does not say it is free again", async (t) => {
+  const { app, server } = await computer(t, { pace: 20 });
+  const state = () => app.providers.states.claude.state;
+  const slow = server.request("POST", "/agent", question(await newChat(server), "slow"));
+  await until(() => slow.text().includes("Hello"));
+  await server.ask("POST", "/agent", question(await newChat(server), "limit"));
+  assert.equal(state(), "limited");
+  assert.equal((await slow.finish()).frames.at(-1).type, "final");
+  assert.equal(state(), "limited");
+  await app.providers.refresh();
+  assert.equal(state(), "limited");
+  await server.ask("POST", "/agent", question(await newChat(server), "hi"));
+  assert.equal(state(), "ready");
 });
 
 test("only Claude Code's record of our own folder is ever deleted", (t) => {

@@ -95,8 +95,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands }
   };
 }
 
-export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", "WebFetch"];
+export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages = true }) {
+  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : [])];
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--include-partial-messages", "--replay-user-messages",
@@ -139,10 +139,13 @@ const CODEX_OFF = [
  * chat folder and the system's own tools. `tmp` replaces /tmp, which other
  * programs and users share; here-documents need some writable folder there.
  *
+ * Codex refuses the whole file for one path that is not absolute, and on
+ * Windows "/var/tmp" is none.
+ *
  * The token comes from a command instead of `env_key`: on macOS any program of
  * the same user, also a sandboxed one, can read another program's environment.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl = "https://api.openai.com/v1" }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl = "https://api.openai.com/v1", platform = process.platform }) {
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 default_permissions = "consens"
@@ -201,8 +204,7 @@ extends = ":workspace"
 ":minimal" = "read"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
-"/var/tmp" = "deny"
-${toml(tmp)} = "write"
+${platform === "win32" ? "" : '"/var/tmp" = "deny"\n'}${toml(tmp)} = "write"
 
 [permissions.consens.filesystem.":workspace_roots"]
 "." = "write"

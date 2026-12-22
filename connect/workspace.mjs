@@ -2,6 +2,11 @@
  * The folder a chat works in, under ~/consens. Names from a chat, an
  * attachment or a result only ever decorate a path; the random part this
  * program adds decides it.
+ *
+ * Commands may leave links in there, and may still be running while this
+ * program looks. Their sandbox stops at a link that leads out, this program
+ * would not, so it opens nothing in the folder except through `openPlain` and
+ * `placeAttachment`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +14,8 @@ import { randomBytes } from "node:crypto";
 
 /** What the line carries in either direction. A larger result stays in the folder. */
 export const MAX_FILE = 5 * 1024 * 1024;
+/** Darwin's O_NOFOLLOW_ANY, which Node does not name: no part of the path may be a link. */
+const NOFOLLOW_ANY = 0x20000000;
 const MAX_ENTRIES = 20_000;
 const MAX_DEPTH = 8;
 const SKIP = new Set(["node_modules", "__pycache__", "venv", "env", "site-packages", "target", "dist-info"]);
@@ -21,9 +28,9 @@ export function safeName(value, fallback, limit = 60) {
 }
 
 export function createWorkspace(root, title) {
-  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const folder = path.join(fs.realpathSync(root), `${safeName(title, "Chat", 40)}-${randomBytes(4).toString("hex")}`);
-  fs.mkdirSync(folder);
+  fs.mkdirSync(folder, { mode: 0o700 });
   return folder;
 }
 
@@ -41,7 +48,7 @@ export function removeEmptyWorkspace(folder) {
   // Claude Code leaves these two behind, empty.
   for (const dir of [path.join(folder, ".claude", ".cc-writes"), path.join(folder, ".claude")]) {
     try {
-      fs.rmdirSync(dir);
+      if (fs.realpathSync(path.dirname(dir)) === path.dirname(dir)) fs.rmdirSync(dir);
     } catch { /* not there, or something in it */ }
   }
   try {
@@ -61,14 +68,62 @@ const TYPES = {
 };
 export const typeOf = (name) => TYPES[path.extname(name).slice(1).toLowerCase()] || "application/octet-stream";
 
+const samePlace = (a, b) => a.dev === b.dev && a.ino === b.ino;
+
+/**
+ * Opens `name` in the folder, or throws where any part of the path is a link.
+ * On Linux every folder is opened and the next name looked up inside the open
+ * one, so nothing can be exchanged in between. Windows has neither way; no
+ * command ever runs there beside us, so looking before and after is enough.
+ */
+function openNoLinks(folder, name, flags, mode) {
+  const { O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  const full = path.join(folder, name);
+  if (process.platform === "darwin") return fs.openSync(full, flags | NOFOLLOW_ANY | O_NONBLOCK, mode);
+  if (process.platform === "linux") {
+    const parts = name.split(path.sep);
+    let dir = fs.openSync(folder, O_DIRECTORY | O_NOFOLLOW);
+    try {
+      for (const part of parts.slice(0, -1)) {
+        const next = fs.openSync(`/proc/self/fd/${dir}/${part}`, O_DIRECTORY | O_NOFOLLOW);
+        fs.closeSync(dir);
+        dir = next;
+      }
+      return fs.openSync(`/proc/self/fd/${dir}/${parts.at(-1)}`, flags | O_NOFOLLOW | O_NONBLOCK, mode);
+    } finally {
+      fs.closeSync(dir);
+    }
+  }
+  const parent = path.dirname(full);
+  const straight = () => fs.realpathSync(parent) === parent;
+  if (!straight()) throw new Error("link");
+  const handle = fs.openSync(full, flags, mode);
+  if (straight() && samePlace(fs.lstatSync(full), fs.fstatSync(handle))) return handle;
+  fs.closeSync(handle);
+  throw new Error("link");
+}
+
+/** A second name is how a file from elsewhere could stand in the folder without being a link. */
+const plain = (stat) => stat.isFile() && stat.nlink === 1;
+
 /** Puts an attachment into the folder and returns the name it got there. */
 export function placeAttachment(folder, file, source) {
   const extension = safeName(path.extname(file.name).slice(1), "", 10);
   const stem = safeName(path.basename(file.name, path.extname(file.name)), "Datei", 50);
-  const name = `${stem}-${file.id.slice(0, 6)}${extension ? `.${extension}` : ""}`;
-  const target = path.join(folder, name);
-  if (!fs.existsSync(target)) fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
-  return name;
+  for (let id = file.id.slice(0, 6); ; id = randomBytes(4).toString("hex")) {
+    const name = `${stem}-${id}${extension ? `.${extension}` : ""}`;
+    const there = fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false });
+    // An earlier question brought it along; what has become of it since stays.
+    if (there && plain(there)) return name;
+    if (there) continue;
+    const handle = openNoLinks(folder, name, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
+    try {
+      fs.writeFileSync(handle, fs.readFileSync(source));
+    } finally {
+      fs.closeSync(handle);
+    }
+    return name;
+  }
 }
 
 /** Every plain file with what tells whether it changed. Links are never followed. */
@@ -79,6 +134,8 @@ export function snapshot(folder) {
     let entries;
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
+      // Exchanged for a link just now. Taking a file looks again, this only keeps foreign names out.
+      if (fs.realpathSync(dir) !== dir) return;
     } catch {
       return;
     }
@@ -105,24 +162,25 @@ export function changedFiles(folder, before) {
 }
 
 /**
- * Copies a result out of the folder with `adopt(path)`. A command may leave a
- * link behind that points to the user's private files, so the file has to be a
- * plain one with a single name, and still be the same one after the copy.
- * Returns "taken", "large" for one the line does not carry, or null.
+ * The bytes of a result, read through the one handle that was checked, so an
+ * exchange at any moment yields the checked file or nothing. Returns "large"
+ * for one the line does not carry, or null.
  */
-export function takeResult(folder, name, adopt) {
-  const full = path.join(folder, name);
-  const look = () => {
-    const stat = fs.lstatSync(full);
-    if (!stat.isFile() || stat.nlink !== 1 || fs.realpathSync(full) !== full) return null;
-    return stat.size > MAX_FILE ? "large" : `${stat.dev} ${stat.ino} ${stat.size}`;
-  };
+export function takeResult(folder, name) {
+  if (path.isAbsolute(name) || path.normalize(name) !== name || name.split(path.sep)[0] === "..") return null;
+  let handle;
   try {
-    const before = look();
-    if (!before || before === "large") return before;
-    const drop = adopt(full);
-    if (look() === before) return "taken";
-    drop();
-  } catch { /* gone or unreadable: nothing to share */ }
-  return null;
+    handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
+    const stat = fs.fstatSync(handle);
+    if (!plain(stat)) return null;
+    if (stat.size > MAX_FILE) return "large";
+    const bytes = Buffer.alloc(stat.size);
+    let got = 0;
+    for (let more = -1; more && got < bytes.length; got += more) more = fs.readSync(handle, bytes, got, bytes.length - got, got);
+    return bytes.subarray(0, got);
+  } catch {
+    return null;
+  } finally {
+    if (handle !== undefined) fs.closeSync(handle);
+  }
 }

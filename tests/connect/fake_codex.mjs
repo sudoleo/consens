@@ -29,7 +29,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     // A request for permission nobody may answer with yes.
     say({ id: 900, method: "item/commandExecution/requestApproval", params: {} });
     say({ id, result: { thread: { id: "t-1" } } });
-  } else if (method === "thread/resume") say(params.threadId === "t-1" ? { id, result: {} } : { id, error: { message: "no rollout found" } });
+  } else if (method === "thread/resume") say(params.threadId === "t-1" ? { id, result: {} } : { id, error: { message: params.threadId === "slow" ? "timed out" : `no rollout found for thread id ${params.threadId}` } });
   else if (method === "turn/start") {
     turns += 1;
     open = `u-${turns}`;
@@ -46,6 +46,11 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     }
   } else if (method === "turn/steer") {
     say(params.expectedTurnId === open ? { id, result: {} } : { id, error: { message: "no turn" } });
+    if (params.input[0].text.includes("too late")) {
+      end("interrupted");
+      continue;
+    }
+    tell("item/started", { item: { type: "userMessage", id: "i1", clientId: params.clientUserMessageId, content: params.input } });
     tell("item/agentMessage/delta", { itemId: "m1", delta: " noted" });
     end("completed");
   } else if (method === "turn/interrupt") {

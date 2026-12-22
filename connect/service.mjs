@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { run } from "./process.mjs";
+import { run, system } from "./process.mjs";
 
 const LABEL = "io.consens.connect";
 const UNIT = "consens-connect.service";
@@ -12,6 +12,8 @@ const TASK = "consens-connect";
 const xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
 /** systemd reads %, $ and backslashes inside quotes as its own signs. */
 const quoted = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
+
+const worded = (part) => (/[\s"]/.test(part) ? `"${part}"` : part);
 
 export function launchAgent({ command, home }) {
   const args = command.map((part) => `    <string>${xml(part)}</string>`).join("\n");
@@ -53,7 +55,7 @@ WantedBy=default.target
 
 export function windowsTask({ command, home, user }) {
   const [program, ...args] = command;
-  const line = ["--headless", program, ...args, "--home", home].map((part) => (/[\s"]/.test(part) ? `"${part}"` : part)).join(" ");
+  const line = ["--headless", program, ...args, "--home", home].map(worded).join(" ");
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
@@ -78,7 +80,8 @@ export class Service {
   get file() {
     if (this.platform === "darwin") return path.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
     if (this.platform === "linux") return path.join(this.home, ".config", "systemd", "user", UNIT);
-    return path.join(this.paths.home, "service.xml");
+    // Beside no installation: the task of the last one that installed itself is the only one there is.
+    return path.join(this.home, "AppData", "Local", "consens-connect.xml");
   }
 
   async call(...command) {
@@ -107,16 +110,16 @@ export class Service {
     }
     const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os.userInfo().username}` : os.userInfo().username;
     fs.writeFileSync(this.file, `\ufeff${windowsTask({ ...options, user })}`, "utf16le");
-    await this.call("schtasks", "/End", "/TN", TASK);
-    return await this.call("schtasks", "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call("schtasks", "/Run", "/TN", TASK);
+    await this.call(system("schtasks"), "/End", "/TN", TASK);
+    return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
   }
 
   async remove() {
     if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
     else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
     else {
-      await this.call("schtasks", "/End", "/TN", TASK);
-      await this.call("schtasks", "/Delete", "/TN", TASK, "/F");
+      await this.call(system("schtasks"), "/End", "/TN", TASK);
+      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
     }
     fs.rmSync(this.file, { force: true });
     if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
@@ -124,5 +127,13 @@ export class Service {
 
   installed() {
     return fs.existsSync(this.file);
+  }
+
+  /** The system keeps one service per person, so it may belong to an installation in another folder. */
+  ours() {
+    if (!this.installed()) return false;
+    const { home } = this.paths;
+    const mark = { darwin: `<string>${xml(home)}</string>`, win32: `${xml(` --home ${worded(home)}`)}</Arguments>` }[this.platform] || quoted(`CONSENS_HOME=${home}`);
+    return fs.readFileSync(this.file, this.platform === "win32" ? "utf16le" : "utf8").includes(mark);
   }
 }

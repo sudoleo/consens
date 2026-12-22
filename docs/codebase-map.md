@@ -12529,7 +12529,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `cli.mjs` (Befehle, Aufseher `run`) startet `work.mjs`, dieses `app.mjs`:
   `store.mjs` (Chats als Dateien), `runs.mjs` (ein Lauf je Chat), `live.mjs` und
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
-  (Positivliste), `link.mjs` (Leitung), `workspace.mjs` (Ordner des Chats).
+  (Positivliste), `link.mjs` (Leitung), `workspace.mjs` (Ordner des Chats; nur hier
+  werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
@@ -12543,6 +12544,20 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Programm daran. Wer dort eine Form ändert, merkt es an beiden Tests.
 - `tests/connect/computer.mjs`: ein Rechner mit nachgestellten Abos, um Server und
   Oberfläche ohne Konto bei einem Anbieter zu probieren.
+
+**Die App darum** (`desktop/`, Rust, macOS und Windows; Verhalten, Budget und
+Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-windows)):
+
+- `src/stay.rs` ist der Prozess, der bleibt: Symbol, Menü, das Programm dahinter
+  (`program.rs`) und ein Fenster, wenn es etwas zu fragen gibt (`window.rs`, eigener
+  Prozess, Seite in `ui/`). `view.rs` macht aus dem Zustand (`state.rs`), was Menü und
+  Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
+  `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`.
+- Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
+  `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
+  ändert, ändert `state.rs` und `view.rs` mit.
+- `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
+  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
 
 ### Das Widget des Inhabers (iPhone, seit 2026-12-21)
 - Wozu: Das Widget der iPhone-App auf Home- und Sperrbildschirm zeigt dem

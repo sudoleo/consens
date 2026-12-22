@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 
 import { App } from "./app.mjs";
 import { listen } from "./control.mjs";
-import { logger } from "./log.mjs";
+import { logger, survive } from "./log.mjs";
+import { system } from "./process.mjs";
 import { forgetToken, readDevice } from "./pair.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude } from "./providers/index.mjs";
@@ -13,13 +14,13 @@ import { RESTART, Updater, newer } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 
 const LOOK_FOR_IDLE = 30_000;
-const ASK_AGAIN = 60 * 60_000;
+const ASK_AGAIN = 24 * 60 * 60_000;
 export const ALREADY = 3;
 
 /** The address carries the open sign-in, so it goes to the browser and nowhere else. */
 export function openPage(url, start = spawn) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]]
-    : process.platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
+    : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
   return new Promise((resolve, reject) => {
     const child = start(program, args, { stdio: "ignore", detached: true, windowsHide: true });
     child.once("error", () => reject(Object.assign(new Error("browser"), { code: "provider_error" })));
@@ -28,12 +29,18 @@ export function openPage(url, start = spawn) {
 }
 
 /** What launchd and systemd leave out of PATH, and where people keep Python and Git. */
-function widenPath() {
+export function widenPath() {
   if (process.platform === "win32") return;
   const more = ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
   const known = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known, ...more.filter((dir) => !known.includes(dir))].join(":");
 }
+
+/** `entry` is the file Codex calls for a token. */
+export const realDrivers = ({ paths, log, entry }) => ({
+  claude: new RealClaude({ paths, log }),
+  chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
+});
 
 export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE }) {
   widenPath();
@@ -55,6 +62,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
 
   const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
   let asking = false;
+  let asked = 0;
   let ready = false;
   let timer;
   // While an answer is running the update waits, however long that takes.
@@ -62,9 +70,16 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     clearTimeout(timer);
     if (asking || !updater.key) return;
     if (!ready && app.runs.idle) {
+      // A line that comes back often must not fetch the list every time.
+      const wait = asked + ASK_AGAIN - Date.now();
+      if (asked && wait > 0) {
+        timer = setTimeout(update, wait);
+        return;
+      }
       asking = true;
       ready = await updater.fetch();
       asking = false;
+      asked = Date.now();
       if (!ready) {
         timer = setTimeout(update, ASK_AGAIN);
         return;
@@ -76,10 +91,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
 
   app = new App({
     paths, device, log,
-    drivers: drivers || {
-      claude: new RealClaude({ paths, log }),
-      chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
-    },
+    drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       updater.settle();
       if (newer(version, VERSION)) update();
@@ -87,19 +99,25 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     onBye: (reason) => {
       if (reason === "update_required") update();
       if (reason === "revoked") {
-        forgetToken(paths);
+        try {
+          forgetToken(paths);
+        } catch (error) {
+          // The next start asks consens again and hears the same.
+          log("save_failed", { error: error.code || error.name });
+        }
         finish(0);
       }
     },
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => finish(0));
-  // One broken answer must not take the others down with it; the text of an error may hold content.
-  process.on("unhandledRejection", (error) => log("error", { error: error?.code || error?.name }));
+  // The supervisor was ended the hard way. Without it nobody could stop or replace this program.
+  if (process.connected) process.once("disconnect", () => finish(0));
+  survive(log);
   log("started", { version: VERSION });
   await app.start();
   const code = await ended;
   clearTimeout(timer);
-  app.stop();
+  await app.stop();
   door.close();
   log("ended", { code });
   return code;

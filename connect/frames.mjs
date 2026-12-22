@@ -28,6 +28,7 @@ export const FAILURES = {
   interrupted: "The computer stopped while this answer was running.",
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
+  disk_full: "There is no space left on this computer.",
 };
 
 export const turnId = (chat, request) => createHash("sha256").update(`chat-turn\0${chat}\0${request}`).digest("hex").slice(0, 32);
