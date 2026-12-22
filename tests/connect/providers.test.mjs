@@ -195,6 +195,14 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   assert.equal(attachmentsFor(files, { commands: true }).text, "");
 });
 
+test("every folder in Codex' rules is a whole path on the system it is meant for", () => {
+  // Codex ends before its first word when one is not, and "/var/tmp" is none on Windows.
+  const rules = (options) => codexConfig({ tokenCommand: ["x"], commands: false, ...options }).split("[permissions.consens.filesystem]\n")[1].split("\n\n")[0]
+    .split("\n").map((line) => JSON.parse(line.split(" = ")[0])).filter((name) => !name.startsWith(":"));
+  assert.deepEqual(rules({ platform: "win32", workspace: "C:\\w", tmp: "C:\\t" }), ["C:\\t"]);
+  for (const platform of ["darwin", "linux"]) assert.deepEqual(rules({ platform, workspace: "/w", tmp: "/t" }), ["/var/tmp", "/t"]);
+});
+
 test("ChatGPT's models and windows are cut to what the page can show", async () => {
   const models = [{ slug: "gpt-a", display_name: "A", visibility: "list", supported_reasoning_levels: [{ effort: "low" }, { effort: "ultra" }] }, { slug: "gpt-b", visibility: "hide" }, { slug: "../c", visibility: "list" }];
   const request = async (_url, { headers }) => (headers.authorization === "Bearer t" ? Response.json({ models }) : new Response("", { status: 401 }));

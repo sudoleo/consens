@@ -735,7 +735,7 @@ var CODEX_OFF = [
   "external_agent_memory_import",
   "workspace_dependencies"
 ];
-function codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl = "https://api.openai.com/v1" }) {
+function codexConfig({ workspace, tmp, tokenCommand, commands, baseUrl = "https://api.openai.com/v1", platform = process.platform }) {
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 default_permissions = "consens"
@@ -794,8 +794,7 @@ extends = ":workspace"
 ":minimal" = "read"
 ":tmpdir" = "deny"
 ":slash_tmp" = "deny"
-"/var/tmp" = "deny"
-${toml(tmp)} = "write"
+${platform === "win32" ? "" : '"/var/tmp" = "deny"\n'}${toml(tmp)} = "write"
 
 [permissions.consens.filesystem.":workspace_roots"]
 "." = "write"
