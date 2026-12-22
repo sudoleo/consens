@@ -179,7 +179,7 @@
     const picked = new Set();
     const dialog = el("dialog", "modal connect-dialog changed-files-dialog");
     const sheet = el("div", "modal-content connect-sheet");
-    const title = el("h2", "connect-title", sure ? "Undo these files too?" : "Which files should be undone?");
+    const title = el("h2", "connect-title", sure ? "Undo these too?" : "Which files should be undone?");
     title.id = `changed-files-${++ids}`;
     dialog.setAttribute("aria-labelledby", title.id);
     const lead = el("p", "connect-lead", "You may have changed these files yourself. The ones you don’t pick stay as they are.");

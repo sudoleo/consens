@@ -387,7 +387,7 @@
   "Can’t be run anymore": "Nicht mehr ausführbar",
   "Permissions changed": "Andere Rechte",
   "Not written": "Nicht geschrieben",
-  "Undo these files too?": "Auch diese Dateien zurücknehmen?",
+  "Undo these too?": "Auch diese zurücknehmen?",
   "Which files should be undone?": "Welche Dateien zurücknehmen?",
   "You may have changed these files yourself. The ones you don’t pick stay as they are.": "Diese Dateien könntest auch du geändert haben. Was du nicht auswählst, bleibt, wie es ist.",
   "Select all": "Alle auswählen",
@@ -402,5 +402,5 @@
   "This chat began without one of your folders. Choose the folder in a new chat.": "Dieser Chat hat ohne einen deiner Ordner begonnen. Wähl den Ordner in einem neuen Chat.",
   "More access needs a new chat": "Für mehr Zugriff braucht es einen neuen Chat",
   "Some messages here came from a browser that wasn’t allowed on {computer}. This chat keeps its own folder.": "Einige Nachrichten hier kamen aus einem Browser, der auf {computer} nicht freigegeben war. Dieser Chat bleibt in seinem eigenen Ordner.",
-  "Start a new chat": "Neuen Chat beginnen"
+  "Start a new chat": "Neuen Chat starten"
 }
