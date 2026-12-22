@@ -11,6 +11,7 @@ import { privateDir, writePrivate } from "../paths.mjs";
 import { accessEnv, childEnv, claudeArgs, claudeReviewArgs, claudeReviewSettings, claudeSettings, gitIdentity, validEffort, validModel } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
+import { claudeWrote } from "../wrote.mjs";
 
 /** Older ones silently ignore settings that keep file tools and commands inside the chat folder. */
 export const MINIMUM_CLAUDE = "2.1.345";
@@ -153,6 +154,8 @@ export class ClaudeTurn {
   }
 
   message(event) {
+    const written = event.type === "user" ? claudeWrote(event.tool_use_result) : [];
+    if (written.length) this.emit({ k: "wrote", steps: written });
     if (event.parent_tool_use_id) return;
     if (event.type === "system" && event.subtype === "init") {
       this.session = event.session_id || this.session;

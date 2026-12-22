@@ -4711,86 +4711,36 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Absenden aus, sondern erst beim Archivieren: bis dahin ist er die Antwort auf
   die Frage, die oben noch als Kopf steht.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
-  das Scrollen im Agent- und Consensus-Chat wie ChatGPT/Claude (seit 2026-10-09,
-  Layout-Shift-Audit): `App.revealSentMessage()` → `sent()` bringt beim
-  tatsächlichen Absenden die neue Frage (`#threadAsk`, sonst
-  `#threadPendingAsk`) einmal sanft nach oben, genau an die Stelle, an der eine
-  erste Frage auf ungescrollter Seite steht (Spalten-Padding + Frage-Margin).
-  Danach scrollt nichts mehr von selbst: kein Mitlaufen beim Streamen, beim
-  Review, am Laufende. Damit die Frage auch bei kurzer Antwort oben stehen kann,
-  hängt `.chat-scroll-reserve` (letztes Kind von `.container`, `order: 4`)
-  genau so viel Leerraum an, dass der neueste Turn den Viewport füllt; Antwort,
-  Evidenzzeile und spät geladene Dateien wachsen in diesen Raum, die Seite wird
-  erst länger, wenn der Turn den Viewport übersteigt. Die Reserve rechnet in
-  Dokumentkoordinaten (Frage, Reserve-Oberkante, Composer im Fluss oder
-  `padding-bottom` beim fixierten Handy-Composer) und wird bei jedem
-  ResizeObserver-/Resize-/Projektionsdurchlauf nachgeführt. Was nach der
-  Spalte kommt, misst sie am Layout (Body- minus Spaltenunterkante), nie über
-  das gerundete `scrollHeight`: sonst tauschten Reserve und Seitenhöhe bei
-  gebrochener Lage (Frage bei 292,625 px, Full-HD-Fenster) in jedem Frame 1 px,
-  und die Scrollleiste flackerte den ganzen Lauf über. Seit 2026-10-29 legt sie
-  das Seitenende fest auf einen Viewport unter `headTop` (ganzer Pixel) und
-  nimmt dafür jeden Bruchteil der Turn-Höhe auf, abgerundet nur auf die
-  Layout-Einheit 1/64 px. Ganzzahlig abgerundet folgte das Seitenende dem
-  Bruchteil der Live-Zeilen (20,8 px, dazu ihre Höhen-Animation); am
-  Seitenende, wo jede spätere Frage nach dem Senden steht, zog der Browser den
-  Chat dann bei neuen Reasoning-Zeilen 1 px herunter und wieder hoch.
-  **Seit 2026-10-30 hält das Layout die Reserve, nicht eine Nachmessung:**
-  `updateReserve()` schreibt dieses Seitenende als `min-height` der Spalte
-  (`max(calc(100dvh - 10px), …px)`, Border-Box, Composer und Handy-Padding
-  liegen darin; der Platz der App-Tastatur, `App.composerKeyboard.room()`,
-  zählt in beiden Teilen mit, so wie er gleich sein wird, und `floorTop()`
-  nennt den Versatz, den der Boden auch ohne ihn hält: Eine erste Frage mit
-  offener Tastatur ließ sonst eine um den Platz zu lange Seite, und
-  „Neueste Nachricht“ zeigte auf den leeren Grund unter der Tastatur),
-  die Reserve ist `flex: 1 0 0` und nimmt im selben Layout, was
-  der Turn davon übrig lässt. Vorher folgte ihre eigene Höhe dem Turn per
-  ResizeObserver: Wurde der Turn am Seitenende kürzer, war die Seite ein Layout
-  lang kürzer, der Browser klemmte `scrollY`, und der ganze Chat sprang um so
-  viel und zurück (gemessen: Denkzeile zwei→eine Zeile 21/42 px, Handy-Composer
-  klappt nach dem Senden zu 151 px). Ein Turn über Viewport-Höhe wird zudem
-  nicht kürzer, solange sein Lauf arbeitet (`peak`, größte Inhaltshöhe des
-  laufenden Runs = Spalte ohne Reserve, sonst hielte die Untergrenze sich
-  selbst fest; zurückgesetzt bei neuem Run/Chat und neuer Fensterbreite):
-  die Prüfer werden fertig, während der Leser schon die nächste Frage tippt,
-  und ihre kürzere Zeile zog den Chat sonst unter den Augen herunter.
-  **Seit 2026-11-01 hält `peak` nur bis zur Unterkante des Fensters:** jede
-  Nachmessung kürzt es auf `max(Inhaltshöhe, Fensterunterkante)` (das
-  Fenster in seiner größten Höhe bei dieser Breite, `tallest`, damit
-  einklappende Handy-Leisten das Seitenende nicht über sich finden); auch
-  nach dem Lauf, wachsen tut es nur, solange er arbeitet. Beim Scrollen
-  wird nur nachgemessen, wenn `peak` tatsächlich Platz unter dem Inhalt
-  reserviert (`holdingSpace`), und dann einmal je Frame (`releaseSoon`).
-  Nach dem Lauf kommt
-  keine Änderung mehr, und wer hoch- und wieder runterscrollte, fand das
-  Weiß unter dem Turn sonst wieder. Ist nach dem Lauf nichts Höheres mehr zu
-  halten (`peak` ≤ Inhaltshöhe), fällt `peak` auf 0, und das Scrollen misst
-  nicht mehr. Vorher hielt jeder
-  höhere Moment eines langen Laufs bis zu seinem Ende (für ein Werkzeug
-  zurückgezogener Antworttext, offene Befehlsausgabe, Schritte vor dem
-  Einfalten, einmal aufgeklappte Aktivität), und unter dem Turn lag ein
-  Bildschirm Weiß zum Hineinscrollen (Max, Agent-Lauf mit Plan und 39
-  Schritten). Unterhalb des Fensters sieht niemand die Seite kürzer werden.
-  Wächst über einem Leser am Seitenende etwas, das `preserveAbove` ausgleicht
-  (offene Aktivität), wächst `peak` ab der aktuellen Inhaltshöhe um den
-  fehlenden Rest mit (`updateReserve(true)`: ohne Kürzen, das Fenster folgt
-  erst mit dem Scrollen), sonst schluckte die
-  Reserve das Wachstum und der Text im Bild rutschte nach unten. Der
-  ResizeObserver beobachtet Spalte und Reserve (deren Höhe ändert sich, wenn
-  sich der Verlauf über der Frage ändert, die Spalte aber nicht).
-  `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf, auch
-  bei noch lokal vorhandenen Runs: **seit 2026-10-20 ohne Fahrt** (Apple-Audit
-  A2/A3) — die neueste Frage wird synchron vor dem ersten Bild an ihre
-  Landeposition geschrieben (`behavior: "instant"`, nicht ans absolute Ende,
-  mobil also nie unter dem schwebenden Kopf) und folgt ihr nur noch
-  `OPEN_SETTLE_MS` (600 ms) lang, falls spätes Layout sie verschiebt; jede
-  Leseinteraktion beendet das. Beim Öffnen der nativen Eingabe beendet
-  `composer-keyboard.js` diese Korrektur über `App.chatScroll.writing()`,
-  da der Tipp auf das native Feld die Seite nicht erreicht.
-  Beim Senden (`sent()`) und bei „Latest message“ beginnt die Fahrt mit
-  nativem Editor oder Desktop-Zeiger im ersten Frame und dauert `--dur-layer` (240 bzw. 320 ms). Die mobile Web-Eingabe bekommt
-  vor ihrer 420-ms-Fahrt einen Frame für den Umbruch. `closeMenu()` schließt das
-  Handy-Menü; `openBookmark` ruft es schon beim Antippen.
+  das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
+  `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
+  oder `#threadAsk`) in Sicht. Ziel ist das tatsächliche Seitenende, höchstens
+  aber der Punkt, an dem die Frage oben unter dem Kopf steht (Spalten-Padding
+  und Frage-Margin). Kurze Folgefragen lassen den bisherigen Verlauf darüber
+  sichtbar. Für sie wird kein zusätzlicher Scrollweg angelegt.
+  Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
+  dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
+  Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
+  beenden das Mitlaufen. Klemmt der Browser die Position nach dem Einklappen
+  einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
+  `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
+  abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
+  Einklappen von Statuszeilen höchstens 64 px über der Inhaltshöhe ab
+  (`MAX_RESERVE`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
+  diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
+  und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
+  Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
+  Änderungen über dem Leser aus. Bei einem anderen Chat, Lauf oder einer
+  anderen Fensterbreite wird die gemerkte Höhe verworfen.
+  `openBookmark()` ruft nach der Projektion `App.chatScroll.opened()` auf,
+  auch bei noch lokal vorhandenen Runs. Die Frage erscheint sofort an der
+  erreichbaren Position. Für spätes Layout wird die Position bis zu 600 ms
+  (`OPEN_SETTLE_MS`) nachgeführt. Jede Leseinteraktion beendet das. Beim
+  Öffnen der nativen Eingabe meldet `composer-keyboard.js` über
+  `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
+  Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
+  oder Desktop-Zeiger im ersten Frame und dauert `--dur-layer` (240 bzw.
+  320 ms). Die mobile Web-Eingabe bekommt vor ihrer 420-ms-Fahrt einen Frame
+  für den Umbruch. `closeMenu()` schließt das Handy-Menü schon beim Antippen.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
   außer Reichweite bleibt (`SHOW_AFTER_MS`, `SHOW_FAR`, `showWhenFar`, seit
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die
@@ -4800,7 +4750,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
-  Mitlaufen gibt es nur auf Wunsch (seit 2026-11-20): Wird der Knopf gedrückt,
+  Über die Frage hinaus folgt die Ansicht nur auf Wunsch. Wird der Knopf gedrückt,
   während der Lauf des sichtbaren Chats noch schreibt (`working()`), bleibt
   das Fenster nach dem Sprung am Ende der Antwort (`attach`,
   `body.chat-scroll-attached`, der Knopf zeigt sich so lange nicht).
@@ -4811,8 +4761,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Markierung, Dialog, ein Scroll nach oben, der nicht von uns kam (Griff der
   Bildlaufleiste, `ATTACH_SLACK`), ein neuer Sprung (Senden, Öffnen), ein
   anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
-  Zeile unter der Antwort noch mitkommt. Senden, Öffnen und der Stream selbst
-  starten es nie.
+  Zeile unter der Antwort noch mitkommt. Dieser Nachlauf gilt auch für eine
+  kurze Antwort, die während der Sendefahrt fertig wurde.
   Gespeicherte Ansichten binden die
   Animation an Bookmark und Auth-Generation; neue Auswahl und Leseinteraktionen
   brechen sie ab. `getSelectedConversationIdentity()` liefert Chat- und
@@ -4828,7 +4778,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   SVG-Abwärtspfeil liegt oberhalb des Composers, blendet sich kurz ein (ohne
   Animation bei Reduced Motion) und gibt den
   Tastaturfokus ohne Scrollsprung ans Eingabefeld zurück. Reduced Motion scrollt
-  sofort; Verkleinerung des Inhalts zieht nie nach oben. Dialoge, versteckte Tabs,
+  sofort. Dialoge, versteckte Tabs,
   Run-/Kontowechsel stoppen ausstehende Animationen. Verhaltenstests liegen in
   `tests/js/chat-scroll.test.mjs` und `tests/e2e/test_chat_scroll_frontend.py`.
   Der gefuehrte Lauf `#consensusRun` lag als Container-Kind im Thread (unter
@@ -5968,14 +5918,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   oder reduzierter Bewegung gilt die Zielposition sofort.
   Bei einem Sprung des Threads (Senden, „Neueste Nachricht“, ein geöffneter
   Chat) ruft `chat-scroll.js` die Methode `anchor()` auf. Sie beendet die laufende
-  Tastaturbewegung und setzt den Platz neu. Was vorher mitfuhr,
-  gibt die sinkende Tastatur nicht zurück, und der Boden unter der neuesten
-  Frage (`chat-scroll.js` `floorTop`) hält sie oben. Der Platz zählt in
-  diesem Boden mit (`App.composerKeyboard.room()`); Boden und Platz ändern
-  sich zwischen denselben zwei Layouts (`setRoom` ruft
-  `App.chatScroll.fitFloor`): Die Seite ist nie kürzer, sonst
-  klemmte der Browser den Versatz, und die Frage fiel um die Tastaturhöhe
-  (gemessen 336 px). Auf dem nicht angedockten Startbildschirm steigt der Block
+  Tastaturbewegung und setzt den Platz neu. Beim Schließen der Tastatur
+  begrenzt `returnTop` die Rückfahrt auf das verbleibende Seitenende.
+  `setRoom` ruft `App.chatScroll.fitFloor` auf, damit der Tastaturplatz
+  (`App.composerKeyboard.room()`) genau einmal zur Fensterhöhe zählt.
+  Auf dem nicht angedockten Startbildschirm steigt der Block
   nur so weit, dass das Feld frei bleibt (`body.keyboard-hero-rise`,
   `--keyboard-hero-room` am `.input-section`). Beim Sperren endet die
   laufende Bewegung. `KeyboardDelivery` und `composer-keyboard.js`
@@ -12618,7 +12565,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
   Rückfragen (`card`, `question`, gezeichnet in `#agentHold` von `agent-chat.js`
   `holdCard`). Weniger Zugriff gilt sofort (`PATCH`), mehr mit der nächsten Nachricht,
-  ein anderer Ordner beginnt einen neuen Chat.
+  ein anderer Ordner beginnt einen neuen Chat. Was nur ein neuer Chat haben kann
+  (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
+  (`agent-chat.js` `moveOn`).
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
@@ -12633,17 +12582,32 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
   (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
   Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
-  mit und lässt ihn bei 422 weg.
+  mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
+  haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
 - `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
   Zeilen, der Unterschied je Datei erst beim Aufklappen, Rückgängig und Wiederherstellen.
+  Vor dem Zurücknehmen fragt es nach Dateien mit `sure: false` und gibt die gewählten
+  weiter (`onUndo(also)`); ging es nicht (`undo_failed`), versucht derselbe Knopf es mit
+  derselben Auswahl noch einmal.
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm die Wege. Die Liste
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
+  Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort, entfällt
+  die Liste (`handedOver`).
 - Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
   Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
   wie das Programm (`connect/proof.mjs`).
 - Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
   und `sidebar-quota.js`, Stile in `static/css/connect.css`, `connect-access.css` und
-  `changed-files.css`.
+  `changed-files.css`. Leere Meldungen
+  verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
+  Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.
+- `connect.js` leitet die Vorschau aus dem Dateityp ab, auch für gespeicherte
+  Antworten. `agent-workspace.js` zeigt SVGs über `ConsensusDiagram.paint`
+  und HTML bis 2 MiB über die isolierte Seite `/agent/pages/written`.
+  Der Browser lädt die Bytes nur vom verbundenen Rechner. Beim Wechsel in
+  den Verlauf bindet `liveTurn.take` die Dateizeile an ihre Turn-ID, damit
+  später eintreffende Dateien bei der richtigen Antwort erscheinen.
+  Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
   `agent-chat-plan.test.mjs`, `limits.test.mjs`, `connect-access.test.mjs`,
   `changed-files.test.mjs`, `tests/e2e/test_connect_frontend.py` und
@@ -12677,6 +12641,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
+  `runs.mjs` übergibt Modell-ID und Anzeigename an `instructions.mjs`.
+  Beide gehören zum Schlüssel für die Wiederverwendung einer Sitzung.
+  `chatgpt.mjs` verarbeitet gemeldete Verbrauchswerte während der Antwort
+  und solange das Programm danach für eine Folgefrage bereitsteht.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
 - Echte Projekte: `access.mjs` hält Stufe, Ordner und freigegebene Geräte
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
@@ -12685,10 +12653,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `undo.mjs` und `diff.mjs`: geänderte
-  Dateien und der Weg zurück. `person.mjs` ist, was der Mensch am Rechner entscheidet,
+  Dateien und der Weg zurück (die Sicherung unter `undo/records` weiß, wie es steht, der
+  Turn trägt nur eine Abschrift). `wrote.mjs`: welche Änderungen belegt von der KI
+  sind. `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:
-  `tests/connect/{access,holds,levels,terminal,undo}.test.mjs`.
+  `tests/connect/{access,holds,levels,terminal,undo,wrote}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,

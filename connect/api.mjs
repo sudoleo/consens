@@ -351,26 +351,62 @@ export class Api {
     return found ? json(200, found) : refuse(404, "undo_unavailable", "These changes are not available any more.");
   }
 
+  /** The folder a turn worked in, as it is known now. */
+  folderOf(id, { agent_settings: { project } }) {
+    return project?.id && project.access !== "own" ? this.access.path(project.id) : this.store.get(id).folder;
+  }
+
+  allowed({ agent_settings: { project } }) {
+    const theirs = project?.id && project.access !== "own";
+    return this.access.still({ access: theirs ? "folder" : "own", id: theirs ? project.id : "" });
+  }
+
+  /** Whether what was begun in this folder before a crash may be brought to its end. */
+  mayTouch(folder, id, turnId) {
+    const turn = this.store.get(id) && this.store.shown(() => this.store.findTurn(id, turnId));
+    return Boolean(turn) && this.allowed(turn) && folder === this.folderOf(id, turn);
+  }
+
   /** Puts an answer's changes back, or brings them back again. */
   takeBack(asked, id, turnId, way) {
-    const turn = this.store.findTurn(id, turnId);
+    const found = this.store.findTurn(id, turnId);
+    const turn = found && this.undo.shown(found);
+    const { also = [] } = asked.json;
     const gone = () => refuse(409, "undo_unavailable", "These changes can no longer be taken back.");
     if (!turn?.changes || turn.status === "pending") return gone();
-    const { id: folder, access } = turn.agent_settings.project || publicProject(null);
     // A folder taken away since is out of reach for this as well.
-    if (!this.access.still({ access: folder && access !== "own" ? "folder" : "own", id: folder })) throw new Refusal(409, "access_denied");
+    if (!this.allowed(turn)) throw new Refusal(409, "access_denied");
+    const { access } = turn.agent_settings.project || publicProject(null);
     const again = way === "redo";
-    if (turn.changes.undo === (again ? "ready" : "undone")) return json(200, { changes: turn.changes });
-    const place = this.undo.record(id, turnId)?.folder;
+    const record = this.undo.record(id, turnId);
+    const place = record?.folder;
     if (!place || !turn.changes.undo) return gone();
+    if (!Array.isArray(also) || !this.undo.names(record, also)) return refuse(422, "invalid_request");
+    const wanted = again ? "ready" : "undone";
+    if (!record.intent && turn.changes.undo === wanted) return json(200, { changes: turn.changes });
     // Signed is for the folder the turn names, so nothing is written in any other.
-    if (place !== (folder && access !== "own" ? this.access.path(folder) : this.store.get(id).folder)) return gone();
+    if (place !== this.folderOf(id, turn)) return gone();
     if (this.runs.worksIn(place) || this.undo.besides(place).length) return refuse(409, "busy");
     this.access.admit(asked, { access });
-    const changes = this.undo.apply(id, turnId, again);
+    let changes;
+    try {
+      // What was begun and cut off comes first: until then nobody knows how the files stand.
+      if (record.intent) changes = this.undo.apply(id, turnId, record.intent.to === "ready", record.intent.also);
+      if (changes?.undo !== wanted) changes = this.undo.apply(id, turnId, again, also);
+    } catch (error) {
+      if (error.code !== "undo_failed") throw error;
+      this.keepChanges(id, found, error.changes);
+      return refuse(409, "undo_failed", "Not everything could be taken back. Nothing is lost.", { changes: error.changes });
+    }
     if (!changes) return gone();
-    this.store.saveTurn({ ...turn, changes });
+    this.keepChanges(id, found, changes);
     return json(200, { changes });
+  }
+
+  /** The files have changed by now, so this must not fail. How they stand is in the record of `undo` as well. */
+  keepChanges(id, turn, changes) {
+    const error = this.store.keep(this.store.get(id), { ...turn, changes });
+    if (error) this.log("save_failed", { chat: id, error: error.code || error.name });
   }
 
   files(_request, id) {

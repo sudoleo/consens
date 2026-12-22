@@ -162,14 +162,14 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, tmp, model, effort, commands, access, session, instructions, home, review }) {
+  async open({ workspace, tmp, model, effort, commands, access, session, instructions, home, review, onIdleLimits }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
     const codexHome = path.join(home, "codex");
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, access, session, instructions, review, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, access, session, instructions, review, onIdleLimits, tokenCommand: this.tokenCommand });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;
   }

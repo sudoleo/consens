@@ -64,6 +64,8 @@ export class App {
 
   async start() {
     this.runs.recover();
+    // Only where the folder may still be worked in. Otherwise it waits for somebody to press the button again.
+    this.undo.resume((record, chat, turn) => this.api.mayTouch(record.folder, chat, turn));
     this.clean();
     this.cleaner = setInterval(() => this.clean(), CLEAN_EVERY);
     this.guard = setInterval(() => { this.checkLink(); this.store.flush(); this.runs.recover(); }, Math.min(30_000, this.unlinkedLimit));

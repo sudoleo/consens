@@ -1,9 +1,6 @@
-// Conversation scrolling like ChatGPT/Claude: Send moves the new question to
-// the top once, the answer grows into reserved space below it, and nothing
-// scrolls on its own while text streams, checks arrive or a run ends.
-// Following is the reader's choice: "Latest message" pressed while the run
-// still writes keeps the window at the end of the answer (attach) until the
-// reader scrolls, types, selects or touches the page, or the run is over.
+// A short follow-up stays above the composer. As the answer grows, Send
+// can move the question as far as the top; only "Latest message" follows
+// beyond it. Any reading interaction gives the page back to the reader.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -68,31 +65,9 @@
     const element = head();
     return element ? Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY - landing(element))) : null;
   }
-  // Space below the newest turn, so its question can reach the top while the
-  // answer is still short. The answer, its evidence row and late files fill
-  // this space instead of lengthening the page: nothing above or on screen
-  // moves, and the page only grows once the turn is taller than the viewport.
-  //
-  // The layout keeps that space, not a measurement after the fact: the
-  // column holds a minimum height that ends the page one viewport below the
-  // scroll offset that puts the question at the top, and the reserve
-  // (flex-grow, chat-scroll.css) takes whatever the turn leaves of it, in the
-  // same layout. A reserve whose own height followed the turn from a
-  // ResizeObserver let a turn that got shorter at the end of the page, where
-  // Send leaves every later question, first shorten the page for one layout;
-  // the browser clamped the scroll offset, and the whole chat jumped by that
-  // much and back (a live line going from two lines to one, 21px; the phone's
-  // composer folding after Send, 151px).
-  // A turn taller than the window still never gets shorter while its run
-  // works: the reviewers finish while the reader types the next question,
-  // and their row (or the live lines leaving) took a line from the end of the
-  // page, which pulled the chat down under the reader's eyes. The tallest
-  // column of the run holds until the next run, chat or window size, but
-  // only as far down as the reader's window: below it, nobody sees the page
-  // get shorter. Held whole, every taller moment of a long run (an answer
-  // taken back for a tool call, a command's open output, the steps before
-  // they fold, the activity opened once) left a screen of white under the
-  // turn to scroll into.
+  // Keep a couple of live lines from pulling the page down when they fold
+  // at the bottom. A closed tool output must never leave a screen of space.
+  const MAX_RESERVE = 64;
   let floor = "", peak = 0, tallest = 0;
   // Only a peak holding space under the reader can shrink on scroll.
   // Normal streaming growth is observed on the column and the reserve.
@@ -132,35 +107,26 @@
     let target = null;
     let next = "";
     if (question && !document.body.classList.contains("is-hero") && column.getClientRects().length) {
-      // What follows the column in the body, measured in layout pixels. Not
-      // via scrollHeight: that is rounded, so a fractional layout (a question
-      // at 292.625px) swapped the page height by 1px every frame.
       const bounds = column.getBoundingClientRect();
-      // The room the app's keyboard adds under itself (composer-keyboard.js)
-      // counts as it will be, not as it is laid out: when it goes, the floor
-      // takes its place first, so the page is never a frame shorter (the
-      // browser clamped the offset, and the question Send had put at the
-      // top fell by the keyboard's height).
+      // The keyboard and the column change in one layout (setRoom).
       const laid = document.body.classList.contains("keyboard-room")
         ? parseFloat(document.body.style.getPropertyValue("--keyboard-room")) || 0 : 0;
       const room = App.composerKeyboard?.room?.() ?? laid;
       const after = Math.max(0, document.body.getBoundingClientRect().bottom - bounds.bottom - laid) + room
         + (parseFloat(window.getComputedStyle(document.body).marginBottom) || 0);
-      const head = question.getBoundingClientRect().top + window.scrollY - landing(question, column, bounds);
-      target = Math.max(0, Math.round(head));
-      // The page ends one viewport below headTop (a whole pixel), whatever the
-      // turn's height and fraction (20.8px lines), down to the layout's own
-      // unit (1/64px): a floor a fraction too tall would scroll by that fraction.
-      const height = Math.floor((Math.round(head) + window.innerHeight - after - (bounds.top + window.scrollY)) * 64) / 64;
+      target = Math.max(0, Math.round(question.getBoundingClientRect().top + window.scrollY - landing(question, column, bounds)));
       // The window at its tallest at this width: a phone's toolbars that
       // fold away while scrolling must not find the page end above them.
       tallest = Math.max(tallest, window.innerHeight);
-      const working = context?.runId && App.runRegistry?.isExecuting?.(context.runId);
-      if (peak || working) {
+      const running = working();
+      if (peak || running) {
         const content = contentHeight(bounds);
-        // Down to the layout's unit, like the end above.
-        if (!hold) peak = Math.min(peak, Math.max(content, Math.floor((tallest - after - bounds.top) * 64) / 64));
-        if (working) peak = Math.max(peak, content);
+        // Round down to a layout unit so fractional lines do not add a scroll pixel.
+        if (!hold) {
+          const visible = Math.floor((tallest - after - bounds.top) * 64) / 64;
+          peak = Math.min(peak, content + MAX_RESERVE, Math.max(content, visible));
+        }
+        if (running) peak = Math.max(peak, content);
         else if (peak <= content) peak = 0;
         holdingSpace = peak > content;
       }
@@ -169,7 +135,7 @@
       // up left a page the room taller than the screen, and "Latest
       // message" pointed at the blank under the keyboard.
       const screen = room ? `calc(100dvh - 10px - ${room}px)` : "calc(100dvh - 10px)";
-      next = `max(${screen}, ${Math.max(0, height, peak)}px)`;
+      next = `max(${screen}, ${peak}px)`;
     }
     if (next !== floor) {
       // When a streamed table replaces its provisional text, releasing
@@ -242,27 +208,23 @@
     // Our own move, not the reader's (the scroll listener below).
     if (attached) attachY = window.scrollY;
   }
-  // The window stays at the end of an answer that is still written, because
-  // the reader asked for it ("Latest message" during the run, finish()). The
-  // end is caught up over a few frames, so a new line glides in instead of
-  // moving the text a line at a stroke. What comes under the answer a moment
-  // after the run (its row, a card) still belongs to it: the following ends
-  // ATTACH_TAIL_MS later.
+  // Catch up over a few frames so new lines glide in. A row or card that
+  // arrives just after the answer belongs to it too.
   const ATTACH_EASE_MS = 90, ATTACH_TAIL_MS = 1500;
-  let attached = false, attachFrame = 0, attachLast = 0, attachTimer = 0, attachY = 0;
+  let attached = null, attachFrame = 0, attachLast = 0, attachTimer = 0, attachY = 0;
   function working() {
     return Boolean(context?.runId && App.runRegistry?.isExecuting?.(context.runId));
   }
   function detach() {
     if (!attached) return;
-    attached = false;
+    attached = null;
     if (attachFrame) window.cancelAnimationFrame(attachFrame);
     if (attachTimer) window.clearTimeout(attachTimer);
     attachFrame = attachTimer = 0;
     document.body.classList.remove("chat-scroll-attached");
   }
-  function attach() {
-    attached = true; attachLast = 0; attachY = window.scrollY;
+  function attach(kind) {
+    attached = kind; attachLast = 0; attachY = window.scrollY;
     document.body.classList.add("chat-scroll-attached");
     follow();
   }
@@ -281,7 +243,11 @@
         if (!working()) { detach(); syncButton(); }
       }, ATTACH_TAIL_MS);
     }
-    const end = maxTop(), y = window.scrollY, gap = end - y;
+    const cap = attached === "head" ? headTop() : null;
+    const end = Math.min(maxTop(), cap ?? Infinity), y = window.scrollY, gap = end - y;
+    if (attached === "head" && (cap === null || y >= cap - .5)) {
+      detach(); syncButton(); return;
+    }
     if (gap > .5) {
       const elapsed = attachLast ? Math.min(50, now - attachLast) : 16;
       const step = motion.matches ? gap : Math.max(1, gap * (1 - Math.exp(-elapsed / ATTACH_EASE_MS)));
@@ -328,10 +294,10 @@
     };
   }
   function finish() {
-    // At the end because the reader asked, while the answer is still written.
-    const stay = jump === "latest" && working();
+    const kind = jump;
     jump = null; started = null; place = null;
-    if (stay) attach();
+    // A fast reply can finish during the ride, before its text and cards settle.
+    if ((kind === "latest" && working()) || (kind === "head" && headTop() > window.scrollY + .5)) attach(kind);
     syncButton();
   }
   // How long an opened conversation keeps its newest question in place while
@@ -377,9 +343,6 @@
     if (progress < 1) frame = window.requestAnimationFrame(step);
     else finish();
   }
-  // The offset the floor keeps in reach with or without the keyboard's
-  // room: the newest question at the top.
-  function floorTop() { return floor ? headTop() : null; }
   // The floor alone, for a caller between its own reads and writes
   // (composer-keyboard.js): nothing here reads the layout after the write,
   // as syncButton in changed() would.
@@ -508,7 +471,7 @@
     const along = event.type === "wheel" && event.deltaY > 0;
     const modifier = event.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key);
     if (attached && !along && !modifier) { detach(); syncButton(); }
-    if (event.type === "keydown" && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab", "Escape"].includes(event.key)) return;
+    if (modifier) return;
     if (jump) pause();
   }
   ["wheel", "touchstart", "pointerdown", "keydown"].forEach(name => {
@@ -521,7 +484,11 @@
   // which sends no pointer event): the following ends.
   const ATTACH_SLACK = 8;
   window.addEventListener("scroll", () => {
-    if (attached && window.scrollY < attachY - ATTACH_SLACK) detach();
+    // A collapsing tool or keyboard can clamp the page to a new end.
+    if (attached && window.scrollY < attachY - ATTACH_SLACK) {
+      if (window.scrollY < maxTop() - ATTACH_SLACK) detach();
+      else attachY = window.scrollY;
+    }
     // A ride measures in each of its frames anyway.
     if (holdingSpace && !frame) releaseSoon();
     syncButton();
@@ -544,6 +511,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, returnTo, floorTop, fitFloor,
-    writing: () => { if (attached || jump === "latest" || jump === "open") pause(); } };
+  App.chatScroll = { project, changed, sent, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, returnTo, fitFloor,
+    writing: () => { if (attached || jump) pause(); } };
 })();

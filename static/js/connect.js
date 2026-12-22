@@ -820,6 +820,15 @@
     if (!record(raw)) return raw;
     const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
       "has_more", "next_cursor", "file", "files", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
+    // The relay sends opaque bytes. Derive the preview from the computer's
+    // file list so saved answers work too. HTML uses the sandbox for written
+    // pages, with the same 2 MiB limit as a shared page (html_page.py).
+    if (Array.isArray(raw.files)) data.files = raw.files.filter(record).map(file => {
+      if (file.kind !== "vm_file") return file;
+      if (file.mime === "image/svg+xml") return { ...file, picture: "svg" };
+      if ((file.mime === "text/html" || /\.html?$/i.test(file.name)) && file.size <= 2 * 1024 * 1024) return { ...file, page: "html" };
+      return file;
+    });
     if (raw.chat_id) data.chat_id = chatId(device, raw.chat_id);
     if (record(raw.chat)) {
       data.chat = { id: chatId(device, raw.chat.id) };

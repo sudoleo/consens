@@ -1074,7 +1074,9 @@
     // resources, its own uploads refresh the workspace, or it finishes; no
     // GET is needed for them. Otherwise both re-project their cached lists.
     const listChat = knownEmpty ? null : context.metadata.chatId;
-    App.agentWorkspace?.refresh(listChat);
+    // A follow-up already knows its chat before the send path gets its
+    // token. Clearing the view here aborts the preceding answer’s file list.
+    App.agentWorkspace?.refresh(listChat || context.basis?.chatId);
     App.agentGoogle?.refreshActions?.(planRun(context) ? null : listChat);
     App.state?.set?.("lastQuestion", context.question, "run");
     App.state?.set?.("lastShareResultId", null, "share");
@@ -1125,6 +1127,13 @@
       panel.querySelector("#agentAnswerErrorActions")?.remove();
       panel.querySelectorAll("#agentPlanCard :is(.plan-card-actions, .plan-card-offer, .plan-card-now)").forEach(part => part.remove());
       panel.querySelector("#agentRecover")?.remove();
+      // The file list may arrive after the next message has already moved
+      // this answer into history. Keep its slot addressable by turn.
+      const resources = panel.querySelector("#agentAnswerResources");
+      if (resources) {
+        resources._answerBody = panel.querySelector("#agentAnswerBody");
+        App.agentWorkspace?.renderTurnResources?.(resources, turn.turn_id || turn.id, turn.agent_activity);
+      }
       for (const el of [ask, ...ask.querySelectorAll("[id]"), panel, ...panel.querySelectorAll("[id]")]) {
         if (contract.has(el.id)) el.removeAttribute("id");
       }

@@ -47,10 +47,7 @@ body:is(.chat-scroll-following, .chat-scroll-attached) .container { overflow-anc
 @media (prefers-reduced-motion: reduce) {
   .chat-scroll-latest { animation: none; transition: none; }
 }
-/* Room below the newest turn: the question can sit at the top while its
-   answer grows into this space without moving anything. chat-scroll.js gives
-   the column its minimum height; the reserve takes what the turn leaves of
-   it in the same layout, so a turn that gets shorter never shortens the page
-   (a scroll clamp at its end made the whole chat jump and back). */
+/* Absorb small changes to live lines in the same layout as the column's
+   min-height, before the browser clamps the reader's scroll position. */
 .chat-scroll-reserve { order: 4; flex: 1 0 0; min-height: 0; pointer-events: none; }
 body.is-hero .chat-scroll-reserve { display: none; }
