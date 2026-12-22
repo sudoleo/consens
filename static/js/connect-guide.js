@@ -10,7 +10,7 @@
   function show() {
     const line = location.hash && document.getElementById(location.hash.slice(1))?.closest("details");
     if (!line) return;
-    line.open = true;
+    for (let row = line; row; row = row.parentElement.closest("details")) row.open = true;
     line.scrollIntoView();
   }
   window.addEventListener("hashchange", show);

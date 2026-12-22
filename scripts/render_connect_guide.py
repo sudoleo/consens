@@ -20,6 +20,7 @@ around it and, away from Windows, the typeface are not.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -56,7 +57,13 @@ TALK = {
            "- **Clothes:** two thin layers\n"
            "- **Shoes:** flat ones with grip"),
 }
-CHECK = {"de": "Von anderen KIs prüfen lassen", "en": "Have other AIs check this"}
+# The mistake in the checked answer and what another AI says about it.
+MISTAKE = {
+    "de": ("Eine Regenjacke brauchst du nicht.", "Im März regnet es in Lissabon immer wieder. Eine leichte Regenjacke gehört ins Gepäck."),
+    "en": ("You won’t need a rain jacket.", "It often rains in Lisbon in March. A light rain jacket belongs in the bag."),
+}
+REVIEWER = {"provider": "gemini", "provider_label": "Gemini", "status": "completed",
+            "model": {"model": "google/gemini-3.8-flash", "label": "Gemini 3.8 Flash"}}
 MODEL = "plan:chatgpt:{}#{}"
 # Everything but the wanted piece disappears, its own shadow too: the page
 # draws one shadow for all pictures.
@@ -129,17 +136,32 @@ class Shots:
     def wants(self, name):
         return not self.only or name.startswith(self.only)
 
-    def computer(self, system="mac", state="ready", chat=""):
+    def computer(self, system="mac", state="ready", chat="", checked=False):
         t = self.t
         name = "MacBook Pro" if system == "mac" else "Studio-PC"
         detail = "signed_out" if state == "signed_out" else ""
         there = t.device(name=name, platform=system, chatgpt=t.provider("chatgpt", state, detail))
         there["providers"].pop("claude")
         question, answer = TALK.get(chat, ("", ""))
+        if checked:
+            answer = answer.replace("\n\n", f" {MISTAKE[chat][0]}\n\n")
         rows = [t.chat_row(1, question, id=CHAT, provider="chatgpt")] if chat else []
         turns = {CHAT: [t.turn(9, question, answer, created_at=t._iso(seconds=-60), completed_at=t._iso(seconds=-48))]} if chat else {}
-        apps = {"mac": "https://downloads.example/consens", "windows": "https://downloads.example/consens"}
+        if checked:
+            turns[CHAT][0]["agent_review"] = self.review(answer, *MISTAKE[chat])
+        apps = dict.fromkeys(("mac", "mac_intel", "windows"), "https://downloads.example/consens")
         return t.Computer(there, chats=rows, turns=turns, access=("chatgpt",), apps=apps)
+
+    def review(self, answer, quote, note):
+        """As consens' reviewers leave it with the chat (docs/connect.md "Gegenprüfung")."""
+        from app.services import agent_audit
+
+        digest = hashlib.sha256(answer.encode()).hexdigest()
+        claims, unplaced, _ = agent_audit.place_marks(
+            answer, [(REVIEWER["provider_label"], [{"quote": quote, "kind": "wrong", "note": note}], False)])
+        return {"version": 1, "mode": "audit", "status": "succeeded", "source": "consens", "request_id": "check", "answer_hash": digest,
+                "answer_version": 1, "versions": [{"id": 1, "text": answer, "hash": digest}], "comparisons": [], "created_at": self.t._iso(),
+                "audit": {"reviewers": [REVIEWER], "claims": claims, "unplaced": unplaced, "process": []}}
 
     @contextmanager
     def app(self, computer, language, theme, size=(1280, 860), agent=""):
@@ -198,8 +220,8 @@ class Shots:
             save(rounded(page.screenshot(clip=around), 30), name, self.keep)
 
     @contextmanager
-    def answered(self, language, theme, size, agent=""):
-        with self.app(self.computer(chat=language), language, theme, size, agent) as page:
+    def answered(self, language, theme, size, agent="", checked=False):
+        with self.app(self.computer(chat=language, checked=checked), language, theme, size, agent) as page:
             page.wait_for_function("() => (window.bookmarksData || []).length > 0")
             page.evaluate("id => window.openBookmark(id)", f"pc_{self.t.MAC}_{CHAT}")
             page.locator("#agentAnswerBody").get_by_text("17").first.wait_for()
@@ -207,17 +229,25 @@ class Shots:
             yield page
 
     def phone(self, name, language, theme):
-        with self.answered(language, theme, (390, 590), IPHONE) as page:
+        with self.answered(language, theme, (390, 640), IPHONE) as page:
+            # The sentence below the button is gone after the first check.
+            page.add_style_tag(content=".plan-check-hint { display: none !important; }")
+            page.wait_for_timeout(300)
             save(rounded(page.screenshot(), 30), name, self.keep)
 
     def check(self, name, language, theme, size, agent=""):
-        """The answer with the button for the other AIs under it."""
-        with self.answered(language, theme, size, agent) as page:
-            button = page.get_by_role("button", name=CHECK[language])
-            if not button.count():
-                print(f"{name}  left out: this app has no button “{CHECK[language]}” yet")
-                return
-            save(rounded(page.screenshot(), 26), name, self.keep)
+        """An answer after the check, with the other AI's note open."""
+        with self.answered(language, theme, size, agent, checked=True) as page:
+            page.locator("#agentAnswerBody .cx-claim").first.click()
+            page.get_by_text(MISTAKE[language][1]).wait_for()
+            page.mouse.move(2, 2)
+            page.wait_for_timeout(700)
+            if agent:
+                return save(rounded(page.screenshot(), 30), name, self.keep)
+            # The chat alone, without the sidebar beside it.
+            field = page.locator(".chat-input-container").bounding_box()
+            around = {"x": field["x"] - 24, "y": 0, "width": field["width"] + 48, "height": size[1]}
+            save(rounded(page.screenshot(clip=around), 26), name, self.keep)
 
     def window(self, name, system, language, theme):
         words = dict((key, (de, en)) for key, de, en in re.findall(
@@ -289,8 +319,8 @@ def main() -> None:
                 each("models", shots.menu, language, theme)
                 each("usage", shots.limits, language, theme)
                 each("phone", shots.phone, language, theme)
-                each("check-wide", shots.check, language, theme, (720, 600))
-                each("check-phone", shots.check, language, theme, (390, 590), IPHONE)
+                each("check-wide", shots.check, language, theme, (1100, 620))
+                each("check-phone", shots.check, language, theme, (390, 660), IPHONE)
         browser.close()
 
 

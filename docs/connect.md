@@ -418,7 +418,8 @@ vorher offen steht (Stufe `admin`), der sieht die Seite mit dem Sitzungs-Cookie 
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
-JavaScript. Die Zeilen sind die Worte der App, die wahrscheinlichsten Fälle zuerst.
+JavaScript. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
+seltenen unter „Weitere Meldungen“.
 Alle Bilder (Deutsch/Englisch, hell/dunkel, Mac/Windows) macht
 `scripts/render_connect_guide.py` in einem Lauf neu, aus der gebauten App, den Helfern
 in `tests/e2e/test_connect_frontend.py` und dem Fenster aus `desktop/ui`.

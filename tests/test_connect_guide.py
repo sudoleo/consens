@@ -86,7 +86,10 @@ def test_every_error_of_the_line_has_its_place(client, switches):
     ids = re.findall(r'\sid="([^"]+)"', page)
     assert len(ids) == len(set(ids))
     closed = re.findall(r"<details>\s*<summary>(.+?)</summary>(.+?)</details>", page, re.S)
-    assert len(closed) == page.split('<main id="main"')[1].count("<details")
+    # One line more holds the rare cases.
+    assert len(closed) + 1 == page.split('<main id="main"')[1].count("<details")
+    likely = page.split('<details class="guide-more">')[0]
+    assert likely.split('id="help"')[1].count("<details>") <= 8
     inside = {found for _line, text in closed for found in re.findall(r'\sid="([^"]+)"', text)}
     # Inside the closed part: only then a browser without the script opens it.
     assert connect_hub.ERROR_CODES | {"not_found", "disabled", "remove"} <= inside
@@ -96,12 +99,20 @@ def test_every_error_of_the_line_has_its_place(client, switches):
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
 
 
+def test_a_second_plan_is_told_only_where_there_is_one(client, switches):
+    """With two plans the check does not go to consens (docs/connect.md "Gegenprüfung")."""
+    words = "If a second plan of yours is signed in on the same computer"
+    for claude, told in (("off", False), ("admin", False), ("all", True)):
+        switches("all", "all", claude=claude)
+        assert (words in client.get("/help/connect").text) is told
+
+
 def test_every_picture_exists_with_its_size(client, switches):
     switches("all", "all")
     sizes = json.loads((ROOT / "static/help/connect/sizes.json").read_text("utf-8"))
     names = {name.rsplit("-", 2)[0] for name in sizes}
     assert {"load-mac", "load-windows", "confirm-mac", "confirm-windows", "signin-mac", "signin-windows",
-            "models", "usage", "phone"} <= names
+            "models", "usage", "phone", "check-wide", "check-phone"} <= names
     assert set(sizes) == {f"{name}-{language}-{theme}" for name in names for language in ("en", "de") for theme in ("light", "dark")}
     for name in sizes:
         assert (ROOT / f"static/help/connect/{name}.avif").stat().st_size < 60_000, name

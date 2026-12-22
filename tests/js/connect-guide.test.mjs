@@ -14,6 +14,7 @@ const CASES = `
   <section id="help">
     <details><summary>Offline</summary><p id="device_offline">…</p></details>
     <details><summary>Busy</summary><p id="provider_busy"><span id="provider_error"></span>…</p></details>
+    <details><summary>More</summary><div><details><summary>Full</summary><p id="disk_full">…</p></details></div></details>
   </section>`;
 
 function guide({ hash = "", platform = "MacIntel" } = {}) {
@@ -48,6 +49,13 @@ describe("guide to the own plan", () => {
     window.location.hash = "#provider_error";
     await new Promise(done => setTimeout(done, 20));
     expect(open()).toEqual(["Busy"]);
+  });
+
+  it("opens a rare case with the line that holds it, and goes to the case", async () => {
+    const { document, scrolled, open, loaded } = guide({ hash: "#disk_full" });
+    await loaded();
+    expect(open()).toEqual(["More", "Full"]);
+    expect(scrolled.at(-1)).toBe(document.getElementById("disk_full").parentElement);
   });
 
   it("leaves everything closed for a section or an unknown address", async () => {

@@ -306,10 +306,10 @@ def font_preload_urls() -> list[str]:
     return _memoize("font-preloads", [TYPOGRAPHY_FILE], read)
 
 
-def _own_plan_open() -> bool:
+def _own_plan_open(provider: str = "chatgpt") -> bool:
     from app.services import connect_access
 
-    return connect_access.open_to_everyone("chatgpt")
+    return connect_access.open_to_everyone(provider)
 
 
 def register_asset_globals(templates) -> None:
