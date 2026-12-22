@@ -388,10 +388,11 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
 - Teilen, Watches, Helfer, Projekte und Google-Daten gibt es für Abo-Chats nicht.
-- Am Eingabefeld steht, was gleich arbeitet: Punkt, „Claude-Abo auf MacBook Pro“,
-  daneben Zeichen und Modell. Ist der Rechner weg: grauer Punkt, „MacBook Pro ist
-  nicht erreichbar“. Ein Klick darauf zeigt den Verbrauch und den Link zur
-  Verbrauchsseite des Anbieters (Vorgabe von OpenAI).
+- Im Eingabefeld stehen nur Zeichen, Modell und Denkstufe; der Name des Knopfs nennt
+  Screenreadern Abo und Rechner. Kann das Abo gerade nicht antworten, ist das Zeichen
+  grau und das leere Feld nennt den Grund („MacBook Pro ist nicht erreichbar.“). Den
+  Verbrauch und den Link zur Verbrauchsseite des Anbieters (Vorgabe von OpenAI) hat
+  die Modellauswahl.
 - Limit leer: eigene Karte im Verlauf mit Uhrzeit, „Mit Claude weitermachen“
   (falls bereit, im selben Chat), „Mit einem consens-Modell fragen“ (neuer Chat,
   die Frage steht im Eingabefeld, gesendet wird nichts von selbst).

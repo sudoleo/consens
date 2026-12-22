@@ -1,0 +1,212 @@
+// App.connectChats: the chats that live on the user's own computers, in the
+// sidebar (docs/connect.md). They stand among the others by their date, with
+// the mark of the plan that answered last; the rows themselves are the
+// list's own (firebase.js addListRows, chat-list.js).
+//
+// They load beside the consens list and never hold it back. This browser
+// keeps the newest of them (id, title, time, plan, pinned) for the account
+// that is signed in: so nothing moves once the computer answers, and they
+// stay in the list, greyed, while it is away. Signing out and disconnecting
+// delete them; a temporary chat is never among them.
+(function () {
+  "use strict";
+  const App = window.App = window.App || {};
+  const KEY = "consensio.planChats.v1";
+  const KEPT = 50;
+  const SEARCH_PAGES = 10;
+
+  // device id -> {status: "idle"|"loading"|"ready"|"failed", cursor, online}
+  const lists = new Map();
+  let uid = "";
+  let writing = 0;
+
+  const lane = id => {
+    if (!lists.has(id)) lists.set(id, { status: "idle", cursor: "", online: false });
+    return lists.get(id);
+  };
+  // The computer a chat lives on; "" for every consens chat.
+  const deviceOf = id => App.connect?.chat?.(id)?.device || "";
+  const entries = () => (window.bookmarksData || []).filter(item => deviceOf(item?.id));
+
+  function clear() {
+    clearTimeout(writing);
+    try { localStorage.removeItem(KEY); } catch (_) { /* no storage */ }
+  }
+
+  function keep() {
+    clearTimeout(writing);
+    writing = setTimeout(() => {
+      if (!uid) return;
+      const chats = entries().filter(item => !App.connect.isTemporary(item.id))
+        .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0)).slice(0, KEPT)
+        .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
+          plan: App.connect.author(item.id), ...(item.pinned ? { pinned: item.pinned_at || true } : {}) }));
+      try {
+        if (chats.length) localStorage.setItem(KEY, JSON.stringify({ uid, chats }));
+        else localStorage.removeItem(KEY);
+      } catch (_) { /* no storage */ }
+    }, 200);
+  }
+
+  function restore(account) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (_) { /* no storage, or not ours */ }
+    if (saved && saved.uid !== account) { clear(); return; }
+    const known = new Set(entries().map(item => item.id));
+    const rows = (Array.isArray(saved?.chats) ? saved.chats : []).slice(0, KEPT)
+      .filter(item => deviceOf(item?.id) && typeof item.title === "string" && !known.has(item.id));
+    if (!rows.length) return;
+    rows.forEach(item => App.connect.setAuthor(item.id, item.plan));
+    App.bookmarkUi?.addListRows?.(rows.map(item => ({ id: item.id, chat_id: item.id, title: item.title, query: item.title, title_source: "user",
+      timestamp: item.time, mode: "Agent", execution_mode: "agent", project_id: null, pinned: Boolean(item.pinned),
+      pinned_at: typeof item.pinned === "string" ? item.pinned : null })));
+    App.chatList?.sync?.();
+  }
+
+  // The kept ones stand from the first list on, before the account's status
+  // says anything about plans.
+  function begin() {
+    const account = window.auth?.currentUser?.uid || "";
+    if (!account || account === uid) return;
+    uid = account;
+    restore(account);
+  }
+
+  async function load(id, { more = false } = {}) {
+    const own = lane(id);
+    if (own.status === "loading" || (more && !own.cursor)) return false;
+    const account = uid;
+    const before = own.status;
+    own.status = "loading";
+    try {
+      const page = await App.connect.chatPage(id, { limit: KEPT, cursor: more ? own.cursor : "" });
+      if (account !== uid || !lists.has(id)) return false;
+      const rows = [...(more ? [] : page.pinned || []), ...(page.bookmarks || [])];
+      own.cursor = page.has_more ? String(page.next_cursor || "") : "";
+      own.status = "ready";
+      // What the computer no longer has was deleted there or elsewhere. Only
+      // a complete list can say so.
+      if (!more && !own.cursor) drop(item => deviceOf(item) === id && !rows.some(row => row.id === item));
+      App.bookmarkUi?.addListRows?.(rows);
+    } catch (_) {
+      if (account === uid) own.status = before === "ready" ? "ready" : "failed";
+      return false;
+    }
+    App.chatList?.sync?.();
+    keep();
+    return true;
+  }
+
+  // Rows that leave the list; a chat that is running or open stays.
+  function drop(gone) {
+    const held = new Set((App.runRegistry?.list?.() || []).map(context => context.bookmark?.id));
+    const leaves = id => gone(id) && !held.has(id);
+    window.bookmarksData = (window.bookmarksData || []).filter(item => !leaves(item?.id));
+    document.querySelectorAll("#bookmarksContainer .bookmark").forEach(row => { if (row.dataset.id && leaves(row.dataset.id)) row.remove(); });
+  }
+
+  // A computer that came (back) online is asked at once; one that is asked
+  // already, or away, is left alone.
+  function refresh({ account = false } = {}) {
+    if (account) {
+      const allowed = App.connect.allowed().length > 0;
+      lists.clear();
+      if (allowed) begin();
+      else { drop(id => Boolean(deviceOf(id))); clear(); uid = ""; }
+      App.chatList?.sync?.();
+      return;
+    }
+    if (App.connect.status() !== "ready") return;
+    const devices = App.connect.devices();
+    const known = new Set(devices.map(device => device.id));
+    // Disconnected: its chats stay on the computer and leave this list.
+    drop(id => Boolean(deviceOf(id)) && !known.has(deviceOf(id)));
+    for (const id of [...lists.keys()]) if (!known.has(id)) lists.delete(id);
+    for (const device of devices) {
+      const own = lane(device.id);
+      const came = device.online && !own.online;
+      own.online = device.online;
+      if (device.online && (came || own.status === "idle" || own.status === "failed")) load(device.id);
+    }
+    App.chatList?.sync?.();
+    keep();
+  }
+
+  const loadMore = () => Promise.all([...lists.keys()].map(id => load(id, { more: true })));
+  const hasMore = () => [...lists.values()].some(own => own.cursor && own.online);
+
+  // --- In the list (chat-list.js) ----------------------------------------------
+
+  // Once consens has no further page, the computers' own older chats have a
+  // button of their own. The list's "Load more" brings both.
+  let button = null;
+  function moreButton(waiting) {
+    if (waiting || !hasMore() || document.getElementById("bookmarksLoadMore")) return null;
+    if (!button) {
+      button = document.createElement("button");
+      Object.assign(button, { type: "button", id: "planChatsLoadMore", className: "bookmarks-load-more" });
+    }
+    const busy = [...lists.values()].some(own => own.cursor && own.status === "loading");
+    const words = App.t(busy ? "Loading chats…" : "Load more");
+    if (button.disabled !== busy) button.disabled = busy;
+    if (button.textContent !== words) button.textContent = words;
+    return button;
+  }
+
+  const isAway = id => {
+    const device = deviceOf(id);
+    return Boolean(device) && App.connect.status() === "ready" && !App.connect.devices().find(item => item.id === device)?.online;
+  };
+
+  // Its mark and its light; whether the chat lives on a computer at all.
+  // Writes only what changes: the list watches itself.
+  function dress(row) {
+    if (!deviceOf(row.dataset.id) && !row.dataset.ownPlan) return false;
+    const plan = App.connect.author(row.dataset.id);
+    const away = isAway(row.dataset.id);
+    if (row.classList.contains("is-away") !== away) row.classList.toggle("is-away", away);
+    if ((row.dataset.ownPlan || "") === plan) return true;
+    row.querySelector(":scope > .plan-chat-mark")?.remove();
+    if (!plan) { delete row.dataset.ownPlan; return true; }
+    row.dataset.ownPlan = plan;
+    const { family, name } = App.connect.PROVIDERS[plan];
+    const mark = document.createElement("span");
+    mark.className = "plan-chat-mark";
+    mark.setAttribute("role", "img");
+    mark.setAttribute("aria-label", name);
+    mark.translate = false;
+    mark.setAttribute("data-i18n-skip", "");
+    mark.append(App.createModelMark(family));
+    row.append(mark);
+    return true;
+  }
+
+  // Before a chat is opened (firebase.js openBookmark): a computer that just
+  // woke up is asked once more, then its absence is said.
+  async function reach(id) {
+    if (!isAway(id)) return true;
+    await App.connect.load({ force: true });
+    if (!isAway(id)) return true;
+    App.showPopup?.(App.t("This chat is on {computer}. The computer isn’t reachable right now.",
+      { computer: App.connect.chatComputer(id) }));
+    return false;
+  }
+
+  // The search looks through the older ones too, as it does at consens.
+  let searching = false;
+  document.addEventListener("input", async event => {
+    if (event.target?.id !== "chatSearch" || !event.target.value.trim() || searching || !hasMore()) return;
+    searching = true;
+    try {
+      for (let page = 0; page < SEARCH_PAGES && hasMore() && event.target.value.trim(); page += 1) await loadMore();
+    } finally { searching = false; }
+  });
+  document.addEventListener("click", event => {
+    if (event.target.closest?.("#bookmarksLoadMore, #planChatsLoadMore")) loadMore();
+  });
+
+  window.addEventListener("consensio:auth-state", begin);
+  begin();
+  App.connect?.subscribe?.(refresh);
+  App.connectChats = Object.freeze({ dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton });
+})();

@@ -2020,7 +2020,7 @@
   }
   function renderActivity(host, { events = [], usage = null, running = false, responding = false,
     status = "succeeded", truncated = false, finishReason = "", review = null, answerText = '', settings = null, elapsedMs = null,
-    highlights = [], reconnecting = false, vm = null, vmRestore = null, reviewEnded, refines = false,
+    highlights = [], reconnecting = false, computer = '', vm = null, vmRestore = null, reviewEnded, refines = false,
     reviewLive = false, runId = '' } = {}) {
     if (!host) return;
     if (!host._agentActivity) {
@@ -2172,7 +2172,8 @@
     const written = running && !activeTool && latest?.status === 'working' && namesStep(latest.tool)
       && !afterLatest.some(item => item.kind === 'tool') ? { name: latest.tool, status: 'running' } : null;
     const step = activeTool || written;
-    const heading = running && reconnecting ? 'Reconnecting…'
+    // `computer`: the user's own plan answers there, and it is the one away.
+    const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
       : asking ? 'Waiting for you' : held ? 'Paused' : waiting ? 'Waiting for available tokens…' : reviewStage
       || (step ? (calm ? calmStep(step) : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');

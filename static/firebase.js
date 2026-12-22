@@ -451,6 +451,10 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       // only with it. Its settings, restore and composer button follow.
       document.body.classList.toggle("viewer-has-workspace", Boolean(data.vm_time));
       window.App.vmTime = data.vm_time || null;
+      // Which of the user's own plans (Claude, ChatGPT) may be used here;
+      // toggles body.viewer-has-plans (connect.js).
+      window.App.planAccess = { uid: user.uid, plans: data.connect || data.plans || null };
+      window.App.connect?.setAccess?.(user.uid, window.App.planAccess.plans);
       window.App.workspaceView?.syncSettings?.();
       // 1. Konto sofort zeigen: das Tokenkonto des Tages.
       window.App.state.set("isUserPro", data.is_pro, "userTier");
@@ -1011,6 +1015,8 @@ onIdTokenChanged(auth, async (user) => {
         }
         window.App?.accountTier?.set?.("free");
         document.body.classList.remove("viewer-is-admin", "viewer-has-workspace");
+        window.App.planAccess = null;
+        window.App.connect?.reset?.();
         window.App.vmTime = null;
         window.App.workspaceView?.syncSettings?.();
         publishAuthState(null);
@@ -2512,9 +2518,12 @@ function upsertBookmarkMeta(bookmark, {
   if (runId) window.App.bookmarkUi?.finalizeRun?.(window.App.runRegistry?.get?.(runId));
   // A save confirmed by the server names its conversation once; the list
   // load never does (older chats keep their question as the name).
-  if (nameIt && !KEPT_TITLE_SOURCES.has(meta.title_source)) requestBookmarkTitle(meta.id, requestUid);
+  // A plan's chat lives on the user's computer: consens neither names it nor
+  // learns from it.
+  const ours = !window.App?.connect?.chat?.(meta.id);
+  if (nameIt && ours && !KEPT_TITLE_SOURCES.has(meta.title_source)) requestBookmarkTitle(meta.id, requestUid);
   // A saved chat may change what the next new chat suggests.
-  if (nameIt) window.App.composerStarters?.refresh?.();
+  if (nameIt && ours) window.App.composerStarters?.refresh?.();
 }
 
 // Asks the server for a short topic title (chat_titles.py) and swaps it in
@@ -2793,7 +2802,7 @@ function prepareBookmarkShareResult(bookmark, stored = bookmark) {
   window.clearPreparedBookmarkShareResult();
   const bookmarkId = bookmark?.id;
   const consensusText = bookmark?.responses?.consensus;
-  if (!auth.currentUser || !bookmarkId || !String(consensusText || "").trim()) {
+  if (!auth.currentUser || !bookmarkId || window.App?.connect?.chat?.(bookmarkId) || !String(consensusText || "").trim()) {
     return null;
   }
   // An Agent chat shares the answer on screen by its turn (share-dialog.js):
@@ -3102,9 +3111,11 @@ async function loadBookmarkConversationOnce(bookmarkId) {
     const path = "/bookmarks/" + encodeURIComponent(bookmark.id)
       + "/conversation?limit=50"
       + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-    const response = await fetch(path, {
+    // A chat of the user's own plan is asked for at their computer (connect.js).
+    const request = [path, {
       headers: { "Authorization": "Bearer " + idToken }
-    });
+    }];
+    const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
     if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
       throw new Error("The account changed while this chat was loading.");
     }
@@ -3115,7 +3126,7 @@ async function loadBookmarkConversationOnce(bookmarkId) {
       throw new Error("The account changed while this chat was loading.");
     }
     if (!response.ok) {
-      const error = new Error(data.detail || "This chat couldn’t be loaded.");
+      const error = new Error(data.detail || (window.App?.connect?.chat?.(bookmarkId) && data.error) || "This chat couldn’t be loaded.");
       error.retryable = response.status === 429 || response.status >= 500;
       throw error;
     }
@@ -3155,6 +3166,7 @@ async function loadBookmarkConversation(bookmarkId) {
 
 // Chat and turn IDs the server issues (chat_store.py): 32 hex characters.
 const SERVER_ID = /^[0-9a-f]{32}$/;
+const isChatId = id => SERVER_ID.test(String(id || "")) || Boolean(window.App?.connect?.chat?.(id));
 
 // A saved Agent turn is already rendered by agent-chat.js when the registry
 // selects it. Clear the previous comparison without parsing a second copy
@@ -3244,7 +3256,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     // A chat the server owns (server IDs for chat and turn): an Agent chat
     // continues from it (agent-chat.js reads basis.chatId).
     const authoritativeChatRestored = Boolean(continuationTurn
-      && SERVER_ID.test(String(bookmark.chat_id || ""))
+      && isChatId(bookmark.chat_id)
       && SERVER_ID.test(String(continuationTurn.turn_id || "")));
     window.App?.runRegistry?.showSavedView?.(
       { type: "bookmark", bookmarkId: sourceBookmark?.id || "" },
@@ -3265,7 +3277,7 @@ function loadSingleBookmarkUI(sourceBookmark, conversationTurns = [], options = 
     window.App?.setAppTitle?.(displayQuestion);
     // Its newest turn still runs, started in another tab or on another
     // device: this tab follows it and shows its pause card (agent-chat.js).
-    if (options.running && SERVER_ID.test(String(bookmark.chat_id || ""))) {
+    if (options.running && isChatId(bookmark.chat_id)) {
       window.App?.agentChat?.followRunning?.({ chatId: bookmark.chat_id, bookmarkId: sourceBookmark?.id || "", turn: options.running });
     }
     // Never let Share/Watch target a run that was displayed previously.
@@ -3370,7 +3382,7 @@ function restoreRegistryRunRows() {
 
 function renderBookmarksLoadError(container) {
   if (!container) return;
-  container.innerHTML = "";
+  container.replaceChildren(...[...container.children].filter(node => window.App?.connect?.chat?.(node.dataset.id)));
   restoreRegistryRunRows();
   const state = document.createElement("div");
   state.className = "bookmarks-load-error";
@@ -3445,11 +3457,13 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
     if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
     let cursor = append ? bookmarksNextCursor : null;
     if (!append) {
-      window.bookmarksData = [];
+      // The chats on the user's computers load beside this list and stay.
+      window.bookmarksData = (window.bookmarksData || []).filter(item => window.App?.connect?.chat?.(item?.id));
       bookmarksNextCursor = null;
       // Keep the first-paint placeholder until the metadata actually arrives.
       const skeleton = container?.querySelector(".bookmarks-skeleton");
-      if (container) container.replaceChildren(...(skeleton ? [skeleton] : []));
+      const kept = [...(container?.children || [])].filter(node => window.App?.connect?.chat?.(node.dataset.id));
+      if (container) container.replaceChildren(...(skeleton ? [skeleton] : []), ...kept);
       // A metadata refresh must not make an in-flight bookmark disappear.
       ensurePendingBookmarkDOM(window.App.bookmarkSession?.pending);
       restoreRegistryRunRows();
@@ -3556,9 +3570,11 @@ async function loadBookmarkDetail(bookmarkId) {
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
   }
-  const response = await fetch("/bookmarks/" + encodeURIComponent(bookmarkId), {
+  // A chat of the user's own plan is asked for at their computer (connect.js).
+  const request = ["/bookmarks/" + encodeURIComponent(bookmarkId), {
     headers: { "Authorization": "Bearer " + idToken }
-  });
+  }];
+  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
   if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) {
     throw new Error("The account changed while this chat was loading.");
   }
@@ -3658,6 +3674,8 @@ async function loadBookmarkView(bookmarkId) {
   let running = null;
   let conversationLoadFailed = false;
   if (bookmark?.chat_id) {
+    // consens keeps nothing of a plan's chat to show in its place.
+    if (result.error && window.App?.connect?.chat?.(bookmarkId)) throw result.error;
     if (result.error || String(result.chatId || "") !== String(bookmark.chat_id)) {
       conversationLoadFailed = true;
       console.warn("Could not load full bookmark conversation; using saved continuation data.",
@@ -3704,6 +3722,9 @@ const nextPaint = () => new Promise(resolve => {
 
 window.openBookmark = async function (bookmarkId) {
   if (!bookmarkWriteAllowed(auth.currentUser?.uid, bookmarkId)) return;
+  // A chat on a computer that is away says so and stays closed (connect-chats.js).
+  if (window.App.connectChats?.isAway?.(bookmarkId) && !window.App.runRegistry?.findByBookmarkId?.(bookmarkId)
+    && !(await window.App.connectChats.reach(bookmarkId))) return;
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   // The tap is answered at once: the phone menu closes and the row is
   // marked before anything loads.
@@ -3802,7 +3823,7 @@ window.openBookmark = async function (bookmarkId) {
     giveBack(opening);
     if (!viewIsCurrent()) return;
     console.error("Error opening bookmark:", error);
-    window.App?.showPopup?.("This chat couldn’t be opened. Try again.");
+    window.App?.showPopup?.(window.App?.connect?.chat?.(bookmarkId) ? error.message : "This chat couldn’t be opened. Try again.");
   } finally {
     row?.classList.remove("is-loading");
     // A newer choice took over the view: its own opening stays.
@@ -3884,13 +3905,17 @@ async function deleteBookmark(bookmarkId) {
       requestStarted = true;
       // keepalive: a deletion whose Undo the closing tab let happen
       // (visibilitychange) still arrives.
-      const res = await fetch("/bookmark", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id_token, bookmarkId, ...(chatId ? { chatId } : {}) }),
-        keepalive: true
-      });
+      const res = window.App?.connect?.chat?.(bookmarkId)
+        ? await window.App.connect.fetch("/chats/" + encodeURIComponent(bookmarkId), { method: "DELETE", keepalive: true,
+          headers: { "Authorization": "Bearer " + id_token } })
+        : await fetch("/bookmark", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id_token, bookmarkId, ...(chatId ? { chatId } : {}) }),
+          keepalive: true
+        });
       const data = await res.json().catch(() => ({}));
+      if (data.folder_kept) window.App?.showPopup?.("The chat is deleted. Its folder stays on your computer because there are files in it.");
 
       if (!res.ok) {
         restore();
@@ -4092,6 +4117,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
     if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
     if ((action === "move" || action === "unproject") && (!projects || !meta)) continue;
@@ -4159,6 +4185,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
     else if (item.dataset.action === "settle") settleBookmark(bookmarkId, { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
+    else if (item.dataset.action === "delete" && window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, button);
     else if (item.dataset.action === "delete") deleteBookmarkWithUndo(bookmarkId, { keyboard: event.detail === 0 });
   });
   // Keyboard users land on the first item; after a pointer press the menu
@@ -4248,11 +4275,13 @@ async function renameBookmark(bookmarkId, title) {
   const requestUid = user.uid, generation = authState.generation;
   const idToken = await user.getIdToken(false);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) return null;
-  const response = await fetch("/bookmarks/" + encodeURIComponent(bookmarkId) + "/title", {
+  // A chat of the user's own plan is asked for at their computer (connect.js).
+  const request = ["/bookmarks/" + encodeURIComponent(bookmarkId) + "/title", {
     method: "PATCH",
     headers: { "Authorization": "Bearer " + idToken, "Content-Type": "application/json" },
     body: JSON.stringify({ title })
-  });
+  }];
+  const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.detail || `Rename failed (${response.status})`);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) return null;
@@ -4273,11 +4302,13 @@ async function pinBookmark(bookmarkId, pinned) {
   try {
     const idToken = await user.getIdToken(false);
     if (!isCurrentAuthenticatedUser(requestUid, generation)) return;
-    const response = await fetch("/bookmarks/" + encodeURIComponent(bookmarkId) + "/pin", {
+    // A chat of the user's own plan is asked for at their computer (connect.js).
+    const request = ["/bookmarks/" + encodeURIComponent(bookmarkId) + "/pin", {
       method: "PATCH",
       headers: { "Authorization": "Bearer " + idToken, "Content-Type": "application/json" },
       body: JSON.stringify({ pinned })
-    });
+    }];
+    const response = await (window.App?.connect?.fetch?.(...request) ?? fetch(...request));
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.detail || `Pin failed (${response.status})`);
     if (!isCurrentAuthenticatedUser(requestUid, generation)) return;
@@ -4507,6 +4538,16 @@ function deleteBookmarkWithUndo(bookmarkId, { keyboard = false } = {}) {
   // never reach Undo in its few seconds.
   if (keyboard) entry.notice?.focusAction?.();
 }
+// A chat on the user's computer is asked about first: nothing at consens could
+// bring it back, and what it leaves there is worth knowing.
+async function deletePlanChat(bookmarkId, trigger) {
+  const computer = window.App.connect?.chatComputer?.(bookmarkId) || "";
+  const agreed = await window.App.confirm({ title: "Delete this chat?", danger: true, confirmLabel: "Delete chat",
+    body: window.App.t("It is deleted from {computer}. Files the chat made stay in its folder there.", { computer }) });
+  if (!agreed) { trigger?.focus?.({ preventScroll: true }); return; }
+  if (activeBookmarkId() === bookmarkId) leaveDeletedChat();
+  deleteBookmark(bookmarkId);
+}
 // Settles every deletion still waiting for its Undo; resolves once each was sent.
 function settleUndoableBookmarkDeletes() {
   const entries = [...undoableBookmarkDeletes.values()];
@@ -4658,6 +4699,13 @@ window.App.bookmarkUi = Object.freeze({
   finalizeRun: finalizeRegistryRunBookmark,
   settleStopped: settleStoppedRunBookmark,
   addListRows,
+  // A new chat on the user's own computer has the computer's id from its
+  // start there: its row and its run are that chat's from then on.
+  adoptRunId(context, id) {
+    window.App.runRegistry?.update?.(context.runId, run => { run.bookmark.id = id; });
+    const row = document.querySelector(`.bookmark[data-run-id="${CSS.escape(context.runId)}"]`);
+    if (row) row.dataset.id = id;
+  },
   // The archive (chat-archive.js).
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),

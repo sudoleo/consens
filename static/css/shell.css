@@ -3749,6 +3749,7 @@ body .theme-toggle:focus-visible {
 .composer-tool { margin-left: 0; font-weight: 500; }
 .composer-tool svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .composer-mode-models { display: flex; align-items: center; gap: 8px; margin-left: 0; padding: 3px 0; color: var(--ink-3); }
+.composer-mode-models[hidden] { display: none; }
 /* Agent: the reviewers say what they do next to their marks ("2 AIs
    cross-check"), in the words of the tools beside them. On the start screen
    the marks stand before the chip (#composerModelPicker in .composer-models). */

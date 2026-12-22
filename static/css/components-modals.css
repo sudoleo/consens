@@ -3116,7 +3116,7 @@ span.settings-row-chevron {
 
   /* A service or a step that cannot be undone: what it does, then the
      action across the page. */
-  #systemPromptModal[data-presentation="page"] .is-settings-page:is(.settings-danger-section, .agent-github-settings, .agent-sign-ins-settings) > :is(h4, strong),
+  #systemPromptModal[data-presentation="page"] .is-settings-page:is(.settings-danger-section, .agent-github-settings, .agent-sign-ins-settings, .connect-settings-section) > :is(h4, strong),
   #systemPromptModal[data-presentation="page"] .is-settings-page.settings-danger-section h4,
   #systemPromptModal[data-presentation="page"] .is-settings-page #apiSettingsToggle :is(h4, .arrow),
   #systemPromptModal[data-presentation="page"] .is-settings-page > summary {
@@ -3138,7 +3138,7 @@ span.settings-row-chevron {
 
   /* A page's one sentence on what it is for, above what it holds. */
   #systemPromptModal[data-presentation="page"] .is-settings-page [data-settings-lead],
-  #systemPromptModal[data-presentation="page"] .is-settings-page:is(.agent-github-settings, .agent-sign-ins-settings) > small {
+  #systemPromptModal[data-presentation="page"] .is-settings-page:is(.agent-github-settings, .agent-sign-ins-settings, .connect-settings-section) > small {
     display: block;
     margin: 0 0 16px !important;
     color: var(--ink-3) !important;

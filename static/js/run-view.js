@@ -276,6 +276,8 @@
       // A new chat started in a project stands there from its first frame
       // (chat-list.js); once saved, its chat says where it is.
       if (context.config?.projectId) row.dataset.projectId = context.config.projectId;
+      // Likewise one of the user's own plan, under its computer (connect-chats.js).
+      if (context.config?.planDevice) row.dataset.planDevice = context.config.planDevice;
       row.setAttribute("role", "button");
       row.setAttribute("tabindex", "0");
       const label = document.createElement("p");
