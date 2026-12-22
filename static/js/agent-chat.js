@@ -982,15 +982,12 @@
     render();
     retryFailed();
   }
-  // Another folder was picked in an open chat (connect-access.js).
+  // This chat cannot have what was picked (connect-access.js): a new one with
+  // what stands in the field, else with the message that got no answer here.
   function anotherChat() {
-    startElsewhere({ ...selection() });
-  }
-  // The computer took no message here: a new chat with what stands in the
-  // field, else with the message that came back.
-  function moveOn() {
-    const context = registry.visible();
-    startElsewhere({ ...selection() }, document.getElementById("questionInput")?.value.trim() ? null : context?.question || "");
+    const context = registry.visible(), basis = registry.getSelectedConversationBasis();
+    const unanswered = context ? context.status === "failed" && context.question : basis?.currentTurn?.status === "failed" && basis.question;
+    startElsewhere({ ...selection() }, document.getElementById("questionInput")?.value.trim() ? null : unanswered || null);
   }
   // The chat the next message goes to; "" for a new one.
   const openChat = () => registry.visible()?.metadata.chatId || registry.getSelectedConversationIdentity()?.chatId || "";
@@ -1559,9 +1556,9 @@
     else if (action === 'ask-consens') askConsens();
     else if (action?.startsWith('ask-plan:')) askPlan(action.slice('ask-plan:'.length));
     else if (action === 'plans-reload') App.connect?.load?.({ force: true });
-    else if (action === 'new-chat') moveOn();
+    else if (action === 'new-chat') anotherChat();
     else if (action === 'new-chat-folder') {
-      moveOn();
+      anotherChat();
       App.connectAccess?.open();
     }
     else if (action === 'access') App.connectAccess?.open();

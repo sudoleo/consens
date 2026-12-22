@@ -74,7 +74,7 @@
   function lane(id) {
     if (!lanes.has(id)) {
       lanes.set(id, { status: "idle", at: 0, most: "", asking: "", chosen: { id: "", at: "" }, folders: [], devices: [], key: { id: "", state: "unknown", code: "" },
-        seen: "", wanted: "", command: "", trouble: "" });
+        seen: "", wanted: "", command: "", trouble: "", checked: "" });
     }
     return lanes.get(id);
   }
@@ -297,6 +297,7 @@
   // On its way. Not taken, the message keeps its level for the next try: a
   // chat that has not begun yet knows none of its own.
   function going(id, chat, project) {
+    lane(id).checked = "";
     const has = connect.project(chat);
     if (has?.access === project.access && has.id === project.id) return;
     picks.set(chat, { ...project, name: lane(id).folders.find(item => item.id === project.id)?.name || "" });
@@ -351,8 +352,13 @@
     const again = retry ? [["retry", "Send again"]] : [];
     const choice = ["access", "Choose access"], folder = ["access-folders", "Choose a folder"];
     const now = level(device, place()?.chat || "");
-    if (["device_unknown", "proof_required"].includes(code)) lane(device).status = "idle";
-    if (["folder_gone", "folder_unknown", "access_denied"].includes(code)) setTimeout(() => refresh(device, { force: true }));
+    // What this page knew was out of date. Once for each message: the card is
+    // drawn again with every change, also with the one this brings.
+    const own = lane(device);
+    if (["device_unknown", "proof_required", "folder_gone", "folder_unknown", "access_denied"].includes(code) && own.checked !== code) {
+      own.checked = code;
+      setTimeout(() => refresh(device, { force: true }));
+    }
     const cards = {
       access_changed: ["This chat’s access has changed", t("It now works here: {place}.", { place: nameOf(now) }), [...again, choice]],
       access_denied: [t("Not allowed on {computer}", { computer: where }), t("What this chat may do there was changed. Choose its access again."), [choice]],

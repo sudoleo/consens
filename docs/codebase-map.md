@@ -12567,7 +12567,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `holdCard`). Weniger Zugriff gilt sofort (`PATCH`), mehr mit der nächsten Nachricht,
   ein anderer Ordner beginnt einen neuen Chat. Was nur ein neuer Chat haben kann
   (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
-  (`agent-chat.js` `moveOn`).
+  (`agent-chat.js` `anotherChat`).
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit

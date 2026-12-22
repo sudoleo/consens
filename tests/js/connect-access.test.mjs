@@ -266,6 +266,19 @@ describe('what an answer changed', () => {
     });
 });
 
+describe('the card of a message that was not taken', () => {
+  it('looks at the computer once, however often it is drawn', async () => {
+    const { App, calls } = await boot({ chat: OWN });
+    const draw = async () => { App.connectAccess.problem('folder_gone', { device: DEVICE, computer: 'Mac', retry: true }); await new Promise(resolve => setTimeout(resolve, 10)); };
+    await draw();
+    await draw();
+    expect(calls).toHaveLength(1);
+    App.connectAccess.going(DEVICE, OWN, project('own'));
+    await draw();
+    expect(calls).toHaveLength(2);
+  });
+});
+
 describe('what only a new chat can have', () => {
   it.each([['folder_needed', 'new-chat-folder'], ['chat_unsigned', 'new-chat']])('%s', async (code, action) => {
     const { App } = await boot({ chat: OWN, answer: path => (path.endsWith('/access') && path.startsWith('/chats') ? [409, { code }] : null) });

@@ -792,6 +792,7 @@ def test_the_folder_goes_while_the_answer_begins(browser, phase4_server, view):
         menu.locator(f'[data-focus-key="access:{BUDGET}"]').click()
         expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
         assert not page.evaluate("() => App.agentChat.openChat()")
+        expect(page.locator("#questionInput")).to_have_value("Bau die Kontaktseite um.")
     finally:
         context.close()
 
