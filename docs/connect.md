@@ -62,11 +62,15 @@ und beide stehen auf `admin`, bis der Betreiber sie bewusst öffnet:
    Zeichen ohne verwechselbare Buchstaben (`XXXXX-XXXXX`), 10 Minuten, einmal.
    Gespeichert wird nur der SHA-256.
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
-   SHA-256 und startet `consens-connect pair <code>`.
-3. `POST /connect/pair/inspect {code}` → `{account: "m…k@g…l.com"}`. Das
-   Programm nennt dieses Konto und fragt „Diesen Computer mit … verbinden?“.
-   Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer mit einem
-   fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen.
+   SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
+   Programm im Terminal danach. Befehle:
+   - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
+   - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
+3. `POST /connect/pair/inspect {code}` → `{account}` mit der **vollen** Adresse
+   des Kontos. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
+   verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
+   mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
+   und eine gekürzte Adresse ließe sich nachahmen.
 4. `POST /connect/pair {code, name, platform, arch, version}` →
    `{device_id, token}`. Token `cns_dev_` + `token_urlsafe(32)`, gespeichert als
    SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
@@ -104,16 +108,22 @@ Rechners ersetzt die alte.
 Rechner → Server
 - `hello {protocol: 1, version, name, platform, providers, runs: [{run_id, last_seq, done}]}`
 - `providers {providers}` bei jeder Änderung
+- `accepted {run_id}`: Der Auftrag liegt auf der Platte. Kommt vor dem Start des
+  Anbieterprogramms und erneut auf jedes doppelte `run`
 - `event {run_id, seq, event}`; `seq` beginnt je Lauf bei 1, lückenlos
+- `noted {run_id, note_id}`: Die Nachricht ist im laufenden Schritt angekommen
 - `pong {n}`
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version}`
 - `run {run_id, chat_id, folder, provider, model, effort, instructions,
   history, message, files: [{id, name, size, sha256}]}`
+  Der Server wiederholt es bis `accepted`
 - `ack {run_id, seq}`: bis hier gespeichert, der Rechner darf es vergessen
-- `note {run_id, text}`: Nachricht des Nutzers in den laufenden Schritt
-- `stop {run_id}`
+- `note {run_id, note_id, text}`: Nachricht des Nutzers in den laufenden Schritt,
+  wiederholt bis `noted`, dieselbe `note_id` wirkt nur einmal. Kommt vorher
+  `done` oder `failed`, hat die Nachricht den Lauf nicht mehr erreicht
+- `stop {run_id}`: wirkt mehrfach wie einmal, wiederholt bis zum Endereignis
 - `login {provider}` / `logout {provider}` / `refresh`
 - `ping {n}`; kommt 45 s nichts, gilt die Leitung für beide als tot
 - `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol`
@@ -122,7 +132,11 @@ Server → Rechner
 ein Journal auf der Platte, bis `ack` kommt. Er verbindet nach 0,5 s neu, dann
 mit wachsendem Abstand bis 15 s und Zufallsanteil, nach dem Aufwachen sofort.
 Nach `hello` schickt der Server `ack` je bekanntem Lauf, der Rechner sendet den
-Rest. `run` mit bekannter `run_id` startet nichts neu. Der Server wartet auf
+Rest. `run` mit bekannter `run_id` startet nichts neu; der Rechner merkt sich
+beendete Läufe mindestens 7 Tage. Stirbt das Programm mitten in einem
+angenommenen Lauf, wird dieser nie ein zweites Mal ausgeführt, sondern endet mit
+`interrupted`: Was er schon getan hat, ist unbekannt. Ohne Leitung hält der
+Rechner einen Lauf nach 60 Minuten selbst an. Der Server wartet auf
 einen getrennten Rechner 10 Minuten und zeigt das an, danach endet die Nachricht
 mit `device_offline`. `revoked` und `disabled` beenden laufende Arbeit und
 verbinden nicht neu.
@@ -142,7 +156,7 @@ verbinden nicht neu.
 
 Fehlercodes: `device_offline | signed_out | limit_reached | not_eligible |
 model_unavailable | provider_busy | provider_error | sandbox_unavailable |
-busy | cancelled | update_required | too_large`. `limit_reached` trägt
+busy | cancelled | interrupted | update_required | too_large`. `limit_reached` trägt
 `resets_at`, wenn der Anbieter es nennt.
 
 Der Server glaubt dem Rechner nichts: Typen, Längen, Anzahl, Reihenfolge und
@@ -158,7 +172,11 @@ prozentkodiert), nur für den eigenen laufenden Lauf, Größen wie bei Anhängen
 Die Grenzen setzt **das Programm auf dem Rechner**, nie eine Nachricht des
 Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 
-- Arbeitsordner je Chat: `~/consens/<Titel>-<id6>`. Schreiben nur dort.
+- Arbeitsordner je Chat: `~/consens/<Titel>-<Zufall>`. Der Rechner würfelt die
+  Kennung je Konto und Chat selbst; `folder` ist nur ein Vorschlag für den
+  lesbaren Teil und wird bereinigt. Auch Dateinamen aus Anhängen und Ergebnissen
+  bestimmen nie einen Pfad. Schreiben nur dort.
+- `~/.consens` hat Rechte 0700, Dateien darin 0600.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
