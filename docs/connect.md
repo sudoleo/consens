@@ -181,10 +181,10 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 
 | | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
 |---|---|---|
-| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 MB (Hülle 16, Node 23) |
-| Rechenzeit in Ruhe | 1 s je Stunde | 0,2 s |
+| Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node) |
+| Rechenzeit in Ruhe | 1 s je Stunde | 0,2 bis 0,6 s, hochgerechnet aus 3 Minuten |
 | Schreiben in Ruhe | nichts | nichts |
-| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 33 und 41) |
+| Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
 
 Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code

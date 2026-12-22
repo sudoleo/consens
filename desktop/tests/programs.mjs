@@ -69,6 +69,7 @@ async function codex() {
   const end = await answer;
   check("Codex answers", end.k === "done", end.k === "done" ? `first word after ${(first / 1000).toFixed(2)} s, at most ${most.toFixed(0)} MB` : JSON.stringify(end));
   session.close();
+  await session.gone;
 }
 
 async function claude() {
@@ -83,4 +84,5 @@ async function claude() {
 await codex();
 if (process.argv.includes("--claude")) await claude();
 openai.closeAllConnections();
+fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 finish();
