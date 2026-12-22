@@ -16,6 +16,7 @@ import { run } from "../../connect/process.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { claudeStatus, findClaude } from "../../connect/providers/claude.mjs";
 import { check, family, finish, sleep, total } from "./measure.mjs";
+import { rules } from "./rules.mjs";
 
 const WORDS = 60;
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-")));
@@ -81,6 +82,7 @@ async function claude() {
   const env = { ...childEnv(process.env), CLAUDE_CONFIG_DIR: path.join(home, "claude") };
   const { state } = await claudeStatus(found.command, env);
   check("Claude Code says that nobody is signed in", state === "signed_out", state);
+  await rules(found.command);
 }
 
 await codex();

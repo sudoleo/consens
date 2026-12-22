@@ -437,7 +437,7 @@
     // greeting says there whose plan answers (composer.css .own-plan).
     const alone = Boolean(plan);
     document.body.classList.toggle("asks-own-plan", alone);
-    const words = alone ? window.App.connect.PROVIDERS[plan.plan].short : reviewing ? window.App.words.reviewing(count, setting) : "";
+    const words = alone ? [window.App.t(window.App.connect.PROVIDERS[plan.plan].short), window.App.connectAccess?.beside()].filter(Boolean).join(" · ") : reviewing ? window.App.words.reviewing(count, setting) : "";
     // Where the words do not fit, their short form ("3 AIs"), the same in the
     // chat and on the start screen: the marks never stand without a word on a
     // phone. An attribute is not translated by i18n.js.

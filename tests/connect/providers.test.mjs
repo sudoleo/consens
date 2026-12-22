@@ -8,11 +8,11 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { Awake } from "../../connect/awake.mjs";
-import { childEnv, claudeSettings, codexConfig, commandsByDefault } from "../../connect/policy.mjs";
+import { childEnv, claudeSettings, codexConfig, containedByDefault, rulePath } from "../../connect/policy.mjs";
 import { PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
 import { CodexProgram } from "../../connect/programs.mjs";
 import { ChatGPTSession, attachmentsFor, planWindows, readChatGPTModels } from "../../connect/providers/chatgpt.mjs";
-import { ClaudeSession, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
+import { ClaudeSession, ClaudeTurn, claudeStatus, findClaude, newEnough, readClaudeModels } from "../../connect/providers/claude.mjs";
 import { Providers, RealChatGPT, RealClaude } from "../../connect/providers/index.mjs";
 import { locate, writeJson } from "../../connect/paths.mjs";
 import { computer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -201,9 +201,9 @@ test("the ChatGPT configuration keeps the token out and the computer closed", (t
   assert.match(text, /approval_policy = "never"/);
   assert.match(text, /\[projects\."\/w \\"x\\""\]/);
   assert.ok(!/env_key|danger/.test(text));
-  assert.equal(commandsByDefault("chatgpt", "darwin"), false);
-  assert.equal(commandsByDefault("claude", "darwin"), true);
-  assert.equal(commandsByDefault("claude", "win32"), false);
+  assert.equal(containedByDefault("chatgpt", "darwin"), false);
+  assert.equal(containedByDefault("claude", "darwin"), true);
+  assert.equal(containedByDefault("claude", "win32"), false);
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, "a.txt"), "words");
   fs.writeFileSync(path.join(dir, "b.bin"), Buffer.from([0, 1]));
@@ -372,7 +372,7 @@ test("only Claude Code's record of our own folder is ever deleted", (t) => {
   const ours = make("-u-consens-Chat-0a1b2c3d");
   const users = make("-u-project");
   const driver = new RealClaude({ paths: {} });
-  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, home);
+  for (const folder of ["/u/consens/Chat-0a1b2c3d", "/u/project", "/u/../../x", ""]) driver.forget(folder, [], home);
   assert.ok(!fs.existsSync(ours) && fs.existsSync(users));
 });
 
@@ -390,4 +390,17 @@ test("a new ChatGPT chat inherits the model list, and a lost sign-in stops it be
     session.close();
   }
   assert.deepEqual(fake.said().filter((line) => "cached" in line).map((line) => line.cached), [false, true]);
+});
+
+test("Claude Code's session is known before its answer ends", () => {
+  const seen = [];
+  const turn = new ClaudeTurn({ workspace: "/u/shop", emit: (event) => seen.push(event), finish: () => {} });
+  turn.message({ type: "system", subtype: "init", session_id: "s-1", model: "m" });
+  assert.deepEqual(seen, [{ k: "session", id: "s-1" }]);
+});
+
+test("the rules name a place as Claude Code does on each system", () => {
+  assert.equal(rulePath("/Users/x/a b", "darwin"), "//Users/x/a b");
+  assert.equal(rulePath("C:\\Users\\x\\shop", "win32"), "//c/Users/x/shop");
+  assert.equal(rulePath("\\Users\\x", "win32"), "//Users/x");
 });

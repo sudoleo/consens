@@ -60,6 +60,35 @@ test("the same question never runs twice", async (t) => {
   assert.deepEqual([unknown.status, unknown.json.code], [404, "answer_unavailable"]);
 });
 
+/** Nobody has looked since the sign-in, and the first who asks waits until `let go`. */
+function slowSignIn(app) {
+  const { refusal, seen } = app.providers;
+  let go, asked = 0;
+  const wait = new Promise((resolve) => { go = resolve; });
+  app.providers.refusal = () => "signed_out";
+  app.providers.seen = async () => {
+    asked += 1;
+    if (asked === 1) await wait;
+    app.providers.refusal = refusal;
+  };
+  return { go: () => { app.providers.seen = seen; go(); }, waits: () => asked === 1 };
+}
+
+test("the same question twice while the sign-in is looked up: one answer", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const asked = question(chat, "Hello");
+  const signIn = slowSignIn(app);
+  const first = server.ask("POST", "/agent", asked);
+  await until(signIn.waits);
+  assert.equal((await server.ask("POST", "/agent", asked)).frames.at(-1).type, "final");
+  signIn.go();
+  const late = await first;
+  assert.deepEqual([late.status, late.json.turn.status], [200, "completed"]);
+  assert.equal(drivers.claude.log.length, 1);
+  assert.equal(app.store.get(chat).turns.length, 1);
+});
+
 test("a cut line at any point loses nothing", async (t) => {
   const { server, app } = await computer(t);
   for (const frame of ["accepted", "started", "delta", "final"]) {
@@ -97,7 +126,7 @@ test("leaving the page ends the request, not the answer", async (t) => {
   server.tell({ t: "cancel", id: answer.id });
   const { running } = await conversation(server, chat);
   assert.equal(running.client_request_id, body.client_request_id);
-  assert.deepEqual(running.agent_settings, { selection: { model_id: "plan:claude:opus", reasoning_effort: "default" }, file_ids: [] });
+  assert.deepEqual(running.agent_settings, { selection: { model_id: "plan:claude:opus", reasoning_effort: "default" }, file_ids: [], project: { id: "", name: "", access: "own" } });
   await until(async () => (await conversation(server, chat)).running === null);
   assert.equal((await conversation(server, chat)).turns[0].status, "completed");
 });

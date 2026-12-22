@@ -8,8 +8,8 @@ import path from "node:path";
 
 import { iso } from "../frames.mjs";
 import { Guard, ownProxy } from "../guard.mjs";
-import { readJson, writeJson, writePrivate } from "../paths.mjs";
-import { commandsByDefault, validModel } from "../policy.mjs";
+import { changeSettings, readJson, writeJson, writePrivate } from "../paths.mjs";
+import { commandMode, validModel } from "../policy.mjs";
 import { run } from "../process.mjs";
 import { maskAccount } from "../text.mjs";
 import { ChatGPTSession, readChatGPTModels } from "./chatgpt.mjs";
@@ -71,10 +71,10 @@ export class RealClaude {
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
 
-  async open({ workspace, tmp, model, effort, commands, session, instructions, review }) {
+  async open({ workspace, tmp, model, effort, commands, access, session, instructions, review }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
-    const proxy = review || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, session, instructions, review, proxy });
+    const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
+    return new ClaudeSession({ command: this.program.command, workspace, tmp, model, effort, commands, access, session, instructions, review, proxy });
   }
 
   /**
@@ -82,15 +82,29 @@ export class RealClaude {
    * the working folder. Ours ends in the random part this program chose, so
    * nothing the user did elsewhere can be in it.
    */
-  forget(workspace, home = os.homedir()) {
-    const name = workspace.replace(/[^a-zA-Z0-9]/g, "-");
+  forget(workspace, sessions = [], home = os.homedir()) {
+    for (const session of sessions) this.forgetOne(session, home);
+    if (!workspace) return;
+    const name = recordsOf(workspace);
     if (name.length > 200 || !/-[0-9a-f]{8}$/.test(name)) return;
     const folder = path.join(home, ".claude", "projects", name);
     try {
       if (fs.lstatSync(folder).isDirectory()) fs.rmSync(folder, { recursive: true, force: true });
     } catch { /* Claude Code never ran there */ }
   }
+
+  /** In a folder of the user's own their sessions lie beside ours, so there only the one file with our session's id goes. */
+  forgetOne(session, home) {
+    const { id = "", origin = "" } = session || {};
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) || !path.isAbsolute(origin)) return;
+    const file = path.join(home, ".claude", "projects", recordsOf(origin), id);
+    try {
+      if (fs.lstatSync(`${file}.jsonl`).isFile()) for (const own of [`${file}.jsonl`, file]) fs.rmSync(own, { recursive: true, force: true });
+    } catch { /* never written, or gone */ }
+  }
 }
+
+const recordsOf = (folder) => folder.replace(/[^a-zA-Z0-9]/g, "-");
 
 /**
  * Codex asks OpenAI for its model list before the first word and keeps it for
@@ -148,14 +162,14 @@ export class RealChatGPT {
     return this.account.signOut();
   }
 
-  async open({ workspace, tmp, model, effort, commands, session, instructions, home, review, onIdleLimits }) {
+  async open({ workspace, tmp, model, effort, commands, access, session, instructions, home, review, onIdleLimits }) {
     const command = await this.program.ensure();
     // Asked here so that a sign-in that ended says so, instead of a program that cannot start.
     await this.account.accessToken();
     const codexHome = path.join(home, "codex");
     const shared = path.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, session, instructions, review, onIdleLimits, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({ command, codexHome, workspace, tmp, model, effort, commands, access, session, instructions, review, onIdleLimits, tokenCommand: this.tokenCommand });
     opened.ready.then(() => passOn(path.join(codexHome, "models_cache.json"), shared), () => {});
     return opened;
   }
@@ -371,9 +385,9 @@ export class Providers {
     return this.states[id].models.find((entry) => entry.id === model)?.label || model;
   }
 
-  commands(id) {
-    const own = readJson(this.paths.settings, {})?.commands?.[id];
-    return this.sandbox && (typeof own === "boolean" ? own : commandsByDefault(id));
+  /** Which way this plan's commands go in a chat with this access (policy.mjs). */
+  commands(id, access = "own") {
+    return commandMode({ provider: id, access, sandbox: this.sandbox, allowed: readJson(this.paths.settings, {})?.commands?.[id] });
   }
 
   async login() {
@@ -404,6 +418,5 @@ export class Providers {
 }
 
 export function setCommands(paths, id, value) {
-  const settings = readJson(paths.settings, {}) || {};
-  writeJson(paths.settings, { ...settings, commands: { ...settings.commands, [id]: value } });
+  changeSettings(paths, (settings) => ({ ...settings, commands: { ...settings.commands, [id]: value } }));
 }

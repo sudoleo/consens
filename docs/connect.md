@@ -95,14 +95,17 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Gespeichert wird nur der SHA-256. Mit `{challenge}` (64 hex, SHA-256 eines
    Geheimnisses) gilt der Code nur zusammen mit diesem Geheimnis: `inspect` und
    `pair` verlangen es dann als `verifier`, sonst `invalid_code`. So bindet ihn die
-   App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne.
+   App an sich; die Zeile fürs Terminal tippt ein Mensch, sie bleibt ohne. Mit
+   `{key: {spki, name}}` kann der Browser am neuen Rechner gleich mit
+   [freigegeben](#unterschrift) werden. Im Terminal gehört dazu die
+   [Zahl](#die-zahl-beim-verbinden), die die Seite neben der Zeile zeigt.
 2. Das Installationsskript lädt Node und das Programm nach `~/.consens`, prüft
    SHA-256 und startet `consens-connect pair <code>`. Ohne Code fragt das
    Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
    - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
-3. `POST /connect/pair/inspect {code, verifier?}` → `{account}` mit der **vollen** Adresse
-   des Kontos. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
+3. `POST /connect/pair/inspect {code, verifier?}` → `{account, key?}` mit der **vollen** Adresse
+   des Kontos und dem Schlüssel aus Schritt 1. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
    verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
    mit einem fremden Code dazu bringen, seinen Computer dem Angreifer zu öffnen,
    und eine gekürzte Adresse ließe sich nachahmen.
@@ -113,6 +116,35 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    SHA-256, nur einmal gezeigt, höchstens 5 Rechner je Konto.
 5. `GET /agent/connect/pairings/{pairing_id}` meldet der Seite
    `waiting | connected | expired` samt `device_id`.
+
+Ein Programm aus dem Terminal, das hier noch mit der vorigen Verbindung läuft, endet,
+bevor die neue etwas erteilt. Läuft die App, übernimmt sie die neue Verbindung und fragt
+selbst nach der Stufe; das Terminal erteilt dann nichts.
+
+### Die Zahl beim Verbinden
+
+Wer eine Zeile fürs Terminal ausführt, soll damit nicht den Browser eines anderen
+freigeben. Hat die Seite beim Holen des Codes `key` mitgeschickt, zeigt sie deshalb neben
+der Zeile acht Ziffern (`1234 5678`), und das Terminal zeigt sie auch:
+
+```
+key  = Kennung des Browsers wie bei „Unterschrift“ (32 Hex-Zeichen)
+hash = SHA-256(JSON.stringify(["consens-pair-1", code, key]))      // code als "XXXXX-XXXXX"
+zahl = (die ersten 6 Bytes von hash als Zahl, höchstwertiges zuerst) % 100000000, mit Nullen auf 8 Stellen
+```
+
+Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 9092`.
+
+- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann kein
+  Außenstehender einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
+- Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
+  Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
+  sie keine.
+- Das Terminal fragt zweimal: erst nach dem Konto, dann nach dem Browser mit Name und
+  Zahl. Nur ein ausdrückliches Ja gibt ihn frei. Verbunden ist der Computer auch ohne;
+  der Browser fragt dann später wie jedes andere [Gerät](#unterschrift).
+- Das Fenster der App braucht die Zahl nicht: Sie hat den Browser auf diesem Computer
+  selbst geöffnet und nimmt den Code nur mit ihrem eigenen `state` und `verifier`.
 
 Ungültiger, abgelaufener und verbrauchter Code geben dieselbe Antwort (404,
 `invalid_code`). Grenze: 10 Versuche je Minute und Adresse, für `inspect` und
@@ -151,7 +183,7 @@ der lesende MCP-Zugang, `memory` ist leer, wenn das Gedächtnis aus ist. Die
 Zeitzone weiß der Rechner selbst, consens speichert keine.
 Der Rechner holt sie zu Beginn einer Nachricht und wartet höchstens 1 s darauf.
 
-`Device` = `{id, name, platform, version, online, last_seen_at, update_required,
+`Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
 providers: {claude: Provider, chatgpt: Provider}}`
 
 `Provider` = `{state, detail, account, plan, models, usage, usage_at}`
@@ -220,6 +252,7 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
   liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
+  `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
   `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
   die Hülle es neu, mit wachsendem Abstand bis 60 s.
@@ -285,7 +318,8 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers}`
+- `hello {protocol: 2, version, name, platform, providers, access}` (`access`:
+  [Stufen](#an-echten-projekten-arbeiten))
 - `providers {providers}` bei jeder Änderung
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
@@ -421,7 +455,8 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full | review_unreadable`. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+too_large | disk_full | folder_gone | review_unreadable`. `folder_gone`: Der Ordner war bei
+der Frage noch gut, beim Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der Anbieter es nennt. Es gilt für
 das Abo auch dann, wenn die Antwort selbst durch Stop endet (`run.said`); eine zweite, deren
@@ -632,7 +667,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Lesen im Heimatordner nur dort; insbesondere nie Zugänge, Schlüssel, Browser-
   und Mailprofile, `~/.consens`.
 - Kein Weg, die Absperrung durch eine Nachricht zu öffnen. Fehlt sie auf dem
-  System, laufen keine Befehle (`sandbox_unavailable` bzw. ohne Befehlswerkzeug).
+  System, fragt jeder Befehl vorher. Lässt sich nicht prüfen, ob das Anbieterprogramm
+  fragt, beginnt die Antwort nicht (`sandbox_unavailable`).
 - Eigene Einstellungen, Hooks, MCP-Server und Plugins des Nutzers in Claude Code
   und Codex werden weder geladen noch verändert.
 - Ein Lauf je Chat, höchstens zwei zugleich.
@@ -668,6 +704,430 @@ ersten Wort:
 seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit
 seiner letzten Antwort in diesem Chat geschah. So übernimmt ChatGPT, wo Claude
 aufgehört hat, und umgekehrt.
+
+## An echten Projekten arbeiten
+
+Ein Chat arbeitet auf einer von drei Stufen. Neue Chats beginnen mit der zuletzt
+gewählten, ab Werk mit „Ganzer Computer“, sofern sie am Computer erteilt ist.
+
+| `access` | Name | Darf |
+|---|---|---|
+| `own` | Neuer Ordner | im Ordner dieses Chats unter `~/consens`, wie [oben](#was-auf-dem-rechner-erlaubt-ist) |
+| `folder` | Deine Ordner | im gewählten Ordner lesen, ändern, Befehle ausführen; alles andere fragt |
+| `all` | Ganzer Computer | alles, was der Nutzer dort darf, ohne Frage |
+
+**Wer entscheidet.** Die Stufe steht nur auf dem Computer
+(`accounts/<Konto>/access.json`, 0600). Erteilt wird sie dort, beim Verbinden oder
+einmal nach dem Update. Bis dahin gilt `own`. Der Server und die Seite können sie
+nicht setzen, es gibt dafür keine Route.
+
+Die Datei gehört zu einer Verbindung (`connection`, die Kennung des Computers bei
+consens). Nach dem neuen Verbinden gilt nichts, was unter der vorigen erteilt war, nur die
+Ordnerliste bleibt. Den Wechsel trägt allein das Koppeln ein (`Access.begin`). Ein
+Programm, das noch mit der vorigen Verbindung arbeitet, liest den Stand vor jedem Start neu,
+beginnt dann nichts mehr, auf keiner Stufe, und schreibt die Datei nicht. Hört es
+`bye revoked`, löscht es nur seine eigene Verbindung aus `device.json`, nie eine neuere.
+
+Jede Änderung liest die Datei unter einer Sperre neu und ändert nur, was gemeint war
+(`locked` in `connect/paths.mjs`): Wer zugleich einen Ordner hinzufügt, holt keine höhere
+Stufe zurück. Eine Sperre, deren Programm nicht mehr lebt, gilt nicht.
+
+**Welche Ordner gehen.** Nie: Laufwerke, Benutzerordner, Systemordner, Ordner mit Programmen
+oder Schlüsseln, und kein Ordner, der einen davon enthält; ebenso die für alle Benutzer
+gemeinsamen (temporäre Ordner, `/Users/Shared`, `C:\Users\Public`). Ein Ordner darin geht
+bei den gemeinsamen. Geprüft wird der echte Pfad, beim Wählen, bei jeder Nachricht und
+noch einmal, unmittelbar bevor Anhänge abgelegt werden und das Anbieterprogramm beginnt.
+Während einer Antwort prüft das Programm vor jedem Ja (Datei, Befehl, Adresse) wieder, ob der
+Ordner noch derselbe und noch erlaubt ist, und alle 30 s auch ohne Anlass. Namen vergleicht es
+überall gleich und so weit wie das großzügigste Dateisystem (`plainName` in
+`connect/places.mjs`: Groß- und Kleinschreibung, Unicode-Formen); Kurznamen von Windows
+zählen als gesperrt.
+
+Erteilt ist ein Pfad: Ein neu geklontes Projekt am selben Platz fragt nicht noch einmal.
+**Eine Antwort gehört dagegen zu genau dem Ordner, in dem sie begonnen hat** (`identityOf` in
+`connect/identity.mjs`: Inode und Entstehungszeit, ohne die Nummer des Laufwerks, die ein
+Neustart ändern kann). Liegt dort inzwischen ein anderer, beginnt nichts (`folder_gone`), am
+Ende gibt es keine Dateiliste, und Zurücknehmen und Wiederholen fassen nichts an (409
+`undo_unavailable`).
+
+**Was auf `folder` niemand schreibt:** Dateien, die spätere Antworten oder Git steuern
+(`CLAUDE.md`, `AGENTS.md`, `.claude`, `.git`, `.husky` und ähnliche, `STEERING_FILES` und
+`GIT_FILES` in `connect/policy.mjs`), eine Datei namens `HEAD` und alles in einem Ordner, den Git
+für ein Repository hält, auch ohne den Namen `.git`. Das gilt in jedem Unterordner und zählt
+für den genannten wie für den echten Pfad. Jede Datei, die Claude dort schreiben will, sieht
+das Programm einzeln an (`mayWrite` in `connect/asking.mjs`).
+
+**Seiten auf `folder`:** Claude fragt vor der ersten Seite jeder Adresse, denn eine Adresse kann
+forttragen, was die KI gelesen hat. Ein Ja gilt für diese Adresse in diesem Chat. Was ein Befehl
+erreichen darf, ist davon getrennt. Die Suche fragt nicht, bei keinem der beiden Anbieter.
+
+**Das Gedächtnis von consens** bekommt nur ein Chat, der auf `own` steht und nie mehr durfte.
+Nach dem Hochstufen fehlt es in den Anweisungen, nach dem Herunterstufen bleibt es weg.
+
+**Ein „Immer“** gilt auf der Stufe und in dem Ordner, in dem es gesagt wurde: Mit jedem Wechsel
+der Stufe beginnt die Liste von vorn.
+
+**Befehle gehen auf jeder Stufe und jedem System.** Wo eine Absperrung gemessen
+hält, laufen sie darin ohne Frage; wo nicht, fragt jeder einzelne vorher, und ein Ja
+führt genau diesen aus. Bloßes Lesen im Ordner des Chats (`ls`, `cat`, `rg` ohne
+Umleitung und Ersetzung, `connect/quiet.mjs`) geht auch dort ohne Frage. `commands` in `GET /access` sagt, was gilt:
+
+| | `own` | `folder` | `all` |
+|---|---|---|---|
+| Claude, Mac | `contained` | `contained`, außerhalb mit Frage | `free` |
+| Claude, Linux mit Absperrung | `contained` | `asks` | `free` |
+| Claude, Windows oder ohne Absperrung | `asks` | `asks` | `free` |
+| ChatGPT, Linux mit Absperrung | `contained` | `asks` | `free` |
+| ChatGPT, sonst | `asks` | `asks` | `free` |
+
+Hat jemand am Computer `consens-connect commands off` gesagt, steht überall `off`.
+
+Ohne Frage geht es auf `folder` nur dort, wo gemessen ist, dass die Absperrung auch in den
+Unterordnern hält, was dort niemand schreibt (`desktop/tests/rules.mjs`, bisher am Mac). Jeder
+Befehl von Claude beginnt im Ordner des Chats, auch nach einem `cd`: Die Frage nennt so immer
+den Ort, an dem er läuft.
+
+### Fähigkeit
+
+`hello` trägt `access: 1`, `Device.access` reicht die Zahl weiter (sonst `0`). Fehlt
+sie, kann das Programm keine Stufen: Die Seite zeigt keine Zeile „Zugriff“ und schickt
+kein `project`. Ein älteres Programm überginge das Feld und bliebe in `own`.
+
+### Stand: `GET /access?key=<Kennung>`
+
+Der Server speichert nichts davon, auch keine Ordnernamen.
+
+```
+{most: "" | "own" | "folder" | "all",        // am Computer erteilt, "" = noch nie gefragt
+ asking: "" | "access" | "folder" | "device", // offene Frage am Computer
+ now: 1797954402615,                          // Uhr des Computers, ms
+ folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
+ chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter
+ commands: {claude: {own, folder, all}, chatgpt: {…}},
+ key: {id, state: "unknown" | "waiting" | "allowed", code},
+ devices: [{id, name, state, added_at, used_at}]}
+```
+
+`id` eines Ordners: 12 Hex-Zeichen, vom Computer gewürfelt. `place` ist der Name des
+Ordners darüber, bei Verwechslung auch dessen darüber, im Benutzerordner leer. Den Pfad erfährt
+weder Seite noch Server. Solange `asking` etwas enthält, fragt die Seite alle 2 s neu.
+
+- `POST /access/ask {what: "access" | "folder"}` → 202 `{asking}`. Öffnet am Computer
+  die Frage nach der Stufe oder den Ordnerdialog, mehr nicht. Eine Frage zur Zeit
+  (409 `busy`), nach zwei Nein eine Stunde Ruhe (409 `declined`). Ohne Fenster
+  (Installation im Terminal) steht der Befehl in `command`: `consens-connect access`
+  bzw. `consens-connect folder`.
+- `DELETE /access/folders/{folder}` und `DELETE /access/devices/{key}` → 200. Wegnehmen
+  geht immer und von überall. Läuft noch eine Antwort damit, endet sie.
+- `PATCH /chats/{chat}/access {access}` → 200 `{project}`. Nur nach unten (`own` <
+  `folder` < `all`), ohne Unterschrift und sofort: Eine Antwort mit mehr Rechten endet
+  (`cancelled`). Nach oben: 409 `access_denied`.
+
+### Unterschrift
+
+Ein Konto zu übernehmen darf nicht reichen. Der Browser erzeugt mit WebCrypto ein
+Schlüsselpaar ECDSA P-256 (`extractable: false`, in IndexedDB, je Konto und Browser
+eines). Unterschrieben wird jede Anfrage, die auf `folder` oder `all` Arbeit beginnt
+oder ihr etwas sagt, und jedes Ja zu einem Befehl oder einer Adresse auf jeder Stufe.
+Das Programm prüft selbst, der Server reicht nur durch.
+
+Der Körper bekommt als **letztes** Feld `proof`:
+
+```
+key   = hex(SHA-256(SPKI des öffentlichen Schlüssels)).slice(0, 32)
+text  = JSON.stringify(["consens-access-1", device_id, "POST /agent", key, at, nonce, JSON.stringify(Körper ohne proof)])
+proof = {key, at: Date.now(), nonce: 32 Hex-Zeichen, sign: base64url(ECDSA-SHA-256(text), 64 Bytes r‖s)}
+```
+
+**Ein Chat, der einmal auf `folder` oder `all` gearbeitet hat, bleibt dabei:** Jede
+weitere Nachricht und Notiz braucht eine Unterschrift, auch auf `own` und nach dem
+Herunterstufen, denn die nächste Antwort liest alles, was vorher im Chat stand. Die
+Seite erkennt das an [`project.keyed`](#der-chat-project). Sie unterschreibt am einfachsten immer, sobald ihr Browser freigegeben ist; wo es
+nicht nötig ist, stört es nicht.
+
+Das dritte Feld ist Methode und Pfad, wie er hinter `/connect/d/{device_id}` steht,
+ohne Prozentzeichen-Schreibweise. Damit gilt eine
+Unterschrift für einen Computer, einen Chat, eine Stufe, einen Text und ein einziges
+Mal: `at` darf höchstens 10 Minuten von der Uhr des Computers abweichen, und jede
+`nonce` nimmt er in dieser Zeit nur einmal, auch nach einem Neustart. Wer dieselbe
+Anfrage wiederholt, unterschreibt neu; `client_request_id`, `note_id` und die
+Kennung der Rückfrage verhindern weiter, dass etwas doppelt geschieht.
+
+| Status und Code | Heißt |
+|---|---|
+| 403 `proof_required` | Unterschrift fehlt oder stimmt nicht |
+| 403 `device_unknown` | dieser Browser ist am Computer nicht freigegeben |
+| 403 `proof_expired`, dazu `now` | Uhr daneben oder `nonce` schon benutzt: einmal mit `now` neu unterschreiben |
+
+**Ein Gerät freigeben.** `POST /access/devices {spki, name, proof}` (`spki` in Base64,
+`name` wie „iPhone, Safari“, mit dem neuen Schlüssel unterschrieben) → 202 `{id,
+state, code}`. Am Computer erscheint die Frage mit Name und `code` (acht Ziffern,
+`1234 5678`), die Seite zeigt denselben. Der Computer würfelt ihn, damit niemand einen
+Schlüssel passend zu einem Code suchen kann. Die Anfrage gilt 15 Minuten, höchstens
+drei warten zugleich (sonst 409 `busy`), und nach zwei Nein ist eine Stunde Ruhe (409
+`declined`). Ohne Fenster steht auch hier der Befehl in `command`: `consens-connect asks`. Der Browser, in dem der Computer verbunden wurde, kann gleich freigegeben werden: `POST
+/agent/connect/pairings` nimmt dafür `key: {spki, name}`, `POST /connect/pair/inspect`
+gibt es dem Programm mit `account` zurück; im Terminal braucht es dafür die
+[Zahl](#die-zahl-beim-verbinden). `DELETE /agent/connect/pairings/{pairing_id}`
+bricht ab und löscht Code, Schlüssel und Browsernamen sofort (200, auch wenn es sie nicht mehr
+gibt); die Seite ruft es, wenn jemand das Koppeln schließt. Ein abgelaufener Code
+verschwindet, sobald die Seite nach ihm fragt oder das Konto den nächsten holt.
+
+### Der Chat: `project`
+
+`project: {id, name, access}` steht am Listeneintrag, in `bookmark_meta`, am `chat` und
+in `agent_settings` jedes Turns. `id` ist der Ordner aus der Liste oder leer, `name`
+sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigenen.
+Dazu `keyed: true`, wenn die nächste Nachricht in diesem Chat eine Unterschrift braucht,
+auf jeder Stufe (sonst fehlt das Feld), auch in der Antwort von `PATCH …/access` und bei
+409 `access_changed` und `project_fixed`. Es kommt vom Programm und gehört nicht in das `project` einer Anfrage.
+
+`POST /agent` nimmt `project: {id, access}`:
+- Fehlt es, gilt `own`, solange der Chat auf `own` steht. Sonst 409
+  `access_changed` mit dem Stand in `project`: Die Stufe steht in jeder unterschriebenen
+  Nachricht, nie nur im Chat.
+- Der Ordner steht mit der ersten Nachricht fest. Ein anderer: 409 `project_fixed`,
+  die Seite beginnt dafür einen neuen Chat.
+- Ein Chat, der ohne Ordner begonnen hat, hat auch später keinen: `folder` ist dann 409
+  `folder_needed`, bei `POST /agent` und bei `PATCH …/access`. Die Seite bietet einen
+  neuen Chat mit Ordnerwahl an.
+- Hochstufen geht nur, wenn jede Nachricht und Notiz in diesem Chat unterschrieben war,
+  auf jeder Stufe: Die nächste Antwort liest sie alle. Sonst 409 `chat_unsigned`, und die
+  Seite bietet einen neuen Chat an. Auch deshalb unterschreibt sie immer, sobald sie kann.
+  Chats aus der Zeit davor gelten als nicht unterschrieben.
+- Über dem Erteilten: 409 `access_denied`. Unbekannter Ordner: 409 `folder_unknown`.
+  Verschoben, gelöscht oder inzwischen gesperrt: 409 `folder_gone`. Nie wird still
+  etwas anderes genommen.
+- Hochstufen gilt mit der nächsten Nachricht.
+- Mehrere Chats dürfen zugleich im selben Ordner arbeiten, auch in einem Ordner darin
+  (zum Rückgängig siehe [unten](#geänderte-dateien)).
+
+Auf `folder` und `all` brauchen auch Notizen (`…/notes`) und Rückgängig eine
+Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
+(Weitermachen, Nachricht an einen Helfer): `Access.admit()` in `connect/access.mjs`
+aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
+auf jeder Stufe ohne aus:
+- `…/review`: Der Prüfer bekommt nur den Text des Chats, in einem leeren Ordner ohne
+  Dateien und Befehle, und nichts aus dieser Anfrage außer Modell und Nachdenken.
+- `…/notes/{note}/now`: Sie trägt keinen Text und kennt nur Notizen, die mit Unterschrift
+  angekommen sind.
+
+### Rückfragen
+
+Rahmen und Route sind die des normalen Agenten (`event: hold`), damit dieselbe Karte
+sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
+
+```
+{type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true},
+  ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
+{type: "hold", hold: null, id, decision}
+```
+
+- `command` ist der ganze Befehl aus der Anfrage des Anbieterprogramms. `why` stammt
+  von der KI und ist nur Beiwerk. Unsichtbare Zeichen im Befehl zeigt die Seite an,
+  statt sie wegzulassen.
+- `folder` ist relativ zum Ordner des Chats, leer für ihn selbst. Mit `outside: true` will der
+  Befehl außerhalb laufen: `folder` ist dann leer, die Seite schreibt „außerhalb des
+  Ordners“. Den Pfad zeigt nur der Computer.
+- `page: true`: Die KI will eine Seite dieser Adresse lesen. Ohne das Feld will ein Befehl sie
+  erreichen.
+- `proof: true` heißt, jede Antwort außer `deny` braucht eine Unterschrift.
+- Eine offene Rückfrage steht auch in `running.hold` von `GET …/conversation`, und
+  jede bleibt als Aktivität `{kind: "hold", id: "hold/hold-<id>", state: "waiting" |
+  "continue" | "always" | "deny" | "choose" | "steer" | "timeout" | "over", …}` im Turn.
+
+`POST /agent/chats/{chat}/requests/{request}/hold {id, action, choice?, choices?, text?, proof?}`
+→ 200 `{status: "decided"}`, 409 `hold_over`, 409 `not_running`. Dieselbe Antwort noch
+einmal ist wieder 200; hat ein anderes Fenster anders entschieden, auch nur mit einer
+anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`:
+
+| `action` | Für | Wirkung |
+|---|---|---|
+| `continue` | Befehl, Adresse | dieser eine Befehl; die Adresse für diesen Chat |
+| `always` | Befehl, Adresse einer Seite | genau dieser Befehl fragt in diesem Chat nicht mehr; bei einer Seite wie `continue` |
+| `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift |
+| `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |
+| `steer` | alle | Antwort in eigenen Worten (`text`); bei Befehl und Adresse ein Nein mit Begründung |
+
+**Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort: 40 Minuten
+(`HOLD_SECONDS` in `connect/holds.mjs`). Sie liegt unter dem, was gemessen ist (2026-12-22,
+Mac, Claude Code 2.1.355 und Codex 0.179.0, nachgestellte Schnittstelle): Beide hielten
+eine offene Rückfrage 45 Minuten, und das Ja danach führte den Befehl bei beiden aus. Danach
+`timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
+„Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
+neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.
+
+Im Terminal: `consens-connect asks` zeigt offene Rückfragen und Geräte und nimmt die
+Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
+
+### Am Computer entscheiden
+
+Fenster und Terminal gehen denselben Weg (`connect/person.mjs`), und keine Route aus dem
+Netz führt dorthin. Fremder Text ist darin schon gesäubert: Steuer- und Richtungszeichen
+fehlen in Namen, in Befehlen stehen sie als `\u{202e}`. Ein Fenster zeigt ihn trotzdem
+nur als Text, den Befehl ganz und in fester Schrift.
+
+**Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
+`asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
+sonst schreibt der Befehl die Datei.
+
+**Wer dort entscheidet.** Ist die App eingerichtet (`app` in `settings.json`, solange sie dort
+liegt), kommen ein Ja und alles, was mehr erlaubt, nur aus ihrem Fenster, auch wenn sie gerade
+nicht läuft. Das Terminal zeigt dann, nimmt weg, stuft herunter und sagt Nein; für alles andere
+verweist es auf das Fenster (`window`). Zwei Befehle stellen dort eine Frage: `pair <Code>`, das
+auf die Antwort wartet, und `commands on`. Ohne die App entscheidet das Terminal.
+
+Das schützt davor, dass die KI oder eine Webseite sich selbst Rechte gibt. Ein Programm, das
+ohnehin mit den vollen Rechten des Nutzers läuft, kann eine lokale App nie aufhalten, und
+nichts hier verspricht das.
+
+`pair` fragt nach der Adresse des Kontos auch nach
+der Stufe (Enter = „Ganzer Computer“).
+
+**Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
+
+```
+pairing: {step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
+running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
+person: null | {most, question: "" | "access" | "folder" | "commands",
+  commands: ["claude" | "chatgpt"],                   // wessen Befehle `question: "commands"` meint, sonst leer
+  folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
+  holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
+decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
+```
+
+Sie schreibt dafür `confirm all|folder|own` (ohne Stufe bleibt sie offen, und die Seite
+fragt später) und `person <JSON>` in einer Zeile:
+
+| `do` | dazu | Wirkung |
+|---|---|---|
+| `grant` | `level` | so weit dürfen die Chats höchstens; niedriger gilt sofort |
+| `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
+| `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
+| `commands` | | Ja zu `question: "commands"`: Befehle der genannten Anbieter erlauben |
+| `approve`, `decline` | `id` | wartendes Gerät; `decline` ohne `id`: Nein zu `question` |
+| `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
+
+`error`: leer, `missing`, `blocked`, `remote` (Ordner), `over` (hat sich erledigt),
+`invalid`, `disk_full`, `failed`, im Terminal auch `window` (das geht nur im Fenster der App). Ein Fenster öffnet sich bei `question`, bei `waiting`
+und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
+der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
+
+Koppelt jemand im Terminal, geht dasselbe Fenster auf, mit der Adresse des Kontos und
+leerem `browser`: Dabei wird kein Browser freigegeben. War der Computer schon verbunden, steht
+`pairing` neben dem gefüllten `account` der bisherigen Verbindung, und die endet erst mit dem Ja.
+Scheitert es (`failed`), räumt `decline` den Versuch weg und lässt sie, wie sie ist. Wie es
+ausging, liest das Terminal aus `status` (`pairing: {attempt, state}`).
+
+### Geänderte Dateien
+
+`turn.changes`, auf jeder Stufe, für den Ordner, in dem der Chat arbeitet. Fehlt, wenn
+die Antwort dort nichts geändert hat:
+
+```
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"],
+          sure?: false, kept?: "large" | "linked" | "newer" | "unsure" | "failed"}],
+ more: 0, undo: "ready" | "undone" | "", note?: "large" | "space" | "shared"}
+```
+
+`path` ist relativ zum Ordner, mit `/`. Höchstens 200 Einträge, `more` zählt den Rest.
+`added`/`removed` sind Zeilen, `lines` sagt, ob es einen Unterschied zu zeigen gibt.
+`rights`: Die Rechte der Datei vorher und nachher, wenn sie andere sind; eine Datei, an
+der sich nur das geändert hat, steht mit 0 Zeilen da. Rechte von Ordnern zählen nicht.
+`undo` ist leer, wenn es keinen Weg zurück gibt, `note` sagt, warum.
+
+**`sure: false`** heißt: Diese Datei hat sich während der Antwort geändert, aber nichts
+belegt, dass die KI es war. Belegt ist eine Änderung, wenn die gemeldeten Dateiwerkzeuge
+des Anbieterprogramms, der Reihe nach auf die gesicherte Fassung angewandt, genau die
+Datei ergeben, die am Ende dasteht (`connect/wrote.mjs`). Was ein Befehl geschrieben hat
+oder jemand am Computer gespeichert hat, ist nicht belegt, auch nicht, wenn die KI
+dieselbe Datei ebenfalls bearbeitet hat. Solche Dateien bleiben beim Zurücknehmen, wie sie
+sind, außer der Mensch nennt sie. Die Seite fragt deshalb vorher einmal, zeigt sie
+mit Namen und schickt die gewählten in `also`.
+
+Was sich vor oder nach der Antwort nicht ansehen ließ (Lesefehler), steht nicht in der Liste und
+wird nie zurückgenommen: Unbekannt heißt nicht, dass es die Datei nicht gab.
+
+| `kept` | Diese Datei bleibt, wie sie ist, denn |
+|---|---|
+| `large` | sie ist zu groß zum Sichern (steht schon vor dem Zurücknehmen da) |
+| `linked` | sie hat noch einen zweiten Namen (Hardlink), der dabei verloren ginge (steht schon vorher da) |
+| `newer` | jemand hat sie seither geändert, auch nur ihre Rechte, wenn sie gelöscht würde |
+| `unsure` | sie ist nicht belegt und stand nicht in `also` |
+| `failed` | sie ließ sich nicht schreiben (keine Rechte, von einem Programm gesperrt) |
+
+**Zurücknehmen und Wiederholen löschen und überschreiben nie etwas endgültig.** Was dort liegt,
+wird zuerst durch Umbenennen beiseitegelegt und erst dann verglichen, denn bis zum Umbenennen
+kann ein Editor speichern:
+
+- Ist es nicht, was erwartet war, kommt genau diese Fassung an ihren Platz zurück (`newer`).
+- Sonst kommt die andere Fassung an den freien Platz, nie über etwas, das inzwischen dort
+  liegt, und die verdrängte bleibt in der Sicherung, solange es sie gibt.
+- Lässt sich eine Fassung nicht zurücklegen, bleibt sie in der Sicherung, und die Datei ist
+  `failed`.
+- Zuerst kommt zurück, was fehlt. Ging dabei etwas schief, geht auch nichts Neues weg.
+- Beiseite liegt sie in der Sicherung selbst, nach einem Absturz also nicht im Projekt. Nur auf
+  einem anderen Laufwerk liegt sie bis zum Ende als `.consens-….tmp` im Projektordner.
+
+`shared`: Zur selben Zeit hat noch eine Antwort in diesem Ordner, darüber oder darin
+gearbeitet. Beide Listen zeigen, was sich dort in ihrer Zeit geändert hat, und keine
+lässt sich zurücknehmen: Es nähme die Arbeit der anderen mit. Wem was gehört, melden die
+Anbieterprogramme nur für ihre eigenen Dateiwerkzeuge, nicht für Befehle, also wird es
+nicht geraten. Die nächste Antwort, die dort allein arbeitet, hat wieder einen Weg zurück.
+
+- `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
+  [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
+  alt und neu (`"12 14"`), `@` steht für Ausgelassenes und trägt die der nächsten
+- `POST /chats/{chat}/turns/{turn}/undo {also: [Pfade]}` und `…/redo {}` → 200 `{changes}`.
+  `also` nennt Pfade aus `files` und darf fehlen; ein anderer Pfad ist 422
+  `invalid_request`, auch einer jenseits der 200 Einträge. Was dort nicht belegt ist, bleibt.
+  `redo` braucht kein `also`: Je Datei steht fest, ob das Zurücknehmen sie wirklich geändert
+  hat, und nur diese bringt es wieder.
+- 409 `busy`, solange in diesem Ordner eine Antwort läuft; 409 `undo_unavailable`, wenn es
+  die Sicherung nicht mehr gibt.
+- 409 `undo_failed`, dazu `changes`: Es ging nicht oder nicht ganz, und derselbe Knopf versucht
+  es noch einmal. `kept: "failed"` nennt die Dateien, an denen es lag. Vorbereitet wird alles,
+  bevor sich die erste Datei ändert; scheitert schon das, ist nichts geändert (ohne `failed`
+  meist, weil der Platz auf der Platte fehlt). Später sind die übrigen schon zurück.
+- `undo` sagt in jeder Antwort, wie die Dateien wirklich stehen. Vorhaben und Abschluss stehen in
+  zwei Dateien neben der Sicherung. Fehlt der Abschluss, weil das Programm abbrach oder die
+  Platte ihn nicht nahm (auch dann `undo_failed`), vergleicht das Lesen die Dateien selbst,
+  und der nächste Start oder der nächste Aufruf bringt es zu Ende.
+
+Gesichert wird vor jeder Antwort unter `~/.consens/undo`: Dateien bis 20 MB, zusammen
+500 MB, ohne Links, `.git`, `node_modules`, `venv` und Bauordner; die letzten zehn Antworten
+je Chat, sieben Tage. Änderungen außerhalb des Ordners nimmt nichts zurück. Eine Sicherung, die
+sich nicht lesen lässt, stört nur sich selbst und bleibt ebenso lange liegen.
+
+**Grenze:** Inhalt und Rechte kommen zurück, erweiterte Attribute (Finder-Tags, Herkunft, ACLs)
+nicht, denn Node kann sie nicht lesen. Eine zurückgeholte Datei hat keine; mit der verdrängten
+Fassung bleiben sie in der Sicherung. Hält ein Programm eine Datei noch lange nach dem
+Zurücknehmen offen und schreibt dann hinein, landet das in der Fassung in der Sicherung.
+
+**Schreibt das Programm selbst**, außerhalb einer Antwort (etwa beim Wählen einer von
+mehreren Fassungen), gilt dasselbe über `Undo` in `connect/undo.mjs`:
+
+```
+job = await undo.begin({chat, turn, folder, only})  // folder: echter Pfad; only: relative Pfade, die gleich geschrieben werden
+… schreiben …
+changes = undo.finish(job)                           // für turn.changes, oder null, wenn alles beim Alten blieb
+```
+
+- Was in `only` steht, gilt als belegt (`sure`), denn das Programm schreibt es selbst.
+- `finish` folgt in jedem Fall, auch wenn das Schreiben scheitert (`finally`): Bis dahin
+  gilt der Ordner als belegt. Wer zugleich darin arbeitet, bekommt wie sonst `shared`.
+- `begin` wirft `path` bei einem Pfad, der aus dem Ordner führt. Links und
+  ausgetauschte Verzeichnisse bleiben unberührt und stehen nicht in der Liste.
+- Je `chat` und `turn` gibt es eine Sicherung; die neue ersetzt die alte.
+- `agent_settings.project` des Turns muss diesen Ordner nennen. Rückgängig schreibt nur
+  dorthin und prüft daran die Unterschrift; sonst 409 `undo_unavailable`.
+- `undo.besides(folder)` nennt, wer dort gerade arbeitet.
+
+### Lange Chats
+
+Fasst das Anbieterprogramm Älteres zusammen, kommt eine Aktivität `{kind: "status",
+id: "…/compact", status: "compacting"}` und danach dieselbe mit `"compacted"`.
 
 ## Das Programm im Einzelnen
 
@@ -733,16 +1193,22 @@ eigene Befehle wie `/clear` für sich. `@datei` holt höchstens eine Datei aus d
 des Chats.
 
 **Befehle.** Claude führt sie auf Mac und Linux in seiner Sandbox aus. Bei ChatGPT
-sind sie auf dem Mac aus, denn die Sandbox von Codex lässt Befehle die Umgebung
-anderer Programme lesen; unter Windows sind sie für beide aus. Ändern kann das nur
-der Nutzer an seinem Computer (`consens-connect commands on|off`). Ohne Befehle
-arbeitet ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
+fragt auf dem Mac jeder vorher, denn die Sandbox von Codex lässt Befehle die Umgebung
+anderer Programme lesen; unter Windows fragen beide. Ändern kann das nur der Nutzer an
+seinem Computer: `consens-connect commands off` schaltet sie ab, `on` lässt sie im
+Ordner des Chats ohne Frage laufen, wo es eine Absperrung gibt. Mit der App fragt dafür deren
+Fenster. Ohne Befehle arbeitet
+ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
 
 **Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
 Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst den
 Aufseher. Ein Absturz startet neu, ein gewolltes Ende nicht. Endet der Aufseher, endet auch
 die Fassung unter ihm. Nur während eine Antwort
 läuft, hält das Programm den Computer wach.
+
+**Ein Programm je Installation.** Der Socket ist die Sperre. Wer dort eine Verbindung
+annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
+niemand mehr ist, wird ersetzt.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
 das Programm `static/connect/manifest.json`, sobald keine Antwort läuft. Es prüft
@@ -925,7 +1391,7 @@ auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die F
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne
 JavaScript. Die ersten zwei Schritte gibt es je System in zwei Fassungen, je nachdem ob
 `app_downloads()` dafür eine Adresse nennt: App laden und öffnen, oder Zeile kopieren, im
-Terminal oder in PowerShell einfügen und dort das Konto bestätigen. Symbol, Menü und
+Terminal oder in PowerShell einfügen und dort die Fragen nach Konto, Browser und Stufe beantworten. Symbol, Menü und
 Deinstallation der App kommen in der Hilfe nur vor, wenn es sie für ein System gibt; der Weg
 für im Terminal Verbundene steht immer da. Die Zeilen sind die Worte der App: die wahrscheinlichen Fälle offen, die
 seltenen unter „Weitere Meldungen“.

@@ -19,7 +19,7 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
     w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
       connect: { subscribe() {}, allowed: () => plans, load: vi.fn(async () => true),
         request: vi.fn(async (method, path) => (method === 'POST' ? made : { device_id: 'dev_1' })) },
-      connectSetup: { begun: vi.fn(() => begun),
+      connectSetup: { begun: vi.fn(() => begun), newPairing: body => w.App.connect.request('POST', '/agent/connect/pairings', body),
         handOver: vi.fn(async (run, { ask }) => {
           if (ask && !await agrees) return false;
           w.App.connectDesktop.go = target => seen.push(target);

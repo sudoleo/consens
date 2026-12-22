@@ -12497,6 +12497,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   rohen Bytes des Pfads, JSON wird gesammelt, Dateien und Live-Frames laufen durch.
   Der SSE-Weg ist die asynchrone Fassung von `iter_sse_with_keepalive` (Polster,
   Kopfzeilen, Lebenszeichen), schreibt aber nur zwischen ganzen Frames.
+- Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“): Der Server reicht
+  `access…`, `…/hold`, `…/changes`, `…/undo` und `…/redo` nur durch. Erteilen kann er
+  nichts, dafür gibt es keine Route; Stufe, Ordner und Unterschriften prüft der Rechner
+  (`connect/access.mjs`). Läuft die
+  App, kommen ein Ja und jedes Erteilen nur aus ihrem Fenster, der Socket nimmt nur
+  Weniger an (`onlyLess` in `connect/person.mjs`). `test_connect_shapes.py` hält beide Routenlisten gleich.
 - **Inhalte nie in Speicher, Logs oder Ausnahmen**: `LineError` trägt nur einen Code,
   `observability.OAuthAccessFilter` kürzt `/connect/d/…` im Zugriffslog, der
   Dateiname reist in `X-File-Name`. `test_nothing_that_passes_is_stored_or_logged`
@@ -12526,8 +12532,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zu zeigen gibt; laufende und gescheiterte Prüfungen zeichnet das Modul selbst in die
   Zeile der Antwort. Nur eine ausdrückliche Ablehnung (`refused`) nimmt eine Prüfung
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt), und
-  ein Nachsehen beim Rechner liest nur (`saved`). Tests: `tests/js/plan-review.test.mjs`,
-  `tests/e2e/test_plan_review_frontend.py`.
+  ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
+  Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
+  der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
+  inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
+  Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
+  nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:
+  `tests/js/plan-review.test.mjs`, `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.
@@ -12557,8 +12568,65 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+- Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“) zeigen sich nur an
+  einem Computer mit `Device.access`; fehlt es, geht kein `project` mit und nichts davon
+  ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
+  `GET /access` (nachgesehen wird, wenn jemand hinsieht, und alle 2 s nur, solange am
+  Computer eine Frage offen ist), die Stufe der nächsten Nachricht (`forMessage`,
+  `level`: der Chat behält seine, ein neuer beginnt mit der zuletzt gewählten,
+  `consensio.planAccess.v1`), die Zeile „Zugriff“ im Modellmenü (`value`, `draw`,
+  `nativeRow` für die iPhone-App), den Knopf `#composerAccess`, was vor dem Senden fehlt
+  (`blocker`, aus `connect.sendBlocker`), die Karten der Absagen (`problem`) und die
+  Rückfragen (`card`, `question`, gezeichnet in `#agentHold` von `agent-chat.js`
+  `holdCard`). Weniger Zugriff gilt sofort (`PATCH`), mehr mit der nächsten Nachricht,
+  ein anderer Ordner beginnt einen neuen Chat. Was nur ein neuer Chat haben kann
+  (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
+  (`agent-chat.js` `anotherChat`).
+- `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
+  nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
+  die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
+  der Uhr des Computers (`proof_expired`) oder weil doch eine Unterschrift nötig ist.
+  Was eine bekommt, sagt `connect.js` `route()` (`signs`): alles, sobald der Browser am
+  Computer freigegeben ist, sonst was auf echten Dateien arbeitet. Ein Chat, der dort
+  einmal war, trägt `project.keyed` und nimmt auf keiner Stufe mehr Unsigniertes: Ein
+  unbekannter Browser liest ihn, schreibt nach der Freigabe oder nimmt seinen Text in
+  einen neuen Chat mit (`connectAccess.without`, `holdsBack`). Abmelden löscht den Schlüssel
+  und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
+  vor `signOut`, höchstens 3 s).
+- `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
+  (`open(device)` → erlaubt oder nicht) und die Zeilen Ordner und Erlaubte Geräte in
+  Settings › Connections. `connectSetup.newPairing` schickt den Schlüssel beim Verbinden
+  mit und lässt ihn bei 422 weg. Schließt jemand das Fenster, ohne die Zeile kopiert zu
+  haben, verwirft `callOff` den Code am Server; eine kopierte kann noch unterwegs sein.
+  Neben der Zeile steht die Zahl aus Code und Schlüssel (`connectKey.number`), die auch
+  das Terminal zeigt. Ist `most` nach dem Verbinden leer, sagen Fenster und Menü, dass am
+  Computer noch zu entscheiden ist (`connectAccess.undecided`); das offene Fenster sieht
+  dafür weiter nach.
+- `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
+  Zeilen, der Unterschied je Datei erst beim Aufklappen, Rückgängig und Wiederherstellen.
+  Vor dem Zurücknehmen fragt es nach Dateien mit `sure: false` und gibt die gewählten
+  weiter (`onUndo(also)`); ging es nicht (`undo_failed`), versucht derselbe Knopf es mit
+  derselben Auswahl noch einmal.
+  Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm die Wege. Die Liste
+  gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
+  Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
+  (`there`), steht statt der Liste eine Zeile mit der Zahl und Rückgängig; ohne Weg zurück
+  entfällt auch sie. Bleibt beim Zurücknehmen eine Datei liegen, kommt die Liste.
+- `connectAccess.card` und `question` schlagen keinen Chat nach: alles kommt über `hold`,
+  `decide` und die gereichten Bauteile, es dürfen also mehrere zugleich stehen (Chat und
+  Helfer). `connectKey.sent` ist der eine Weg, eine Anfrage zu unterschreiben.
+- Eine Entscheidung gilt nur der Rückfrage, die auf der Karte stand (`id` und `revision`,
+  `askedBy`/`waitingFor` in `agent-chat.js`). Wartet inzwischen eine andere, geht nichts
+  hinaus und deren Karte erscheint. In ihrer ersten halben Sekunde nimmt eine Karte (oder
+  ein dazugekommener Grund) keine Antwort an, auch keine aus dem Eingabefeld (`settle`):
+  Niemand kann sie da gelesen haben. Wer `connectAccess.card` anderswo einsetzt, prüft beides
+  selbst.
+- Fremder Text (Befehl, Pfad, Gerätename, Dateiinhalt) kommt nur über `textContent` ins
+  Dokument und nie in die Übersetzung; Unsichtbares im Befehl zeigt `visible` als Nummer,
+  wie das Programm (`connect/proof.mjs`).
 - Die Auswahl steht in `model-picker.js` (Spalte der Anbieter), Limits in `limits.js`
-  und `sidebar-quota.js`, Stile in `static/css/connect.css`. Leere Meldungen
+  und `sidebar-quota.js`, Stile in `static/css/connect.css`, `connect-access.css` und
+  `changed-files.css`. Leere Meldungen
   verdrängen keinen Messwert eines anderen Rechners desselben Kontos.
   Ohne Messwerte führt „Nutzung ansehen“ zu den ChatGPT-Einstellungen.
   Ist der gewählte Rechner offline, fragt `connect.js` nach zwei Sekunden
@@ -12577,8 +12645,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ausstehende Dateiliste des geöffneten Chats erneut angefragt.
   Tests in `tests/e2e/test_connect_files.py`.
 - Tests: `tests/js/connect.test.mjs`, `connect-desktop.test.mjs`,
-  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `tests/e2e/test_connect_frontend.py`
-  (Endpunkte nachgestellt).
+  `agent-chat-plan.test.mjs`, `limits.test.mjs`, `connect-access.test.mjs`,
+  `changed-files.test.mjs`, `tests/e2e/test_connect_frontend.py` und
+  `test_connect_access.py` (Endpunkte nachgestellt, Unterschriften nachgerechnet),
+  `test_connect_access_real.py` (Seite, Server und Programm echt, nur die
+  Anbieterprogramme und der Mensch am Computer nachgestellt).
 
 **Einstieg im Browser** (`static/js/plan-offer.js`, `App.planOffer`; geladen direkt
 nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
@@ -12611,6 +12682,20 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `chatgpt.mjs` verarbeitet gemeldete Verbrauchswerte während der Antwort
   und solange das Programm danach für eine Folgefrage bereitsteht.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
+- Echte Projekte: `access.mjs` hält Stufe, Ordner und freigegebene Geräte
+  (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
+  beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
+  ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
+  Namen), `identity.mjs` (ob ein Ordner noch derselbe ist), `proof.mjs` (Unterschriften,
+  fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen, `asking.mjs`
+  übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
+  `quiet.mjs` kennt die Befehle, die nur lesen. `undo.mjs` und `diff.mjs`: geänderte
+  Dateien und der Weg zurück, `swap.mjs` tauscht darin Fassungen, ohne eine zu verlieren (die Sicherung unter `undo/records` weiß, wie es steht, der
+  Turn trägt nur eine Abschrift). `wrote.mjs`: welche Änderungen belegt von der KI
+  sind. `person.mjs` ist, was der Mensch am Rechner entscheidet,
+  für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
+  nie eine Route aus `api.mjs` führen. Tests:
+  `tests/connect/{access,holds,levels,lossless,newer,terminal,undo,wrote}.test.mjs`.
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken lesen und im Text finden, dieselben
   Regeln wie `agent_audit.parse_review`/`place_marks`). Wer diese am Server ändert,
@@ -13790,10 +13875,13 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 - `connect_devices/{sha256(token)}` — verbundene Rechner für eigene Abos
   (§4 „Eigene Abos (connect)“): `schema_version`, `uid`, `device_id` (16 hex),
   `name`, `platform`, `arch`, `version`, `created_at`, `last_seen_at`,
-  `providers` (Stand der Abos, nie ein Chat). Trennen und Kontolöschung löschen
+  `providers` (Stand der Abos, nie ein Chat), `access` (kann das Programm an echten
+  Projekten arbeiten). Trennen und Kontolöschung löschen
   das Dokument. `connect_pairings/{sha256(code)}` — `uid`, `pairing_id`,
-  `created_at`, `expires_at`, bei Codes für die App `challenge`; weg nach Gebrauch oder mit einer der nächsten
-  Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
+  `created_at`, `expires_at`, bei Codes für die App `challenge`, `key` (öffentlicher Schlüssel und Name des
+  Browsers, der verbindet; nur für den Rechner); weg nach Gebrauch, beim Abbruch, nach
+  Ablauf (wenn die Seite fragt, sonst stündlich in `retention_maintenance.py`) oder mit
+  einer der nächsten Kopplungen. `connect_device_slots/{uid}` — `devices {device_id: token_hash}`,
   `pairings`, `updated_at`: hält die Grenzen bei parallelen Anlagen. Nur der
   Server liest und schreibt (Test in `tests/rules/`).
 - `ops_tokens/{sha256(token)}` — Widget-Tokens eines Admins (seit 2026-12-21,

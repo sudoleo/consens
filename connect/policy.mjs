@@ -1,8 +1,16 @@
 /**
  * What an answer may touch on this computer. Only this file decides that:
  * nothing in here takes a value from the server except a model name and an
- * effort, and both are checked against a fixed shape.
+ * effort, and both are checked against a fixed shape. `access` comes from
+ * access.mjs, which gives out no more than a person at the computer granted.
+ *
+ * `commands` says how commands run:
+ *   ""           not at all
+ *   "contained"  in the provider's own sandbox, without a question
+ *   "asks"       with the user's rights, each after a yes (asking.mjs)
+ *   "free"       with the user's rights, on "all" only
  */
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -50,58 +58,129 @@ export function childEnv(source = process.env, extra = {}) {
   return { ...env, ...extra };
 }
 
-/** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules. */
-const rulePath = (dir) => `/${dir.split(path.sep).join("/").replace(/^([A-Za-z]):/, "/$1:")}`;
+/**
+ * Which way commands go. `allowed` is what the person at the computer set by
+ * hand, if anything. In a folder of theirs Claude Code's sandbox has to keep
+ * commands away from what steers later answers and git, in every folder below
+ * as well. That was measured on a Mac only, so elsewhere each one asks.
+ */
+export function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
+  if (allowed === false) return "";
+  if (access === "all") return "free";
+  if (!sandbox) return "asks";
+  if (provider === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
+  return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
+}
+
+const GIT_SAFE = "[safe]\n\tbareRepository = explicit\n";
+export const GIT_CONFIG = "gitconfig";
+
+/** What git reads instead of the person's own settings, "" where it may read those. A file and not the null device: git on Windows refuses that one. */
+export const gitConfig = (access, home) => (access === "all" ? "" : access === "folder" ? gitIdentity(home) : GIT_SAFE);
+
+/** What a git command needs to know of the person: the rest of their settings can name programs to run. Read here, because on a Mac without the developer tools `git` opens a window. */
+export function gitIdentity(home = os.homedir()) {
+  let text = "";
+  try {
+    text = fs.readFileSync(path.join(home, ".gitconfig"), "utf8");
+  } catch { /* none */ }
+  const found = {};
+  let section = "";
+  for (const line of text.split(/\r?\n/)) {
+    section = /^\s*\[\s*([^\]]+?)\s*\]/.exec(line)?.[1].toLowerCase() ?? section;
+    const [, name, value] = /^\s*(name|email)\s*=\s*"?([^"\\#;]*?)"?\s*$/i.exec(line) || [];
+    if (section === "user" && value) found[name.toLowerCase()] = value;
+  }
+  // Without it git takes any folder with the right files in it for a repository, and its config names programs to run.
+  return `${GIT_SAFE}[user]\n${Object.entries(found).map(([name, value]) => `\t${name} = "${value}"\n`).join("")}`;
+}
+
+/** What Claude Code's commands find: the variables that differ by what a chat may do, and where each one begins. `file` is where `gitConfig` was written. */
+export function accessEnv({ access, env = process.env, file }) {
+  // Always in the folder. After a `cd` a question would otherwise name another place than the command runs in.
+  const begin = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1" };
+  const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
+  return { ...begin, ...agent, ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file }) };
+}
+
+/** `//path` is Claude Code's spelling of an absolute path in Read and Edit rules, and `//c/path` the one with a drive. Any other matches nothing. */
+export const rulePath = (dir, platform = process.platform) => (platform === "win32"
+  ? `/${dir.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)}` : `/${dir}`);
 
 /** Files that would steer a later run if a web page talked the model into writing them. */
 export const STEERING_FILES = [
   "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", ".mcp.json", ".claude", ".codex", ".agents",
 ];
 
-export function claudeSettings({ workspace, tmp, home = os.homedir(), commands }) {
+/** The same for git in a folder of the user's: a command the person allows would run what these name. */
+export const GIT_FILES = [".git", ".husky", ".githooks"];
+
+/** A rule against these holds even for a command that may leave the sandbox, so nobody is asked about them. Not ~/.claude: Claude Code reads long results of its own from there. */
+const KEY_PLACES = [".ssh", ".aws", ".gnupg", ".consens", ".codex", ".kube", ".docker", "Library/Keychains"];
+
+const PRIVATE = {
+  claudeMdExcludes: ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/**"],
+  autoMemoryEnabled: false,
+  disableAllHooks: true,
+};
+
+export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own" }) {
+  if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...PRIVATE };
   const rule = rulePath(workspace);
+  const asks = given === "asks";
+  const commands = Boolean(given) && !asks;
+  const project = access === "folder";
+  const locked = project ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   return {
     permissions: {
-      defaultMode: "dontAsk",
+      // Whatever would ask comes to asking.mjs, which says no to all but the few things it knows.
+      defaultMode: "default",
       disableBypassPermissionsMode: "disable",
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
-      allow: [`Read(${rule}/**)`, `Edit(${rule}/**)`, ...(commands ? ["Bash"] : []), "WebSearch", "WebFetch"],
-      deny: PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
+      // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
+      allow: [`Read(${rule}/**)`, ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), "WebSearch", ...(project ? [] : ["WebFetch"])],
+      ...(asks ? { ask: ["Bash"] } : {}),
+      deny: [
+        ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
+        ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`),
+        ...(project ? locked.flatMap((name) => [`Edit(${rule}/**/${name})`, `Edit(${rule}/**/${name}/**)`]) : []),
+        ...(project ? [`Edit(${rule}/**/HEAD)`] : []),
+      ],
     },
     sandbox: {
       enabled: commands,
       failIfUnavailable: commands,
       autoAllowBashIfSandboxed: true,
-      allowUnsandboxedCommands: false,
+      allowUnsandboxedCommands: project,
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
         allowRead: [workspace, tmp],
         allowWrite: [tmp],
-        denyWrite: STEERING_FILES.map((name) => path.join(workspace, name)),
+        // A command that may leave the sandbox later reads the last one as well.
+        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG)],
       },
       network: {
         allowedDomains: COMMAND_HOSTS.map((host) => `${host}:443`),
-        strictAllowlist: true,
+        strictAllowlist: !project,
         allowLocalBinding: false,
         allowAllUnixSockets: false,
       },
       credentials: { preset: "standard" },
     },
-    claudeMdExcludes: ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/**"],
-    autoMemoryEnabled: false,
-    disableAllHooks: true,
+    ...PRIVATE,
   };
 }
 
-export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, pages = true }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : [])];
+export function claudeArgs({ settingsFile, promptFile, model, effort, session, commands, access = "own", pages = true }) {
+  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion"];
+  const all = access === "all";
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
     "--include-partial-messages", "--replay-user-messages",
-    "--restricted", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
-    "--permission-mode", "dontAsk", "--permission-prompts", "none",
+    ...(all ? [] : ["--restricted"]), "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
+    "--permission-mode", all ? "bypassPermissions" : "manual", "--permission-prompt-tool", "stdio",
     "--tools", tools.join(","),
     "--settings", settingsFile,
     ...(promptFile ? ["--append-system-prompt-file", promptFile] : []),
@@ -124,9 +203,7 @@ export function claudeReviewSettings() {
       blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true,
       allow: ["WebSearch"], deny: ["Read", "Edit", "Write", "Bash", "WebFetch"],
     },
-    claudeMdExcludes: ["**/CLAUDE.md", "**/CLAUDE.local.md", "**/AGENTS.md", "**/.claude/**"],
-    autoMemoryEnabled: false,
-    disableAllHooks: true,
+    ...PRIVATE,
   };
 }
 
@@ -146,10 +223,11 @@ export const claudeReviewArgs = ({ settingsFile, promptFile, model, effort }) =>
  * user's secrets. Codex on macOS keeps them out of files, network and keychain,
  * but lets a command read the environment of the user's other programs
  * (sysctl KERN_PROCARGS2), and people keep keys there. Claude Code has no
- * sandbox on native Windows, Codex' one there is unmeasured. Only the person
- * at this computer can decide otherwise (`consens-connect commands on`).
+ * sandbox on native Windows, Codex' one there is unmeasured. Elsewhere every
+ * command asks, unless the person at this computer decided otherwise
+ * (`consens-connect commands on`).
  */
-export function commandsByDefault(provider, platform = process.platform) {
+export function containedByDefault(provider, platform = process.platform) {
   if (platform === "win32") return false;
   return provider === "claude" || platform !== "darwin";
 }
@@ -162,6 +240,18 @@ const CODEX_OFF = [
   "image_generation", "shell_snapshot", "skill_mcp_dependency_install", "tool_suggest", "daemon_auto_start",
   "daemon_updates", "external_agent_memory_import", "workspace_dependencies",
 ];
+
+/**
+ * Codex' own limits only hold as a whole: with a profile that forbids reading
+ * elsewhere, a command the person allowed stays locked in all the same
+ * (measured). So where commands ask, they run with the user's rights, and the
+ * question before each one is the lock. Codex takes "untrusted" only for a
+ * thread, not in its config.toml, which is why `codexThread` asks for it and
+ * `codexAgreed` checks that Codex really does it.
+ */
+const open = (commands) => commands === "asks" || commands === "free";
+export const codexThread = (commands) => ({ approvalPolicy: commands === "asks" ? "untrusted" : "never", ...(open(commands) ? { sandbox: "danger-full-access" } : {}) });
+export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => approvalPolicy === codexThread(commands).approvalPolicy && (sandbox?.type === "dangerFullAccess") === open(commands);
 
 /**
  * config.toml of our own CODEX_HOME. The built-in `workspace-write` reads the
@@ -179,11 +269,12 @@ const CODEX_OFF = [
  * opened, and the search reads OpenAI's own copy of the web: with "live" the
  * model may open any address, and an address can carry the chat away.
  */
-export function codexConfig({ workspace, tmp, tokenCommand, commands, review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform }) {
+export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", review = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "" }) {
+  const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
-default_permissions = "consens"
-approval_policy = "never"
+${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
+${commands === "asks" ? 'approvals_reviewer = "user"' : 'approval_policy = "never"'}
 web_search = "${review ? "cached" : "live"}"
 project_doc_max_bytes = 0
 project_doc_fallback_filenames = []
@@ -207,10 +298,10 @@ timeout_ms = 30000
 refresh_interval_ms = 300000
 
 [features]
-network_proxy = true
-shell_tool = ${commands}
-unified_exec = ${commands}
-${[...CODEX_OFF, ...(review ? ["view_image"] : [])].map((name) => `${name} = false`).join("\n")}
+network_proxy = ${!open(commands)}
+shell_tool = ${Boolean(commands)}
+unified_exec = ${Boolean(commands)}
+${[...CODEX_OFF, ...(commands === "asks" ? ["unified_exec_tty"] : []), ...(review || commands === "asks" ? ["view_image"] : [])].map((name) => `${name} = false`).join("\n")}
 
 [skills]
 include_instructions = false
@@ -229,7 +320,19 @@ enabled = false
 
 [projects.${toml(workspace)}]
 trust_level = "untrusted"
+${open(commands) ? "" : profile({ tmp, review, platform, locked })}
+[shell_environment_policy]
+inherit = "core"
+ignore_default_excludes = false
+exclude = ["*TOKEN*", "*SECRET*", "*KEY*"${access === "own" ? ', "SSH_*"' : ""}]
 
+[shell_environment_policy.set]
+TMPDIR = ${toml(tmp)}
+TMPPREFIX = ${toml(path.join(tmp, "zsh"))}
+${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}\n`}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}\n` : ""}`;
+}
+
+const profile = ({ tmp, review, platform, locked }) => `
 [permissions.consens]
 extends = ":workspace"
 
@@ -242,7 +345,7 @@ ${platform === "win32" ? "" : '"/var/tmp" = "deny"\n'}${toml(tmp)} = "${review ?
 
 [permissions.consens.filesystem.":workspace_roots"]
 "." = "${review ? "read" : "write"}"
-${STEERING_FILES.map((name) => `${toml(name)} = "read"`).join("\n")}
+${locked.map((name) => `${toml(name)} = "read"`).join("\n")}
 
 [permissions.consens.network]
 enabled = ${!review}
@@ -251,15 +354,4 @@ enable_socks5 = false
 
 [permissions.consens.network.domains]
 ${COMMAND_HOSTS.map((host) => `${toml(host)} = "allow"`).join("\n")}
-
-[shell_environment_policy]
-inherit = "core"
-ignore_default_excludes = false
-exclude = ["*TOKEN*", "*SECRET*", "*KEY*", "SSH_*"]
-
-[shell_environment_policy.set]
-TMPDIR = ${toml(tmp)}
-TMPPREFIX = ${toml(path.join(tmp, "zsh"))}
-GIT_CONFIG_GLOBAL = ${toml(process.platform === "win32" ? "NUL" : "/dev/null")}
 `;
-}

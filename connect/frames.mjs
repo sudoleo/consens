@@ -6,6 +6,8 @@
  */
 import { createHash } from "node:crypto";
 
+import { publicProject } from "./access.mjs";
+
 const NOTE_CHARS = 8000;
 const REASONING_CHARS = 16_000;
 const REASONING_SHOWN = 4000;
@@ -29,6 +31,7 @@ export const FAILURES = {
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   disk_full: "There is no space left on this computer.",
+  folder_gone: "This folder cannot be used any more.",
   review_unreadable: "The review could not be read.",
 };
 
@@ -144,7 +147,8 @@ export class Writer {
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, from_user: true });
       this.acted = true;
-    } else if (event.k === "usage") this.usage(event);
+    } else if (event.k === "compact") this.status("compact", { status: event.state });
+    else if (event.k === "usage") this.usage(event);
   }
 
   text(text) {
@@ -202,6 +206,11 @@ export class Writer {
     });
   }
 
+  /** What the answer waits for, and later how that ended (holds.mjs). */
+  hold(id, data) {
+    this.activity("hold", `hold-${id}`, "hold", data);
+  }
+
   shared(file, index) {
     this.activity(`share:${index}`, "tool", "tool", { name: "vm_share_file", status: "succeeded", path: file.name });
   }
@@ -233,7 +242,7 @@ export function publicTurn(turn) {
 export function chatMeta(chat) {
   return {
     schema_version: 1, id: chat.id, title: chat.title, status: "active", created_at: chat.created_at, updated_at: chat.updated_at,
-    turn_count: chat.turn_count, latest_question: chat.query.slice(0, 200), execution_mode: "agent",
+    turn_count: chat.turn_count, latest_question: chat.query.slice(0, 200), execution_mode: "agent", project: publicProject(chat),
     ...(chat.temporary ? { temporary: true } : {}),
   };
 }
@@ -244,7 +253,7 @@ export function bookmarkMeta(chat) {
     mode: "Agent", model_label: chat.model_label || "", timestamp: chat.updated_at,
     pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: false, archived_at: null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
-    provider: chat.provider || "",
+    provider: chat.provider || "", project: publicProject(chat),
   };
 }
 

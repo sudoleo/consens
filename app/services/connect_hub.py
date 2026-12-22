@@ -46,7 +46,7 @@ MOST_LINES = 300
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
-    "disk_full",
+    "disk_full", "folder_gone",
 })
 
 
@@ -187,6 +187,7 @@ class Line:
         self.loop = asyncio.get_running_loop()
         self.exchanges: dict[int, Exchange] = {}
         self.providers: dict = {}
+        self.access = 0
         # What the computer said and Firestore does not know yet.
         self.unsaved: dict = {}
         self.heard = self.checked = time.monotonic()

@@ -5,17 +5,19 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { tell } from "./control.mjs";
+import { accessOf } from "./app.mjs";
+import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
-import { BASE, PAIR_ERRORS, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
-import { locate, readJson, writeJson } from "./paths.mjs";
-import { commandsByDefault } from "./policy.mjs";
+import { BASE, PAIR_ERRORS, askCode, askTerminal, pair, readDevice, wasRevoked, yes } from "./pair.mjs";
+import { changeSettings, locate, readJson } from "./paths.mjs";
+import { commandMode, containedByDefault } from "./policy.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
 import { Service } from "./service.mjs";
+import { Terminal } from "./terminal.mjs";
 import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
 import { Updater, supervise } from "./update.mjs";
@@ -25,7 +27,6 @@ import { ALREADY, work } from "./work.mjs";
 /** Longer than the program itself needs to end its answers, shorter than the service waits for us. */
 const LAST_WAIT = 8000;
 
-const yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export function options(argv) {
@@ -60,16 +61,15 @@ class Cli {
   }
 
   async pair([code]) {
+    const ask = async (question) => {
+      const answer = await this.ask(question);
+      if (answer === null) this.unanswered = true;
+      return answer;
+    };
+    if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
     try {
-      device = await pair({
-        paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print,
-        ask: async (question) => {
-          const answer = await this.ask(question);
-          if (answer === null) this.unanswered = true;
-          return answer;
-        },
-      });
+      device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
     } catch (error) {
       this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);
@@ -80,13 +80,16 @@ class Cli {
       this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
       return 1;
     }
+    const level = await this.first();
+    await this.quiet();
+    // Before anything connects: what an earlier connection was allowed is over.
+    accessOf(this.paths, readDevice(this.paths)).begin(level, device.browser);
+    this.say("access.now", { level: this.level(level) });
+    if (level === "folder") this.say("folder.hint");
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
-    if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    // The desktop app does the work here and only has to hear of the new connection.
-    const running = await tell(this.paths, "status", { timeout: 3000 });
-    if (running?.host === "desktop") await tell(this.paths, "reload");
-    else if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
+    if (claude) changeSettings(this.paths, (settings) => ({ ...settings, claude: claude.command }));
+    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
     else if (!await this.service.install()) {
       this.say("pair.no_service");
       return 0;
@@ -99,6 +102,65 @@ class Cli {
     this.say(live?.online ? "pair.done" : "pair.waiting");
     return 0;
   }
+
+  /** The app connects, and its window asks whose account it is and what the chats may do. */
+  async pairInWindow(given, ask) {
+    if (!await this.hosted()) {
+      this.say("person.window");
+      return 1;
+    }
+    const code = await askCode({ code: given, ask, print: this.print, lang: this.lang });
+    if (!code) {
+      this.say(this.unanswered ? "pair.no_terminal" : "pair.declined");
+      return 1;
+    }
+    const begun = await tell(this.paths, `connect ${JSON.stringify({ code })}`);
+    if (!begun?.attempt) {
+      this.say(begun?.error === "busy" ? "pair.busy" : "access.old");
+      return 1;
+    }
+    this.say("pair.window");
+    let live;
+    do {
+      await sleep(500);
+      live = await tell(this.paths, "status", { timeout: 5000 });
+    } while (live?.pairing?.attempt === begun.attempt && live.pairing.state === "open");
+    const state = live?.pairing?.attempt === begun.attempt ? live.pairing.state : "network";
+    if (state === "done") this.say("pair.done");
+    else if (state === "declined") this.say("pair.declined");
+    else this.say(`error.${PAIR_ERRORS.includes(state) ? state : "network"}`, { home: this.paths.home });
+    const { account } = readDevice(this.paths) || {};
+    if (state !== "done" && account) this.say("pair.still", { account });
+    return state === "done" ? 0 : 1;
+  }
+
+  async hosted() { return (await tell(this.paths, "status", { timeout: 3000 }))?.host === "desktop"; }
+
+  /** What this computer lets the chats do. Just Enter takes the first, any other word the least, "" stands for no answer. */
+  async first() {
+    const answer = await this.ask(say("access.first", this.lang));
+    return answer === null ? "" : { "": "all", 1: "all", 2: "folder", 3: "own" }[answer.trim()] || "own";
+  }
+
+  level(name) { return say(`level.${name || "none"}`, this.lang); }
+
+  /** The program that still works for the connection before this ends. One that does not is refused by the file (access.mjs). */
+  async quiet() {
+    if (!await tell(this.paths, "stop", { timeout: 5000 })) return;
+    for (let i = 0; i < 100 && await taken(this.paths); i += 1) await sleep(100);
+  }
+
+  get terminal() {
+    return new Terminal({ paths: this.paths, lang: this.lang, print: this.print, ask: this.ask, command: this.name });
+  }
+
+  access(rest) { return this.terminal.access(rest); }
+
+  folder(rest) { return this.terminal.folder(rest); }
+
+  asks() { return this.terminal.asks(); }
+
+  devices(rest) { return this.terminal.devices(rest); }
 
   async run() {
     if (!readDevice(this.paths)) {
@@ -208,18 +270,24 @@ class Cli {
       this.say("commands.usage");
       return 2;
     }
+    if (value === "on" && (appSetUp(this.paths) || await this.hosted())) {
+      const asked = await this.terminal.tell({ do: "ask", what: "commands", ids });
+      if (!asked || !this.terminal.well(asked)) return 1;
+      this.say("commands.window");
+      return 0;
+    }
     const sandbox = await sandboxReady();
     if (value) {
       for (const id of ids) {
-        const risky = value === "on" && sandbox && !commandsByDefault(id);
-        if (risky && !yes(await this.ask(say("commands.warn", this.lang)))) continue;
-        setCommands(this.paths, id, value === "on");
+        const risky = value === "on" && sandbox && !containedByDefault(id);
+        // Without that yes they are on all the same, and each one asks.
+        const alone = !risky || yes(await this.ask(say("commands.warn", this.lang)));
+        setCommands(this.paths, id, value === "off" ? false : alone || undefined);
       }
     }
     const own = readJson(this.paths.settings, {})?.commands || {};
     for (const id of ["claude", "chatgpt"]) {
-      const on = own[id] ?? commandsByDefault(id);
-      this.say(on && !sandbox ? "commands.none" : on ? "commands.on" : "commands.off", { name: NAMES[id] });
+      this.say({ contained: "commands.on", asks: "commands.asks" }[commandMode({ provider: id, sandbox, allowed: own[id] })] || "commands.off", { name: NAMES[id] });
     }
     if (value) this.say("commands.next");
     return 0;
@@ -272,7 +340,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "access", "folder", "asks", "devices", "commands", "doctor", "uninstall", "token", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);

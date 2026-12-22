@@ -9,6 +9,9 @@
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up
  *   signedout / crash / lost                those failures
+ *   edit    changes notes.txt, writes new/neu.txt and removes alt.txt in its folder; silent: with a command
+ *   allow   asks for a command, host for an address, page for one to read, choose asks the person;
+ *           the answer then says what came back
  *
  * Reading over the answer to such a question (connect/review.mjs), it marks two
  * places, or: quota (used up), logout (signed out), clean (no objection),
@@ -38,8 +41,8 @@ export class FakeSession {
     this.id = options.session || `fake-${sessions}`;
   }
 
-  async ask(text, emit, { attachments = [] } = {}) {
-    this.log.push({ ...this.options, text, attachments, id: this.id });
+  async ask(text, emit, { attachments = [], hold, there } = {}) {
+    this.log.push({ ...this.options, text, attachments, there, id: this.id });
     this.stopping = false;
     const question = text.split("</earlier_in_this_chat>").at(-1);
     const wants = (word) => question.includes(word);
@@ -82,6 +85,22 @@ export class FakeSession {
       tool({ name: "write", state: "succeeded", path: "ergebnis.csv" });
     }
     if (wants("huge")) fs.writeFileSync(path.join(this.options.workspace, "film.bin"), Buffer.alloc(5 * 1024 * 1024 + 1));
+    if (wants("edit")) {
+      const at = (name) => path.join(this.options.workspace, name);
+      const read = (name) => (fs.existsSync(at(name)) ? fs.readFileSync(at(name), "utf8") : null);
+      const before = { "notes.txt": read("notes.txt"), "new/neu.txt": read("new/neu.txt"), "alt.txt": read("alt.txt") };
+      fs.appendFileSync(at("notes.txt"), "from the answer\n");
+      fs.mkdirSync(at("new"), { recursive: true });
+      fs.writeFileSync(at("new/neu.txt"), "new\n");
+      fs.rmSync(at("alt.txt"), { force: true });
+      // A command that does the same is not reported.
+      if (!wants("silent")) emit({ k: "wrote", steps: Object.entries(before).filter(([name, was]) => was !== read(name)).map(([name, was]) => ({ path: at(name), was, text: read(name) })) });
+    }
+    const asked = [
+      ["allow", { command: "git push", why: "to publish", folder: "" }], ["host", { host: "example.org" }], ["page", { host: "example.org", page: true }],
+      ["choose", { question: "Which colour?", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: wants("several") }],
+    ].filter(([word]) => wants(word));
+    for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);
     say("Hello");
     if (wants("crash")) {
       this.alive = false;
@@ -117,7 +136,7 @@ export class FakeSession {
 
 export class FakeDriver {
   constructor(id, { signedIn = true, pace } = {}) {
-    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [] });
+    Object.assign(this, { id, signedIn, pace, log: [], forgotten: [], sessions: [] });
   }
 
   async look() {
@@ -145,5 +164,5 @@ export class FakeDriver {
 
   async logout() { this.signedIn = false; }
 
-  forget(folder) { this.forgotten.push(folder); }
+  forget(folder, sessions = []) { this.forgotten.push(folder); this.sessions.push(...sessions); }
 }

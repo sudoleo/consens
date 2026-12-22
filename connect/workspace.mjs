@@ -76,7 +76,7 @@ const samePlace = (a, b) => a.dev === b.dev && a.ino === b.ino;
  * one, so nothing can be exchanged in between. Windows has neither way; no
  * command ever runs there beside us, so looking before and after is enough.
  */
-function openNoLinks(folder, name, flags, mode) {
+export function openNoLinks(folder, name, flags, mode) {
   const { O_DIRECTORY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const full = path.join(folder, name);
   if (process.platform === "darwin") return fs.openSync(full, flags | NOFOLLOW_ANY | O_NONBLOCK, mode);

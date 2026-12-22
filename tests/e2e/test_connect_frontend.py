@@ -952,6 +952,28 @@ def test_claude_code_is_missing_or_too_old(browser, phase4_server):
         context.close()
 
 
+@pytest.mark.parametrize("copied", [False, True], ids=["closed", "copied"])
+def test_a_line_nobody_took_along_is_dropped(browser, phase4_server, copied):
+    computer = Computer(apps=APPS)
+    context, page = open_app(browser, phase4_server, computer, before="Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })")
+    try:
+        dialog = open_setup(page, "{ terminal: true }")
+        copy = dialog.get_by_role("button", name="Zeile kopieren")
+        expect(copy).to_be_enabled()
+        if copied:
+            copy.click()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        page.wait_for_timeout(300)
+        assert [path for method, path in computer.calls if method == "DELETE"] == ([] if copied else ["/agent/connect/pairings/p1"])
+        # The next window has a line that works.
+        open_setup(page, "{ terminal: true }")
+        expect(copy).to_be_enabled()
+        assert len([1 for method, path in computer.calls if method == "POST" and path.endswith("/pairings")]) == (1 if copied else 2)
+    finally:
+        context.close()
+
+
 def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer())
     try:
@@ -1337,7 +1359,7 @@ CARDS = {
     "device_offline": ("Dein Computer ist nicht erreichbar", ["Noch einmal versuchen", "Anderes Modell wählen"]),
     "signed_out": ("ChatGPT ist abgemeldet", ["So geht’s", "Noch einmal versuchen", "Anderes Modell wählen"]),
     "not_eligible": ("Dieses ChatGPT-Abo lässt sich hier nicht nutzen", ["Anderes Modell wählen"]),
-    "sandbox_unavailable": ("Kein geschützter Ordner auf diesem Computer", ["Anderes Modell wählen"]),
+    "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
     "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei.", ["Noch einmal versuchen"]),
     "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
