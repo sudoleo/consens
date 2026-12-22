@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 
 // connect/cli.mjs
-import fs17 from "node:fs";
-import path18 from "node:path";
+import fs18 from "node:fs";
+import path19 from "node:path";
 import { spawn as spawn5 } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -76,15 +76,10 @@ async function listen(paths, commands) {
   }
 }
 
-// connect/doctor.mjs
-import os8 from "node:os";
-
-// connect/pair.mjs
-import fs11 from "node:fs";
-import os7 from "node:os";
-import readline from "node:readline/promises";
-import tty from "node:tty";
-import { spawnSync as spawnSync3 } from "node:child_process";
+// connect/desktop.mjs
+import fs15 from "node:fs";
+import path16 from "node:path";
+import readline2 from "node:readline";
 
 // connect/api.mjs
 import { randomBytes as randomBytes4 } from "node:crypto";
@@ -815,12 +810,12 @@ var ChatStore = class {
       const [updated, id] = decode(cursor);
       rows = listed.filter((chat) => order({ updated_at: updated, id }, chat) < 0);
     }
-    const page2 = rows.slice(0, limit);
+    const page3 = rows.slice(0, limit);
     const more = rows.length > limit;
     return {
-      page: page2,
+      page: page3,
       has_more: more,
-      next_cursor: more ? encode([page2.at(-1).updated_at, page2.at(-1).id]) : null,
+      next_cursor: more ? encode([page3.at(-1).updated_at, page3.at(-1).id]) : null,
       pinned: cursor ? [] : listed.filter((chat) => chat.pinned_at).sort((a, b) => a.pinned_at < b.pinned_at ? 1 : -1)
     };
   }
@@ -1027,13 +1022,13 @@ var Api = class {
       ["GET", `/files/${chat}`, this.files],
       ["PUT", `/files/${chat}/([0-9a-f]{32})`, this.upload],
       ["GET", `/files/${chat}/([0-9a-f]{32})`, this.download]
-    ].map(([method, path19, handler]) => ({ method, path: new RegExp(`^${path19}$`), pattern: path19, handler }));
+    ].map(([method, path20, handler]) => ({ method, path: new RegExp(`^${path20}$`), pattern: path20, handler }));
   }
   /** The route for a request, or null. `bytes` is how much of a body it takes. */
   match(method, address2) {
-    const path19 = `/${String(address2).replace(/^\//, "")}`;
+    const path20 = `/${String(address2).replace(/^\//, "")}`;
     for (const route of this.routes) {
-      const found = route.method === method && route.path.exec(path19);
+      const found = route.method === method && route.path.exec(path20);
       if (found) return { ...route, params: found.slice(1), bytes: method === "PUT" ? MAX_FILE : method === "GET" ? 0 : JSON_LIMIT };
     }
     return null;
@@ -1620,9 +1615,9 @@ var Link = class {
     } else if (t === "refresh") this.on.refresh?.();
   }
   request(message) {
-    const { id, method, path: path19 } = message;
+    const { id, method, path: path20 } = message;
     if (!Number.isInteger(id) || this.exchanges.has(id)) return;
-    const route = this.api.match(method, path19);
+    const route = this.api.match(method, path20);
     const refusal = !route ? [404, "not_available"] : this.exchanges.size >= MAX_OPEN ? [429, "busy"] : message.length > route.bytes ? [413, "too_large"] : null;
     const exchange = new Exchange(this, id, route || { bytes: 0 }, message);
     this.exchanges.set(id, exchange);
@@ -2411,9 +2406,9 @@ function describe(item, workspace) {
     return { name: "edit", state, path: (item.changes || []).map((change) => shownPath(workspace, change.path)).join(", ") };
   }
   if (item.type === "webSearch") {
-    const page2 = item.action?.type === "openPage" || item.action?.type === "findInPage" ? item.action.url : "";
+    const page3 = item.action?.type === "openPage" || item.action?.type === "findInPage" ? item.action.url : "";
     const results = Array.isArray(item.results) ? item.results : [];
-    return page2 ? { name: "fetch", url: page2 } : { name: "search", query: item.query || item.action?.query || "", sources: webSources(results) };
+    return page3 ? { name: "fetch", url: page3 } : { name: "search", query: item.query || item.action?.query || "", sources: webSources(results) };
   }
   if (item.type === "imageView") return { name: "view", state: "succeeded", path: shownPath(workspace, item.path) };
   return null;
@@ -3200,6 +3195,9 @@ var GB = 1024 ** 3;
 var WARM_TOTAL = 12 * GB;
 var WARM_FREE = 3 * GB;
 var told = null;
+function setPower(mains) {
+  told = mains;
+}
 async function pluggedIn({ platform = process.platform, execute = run, supplies = "/sys/class/power_supply" } = {}) {
   if (told !== null) return told;
   if (platform === "darwin") return /'AC Power'/.test((await execute("/usr/bin/pmset", ["-g", "batt"], { timeout: 3e3 })).stdout);
@@ -3758,7 +3756,125 @@ var App = class {
   }
 };
 
+// connect/arrival.mjs
+import http2 from "node:http";
+import { randomBytes as randomBytes7, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+var LIFETIME = 10 * 6e4;
+var POLL = 25e3;
+var GOODBYE = 3e3;
+var same2 = (given, wanted) => {
+  const [a, b] = [Buffer.from(String(given || "")), Buffer.from(wanted)];
+  return a.length === b.length && timingSafeEqual2(a, b);
+};
+var WORDS = {
+  de: { wait: "Bestätige auf deinem Computer", over: "Du kannst dieses Fenster schließen", old: "Dieser Link gilt nicht mehr" },
+  en: { wait: "Confirm on your computer", over: "You can close this window", old: "This link is no longer valid" }
+};
+var page2 = (text, nonce, waiting) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>consens</title>
+<style nonce="${nonce}">:root{color-scheme:light dark}body{margin:0;height:100vh;display:grid;place-items:center;font:600 20px/1.3 system-ui;letter-spacing:-.01em;color:light-dark(#1d1d1f,#f5f5f7);background:light-dark(#fff,#050505)}</style>
+<p id="text" role="status">${text.now}</p>${waiting ? `<script nonce="${nonce}">
+const over = () => { document.getElementById("text").textContent = ${JSON.stringify(text.over)}; };
+const wait = () => fetch("/settled").then((answer) => answer.json()).then((end) => { if (end.to) location.replace(end.to); else if (end.over) over(); else wait(); }).catch(over);
+wait();
+</script>` : ""}`;
+var Arrival = class {
+  constructor({ base, lifetime = LIFETIME }) {
+    Object.assign(this, { base, lifetime, state: randomBytes7(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    this.code = new Promise((resolve, reject) => {
+      Object.assign(this, { take: resolve, refuse: reject });
+    });
+    this.code.catch(() => {
+    });
+  }
+  /** Resolves to the page to open in the browser. */
+  async start() {
+    this.server = http2.createServer((request, response) => this.answer(request, response));
+    await new Promise((resolve, reject) => {
+      this.server.once("error", reject);
+      this.server.listen(0, "127.0.0.1", resolve);
+    });
+    this.timer = setTimeout(() => this.settle({ over: true }), this.lifetime);
+    this.host = `127.0.0.1:${this.server.address().port}`;
+    return `${this.base}/app?connect=desktop&port=${this.server.address().port}&state=${this.state}`;
+  }
+  answer(request, response) {
+    const url = new URL(request.url, "http://127.0.0.1");
+    const ours = request.method === "GET" && request.headers.host === this.host;
+    if (ours && url.pathname === "/pair" && !this.taken && !this.end && same2(url.searchParams.get("state"), this.state)) {
+      this.taken = true;
+      this.take(url.searchParams.get("code") || "");
+      response.writeHead(303, { location: "/wait", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+      return;
+    }
+    if (ours && this.taken && url.pathname === "/settled") {
+      this.poll(response);
+      return;
+    }
+    const words = /^de/i.test(request.headers["accept-language"] || "") ? WORDS.de : WORDS.en;
+    const waiting = Boolean(ours && this.taken && url.pathname === "/wait");
+    const nonce = randomBytes7(16).toString("base64");
+    response.writeHead(waiting ? 200 : 400, {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'`
+    });
+    response.end(page2({ now: waiting ? words.wait : words.old, over: words.over }, nonce, waiting));
+  }
+  poll(response) {
+    const reply = () => {
+      clearTimeout(timer);
+      this.waiting.delete(reply);
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(this.end || {}));
+      if (this.end) this.close();
+    };
+    const timer = setTimeout(reply, this.end ? 0 : POLL);
+    this.waiting.add(reply);
+    response.on("close", () => {
+      clearTimeout(timer);
+      this.waiting.delete(reply);
+    });
+    if (this.end) reply();
+  }
+  /** `{to}` sends the browser on, `{over: true}` leaves it where it is. Afterwards nothing listens any more. */
+  settle(end) {
+    if (this.end) return;
+    this.end = end;
+    clearTimeout(this.timer);
+    this.refuse(Object.assign(new Error("over"), { code: "over" }));
+    for (const reply of [...this.waiting]) reply();
+    this.last = setTimeout(() => this.close(), this.taken ? GOODBYE : 0);
+  }
+  close() {
+    clearTimeout(this.last);
+    this.server.close();
+    this.server.closeIdleConnections();
+    setTimeout(() => this.server.closeAllConnections(), 1e3).unref();
+  }
+};
+
+// connect/log.mjs
+import fs11 from "node:fs";
+var LIMIT = 1024 * 1024;
+function logger(paths) {
+  privateDir(paths.home);
+  return (event, data = {}) => {
+    try {
+      if ((fs11.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs11.renameSync(paths.log, `${paths.log}.1`);
+      fs11.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
+`, { mode: 384 });
+    } catch {
+    }
+  };
+}
+
 // connect/pair.mjs
+import fs12 from "node:fs";
+import os7 from "node:os";
+import readline from "node:readline/promises";
+import tty from "node:tty";
+import { spawnSync as spawnSync3 } from "node:child_process";
 var BASE = "https://www.consens.io";
 function checkBase(value) {
   const url = new URL(value);
@@ -3782,7 +3898,7 @@ async function askTerminal(question) {
   let opened = false;
   if (!input.isTTY) {
     try {
-      input = new tty.ReadStream(fs11.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
+      input = new tty.ReadStream(fs12.openSync(process.platform === "win32" ? "\\\\.\\CONIN$" : "/dev/tty", "r"));
       opened = true;
     } catch {
       return null;
@@ -3860,339 +3976,10 @@ function readDevice(paths) {
   return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
 }
 
-// connect/programs.mjs
-import fs12 from "node:fs";
-import path13 from "node:path";
-import { createHash as createHash4 } from "node:crypto";
-import { Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-var CODEX = {
-  version: "0.179.0",
-  packages: {
-    "darwin-arm64": ["aarch64-apple-darwin", "JOzMa/uSwC1HH4qnyNtWF9Mr5cwjF1ZEyC+JlahIja13aBw8K1rEKdSJhYSUddG2aprUwlaIPHAtjs8QSQjnMg=="],
-    "darwin-x64": ["x86_64-apple-darwin", "k0UcN5+YNcOD7MsRSP8mhhKRid82/rRrsIRgEmxRv2rm6pek7rOQVFe7uwWyCLpQPQt+H2xpKC+u1oYSHaNSkQ=="],
-    "linux-arm64": ["aarch64-unknown-linux-musl", "lC8ru79BqsM45MgS5GD7oRYKucRp7KrKrSPkk9WMecOZPJ2M9HQc/RAHn7kujvevS5UDQG1d+eBAExAvL9jTzg=="],
-    "linux-x64": ["x86_64-unknown-linux-musl", "4+3scHuHLyLkwveuIEifTvBeNJq+P66Y1S/e/b6DhJ07egobs0yjfLqDt4eLgrKHqGjjZOZGPC7D6ExlGWBMqA=="],
-    "win32-arm64": ["aarch64-pc-windows-msvc", "qD1noukqopmXQG7PXztLkEGFQGVZGck+AsR5wOgyzHL3nmSHzTkD58IEh1eFwHCOuj4fYcTdLDno6lqc1d51hQ=="],
-    "win32-x64": ["x86_64-pc-windows-msvc", "+5PWoSzczP4pq5IiBTSSyQme0kbpYBRYqKbpZ8lxkH3InEa93WlHhYEAJ/yWem1zE2/YboHeF4hgoSC8Aj+mdg=="]
-  }
-};
-var PAUSES = [0, 1e3, 4e3];
-var CodexProgram = class {
-  constructor(dir, { pins = CODEX, platform = `${process.platform}-${process.arch}`, registry = "https://registry.npmjs.org", fetch: request = globalThis.fetch, pauses = PAUSES } = {}) {
-    Object.assign(this, { dir, pins, platform, registry, request, pauses });
-    this.working = null;
-  }
-  get folder() {
-    return path13.join(this.dir, `codex-${this.pins.version}`);
-  }
-  get command() {
-    const [triple] = this.pins.packages[this.platform] || [];
-    const file = triple && path13.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
-    return file && fs12.existsSync(file) ? file : null;
-  }
-  /** The program's path. The first call downloads it, about 150 MB. */
-  ensure() {
-    if (this.command) return Promise.resolve(this.command);
-    this.working ||= this.install().finally(() => {
-      this.working = null;
-    });
-    return this.working;
-  }
-  async install() {
-    const [, checksum] = this.pins.packages[this.platform] || [];
-    if (!checksum) throw Object.assign(new Error("platform"), { code: "provider_error" });
-    privateDir(this.dir);
-    const work2 = fs12.mkdtempSync(path13.join(this.dir, "new-"));
-    try {
-      const archive = path13.join(work2, "codex.tgz");
-      await this.download(archive, checksum);
-      const folder = privateDir(path13.join(work2, "content"));
-      const { code } = await run(system("tar"), ["-xzf", archive, "-C", folder], { timeout: 18e4 });
-      if (code !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
-      fs12.rmSync(this.folder, { recursive: true, force: true });
-      replace(folder, this.folder);
-      if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
-      for (const name of fs12.readdirSync(this.dir)) {
-        if (name.startsWith("codex-") && path13.join(this.dir, name) !== this.folder) sweep(path13.join(this.dir, name));
-      }
-      return this.command;
-    } finally {
-      sweep(work2);
-    }
-  }
-  async download(target, checksum) {
-    const url = `${this.registry}/@openai/codex/-/codex-${this.pins.version}-${this.platform}.tgz`;
-    let failure;
-    for (const pause of this.pauses) {
-      if (pause) await new Promise((resolve) => {
-        setTimeout(resolve, pause);
-      });
-      try {
-        const response = await this.request(url, { signal: AbortSignal.timeout(15 * 6e4) });
-        if (!response.ok || !response.body) throw new Error(`status ${response.status}`);
-        const hash = createHash4("sha512");
-        const measure = new Transform({
-          transform(chunk, _encoding, done) {
-            hash.update(chunk);
-            done(null, chunk);
-          }
-        });
-        await pipeline(response.body, measure, fs12.createWriteStream(target, { mode: 384 }));
-        if (hash.digest("base64") === checksum) return;
-        failure = new Error("checksum");
-      } catch (error) {
-        failure = error;
-      }
-    }
-    throw Object.assign(new Error("download", { cause: failure }), { code: failure.message === "checksum" ? "provider_error" : "provider_busy" });
-  }
-};
-
-// connect/doctor.mjs
-var NAMES = { claude: "Claude", chatgpt: "ChatGPT" };
-async function sleepMinutes({ platform = process.platform, execute = run } = {}) {
-  if (platform === "darwin") {
-    const { stdout: stdout2 } = await execute("/usr/bin/pmset", ["-g", "custom"], { timeout: 5e3 });
-    const plugged = stdout2.split(/^AC Power:/m)[1]?.split(/^\S/m)[0] || "";
-    const found = /^\s*sleep\s+(\d+)/m.exec(plugged);
-    return found ? Number(found[1]) : null;
-  }
-  if (platform === "win32") {
-    const { stdout: stdout2 } = await execute(system("powercfg"), ["/query", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE"], { timeout: 5e3 });
-    const values = [...stdout2.matchAll(/0x([0-9a-f]{8})/gi)].map((match) => Number.parseInt(match[1], 16));
-    return values.length >= 2 ? Math.round(values.at(-2) / 60) : null;
-  }
-  const kind = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-type"], { timeout: 5e3 });
-  if (kind.code !== 0) return null;
-  if (/nothing/.test(kind.stdout)) return 0;
-  const { stdout } = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-timeout"], { timeout: 5e3 });
-  const seconds = Number(/(\d+)\s*$/.exec(stdout)?.[1]);
-  return Number.isFinite(seconds) ? Math.round(seconds / 60) : null;
-}
-async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
-  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os8.type()} ${os8.release()} ${process.arch}` }]];
-  const device = readDevice(paths);
-  const live = await tell(paths, "status", { timeout: 5e3 });
-  if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
-  else if (!live) found.push([false, "stopped"]);
-  else {
-    found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
-    found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
-  }
-  if (!live?.online) {
-    const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(1e4) }).then((answer) => answer.status < 500, () => false);
-    found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);
-  }
-  const own = drivers || { claude: new RealClaude({ paths }), chatgpt: new RealChatGPT({ paths, program: new CodexProgram(paths.programs) }) };
-  for (const [id, driver] of Object.entries(own)) {
-    const state = await driver.look().catch(() => ({ state: "error", detail: "provider_error" }));
-    found.push([state.state === "ready", ...describe2(id, state)]);
-  }
-  const shielded = await sandbox();
-  found.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
-  if (!shielded && process.platform === "linux") found.push([null, "doctor.sandbox_linux"]);
-  const sleeps = await minutes().catch(() => null);
-  if (sleeps !== null) found.push(sleeps ? [null, "doctor.sleep", { minutes: sleeps }] : [null, "doctor.no_sleep"]);
-  if (process.platform === "darwin") found.push([null, "doctor.lid"]);
-  return found;
-}
-function describe2(id, { state, detail, account }) {
-  const values = { name: NAMES[id], account: account ? `, ${account}` : "", detail };
-  if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
-  if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];
-  return [`state.${state}`, values];
-}
-
-// connect/log.mjs
-import fs13 from "node:fs";
-var LIMIT = 1024 * 1024;
-function logger(paths) {
-  privateDir(paths.home);
-  return (event, data = {}) => {
-    try {
-      if ((fs13.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT) fs13.renameSync(paths.log, `${paths.log}.1`);
-      fs13.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
-`, { mode: 384 });
-    } catch {
-    }
-  };
-}
-
-// connect/service.mjs
-import fs14 from "node:fs";
-import os9 from "node:os";
-import path14 from "node:path";
-var LABEL = "io.consens.connect";
-var UNIT = "consens-connect.service";
-var TASK = "consens-connect";
-var xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
-var quoted = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
-function launchAgent({ command: command2, home }) {
-  const args = command2.map((part) => `    <string>${xml(part)}</string>`).join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>${LABEL}</string>
-  <key>ProgramArguments</key>
-  <array>
-${args}
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict><key>CONSENS_HOME</key><string>${xml(home)}</string></dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-  <key>ThrottleInterval</key><integer>10</integer>
-  <key>ProcessType</key><string>Interactive</string>
-</dict>
-</plist>
-`;
-}
-function systemdUnit({ command: command2, home }) {
-  return `[Unit]
-Description=consens connect
-StartLimitIntervalSec=0
-
-[Service]
-ExecStart=${command2.map(quoted).join(" ")}
-Environment=${quoted(`CONSENS_HOME=${home}`)}
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-`;
-}
-function windowsTask({ command: command2, home, user }) {
-  const [program, ...args] = command2;
-  const line = ["--headless", program, ...args, "--home", home].map((part) => /[\s"]/.test(part) ? `"${part}"` : part).join(" ");
-  return `<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
-  </Settings>
-  <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>${xml(line)}</Arguments></Exec></Actions>
-</Task>
-`;
-}
-var Service = class {
-  constructor({ paths, command: command2, home = os9.homedir(), platform = process.platform, execute = run, uid = process.getuid?.() }) {
-    Object.assign(this, { paths, command: command2, home, platform, execute, uid });
-  }
-  get file() {
-    if (this.platform === "darwin") return path14.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
-    if (this.platform === "linux") return path14.join(this.home, ".config", "systemd", "user", UNIT);
-    return path14.join(this.paths.home, "service.xml");
-  }
-  async call(...command2) {
-    const [program, ...args] = command2;
-    return (await this.execute(program, args, { timeout: 2e4 })).code === 0;
-  }
-  /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
-  async install() {
-    const options2 = { command: this.command, home: this.paths.home };
-    fs14.mkdirSync(path14.dirname(this.file), { recursive: true });
-    if (this.platform === "darwin") {
-      fs14.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
-      await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
-      for (let i = 0; i < 10; i += 1) {
-        if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
-        await new Promise((resolve) => {
-          setTimeout(resolve, 300);
-        });
-      }
-      return false;
-    }
-    if (this.platform === "linux") {
-      fs14.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
-      return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
-    }
-    const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os9.userInfo().username}` : os9.userInfo().username;
-    fs14.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
-    await this.call(system("schtasks"), "/End", "/TN", TASK);
-    return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
-  }
-  async remove() {
-    if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
-    else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
-    else {
-      await this.call(system("schtasks"), "/End", "/TN", TASK);
-      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
-    }
-    fs14.rmSync(this.file, { force: true });
-    if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
-  }
-  installed() {
-    return fs14.existsSync(this.file);
-  }
-  /** The system keeps one service per person, so it may belong to an installation in another folder. */
-  ours() {
-    if (!this.installed()) return false;
-    const { home } = this.paths;
-    return this.platform === "win32" || fs14.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
-  }
-};
-
-// connect/uninstall.mjs
-import fs15 from "node:fs";
-import path15 from "node:path";
-import { spawn as spawn3 } from "node:child_process";
-function forgetChats(paths, claude) {
-  for (const account of folders(paths.accounts)) {
-    for (const chat of folders(path15.join(paths.accounts, account, "chats"))) {
-      const folder = readJson(path15.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
-      if (!folder) continue;
-      claude.forget(folder);
-      removeEmptyWorkspace(folder);
-    }
-  }
-}
-var folders = (dir) => {
-  try {
-    return fs15.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  } catch {
-    return [];
-  }
-};
-var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path15.join(paths.accounts, account, "chats")).length, 0);
-async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn3 }) {
-  await service.remove();
-  await tell(paths, "stop", { timeout: 5e3 });
-  for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
-    setTimeout(resolve, 100);
-  });
-  const signedIn = Boolean(account.record()?.refresh_token);
-  const revoked = signedIn ? await account.signOut().catch(() => false) : true;
-  if (chats) forgetChats(paths, claude);
-  dropTmp(paths);
-  const left = [];
-  for (const name of fs15.existsSync(paths.home) ? fs15.readdirSync(paths.home) : []) {
-    if (!chats && name === path15.basename(paths.accounts)) continue;
-    try {
-      fs15.rmSync(path15.join(paths.home, name), { recursive: true, force: true });
-    } catch {
-      left.push(path15.join(paths.home, name));
-    }
-  }
-  if (!left.length && chats) fs15.rmSync(paths.home, { recursive: true, force: true });
-  if (left.length && platform === "win32") {
-    const list = left.concat(chats ? [paths.home] : []).map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
-    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
-  }
-  return { signedIn, revoked };
-}
-
 // connect/update.mjs
-import fs16 from "node:fs";
-import path16 from "node:path";
-import { createHash as createHash5, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
+import fs13 from "node:fs";
+import path13 from "node:path";
+import { createHash as createHash4, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
 
 // connect/release-key.mjs
 var RELEASE_KEY = "";
@@ -4229,10 +4016,10 @@ var Updater = class {
   } }) {
     Object.assign(this, { base, key, version, request, log });
     this.dir = paths.app;
-    this.stateFile = path16.join(this.dir, "current.json");
+    this.stateFile = path13.join(this.dir, "current.json");
   }
   file(version) {
-    return path16.join(this.dir, "versions", `${version}.mjs`);
+    return path13.join(this.dir, "versions", `${version}.mjs`);
   }
   get state() {
     return readJson(this.stateFile, {}) || {};
@@ -4256,8 +4043,8 @@ var Updater = class {
       const { refused, refused_at: refusedAt } = this.state;
       if (!newer(version, this.version) || refused === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
-      if (bytes.length !== size || createHash5("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
-      privateDir(path16.dirname(this.file(version)));
+      if (bytes.length !== size || createHash4("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
+      privateDir(path13.dirname(this.file(version)));
       writePrivate(this.file(version), bytes);
       writeJson(this.stateFile, { version, previous: this.version, trial: true });
       this.log("update_ready", { version });
@@ -4272,9 +4059,9 @@ var Updater = class {
     const { state } = this;
     if (!state.trial || state.version !== this.version) return;
     writeJson(this.stateFile, { version: state.version, previous: state.previous });
-    writePrivate(path16.join(this.dir, "consens-connect.mjs"), fs16.readFileSync(this.file(state.version)));
-    for (const name of fs16.readdirSync(path16.join(this.dir, "versions"))) {
-      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs16.rmSync(path16.join(this.dir, "versions", name), { force: true });
+    writePrivate(path13.join(this.dir, "consens-connect.mjs"), fs13.readFileSync(this.file(state.version)));
+    for (const name of fs13.readdirSync(path13.join(this.dir, "versions"))) {
+      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs13.rmSync(path13.join(this.dir, "versions", name), { force: true });
     }
   }
   back() {
@@ -4288,7 +4075,7 @@ var Updater = class {
 async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
   for (; ; ) {
     const { version, trial } = updater.state;
-    const own = version && fs16.existsSync(updater.file(version)) ? version : null;
+    const own = version && fs13.existsSync(updater.file(version)) ? version : null;
     const child = start(own);
     let timer;
     const late = trial && own ? new Promise((resolve) => {
@@ -4315,13 +4102,104 @@ async function supervise({ updater, start, trialTime = 3 * 6e4 }) {
 }
 
 // connect/work.mjs
-import os10 from "node:os";
-import path17 from "node:path";
-import { spawn as spawn4 } from "node:child_process";
+import os8 from "node:os";
+import path15 from "node:path";
+import { spawn as spawn3 } from "node:child_process";
+
+// connect/programs.mjs
+import fs14 from "node:fs";
+import path14 from "node:path";
+import { createHash as createHash5 } from "node:crypto";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+var CODEX = {
+  version: "0.179.0",
+  packages: {
+    "darwin-arm64": ["aarch64-apple-darwin", "JOzMa/uSwC1HH4qnyNtWF9Mr5cwjF1ZEyC+JlahIja13aBw8K1rEKdSJhYSUddG2aprUwlaIPHAtjs8QSQjnMg=="],
+    "darwin-x64": ["x86_64-apple-darwin", "k0UcN5+YNcOD7MsRSP8mhhKRid82/rRrsIRgEmxRv2rm6pek7rOQVFe7uwWyCLpQPQt+H2xpKC+u1oYSHaNSkQ=="],
+    "linux-arm64": ["aarch64-unknown-linux-musl", "lC8ru79BqsM45MgS5GD7oRYKucRp7KrKrSPkk9WMecOZPJ2M9HQc/RAHn7kujvevS5UDQG1d+eBAExAvL9jTzg=="],
+    "linux-x64": ["x86_64-unknown-linux-musl", "4+3scHuHLyLkwveuIEifTvBeNJq+P66Y1S/e/b6DhJ07egobs0yjfLqDt4eLgrKHqGjjZOZGPC7D6ExlGWBMqA=="],
+    "win32-arm64": ["aarch64-pc-windows-msvc", "qD1noukqopmXQG7PXztLkEGFQGVZGck+AsR5wOgyzHL3nmSHzTkD58IEh1eFwHCOuj4fYcTdLDno6lqc1d51hQ=="],
+    "win32-x64": ["x86_64-pc-windows-msvc", "+5PWoSzczP4pq5IiBTSSyQme0kbpYBRYqKbpZ8lxkH3InEa93WlHhYEAJ/yWem1zE2/YboHeF4hgoSC8Aj+mdg=="]
+  }
+};
+var PAUSES = [0, 1e3, 4e3];
+var CodexProgram = class {
+  constructor(dir, { pins = CODEX, platform = `${process.platform}-${process.arch}`, registry = "https://registry.npmjs.org", fetch: request = globalThis.fetch, pauses = PAUSES } = {}) {
+    Object.assign(this, { dir, pins, platform, registry, request, pauses });
+    this.working = null;
+  }
+  get folder() {
+    return path14.join(this.dir, `codex-${this.pins.version}`);
+  }
+  get command() {
+    const [triple] = this.pins.packages[this.platform] || [];
+    const file = triple && path14.join(this.folder, "package", "vendor", triple, "bin", process.platform === "win32" ? "codex.exe" : "codex");
+    return file && fs14.existsSync(file) ? file : null;
+  }
+  /** The program's path. The first call downloads it, about 150 MB. */
+  ensure() {
+    if (this.command) return Promise.resolve(this.command);
+    this.working ||= this.install().finally(() => {
+      this.working = null;
+    });
+    return this.working;
+  }
+  async install() {
+    const [, checksum] = this.pins.packages[this.platform] || [];
+    if (!checksum) throw Object.assign(new Error("platform"), { code: "provider_error" });
+    privateDir(this.dir);
+    const work2 = fs14.mkdtempSync(path14.join(this.dir, "new-"));
+    try {
+      const archive = path14.join(work2, "codex.tgz");
+      await this.download(archive, checksum);
+      const folder = privateDir(path14.join(work2, "content"));
+      const { code } = await run(system("tar"), ["-xzf", archive, "-C", folder], { timeout: 18e4 });
+      if (code !== 0) throw Object.assign(new Error("unpack"), { code: "provider_error" });
+      fs14.rmSync(this.folder, { recursive: true, force: true });
+      replace(folder, this.folder);
+      if (!this.command) throw Object.assign(new Error("content"), { code: "provider_error" });
+      for (const name of fs14.readdirSync(this.dir)) {
+        if (name.startsWith("codex-") && path14.join(this.dir, name) !== this.folder) sweep(path14.join(this.dir, name));
+      }
+      return this.command;
+    } finally {
+      sweep(work2);
+    }
+  }
+  async download(target, checksum) {
+    const url = `${this.registry}/@openai/codex/-/codex-${this.pins.version}-${this.platform}.tgz`;
+    let failure;
+    for (const pause of this.pauses) {
+      if (pause) await new Promise((resolve) => {
+        setTimeout(resolve, pause);
+      });
+      try {
+        const response = await this.request(url, { signal: AbortSignal.timeout(15 * 6e4) });
+        if (!response.ok || !response.body) throw new Error(`status ${response.status}`);
+        const hash = createHash5("sha512");
+        const measure = new Transform({
+          transform(chunk, _encoding, done) {
+            hash.update(chunk);
+            done(null, chunk);
+          }
+        });
+        await pipeline(response.body, measure, fs14.createWriteStream(target, { mode: 384 }));
+        if (hash.digest("base64") === checksum) return;
+        failure = new Error("checksum");
+      } catch (error) {
+        failure = error;
+      }
+    }
+    throw Object.assign(new Error("download", { cause: failure }), { code: failure.message === "checksum" ? "provider_error" : "provider_busy" });
+  }
+};
+
+// connect/work.mjs
 var LOOK_FOR_IDLE = 3e4;
 var ASK_AGAIN = 24 * 60 * 6e4;
 var ALREADY = 3;
-function openPage(url, start = spawn4) {
+function openPage(url, start = spawn3) {
   const [program, args] = process.platform === "darwin" ? ["/usr/bin/open", [url]] : process.platform === "win32" ? [system("rundll32"), ["url.dll,FileProtocolHandler", url]] : ["xdg-open", [url]];
   return new Promise((resolve, reject) => {
     const child = start(program, args, { stdio: "ignore", detached: true, windowsHide: true });
@@ -4334,7 +4212,7 @@ function openPage(url, start = spawn4) {
 }
 function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path17.join(os10.homedir(), ".local", "bin")];
+  const more = ["/opt/homebrew/bin", "/usr/local/bin", path15.join(os8.homedir(), ".local", "bin")];
   const known2 = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
   process.env.PATH = [...known2, ...more.filter((dir) => !known2.includes(dir))].join(":");
 }
@@ -4424,6 +4302,573 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
   return code;
 }
 
+// connect/desktop.mjs
+var COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "quit"];
+var PATIENCE = 1e4;
+var CHAT = /^[0-9a-f]{32}$/;
+var Desktop = class {
+  constructor({ paths, entry, base, service, drivers, send, open = openPage, log = logger(paths), patience = PATIENCE, app = {} }) {
+    Object.assign(this, { paths, base: checkBase(base), service, send, open, log, patience, options: app });
+    this.drivers = drivers || realDrivers({ paths, log, entry });
+    this.app = null;
+    this.attempt = null;
+    this.outdated = false;
+    this.newest = "";
+    this.revoked = false;
+    this.said = "";
+    this.ended = new Promise((resolve) => {
+      this.finish = resolve;
+    });
+    this.order = Promise.resolve();
+  }
+  /** Resolves to false when another desktop app is at work here already. */
+  async start() {
+    const other = await tell(this.paths, "status", { timeout: 3e3 });
+    if (other?.host === "desktop") return false;
+    if (this.service.ours()) await this.service.remove();
+    if (other) {
+      await tell(this.paths, "stop", { timeout: 5e3 });
+      for (let i = 0; i < 100 && await tell(this.paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
+        setTimeout(resolve, 100);
+      });
+    }
+    this.door = await listen(this.paths, {
+      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), allowed: this.app?.providers.allowed || [], providers: this.app?.providers.states || {} }),
+      login: () => {
+        this.app?.providers.login();
+        return { started: Boolean(this.app) };
+      },
+      logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
+      refresh: async () => {
+        await this.app?.providers.seen();
+        return {};
+      },
+      // `consens-connect pair` in a terminal has written another connection.
+      reload: async () => {
+        await this.close();
+        this.begin();
+        return {};
+      },
+      stop: () => {
+        setTimeout(() => this.finish(0), 50);
+        return {};
+      }
+    });
+    if (!this.door) return false;
+    this.log("started", { version: VERSION, host: "desktop" });
+    this.begin();
+    return true;
+  }
+  get paused() {
+    return readJson(this.paths.settings, {})?.paused === true;
+  }
+  set paused(value) {
+    if (value === this.paused) return;
+    const { paused: _, ...settings } = readJson(this.paths.settings, {}) || {};
+    writeJson(this.paths.settings, value ? { ...settings, paused: true } : settings);
+  }
+  /** The line and the plans, if this computer is connected and not paused. */
+  begin() {
+    this.device = readDevice(this.paths);
+    this.outdated = false;
+    if (this.device && !this.paused && !this.app) {
+      this.app = new App({
+        paths: this.paths,
+        device: this.device,
+        drivers: this.drivers,
+        log: this.log,
+        // The app holds the computer awake itself, which costs no further program.
+        awake: { hold: () => () => {
+        } },
+        onChange: () => this.tell(),
+        onWelcome: ({ version }) => this.welcome(version),
+        onBye: (reason) => this.bye(reason),
+        ...this.options
+      });
+      this.app.start();
+      this.lookForClaude();
+    }
+    this.tell();
+  }
+  async close(reason = "cancelled") {
+    const { app } = this;
+    if (!app) return;
+    app.runs.stopAll(reason);
+    for (let i = 0; i < 60 && !app.runs.idle; i += 1) await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 100);
+    });
+    app.onChange = () => {
+    };
+    app.stop();
+    this.app = null;
+  }
+  welcome(version) {
+    this.outdated = false;
+    this.newest = newer(version, VERSION) ? version : "";
+    this.tell();
+  }
+  bye(reason) {
+    if (reason === "update_required") this.outdated = true;
+    if (reason === "revoked") {
+      this.revoked = true;
+      forgetToken(this.paths);
+      this.then(async () => {
+        await this.close("device_offline");
+        this.begin();
+      });
+    }
+    this.tell();
+  }
+  /** The user's own shell knows places that an app started by the system does not. */
+  async lookForClaude() {
+    if (process.platform === "win32" || await findClaude({ hint: readJson(this.paths.settings, {})?.claude })) return;
+    const { stdout } = await run(process.env.SHELL || "/bin/zsh", ["-ilc", "command -v claude"], { timeout: 5e3 });
+    const found = stdout.trim().split("\n").at(-1);
+    if (!path16.isAbsolute(found || "") || !fs15.existsSync(found)) return;
+    writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: found });
+    this.app?.providers.refresh("claude");
+  }
+  connection() {
+    if (!this.device) return "disconnected";
+    if (!this.app) return "paused";
+    if (this.outdated) return "update";
+    const { link, farewell, downSince, providers } = this.app;
+    if (!link.up) {
+      if (farewell === "disabled") return "disabled";
+      const left = this.patience - (Date.now() - downSince);
+      clearTimeout(this.later);
+      if (left > 0) this.later = setTimeout(() => this.tell(), left + 20);
+      return left > 0 ? "connecting" : "offline";
+    }
+    const states = providers.allowed.map((id) => providers.looked[id] ? providers.states[id].state : "");
+    if (states.includes("ready")) return "ready";
+    if (states.includes("")) return "connecting";
+    return states.includes("limited") ? "limited" : "signed_out";
+  }
+  state() {
+    const { app, attempt } = this;
+    const connection = this.connection();
+    return {
+      version: VERSION,
+      language: language(),
+      connection,
+      account: this.device?.account || "",
+      revoked: !this.device && this.revoked,
+      // Never connected before: the app may begin by itself.
+      fresh: !this.device && !fs15.existsSync(this.paths.device),
+      running: [...app?.runs.running.values() || []].map(({ chat, provider, startedAt }) => {
+        const { title, temporary } = app.store.get(chat) || {};
+        return { chat, provider, since: startedAt, title: temporary ? "" : title || "" };
+      }),
+      limited: connection !== "limited" ? null : this.limit(),
+      pairing: attempt && { step: attempt.step, account: attempt.account, error: attempt.error },
+      newest: this.newest
+    };
+  }
+  /** Which plan is used up, and until when if its provider said so. */
+  limit() {
+    const { allowed, states } = this.app.providers;
+    const used = allowed.filter((id) => states[id].state === "limited").map((id) => {
+      const times = states[id].usage.filter((entry) => entry.used >= 1 && entry.resets_at).map((entry) => Date.parse(entry.resets_at));
+      return { provider: id, until: times.length ? Math.max(...times) : null };
+    });
+    return used.sort((a, b) => (a.until ?? Infinity) - (b.until ?? Infinity))[0] || null;
+  }
+  tell() {
+    if (this.telling) return;
+    this.telling = setImmediate(() => {
+      this.telling = null;
+      const text = JSON.stringify(this.state());
+      if (text === this.said) return;
+      this.said = text;
+      this.send(text);
+    });
+  }
+  /** One after the other: a pause must not meet a connection that is just being made. */
+  then(work2) {
+    this.order = this.order.then(work2).catch((error) => this.log("desktop_failed", { error: error.code || error.name }));
+    return this.order;
+  }
+  receive(line) {
+    const [command2, value] = String(line).trim().split(" ");
+    if (command2 === "stop_run" && CHAT.test(value || "")) {
+      const answer = this.app?.runs.running.get(value);
+      if (answer) this.app.runs.stop(value, answer.request);
+    } else if (command2 === "power") setPower(value === "mains");
+    else if (COMMANDS.includes(command2)) return this[command2]();
+    return void 0;
+  }
+  /** Opens consens in the browser and waits there for the code. Resolves when the attempt is over. */
+  async connect() {
+    if (this.device) return;
+    if (this.attempt?.step === "browser") {
+      await this.open(this.attempt.url);
+      return;
+    }
+    if (this.attempt && this.attempt.step !== "failed") return;
+    const arrival = new Arrival({ base: this.base, ...this.options.lifetime ? { lifetime: this.options.lifetime } : {} });
+    const attempt = { arrival, step: "browser", account: "", error: "", decide: () => {
+    } };
+    const now2 = (change) => {
+      Object.assign(attempt, change);
+      this.tell();
+    };
+    this.attempt = attempt;
+    this.revoked = false;
+    try {
+      attempt.url = await arrival.start();
+      this.tell();
+      await this.open(attempt.url);
+      const code = await arrival.code;
+      now2({ step: "checking" });
+      const device = await pair({
+        paths: this.paths,
+        code: code || "-",
+        base: this.base,
+        ask: async () => null,
+        confirm: (account) => this.attempt === attempt ? new Promise((resolve) => {
+          now2({ step: "confirm", account, decide: resolve });
+        }) : false
+      });
+      if (this.attempt !== attempt) return;
+      if (!device) {
+        this.attempt = null;
+        arrival.settle({ over: true });
+      } else {
+        this.log("paired", {});
+        this.paused = false;
+        await this.then(() => {
+          this.attempt = null;
+          this.begin();
+        });
+        arrival.settle({ to: `${this.base}/app?connect=done` });
+      }
+    } catch (error) {
+      arrival.settle({ over: true });
+      if (this.attempt !== attempt) return;
+      if (error.code === "over") this.attempt = null;
+      else now2({ step: "failed", error: ["invalid_code", "too_many_computers", "rate_limited"].includes(error.code) ? error.code : "network" });
+      this.log("pairing_failed", { code: error.code || error.name });
+    }
+    this.tell();
+  }
+  confirm() {
+    if (this.attempt?.step !== "confirm") return;
+    this.attempt.step = "connecting";
+    this.tell();
+    this.attempt.decide(true);
+  }
+  /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
+  decline() {
+    const { attempt } = this;
+    if (!attempt || attempt.step === "connecting") return;
+    this.attempt = null;
+    attempt.decide(false);
+    attempt.arrival.settle({ over: true });
+    this.tell();
+  }
+  /** Stays until the person ends it, also over a restart. */
+  pause() {
+    return this.then(async () => {
+      if (!this.device) return;
+      this.paused = true;
+      await this.close();
+      this.tell();
+    });
+  }
+  resume() {
+    return this.then(() => {
+      this.paused = false;
+      this.begin();
+    });
+  }
+  /** Works without consens as well: what is forgotten here cannot connect any more. */
+  disconnect() {
+    return this.then(async () => {
+      if (!this.device) return;
+      const { base, token } = this.device;
+      await this.close();
+      forgetToken(this.paths);
+      this.begin();
+      await fetch(`${base}/connect/device`, { method: "DELETE", headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.timeout(1e4) }).catch(() => {
+      });
+    });
+  }
+  folder() {
+    fs15.mkdirSync(this.paths.files, { recursive: true });
+    return this.open(this.paths.files);
+  }
+  web() {
+    return this.open(`${this.device?.base || this.base}/app`);
+  }
+  /** The page that shows each plan with "ready" or "sign in". */
+  signin() {
+    return this.open(`${this.device?.base || this.base}/app?connect=done`);
+  }
+  /** The menu is open: what it says about the plans should be true. */
+  seen() {
+    return this.app?.providers.seen();
+  }
+  download() {
+    return this.open(`${this.device?.base || this.base}/app?connect=desktop-update`);
+  }
+  quit() {
+    this.finish(0);
+  }
+  async stop() {
+    clearTimeout(this.later);
+    this.attempt?.arrival.settle({ over: true });
+    this.app?.stop();
+    this.door?.close();
+  }
+};
+async function desktop({ input = process.stdin, output = process.stdout, ...options2 }) {
+  widenPath();
+  const program = new Desktop({ ...options2, send: (text) => output.write(`${text}
+`) });
+  output.on("error", () => {
+  });
+  if (!await program.start()) return ALREADY;
+  const lines = readline2.createInterface({ input });
+  lines.on("line", (line) => Promise.resolve(program.receive(line)).catch((error) => program.log("desktop_failed", { error: error.code || error.name })));
+  lines.on("close", () => program.finish(0));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => program.finish(0));
+  process.on("unhandledRejection", (error) => program.log("error", { error: error?.code || error?.name }));
+  const code = await program.ended;
+  await program.stop();
+  program.log("ended", { code });
+  return code;
+}
+
+// connect/doctor.mjs
+import os9 from "node:os";
+var NAMES = { claude: "Claude", chatgpt: "ChatGPT" };
+async function sleepMinutes({ platform = process.platform, execute = run } = {}) {
+  if (platform === "darwin") {
+    const { stdout: stdout2 } = await execute("/usr/bin/pmset", ["-g", "custom"], { timeout: 5e3 });
+    const plugged = stdout2.split(/^AC Power:/m)[1]?.split(/^\S/m)[0] || "";
+    const found = /^\s*sleep\s+(\d+)/m.exec(plugged);
+    return found ? Number(found[1]) : null;
+  }
+  if (platform === "win32") {
+    const { stdout: stdout2 } = await execute(system("powercfg"), ["/query", "SCHEME_CURRENT", "SUB_SLEEP", "STANDBYIDLE"], { timeout: 5e3 });
+    const values = [...stdout2.matchAll(/0x([0-9a-f]{8})/gi)].map((match) => Number.parseInt(match[1], 16));
+    return values.length >= 2 ? Math.round(values.at(-2) / 60) : null;
+  }
+  const kind = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-type"], { timeout: 5e3 });
+  if (kind.code !== 0) return null;
+  if (/nothing/.test(kind.stdout)) return 0;
+  const { stdout } = await execute("gsettings", ["get", "org.gnome.settings-daemon.plugins.power", "sleep-inactive-ac-timeout"], { timeout: 5e3 });
+  const seconds = Number(/(\d+)\s*$/.exec(stdout)?.[1]);
+  return Number.isFinite(seconds) ? Math.round(seconds / 60) : null;
+}
+async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
+  const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os9.type()} ${os9.release()} ${process.arch}` }]];
+  const device = readDevice(paths);
+  const live = await tell(paths, "status", { timeout: 5e3 });
+  if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
+  else if (!live) found.push([false, "stopped"]);
+  else {
+    found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
+    found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
+  }
+  if (!live?.online) {
+    const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(1e4) }).then((answer) => answer.status < 500, () => false);
+    found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);
+  }
+  const own = drivers || { claude: new RealClaude({ paths }), chatgpt: new RealChatGPT({ paths, program: new CodexProgram(paths.programs) }) };
+  for (const [id, driver] of Object.entries(own)) {
+    const state = await driver.look().catch(() => ({ state: "error", detail: "provider_error" }));
+    found.push([state.state === "ready", ...describe2(id, state)]);
+  }
+  const shielded = await sandbox();
+  found.push([shielded, shielded ? "doctor.sandbox" : "doctor.no_sandbox"]);
+  if (!shielded && process.platform === "linux") found.push([null, "doctor.sandbox_linux"]);
+  const sleeps = await minutes().catch(() => null);
+  if (sleeps !== null) found.push(sleeps ? [null, "doctor.sleep", { minutes: sleeps }] : [null, "doctor.no_sleep"]);
+  if (process.platform === "darwin") found.push([null, "doctor.lid"]);
+  return found;
+}
+function describe2(id, { state, detail, account }) {
+  const values = { name: NAMES[id], account: account ? `, ${account}` : "", detail };
+  if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
+  if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];
+  return [`state.${state}`, values];
+}
+
+// connect/service.mjs
+import fs16 from "node:fs";
+import os10 from "node:os";
+import path17 from "node:path";
+var LABEL = "io.consens.connect";
+var UNIT = "consens-connect.service";
+var TASK = "consens-connect";
+var xml = (value) => String(value).replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
+var quoted = (value) => `"${String(value).replace(/[\\"]/g, "\\$&").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
+function launchAgent({ command: command2, home }) {
+  const args = command2.map((part) => `    <string>${xml(part)}</string>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+${args}
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict><key>CONSENS_HOME</key><string>${xml(home)}</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>ProcessType</key><string>Interactive</string>
+</dict>
+</plist>
+`;
+}
+function systemdUnit({ command: command2, home }) {
+  return `[Unit]
+Description=consens connect
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=${command2.map(quoted).join(" ")}
+Environment=${quoted(`CONSENS_HOME=${home}`)}
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+`;
+}
+function windowsTask({ command: command2, home, user }) {
+  const [program, ...args] = command2;
+  const line = ["--headless", program, ...args, "--home", home].map((part) => /[\s"]/.test(part) ? `"${part}"` : part).join(" ");
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>${xml(line)}</Arguments></Exec></Actions>
+</Task>
+`;
+}
+var Service = class {
+  constructor({ paths, command: command2, home = os10.homedir(), platform = process.platform, execute = run, uid = process.getuid?.() }) {
+    Object.assign(this, { paths, command: command2, home, platform, execute, uid });
+  }
+  get file() {
+    if (this.platform === "darwin") return path17.join(this.home, "Library", "LaunchAgents", `${LABEL}.plist`);
+    if (this.platform === "linux") return path17.join(this.home, ".config", "systemd", "user", UNIT);
+    return path17.join(this.paths.home, "service.xml");
+  }
+  async call(...command2) {
+    const [program, ...args] = command2;
+    return (await this.execute(program, args, { timeout: 2e4 })).code === 0;
+  }
+  /** Safe to repeat: whatever ran before is replaced. Resolves to whether the system took it. */
+  async install() {
+    const options2 = { command: this.command, home: this.paths.home };
+    fs16.mkdirSync(path17.dirname(this.file), { recursive: true });
+    if (this.platform === "darwin") {
+      fs16.writeFileSync(this.file, launchAgent(options2), { mode: 384 });
+      await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
+      for (let i = 0; i < 10; i += 1) {
+        if (await this.call("/bin/launchctl", "bootstrap", `gui/${this.uid}`, this.file)) return true;
+        await new Promise((resolve) => {
+          setTimeout(resolve, 300);
+        });
+      }
+      return false;
+    }
+    if (this.platform === "linux") {
+      fs16.writeFileSync(this.file, systemdUnit(options2), { mode: 384 });
+      return await this.call("systemctl", "--user", "daemon-reload") && await this.call("systemctl", "--user", "enable", UNIT) && this.call("systemctl", "--user", "restart", UNIT);
+    }
+    const user = process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${os10.userInfo().username}` : os10.userInfo().username;
+    fs16.writeFileSync(this.file, `\uFEFF${windowsTask({ ...options2, user })}`, "utf16le");
+    await this.call(system("schtasks"), "/End", "/TN", TASK);
+    return await this.call(system("schtasks"), "/Create", "/TN", TASK, "/XML", this.file, "/F") && this.call(system("schtasks"), "/Run", "/TN", TASK);
+  }
+  async remove() {
+    if (this.platform === "darwin") await this.call("/bin/launchctl", "bootout", `gui/${this.uid}/${LABEL}`);
+    else if (this.platform === "linux") await this.call("systemctl", "--user", "disable", "--now", UNIT);
+    else {
+      await this.call(system("schtasks"), "/End", "/TN", TASK);
+      await this.call(system("schtasks"), "/Delete", "/TN", TASK, "/F");
+    }
+    fs16.rmSync(this.file, { force: true });
+    if (this.platform === "linux") await this.call("systemctl", "--user", "daemon-reload");
+  }
+  installed() {
+    return fs16.existsSync(this.file);
+  }
+  /** The system keeps one service per person, so it may belong to an installation in another folder. */
+  ours() {
+    if (!this.installed()) return false;
+    const { home } = this.paths;
+    return this.platform === "win32" || fs16.readFileSync(this.file, "utf8").includes(this.platform === "darwin" ? `<string>${xml(home)}</string>` : quoted(`CONSENS_HOME=${home}`));
+  }
+};
+
+// connect/uninstall.mjs
+import fs17 from "node:fs";
+import path18 from "node:path";
+import { spawn as spawn4 } from "node:child_process";
+function forgetChats(paths, claude) {
+  for (const account of folders(paths.accounts)) {
+    for (const chat of folders(path18.join(paths.accounts, account, "chats"))) {
+      const folder = readJson(path18.join(paths.accounts, account, "chats", chat, "chat.json"))?.folder;
+      if (!folder) continue;
+      claude.forget(folder);
+      removeEmptyWorkspace(folder);
+    }
+  }
+}
+var folders = (dir) => {
+  try {
+    return fs17.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+};
+var countChats = (paths) => folders(paths.accounts).reduce((sum, account) => sum + folders(path18.join(paths.accounts, account, "chats")).length, 0);
+async function uninstall({ paths, service, account, claude, chats, platform = process.platform, start = spawn4 }) {
+  await service.remove();
+  await tell(paths, "stop", { timeout: 5e3 });
+  for (let i = 0; i < 50 && await tell(paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
+    setTimeout(resolve, 100);
+  });
+  const signedIn = Boolean(account.record()?.refresh_token);
+  const revoked = signedIn ? await account.signOut().catch(() => false) : true;
+  if (chats) forgetChats(paths, claude);
+  dropTmp(paths);
+  const left = [];
+  for (const name of fs17.existsSync(paths.home) ? fs17.readdirSync(paths.home) : []) {
+    if (!chats && name === path18.basename(paths.accounts)) continue;
+    try {
+      fs17.rmSync(path18.join(paths.home, name), { recursive: true, force: true });
+    } catch {
+      left.push(path18.join(paths.home, name));
+    }
+  }
+  if (!left.length && chats) fs17.rmSync(paths.home, { recursive: true, force: true });
+  if (left.length && platform === "win32") {
+    const list = left.concat(chats ? [paths.home] : []).map((dir) => `'${dir.replaceAll("'", "''")}'`).join(",");
+    start(POWERSHELL, ["-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -Recurse -Force -LiteralPath ${list}`], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  }
+  return { signedIn, revoked };
+}
+
 // connect/cli.mjs
 var yes = (answer) => /^\s*(j|ja|y|yes)\s*$/i.test(answer || "");
 var sleep = (ms) => new Promise((resolve) => {
@@ -4448,10 +4893,10 @@ var Cli = class {
   constructor({ flags, print = console.log, ask = askTerminal, env = process.env }) {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
     Object.assign(this, { flags, print, ask, env, lang: language(env) });
-    const installed = path18.join(this.paths.app, "consens-connect.mjs");
-    this.entry = fs17.existsSync(installed) ? installed : fs17.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
-    const short = path18.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
-    this.name = fs17.existsSync(short) ? short : `node ${this.entry}`;
+    const installed = path19.join(this.paths.app, "consens-connect.mjs");
+    this.entry = fs18.existsSync(installed) ? installed : fs18.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
+    const short = path19.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
+    this.name = fs18.existsSync(short) ? short : `node ${this.entry}`;
     this.service = new Service({ paths: this.paths, command: [process.execPath, this.entry, "run"] });
   }
   say(key, values = {}) {
@@ -4485,8 +4930,10 @@ var Cli = class {
     }
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
-    if (!await this.service.install()) {
+    const running = await tell(this.paths, "status", { timeout: 3e3 });
+    if (running?.host === "desktop") await tell(this.paths, "reload");
+    else if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
+    else if (!await this.service.install()) {
       this.say("pair.no_service");
       return 0;
     }
@@ -4503,8 +4950,10 @@ var Cli = class {
       this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
-    if (await tell(this.paths, "status", { timeout: 3e3 })) {
+    const other = await tell(this.paths, "status", { timeout: 3e3 });
+    if (other) {
       this.say("already");
+      if (other.host === "desktop") return 0;
       return process.stdout.isTTY ? 0 : ALREADY;
     }
     const updater = new Updater({ paths: this.paths, log: logger(this.paths) });
@@ -4527,8 +4976,12 @@ var Cli = class {
       }
     });
   }
+  /** Only the desktop app calls this (desktop.mjs). */
+  desktop() {
+    return desktop({ paths: this.paths, entry: fs18.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
+  }
   work() {
-    return work({ paths: this.paths, entry: fs17.realpathSync(process.argv[1]) });
+    return work({ paths: this.paths, entry: fs18.realpathSync(process.argv[1]) });
   }
   async status() {
     const device = readDevice(this.paths);
@@ -4629,7 +5082,7 @@ var Cli = class {
     if (signedIn) this.say(revoked ? "logout.done" : "logout.local");
     this.say("logout.claude");
     if (!chats) this.say("uninstall.kept", { folder: this.paths.accounts });
-    if (fs17.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
+    if (fs18.existsSync(this.paths.files)) this.say("uninstall.files", { folder: this.paths.files });
     this.say("uninstall.site");
     return 0;
   }
@@ -4653,17 +5106,17 @@ var Cli = class {
     return 0;
   }
 };
-var COMMANDS = ["pair", "run", "work", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
+var COMMANDS2 = ["pair", "run", "work", "desktop", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
 async function main(argv, more = {}) {
   const { command: command2, rest, flags } = options(argv);
   const cli = new Cli({ flags, ...more });
-  if (!COMMANDS.includes(command2)) {
+  if (!COMMANDS2.includes(command2)) {
     cli.help();
     return 2;
   }
   return cli[command2](rest);
 }
-var started = process.argv[1] && fs17.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+var started = process.argv[1] && fs18.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (started) {
   const code = await main(process.argv.slice(2));
   process.stdout.write("", () => process.exit(code));

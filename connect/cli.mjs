@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { tell } from "./control.mjs";
+import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
 import { logger } from "./log.mjs";
 import { BASE, askTerminal, pair, readDevice, wasRevoked } from "./pair.mjs";
@@ -80,8 +81,11 @@ class Cli {
     // This runs in the user's own terminal, whose PATH the service will not have.
     const claude = await findClaude({ hint: readJson(this.paths.settings, {})?.claude });
     if (claude) writeJson(this.paths.settings, { ...readJson(this.paths.settings, {}), claude: claude.command });
-    if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
-    if (!await this.service.install()) {
+    // The desktop app does the work here and only has to hear of the new connection.
+    const running = await tell(this.paths, "status", { timeout: 3000 });
+    if (running?.host === "desktop") await tell(this.paths, "reload");
+    else if (this.flags.service === false || this.env.CONSENS_SERVICE === "off") return 0;
+    else if (!await this.service.install()) {
       this.say("pair.no_service");
       return 0;
     }
@@ -99,8 +103,11 @@ class Cli {
       this.say(wasRevoked(this.paths) ? "status.revoked" : "unpaired");
       return 0;
     }
-    if (await tell(this.paths, "status", { timeout: 3000 })) {
+    const other = await tell(this.paths, "status", { timeout: 3000 });
+    if (other) {
       this.say("already");
+      // The desktop app stays, so there is nothing to wait for.
+      if (other.host === "desktop") return 0;
       // For the service this is no good end: the one still answering may be the old one on its way out.
       return process.stdout.isTTY ? 0 : ALREADY;
     }
@@ -120,6 +127,11 @@ class Cli {
         return { ended, stop: () => own.kill("SIGKILL") };
       },
     });
+  }
+
+  /** Only the desktop app calls this (desktop.mjs). */
+  desktop() {
+    return desktop({ paths: this.paths, entry: fs.realpathSync(process.argv[1]), base: this.flags.base || this.env.CONSENS_BASE || BASE, service: this.service });
   }
 
   work() {
@@ -254,7 +266,7 @@ class Cli {
   }
 }
 
-const COMMANDS = ["pair", "run", "work", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
+const COMMANDS = ["pair", "run", "work", "desktop", "status", "login", "logout", "commands", "doctor", "uninstall", "token", "version", "help"];
 
 export async function main(argv, more = {}) {
   const { command, rest, flags } = options(argv);
