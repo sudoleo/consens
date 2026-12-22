@@ -52,12 +52,6 @@
   const readMark = raw => ({ model: text(raw.model), kind: kind(raw.kind), note: text(raw.note),
     ...filled({ source: link(raw.source), mark: count(raw.mark), target: text(raw.target), quote: text(raw.quote), check_question: text(raw.check_question), finding: text(raw.finding) }) });
 
-  // What was found on the work itself, while it ran.
-  const readStep = raw => ({ ...readMark(raw), live: true, ...filled({ entry: count(raw.entry), entry_kind: text(raw.entry_kind), entry_name: text(raw.entry_name) }) });
-
-  const shares = raw => Object.fromEntries(["under", "work", "cached", "allowance"].map(name => [name, record(raw)[name]])
-    .filter(([, value]) => typeof value === "number" && value > 0 && value <= 1));
-
   const FINDING_STATES = ["open", "checking", "corrected", "disputed"];
   // What the plan that answered made of the notes (docs/connect.md "Verfeinern").
   function readFeedback(raw) {
@@ -84,14 +78,12 @@
       versions: versions.length ? versions : [{ id: 1, text: text(answer), hash: text(review.answer_hash) }],
       audit: { reviewers: list(audit.reviewers).map(reviewer => ({ provider: text(reviewer.provider), provider_label: text(reviewer.provider_label),
           model: { model: text(record(reviewer.model).model), label: text(record(reviewer.model).label) }, status: text(reviewer.status),
-          ...(reviewer.usage ? { usage: shares(reviewer.usage) } : {}),
           ...(reviewer.failure ? { failure: filled({ code: text(record(reviewer.failure).code), resets_at: text(record(reviewer.failure).resets_at) }) } : {}) })),
         claims: list(audit.claims).map(claim => ({ anchor: text(claim.anchor), audit: true, kind: kind(claim.kind), agree: [],
           dissent: list(claim.dissent).map(readMark), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }) })),
-        unplaced: list(audit.unplaced).map(readMark), process: review.live === true ? list(audit.process).map(readStep) : [],
+        unplaced: list(audit.unplaced).map(readMark), process: [],
         ...(feedback ? { feedback } : {}) },
-      ...(feedback && (review.status === "running" || feedback.status !== "done") ? { going: true } : {}),
-      ...(review.live === true ? { live: true, ...filled({ checked_until: text(review.checked_until) }) } : {}) };
+      ...(feedback && (review.status === "running" || feedback.status !== "done") ? { going: true } : {}) };
   }
 
   // --- Each answer's check ----------------------------------------------------
@@ -150,22 +142,8 @@
       || (App.planChecker?.source?.() === "same" ? check.writer : OTHER[check.writer]);
   }
 
-  // What checking used, as far as the provider says it. Its own percentages
-  // are whole numbers, so "less than" is what they hold; ChatGPT gives none.
-  function used(review) {
-    const { usage, provider } = review?.audit?.reviewers?.[0] || {};
-    if (!usage) return "";
-    const name = provider === "openai" ? "ChatGPT" : "Claude";
-    const share = value => t("{share}%", { share: App.format.number(Math.max(1, Math.round(value * 100))) });
-    if (usage.allowance) return t("Checking used {share} of your daily allowance.", { share: share(usage.allowance) });
-    if (usage.under) return t("Checking used less than {share} of your five-hour limit with {provider}.", { share: share(usage.under), provider: name });
-    if (usage.work) return t("Checking used about {share} as much as the work.", { share: share(usage.work) });
-    if (!usage.cached) return "";
-    return [t("{share} of what was read came from the cache.", { share: share(usage.cached) }), t("{provider} doesn’t say how much of your limit that was.", { provider: name })].join(" ");
-  }
-
   function problemOf(review) {
-    if (review?.status !== "failed" || (notes(review) && !review.live)) return null;
+    if (review?.status !== "failed" || notes(review)) return null;
     const [first] = review.audit.reviewers;
     const code = first?.failure?.code || "";
     // Of consens' models only one reason is for the user to know.
@@ -206,18 +184,6 @@
     return t("{provider} can check again from {time}.", { provider: nameOf(plan), time: today ? App.format.time(at) : App.format.upcoming(at) });
   }
 
-  // Checked along, but never the finished answer: how far it got, and from
-  // when the rest can be done. The answer never looks checked.
-  function halfWords(check) {
-    const { live, checked_until: until } = check.review || {};
-    if (!live || !until || check.problem?.code !== "limit_reached") return "";
-    const plan = checkerOf(check), at = Date.parse(check.problem.at) || 0;
-    const vars = { provider: nameOf(plan), until: App.format.time(Date.parse(until)) };
-    if (at <= Date.now()) return t("{provider} checked along until {until}, but not the finished answer.", vars);
-    const today = new Date(at).toDateString() === new Date().toDateString();
-    return t("{provider} checked along until {until} and can check the finished answer from {time}.", { ...vars, time: today ? App.format.time(at) : App.format.upcoming(at) });
-  }
-
   function problemWords(check) {
     const { problem } = check;
     if (!problem) return "";
@@ -241,8 +207,6 @@
   // Why it stopped, and when a way is open again.
   function wordsFor(check) {
     const { limited, full } = ways(check);
-    const half = halfWords(check);
-    if (half) return [half, full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
     return [limited && check.problem?.code === "limit_reached" ? "" : problemWords(check), limited ? limitWords(limited.plan, limited.at) : "",
       full ? t("From {time} you can have other AIs check this answer.", { time: full }) : ""].filter(Boolean).join(" ");
   }
@@ -532,6 +496,7 @@
     if (check.review?.request_id === id && !record(record(kept.review).audit).feedback) {
       delete check.review.audit.feedback;
       delete check.review.going;
+      redraw(check);
     }
     try {
       if (check.stopping) throw Object.assign(new Error("Stopped"), { status: 409, code: "cancelled" });
@@ -699,5 +664,5 @@
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));
 
-  App.planReview = { read, sync, attach, used, finished };
+  App.planReview = { read, sync, attach, finished };
 })();

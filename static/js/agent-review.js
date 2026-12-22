@@ -741,15 +741,19 @@
   const checkingWords = count => (count === 1 ? 'The agent is refining the answer with 1 note…'
     : `The agent is refining the answer with ${count} notes…`);
   const REVIEW_FOCUS_MIN = 240; // agent_audit.round_message
+  // The agent has the notes and is at work on them.
+  const refining = review => isAudit(review) && review.audit.feedback?.status === 'checking';
+  function refiningProgress(review) {
+    const count = refining(review) && review.versions?.length ? checkingNotes(passOf(review.audit)) : 0;
+    if (!count) return '';
+    return count === 1 ? App.t('Checking 1 note…') : App.t('Checking {count} notes…', { count });
+  }
   // Only final reviews count. An interim finding can still be withdrawn
   // and a reviewer can complete a check without raising any objection.
   function liveProgress(review) {
     if (!isAudit(review) || !review.versions?.length) return '';
     const audit = review.audit;
-    if (audit.feedback?.status === 'checking') {
-      const count = checkingNotes(passOf(audit));
-      if (count) return count === 1 ? App.t('Checking 1 note…') : App.t('Checking {count} notes…', { count });
-    }
+    if (refiningProgress(review)) return refiningProgress(review);
     if (review.status !== 'running' || (!audit.claims?.length && review.versions[0].text?.trim().length < REVIEW_FOCUS_MIN)) return '';
     const reviewers = audit.reviewers || [];
     const done = reviewers.filter(r => r.status === 'completed').length;
@@ -816,10 +820,10 @@
       brief: App.t('checked'), least: App.t('checked'), partial: false };
   }
   // The head of a turn's activity (agent-activity.js), with notes passed to
-  // the agent: while the review or the agent's pass goes on after the answer
-  // stood (`ended` false), that it is still being refined, `live` (where
-  // the page follows it, the activity's live line says so instead and the
-  // head keeps its time alone: agent-activity.js `refining`); then how the check
+  // the agent: while the reviewers are at work, nothing (no parts), since the
+  // line under the answer says so and nobody refines yet; once the agent has
+  // their notes, that the answer is being refined, `live` (where the page
+  // follows it, with how many notes: refiningProgress); then how the check
   // ended, in the sense of the line under the answer: checked (by every
   // reviewer or in part, named by their families: `by` is the index of that
   // phrase, `forms` its shorter forms for a narrower head) and the one thing that came
@@ -829,9 +833,7 @@
   function headNote(review, ended) {
     if (!isAudit(review) || !review.audit.feedback) return null;
     const audit = review.audit, pass = passOf(audit);
-    // One phrase for the reviewers' round and the agent's pass: to the
-    // reader both are the answer being refined.
-    const checking = () => ['refining…'];
+    const checking = () => (refining(review) ? ['refining…'] : []);
     if (endedOf(review, ended) === false && (!AUDIT_ENDED.has(review.status) || pass.status !== 'done')) return { live: true, parts: checking() };
     // A review this view saw no end of (a saved turn still under way).
     if (!AUDIT_ENDED.has(review.status)) return { live: false, parts: checking() };
@@ -1395,8 +1397,6 @@
     if (AUDIT_DONE.has(review.status) && reviewers.some(r => r.status === 'completed')) {
       const foot = node('div', 'agent-evidence-footer');
       foot.append(node('p', 'agent-review-note', 'Unmarked text means no objection, not confirmed.'));
-      const used = App.planReview?.used?.(review);
-      if (used) foot.append(node('p', 'agent-review-note agent-review-used', used));
       panel.append(foot);
     }
     return panel;
@@ -1481,8 +1481,6 @@
         check.append(node('span', '', text));
       }
       card.append(check);
-      const used = App.planReview?.used?.(review);
-      if (used) card.append(node('p', 'agent-activity-check agent-review-used', used));
     }
     // Stopped with notes from the run: they can be read like a done review's.
     // A failed review without notes has only its reasons, under Notes below
@@ -2159,5 +2157,5 @@
     return (review && activityContexts.get(review) || []).find(c => c.key === key) || contextsByKey.get(key) || null;
   }
   App.agentReview = { render, renderActivity, failureNote, wrapUpNote, failureReason, contextFor, shownText,
-    correctionUnchecked, headNote, liveProgress, unreviewedBySetting };
+    correctionUnchecked, headNote, liveProgress, refiningProgress, unreviewedBySetting };
 })();

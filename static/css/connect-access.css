@@ -34,7 +34,6 @@
 }
 /* In a chat the field needs its room: beside a reviewer the sign says it. */
 body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name { display: none; }
-.agent-ask-ran { margin: 8px 0 0; color: var(--ink-3); font-size: 14px; line-height: 1.45; }
 
 /* ---- A question, on the message field's own surface ---- */
 .agent-hold .agent-hold-card.is-plain {

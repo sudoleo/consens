@@ -190,6 +190,10 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 /* Who checks an own plan (plan-checker.js): on a phone the sign alone, its
    name with the button. The model beside it keeps its whole name. */
 .composer-reviewers:is([data-checker="offer"], [data-checker="off"]) > .composer-model-icons { display: none; }
+body.is-hero .composer-reviewers[data-checker="on"]:has(~ * .composer-access) > .composer-reviewers-label[data-short] { font-size: 0; }
+body.is-hero .composer-reviewers[data-checker="on"]:has(~ * .composer-access) > .composer-reviewers-label[data-short]::after {
+  content: attr(data-short); font-size: var(--font-size-xs);
+}
 @media (max-width: 700px) {
   body .composer-reviewers[data-checker]:not([data-checker=""]) > .composer-reviewers-label { display: none; }
   body .composer-reviewers[data-checker]:not([data-checker=""]) > .composer-model-icons { display: flex; }

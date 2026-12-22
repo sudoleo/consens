@@ -1097,7 +1097,9 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
     > :is(.agent-copy-pill, .agent-watch-pill, .agent-share-pill, .agent-review-status[data-state="off"]) {
     transition: opacity var(--dur-press) var(--ease-standard);
   }
-  .agent-answer:not(:hover, :has(:focus-visible)) :is(.agent-review, .agent-watch-pill-row)
+  /* Words of the review stand behind the actions: hidden, they would leave
+     a hole in the row, so they show as long as such words do. */
+  .agent-answer:not(:hover, :has(:focus-visible)) :is(.agent-review:not(:has(> .agent-review-status:not([hidden], .visually-hidden, [data-state="off"]))), .agent-watch-pill-row)
     > :is(.agent-copy-pill:not(.is-copied), .agent-watch-pill:not(.is-watching), .agent-share-pill, .agent-review-status[data-state="off"]) {
     opacity: 0;
   }

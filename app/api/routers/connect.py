@@ -43,6 +43,7 @@ from app.services.connect_hub import (
     DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, Line, LineError, Pace, hub, most_lines, parse,
 )
 from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
+from app.services.connect_review import reviewer_ids
 from app.services.memory_mcp import memory_view
 
 router = APIRouter()
@@ -218,6 +219,8 @@ def list_computers(request: Request):
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
             "checks": connect_access.automatic_checks(providers),
+            # Who of consens' models reads an answer where the user has no lineup of their own.
+            "reviewers": {provider: list(reviewer_ids(provider)) for provider in providers},
             "apps": connect_access.app_downloads(), "mail": mailer.is_configured(),
             # Whoever may use a plan may read its guide /help/connect, also before it is public (pages.py).
             **({"help": True} if providers else {})}

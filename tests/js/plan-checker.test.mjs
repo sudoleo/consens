@@ -1,0 +1,192 @@
+// Who checks an own plan's answers (static/js/plan-checker.js) and what the
+// page does of it (plan-review.js), over the real connect.js. In the built page:
+// tests/e2e/test_plan_reviewers_frontend.py, with the program itself
+// test_connect_checks_real.py.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadScripts } from './helpers/appWindow.mjs';
+
+const CHAT = '1'.repeat(32), TURN = 'a'.repeat(32), DEVICE = 'mac1';
+const REVIEW = `/connect/d/${DEVICE}/agent/chats/${CHAT}/turns/${TURN}/review`;
+const START = '/agent/connect/reviews';
+const ANSWER = 'The tower opened in 1925.', BETTER = 'The tower opened in 1889.';
+const OPEN = { claude: ['other', 'same', 'consens'], chatgpt: ['other', 'same', 'consens'] };
+const plan = id => ({ state: 'ready', usage: [], models: [{ id: `${id}-big`, label: `${id} Big`, default: true }, { id: `${id}-small`, label: `${id} Small` }] });
+const found = { reviewers: [{ provider: 'gemini', provider_label: 'Gemini', model: { model: 'g', label: 'Gemini' }, status: 'completed' }],
+  claims: [{ anchor: ANSWER, kind: 'wrong', dissent: [{ model: 'Gemini', kind: 'wrong', note: 'It was 1889.', mark: 1, finding: 's1' }] }], unplaced: [], process: [] };
+const review = (more = {}) => ({ mode: 'audit', status: 'running', source: 'consens', request_id: 'r1', answer_hash: 'h', created_at: new Date().toISOString(), audit: { reviewers: [] }, ...more });
+const finding = (state, more = {}) => ({ id: 's1', kind: 'wrong', voices: 1, state, delivered: 'final', notes: [{ model: 'Gemini', kind: 'wrong', note: 'It was 1889.' }], ...more });
+
+let ctx;
+afterEach(() => { ctx?.dom.window.close(); ctx = null; });
+
+async function boot({ choice = 'consens', check = true, checks = OPEN, consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
+  answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {} } = {}) {
+  const calls = [], state = { answer, checks, check };
+  const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
+  ctx = loadScripts(['static/js/connect.js', 'static/js/plan-checker.js', 'static/js/plan-review.js'], {
+    body: `${['anthropic', 'openai', 'gemini', 'glm'].map(id => `<input type="checkbox" id="on-${id}" ${lineup.includes(id) ? 'checked' : ''}><select id="of-${id}"><option value="m-${id}"></option></select>`).join('')}
+      <p id="answerStatus"></p><div class="agent-answer"><div id="body"></div><div class="agent-watch-pill-row"><button class="agent-copy-pill"></button></div></div>`,
+    before(w) {
+      w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
+      w.crypto.randomUUID ??= () => 'r1';
+      w.Response = Response;
+      w.DEFAULT_CONSENSUS_PRESET = 'fast';
+      w.App = {
+        withRequestDeadline: run => run(new AbortController().signal), activeConsensusPresetId: () => preset,
+        modelPrefs: ['anthropic', 'openai', 'gemini', 'glm'].map(id => ({ provider: id, checkId: `on-${id}`, selectId: `of-${id}` })),
+        aiConsent: { ensure: async () => true, refused: () => false, needed: () => consent },
+        userSettings: { get: name => settings.get(name), set: (name, value) => { settings.set(name, value); }, onChange() {} },
+        tokenBudget: { view: () => ({ state: budget }), resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse() {} },
+        agentReview: { render: vi.fn() }, answerCopy: { button() {} },
+        agentChat: { render() {}, pick: () => `plan:chatgpt:gpt-big#${DEVICE}`, refreshBudget() {}, checkMoved: vi.fn() },
+      };
+      w.fetch = async (url, options = {}) => {
+        const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
+        if (path === '/agent/connect') {
+          return new Response(JSON.stringify({ checks: state.checks, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'] },
+            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: true } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt') } }] }));
+        }
+        calls.push([method, path, body]);
+        const given = await state.answer(method, path, body);
+        return new Response(given[0] === 204 ? null : JSON.stringify(given[1]), { status: given[0] });
+      };
+    },
+  });
+  const { window: w, document: d } = ctx;
+  w.App.connect.setAccess('u1', { claude: true, chatgpt: true });
+  await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
+  const body = d.getElementById('body');
+  body._copyPill = d.querySelector('.agent-copy-pill');
+  const turn = { id: TURN, status: 'completed', completed_at: new Date(Date.now() - (seen ? 0 : 600e3)).toISOString(), consensus: ANSWER, question: 'When?',
+    plan_chat: `pc_${DEVICE}_${CHAT}`, agent_settings: { model_id: 'plan:chatgpt:gpt-big', check: 'consens' }, ...(saved ? { agent_review: w.App.planReview.read(saved, ANSWER) } : {}) };
+  const draw = () => { w.App.planReview.sync(turn); w.App.planReview.attach(body, turn, { eligible: true }); };
+  const row = d.querySelector('.agent-watch-pill-row');
+  const starts = () => calls.filter(([method, path]) => method === 'POST' && path === START);
+  return { w, d, turn, draw, calls, state, settings, starts, button: () => row.querySelector('.plan-check-press'), stop: () => row.querySelector('.plan-check-stop') };
+}
+const rest = (ms = 40) => new Promise(resolve => setTimeout(resolve, ms));
+
+describe('what a message carries', () => {
+  it.each([
+    ['the other plan', { choice: 'other' }, { source: 'other', model_id: 'plan:claude:claude-big', findings_to_agent: true }],
+    ['its chosen model', { choice: 'other', settings: { plan_checker_claude: 'claude-small' } }, { source: 'other', model_id: 'plan:claude:claude-small', findings_to_agent: true }],
+    ['the same plan, nothing sent back', { choice: 'same', refine: false }, { source: 'same', model_id: 'plan:chatgpt:gpt-big' }],
+    ['consens, with the own words to the reviewers', { settings: { reviewer_instructions: 'Be strict.' } }, { source: 'consens', findings_to_agent: true, reviewer_instructions: 'Be strict.' }],
+    ['nobody', { choice: 'off' }, null],
+    ['a model that is gone: nobody takes its place', { choice: 'other', settings: { plan_checker_claude: 'claude-old' } }, null],
+    ['a program from before', { choice: 'other', check: false }, null],
+    ['a source the operator closed', { choice: 'other', checks: { ...OPEN, chatgpt: ['same', 'consens'] } }, null],
+  ])('%s', async (_, options, wish) => {
+    const { w } = await boot(options);
+    expect(w.App.planChecker.wish('chatgpt', DEVICE)).toEqual(wish);
+  });
+});
+
+it('names who really reads: never a model of the maker that answered', async () => {
+  const { w } = await boot();
+  const who = (preset = null) => w.App.planChecker.consensFamilies(preset);
+  expect(who()).toEqual(['anthropic', 'gemini']);
+  expect(who({ id: 'open', models: { openai: 'x', glm: 'y', qwen: '' } })).toEqual(['glm']);
+  expect(who({ id: 'only', models: { openai: 'x' } })).toEqual(['anthropic']);
+  ctx.dom.window.close();
+  const own = await boot({ preset: 'custom', lineup: ['openai', 'glm'] });
+  expect(own.w.App.planChecker.consensFamilies()).toEqual(['glm']);
+  expect(own.w.App.planChecker.view()).toMatchObject({ on: true, words: '1 AI checks the answer' });
+});
+
+describe('consens as the chosen reviewer', () => {
+  it('begins when the page sees the answer end, once', async () => {
+    const { w, turn, draw, starts, calls, button, stop } = await boot({ answer: (method, path, body) => (method === 'PATCH'
+      ? [200, { review: review({ request_id: body.request_id, audit: { reviewers: [], feedback: { status: 'live', findings: [] } } }), request: { question: 'When?', answer: ANSWER } }]
+      : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {})) });
+    w.App.planReview.finished(turn);
+    draw();
+    expect([button(), Boolean(stop())]).toEqual([null, true]);
+    w.App.planReview.finished(turn);
+    await vi.waitFor(() => expect(starts()).toHaveLength(1));
+    w.App.planReview.finished(turn);
+    await rest();
+    expect(starts()).toHaveLength(1);
+    expect(starts()[0][2]).toMatchObject({ automatic: true, written_by: 'chatgpt' });
+    expect(calls[0]).toEqual(['PATCH', REVIEW, expect.objectContaining({ findings_to_agent: true })]);
+  });
+
+  it('follows the window that was first and pays for no second check', async () => {
+    const { w, turn, draw, starts, calls } = await boot({ answer: method => (method === 'PATCH' ? [200, { review: review({ request_id: 'theirs' }) }] : new Promise(() => {})) });
+    w.App.planReview.finished(turn);
+    draw();
+    await vi.waitFor(() => expect(calls.some(([method, path]) => method === 'GET' && path === `${START}/theirs`)).toBe(true));
+    expect(starts()).toHaveLength(0);
+  });
+
+  it.each([
+    ['an answer that ended long ago', { seen: false }],
+    ['an empty allowance', { budget: 'out' }],
+    ['a missing consent: nothing asks for it here', { consent: true }],
+    ['a source closed meanwhile', { checks: { ...OPEN, chatgpt: ['other'] } }],
+    ['a reviewer switched off meanwhile', { choice: 'off' }],
+  ])('leaves %s to the button', async (_, options) => {
+    const { w, turn, draw, calls } = await boot(options);
+    w.App.planReview.finished(turn);
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+  });
+
+  it('starts nothing for an answer that is only opened again', async () => {
+    const { draw, calls, button } = await boot();
+    draw();
+    await rest();
+    expect(calls).toEqual([]);
+    expect(button()).not.toBeNull();
+  });
+});
+
+describe('the answer refined afterwards', () => {
+  const both = { choice: 'other' };
+  const live = audit => ({ source: 'plan', status: 'succeeded', audit: { ...found, ...audit } });
+
+  it('is followed until the notes are answered, then its new sentence is the answer', async () => {
+    let now = review(live({ feedback: { status: 'checking', findings: [finding('checking')] } }));
+    const { w, turn, draw, stop } = await boot({ ...both, saved: now, answer: () => [200, { known: true, events: [{ seq: 1, data: { review: now } }] }] });
+    draw();
+    expect(turn.agent_review.going).toBe(true);
+    expect(stop()).not.toBeNull();
+    now = review({ ...live({ claims: [], feedback: { status: 'done', findings: [finding('corrected', { before: ANSWER, after: BETTER })], counts: { corrected: 1 } } }),
+      versions: [{ text: ANSWER, hash: 'h' }, { text: BETTER, hash: 'i' }] });
+    await vi.waitFor(() => expect(turn.consensus).toBe(BETTER), { timeout: 4000 });
+    expect(turn.agent_review).not.toHaveProperty('going');
+    expect(turn.agent_review.versions).toMatchObject([{ text: ANSWER }, { text: BETTER, corrects: 1 }]);
+    expect(stop()).toBeNull();
+    expect(w.App.agentChat.checkMoved).toHaveBeenCalledWith(turn);
+  }, 8000);
+
+  it('can be stopped: the computer is told, not consens', async () => {
+    const saved = review({ ...live({ feedback: { status: 'checking', findings: [finding('checking')] } }), source: 'consens' });
+    const { draw, stop, calls } = await boot({ ...both, saved, answer: (method, path) => (path.endsWith('/stop') ? [202, {}] : [200, { known: true, events: [{ seq: 1, data: { review: saved } }] }]) });
+    draw();
+    stop().click();
+    await vi.waitFor(() => expect(calls.filter(([method]) => method === 'POST').map(([, path]) => path)).toEqual([`/connect/d/${DEVICE}/agent/chats/${CHAT}/requests/r1/stop`]));
+  });
+
+  it('shows what was found at once when the computer is away and cannot refine', async () => {
+    let id;
+    const { w, turn, draw } = await boot({ answer: (method, path, body) => {
+      if (method === 'PATCH' && body.review) return [503, { code: 'device_offline' }];
+      if (method === 'PATCH') { id = body.request_id; return [200, { review: review({ request_id: id, audit: { reviewers: [], feedback: { status: 'live', findings: [] } } }), request: { answer: ANSWER } }]; }
+      return [method === 'POST' ? 202 : 200, { review: review({ request_id: id, status: 'succeeded', audit: found }) }];
+    } });
+    w.App.planReview.finished(turn);
+    draw();
+    await vi.waitFor(() => expect(turn.agent_review?.audit.feedback).toMatchObject({ status: 'done', skipped: 'unavailable' }), { timeout: 4000 });
+    expect(turn.agent_review.audit.claims).toHaveLength(1);
+    expect(turn.consensus).toBe(ANSWER);
+  }, 8000);
+
+  it('is not waited for with a program that keeps the notes and refines nothing', async () => {
+    const { w, turn, draw } = await boot({ answer: (method, path, body) => (method === 'PATCH' ? [200, { review: review({ request_id: body.request_id }), request: { answer: ANSWER } }] : new Promise(() => {})) });
+    w.App.planReview.finished(turn);
+    draw();
+    await vi.waitFor(() => expect(turn.agent_review).toBeUndefined());
+  });
+});

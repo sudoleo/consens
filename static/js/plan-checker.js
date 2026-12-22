@@ -82,13 +82,27 @@
     return say("on", t("{model} checks the answer", names), t("{model} checks", names), pays);
   }
 
+  // Who of consens' models would read an answer of `plan`, by family, as the
+  // server picks them (connect_review.py reviewer_ids): never one of the maker
+  // that answered, so the lineup of consens' own chats can have others.
+  // `preset`: as if that one were chosen.
+  function consensFamilies(plan, preset = null) {
+    const standIns = App.connect.reviewers(plan);
+    const active = preset ? preset.id : App.activeConsensusPresetId?.();
+    if (active && active === window.DEFAULT_CONSENSUS_PRESET) return standIns;
+    const lineup = preset ? Object.keys(preset.models || {}).filter(id => preset.models[id]) : (App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked).map(pref => pref.provider);
+    if (!lineup.length) return [];
+    const others = lineup.filter(family => family !== App.connect.PROVIDERS[plan].family);
+    return others.length ? others : standIns.slice(0, 1);
+  }
+
   // consens' own reviewers: the same choice as for consens' own models.
-  function ofConsens(shut) {
+  function ofConsens(shut, plan) {
     if (shut) {
       return { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: null, why: shut, left: null, state: "away",
         words: t("{provider} isn’t checking", { provider: "consens" }), short: t("Without {provider}", { provider: "consens" }), hint: shut.words, title: shut.words };
     }
-    const count = App.getSelectedModelCount?.() || 0;
+    const families = consensFamilies(plan), count = families.length;
     if (!count) {
       const words = t("Choose a new reviewer");
       return { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: null, why: null, left: null, state: "gone",
@@ -96,14 +110,14 @@
     }
     const out = App.tokenBudget?.view?.()?.state === "out";
     const names = count === 1 ? t("1 AI") : t("{count} AIs", { count });
-    const base = { id: "consens", plan: "", family: "consens", name: "consens", models: [], model: { label: names }, why: null, left: null };
+    const base = { id: "consens", plan: "", family: "consens", families, name: "consens", models: [], model: { label: names }, why: null, left: null };
     if (out) {
       const { clock: time } = App.tokenBudget.resetInfo();
       return { ...base, state: "limited", words: t("consens checks from {time}", { time }), short: t("Checks from {time}", { time }),
         hint: t("Daily allowance used up until {time}", { time }), title: t("Daily allowance used up until {time}", { time }) };
     }
     const words = count === 1 ? t("1 AI checks the answer") : t("{count} AIs check the answer", { count });
-    return { ...base, state: "on", words, short: names, hint: t("Your daily allowance"), title: words };
+    return { ...base, state: "on", words, short: count === 1 ? t("1 AI checks") : t("{count} AIs check", { count }), hint: t("Your daily allowance"), title: words };
   }
 
   function writer() {
@@ -122,7 +136,7 @@
     const all = SOURCES.filter(id => id !== "other" || App.connect.allowed().includes(other)).map(id => [id, closed(id, from.device, from.plan)])
       // What is closed stands there only for whoever chose it.
       .filter(([id, shut]) => !shut || id === active())
-      .map(([id, shut]) => (id === "consens" ? ofConsens(shut) : ofPlan(id, from.device, id === "other" ? other : from.plan, shut)));
+      .map(([id, shut]) => (id === "consens" ? ofConsens(shut, from.plan) : ofPlan(id, from.device, id === "other" ? other : from.plan, shut)));
     return all.length ? all : null;
   }
 
@@ -179,5 +193,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, source: active, sources, start, turn, pickModel, wish, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), source: active, sources, start, turn, pickModel, wish, modelOf, agreed: id => known().includes(id) };
 })();

@@ -15,17 +15,16 @@
 .agent-watch-pill-row > .plan-check > :first-child { margin-left: 8px; }
 .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
 .agent-review:has(> .plan-check:not(:empty)) > .agent-evidence-links { margin-left: 0; }
-/* A check that ended half way says so in its own sentence, under what it
-   found; the general one beside it would say the same again. */
-.agent-review:has(> .plan-check > .plan-check-words) > .agent-review-status { display: none; }
-.agent-review.is-audit > .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 10px 0 0; }
 
 /* One line says that it runs, also once the first notes are there. */
 .agent-review:has(> .plan-check > .plan-check-run) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
 
 /* Under an answer that is refined afterwards the row speaks as at consens. The
    way to stop stands before those words: they come and go, it stays. */
-@media (min-width: 641px) { .agent-review.is-audit > .plan-check > .plan-check-stop:only-child { order: 1; } }
+@media (min-width: 641px) {
+  .agent-review.is-audit > .plan-check > .plan-check-stop:only-child { order: 1; }
+  .agent-review:has(> .plan-check > .plan-check-stop) > .agent-review-reviewers { margin-right: -8px; }
+}
 
 @media (max-width: 640px) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }

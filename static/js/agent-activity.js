@@ -1787,20 +1787,15 @@
     node._signature = signature;
     node._item = item;
     const { access } = item;
-    // The reviewer of a plan's answer paused it (plan-checker.js).
-    const paused = !access && item.reviewer;
-    const states = access ? accessStates[access.kind] || accessStates.command
-      : paused ? { ...planWaits, continue: holdStates.continue, steer: holdStates.steer, stop: holdStates.stop }
-        : { ...planWaits, choose: 'You chose: {choice}' };
+    const states = access ? accessStates[access.kind] || accessStates.command : { ...planWaits, choose: 'You chose: {choice}' };
     const state = Object.hasOwn(states, item.state) ? item.state : 'waiting';
     node.dataset.state = state;
     const now = state === 'waiting' ? 0 : 1;
     // The words of the answers picked.
     const picked = typeof item.choice === 'string' ? item.choice.slice(0, 400) : '';
     node._head.textContent = access ? App.t((accessHeads[access.kind === 'command' && access.outside === true ? 'outside' : access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
-      : paused ? App.t('Paused by {reviewer}', { reviewer: String(item.reviewer) })
       : ['The AI asks you something', 'The AI asked you something'][now];
-    const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String((paused ? item.reason : item.request) || '').slice(0, 400);
+    const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String(item.request || '').slice(0, 400);
     node._reason.textContent = words;
     node._reason.classList.toggle('is-command', access?.kind === 'command');
     node._reason.hidden = state === 'waiting' || !words;
@@ -2225,25 +2220,31 @@
     // saved duration does (savedDuration).
     const waited = running ? waitedMs(events, holds) : 0;
     // An answer whose check goes on after it stood says so in the head.
-    const checkNote = running ? null : App.agentReview?.headNote?.(review, reviewEnded) || null;
     // Checks can change a finished answer. Only a view following that
     // check (reviewLive) should still describe it as ongoing.
     // A preamble before a running tool is not the answer yet. The app's
     // own checks must not bring a second row back over the answer.
     const answering = running && (!activeTool || answerChecks.has(activeTool.name))
       && Boolean(String(answerText || '').trim());
-    const refining = !running && refines && reviewLive && Boolean(checkNote?.live);
     // A separate line would collapse above an already readable answer
     // just as the first correction becomes tappable.
     const inlinePhase = !held && !reconnecting && !waiting;
+    // The answer stands and is checked while its run still counts: the head
+    // reads as it will after the hand-over, with the time it stood at.
+    const stands = answering && inlinePhase && refines && Boolean(review?.versions?.length);
+    if (running) view.stoodMs = stands ? view.stoodMs ?? elapsedMs : null;
+    const checkNote = running && !stands ? null : App.agentReview?.headNote?.(review, stands ? false : reviewEnded) || (stands ? { parts: [] } : null);
+    const checking = review?.audit?.feedback?.status === 'checking';
+    const refining = !running && refines && reviewLive && Boolean(checkNote?.live);
     // After handover the reviewers can still be working even if this
     // account does not send their findings back for a correction.
     const followingReview = !running && reviewLive && !reviewEnded;
     const progressLabel = (answering || followingReview) && inlinePhase
-      ? App.agentReview?.liveProgress?.(review) : '';
-    view.liveVerb = inlinePhase && answering && refines ? (review?.versions?.length ? 'Refining' : 'Writing') : '';
+      ? App.agentReview?.refiningProgress?.(review) : '';
+    view.liveVerb = inlinePhase && answering && refines && !stands ? 'Writing' : '';
     const note = progressLabel ? { parts: [progressLabel] } : checkNote;
-    updateClock(view, running && Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs - waited) : elapsedMs, now,
+    const counted = stands ? view.stoodMs : elapsedMs;
+    updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
       settled ? 'succeeded' : status, note);
     renderRunDetails(view, settings || events.findLast(item => item.settings)?.settings);
     view.details.classList.toggle("is-running", running);
@@ -2333,7 +2334,7 @@
     const reviewPhase = refines && !held && (answering || refining);
     const standing = (answering || refining) && !held && (reconnecting || waiting);
     const standingStep = standing ? heading : !reviewPhase ? ''
-      : progressLabel || (review?.versions?.length ? 'Refining the answer…' : 'Writing answer…');
+      : progressLabel || (checking ? 'Refining the answer…' : review?.versions?.length ? 'Reviewing the answer…' : 'Writing answer…');
     if (standing) {
       lines = [{ id: 'calm-status', kind: 'step', current: true, fade: true,
         text: pace(view, 'calm-status', standingStep, STATUS_DWELL_MS) }];

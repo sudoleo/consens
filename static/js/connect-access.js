@@ -26,7 +26,6 @@
     all: svg('<path d="M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19"></path>'),
     network: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.4 3.6 8.5s-1 6.1-3.6 8.5c-2.6-2.4-3.6-5.4-3.6-8.5s1-6.1 3.6-8.5z"></path>'),
     command: svg('<path d="M6 7.5l4.5 4.5L6 16.5M12.5 17H18"></path>'),
-    pause: svg('<path d="M9 7v10M15 7v10"></path>'),
     question: svg('<circle cx="12" cy="12" r="8.5"></circle><path d="M9.7 9.7a2.4 2.4 0 1 1 3.5 2.1c-.8.4-1.2.9-1.2 1.7M12 16.4v.1"></path>'),
   };
   const LEVELS = [
@@ -558,28 +557,6 @@
     return node;
   }
 
-  // A reviewer stopped the work. It reads along and does not stand before a
-  // step, so the card says whether the step has run: "Continue" must not look
-  // like leave for something that happened already.
-  function pause(hold, { shell, status, actions, button, decide }) {
-    const { model, reason, command, ran } = hold.review;
-    const { card: node, body, alert, title } = shell("agent-ask-card is-plain is-review", ICONS.pause);
-    given(title).textContent = t("{model} paused the work", { model });
-    alert.append(given(el("p", "agent-ask-request", reason)));
-    if (command) {
-      const box = el("figure", "agent-hold-evidence");
-      const words = given(el("pre", "agent-hold-evidence-text", visible(command)));
-      words.tabIndex = 0;
-      words.setAttribute("role", "region");
-      words.setAttribute("aria-label", t("Command"));
-      box.append(words);
-      body.append(box, el("p", "agent-ask-ran", ran ? "This command has already run." : "This command has not run yet."));
-    }
-    body.append(status(), actions(button("Stop here", "agent-ask-choice agent-hold-deny", () => decide("deny")), null,
-      button("Let it continue", "agent-ask-choice agent-hold-continue", () => decide("continue"))));
-    return node;
-  }
-
   // The AI's own question. Answers with a word of explanation, or several at a
   // time, stand as rows; plain ones as buttons.
   function question(hold, { shell, status, actions, button, decide }) {
@@ -696,7 +673,7 @@
   });
 
   App.connectAccess = Object.freeze({ of: id => (able(id) ? lane(id) : null), refresh, askThere, ready, leave, blocker, problem, refused, forMessage, going, sent, settle,
-    draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, pause, question, changes, choose, without, keyed, holdsBack,
+    draw, value, nativeRow, visible, undecided, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, without, keyed, holdsBack,
     // For a phone's start screen: "Claude plan · website".
     beside: () => (shown() ? nameOf(shown()) : ""),
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },

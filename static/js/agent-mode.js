@@ -494,7 +494,7 @@
       }
       const own = document.getElementById("composerReviewerIcons");
       // consens' models show theirs, as beside its own.
-      const from = checker.family === "consens" ? (window.App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked).slice(0, 3) : null;
+      const from = checker.family === "consens" ? (window.App.modelPrefs || []).filter(pref => checker.families?.includes(pref.provider)).slice(0, 3) : null;
       const drawn = from ? `consens:${from.map(pref => pref.provider)}` : `plan:${checker.family || ""}`;
       if (own && own.dataset.models !== drawn) {
         const sign = content => {

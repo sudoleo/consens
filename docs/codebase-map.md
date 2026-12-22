@@ -9016,8 +9016,9 @@ Kopf („1 sentence improved“) und den Schritt eines gescheiterten Durchgangs
 sachlich „Couldn’t check the reviewers’ notes“ (`correctionUnchecked`). Der Kopf über
 der Antwort (`agent-activity.js` `setNote`/`writeNote`, `agent-review.js` `headNote`, nur
 nach der Übergabe, nicht während der Lauf läuft) sagt es dort, wo der Leser
-liest: „Answer in 14s · refining…“, solange Prüfer und Agent arbeiten (eine
-Wendung für beide), am Ende
+liest: „Answer in 14s“, solange die Prüfer arbeiten (dass sie es tun, sagt allein
+die Zeile unter der Antwort), „Answer in 14s · refining…“ oder „· Checking 3
+notes…“, sobald der Agent die Anmerkungen hat (`feedback.status` „checking“), am Ende
 „… · checked by Claude and DeepSeek · 1 sentence improved“ (sonst „2 sentences
 kept“, „not refined“, „2 notes open“, „no objections“, „correction stopped“). Die Namen sind die kurzen
 Familiennamen der Prüfer, die ihre Prüfung abgaben (`familyNames`: der `title`
@@ -9058,16 +9059,18 @@ es so „Geprüft von 2 KIs · keine Einwände“, bei 360 und 320 px „Geprüf
 keine Einwände“; die Namen stehen in der aufgeklappten Aktivität.
 Ohne Namen „checked“/„checked in part“, „check stopped“ bei `cancelled`,
 „not checked“ bei `failed`/`missing`/`off`, ein
-gespeicherter, noch laufender bleibt „refining…“; nie fällt er nach
-„refining…“ auf „Thought for“ zurück. Verfolgt die Seite die Prüfung und
+gespeicherter, noch laufender bleibt ohne Nachsatz; nie fällt er
+auf „Thought for“ zurück. Verfolgt die Seite die Prüfung und
 hat die Anfrage selbst die Anmerkungen an den Agenten verlangt
 (`agent-chat.js` `refinesAnswer`: `findings_to_agent` und Prüfer „always“,
 als `metadata.findingsToAgent`; `renderActivity` `refines`, `reviewLive`),
 zeigt der Kopf die Phase ab dem ersten Wort der Antwort
-(`inlinePhase`, „Writing“, dann „Refining“). `agentReview.liveProgress`
-nennt die Anzahl abgegebener Schlussprüfungen (entfällt bei kurzen
-Antworten ohne markierten Satz) und beim Korrigieren die Anzahl der gerade
-geprüften Anmerkungen. Die aufgeklappte Aktivität nennt den Schritt
+(`inlinePhase`, „Writing“); steht die Antwort, liest er sich schon vor der
+Übergabe wie danach und seine Uhr steht (`stands`, `view.stoodMs`). Beim
+Korrigieren nennt er die Anzahl der gerade geprüften Anmerkungen
+(`agentReview.refiningProgress`); wie viele Schlussprüfungen da sind, sagt nur
+die Zeile unter der Antwort (`liveProgress`, entfällt bei kurzen Antworten ohne
+markierten Satz). Die aufgeklappte Aktivität nennt den Schritt
 ebenfalls. Beim Übergang zur Korrektur nimmt die Aktion den Platz des Titels
 ein. In App und Browser bleibt die Höhe gleich, weil keine zweite Zeile über
 dem Text zuklappt. Eine separate Meldung während des Schreibens ist nur fürs
@@ -12519,7 +12522,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nachbessern, `connect/corrections.mjs` hält dafür die Regeln aus
   `agent_review_feedback.py` (gemeinsamer Maßstab `tests/fixtures/connect_corrections.json`).
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
-  ist; `Line.checks` ist die Fähigkeit des Programms. Tests: `tests/connect/checks.test.mjs`,
+  ist; `Line.checks` ist die Fähigkeit des Programms. Wer bei consens liest, sagt der Server
+  (`reviewers` in `GET /agent/connect`), damit Zeichen und Anzahl am Feld stimmen
+  (`planChecker.consensFamilies`). Tests: `tests/connect/checks.test.mjs`,
+  `tests/js/plan-checker.test.mjs`, `tests/e2e/test_plan_reviewers_frontend.py`,
   `tests/connect/corrections.test.mjs`, `tests/test_connect_corrections.py`.
 - Gegenprüfung durch consens-Modelle (`connect_review.py`, `routers/connect_reviews.py`:
   `POST /agent/connect/reviews`, `GET`/`DELETE …/{id}`, `POST …/{id}/stop`): läuft in

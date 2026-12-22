@@ -688,9 +688,9 @@
   // Who answers in a preset: one provider mark per answer model, stacked in
   // the registry order. Decorative for screen readers (name and hint carry
   // the meaning); the tooltip names the models.
-  function createPresetMarks(preset) {
+  function createPresetMarks(preset, families = null) {
     const models = preset.models || {};
-    const prefs = (window.App.modelPrefs || []).filter(pref => models[pref.provider]);
+    const prefs = (window.App.modelPrefs || []).filter(pref => (families ? families.includes(pref.provider) : models[pref.provider]));
     if (!prefs.length || typeof window.App.createModelMark !== "function") return null;
     const stack = document.createElement("span");
     stack.className = "model-picker-preset-marks";
@@ -759,7 +759,7 @@
 
   // The presets and "Custom": beside consens' own models, and where an own
   // plan is checked by them (drawCheckerSource), which says what a pick does.
-  function renderPresetRows(select, state, { activePresetId = getActiveConsensusPresetId(), into = state.menu,
+  function renderPresetRows(select, state, { activePresetId = getActiveConsensusPresetId(), into = state.menu, who = null,
     pick = id => selectConsensusPreset(select, id),
     custom = () => { state.view = "custom"; renderCustomModelPicker(select); state.menu.querySelector("button")?.focus(); } } = {}) {
     getConsensusPresets().forEach(preset => {
@@ -793,7 +793,7 @@
         badge.textContent = "Pro";
         head.appendChild(badge);
       }
-      const marks = createPresetMarks(preset);
+      const marks = createPresetMarks(preset, who?.(preset));
       if (marks) head.appendChild(marks);
       label.appendChild(head);
       if (preset.hint) {
@@ -1269,14 +1269,16 @@
   // Who gets what and which limit it uses: read once, before agreeing.
   // Without "Pass notes to the agent" nobody refines, and nothing is said of it.
   function checkerTerms(source, writer) {
-    const t = window.App.t, names = { provider: source.name }, refines = window.App.userSettings?.get?.('findings_to_agent') !== false;
+    const t = window.App.t, { name: provider } = source, refines = window.App.userSettings?.get?.('findings_to_agent') !== false;
     if (source.id === 'same') {
-      return [t('{provider} gets the chat and the answer once more.', names),
-        refines ? t('Checking and refining use the same limit as the answer.') : t('Checking uses the same limit as the answer.')];
+      return [refines ? t('{provider} reads the chat once more, checks the answer and improves it once.', { provider })
+        : t('{provider} reads the chat once more and checks the answer.', { provider }), t('This uses the same limit as the answer.')];
     }
-    return [...(source.id === 'consens' ? [t('consens gets the chat, not your files.'), t('It uses your daily allowance.')]
-      : [t('{provider} gets the chat and the answer.', names), t('This uses your {provider} limit.', names)]),
-      ...(refines ? [t('{provider} then refines the answer once.', { provider: writer }), t('This uses your {provider} limit.', { provider: writer })] : [])];
+    const consens = source.id === 'consens';
+    const reads = consens ? t('consens reads the chat, not your files, and checks the answer.') : t('{provider} reads the chat and checks the answer.', { provider });
+    if (!refines) return [reads, consens ? t('It uses your daily allowance.') : t('This uses your {provider} limit.', { provider })];
+    return [reads, t('{provider} then improves it once.', { provider: writer }),
+      consens ? t('This uses your daily allowance and your {provider} limit.', { provider: writer }) : t('Each uses its own limit.')];
   }
 
   function drawCheckerSource(select, state, checker, source) {
@@ -1315,6 +1317,8 @@
       }
     } else {
       renderPresetRows(state.companion, state, { into: list, activePresetId: current ? preset : '',
+        // Without the maker that answers: who reads, not who is in the set.
+        who: item => planChecker.consensFamilies(item),
         pick: id => { setConsensusPreset(state.companion, id); take(); },
         custom() {
           const companion = getModelPickerState(state.companion);

@@ -690,6 +690,13 @@ zählt als `all`. Der Server schickt jedem Programm in `welcome` und der Oberfl�
 prüft es nichts von selbst. `POST /agent/connect/reviews` mit `automatic: true` lehnt eine
 geschlossene Quelle mit 403 `disabled` ab. Der Klick-Knopf bleibt in jedem Fall.
 
+**Wer bei consens liest:** nie ein Modell des Anbieters, der geantwortet hat
+(`connect_review.py` `reviewer_ids`). Deshalb können es andere sein als in den eigenen
+Chats von consens. Für die Voreinstellung nennt `GET /agent/connect` sie unter
+`reviewers` je antwortendem Anbieter; bei einer eigenen Auswahl lässt die Oberfläche die
+Familie des Antwortenden weg (`plan-checker.js` `consensFamilies`). Zeichen und Zahl
+neben dem Modell und im Menü kommen von dort.
+
 ### Verfeinern
 
 Wie bei den Modellen von consens (`docs/agent-mode.md`, „Befunde an den Agenten“): Mit

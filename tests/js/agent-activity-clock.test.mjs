@@ -273,18 +273,21 @@ describe("activity head of an answer whose check goes on after it stood", () => 
   const head = host => host.querySelector(".agent-activity-title").textContent;
   const phrases = host => [...host.querySelectorAll(".agent-activity-after > span:not(.agent-activity-sep)")].map(span => span.textContent);
 
-  it("says the answer is still being refined, then what came of it, at the time it stood", () => {
+  it("leaves the check to the line under the answer, says when it is refined, then what came of it", () => {
     const { app, host, activity } = boot();
     const render = (rev, ended) => activity.render(host, { running: false, status: "succeeded", elapsedMs: 14300, events: [],
       review: rev, reviewEnded: ended });
     render(review({ status: "running", feedback: { status: "live", findings: findings("open") } }), false);
+    expect(head(host)).toBe("Answer in 14s");
+    // The reviewers are through, the agent has nothing yet.
+    render(review({ feedback: { status: "live", findings: findings("open") } }), false);
+    expect(head(host)).toBe("Answer in 14s");
+    expect(host.querySelector(".agent-activity").classList.contains("has-check-note")).toBe(false);
+    render(review({ feedback: { status: "checking", findings: findings("checking", { delivered: "final" }) } }), false);
     expect(head(host)).toBe("Answer in 14s · refining…");
     expect(host.querySelector(".agent-activity").classList.contains("has-check-note")).toBe(true);
     // Each phrase alone for the translation.
     expect(phrases(host)).toEqual(["refining…"]);
-    // The reviewers' round and the agent's pass read as one.
-    render(review({ feedback: { status: "checking", findings: findings("checking", { delivered: "final" }) } }), false);
-    expect(head(host)).toBe("Answer in 14s · refining…");
     // No live line here: this view was not told that it follows the check.
     expect(host.querySelector(".agent-current-status")).toBeNull();
     // Settled: the one thing that came of it; the rest stands under the answer.
@@ -362,8 +365,7 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     // The user stopped it ("Review stopped").
     expect(end("cancelled")).toBe("Answer in 17s · check stopped");
     // A saved turn whose review this view saw no end of.
-    expect(end("running", { status: "live", findings: [] })).toBe("Answer in 17s · refining…");
-    expect(host.querySelector(".agent-activity").classList.contains("has-check-note")).toBe(true);
+    expect(end("running", { status: "live", findings: [] })).toBe("Answer in 17s");
     app.dom.window.close();
   });
 
@@ -401,15 +403,17 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     };
     expect(render({ elapsedMs: 9000 })).toBe("Writing · 9s");
     const live = review({ status: "running", feedback: { status: "live", findings: findings("open") } });
-    expect(render({ elapsedMs: 14000, review: live })).toBe("Refining · 14s");
-    expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false }))
-      .toBe("Answer in 14s · refining…");
+    // It stands: no clock counts on over it, and the line under it says that it is checked.
+    expect(render({ elapsedMs: 14000, review: live })).toBe("Answer in 14s");
+    expect(render({ elapsedMs: 16000, review: live })).toBe("Answer in 14s");
+    expect(render({ elapsedMs: 16500, review: review({ feedback: { status: "checking", findings: findings("checking", { delivered: "final" }) } }) }))
+      .toBe("Answer in 14s · Checking 3 notes…");
+    expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false })).toBe("Answer in 14s");
     live.audit.reviewers[0].status = "completed";
-    expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false }))
-      .toBe("Answer in 14s · 1 of 2 reviews in");
+    expect(render({ elapsedMs: 14300, review: live, running: false, status: "succeeded", reviewEnded: false })).toBe("Answer in 14s");
     delete live.audit.feedback;
     const tail = { elapsedMs: 14300, review: live, running: false, status: "succeeded", refines: false };
-    expect(render({ ...tail, reviewEnded: false })).toBe("Answer in 14s · 1 of 2 reviews in");
+    expect(render({ ...tail, reviewEnded: false })).toBe(native ? "Activity · 14s" : "Thought for 14s");
     expect(render({ ...tail, reviewEnded: true, reviewLive: false })).toBe(native ? "Activity · 14s" : "Thought for 14s");
     activity.dispose(host);
     app.dom.window.close();
@@ -427,13 +431,13 @@ describe("activity head of an answer whose check goes on after it stood", () => 
     activity.render(host, { ...base, running: false, status: "succeeded", elapsedMs: 14300, reviewEnded: false,
       review: review({ status: "running", feedback: { status: "live", findings: findings("open") } }) });
     expect(shown()).toBe(false);
-    expect(head(host)).toBe("Answer in 14s · refining…");
+    expect(head(host)).toBe("Answer in 14s");
     app.dom.window.close();
   });
 
   // From the run's clock to the check and on, each state whole: never the
   // verb without its number (Max's run: "Answer in" with a gap, a second
-  // before "Answer in 17s · refining…").
+  // before "Answer in 17s").
   it("never shows its words without the time on the way from the run to the check", () => {
     const { app, host, activity } = boot();
     const states = [];
@@ -450,12 +454,12 @@ describe("activity head of an answer whose check goes on after it stood", () => 
       findings: findings("checking", { delivered: "final" }) } }), reviewEnded: false });
     render({ running: false, elapsedMs: 17000, review: review({ feedback: { status: "done",
       findings: findings("disputed", { delivered: "final", reason: "So." }) } }), reviewEnded: true });
-    expect(states).toEqual(["Reviewing · 16s", "Answer in 17s · refining…", "Answer in 17s · refining…",
+    expect(states).toEqual(["Reviewing · 16s", "Answer in 17s", "Answer in 17s",
       "Answer in 17s · refining…", "Answer in 17s · checked by Claude and DeepSeek · 2 sentences kept"]);
     // A head that never knew its time says what it is, never "Answer in" alone.
     const fresh = boot();
     fresh.activity.render(fresh.host, { running: false, status: "succeeded", elapsedMs: null, events: [], review: live, reviewEnded: false });
-    expect(head(fresh.host)).toBe("Answer ready · refining…");
+    expect(head(fresh.host)).toBe("Answer ready");
     fresh.app.dom.window.close();
     app.dom.window.close();
   });

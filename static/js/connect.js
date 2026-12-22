@@ -120,6 +120,7 @@
       state.mail = data?.mail === true;
       state.help = data?.help === true;
       state.checks = record(data?.checks) ? data.checks : {};
+      state.reviewers = record(data?.reviewers) ? data.reviewers : {};
       state.status = "ready";
       state.loadedAt = Date.now();
       return true;
@@ -632,8 +633,6 @@
     { method: "DELETE", path: /^\/chats\/([^/]+)$/, to: id => `/chats/${id}` },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "text", "revision"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
       to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
@@ -759,7 +758,7 @@
 
   // A question that waits for the user (connect-access.js draws it).
   function readHold(raw, device) {
-    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", "review"].includes(raw.kind)) return null;
+    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask"].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
     const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true };
     // The computer's own time, as this device's clock would say it.
@@ -769,10 +768,6 @@
       const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 600) }));
       const choices = (Array.isArray(raw.choices) ? raw.choices : []).map(item => text(item, 300));
       return { ...hold, ask: "choice", request: text(raw.request, 2000), choices, options, multiple: raw.multiple === true };
-    }
-    // The reviewer stopped the work. `ran`: whether the step had run by then.
-    if (raw.kind === "review") {
-      return { ...hold, review: { model: text(raw.model, 100), reason: text(raw.reason, 1300), command: text(raw.command, 4000), ran: raw.ran === true } };
     }
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300) } };
@@ -969,6 +964,8 @@
     load, request, ask, inUse,
     // Who may check the answers of this plan by itself, as the operator says.
     checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
+    // The families that read its answers at consens, without a lineup of the user's.
+    reviewers: plan => (Array.isArray(state.reviewers?.[plan]) ? state.reviewers[plan] : []),
     // The state of the access moved on: every surface draws again.
     changed: emit, user: () => state.uid, readChanges,
     project: id => projects.get(id) || null, learn,

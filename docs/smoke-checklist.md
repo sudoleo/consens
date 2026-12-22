@@ -332,13 +332,10 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       verbessert · 3 Anmerkungen offen“;
       bestrittene Stellen tragen ihre Marke, schon die Hover-Vorschau nennt
       „Der Agent widerspricht“ mit Grund, nicht geprüfte „Vom Agenten nicht
-      geprüft“ mit Grund, wo er bekannt ist. Die Live-Zeile über der Antwort
-      verschwindet dabei nicht beim ersten Wort, sondern bleibt stehen
-      („Antwort wird geschrieben…“, dann „Antwort wird verfeinert…“, mit
-      Marke und Glanz) und gleitet erst zu, wenn Prüfer und Agent durch
-      sind; die Antwort rückt dabei einmal um eine Zeile nach oben und wird
-      nie nach unten geschoben. Der Kopf sagt währenddessen „Antwort in 14
-      Sek.“, am Ende „… · geprüft von Claude und DeepSeek · 1 Satz
+      geprüft“ mit Grund, wo er bekannt ist. Der Kopf über der Antwort sagt
+      „Schreibt“, während sie entsteht, dann „Antwort in 14 Sek.“; dass
+      geprüft wird, steht nur unter ihr, und erst mit dem Korrigieren kommt
+      oben „· Prüft 3 Anmerkungen…“ dazu, ohne dass die Antwort rückt; am Ende „… · geprüft von Claude und DeepSeek · 1 Satz
       verbessert“ (die Familien der Prüfer dieser Antwort), in einer
       Zeile, und seine Zeit springt nicht auf die Dauer der Prüfung; der
       Wechsel nach dem Stream zeigt nie „Antwort in“ ohne Zahl. Am Handy

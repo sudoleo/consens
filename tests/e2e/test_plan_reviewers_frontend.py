@@ -1,19 +1,22 @@
 """Who checks the answers of the user's own plans, in the built page: choosing
-one of three sources, the words beside the model in every situation, the pause,
-and what stands under the answer.
+one of three sources, the words beside the model in every situation, what a
+message carries of it, and consens as the reviewer that the page itself calls.
+A plan that checks is test_connect_checks_real.py.
 
 The computer is played by `Along`. No model, provider or Firestore is reached.
 """
+import hashlib
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import expect
 from test_phase4_frontend import phase4_server  # noqa: F401 - pytest finds the server here
 from test_connect_frontend import (
-    DARK, DESKTOP, MAC, MENU, OPUS as WRITE_CLAUDE, PHONE_DARK, SOL, _iso, ask, device, frame, open_app, open_models, pick, provider, shot, suffix, turn,
+    DARK, DESKTOP, MAC, MENU, PHONE_DARK, _iso, ask, device, frame, open_app, open_models, pick, provider, shot, suffix, turn,
 )
-from test_connect_access import FOLDERS, Station
-from test_plan_review_frontend import OPUS
+from test_connect_access import Station
+from test_plan_review_frontend import HAIKU, SEEK
 
 from app.services import agent_audit
 
@@ -35,36 +38,20 @@ GPT = models("GPT-6.3-Astra", "GPT-6.2-Astra", "GPT-6.2-Sol", "GPT-6.1-Terra", "
 CLAUDE = models("Claude Opus 5.6", "Claude Sonnet 5.6", "Claude Haiku 5.5", "Claude Fable 5.2")
 ASTRA, OPUS56 = f"plan:chatgpt:gpt-6.3-astra#{MAC}", f"plan:claude:claude-opus-5.6#{MAC}"
 SMALL = (320, 640, "light")
-GPT_ASTRA = ("openai", "GPT-6.3-Astra", {"model": "gpt-6.3-astra", "label": "GPT-6.3-Astra"})
 LISTS = {"chatgpt": GPT, "claude": CLAUDE}
 
 
-def mac(**providers):
+def mac(check=True, **providers):
     """ChatGPT tells no program how much of a plan is left (docs/connect.md): no usage there."""
-    return device(**{"claude": {**provider("claude"), "models": CLAUDE}, "chatgpt": {**provider("chatgpt"), "models": GPT, "usage": []}} | providers)
+    return ({"check": True} if check else {}) | device(**{"claude": {**provider("claude"), "models": CLAUDE}, "chatgpt": {**provider("chatgpt"), "models": GPT, "usage": []}} | providers)
 
 CHIP = "#composerReviewers"
-TASK = "Der Export verliert bei großen Dateien die letzten Zeilen. Finde den Fehler und behebe ihn."
-ANSWER = ("Der Fehler ist behoben. Der Export hat die Datei geschlossen, bevor der letzte Block geschrieben war. "
-          "Jetzt wartet er darauf.\n\n"
-          "Geändert habe ich nur `export.py`. Alle 42 Tests laufen durch. "
+TASK = "Der Export verliert bei großen Dateien die letzten Zeilen. Woran liegt das?"
+ANSWER = ("Der Export schließt die Datei, bevor der letzte Block geschrieben ist. Warte vor dem Schließen auf ihn.\n\n"
           "Dateien über 2 GB sind damit ebenfalls abgedeckt.")
 CLAIM = "Dateien über 2 GB sind damit ebenfalls abgedeckt."
-NOTE = "Kein Test und kein Schritt hat eine Datei über 2 GB geprüft. Der größte Testfall hat 80 MB."
-STEP = "Der neue Test prüft nur, dass eine Datei entsteht. Dass keine Zeile fehlt, prüft er nicht."
-HOLD = {"id": "a1b2c3d4e5f6", "kind": "review", "timeout_seconds": 43200, "model": "Opus 5.6", "command": "rm -rf ./exports && python export.py --all",
-        "reason": "Der Befehl löscht den ganzen Ordner mit den Exporten. Du hast nur nach dem Fehler gefragt.", "ran": False}
-
-
-def step(number, name, **more):
-    return {"version": 1, "step_id": "work", "id": f"tool{number}", "kind": "tool", "name": name, "status": "succeeded", **more}
-
-
-WORK = [step(1, "vm_read_file", path="export.py"),
-        step(2, "vm_exec", command="pytest tests/test_export.py", exit_code=1, output="1 failed, 41 passed"),
-        step(3, "vm_edit_file", path="export.py"),
-        step(4, "vm_exec", command="pytest", exit_code=0, output="42 passed")]
-NOW = {**WORK[3], "status": "running", "output": "", "exit_code": None}
+NOTE = "Über 2 GB reicht das nicht: Dort bricht schon das Lesen ab."
+OPEN = {plan: ["other", "same", "consens"] for plan in ("claude", "chatgpt")}
 
 
 def left(plan, share, **more):
@@ -78,37 +65,56 @@ def empty(plan, **when):
     return {plan: item}
 
 
-def checked(status, *, found=True, work=True, until=None, by=OPUS, usage=None, live=True, source="plan", **failure):
-    """The check as the program on the computer writes it down."""
-    key, label, model = by
-    state = {"succeeded": "completed", "running": "running"}.get(status, "failed")
-    marks = [{"quote": CLAIM, "kind": "doubtful", "note": NOTE}] if found else []
-    claims, unplaced, _ = agent_audit.place_marks(ANSWER, [(label, marks, False)])
-    process = [{"model": label, "kind": "incomplete", "note": STEP, "entry": 6, "entry_kind": "tool", "entry_name": "vm_edit_file", "live": True}]
-    return {"version": 1, "mode": "audit", "status": status, "source": source, "live": live, "request_id": "live-1", "answer_hash": "a" * 64,
-            "answer_version": 1, "comparisons": [], "created_at": _iso(), "versions": [{"id": 1, "text": ANSWER, "hash": "a" * 64}],
-            **({"checked_until": until} if until else {}),
-            "audit": {"reviewers": [{"provider": key, "provider_label": label, "model": model, "status": state,
-                                     **({"usage": usage} if usage else {}),
-                                     **({"failure": failure} if failure else {})}],
-                      "claims": claims, "unplaced": unplaced, "process": process if work else []}}
-
-
 class Along(Station):
-    """The follow-up of a running check, and the answer to a pause."""
-    review = None
-    held = None
+    """The computer keeps the turn and its check, consens reviews what it is given."""
+
+    def __init__(self, *devices, checks=OPEN, **more):
+        super().__init__(*devices, **more)
+        self.checks, self.asked, self.kept, self.at_consens, self.marked = checks, [], None, None, []
+
+    def state(self):
+        return {**super().state(), "checks": self.checks, "reviewers": {"claude": ["openai", "gemini"], "chatgpt": ["anthropic", "gemini"]}}
+
+    def review(self, status, who=(), found=(), feedback=None):
+        """`who`: (reviewer, status, marks)."""
+        claims, unplaced, _ = agent_audit.place_marks(ANSWER, [(by[1], marks, False) for by, _, marks in who])
+        return {"version": 1, "mode": "audit", "status": status, "source": "consens", "request_id": self.asked[-1]["review_id"] if self.asked else "r1",
+                "answer_hash": hashlib.sha256(ANSWER.encode()).hexdigest(), "answer_version": 1, "comparisons": [], "created_at": _iso(),
+                "audit": {"reviewers": [{"provider": key, "provider_label": label, "model": model, "status": state} for (key, label, model), state, _ in who],
+                          "claims": claims, "unplaced": unplaced, "process": []}}
+
+    def keep(self, review):
+        self.kept = {**review, "versions": [{"id": 1, "text": ANSWER, "hash": review["answer_hash"]}]}
+        for turns in self.turns.values():
+            turns[-1]["agent_review"] = self.kept
+        return {"review": self.kept}
+
+    def manage(self, route):
+        path = urlsplit(route.request.url).path
+        if "/reviews" not in path:
+            return super().manage(route)
+        if route.request.method == "POST":
+            self.asked.append(route.request.post_data_json)
+            self.at_consens = self.review("running", [(HAIKU, "running", []), (SEEK, "running", [])])
+            return route.fulfill(status=202, json={"review": self.at_consens})
+        if route.request.method == "DELETE":
+            return route.fulfill(status=204)
+        return route.fulfill(json={"review": {**self.at_consens, "request_id": path.rsplit("/", 1)[-1]}})
 
     def reach(self, route):
-        path = route.request.url.split("?")[0]
-        if path.endswith("/live") and self.review:
-            done = self.review["status"] != "running"
-            return route.fulfill(json={"known": True, "done": done, "last_seq": 1, "more": False,
-                                       "events": [{"seq": 1, "type": "final" if done else "accepted", "data": {"review": self.review}}]})
-        if path.endswith("/hold"):
-            self.held = route.request.post_data_json
-            return route.fulfill(json={"status": "ok"})
-        return super().reach(route)
+        path = urlsplit(route.request.url).path
+        if not path.endswith("/review") or route.request.method != "PATCH":
+            return super().reach(route)
+        body = route.request.post_data_json
+        self.marked.append(body)
+        if "review" in body:
+            return route.fulfill(json=self.keep(body["review"]))
+        if self.kept:
+            return route.fulfill(json={"review": self.kept})
+        started = {**self.review("running"), "request_id": body["request_id"]}
+        if body.get("findings_to_agent"):
+            started["audit"]["feedback"] = {"status": "live", "findings": []}
+        return route.fulfill(json={**self.keep(started), "request": {"earlier": [], "question": TASK, "answer": ANSWER, "web_pages": [], "files": []}})
 
 
 def look(page):
@@ -134,32 +140,6 @@ def reload_plans(page, computer, **providers):
     page.evaluate("() => App.connect.load({ force: true })")
 
 
-def begin(page, computer, steps=(*WORK[:3], NOW), question=TASK):
-    ask(page, question)
-    chat = page.evaluate("window.__asked[0]")["body"]["chat_id"]
-    frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
-    for item in steps:
-        frame(page, "activity", **item)
-    page.wait_for_timeout(700)
-    return chat
-
-
-def finish(page, computer, chat, review, plan="chatgpt"):
-    frame(page, "delta", text=ANSWER)
-    first = LISTS[plan][0]
-    settings = {"model_id": f"plan:{plan}:{first['id']}", "label": first["label"], "reasoning_effort": "medium", "file_ids": [],
-                "selection": {"model_id": f"plan:{plan}:{first['id']}", "reasoning_effort": "medium"}}
-    done = turn(0xd, TASK, ANSWER, plan, id="d" * 32, client_request_id=page.evaluate("window.__asked[0]")["body"]["client_request_id"],
-                agent_activity=WORK, agent_review=review, agent_settings=settings)
-    computer.turns[chat] = [done]
-    computer.review = review
-    frame(page, "final", response=ANSWER, turn=done, chat_id=chat, turn_id="d" * 32,
-          bookmark_meta=next(row for row in computer.chats if row["id"] == chat))
-    page.evaluate("() => window.__end()")
-    expect(page.locator("#agentAnswerBody")).to_contain_text("abgedeckt")
-    page.wait_for_timeout(1200)
-
-
 def place_of(view):
     return "klein-hell" if view[0] == 320 else suffix(view)
 
@@ -168,6 +148,19 @@ def menu_level(page, *levels):
     for level in levels:
         page.locator(MENU).locator(f'[data-picker-level="{level}"]').click()
         page.wait_for_timeout(450)
+
+
+# Who reads what, what follows and whose limit it uses, before the choice.
+TERMS = {
+    "de": {"other": "Claude liest den Chat und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
+           "same": "ChatGPT liest den Chat noch einmal, prüft die Antwort und verbessert sie einmal. Das zählt auf dasselbe Limit wie die Antwort.",
+           "consens": "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
+                      "Das zählt auf dein Tageskontingent und dein ChatGPT-Limit."},
+    "en": {"other": "Claude reads the chat and checks the answer. ChatGPT then improves it once. Each uses its own limit.",
+           "same": "ChatGPT reads the chat once more, checks the answer and improves it once. This uses the same limit as the answer.",
+           "consens": "consens reads the chat, not your files, and checks the answer. ChatGPT then improves it once. "
+                      "This uses your daily allowance and your ChatGPT limit."},
+}
 
 
 def look_around(page, view, language):
@@ -187,6 +180,7 @@ def look_around(page, view, language):
     snap(page, f"03-pruefer-quellen-{tag}")
     for number, source in enumerate(("other", "same", "consens"), 4):
         menu_level(page, f"checker:{source}")
+        expect(menu).to_contain_text(TERMS[language][source])
         snap(page, f"0{number}-pruefer-{source}-{tag}")
         button = menu.locator('[data-focus-key="checker-start"]').bounding_box()
         assert button["x"] + button["width"] <= page.viewport_size["width"] - (18 if view[0] < 700 else 0), "it ends where the rows end"
@@ -194,12 +188,6 @@ def look_around(page, view, language):
             start = menu.locator('[data-focus-key="checker-start"]')
             panel, button = menu.bounding_box(), start.bounding_box()
             assert button["y"] + button["height"] + 6 <= panel["y"] + panel["height"], "the button is not cut"
-            menu.locator('[data-focus-key="checker-why"]').click()
-            page.wait_for_timeout(500)
-            assert abs(menu.bounding_box()["height"] - panel["height"]) < 2, "the menu stands still"
-            snap(page, f"04b-warum-{tag}")
-            menu.locator('[data-focus-key="back:checker:other"]').click()
-            page.wait_for_timeout(400)
         if source == "consens":
             names = menu.locator(".model-picker-preset-name")
             assert names.evaluate_all("list => list.every(name => name.scrollWidth <= name.clientWidth + 1)"), "every name is whole"
@@ -253,13 +241,16 @@ ALL = pytest.mark.parametrize("view, language", [(DESKTOP, "de"), (PHONE_DARK, "
 def test_what_stands_beside_the_model(browser, phase4_server, view, language):  # noqa: F811
     tag = f"{place_of(view)}-{language}"
     for number, choice, computer, words in (
-            ("11-feld-dasselbe-abo", "same", Along(mac()), {"de": "GPT-6.3-Astra prüft mit", "en": "GPT-6.3-Astra checks along"}),
+            ("11-feld-dasselbe-abo", "same", Along(mac()), {"de": "GPT-6.3-Astra prüft die Antwort", "en": "GPT-6.3-Astra checks the answer"}),
             ("12-feld-consens", "consens", Along(mac()), {"de": "2 KIs prüfen die Antwort", "en": "2 AIs check the answer"}),
             ("13-feld-fast-leer", "other", Along(mac(**left("claude", 0.09))), {"de": "Opus 5.6 prüft die Antwort", "en": "Opus 5.6 checks the answer"}),
             ("14-feld-leer", "other", Along(mac(**empty("claude"))), {"de": re.compile(r"^Claude prüft ab \d"), "en": re.compile("^Claude checks from ")})):
         context, page, _ = scene(browser, phase4_server, view, computer, choice=choice, language=language)
         try:
             expect(page.locator(CHIP)).to_have_accessible_name(words[language])
+            if choice == "consens":
+                # Never one of the maker that answers.
+                assert page.locator("#composerReviewerIcons").get_attribute("data-models") == "consens:anthropic,gemini"
             # The model keeps its whole name beside whoever checks.
             cut = page.locator(".agent-model-picker .model-picker-display").evaluate(
                 "el => [...el.querySelectorAll('*')].filter(item => item.getClientRects().length && item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).overflowX !== 'visible').map(item => `${item.className} ${item.textContent}`)")
@@ -306,97 +297,12 @@ def test_with_one_plan_the_way_to_the_other_is_there(browser, phase4_server, vie
         context.close()
 
 
-@ALL
-def test_from_the_work_to_the_result(browser, phase4_server, view, language):  # noqa: F811
-    context, page, computer = scene(browser, phase4_server, view, choice="other", language=language)
-    tag = f"{place_of(view)}-{language}"
-    try:
-        chat = begin(page, computer)
-        page.wait_for_timeout(1500)
-        snap(page, f"20-arbeit-laeuft-{tag}")
-        finish(page, computer, chat, checked("running", found=False, work=False))
-        expect(page.locator("#agentAnswer .plan-check-run")).to_be_visible()
-        snap(page, f"21-antwort-wird-geprueft-{tag}")
-        computer.review = checked("succeeded", usage={"under": 0.02})
-        mark = page.locator("#agentAnswerBody .cx-claim")
-        expect(mark).to_have_text(CLAIM)
-        expect(page.locator(".plan-check-press")).to_have_count(0)
-        page.wait_for_timeout(1200)
-        snap(page, f"22-ergebnis-{tag}")
-        page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]').click()
-        if view[0] < 700:
-            page.get_by_role("button", name=re.compile("^(Alle 2 Anmerkungen|All 2 notes)")).click()
-        expect(page.locator(".agent-evidence-footer .agent-review-used").last).to_be_visible()
-        page.wait_for_timeout(700)
-        snap(page, f"23-anmerkungen-{tag}")
-    finally:
-        context.close()
-
-
-@pytest.mark.parametrize("name, choice, review", [
-    ("24-ohne-einwand-claude", "other", {"usage": {"under": 0.01}}),
-    ("25-ohne-einwand-dasselbe-abo", "same", {"by": GPT_ASTRA, "usage": {"work": 0.09}}),
-    ("26-ohne-einwand-chatgpt", "other", {"by": GPT_ASTRA, "usage": {"cached": 0.8}}),
-    ("27-ohne-einwand-consens", "consens", {"usage": {"allowance": 0.02}, "live": False, "source": "consens"}),
-], ids=["claude", "dasselbe", "chatgpt", "consens"])
-@VIEWS
-def test_without_objections_it_says_what_it_used(browser, phase4_server, view, name, choice, review):  # noqa: F811
-    writes = "claude" if "chatgpt" in name else "chatgpt"
-    context, page, computer = scene(browser, phase4_server, view, choice=choice, model=OPUS56 if writes == "claude" else ASTRA)
-    try:
-        chat = begin(page, computer)
-        finish(page, computer, chat, checked("succeeded", found=False, work=False, **review), plan=writes)
-        page.locator("#agentAnswer .agent-activity-title").click()
-        used = page.locator(".agent-activity-insight .agent-review-used").first
-        expect(used).to_be_visible()
-        used.scroll_into_view_if_needed()
-        page.wait_for_timeout(500)
-        snap(page, f"{name}-{suffix(view)}")
-    finally:
-        context.close()
-
-
-@ALL
-def test_a_risky_step_waits_for_the_user(browser, phase4_server, view, language):  # noqa: F811
-    context, page, computer = scene(browser, phase4_server, view, choice="other", language=language)
-    try:
-        begin(page, computer, [*WORK[:3], step(9, "vm_exec", command=HOLD["command"], status="cancelled")])
-        frame(page, "activity", version=1, kind="hold", id=f"hold/hold-{HOLD['id']}", state="waiting", halt="harm", reviewer="Opus 5.6")
-        expect(page.locator(".agent-hold-step:visible")).to_contain_text("Pausiert von Opus 5.6" if language == "de" else "Paused by Opus 5.6")
-        frame(page, "hold", hold={**HOLD, "at": _iso()})
-        card = page.locator("#agentHold .agent-hold-card")
-        expect(card).to_contain_text("löscht den ganzen Ordner")
-        page.wait_for_timeout(700)
-        snap(page, f"28-angehalten-{place_of(view)}-{language}")
-        card.locator(".agent-hold-continue").click()
-        expect(card).to_have_count(0)
-        assert computer.held["action"] == "continue" and computer.held["id"] == HOLD["id"]
-    finally:
-        context.close()
-
-
-@VIEWS
-def test_a_limit_that_ends_during_the_work_leaves_the_work_alone(browser, phase4_server, view):  # noqa: F811
-    context, page, computer = scene(browser, phase4_server, view, choice="other")
-    try:
-        chat = begin(page, computer)
-        reload_plans(page, computer, **empty("claude"))
-        reset = computer.devices[0]["providers"]["claude"]["usage"][0]["resets_at"]
-        finish(page, computer, chat, checked("failed", found=False, until=_iso(minutes=-6), code="limit_reached", resets_at=reset))
-        expect(page.locator("#agentAnswer .plan-check-words")).to_have_text(
-            re.compile(r"^Claude hat bis \d\d:\d\d mitgeprüft und kann ab .*\d\d:\d\d die fertige Antwort prüfen\.$"))
-        snap(page, f"29-limit-waehrenddessen-leer-{suffix(view)}")
-        assert not [path for _, path in computer.calls if "/reviews" in path], "nothing goes to consens by itself"
-    finally:
-        context.close()
-
-
 @VIEWS
 def test_the_other_way_round(browser, phase4_server, view):  # noqa: F811
     """The choice turns with the plan that answers."""
     context, page, _ = scene(browser, phase4_server, view, choice="other", model=OPUS56)
     try:
-        expect(page.locator(CHIP)).to_have_accessible_name("GPT-6.3-Astra prüft mit")
+        expect(page.locator(CHIP)).to_have_accessible_name("GPT-6.3-Astra prüft die Antwort")
         open_models(page)
         page.wait_for_timeout(500)
         snap(page, f"30-claude-antwortet-{suffix(view)}")
@@ -434,27 +340,135 @@ def test_a_computer_that_is_off_keeps_the_choice(browser, phase4_server, view): 
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
         page.wait_for_timeout(800)
-        expect(page.locator(CHIP)).to_have_accessible_name("Opus 5.6 prüft mit")
+        expect(page.locator(CHIP)).to_have_accessible_name("Opus 5.6 prüft die Antwort")
         snap(page, f"34-computer-aus-{suffix(view)}")
     finally:
         context.close()
 
 
+def carried(page):
+    return page.evaluate("window.__asked.at(-1).body.check ?? null")
+
+
+def begin(page, question=TASK):
+    ask(page, question)
+    chat = page.evaluate("window.__asked.at(-1).body.chat_id")
+    frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+    return chat
+
+
+def finish(page, computer, chat, **more):
+    """The answer ends as the program says it: with `check` where the page starts the reviewers."""
+    frame(page, "delta", text=ANSWER)
+    model = {"model_id": f"plan:chatgpt:{GPT[0]['id']}", "reasoning_effort": "medium"}
+    done = turn(0xd, TASK, ANSWER, id="d" * 32, client_request_id=page.evaluate("window.__asked.at(-1).body.client_request_id"),
+                completed_at=_iso(), agent_settings={**model, "label": GPT[0]["label"], "file_ids": [], "selection": model, "check": "consens"}, **more)
+    computer.turns[chat] = [done]
+    frame(page, "final", response=ANSWER, turn=done, chat_id=chat, turn_id="d" * 32,
+          bookmark_meta=next((row for row in computer.chats if row["id"] == chat), None))
+    page.evaluate("() => window.__end()")
+    expect(page.locator("#agentAnswerBody")).to_contain_text("abgedeckt")
+
+
+@pytest.mark.parametrize("source, model", [("other", f"plan:claude:{CLAUDE[0]['id']}"), ("same", f"plan:chatgpt:{GPT[0]['id']}"), ("consens", None)])
+def test_a_message_says_who_checks(browser, phase4_server, source, model):  # noqa: F811
+    context, page, _ = scene(browser, phase4_server, DESKTOP, choice=source)
+    try:
+        ask(page, TASK)
+        assert carried(page) == {"source": source, "findings_to_agent": True, **({"model_id": model} if model else {})}
+    finally:
+        context.close()
+
+
+def test_with_the_notes_kept_back_nobody_refines(browser, phase4_server):  # noqa: F811
+    context, page, _ = scene(browser, phase4_server, DESKTOP)
+    try:
+        page.evaluate("() => App.userSettings.set('findings_to_agent', false)")
+        open_models(page)
+        menu_level(page, "checker", "checker:other")
+        expect(page.locator(MENU)).to_contain_text("Claude liest den Chat und prüft die Antwort. Das zählt auf dein Claude-Limit.")
+        expect(page.locator(MENU)).not_to_contain_text("verbessert")
+        page.locator(MENU).locator('[data-focus-key="checker-start"]').click()
+        close(page)
+        ask(page, TASK)
+        assert carried(page) == {"source": "other", "model_id": f"plan:claude:{CLAUDE[0]['id']}"}
+    finally:
+        context.close()
+
+
 @VIEWS
-def test_two_reviewers_that_disagree(browser, phase4_server, view):  # noqa: F811
-    """consens' two: one objects, the other does not. Both are named, nobody decides for the reader."""
+def test_where_nothing_checks_by_itself(browser, phase4_server, view):  # noqa: F811
+    """A program from before, and what the operator closed: the choice stays,
+    the reason stands there, the message goes without it."""
+    shut = {**OPEN, "chatgpt": ["consens"]}
+    for name, computer, why in (("38-altes-programm", Along(mac(check=False)), "Das consens-Programm auf MacBook Pro ist veraltet"),
+                                ("39-abgeschaltet", Along(mac(), checks=shut), "Automatisches Prüfen ist gerade abgeschaltet")):
+        context, page, _ = scene(browser, phase4_server, view, computer, choice="other")
+        try:
+            expect(page.locator(CHIP)).to_have_accessible_name("Claude prüft gerade nicht")
+            open_models(page)
+            menu_level(page, "checker")
+            menu = page.locator(MENU)
+            expect(menu.locator('[data-picker-level="checker:same"]')).to_have_count(0)
+            menu_level(page, "checker:other")
+            expect(menu).to_contain_text(why)
+            snap(page, f"{name}-{suffix(view)}")
+            close(page)
+            ask(page, TASK)
+            assert carried(page) is None
+            assert page.evaluate("App.planChecker.source()") == "other"
+        finally:
+            context.close()
+
+
+def test_closed_for_all_there_is_no_choice(browser, phase4_server):  # noqa: F811
+    context, page, _ = scene(browser, phase4_server, DESKTOP, Along(mac(), checks={}))
+    try:
+        expect(page.locator(CHIP)).to_be_hidden()
+        ask(page, TASK)
+        assert carried(page) is None
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_consens_checks_by_itself_once(browser, phase4_server, view):  # noqa: F811
+    """One reviewer objects, the other does not; what they found goes to the
+    computer, which refines. A second window follows and starts nothing."""
     context, page, computer = scene(browser, phase4_server, view, choice="consens")
     try:
-        chat = begin(page, computer)
-        review = checked("succeeded", work=False, live=False, source="consens", usage={"allowance": 0.02})
-        review["audit"]["reviewers"].append({"provider": "openai", "provider_label": "OpenAI", "model": {"model": "luna", "label": "GPT-6 Luna"}, "status": "completed"})
-        finish(page, computer, chat, review)
-        page.locator('#agentAnswer .agent-evidence-link[data-section="differences"]').click()
-        page.wait_for_timeout(600)
-        if view[0] < 700 and page.get_by_role("button", name=re.compile("^Alle ")).count():
-            page.get_by_role("button", name=re.compile("^Alle ")).first.click()
-        page.wait_for_timeout(700)
+        finish(page, computer, begin(page))
+        page.wait_for_function("() => Boolean(document.querySelector('.plan-check-stop'))")
+        for _ in range(50):
+            if computer.asked:
+                break
+            page.wait_for_timeout(100)
+        [sent] = computer.asked
+        assert sent["automatic"] is True and computer.marked[0]["findings_to_agent"] is True
+        expect(page.locator("#agentAnswer .agent-activity-title")).not_to_contain_text("verfeinert")
+        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("Antwort wird geprüft…")
+        expect(page.locator(".plan-check-press")).to_have_count(0)
+        snap(page, f"40-consens-prueft-{suffix(view)}")
+        computer.at_consens = computer.review("succeeded", [(HAIKU, "completed", [{"quote": CLAIM, "kind": "doubtful", "note": NOTE}]), (SEEK, "completed", [])])
+        expect(page.locator("#agentAnswerBody .cx-claim.is-audit")).to_have_count(1, timeout=10000)
+        expect(page.locator(".plan-check-stop")).to_have_count(0)
+        assert len(computer.asked) == 1
+        page.wait_for_timeout(900)
         snap(page, f"35-uneinig-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def test_a_reviewer_that_fails_leaves_the_other_ones_notes(browser, phase4_server):  # noqa: F811
+    context, page, computer = scene(browser, phase4_server, DESKTOP, choice="consens")
+    try:
+        finish(page, computer, begin(page))
+        page.wait_for_function("() => Boolean(document.querySelector('.plan-check-stop'))")
+        page.wait_for_timeout(500)
+        computer.at_consens = computer.review("partial", [(HAIKU, "completed", [{"quote": CLAIM, "kind": "doubtful", "note": NOTE}]), (SEEK, "failed", [])])
+        expect(page.locator("#agentAnswerBody .cx-claim.is-audit")).to_have_count(1, timeout=10000)
+        expect(page.locator("#agentAnswer .agent-review-status")).to_have_text("1 von 2 geprüft")
+        expect(page.locator(".plan-check-press")).to_have_count(0)
     finally:
         context.close()
 
@@ -463,8 +477,9 @@ def test_two_reviewers_that_disagree(browser, phase4_server, view):  # noqa: F81
 def test_another_reviewer_in_the_middle_of_a_chat(browser, phase4_server, view):  # noqa: F811
     context, page, computer = scene(browser, phase4_server, view, choice="other")
     try:
-        chat = begin(page, computer)
-        page.wait_for_timeout(800)
+        begin(page)
+        frame(page, "delta", text=ANSWER)
+        page.wait_for_timeout(500)
         open_models(page)
         menu_level(page, "checker")
         expect(page.locator(MENU)).to_contain_text("Die laufende Antwort behält ihre Einstellungen")
@@ -473,10 +488,7 @@ def test_another_reviewer_in_the_middle_of_a_chat(browser, phase4_server, view):
         page.locator(MENU).locator('[data-focus-key="checker-start"]').click()
         close(page)
         look(page)
-        expect(page.locator(CHIP)).to_have_accessible_name("GPT-6.3-Astra prüft mit")
-        finish(page, computer, chat, checked("succeeded", found=False, work=False, usage={"under": 0.01}))
-        # What was running was checked by the one it began with.
-        assert page.evaluate("App.agentChat.openChat()") == f"pc_{MAC}_{chat}"
-        snap(page, f"37-danach-{suffix(view)}")
+        expect(page.locator(CHIP)).to_have_accessible_name("GPT-6.3-Astra prüft die Antwort")
+        assert carried(page)["source"] == "other", "the answer that runs keeps the one it began with"
     finally:
         context.close()

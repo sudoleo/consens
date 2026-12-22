@@ -379,7 +379,7 @@
         },
         {
           "file": "static/js/plan-checker.js",
-          "note": "App.planChecker: whether the user's other plan checks along while one works, its words beside the model and its level in the model menu. Needs App.connect at load; agent-mode.js and model-picker.js ask it at runtime."
+          "note": "App.planChecker: who checks the answers of the user's own plans, the words for it beside the model and in the model menu, and what a message carries of it. Needs App.connect at load; agent-mode.js and model-picker.js ask it at runtime."
         },
         {
           "file": "static/js/agent-sign-ins.js",

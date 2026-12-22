@@ -1,7 +1,8 @@
 """A reviewer chosen for an own plan, from the choice to the refined answer:
 the built page, the app with its Firestore emulator and the program with its
-own checks and corrections (connect/checks.mjs, mend.mjs). Only the two plans
-are played, by tests/connect/scripted.mjs. No provider is reached.
+own checks and corrections (connect/checks.mjs, mend.mjs). Only the words of
+the two plans (tests/connect/scripted.mjs) and of consens' reviewers
+(connect_real_server.py) are written down here. No provider is reached.
 """
 import json
 import os
@@ -33,8 +34,17 @@ ANSWER = """Am sichersten ist die 3-2-1-Regel: drei Kopien auf zwei verschiedene
 Für die meisten Familien reichen die externe Festplatte und der Cloud-Dienst. Prüf einmal im Jahr, ob sich ein paar Fotos wirklich zurückholen lassen."""
 SPARE = "Behält ein normaler USB-Stick die Fotos zehn Jahre lang?"
 SPARE_ANSWER = "Verlass dich nicht darauf. Ein USB-Stick kann ohne Strom schon nach wenigen Jahren Daten verlieren. Nimm für lange Zeit eine Festplatte und kopier die Fotos alle paar Jahre auf eine neue."
+RULE = {"quote": "hebt jede dieser Sicherungen einen Monat lang auf", "kind": "wrong", "source": "https://support.apple.com/de-de/104984",
+        "note": "Nur die täglichen Sicherungen bleiben einen Monat, die stündlichen verschwinden nach 24 Stunden."}
 SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
     {"ask": QUESTION, "answer": ANSWER,
+     # consens' two: about the first sentence they agree, about the last one only the first has a doubt.
+     "consens": [
+         [RULE, {"quote": "reichen die externe Festplatte und der Cloud-Dienst", "kind": "doubtful",
+                 "note": "Hängt die Platte immer am Mac, kann ein Schadprogramm die Fotos dort und in der Cloud zugleich verschlüsseln."}],
+         [{**RULE, "kind": "doubtful", "note": "Time Machine dünnt aus: Von den stündlichen Sicherungen bleibt nach einem Tag nur eine übrig."},
+          {"quote": "ersetzen die zweite Sicherung", "kind": "wrong", "source": "https://support.apple.com/de-de/guide/disk-utility/dskua23150fd/mac",
+           "note": "RAID 1 schreibt jedes Löschen sofort auf beide Platten. Es hilft nur, wenn eine davon ausfällt."}]],
      "marks": [
          {"quote": "hebt jede dieser Sicherungen einen Monat lang auf", "kind": "wrong", "source": "https://support.apple.com/de-de/104984",
           "note": "Stündliche Sicherungen bleiben 24 Stunden, tägliche einen Monat und wöchentliche, bis die Platte voll ist."},
@@ -46,19 +56,17 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
          {"holds": "hebt jede dieser Sicherungen einen Monat lang auf", "now": "behält stündliche Sicherungen 24 Stunden, tägliche einen Monat und wöchentliche, bis die Platte voll ist"},
          {"holds": "ersetzen die zweite Sicherung", "now": "helfen, wenn eine davon ausfällt, ersetzen aber keine Sicherung"},
          {"holds": "reichen die externe Festplatte", "stands": "Der Cloud-Dienst behält alte Fassungen mindestens 30 Tage. Damit lassen sich die Fotos auch dann zurückholen."}]},
-    {"ask": SPARE, "answer": SPARE_ANSWER, "quota": "review", "marks": [], "mends": []},
+    {"ask": SPARE, "answer": SPARE_ANSWER, "quota": "review", "marks": [], "mends": [], "consens": [
+        None, [{"quote": "Nimm für lange Zeit eine Festplatte", "kind": "doubtful", "note": "Auch eine Festplatte hält oft nur fünf bis zehn Jahre."}]]},
 ]}
 
 
 class Computer:
     """The program of this repository, connected as a person's computer."""
 
-    def __init__(self, base, script):
+    def __init__(self, base, folder):
         # Short, because the program's socket lies in it.
-        self.home, self.folder = Path(tempfile.mkdtemp(prefix="cc-")).resolve(), None
-        self.folder = self.home / "script"
-        self.folder.mkdir()
-        (self.folder / "script.json").write_text(json.dumps(script), encoding="utf-8")
+        self.home, self.folder = Path(tempfile.mkdtemp(prefix="cc-")).resolve(), folder
         code = httpx.post(f"{base}/agent/connect/pairings", headers={"Authorization": f"Bearer token-{UID}"}, json={}).json()["code"]
         paired = httpx.post(f"{base}/connect/pair", json={"code": code, "name": "MacBook Pro", "platform": "darwin", "arch": "arm64",
                                                           "version": json.loads((ROOT / "static/connect/manifest.json").read_text())["version"]})
@@ -95,8 +103,11 @@ def served(tmp_path):
     # The account of the test before is gone, with its choice and its computer.
     emulator, project = os.environ["FIRESTORE_EMULATOR_HOST"], E2E_PROJECT_ID
     httpx.delete(f"http://{emulator}/emulator/v1/projects/{project}/databases/(default)/documents").raise_for_status()
-    with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
-        computer = Computer(base, SCRIPT)
+    folder = tmp_path / "script"
+    folder.mkdir()
+    (folder / "script.json").write_text(json.dumps(SCRIPT), encoding="utf-8")
+    with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all", CONSENS_TEST_SCRIPT=str(folder)) as (base, log):
+        computer = Computer(base, folder)
         try:
             yield base, computer
         finally:
@@ -141,24 +152,28 @@ def ask(page, question):
     page.locator("#sendButton").click()
 
 
-@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
-def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, view):
-    base, computer = served
-    tag = suffix(view)
-    page = open_page(browser, base, view)
-    answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
+def choose(page, view, source, terms, name):
     page.evaluate("() => App.agentChat.choosePlan(App.connect.entry(`plan:chatgpt:gpt-6.3-astra#${App.connect.devices()[0].id}`))")
     if view[0] < 700:
         page.locator("#questionInput").click()
     open_models(page)
     menu = page.locator(MENU)
     menu.locator('[data-picker-level="checker"]').click()
-    menu.locator('[data-picker-level="checker:other"]').click()
-    expect(menu).to_contain_text("Claude bekommt den Chat und die Antwort. Das zählt auf dein Claude-Limit. "
-                                 "Danach verfeinert ChatGPT die Antwort einmal. Das zählt auf dein ChatGPT-Limit.")
-    snap(page, f"1-wahl-{tag}")
+    menu.locator(f'[data-picker-level="checker:{source}"]').click()
+    expect(menu).to_contain_text(terms)
+    snap(page, name)
     menu.locator('[data-focus-key="checker-start"]').click()
     page.mouse.click(200, 90 if view[0] < 700 else 700)
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, view):
+    base, computer = served
+    tag = suffix(view)
+    page = open_page(browser, base, view)
+    answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
+    choose(page, view, "other", "Claude liest den Chat und prüft die Antwort. ChatGPT verbessert sie danach einmal. Beides zählt auf dein jeweiliges Limit.",
+           f"1-wahl-{tag}")
 
     ask(page, QUESTION)
     expect(body).to_contain_text("wirklich zurückholen lassen.", timeout=20000)
@@ -167,12 +182,19 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     page.wait_for_timeout(1500)
     whole(page)
     snap(page, f"2-antwort-wird-geprueft-{tag}")
+    # One line says that it is checked; the head speaks of refining once that is under way.
+    expect(answer.locator(".agent-review-status")).to_have_text("Antwort wird geprüft…")
+    expect(answer.locator(".agent-activity-title")).to_have_text(re.compile(r"^Antwort in \d+ Sek\.$"))
+    under = body.bounding_box()["y"] - answer.locator(".agent-activity-title").bounding_box()["y"]
     assert not body.locator(".cx-claim.is-audit").count()
 
     computer.let("review")
     expect(body.locator(".cx-claim.is-agent-checking").first).to_be_visible(timeout=10000)
     whole(page)
     snap(page, f"3-wird-verfeinert-{tag}")
+    expect(answer.locator(".agent-activity-title")).to_contain_text("Prüft 3 Anmerkungen…")
+    expect(answer.locator(".agent-review-status")).to_have_class(re.compile("visually-hidden"))
+    assert abs(body.bounding_box()["y"] - answer.locator(".agent-activity-title").bounding_box()["y"] - under) <= 1, "nothing moves from one to the other"
     assert "einen Monat lang auf" in body.inner_text(), "nothing changes before it is there"
 
     # What somebody is reading never changes under their eyes: they take it over, as at consens.
@@ -214,5 +236,82 @@ def test_a_chosen_reviewer_checks_and_the_answer_is_refined(browser, served, vie
     snap(page, f"6-pruefer-limit-leer-{tag}")
     until(lambda: len(computer.turns()) == 2)
     assert computer.turns()[1]["agent_review"]["status"] == "failed"
+    assert page.failures == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_consens_checks_and_the_answer_is_refined(browser, served, view):
+    """consens' own reviewers begin by themselves as well, and the plan that
+    answered refines what both of them noted, in one go."""
+    base, computer = served
+    tag = suffix(view)
+    page = open_page(browser, base, view)
+    asked = []
+    page.on("request", lambda request: asked.append(request.post_data_json) if request.method == "POST" and request.url.endswith("/agent/connect/reviews") else None)
+    answer, body = page.locator("#agentAnswer"), page.locator("#agentAnswerBody")
+    choose(page, view, "consens", "consens liest den Chat, nicht deine Dateien, und prüft die Antwort. ChatGPT verbessert sie danach einmal. "
+           "Das zählt auf dein Tageskontingent und dein ChatGPT-Limit.", f"consens-1-wahl-{tag}")
+
+    ask(page, QUESTION)
+    expect(body).to_contain_text("wirklich zurückholen lassen.", timeout=20000)
+    expect(answer.locator(".plan-check-stop")).to_be_visible(timeout=10000)
+    expect(answer.locator(".agent-review-status")).to_have_text("Antwort wird geprüft…")
+    expect(answer.locator(".agent-activity-title")).to_have_text(re.compile(r"^Antwort in \d+ Sek\.$"))
+    page.wait_for_timeout(1500)
+    whole(page)
+    snap(page, f"consens-2-antwort-wird-geprueft-{tag}")
+
+    # A second window of the same account follows and starts nothing.
+    second = page.context.new_page()
+    second.on("request", lambda request: asked.append("second") if request.method == "POST" and request.url.endswith("/agent/connect/reviews") else None)
+    second.goto(f"{base}/app", wait_until="domcontentloaded")
+    second.wait_for_function("() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready'", timeout=30000)
+    if not second.locator("#agentAnswerBody").inner_text().strip():
+        if view[0] < 700:
+            second.locator("#toggleSidebarButton").click()
+        second.locator(".sidebar .bookmark p:visible").first.click()
+    expect(second.locator("#agentAnswer .plan-check-stop")).to_be_visible(timeout=15000)
+
+    computer.let("review")
+    expect(body.locator(".cx-claim.is-agent-checking").first).to_be_visible(timeout=15000)
+    expect(answer.locator(".agent-activity-title")).to_contain_text("Prüft 4 Anmerkungen…")
+    whole(page)
+    snap(page, f"consens-3-wird-verfeinert-{tag}")
+
+    computer.let("mend")
+    update = answer.get_by_role("button", name=re.compile("aktualisieren", re.I)).first
+    expect(update).to_be_visible(timeout=15000)
+    page.wait_for_timeout(800)
+    snap(page, f"consens-4a-verbessert-{tag}")
+    update.click()
+    expect(answer.locator(".agent-activity")).to_contain_text("2 Sätze verbessert", timeout=15000)
+    expect(body).to_contain_text("behält stündliche Sicherungen 24 Stunden")
+    page.wait_for_timeout(2500)
+    whole(page)
+    snap(page, f"consens-4-ergebnis-{tag}")
+    answer.locator(".agent-evidence-link").first.click()
+    page.wait_for_timeout(700)
+    snap(page, f"consens-5-anmerkungen-{tag}")
+    if view[0] < 700:
+        page.get_by_role("button", name=re.compile("^Alle ")).click()
+        page.wait_for_timeout(700)
+        snap(page, f"consens-5b-alle-anmerkungen-{tag}")
+    [turn] = computer.turns()
+    assert turn["agent_review"]["source"] == "consens" and turn["agent_review"]["audit"]["feedback"]["counts"]["corrected"] == 2
+    assert "ersetzen aber keine Sicherung" in turn["assistant_response"]
+    expect(second.locator("#agentAnswer .plan-check-stop")).to_have_count(0, timeout=20000)
+    [sent] = asked
+    assert sent["automatic"] is True
+    second.close()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    if view[0] >= 700:
+        # One of the two gives up: the other one's note counts, and the row says so.
+        ask(page, SPARE)
+        expect(body).to_contain_text("alle paar Jahre auf eine neue.", timeout=20000)
+        expect(answer.locator(".agent-activity-title")).to_contain_text("teilweise geprüft", timeout=20000)
+        expect(body.locator(".cx-claim.is-audit")).to_have_count(1)
+        snap(page, f"consens-6-ein-pruefer-ausgefallen-{tag}")
     assert page.failures == []
     page.context.close()

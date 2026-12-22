@@ -1169,8 +1169,8 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
 def test_the_head_says_the_answer_is_still_being_checked(browser, phase4_server, width):
     """Where no live line says it (this request did not ask for the notes to
     reach the agent, yet its review carries them), the head above the answer
-    says that the answer is still being refined while the review and the
-    agent's pass go on, at the time the answer stood, on one line. The answer under it is the
+    keeps the time the answer stood at while the reviewers check it, and says
+    that it is being refined once the agent has their notes, on one line. The answer under it is the
     run's real one (the sweep of the agent's pass); the head is drawn as after
     the hand-over, whose stream this harness cannot keep open (a hand-over's
     stream that ends stops following, agent-chat.js followReview)."""
@@ -1188,7 +1188,7 @@ def test_the_head_says_the_answer_is_still_being_checked(browser, phase4_server,
         before = summary.bounding_box()["height"]
         for stage in ("live", "checking"):
             page.evaluate(draw, [feedback_review(stage)])
-            expect(head).to_have_text("Answer in 14s · refining…")
+            expect(head).to_have_text("Answer in 14s" + (" · refining…" if stage == "checking" else ""))
             # One line, whatever the width: the head never pushes the answer down.
             assert head.bounding_box()["height"] <= line * 1.5, head.bounding_box()
             # Nor does the row around it grow: the answer under it stays where it is.
@@ -1317,7 +1317,7 @@ HEAD_SAMPLER = """() => { window.__heads = [];
 
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_head_turns_to_the_check_without_a_half_state(browser, phase4_server, width):
-    """From the run's clock to "Answer in 14s · refining…" and on: the head
+    """From the run's clock to "Answer in 14s" and on: the head
     never shows its words without the time, never hides the time behind
     "…", and settles at the width of its words. A phone can show the
     current review step or the reviewers in place of both verb and time."""
@@ -1347,7 +1347,7 @@ def test_the_head_turns_to_the_check_without_a_half_state(browser, phase4_server
 
 
 def test_the_head_ends_on_not_checked_when_the_reviewers_did_not_finish(browser, phase4_server):
-    """After "refining…" the head never falls back to "Thought for": the
+    """After the check the head never falls back to "Thought for": the
     reviewers did not finish, and it says so, as the line under the answer."""
     events = feedback_events("live", final=True, end="unreviewed")
     context, page, errors = open_audit_page(browser, phase4_server, 1280, False, events,
