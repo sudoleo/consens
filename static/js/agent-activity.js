@@ -1786,15 +1786,20 @@
     node._signature = signature;
     node._item = item;
     const { access } = item;
-    const states = access ? accessStates[access.kind] || accessStates.command : { ...planWaits, choose: 'You chose: {choice}' };
+    // The reviewer of a plan's answer paused it (plan-checker.js).
+    const paused = !access && item.reviewer;
+    const states = access ? accessStates[access.kind] || accessStates.command
+      : paused ? { ...planWaits, continue: holdStates.continue, steer: holdStates.steer, stop: holdStates.stop }
+        : { ...planWaits, choose: 'You chose: {choice}' };
     const state = Object.hasOwn(states, item.state) ? item.state : 'waiting';
     node.dataset.state = state;
     const now = state === 'waiting' ? 0 : 1;
     // The words of the answers picked.
     const picked = typeof item.choice === 'string' ? item.choice.slice(0, 400) : '';
     node._head.textContent = access ? App.t((accessHeads[access.kind] || accessHeads.command)[now], { host: String(access.host || '') })
+      : paused ? App.t('Paused by {reviewer}', { reviewer: String(item.reviewer) })
       : ['The AI asks you something', 'The AI asked you something'][now];
-    const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String(item.request || '').slice(0, 400);
+    const words = access ? App.connectAccess.visible(String(access.command || '').slice(0, 400)) : String((paused ? item.reason : item.request) || '').slice(0, 400);
     node._reason.textContent = words;
     node._reason.classList.toggle('is-command', access?.kind === 'command');
     node._reason.hidden = state === 'waiting' || !words;

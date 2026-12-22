@@ -332,10 +332,10 @@ def test_model_menu_has_the_plans_beside_consens(browser, phase4_server, view):
         assert abs(now["height"] - box["height"]) < (2 if view[0] > 700 else 60) and abs(now["y"] - box["y"]) < (2 if view[0] > 700 else 60)
         menu.get_by_role("option", name="Opus 5.6").click()
         expect(menu).to_have_count(0)
-        # The field names the mark, the model and its level, nothing beside them.
+        # The field names the mark, the model and its level, beside them the way to a reviewer.
         # A phone's start page has the field without a model: the line under the greeting names the plan.
         if view[0] > 700:
-            expect(page.locator(BESIDE)).to_have_count(0)
+            expect(page.locator(BESIDE)).to_have_text("Prüfer wählen")
         else:
             expect(page.locator("#composerModelPicker")).to_contain_text("Claude-Abo")
         chip = page.locator(".agent-model-picker .model-picker-display")
@@ -375,7 +375,7 @@ def test_model_menu_fits_with_chatgpt_alone(browser, phase4_server, view, langua
           return [out, panel.scrollHeight - panel.clientHeight]; }""")
         assert cut[0] == [] and cut[1] <= 1, (step, cut)
         # The foot's words start where the models' names start.
-        lefts = menu.evaluate("""menu => [...menu.querySelectorAll('.model-picker-plan-models .model-picker-option-label, .model-picker-plan-foot .model-picker-option-label')]
+        lefts = menu.evaluate("""menu => [...menu.querySelectorAll('.model-picker-plan-models .model-picker-option-label, .model-picker-plan-rows .model-picker-option-label, .model-picker-plan-foot .model-picker-option-label')]
           .map(el => { const range = document.createRange(); range.selectNodeContents(el); return Math.round(range.getBoundingClientRect().left); })""")
         assert max(lefts) - min(lefts) <= 1, (step, lefts)
         lines = menu.evaluate("""menu => [...menu.querySelectorAll('.model-picker-value-option')].filter(row => row.querySelector('.model-picker-group-count')?.textContent)
@@ -411,10 +411,11 @@ def test_model_menu_by_keyboard(browser, phase4_server):
         chip.focus()
         page.keyboard.press("Enter")
         expect(page.locator(MENU)).to_have_attribute("role", "dialog")
-        page.wait_for_function(f"() => ({focused})() === 'Opus 5.6'")
-        for key, wanted in (("ArrowDown", "Sonnet 5.2"), ("ArrowLeft", "side:claude"), ("ArrowDown", "side:chatgpt"),
+        # The plan that answers shows its settings; the other one its models.
+        page.wait_for_function(f"() => ({focused})() === 'level:models'")
+        for key, wanted in (("ArrowDown", "level:secondary"), ("ArrowDown", "level:checker"), ("ArrowLeft", "side:claude"), ("ArrowDown", "side:chatgpt"),
                             ("ArrowRight", "GPT-5.6 Sol"), ("ArrowLeft", "side:chatgpt"), ("ArrowDown", "side:consens"),
-                            ("ArrowUp", "side:chatgpt"), ("ArrowUp", "side:claude"), ("Tab", "Opus 5.6"), ("End", "level:limits")):
+                            ("ArrowUp", "side:chatgpt"), ("ArrowUp", "side:claude"), ("Tab", "level:models"), ("End", "level:limits")):
             page.keyboard.press(key)
             assert page.evaluate(focused) == wanted, key
         page.keyboard.press("Enter")
@@ -493,6 +494,7 @@ def test_the_pick_stays_while_the_computer_is_away(browser, phase4_server):
         expect(chip).to_contain_text("GPT-5.6 Sol")
         shot(page, "eingabefeld-computer-aus-text-desktop-hell")
         open_models(page)
+        page.locator(MENU).locator('[data-picker-level="models"]').click()
         expect(page.locator(MENU).get_by_role("option")).to_have_count(2)
         expect(page.locator(MENU).get_by_role("option").first).to_be_disabled()
         shot(page, "menue-computer-aus-desktop-hell")
@@ -513,7 +515,7 @@ def test_a_narrow_field_keeps_mark_and_model(browser, phase4_server):
             page.wait_for_timeout(500)
             shot(page, f"eingabefeld-eng-{width}")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
-            expect(page.locator(BESIDE)).to_have_count(0)
+            expect(page.locator("#composerReviewers")).to_have_accessible_name("Prüfer wählen")
             assert page.evaluate("""() => { const box = sel => document.querySelector(sel).getBoundingClientRect();
               const name = document.querySelector('.agent-model-picker .model-picker-display-text');
               return box('.model-picker-display').right <= box('#sendButton').left + 1 && name.scrollWidth <= name.clientWidth + 1; }"""), width

@@ -27,7 +27,14 @@
 .composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-access:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .composer-access:hover { background: var(--hover); } }
-@media (max-width: 700px) { .composer-access { max-width: 152px; padding-inline: 6px; } }
+@media (max-width: 700px) {
+  .composer-access { max-width: 152px; padding-inline: 6px; }
+  /* The start screen says it over the field; in a chat only the sign fits. */
+  body.is-hero .composer-access, .composer-access-name { display: none; }
+}
+/* In a chat the field needs its room: beside a reviewer the sign says it. */
+body:not(.is-hero) .composer-reviewers:not([hidden]) ~ * .composer-access-name { display: none; }
+.agent-ask-ran { margin: 8px 0 0; color: var(--ink-3); font-size: 14px; line-height: 1.45; }
 
 /* ---- A question, on the message field's own surface ---- */
 .agent-hold .agent-hold-card.is-plain {

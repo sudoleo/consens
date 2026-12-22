@@ -1392,6 +1392,8 @@
     if (AUDIT_DONE.has(review.status) && reviewers.some(r => r.status === 'completed')) {
       const foot = node('div', 'agent-evidence-footer');
       foot.append(node('p', 'agent-review-note', 'Unmarked text means no objection, not confirmed.'));
+      const used = App.planReview?.used?.(review);
+      if (used) foot.append(node('p', 'agent-review-note agent-review-used', used));
       panel.append(foot);
     }
     return panel;
@@ -1476,6 +1478,8 @@
         check.append(node('span', '', text));
       }
       card.append(check);
+      const used = App.planReview?.used?.(review);
+      if (used) card.append(node('p', 'agent-activity-check agent-review-used', used));
     }
     // Stopped with notes from the run: they can be read like a done review's.
     // A failed review without notes has only its reasons, under Notes below

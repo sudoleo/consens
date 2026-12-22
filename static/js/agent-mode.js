@@ -481,10 +481,10 @@
     const reviewers = document.getElementById("composerReviewers");
     if (!reviewers) return;
     reviewers.hidden = !checker && (!reviewing || start || alone);
-    reviewers.dataset.state = checker?.state || "";
+    reviewers.dataset.checker = checker?.state || "";
     if (reviewers.hidden) return;
     if (checker) {
-      reviewers.classList.toggle("reviewers-off", checker.state !== "on" && checker.state !== "last");
+      reviewers.classList.toggle("reviewers-off", !["on", "last"].includes(checker.state));
       write(reviewers, "aria-label", checker.words);
       write(reviewers, "title", checker.title);
       const caption = document.getElementById("composerReviewersLabel");
@@ -493,13 +493,23 @@
         caption.dataset.short = checker.short;
       }
       const own = document.getElementById("composerReviewerIcons");
-      if (own && own.dataset.models !== `plan:${checker.family}`) {
-        const mark = document.createElement("span");
-        mark.className = "composer-model-icon";
-        mark.setAttribute("aria-hidden", "true");
-        mark.append(window.App.createModelMark({ provider: checker.family, label: checker.name }));
-        own.replaceChildren(mark);
-        own.dataset.models = `plan:${checker.family}`;
+      // consens' models show theirs, as beside its own.
+      const from = checker.family === "consens" ? (window.App.modelPrefs || []).filter(pref => document.getElementById(pref.checkId)?.checked).slice(0, 3) : null;
+      const drawn = from ? `consens:${from.map(pref => pref.provider)}` : `plan:${checker.family || ""}`;
+      if (own && own.dataset.models !== drawn) {
+        const sign = content => {
+          const mark = document.createElement("span");
+          mark.className = "composer-model-icon";
+          mark.setAttribute("aria-hidden", "true");
+          if (typeof content === "string") mark.innerHTML = content;
+          else mark.append(content);
+          return mark;
+        };
+        // A phone shows the sign alone (composer.css); nobody has one there too.
+        const nobody = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-4-6.9"></path><path d="M9 11.5l3 3 7.5-8"></path></svg>';
+        own.replaceChildren(...from ? from.map(pref => sign(window.App.createModelMark({ provider: pref.provider, label: pref.label })))
+          : [sign(checker.family ? window.App.createModelMark({ provider: checker.family, label: checker.name }) : nobody)]);
+        own.dataset.models = drawn;
       }
       return;
     }

@@ -434,15 +434,9 @@
     return tightest ? { words: t("{share} left", { share: tightest.left }), full: tightest.full } : null;
   }
 
-  // How many rows of models the longest side of the menu shows: the menu
-  // takes its height from it and stands still from one side to the next.
-  function menuRows() {
-    const rows = state.allowed.map(plan => {
-      const parts = groups().filter(part => part.plan === plan);
-      return parts.reduce((sum, part) => sum + part.models.length, 0) + Math.max(0, parts.length - 1) * 2;
-    });
-    return Math.min(6, Math.max(2, ...rows));
-  }
+  // The menu's height, in rows: what an answering plan sums up. Longer lists
+  // scroll, so that it stands still from one side to the next.
+  const menuRows = () => 3;
 
   // A title: the plan's name never breaks at its hyphen or its space.
   function title(element, words) {
@@ -721,7 +715,6 @@
   const TURN = ["id", "turn_id", "question", "consensus", "status", "mode", "execution_mode", "attachments", "sources", "error_code",
     "created_at", "updated_at", "completed_at", "failed_at", "agent_activity", "agent_reasoning_truncated", "agent_finish_reason",
     "client_request_id", "agent_answer_fixed_at", "unread_notes"];
-  const HOLD = ["id", "reviewer", "provider", "kind", "reason", "entry", "step", "step_kind", "step_source", "step_name", "at", "timeout_seconds"];
   const FAILURE = ["code", "error_code", "resets_at", "retry_after"];
   const FRAMES = new Set(["accepted", "started", "delta", "activity", "reset", "final", "error", "hold"]);
 
@@ -752,7 +745,7 @@
 
   // A question that waits for the user (connect-access.js draws it).
   function readHold(raw, device) {
-    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask"].includes(raw.kind)) return null;
+    if (!record(raw) || typeof raw.id !== "string" || !["access", "ask", "review"].includes(raw.kind)) return null;
     // `plan`: consens's own agent asks in the same frames, with other cards.
     const hold = { ...only(raw, ["id", "timeout_seconds", "kind"]), plan: true, proof: raw.proof === true };
     // The computer's own time, as this device's clock would say it.
@@ -762,6 +755,10 @@
       const options = (Array.isArray(raw.options) ? raw.options : []).map(item => ({ label: text(item?.label, 300), description: text(item?.description, 600) }));
       const choices = (Array.isArray(raw.choices) ? raw.choices : []).map(item => text(item, 300));
       return { ...hold, ask: "choice", request: text(raw.request, 2000), choices, options, multiple: raw.multiple === true };
+    }
+    // The reviewer stopped the work. `ran`: whether the step had run by then.
+    if (raw.kind === "review") {
+      return { ...hold, review: { model: text(raw.model, 100), reason: text(raw.reason, 1300), command: text(raw.command, 4000), ran: raw.ran === true } };
     }
     const access = record(raw.access) ? raw.access : {};
     if (access.kind === "network" && text(access.host)) return { ...hold, access: { kind: "network", host: text(access.host, 300) } };

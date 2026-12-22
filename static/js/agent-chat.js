@@ -2863,7 +2863,7 @@
   }
   function holdCard(context, hold) {
     if (hold.plan) {
-      return App.connectAccess[hold.access ? "card" : "question"](hold, {
+      return App.connectAccess[hold.access ? "card" : hold.review ? "pause" : "question"](hold, {
         shell: cardShell, status: cardStatus, actions: cardActions, button: holdButton,
         provider: App.connect.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
         decide: (action, { choice = null, choices = null } = {}) => decideHold(context, action, "", choice, choices) });

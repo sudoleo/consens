@@ -441,12 +441,16 @@
       window.App.showProFeatureModal?.(`${preset.label || "High Quality"} mode`);
       return;
     }
+    setConsensusPreset(select, presetId);
+    collapseExpandedModelPicker(select);
+    syncCustomModelPicker(select);
+  }
+
+  function setConsensusPreset(select, presetId) {
     previewPresetId = null;
     settings.set("consensus_preset", presetId);
     applyConsensusPreset(select, presetId);
     window.App.trackAppEvent("app_consensus_preset_changed", { preset: presetId });
-    collapseExpandedModelPicker(select);
-    syncCustomModelPicker(select);
   }
 
   function previewConsensusPreset(presetId) {
@@ -737,7 +741,6 @@
   }
 
   function renderConsensusPresetMenu(select, state) {
-    const activePresetId = getActiveConsensusPresetId();
     // Inside a linked menu the presets are one level below the overview.
     if (state.parent) {
       const back = renderBackRow(select, state, getModelPickerState(state.parent).companionLabel, "overview", state.parent, "level:companion");
@@ -751,6 +754,14 @@
       }
     }
 
+    renderPresetRows(select, state);
+  }
+
+  // The presets and "Custom": beside consens' own models, and where an own
+  // plan is checked by them (drawCheckerSource), which says what a pick does.
+  function renderPresetRows(select, state, { activePresetId = getActiveConsensusPresetId(), into = state.menu,
+    pick = id => selectConsensusPreset(select, id),
+    custom = () => { state.view = "custom"; renderCustomModelPicker(select); state.menu.querySelector("button")?.focus(); } } = {}) {
     getConsensusPresets().forEach(preset => {
       const resolved = resolveConsensusPresetValue(select, preset.id);
       const item = document.createElement("button");
@@ -800,11 +811,10 @@
           window.App.showProFeatureModal?.(`${preset.label || "High Quality"} mode`);
           return;
         }
-        if (item.disabled) return;
-        selectConsensusPreset(select, preset.id);
+        if (!item.disabled) pick(preset.id);
       });
 
-      state.menu.appendChild(item);
+      into.appendChild(item);
     });
 
     // "Custom" oeffnet die Aufstellung des Laufs: antwortende Provider samt
@@ -844,12 +854,10 @@
     customItem.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
-      state.view = "custom";
-      renderCustomModelPicker(select);
-      state.menu.querySelector("button")?.focus();
+      custom();
     });
 
-    state.menu.appendChild(customItem);
+    into.appendChild(customItem);
   }
 
   // A back row returns to `targetView` of `targetSelect`: its own picker, or
@@ -1024,6 +1032,14 @@
     return node;
   }
 
+  function consensMark() {
+    const mark = el('span', 'model-picker-family-mark');
+    const image = el('img');
+    Object.assign(image, { src: '/static/brand/icon-192.png', alt: '' });
+    mark.append(image);
+    return mark;
+  }
+
   // The level just drawn moves beside the rail, with the role it was drawn in.
   function setInRail(select, state) {
     const { menu } = state;
@@ -1033,13 +1049,7 @@
     if (!list.querySelector('[role="listbox"]')) list.setAttribute('role', own);
     const { PROVIDERS, allowed } = window.App.connect;
     const sides = [...allowed().map(id => ({ id, name: PROVIDERS[id].name, title: PROVIDERS[id].title, mark: () => createFamilyMark(PROVIDERS[id].family) })),
-      { id: 'consens', name: 'consens', title: 'Models from consens', mark: () => {
-        const mark = el('span', 'model-picker-family-mark');
-        const image = el('img');
-        Object.assign(image, { src: '/static/brand/icon-192.png', alt: '' });
-        mark.append(image);
-        return mark;
-      } }];
+      { id: 'consens', name: 'consens', title: 'Models from consens', mark: consensMark }];
     const panel = el('div', 'model-picker-panel');
     panel.id = `${menu.id}-panel`;
     panel.setAttribute('role', 'tabpanel');
@@ -1110,16 +1120,64 @@
     return link;
   }
 
+  // One choice, one row, as with consens' own models: the long list of models
+  // stands behind "Model". A side that does not answer yet has nothing to sum
+  // up, so its models stand there at once: changing sides stays two clicks.
   function drawPlanSide(select, state) {
     const side = window.App.connect.side(state.side);
+    const answers = planOf(select) === state.side && side.parts.length > 0;
     const head = el('div', 'model-picker-plan-head');
     head.append(el('p', 'model-picker-plan-title', side.title));
     state.menu.append(head);
+    if (answers) {
+      const part = currentPart(select, side);
+      head.append(statusLine(part.tone, part.words));
+      if (part.help) head.append(sideAction(select, state, 'Show how', part.help, part.key));
+    } else drawPlanModels(select, state, side, head);
+    if (!side.parts.length) {
+      if (side.connect) {
+        if (side.connect.hint) head.append(given(el('p', 'model-picker-plan-note', side.connect.hint)));
+        else head.append(el('p', 'model-picker-plan-note', 'It runs on your computer and uses the plan you already pay for.'));
+        head.append(sideAction(select, state, side.connect.label, side.connect.run));
+      } else {
+        head.append(el('p', 'model-picker-plan-note', side.failed ? 'Your computers could not be loaded.' : 'Loading your plans…'));
+      }
+    }
+    const foot = el('div', answers ? 'model-picker-plan-rows' : 'model-picker-plan-foot');
+    if (answers) {
+      const enter = view => () => enterOwnLevel(select, state, view);
+      const chosen = select.options[select.selectedIndex];
+      foot.append(valueRow('Model', window.App.getModelOptionLabel(chosen), 'models', enter('models')));
+      const effort = state.secondarySelect;
+      if (effort?.dataset.available === 'true' && !effort.disabled) {
+        foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary', enter('secondary')));
+      }
+      const checker = window.App.planChecker?.view?.();
+      if (checker) foot.append(valueRow('Reviewer', checker.value, 'checker', enter('checker')));
+      const access = window.App.connectAccess?.value();
+      if (access) foot.append(valueRow('Access', access, 'access', enter('access')));
+    }
+    const part = currentPart(select, side);
+    if (part) {
+      const left = window.App.connect.leftOf(part.device, side.plan);
+      foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
+    }
+    if (foot.childElementCount) state.menu.append(foot);
+    syncCustomModelPicker(select);
+  }
+
+  // The models of a plan, under the computer they run on.
+  function drawPlanModels(select, state, side, head = null) {
+    // Said before one of them is picked: the open chat stays where it began.
+    const elsewhere = side.parts.length && select.dataset.elsewhere === 'plans' && el('p', 'model-picker-plan-note', 'Starts a new chat');
+    if (head && elsewhere) head.append(elsewhere);
     side.parts.forEach((part, index) => {
-      const place = index ? el('div', 'model-picker-plan-head') : head;
-      if (index) state.menu.append(place);
-      place.append(statusLine(part.tone, part.words));
-      if (part.help) place.append(sideAction(select, state, 'Show how', part.help, part.key));
+      const place = head && !index ? head : head || side.parts.length > 1 ? el('div', 'model-picker-plan-head') : null;
+      if (place && place !== head) state.menu.append(place);
+      if (place) {
+        place.append(statusLine(part.tone, part.words));
+        if (part.help) place.append(sideAction(select, state, 'Show how', part.help, part.key));
+      }
       const list = el('div', 'model-picker-plan-models');
       list.setAttribute('role', 'listbox');
       list.setAttribute('aria-label', `${window.App.t(side.title)}. ${part.words}`);
@@ -1133,117 +1191,201 @@
       }
       state.menu.append(list);
     });
-    // Said before one of them is picked: the open chat stays where it began.
-    if (side.parts.length && select.dataset.elsewhere === 'plans') head.append(el('p', 'model-picker-plan-note', 'Starts a new chat'));
-    if (!side.parts.length) {
-      if (side.connect) {
-        if (side.connect.hint) head.append(given(el('p', 'model-picker-plan-note', side.connect.hint)));
-        else head.append(el('p', 'model-picker-plan-note', 'It runs on your computer and uses the plan you already pay for.'));
-        head.append(sideAction(select, state, side.connect.label, side.connect.run));
-      } else {
-        head.append(el('p', 'model-picker-plan-note', side.failed ? 'Your computers could not be loaded.' : 'Loading your plans…'));
-      }
-    }
-    const foot = el('div', 'model-picker-plan-foot');
-    const effort = state.secondarySelect;
-    if (planOf(select) === state.side && effort?.dataset.available === 'true' && !effort.disabled) {
-      foot.append(valueRow(state.secondaryLabel, window.App.t(effort.selectedOptions[0]?.textContent || 'Auto'), 'secondary',
-        () => enterOwnLevel(select, state, 'secondary')));
-    }
-    const checker = planOf(select) === state.side ? window.App.planChecker?.view?.() : null;
-    if (checker) {
-      foot.append(valueRow('Reviewer', window.App.t(checker.on ? '{provider} checks along' : 'Off', { provider: checker.name }), 'checker',
-        () => enterOwnLevel(select, state, 'checker')));
-    }
-    const access = planOf(select) === state.side && window.App.connectAccess?.value();
-    if (access) foot.append(valueRow('Access', access, 'access', () => enterOwnLevel(select, state, 'access')));
-    const part = currentPart(select, side);
-    if (part) {
-      const left = window.App.connect.leftOf(part.device, side.plan);
-      foot.append(left ? valueRow(left.words, '', 'limits', openLimits, left.full) : usageLink(side.usage));
-    }
-    if (foot.childElementCount) state.menu.append(foot);
+  }
+
+  function drawPlanModelLevel(select, state) {
+    renderBackRow(select, state, 'Model', 'overview', select, 'level:models');
+    drawPlanModels(select, state, window.App.connect.side(state.side));
     syncCustomModelPicker(select);
   }
 
-  // The other own plan checks along (plan-checker.js): before the first time
-  // what it does and what it uses, with the one button that switches it on;
-  // from then on the switch and which of its models checks.
+  // --- Who checks an own plan's answers (plan-checker.js) -------------------
+  // Two levels, like the models of consens: where the reviewer comes from, and
+  // which one. There stands who gets what and which limit it uses, and until
+  // that was agreed to once, the one button that starts it.
+
   function drawCheckerLevel(select, state) {
     const { planChecker } = window.App;
     const checker = planChecker?.view?.();
     if (!checker) return false;
+    const source = checker.all.find(item => state.view === `checker:${item.id}`);
+    const why = checker.all.find(item => state.view === `checker-why:${item.id}`);
+    state.menu.classList.toggle('keeps-height', Boolean(why));
+    if (why) drawCheckerWhy(select, state, why);
+    else if (source) drawCheckerSource(select, state, checker, source);
+    else drawCheckerSources(select, state, checker);
+    syncCustomModelPicker(select);
+    return true;
+  }
+
+  function drawCheckerSources(select, state, checker) {
+    const { planChecker } = window.App;
+    state.view = 'checker';
     const back = renderBackRow(select, state, 'Reviewer', 'overview', select, 'level:checker');
-    const head = el('div', 'model-picker-head');
-    back.replaceWith(head);
-    head.append(back);
-    if (!checker.known) {
-      const names = { provider: checker.name, writer: checker.writer };
-      const intro = el('div', 'model-picker-plan-head model-picker-checker-intro');
-      const button = el('button', 'connect-btn is-small model-picker-side-action', window.App.t('Let {provider} check along', names));
-      button.type = 'button';
-      button.dataset.focusKey = 'checker-on';
-      button.addEventListener('click', event => {
+    if (checker.known) {
+      const head = el('div', 'model-picker-head');
+      back.replaceWith(head);
+      const control = el('button', 'model-picker-switch');
+      control.type = 'button';
+      control.dataset.focusKey = 'checker-switch';
+      control.setAttribute('role', 'switch');
+      control.setAttribute('aria-label', 'Reviewer');
+      control.setAttribute('aria-checked', String(checker.on));
+      control.addEventListener('click', event => {
         event.preventDefault(); event.stopPropagation();
-        planChecker.turn(true);
+        planChecker.turn(!checker.on);
         renderCustomModelPicker(select);
+      });
+      head.append(back, control);
+    }
+    const running = select.dataset.running === 'true' && 'The running response keeps its settings. Changes apply to your next message.';
+    // The other plan turns with the one that answers: said once that is so.
+    const turns = checker.id === 'other' && window.App.t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
+    const note = running || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
+    if (note) state.menu.append(el('p', 'model-picker-plan-note model-picker-checker-note', note));
+    for (const source of checker.all) {
+      const chosen = checker.id === source.id;
+      const row = el('button', 'model-picker-option model-picker-row-open model-picker-checker-source');
+      row.type = 'button';
+      row.tabIndex = -1;
+      row.dataset.pickerLevel = `checker:${source.id}`;
+      row.dataset.focusKey = `checker:${source.id}`;
+      row.setAttribute('role', 'menuitem');
+      row.classList.toggle('is-current-group', chosen);
+      const words = el('span', 'model-picker-option-label model-picker-preset-label');
+      const name = given(el('span', 'model-picker-preset-name', source.name));
+      if (chosen && source.model) name.append(' ', el('span', 'model-picker-checker-model', source.model.label));
+      words.append(name, given(el('span', 'model-picker-preset-hint', source.hint)));
+      const chevron = el('span', 'model-picker-option-chevron');
+      chevron.setAttribute('aria-hidden', 'true');
+      row.append(source.plan ? createFamilyMark(source.family) : consensMark(), words);
+      row.append(chevron);
+      row.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        enterOwnLevel(select, state, `checker:${source.id}`);
         focusPickerMenu(state);
       });
-      intro.append(given(el('p', 'model-picker-plan-title', window.App.t('{provider} can check along', names))),
-        given(el('p', 'model-picker-plan-note', window.App.t('{provider} reads along while {writer} works and points out mistakes. If a step looks risky, the work pauses until you decide.', names))),
-        given(el('p', 'model-picker-plan-note', [window.App.t('For this, {provider} gets the chat and the steps of the work.', names),
-          window.App.t('This uses the limit of your {provider} plan. Limits shows what is left.', names)].join(' '))), button);
-      state.menu.append(intro);
-      syncCustomModelPicker(select);
-      return true;
+      state.menu.append(row);
     }
-    const control = el('button', 'model-picker-switch');
-    control.type = 'button';
-    control.dataset.focusKey = 'checker-switch';
-    control.setAttribute('role', 'switch');
-    control.setAttribute('aria-label', 'Reviewer');
-    control.setAttribute('aria-checked', String(checker.on));
-    control.addEventListener('click', event => {
-      event.preventDefault(); event.stopPropagation();
-      planChecker.turn(!checker.on);
-      renderCustomModelPicker(select);
-    });
-    head.append(control);
-    const place = el('div', 'model-picker-plan-head');
-    const tone = !checker.on || checker.why?.kind === 'offline' ? 'away' : checker.why ? 'off' : 'on';
-    const reason = checker.why && checker.why.kind !== 'limited' ? checker.why.words.replace(/\.$/, '') : checker.words;
-    place.append(statusLine(tone, checker.on ? reason : window.App.t('Nobody checks along')));
-    if (checker.on && checker.state === 'last') place.append(given(el('p', 'model-picker-plan-note', checker.title)));
-    const part = window.App.connect.side(checker.plan).parts.find(item => item.device.id === checker.device.id);
-    if (checker.on && part?.help) place.append(sideAction(select, state, 'Show how', part.help, 'checker-help'));
+  }
+
+  // Who gets what and which limit it uses: read once, before agreeing.
+  function checkerTerms(source) {
+    const t = window.App.t, names = { provider: source.name };
+    if (source.id === 'consens') return [t('consens gets the chat, not your files.'), t('It uses your daily allowance.')];
+    return [t('{provider} reads the chat and the steps of the work.', names),
+      source.id === 'same' ? t('This uses the same limit as the work.') : t('This uses your {provider} limit.', names)];
+  }
+
+  function drawCheckerSource(select, state, checker, source) {
+    const { planChecker } = window.App;
+    given(renderBackRow(select, state, window.App.t('{provider} checks', { provider: source.name }), 'checker', select, `checker:${source.id}`));
+    const agreed = planChecker.agreed(source.id);
+    const place = el('div', 'model-picker-plan-head model-picker-checker-words');
     state.menu.append(place);
+    const side = source.plan && window.App.connect.side(source.plan);
+    const part = side && side.parts.find(item => item.device.id === window.App.connect.composer().device);
+    if (source.why && source.why.kind !== 'offline' && (source.models.length || part?.help)) place.append(statusLine('off', source.why.kind === 'limited' ? source.hint : source.why.words.replace(/\.$/, '')));
+    if (part?.help) place.append(sideAction(select, state, 'Show how', part.help, 'checker-help'));
+    if (source.plan && !source.models.length) {
+      if (side.connect && !part?.help) {
+        place.append(el('p', 'model-picker-plan-note', side.connect.hint || 'It runs on your computer and uses the plan you already pay for.'),
+          sideAction(select, state, side.connect.label, side.connect.run, 'checker-connect'));
+      }
+      return;
+    }
+    if (source.state === 'gone') place.append(statusLine('off', source.title));
+    const note = words => { const line = given(el('p', 'model-picker-plan-note', words)); place.append(line); return line; };
+    if (!agreed) note(checkerTerms(source).join(' '));
+    if (source.plan) {
+      const more = el('button', 'connect-link model-picker-checker-why', window.App.t('Why?'));
+      more.type = 'button';
+      more.dataset.focusKey = 'checker-why';
+      more.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        // The next view is as high as this one: nothing moves under the pointer.
+        state.menu.style.setProperty('--picker-keep', `${state.menu.offsetHeight}px`);
+        enterOwnLevel(select, state, `checker-why:${source.id}`);
+        focusPickerMenu(state);
+      });
+      note(`${window.App.t('On long tasks, checking uses far less than the work itself.')} `).append(more);
+    } else note(window.App.t('It checks the finished answer.'));
     const list = el('div', 'model-picker-plan-models');
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-label', 'Reviewer');
-    for (const model of checker.on ? checker.models : []) {
-      const row = el('button', 'model-picker-option');
-      row.type = 'button';
-      row.tabIndex = -1;
-      row.dataset.focusKey = `checker:${model.id}`;
-      row.setAttribute('role', 'option');
-      row.setAttribute('aria-selected', String(model.chosen));
-      row.classList.toggle('is-selected', model.chosen);
-      row.append(given(el('span', 'model-picker-option-label', model.label)));
-      row.addEventListener('click', event => {
-        event.preventDefault(); event.stopPropagation();
-        planChecker.choose(checker.plan, model.id);
-        collapseExpandedModelPicker(select);
-      });
-      list.append(row);
-    }
     state.menu.append(list);
-    if (checker.on && checker.left) {
-      const foot = el('div', 'model-picker-plan-foot');
-      foot.append(valueRow(checker.left.words, '', 'limits', openLimits, checker.left.full));
+    const current = !agreed || checker.id === source.id;
+    const preset = getActiveConsensusPresetId();
+    if (source.plan) {
+      for (const model of source.models) {
+        list.append(checkerOption(model.label, model.chosen && current, `checker-model:${model.id}`, () => {
+          planChecker.pickModel(source.plan, model.id);
+          take();
+        }));
+      }
+    } else {
+      renderPresetRows(state.companion, state, { into: list, activePresetId: current ? preset : '',
+        pick: id => { setConsensusPreset(state.companion, id); take(); },
+        custom() {
+          const companion = getModelPickerState(state.companion);
+          state.visited = true;
+          companion.view = 'custom';
+          renderCustomModelPicker(state.companion);
+          focusPickerMenu(state);
+        } });
+    }
+    // An own set is put together elsewhere: coming back, it still has to start.
+    if (source.model && (!agreed || (preset === 'custom' && source.id === 'consens' && !current))) {
+      const foot = el('div', 'model-picker-checker-start');
+      const button = el('button', 'connect-btn', window.App.t('Check with {model}', { model: source.model.label }));
+      button.type = 'button';
+      button.dataset.focusKey = 'checker-start';
+      button.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        planChecker.start(source.id);
+        done();
+      });
+      foot.append(given(button));
       state.menu.append(foot);
     }
-    syncCustomModelPicker(select);
-    return true;
+    // Known: the pick is the choice. New: it only moves the check, and the
+    // button under it names who would start.
+    function take() {
+      if (!agreed) { renderCustomModelPicker(select); return; }
+      planChecker.start(source.id);
+      done();
+    }
+    // Back to the first level, where the choice now stands in its row.
+    function done() {
+      state.view = 'overview';
+      renderCustomModelPicker(select, { back: true });
+      state.menu.querySelector('[data-focus-key="level:checker"]')?.focus({ preventScroll: true });
+    }
+  }
+
+  // Why checking uses little, and when it does not.
+  function drawCheckerWhy(select, state, source) {
+    const t = window.App.t, names = { provider: source.name };
+    renderBackRow(select, state, 'Why?', `checker:${source.id}`, select, 'checker-why');
+    const place = el('div', 'model-picker-plan-head model-picker-checker-words model-picker-checker-more');
+    for (const words of [t('{provider} reads every step in full only once. What it already knows comes from a cache and counts less.', names),
+      t('For a short question, checking uses about as much as the answer.'),
+      t('After a long break, {provider} reads the chat in full once more.', names)]) place.append(given(el('p', 'model-picker-plan-note', words)));
+    state.menu.append(place);
+  }
+
+  function checkerOption(label, selected, key, onPick, raw = true) {
+    const row = el('button', 'model-picker-option');
+    row.type = 'button';
+    row.tabIndex = -1;
+    row.dataset.focusKey = key;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(selected));
+    row.classList.toggle('is-selected', selected);
+    const words = el('span', 'model-picker-option-label', label);
+    row.append(raw ? given(words) : words);
+    row.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); onPick(); });
+    return row;
   }
 
   // The computer whose limits are shown: the chosen model's, else the first.
@@ -1662,7 +1804,10 @@
     // Keep Back, the count and the switch in reach while the list scrolls.
     const header = document.createElement("div");
     header.className = "model-picker-custom-head";
-    const back = renderBackRow(select, state, "Presets", "presets");
+    // Opened from an own plan's reviewers it leads back there; the switch of
+    // consens' own agent has no say in that.
+    const visiting = state.parent && getModelPickerState(state.parent).visited === true;
+    const back = visiting ? renderBackRow(select, state, "Presets", "checker:consens", state.parent) : renderBackRow(select, state, "Presets", "presets");
     back.setAttribute("aria-label", "Back to presets");
     header.append(back);
     state.menu.append(header);
@@ -1683,7 +1828,7 @@
       : selectedCount < 1 ? "No cross-check"
         : selectedCount === 1 ? "1 model selected" : `${selectedCount} models selected`;
     appendSectionLabel(header, comparisonOnly ? "Reviewers" : "Answering models", requirement,
-      state.parent ? createReviewersSwitch() : null);
+      state.parent && !visiting ? createReviewersSwitch() : null);
     window.App.modelPrefs.forEach(pref => renderProviderRow(select, state, pref));
   }
 
@@ -1731,13 +1876,17 @@
     const primary = state.parent || select;
     const railed = hasRail(primary);
     state.menu.classList.toggle('has-rail', railed);
+    state.menu.classList.remove('keeps-height');
     if (!railed) { drawOwnLevel(select, state); return; }
     state.menu.style.setProperty('--rail-rows', window.App.connect.menuRows());
     const owner = getModelPickerState(primary);
-    if (primary !== select || !owner.side) owner.side = 'consens';
-    if (state.view === 'checker' && drawCheckerLevel(select, state)) { /* drawn */ }
-    else if (owner.side === 'consens' || state.view === 'secondary') drawOwnLevel(select, state);
+    // consens' reviewers, chosen for an own plan: its side stays where it is.
+    if (primary === select) owner.visited = false;
+    if ((primary !== select && !owner.visited) || !owner.side) owner.side = 'consens';
+    if (String(state.view).startsWith('checker') && owner.side !== 'consens' && drawCheckerLevel(select, state)) { /* drawn */ }
+    else if (owner.side === 'consens' || state.view === 'secondary' || primary !== select) drawOwnLevel(select, state);
     else if (['access', 'folders'].includes(state.view) && window.App.connectAccess?.value()) drawAccess(select, state);
+    else if (state.view === 'models' && planOf(select) === owner.side) drawPlanModelLevel(select, state);
     else { state.view = 'overview'; drawPlanSide(select, state); }
     setInRail(primary, owner);
   }

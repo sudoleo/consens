@@ -52,6 +52,9 @@
   // What was found on the work itself, while it ran.
   const readStep = raw => ({ ...readMark(raw), live: true, ...filled({ entry: count(raw.entry), entry_kind: text(raw.entry_kind), entry_name: text(raw.entry_name) }) });
 
+  const shares = raw => Object.fromEntries(["under", "work", "cached", "allowance"].map(name => [name, record(raw)[name]])
+    .filter(([, value]) => typeof value === "number" && value > 0 && value <= 1));
+
   function read(raw, answer) {
     const review = record(raw);
     if (review.mode !== "audit" || !(review.status === "running" || ENDS.includes(review.status)) || !text(review.request_id)) return null;
@@ -63,6 +66,7 @@
       versions: versions.length ? versions.slice(0, 1) : [{ id: 1, text: text(answer), hash: text(review.answer_hash) }],
       audit: { reviewers: list(audit.reviewers).map(reviewer => ({ provider: text(reviewer.provider), provider_label: text(reviewer.provider_label),
           model: { model: text(record(reviewer.model).model), label: text(record(reviewer.model).label) }, status: text(reviewer.status),
+          ...(reviewer.usage ? { usage: shares(reviewer.usage) } : {}),
           ...(reviewer.failure ? { failure: filled({ code: text(record(reviewer.failure).code), resets_at: text(record(reviewer.failure).resets_at) }) } : {}) })),
         claims: list(audit.claims).map(claim => ({ anchor: text(claim.anchor), audit: true, kind: kind(claim.kind), agree: [],
           dissent: list(claim.dissent).map(readMark), ...filled({ sentence_id: count(claim.sentence_id), anchor_occurrence: count(claim.anchor_occurrence) }) })),
@@ -109,6 +113,28 @@
     if (running(check)) follow(check);
   }
 
+  // Which of the user's plans checked, or would: the one that did, else the
+  // account's choice (plan-checker.js), else the other one.
+  function checkerOf(check) {
+    const by = check.review?.audit.reviewers[0]?.provider;
+    return { anthropic: "claude", openai: "chatgpt" }[check.review?.source === "plan" ? by : ""]
+      || (App.planChecker?.source?.() === "same" ? check.writer : OTHER[check.writer]);
+  }
+
+  // What checking used, as far as the provider says it. Its own percentages
+  // are whole numbers, so "less than" is what they hold; ChatGPT gives none.
+  function used(review) {
+    const { usage, provider } = review?.audit?.reviewers?.[0] || {};
+    if (!usage) return "";
+    const name = provider === "openai" ? "ChatGPT" : "Claude";
+    const share = value => t("{share}%", { share: App.format.number(Math.max(1, Math.round(value * 100))) });
+    if (usage.allowance) return t("Checking used {share} of your daily allowance.", { share: share(usage.allowance) });
+    if (usage.under) return t("Checking used less than {share} of your five-hour limit with {provider}.", { share: share(usage.under), provider: name });
+    if (usage.work) return t("Checking used about {share} as much as the work.", { share: share(usage.work) });
+    if (!usage.cached) return "";
+    return [t("{share} of what was read came from the cache.", { share: share(usage.cached) }), t("{provider} doesn’t say how much of your limit that was.", { provider: name })].join(" ");
+  }
+
   function problemOf(review) {
     if (review?.status !== "failed" || (notes(review) && !review.live)) return null;
     const [first] = review.audit.reviewers;
@@ -131,11 +157,12 @@
     const device = connect.devices().find(item => item.id === check.device);
     const allowed = connect.allowed();
     if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)) return {};
-    const other = OTHER[check.writer];
+    const choice = App.planChecker?.source?.();
+    const other = choice === "same" ? check.writer : OTHER[check.writer];
     const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
-    const own = usable ? connect.firstReady([other], device.id) : null;
+    const own = usable && choice !== "consens" ? connect.firstReady([other], device.id) : null;
     if (own) return { own };
-    const limited = usable && connect.blocked(device, other)?.kind === "limited" ? { plan: other, at: limitOf(device, other) } : null;
+    const limited = usable && choice !== "consens" && connect.blocked(device, other)?.kind === "limited" ? { plan: other, at: limitOf(device, other) } : null;
     const out = App.tokenBudget?.view?.()?.state === "out" || check.emptyUntil > Date.now();
     return out ? { limited, full: App.tokenBudget.resetInfo().clock } : { limited, consens: true };
   }
@@ -154,7 +181,7 @@
   function halfWords(check) {
     const { live, checked_until: until } = check.review || {};
     if (!live || !until || check.problem?.code !== "limit_reached") return "";
-    const plan = OTHER[check.writer], at = Date.parse(check.problem.at) || 0;
+    const plan = checkerOf(check), at = Date.parse(check.problem.at) || 0;
     const vars = { provider: nameOf(plan), until: App.format.time(Date.parse(until)) };
     if (at <= Date.now()) return t("{provider} checked along until {until}, but not the finished answer.", vars);
     const today = new Date(at).toDateString() === new Date().toDateString();
@@ -165,12 +192,12 @@
     const { problem } = check;
     if (!problem) return "";
     const device = App.connect.devices().find(item => item.id === check.device);
-    const vars = { provider: nameOf(OTHER[check.writer]), computer: App.connect.deviceName(check.device) };
+    const vars = { provider: nameOf(checkerOf(check)), computer: App.connect.deviceName(check.device) };
     switch (problem.code) {
       case "cancelled": case "token_budget_exhausted": return "";
-      case "limit_reached": return limitWords(OTHER[check.writer], Date.parse(problem.at) || 0);
+      case "limit_reached": return limitWords(checkerOf(check), Date.parse(problem.at) || 0);
       case "signed_out": case "not_eligible": case "update_required":
-        return (device && App.connect.blocked(device, OTHER[check.writer])?.words) || t("{provider} is signed out on {computer}.", vars);
+        return (device && App.connect.blocked(device, checkerOf(check))?.words) || t("{provider} is signed out on {computer}.", vars);
       case "device_offline": return t("{computer} isn’t reachable.", vars);
       case "busy": case "provider_busy": return t("There is too much going on right now. Try again in a moment.");
       case "too_large": return t("This answer is too long to be checked.");
@@ -582,5 +609,5 @@
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));
 
-  App.planReview = { read, sync, attach };
+  App.planReview = { read, sync, attach, used };
 })();
