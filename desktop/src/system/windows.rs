@@ -251,7 +251,13 @@ fn dot([red, green, blue]: [u8; 3]) -> Option<MenuIcon> {
 
 pub fn adorn(_: &Menu, _: &view::Menu) {}
 
-/// The Store has put it where it belongs.
+/// The Store has put it where it belongs, and Windows replaces a package as a whole or not at all.
 pub fn settle() -> bool {
     false
 }
+
+pub fn on_trial() -> bool {
+    false
+}
+
+pub fn proven() {}

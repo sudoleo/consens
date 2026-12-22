@@ -187,7 +187,8 @@ die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldu
 gegen einen nachgestellten Server, unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
-Rechner, an dem jemand sitzt. Ein Fenster zeichnet `consens --picture pair light
+Rechner, an dem jemand sitzt. `rehearse.mjs move` spielt am Mac ersten Start, Update und
+ein kaputtes Update in `/Applications` durch und läuft nur in der CI. Ein Fenster zeichnet `consens --picture pair light
 <Datei>` unsichtbar (gebaut mit `--features picture`).
 
 Browser-Tests und der Rules-Test brauchen die

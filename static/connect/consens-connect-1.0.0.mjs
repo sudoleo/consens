@@ -23,6 +23,7 @@ function locate(env = process.env) {
     home,
     files: path.resolve(env.CONSENS_FILES || path.join(os.homedir(), "consens")),
     device: path.join(home, "device.json"),
+    left: path.join(home, "left.json"),
     settings: path.join(home, "settings.json"),
     accounts: path.join(home, "accounts"),
     chatgpt: path.join(home, "chatgpt"),
@@ -5410,7 +5411,7 @@ var App = class {
 
 // connect/arrival.mjs
 import http3 from "node:http";
-import { randomBytes as randomBytes9, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+import { createHash as createHash5, randomBytes as randomBytes9, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
 var LIFETIME = 10 * 6e4;
 var POLL = 25e3;
 var GOODBYE = 3e3;
@@ -5431,7 +5432,8 @@ wait();
 </script>` : ""}`;
 var Arrival = class {
   constructor({ base, lifetime = LIFETIME }) {
-    Object.assign(this, { base, lifetime, state: randomBytes9(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    Object.assign(this, { base, lifetime, verifier: randomBytes9(32).toString("base64url"), end: null, waiting: /* @__PURE__ */ new Set() });
+    this.state = createHash5("sha256").update(this.verifier).digest("hex");
     this.code = new Promise((resolve, reject) => {
       Object.assign(this, { take: resolve, refuse: reject });
     });
@@ -5452,10 +5454,13 @@ var Arrival = class {
   answer(request, response) {
     const url = readAddress(request.url, "http://127.0.0.1");
     const ours = url && request.method === "GET" && request.headers.host === this.host;
-    if (ours && url.pathname === "/pair" && !this.taken && !this.end && same2(url.searchParams.get("state"), this.state)) {
-      this.taken = true;
-      this.take(url.searchParams.get("code") || "");
-      response.writeHead(303, { location: "/wait", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+    if (ours && url.pathname === "/pair") {
+      const wanted = !this.taken && !this.end && same2(url.searchParams.get("state"), this.state);
+      if (wanted) {
+        this.taken = true;
+        this.take(url.searchParams.get("code") || "");
+      }
+      response.writeHead(303, { location: wanted ? "/wait" : "/over", "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
       return;
     }
     if (ours && this.taken && url.pathname === "/settled") {
@@ -5529,6 +5534,7 @@ import fs13 from "node:fs";
 import os8 from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
+import { createHash as createHash6 } from "node:crypto";
 import { spawnSync as spawnSync3 } from "node:child_process";
 var BASE = "https://www.consens.io";
 function checkBase(value) {
@@ -5604,22 +5610,22 @@ async function release({ base, token }, request = globalThis.fetch) {
 }
 var ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 var plainAddress = (value) => typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "";
-async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
+async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print: print2 = console.log, request = globalThis.fetch, lang }) {
   const server = checkBase(base);
   let wanted = cleanCode(code);
   while (!wanted) {
     const typed = await ask(say("pair.code", lang));
     if (typed === null || !typed.trim()) return null;
     wanted = cleanCode(typed);
-    if (!wanted) print(say("pair.code_form", lang));
+    if (!wanted) print2(say("pair.code_form", lang));
   }
-  const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted }, request)).account);
+  const account = plainAddress((await post(server, "/connect/pair/inspect", { code: wanted, verifier }, request)).account);
   if (!account) throw Object.assign(new Error("account"), { code: "network" });
   if (confirm) {
     if (await confirm(account) !== true) return null;
   } else {
     const before = readJson(paths.device, null, { damaged: null });
-    if (before?.token && before.account !== account) print(say("pair.other", lang, { account: before.account }));
+    if (before?.token && before.account !== account) print2(say("pair.other", lang, { account: before.account }));
     const answer = await ask(say("pair.confirm", lang, { account }));
     if (!/^\s*(j|ja|y|yes)\s*$/i.test(answer || "")) return null;
   }
@@ -5632,6 +5638,7 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, prin
   try {
     const { device_id: id, token, account_key: key } = await post(server, "/connect/pair", {
       code: wanted,
+      verifier,
       name: computerName(),
       platform: PLATFORM,
       arch: process.arch,
@@ -5647,25 +5654,44 @@ async function pair({ paths, code, base = BASE, ask = askTerminal, confirm, prin
       await release(device, request);
       throw unwritten(error);
     }
+    sweep(paths.left);
     return device;
   } finally {
     room.drop();
   }
 }
+var print = (token) => createHash6("sha256").update(token).digest("hex");
 function forgetToken(paths) {
-  const { account, base, name } = readJson(paths.device, null, { damaged: null }) || {};
-  forgetIn(paths.device, { account, base, name, revoked: true });
+  const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
+  try {
+    forgetIn(paths.device, { account, base, name, revoked: true });
+  } catch (error) {
+    if (!token) throw error;
+    writeJson(paths.left, { token: print(token) });
+    return false;
+  }
+  sweep(paths.left);
+  return true;
 }
 var wasRevoked = (paths) => readJson(paths.device, null, { damaged: null })?.revoked === true;
-function readDevice(paths) {
+function readBoth(paths) {
   const device = readJson(paths.device, null, { damaged: null });
-  return device?.token && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
+  if (!device?.token) return [null, false];
+  return [device, readJson(paths.left, null, { damaged: null })?.token === print(device.token)];
+}
+function readDevice(paths) {
+  const [device, left] = readBoth(paths);
+  return device && !left && device.account && ACCOUNT_KEY.test(device.key) ? { ...device, dir: accountDir(paths, device.key) } : null;
+}
+function leaving(paths) {
+  const [device, left] = readBoth(paths);
+  return left ? device : null;
 }
 
 // connect/update.mjs
 import fs14 from "node:fs";
 import path14 from "node:path";
-import { createHash as createHash5, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
+import { createHash as createHash7, createPublicKey as createPublicKey2, verify as verify2 } from "node:crypto";
 
 // connect/release-key.mjs
 var RELEASE_KEY = "";
@@ -5729,7 +5755,7 @@ var Updater = class {
       const { refused, refused_at: refusedAt } = this.state;
       if (!newer(version, this.version) || refused === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
-      if (bytes.length !== size || createHash5("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
+      if (bytes.length !== size || createHash7("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
       privateDir(path14.dirname(this.file(version)));
       writePrivate(this.file(version), bytes);
       writeJson(this.stateFile, { version, previous: this.version, trial: true });
@@ -5796,7 +5822,7 @@ import { spawn as spawn3 } from "node:child_process";
 // connect/programs.mjs
 import fs15 from "node:fs";
 import path15 from "node:path";
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 var CODEX = {
@@ -5864,7 +5890,7 @@ var CodexProgram = class {
       try {
         const response = await this.request(url, { signal: AbortSignal.timeout(15 * 6e4) });
         if (!response.ok || !response.body) throw new Error(`status ${response.status}`);
-        const hash = createHash6("sha512");
+        const hash = createHash8("sha512");
         const measure = new Transform({
           transform(chunk, _encoding, done) {
             hash.update(chunk);
@@ -5995,7 +6021,7 @@ async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE })
 }
 
 // connect/desktop.mjs
-var COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "quit"];
+var COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "adopted", "quit"];
 var PATIENCE = 1e4;
 var CHAT = /^[0-9a-f]{32}$/;
 var Desktop = class {
@@ -6010,6 +6036,7 @@ var Desktop = class {
     this.revoked = false;
     this.spent = "";
     this.listed = false;
+    this.unfinished = null;
     this.said = "";
     this.ended = new Promise((resolve) => {
       this.finish = resolve;
@@ -6023,7 +6050,10 @@ var Desktop = class {
       await tell(this.paths, "show", { timeout: 3e3 });
       return false;
     }
-    if (this.service.ours()) await this.service.remove();
+    if (this.service.ours()) {
+      this.set("adopt", true);
+      await this.service.remove();
+    }
     if (other) {
       await tell(this.paths, "stop", { timeout: 5e3 });
       for (let i = 0; i < 100 && await tell(this.paths, "status", { timeout: 1e3 }); i += 1) await new Promise((resolve) => {
@@ -6060,22 +6090,24 @@ var Desktop = class {
     if (!this.door) return false;
     this.log("started", { version: VERSION, host: "desktop" });
     this.begin();
+    const over = leaving(this.paths);
+    if (over) this.then(() => this.leave(over));
     return true;
   }
-  get paused() {
-    return readJson(this.paths.settings, {})?.paused === true;
+  is(name) {
+    return readJson(this.paths.settings, {})?.[name] === true;
   }
-  set paused(value) {
-    if (value === this.paused) return;
-    const { paused: _, ...settings } = readJson(this.paths.settings, {}) || {};
-    writeJson(this.paths.settings, value ? { ...settings, paused: true } : settings);
+  set(name, value) {
+    if (value === this.is(name)) return;
+    const { [name]: _, ...settings } = readJson(this.paths.settings, {}) || {};
+    writeJson(this.paths.settings, value ? { ...settings, [name]: true } : settings);
   }
   /** The line and the plans, if this computer is connected and not paused. */
   begin() {
     const device = readDevice(this.paths);
     this.device = device?.token === this.spent ? null : device;
     this.outdated = false;
-    if (this.device && !this.paused && !this.app) {
+    if (this.device && !this.is("paused") && !this.app) {
       this.app = new App({
         paths: this.paths,
         device: this.device,
@@ -6126,14 +6158,23 @@ var Desktop = class {
     }
     this.tell();
   }
-  /** Over for this program too when the disk does not take it: it must not connect with this token again. */
-  forget() {
-    this.spent = this.device?.token;
+  /** Over for this program too when the disk does not take it: it must not connect with this token again. Returns whether it is written down. */
+  forget(device = this.device) {
+    this.spent = device?.token;
     try {
       forgetToken(this.paths);
+      return true;
     } catch (error) {
       this.log("save_failed", { error: error.code || error.name });
+      return false;
     }
+  }
+  /** Written down here or taken back at consens: either one is enough for good. Without both a restart would connect again, so the person hears it. */
+  async leave(device) {
+    const kept = this.forget(device);
+    this.listed = !await release(device);
+    this.unfinished = kept || !this.listed ? null : device;
+    this.tell();
   }
   /** The user's own shell knows places that an app started by the system does not. */
   async lookForClaude() {
@@ -6172,11 +6213,15 @@ var Desktop = class {
       revoked: !this.device && this.revoked,
       // Disconnected here, but consens could not be told: the person has to take it off the list there.
       listed: !this.device && this.listed,
+      // Disconnected only until the next start: neither this disk nor consens has taken it.
+      unfinished: !this.device && Boolean(this.unfinished),
+      // The service of a terminal installation began with the computer. The app does so from now on and answers "adopted".
+      adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs16.existsSync(this.paths.device),
-      running: [...app?.runs.running.values() || []].map(({ chat, provider, startedAt }) => {
+      running: [...app?.runs.running.values() || []].map(({ chat, request, provider, startedAt }) => {
         const { title, temporary } = app.store.get(chat) || {};
-        return { chat, provider, since: startedAt, title: temporary ? "" : title || "" };
+        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "" };
       }),
       limited: connection !== "limited" ? null : this.limit(),
       pairing: attempt && { step: attempt.step, account: attempt.account, error: attempt.error },
@@ -6209,10 +6254,10 @@ var Desktop = class {
     return this.order;
   }
   receive(line2) {
-    const [command2, value] = String(line2).trim().split(" ");
+    const [command2, value, request] = String(line2).trim().split(" ");
     if (command2 === "stop_run" && CHAT.test(value || "")) {
-      const [answer] = this.app?.runs.of(value) || [];
-      if (answer) this.app.runs.stop(value, answer.request);
+      const wanted = request || this.app?.runs.of(value)[0]?.request;
+      if (wanted) this.app?.runs.stop(value, wanted);
     } else if (command2 === "power") setPower(value === "mains");
     else if (COMMANDS.includes(command2)) return this[command2]();
     return void 0;
@@ -6244,6 +6289,7 @@ var Desktop = class {
       const device = await pair({
         paths: this.paths,
         code: code || "-",
+        verifier: arrival.verifier,
         base: this.base,
         ask: async () => null,
         confirm: (account) => this.attempt === attempt ? new Promise((resolve) => {
@@ -6256,7 +6302,8 @@ var Desktop = class {
         arrival.settle({ over: true });
       } else {
         this.log("paired", {});
-        this.paused = false;
+        this.set("paused", false);
+        this.unfinished = null;
         await this.then(() => {
           this.attempt = null;
           this.begin();
@@ -6291,28 +6338,34 @@ var Desktop = class {
   pause() {
     return this.then(async () => {
       if (!this.device) return;
-      this.paused = true;
+      this.set("paused", true);
       await this.close();
       this.tell();
     });
   }
   resume() {
     return this.then(() => {
-      this.paused = false;
+      this.set("paused", false);
       this.begin();
     });
   }
-  /** Works without consens as well: what is forgotten here cannot connect any more. */
+  /** Works without consens as well: what is forgotten here cannot connect any more. Asked again, it goes on where it could not finish. */
   disconnect() {
     return this.then(async () => {
-      if (!this.device) return;
-      const { device } = this;
+      const device = this.device || this.unfinished;
+      if (!device) return;
+      if (this.device) {
+        this.forget();
+        this.set("adopt", false);
+      }
       await this.close();
-      this.forget();
       this.begin();
-      this.listed = !await release(device);
-      this.tell();
+      await this.leave(device);
     });
+  }
+  adopted() {
+    this.set("adopt", false);
+    this.tell();
   }
   folder() {
     fs16.mkdirSync(this.paths.files, { recursive: true, mode: 448 });
@@ -6327,7 +6380,7 @@ var Desktop = class {
   }
   /** The menu is open: what it says about the plans should be true. */
   seen() {
-    return this.app?.providers.seen();
+    return !this.device && this.unfinished ? this.disconnect() : this.app?.providers.seen();
   }
   download() {
     return this.open(`${this.device?.base || this.base}/app?connect=desktop-update`);
@@ -6575,7 +6628,7 @@ async function uninstall({ paths, service, account, claude, chats, platform = pr
   const revoked = signedIn ? await account.signOut().catch(() => false) : true;
   let listed = true;
   try {
-    const device = readDevice(paths);
+    const device = readDevice(paths) || leaving(paths);
     listed = Boolean(device) && !await release(device, request);
   } catch {
   }
@@ -6632,9 +6685,9 @@ function options(argv) {
   return { command: words2[0] || "help", rest: words2.slice(1), flags };
 }
 var Cli = class {
-  constructor({ flags, print = console.log, ask = askTerminal, env = process.env }) {
+  constructor({ flags, print: print2 = console.log, ask = askTerminal, env = process.env }) {
     this.paths = locate(flags.home ? { ...env, CONSENS_HOME: flags.home } : env);
-    Object.assign(this, { flags, print, ask, env, lang: language(env) });
+    Object.assign(this, { flags, print: print2, ask, env, lang: language(env) });
     const installed = path20.join(this.paths.app, "consens-connect.mjs");
     this.entry = fs19.existsSync(installed) ? installed : fs19.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
     const short = path20.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");

@@ -72,6 +72,9 @@ jobs:
       - name: Connect as a person would
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs pair desktop/target/app/arm64/consens.app/Contents/MacOS/consens desktop/target/pictures
+      - name: Move to the applications, update, and come back from a broken update
+        if: ${{ !cancelled() }}
+        run: node desktop/tests/rehearse.mjs move desktop/target/app/arm64/consens.app
       - uses: actions/upload-artifact@v7
         if: always()
         with:

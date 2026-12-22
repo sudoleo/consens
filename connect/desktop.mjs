@@ -4,7 +4,7 @@
  * what was clicked, one word per line. Everything that decides is here.
  *
  *   program to app   one JSON object per line, the whole state, on every change
- *   app to program   COMMANDS below, "stop_run <chat>" and "power mains|battery"
+ *   app to program   COMMANDS below, "stop_run <chat> <request>" and "power mains|battery"
  *
  * These lines run over the pipes between the two, not over the socket in
  * ~/.consens, because "confirm" is the person's yes and nobody else's. When the
@@ -18,7 +18,7 @@ import { App } from "./app.mjs";
 import { Arrival } from "./arrival.mjs";
 import { listen, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
-import { PAIR_ERRORS, checkBase, forgetToken, pair, readDevice, release } from "./pair.mjs";
+import { PAIR_ERRORS, checkBase, forgetToken, leaving, pair, readDevice, release } from "./pair.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -28,7 +28,7 @@ import { newer } from "./update.mjs";
 import { VERSION } from "./version.mjs";
 import { ALREADY, openPage, realDrivers, widenPath } from "./work.mjs";
 
-const COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "quit"];
+const COMMANDS = ["connect", "confirm", "decline", "pause", "resume", "disconnect", "folder", "web", "signin", "download", "seen", "adopted", "quit"];
 /** Shorter than this a missing line is not worth a word: the server restarts, the computer woke up. */
 const PATIENCE = 10_000;
 const CHAT = /^[0-9a-f]{32}$/;
@@ -45,6 +45,7 @@ export class Desktop {
     this.revoked = false;
     this.spent = "";
     this.listed = false;
+    this.unfinished = null;
     this.said = "";
     this.ended = new Promise((resolve) => { this.finish = resolve; });
     this.order = Promise.resolve();
@@ -59,7 +60,11 @@ export class Desktop {
       return false;
     }
     // An installation from the terminal: from now on the app does its work, with the same chats and the same connection.
-    if (this.service.ours()) await this.service.remove();
+    if (this.service.ours()) {
+      // Written down first: whatever ends this program now, the app still hears that it has to begin with the computer.
+      this.set("adopt", true);
+      await this.service.remove();
+    }
     if (other) {
       await tell(this.paths, "stop", { timeout: 5000 });
       for (let i = 0; i < 100 && await tell(this.paths, "status", { timeout: 1000 }); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
@@ -77,17 +82,19 @@ export class Desktop {
     if (!this.door) return false;
     this.log("started", { version: VERSION, host: "desktop" });
     this.begin();
+    const over = leaving(this.paths);
+    if (over) this.then(() => this.leave(over));
     return true;
   }
 
-  get paused() {
-    return readJson(this.paths.settings, {})?.paused === true;
+  is(name) {
+    return readJson(this.paths.settings, {})?.[name] === true;
   }
 
-  set paused(value) {
-    if (value === this.paused) return;
-    const { paused: _, ...settings } = readJson(this.paths.settings, {}) || {};
-    writeJson(this.paths.settings, value ? { ...settings, paused: true } : settings);
+  set(name, value) {
+    if (value === this.is(name)) return;
+    const { [name]: _, ...settings } = readJson(this.paths.settings, {}) || {};
+    writeJson(this.paths.settings, value ? { ...settings, [name]: true } : settings);
   }
 
   /** The line and the plans, if this computer is connected and not paused. */
@@ -95,7 +102,7 @@ export class Desktop {
     const device = readDevice(this.paths);
     this.device = device?.token === this.spent ? null : device;
     this.outdated = false;
-    if (this.device && !this.paused && !this.app) {
+    if (this.device && !this.is("paused") && !this.app) {
       this.app = new App({
         paths: this.paths, device: this.device, drivers: this.drivers, log: this.log,
         // The app holds the computer awake itself, which costs no further program.
@@ -136,14 +143,24 @@ export class Desktop {
     this.tell();
   }
 
-  /** Over for this program too when the disk does not take it: it must not connect with this token again. */
-  forget() {
-    this.spent = this.device?.token;
+  /** Over for this program too when the disk does not take it: it must not connect with this token again. Returns whether it is written down. */
+  forget(device = this.device) {
+    this.spent = device?.token;
     try {
       forgetToken(this.paths);
+      return true;
     } catch (error) {
       this.log("save_failed", { error: error.code || error.name });
+      return false;
     }
+  }
+
+  /** Written down here or taken back at consens: either one is enough for good. Without both a restart would connect again, so the person hears it. */
+  async leave(device) {
+    const kept = this.forget(device);
+    this.listed = !await release(device);
+    this.unfinished = kept || !this.listed ? null : device;
+    this.tell();
   }
 
   /** The user's own shell knows places that an app started by the system does not. */
@@ -181,11 +198,15 @@ export class Desktop {
       version: VERSION, language: language(), connection, account: this.device?.account || "", revoked: !this.device && this.revoked,
       // Disconnected here, but consens could not be told: the person has to take it off the list there.
       listed: !this.device && this.listed,
+      // Disconnected only until the next start: neither this disk nor consens has taken it.
+      unfinished: !this.device && Boolean(this.unfinished),
+      // The service of a terminal installation began with the computer. The app does so from now on and answers "adopted".
+      adopt: Boolean(this.device) && this.is("adopt"),
       // Never connected before: the app may begin by itself.
       fresh: !this.device && !fs.existsSync(this.paths.device),
-      running: [...(app?.runs.running.values() || [])].map(({ chat, provider, startedAt }) => {
+      running: [...(app?.runs.running.values() || [])].map(({ chat, request, provider, startedAt }) => {
         const { title, temporary } = app.store.get(chat) || {};
-        return { chat, provider, since: startedAt, title: temporary ? "" : title || "" };
+        return { chat, request, provider, since: startedAt, title: temporary ? "" : title || "" };
       }),
       limited: connection !== "limited" ? null : this.limit(),
       pairing: attempt && { step: attempt.step, account: attempt.account, error: attempt.error },
@@ -221,10 +242,11 @@ export class Desktop {
   }
 
   receive(line) {
-    const [command, value] = String(line).trim().split(" ");
+    const [command, value, request] = String(line).trim().split(" ");
     if (command === "stop_run" && CHAT.test(value || "")) {
-      const [answer] = this.app?.runs.of(value) || [];
-      if (answer) this.app.runs.stop(value, answer.request);
+      // A chat can have an answer and the review of an earlier one at once. An older app names only the chat.
+      const wanted = request || this.app?.runs.of(value)[0]?.request;
+      if (wanted) this.app?.runs.stop(value, wanted);
     } else if (command === "power") setPower(value === "mains");
     else if (COMMANDS.includes(command)) return this[command]();
     return undefined;
@@ -252,7 +274,7 @@ export class Desktop {
       now({ step: "checking" });
       // Without a readable code there is nobody to ask for one: "" would make `pair` ask in a terminal.
       const device = await pair({
-        paths: this.paths, code: code || "-", base: this.base, ask: async () => null,
+        paths: this.paths, code: code || "-", verifier: arrival.verifier, base: this.base, ask: async () => null,
         confirm: (account) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, decide: resolve }); }) : false),
       });
       if (this.attempt !== attempt) return;
@@ -261,7 +283,8 @@ export class Desktop {
         arrival.settle({ over: true });
       } else {
         this.log("paired", {});
-        this.paused = false;
+        this.set("paused", false);
+        this.unfinished = null;
         await this.then(() => { this.attempt = null; this.begin(); });
         arrival.settle({ to: `${this.base}/app?connect=done` });
       }
@@ -296,28 +319,33 @@ export class Desktop {
   pause() {
     return this.then(async () => {
       if (!this.device) return;
-      this.paused = true;
+      this.set("paused", true);
       await this.close();
       this.tell();
     });
   }
 
   resume() {
-    return this.then(() => { this.paused = false; this.begin(); });
+    return this.then(() => { this.set("paused", false); this.begin(); });
   }
 
-  /** Works without consens as well: what is forgotten here cannot connect any more. */
+  /** Works without consens as well: what is forgotten here cannot connect any more. Asked again, it goes on where it could not finish. */
   disconnect() {
     return this.then(async () => {
-      if (!this.device) return;
-      const { device } = this;
+      const device = this.device || this.unfinished;
+      if (!device) return;
+      // Before the answers have ended: whoever quits or loses power meanwhile has disconnected all the same.
+      if (this.device) {
+        this.forget();
+        this.set("adopt", false);
+      }
       await this.close();
-      this.forget();
       this.begin();
-      this.listed = !await release(device);
-      this.tell();
+      await this.leave(device);
     });
   }
+
+  adopted() { this.set("adopt", false); this.tell(); }
 
   folder() {
     fs.mkdirSync(this.paths.files, { recursive: true, mode: 0o700 });
@@ -330,7 +358,7 @@ export class Desktop {
   signin() { return this.open(`${this.device?.base || this.base}/app?connect=done`); }
 
   /** The menu is open: what it says about the plans should be true. */
-  seen() { return this.app?.providers.seen(); }
+  seen() { return !this.device && this.unfinished ? this.disconnect() : this.app?.providers.seen(); }
 
   download() { return this.open(`${this.device?.base || this.base}/app?connect=desktop-update`); }
 

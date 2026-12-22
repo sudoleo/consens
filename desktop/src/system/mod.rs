@@ -5,6 +5,8 @@ mod mac;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 #[cfg(target_os = "macos")]
+mod mac_move;
+#[cfg(target_os = "macos")]
 pub use mac::*;
 #[cfg(windows)]
 mod windows;

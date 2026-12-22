@@ -1,4 +1,5 @@
 """Who may use the own plans, and how a computer gets and loses its token."""
+import hashlib
 import mimetypes
 from datetime import datetime, timedelta, timezone
 
@@ -101,6 +102,21 @@ def test_a_code_ends_after_ten_minutes_and_a_closed_account_gives_none_away(repo
     assert repo.pairing_status(OTHER, pairing["pairing_id"], now=NOW) == {"status": "expired"}
     for wrong in ("", None, "abc", "0OIL1-UUUUU", 5):
         assert code_of(repo.inspect, wrong) == "invalid_code"
+
+
+def test_a_code_made_for_one_program_works_for_no_other(db, repo):
+    verifier = "v" * 43
+    pairing, code = repo.create_pairing(UID, challenge=hashlib.sha256(verifier.encode()).hexdigest(), now=NOW)
+    for other in (None, "", "w" * 43, hashlib.sha256(verifier.encode()).hexdigest()):
+        assert code_of(repo.inspect, code, verifier=other, now=NOW) == "invalid_code"
+        assert code_of(repo.pair, code, **MACHINE, verifier=other, now=NOW) == "invalid_code"
+    # Refused, not used up: whoever only saw the code cannot take it from the one it was made for.
+    assert repo.inspect(code, verifier=verifier, now=NOW) == UID
+    repo.pair(code, **MACHINE, verifier=verifier, now=NOW)
+    assert code_of(repo.pair, code, **MACHINE, verifier=verifier, now=NOW) == "invalid_code"
+    # The line for the terminal is typed by a person and bound to nothing; a program may prove itself all the same.
+    _, typed = repo.create_pairing(UID, now=NOW)
+    assert repo.inspect(typed, now=NOW) == repo.inspect(typed, verifier=verifier, now=NOW) == UID
 
 
 def test_open_codes_and_computers_are_capped(db, repo):

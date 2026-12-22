@@ -5,11 +5,12 @@ import http from "node:http";
 import path from "node:path";
 import test from "node:test";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 
 import { address, listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
-import { readDevice } from "../../connect/pair.mjs";
+import { leaving, readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { freeMemory, mayStayWarm, pluggedIn } from "../../connect/resources.mjs";
 import { Service } from "../../connect/service.mjs";
@@ -57,7 +58,8 @@ const local = (address, target, headers = {}) => new Promise((resolve, reject) =
 const bring = (address, code = CODE) => local(address, `/pair?code=${code}&state=${where(address).state}`);
 
 test("the first start: browser, the whole address, a yes, and only then a connection", async (t) => {
-  const one = await app(t);
+  const proofs = [];
+  const one = await app(t, { pages: { ...account, ...Object.fromEntries(["/connect/pair/inspect", "/connect/pair"].map((page) => [page, (body) => { proofs.push(body.verifier); return account[page](body); }])) } });
   await one.is("disconnected");
   assert.equal(one.last().fresh, true);
   one.program.receive("connect");
@@ -67,7 +69,7 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   const { connect, port, state } = where(address);
   assert.equal(connect, "desktop");
   assert.ok(Number(port) >= 1024);
-  assert.match(state, /^[\w-]{43}$/);
+  assert.match(state, /^[0-9a-f]{64}$/);
 
   const back = await bring(address);
   assert.deepEqual([back.status, back.headers.location], [303, "/wait"]);
@@ -85,6 +87,9 @@ test("the first start: browser, the whole address, a yes, and only then a connec
   assert.equal(one.last().account, DEVICE.account);
   assert.deepEqual(JSON.parse((await settled).text), { to: `${one.server.base}/app?connect=done` });
   assert.ok(!JSON.stringify(one.told).includes(TOKEN));
+  // What the address showed is only the print of what this program alone can say.
+  assert.equal(proofs.length, 2);
+  for (const proof of proofs) assert.equal(createHash("sha256").update(proof).digest("hex"), state);
   await assert.rejects(until(async () => { await local(address, "/wait"); return false; }, 5000), /ECONNREFUSED/);
 });
 
@@ -94,12 +99,15 @@ test("the way back takes only its own state, once, and no page that calls itself
   await until(() => one.opened.length);
   const [address] = one.opened;
   const { state, port } = where(address);
-  assert.equal((await local(address, `/pair?code=${CODE}&state=${"x".repeat(43)}`)).status, 400);
+  // A refused call does not stay in the address either: the code is in it.
+  const refused = await local(address, `/pair?code=${CODE}&state=${"x".repeat(64)}`);
+  assert.deepEqual([refused.status, refused.headers.location], [303, "/over"]);
+  assert.equal((await local(address, "/over")).status, 400);
   assert.equal((await local(address, `/pair?code=${CODE}&state=${state}`, { host: `evil.example:${port}` })).status, 400);
   assert.equal((await local(address, "/wait")).status, 400);
   assert.equal(one.last().pairing.step, "browser");
-  assert.equal((await bring(address)).status, 303);
-  assert.equal((await bring(address)).status, 400);
+  assert.equal((await bring(address)).headers.location, "/wait");
+  assert.equal((await bring(address)).headers.location, "/over");
   // "connect" again only brings the page back; "confirm" before there is a question does nothing.
   await one.at("confirm");
   one.program.receive("decline");
@@ -154,6 +162,105 @@ test("what runs is shown and can be stopped, a pause ends it and outlasts a rest
   again.program.receive("resume");
   await again.is("ready");
   assert.equal("paused" in readJson(again.paths.settings, {}), false);
+});
+
+test("an answer and the review of an earlier one in the same chat are stopped one by one", async (t) => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const chat = await newChat(one.server);
+  one.server.request("POST", "/agent", question(chat, "slow"));
+  await until(() => one.last().running.length === 1);
+  const { running } = one.program.app.runs;
+  const halted = [];
+  const review = { chat, request: "review:1", provider: "chatgpt", startedAt: Date.now(), stopping: "", halt: () => halted.push("review:1") };
+  running.set(`${chat} review`, review);
+  one.program.tell();
+  await until(() => one.last().running.length === 2);
+  assert.equal(one.last().running[1].request, "review:1");
+  const [answer] = one.program.app.runs.of(chat);
+  one.program.receive(`stop_run ${chat} nothing`);
+  assert.equal(answer.stopping, "");
+  one.program.receive(`stop_run ${chat} review:1`);
+  assert.deepEqual([halted, answer.stopping, review.stopping], [["review:1"], "", "cancelled"]);
+  running.delete(`${chat} review`);
+  // An app from before names only the chat.
+  one.program.receive(`stop_run ${chat}`);
+  await until(() => !one.last().running.length);
+});
+
+/** Files as Windows shows them while another program holds them: they can be read, and nothing else. */
+function held(t, ...files) {
+  const { renameSync, openSync } = fs;
+  const refuse = (target) => { if (files.includes(target)) throw Object.assign(new Error("held"), { code: "EPERM" }); };
+  const free = () => Object.assign(fs, { renameSync, openSync });
+  fs.renameSync = (from, to) => { refuse(to); renameSync(from, to); };
+  fs.openSync = (target, flags, ...rest) => { if (flags !== "r") refuse(target); return openSync(target, flags, ...rest); };
+  t.after(free);
+  return free;
+}
+
+test("disconnecting holds over a restart, even where the key could not be taken out", async (t) => {
+  let there = false;
+  const pages = { ...account, "/connect/device": () => (there ? [204, ""] : [503, {}]) };
+  const one = await app(t, { paired: true, pages });
+  await one.is("ready");
+  const { lines } = one.server;
+  const free = held(t, one.paths.device);
+  one.program.receive("disconnect");
+  await until(() => one.last().listed);
+  assert.equal(one.last().unfinished, false);
+  assert.ok(fs.readFileSync(one.paths.device, "utf8").includes(TOKEN));
+  assert.ok(!fs.readFileSync(one.paths.left, "utf8").includes(TOKEN));
+  assert.deepEqual([readDevice(one.paths), leaving(one.paths).token], [null, TOKEN]);
+  await one.program.stop();
+
+  // Still held, but consens can be reached now: the key is worth nothing any more.
+  there = true;
+  const home = path.dirname(one.paths.home);
+  const two = await app(t, { server: one.server, home });
+  await until(() => one.server.asked.filter((page) => page === "/connect/device").length === 2);
+  await until(() => two.last() && !two.last().listed);
+  assert.deepEqual([two.last().connection, two.last().unfinished, two.last().fresh], ["disconnected", false, false]);
+  await two.program.stop();
+
+  free();
+  const three = await app(t, { server: one.server, home });
+  await until(() => three.last() && !fs.existsSync(one.paths.left));
+  assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(TOKEN));
+  assert.equal(three.last().connection, "disconnected");
+  assert.equal(one.server.lines, lines);
+});
+
+test("where nothing can be written down and consens is away, the person hears it, and it is tried again", async (t) => {
+  let there = false;
+  const one = await app(t, { paired: true, pages: { ...account, "/connect/device": () => (there ? [204, ""] : [503, {}]) } });
+  await one.is("ready");
+  const free = held(t, one.paths.device, one.paths.left);
+  one.program.receive("disconnect");
+  await until(() => one.last().unfinished);
+  assert.equal(one.last().connection, "disconnected");
+  one.program.receive("disconnect");
+  await until(() => one.server.asked.filter((page) => page === "/connect/device").length === 2);
+  assert.equal(one.last().unfinished, true);
+  free();
+  there = true;
+  // Opening the menu is enough.
+  one.program.receive("seen");
+  await until(() => !one.last().unfinished);
+  assert.deepEqual([one.last().listed, readDevice(one.paths), fs.existsSync(one.paths.left)], [false, null, false]);
+  assert.ok(!fs.readFileSync(one.paths.device, "utf8").includes(TOKEN));
+});
+
+test("a computer connected again is not held for the one that left", async (t) => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const free = held(t, one.paths.device);
+  one.program.receive("disconnect");
+  await one.is("disconnected");
+  await until(() => fs.existsSync(one.paths.left));
+  free();
+  writeJson(one.paths.device, { ...DEVICE, token: `cns_dev_${"b".repeat(43)}`, base: one.server.base });
+  assert.ok(readDevice(one.paths));
 });
 
 test("disconnecting forgets the key here and tells consens, a computer removed there says so", async (t) => {
@@ -218,6 +325,8 @@ test("an installation from the terminal is taken over, a second app stands back"
   const one = await app(t, { paired: true, home, service: { ours: () => true } });
   assert.deepEqual([one.started, one.removed.length, stopped], [true, 1, 1]);
   await one.is("ready");
+  // The service began with the computer, so the app has to from now on. That is said until it has.
+  assert.equal(one.last().adopt, true);
   assert.equal((await tell(paths, "status")).host, "desktop");
   const two = await app(t, { server: one.server, home });
   assert.equal(two.started, false);
@@ -228,6 +337,19 @@ test("an installation from the terminal is taken over, a second app stands back"
   await until(() => one.last().shown === 2);
   assert.deepEqual({ ...one.last(), shown: 0 }, { ...rest, shown: 0 });
   assert.deepEqual(one.opened, []);
+  await one.program.stop();
+  const three = await app(t, { server: one.server, home });
+  await three.is("ready");
+  assert.equal(three.last().adopt, true);
+  three.program.receive("adopted");
+  await until(() => !three.last().adopt);
+  assert.equal("adopt" in readJson(paths.settings, {}), false);
+});
+
+test("a program somebody started by hand leaves nothing to adopt", async (t) => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  assert.equal(one.last().adopt, false);
 });
 
 test("only a service of this very installation is removed", async (t) => {

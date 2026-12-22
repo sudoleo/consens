@@ -5,6 +5,8 @@
  *   node desktop/tests/rehearse.mjs pair <program> <pictures>   connects as a person would: browser, question, click.
  *                                                               Takes over screen and mouse, so only where nobody sits.
  *   node desktop/tests/rehearse.mjs package <id> <pictures>     the same with an installed Windows package
+ *   node desktop/tests/rehearse.mjs move <consens.app>          a first start from a disk image, an update and a broken update.
+ *                                                               Writes to /Applications, so only on a Mac that is thrown away.
  *
  * Exit code 1 when something is not as docs/connect.md promises.
  */
@@ -190,12 +192,62 @@ async function pairPackage(id, pictures) {
   }
 }
 
+/** Each version comes on a disk image of its own, which asks nobody for the downloads folder. */
+async function move(app) {
+  if (WINDOWS || !process.env.CI) throw new Error("Only in the CI: this replaces the app of whoever sits here.");
+  const { server, home, paths, more } = await stage({ ownHome: false });
+  fs.mkdirSync(paths.home, { recursive: true });
+  fs.writeFileSync(paths.device, JSON.stringify({ ...DEVICE, base: server.base }));
+  const there = "/Applications/consens.app";
+  const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
+  const volumes = [];
+  const start = (version, name, change = () => {}) => {
+    const folder = path.join(home, version);
+    const copy = path.join(folder, name);
+    fs.mkdirSync(folder);
+    run("/usr/bin/ditto", [app, copy]);
+    fs.writeFileSync(word(copy), version);
+    change(copy);
+    run("/usr/bin/codesign", ["--force", "--options", "runtime", "--sign", "-", copy]);
+    const image = path.join(home, `${version}.dmg`);
+    run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
+    run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
+    volumes.push(`/Volumes/consens ${version}`);
+    run("/usr/bin/open", [...Object.entries(more).flatMap(([key, value]) => ["--env", `${key}=${value}`]), path.join(volumes.at(-1), name)]);
+  };
+  const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
+  const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
+  const settled = async (step, version, lines) => {
+    await until(() => server.hellos.length >= lines && !rest().length && running().length === 1, 150_000).catch(() => {});
+    const now = { version: fs.existsSync(word(there)) ? fs.readFileSync(word(there), "utf8") : "", lines: server.hellos.length, rest: rest(), running: running() };
+    check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
+  };
+  try {
+    start("one", "consens.app");
+    await settled("it moves to the applications and begins there", "one", 1);
+    start("two", "consens 2.app");
+    await settled("an update takes the place of the old copy", "two", 2);
+    start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
+    await sleep(20_000);
+    check("the old copy waits for the new one to begin", rest().includes(".consens-old.app"), rest().join(", "));
+    await settled("a copy that does not begin makes room for the old one", "two", 3);
+    if (fs.existsSync(paths.log)) console.log(fs.readFileSync(paths.log, "utf8").slice(-2000));
+  } finally {
+    try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }
+    await sleep(3000);
+    fs.rmSync(there, { recursive: true, force: true });
+    for (const volume of volumes) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
+    server.close();
+  }
+}
+
 const [what, target, pictures] = process.argv.slice(2);
 if (what === "budget" && target) await budget(path.resolve(target));
 else if (what === "pair" && pictures) await pairProgram(path.resolve(target), path.resolve(pictures));
 else if (what === "package" && pictures) await pairPackage(target, path.resolve(pictures));
+else if (what === "move" && target) await move(path.resolve(target));
 else {
-  console.error("budget <program> | pair <program> <pictures> | package <id> <pictures>");
+  console.error("budget <program> | pair <program> <pictures> | package <id> <pictures> | move <consens.app>");
   process.exit(2);
 }
 finish();
