@@ -220,6 +220,7 @@ Sie besteht aus zwei Prozessen und enthält keine zweite Logik:
   eine Zeile JSON (`connect/desktop.mjs`, `desktop/src/state.rs`), über die Eingabe
   liest es ein Wort je Zeile: `connect`, `confirm`, `decline`, `pause`, `resume`,
   `disconnect`, `signin`, `seen`, `folder`, `web`, `download`, `adopted`,
+  `person <JSON>` ([Am Computer entscheiden](#am-computer-entscheiden)),
   `stop_run <chat> <request>` (ohne `request` von älteren Hüllen: der erste Lauf des Chats),
   `power mains|battery`. Endet die Eingabe, endet das Programm. Stürzt es ab, startet
   die Hülle es neu, mit wachsendem Abstand bis 60 s.
@@ -715,6 +716,7 @@ Der Server speichert nichts davon, auch keine Ordnernamen.
  asking: "" | "access" | "folder" | "device", // offene Frage am Computer
  now: 1797954402615,                          // Uhr des Computers, ms
  folders: [{id, name, place, gone?: true}],   // zuletzt benutzte zuerst, höchstens 50
+ chosen: {id, at} | null,                     // am Computer zuletzt gewählter Ordner, auch ein bekannter
  commands: {claude: {own, folder, all}, chatgpt: {…}},
  key: {id, state: "unknown" | "waiting" | "allowed", code},
  devices: [{id, name, state, added_at, used_at}]}
@@ -797,7 +799,12 @@ sein Name. Bei `own` und bei `all` ohne Ordner arbeitet der Chat in seinem eigen
 Auf `folder` und `all` brauchen auch Notizen (`…/notes`) und Rückgängig eine
 Unterschrift. **Regel für jede neue Route, die Arbeit beginnt oder ihr etwas sagt**
 (Weitermachen, Nachricht an einen Helfer): `Access.admit()` in `connect/access.mjs`
-aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr.
+aufrufen. Helfer erben die Stufe ihres Chats und bekommen nie mehr. Zwei Routen kommen
+auf jeder Stufe ohne aus:
+- `…/review`: Der Prüfer bekommt nur den Text des Chats, in einem leeren Ordner ohne
+  Dateien und Befehle, und nichts aus dieser Anfrage außer Modell und Nachdenken.
+- `…/notes/{note}/now`: Sie trägt keinen Text und kennt nur Notizen, die mit Unterschrift
+  angekommen sind.
 
 ### Rückfragen
 
@@ -837,6 +844,45 @@ neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein 
 
 Im Terminal: `consens-connect asks` zeigt offene Rückfragen und Geräte und nimmt die
 Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
+
+### Am Computer entscheiden
+
+Fenster und Terminal gehen denselben Weg (`connect/person.mjs`), und keine Route aus dem
+Netz führt dorthin. Fremder Text ist darin schon gesäubert: Steuer- und Richtungszeichen
+fehlen in Namen, in Befehlen stehen sie als `\u{202e}`. Ein Fenster zeigt ihn trotzdem
+nur als Text, den Befehl ganz und in fester Schrift.
+
+**Terminal:** `access [all|folder|own]`, `folder [Pfad]`, `folder remove <Nummer>`,
+`asks`, `devices`, `devices remove <Nummer>`. Läuft das Programm, entscheidet es selbst;
+sonst schreibt der Befehl die Datei. `pair` fragt nach der Adresse des Kontos auch nach
+der Stufe (Enter = „Ganzer Computer“).
+
+**Die App** bekommt im Zustand (eine Zeile JSON je Änderung):
+
+```
+pairing: {step: "confirm", account, browser, error}   // browser: Name des Browsers, der gleich freigegeben ist, oder ""
+running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
+person: null | {most, question: "" | "access" | "folder",
+  folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
+  holds: [{chat, request, provider, title, hold}]}    // hold wie oben
+decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
+```
+
+Sie schreibt dafür `confirm all|folder|own` (ohne Stufe bleibt sie offen, und die Seite
+fragt später) und `person <JSON>` in einer Zeile:
+
+| `do` | dazu | Wirkung |
+|---|---|---|
+| `grant` | `level` | so weit dürfen die Chats höchstens; niedriger gilt sofort |
+| `folder` | `path` | Ordner aus dem Dialog des Systems freigeben |
+| `remove`, `forget` | `id` | Ordner bzw. Gerät wegnehmen |
+| `approve`, `decline` | `id` | wartendes Gerät; `decline` ohne `id`: Nein zu `question` |
+| `decide` | `chat, request, id, action, …` | Antwort auf eine Rückfrage, Felder wie bei `…/hold` |
+
+`error`: leer, `missing`, `blocked`, `remote` (Ordner), `over` (hat sich erledigt),
+`invalid`, `disk_full`, `failed`. Ein Fenster öffnet sich bei `question`, bei `waiting`
+und, wenn `most` leer ist, einmal nach dem Update. Eine Rückfrage steht immer auch auf
+der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `decline`.
 
 ### Geänderte Dateien
 
@@ -926,10 +972,11 @@ eigene Befehle wie `/clear` für sich. `@datei` holt höchstens eine Datei aus d
 des Chats.
 
 **Befehle.** Claude führt sie auf Mac und Linux in seiner Sandbox aus. Bei ChatGPT
-sind sie auf dem Mac aus, denn die Sandbox von Codex lässt Befehle die Umgebung
-anderer Programme lesen; unter Windows sind sie für beide aus. Ändern kann das nur
-der Nutzer an seinem Computer (`consens-connect commands on|off`). Ohne Befehle
-arbeitet ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
+fragt auf dem Mac jeder vorher, denn die Sandbox von Codex lässt Befehle die Umgebung
+anderer Programme lesen; unter Windows fragen beide. Ändern kann das nur der Nutzer an
+seinem Computer: `consens-connect commands off` schaltet sie ab, `on` lässt sie im
+Ordner des Chats ohne Frage laufen, wo es eine Absperrung gibt. Ohne Befehle arbeitet
+ChatGPT mit Suche, Bildern, kleinen Textanhängen und eigenen Dateien.
 
 **Dienst.** LaunchAgent, systemd-Benutzerdienst oder geplante Aufgabe, immer mit den
 Rechten des Nutzers. Der Aufseher `run` hält eine Fassung am Laufen, der Dienst den
