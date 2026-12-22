@@ -533,7 +533,7 @@
       return {
         node: turn,
         attached() {
-          if (agentResources) window.App.agentWorkspace?.renderTurnResources?.(agentResources, turnId);
+          if (agentResources) window.App.agentWorkspace?.renderTurnResources?.(agentResources, turnId, turnData.agent_activity);
           // Erst im DOM laesst sich messen, ob der Clamp ueberhaupt greift; nur
           // dann bekommt der Turn seinen Aufklapp-Link.
           window.App.observeQuestionFold?.(question, questionText);

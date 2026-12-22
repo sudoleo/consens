@@ -95,7 +95,19 @@ test("Codex reports changes, and nothing it leaves out is lost", () => {
   assert.deepEqual(tell({ limitId: "codex", primary: { usedPercent: 20, windowDurationMins: 300, resetsAt: 1900000000 }, secondary: { usedPercent: 50, windowDurationMins: 10080, resetsAt: 1900500000 } }), [five, week]);
   assert.deepEqual(tell({ limitId: null, primary: { usedPercent: 25, windowDurationMins: null, resetsAt: null }, secondary: null }), [{ ...five, used: 0.25 }, week]);
   assert.deepEqual(tell({ limitId: "codex_one_model", primary: { usedPercent: 99, windowDurationMins: 300, resetsAt: 1 }, secondary: null }), [{ ...five, used: 0.25 }, week]);
+  tell({ limitId: "codex", primary: null, secondary: null });
+  assert.equal(said.length, 2);
   assert.deepEqual(said.at(-1), { k: "limits", windows: [{ ...five, used: 0.25 }, week] });
+});
+
+test("a split ChatGPT measurement is published when its window is known", () => {
+  const events = [];
+  const turn = new ChatGPTTurn({ emit: event => events.push(event) });
+  const tell = primary => turn.notification("account/rateLimits/updated", { rateLimits: { primary } });
+  tell({ usedPercent: 0 });
+  assert.equal(events.length, 0);
+  tell({ windowDurationMins: 300, resetsAt: 1900000000 });
+  assert.deepEqual(events, [{ k: "limits", windows: [{ window: "five_hour", used: 0, resets_at: 1900000000 }] }]);
 });
 
 function plans(t, { home = tempDir(t), account = "m…k@g…l.com" } = {}) {

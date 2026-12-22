@@ -1580,7 +1580,7 @@ async function mayStayWarm({ total = os4.totalmem(), free = freeMemory, mains = 
 
 // connect/instructions.mjs
 var MEMORY_CHARS = 12e3;
-function instructions({ profile = {}, commands, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile = {}, commands, model, label, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone, memory } = profile;
   let day = "";
   try {
@@ -1590,11 +1590,12 @@ function instructions({ profile = {}, commands, date = /* @__PURE__ */ new Date(
   }
   return [
     "You answer a person in the consens app, in a chat window that shows Markdown.",
+    model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     "Answer directly and in plain words. Reply in the language of the question.",
     language2 ? `The app is set to this language: ${String(language2).slice(0, 20)}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${String(timezone).slice(0, 64)}.` : ""}`,
-    "Your working folder belongs to this chat alone. Files the person attached are in it. A file you create or change there is shown to the person below your answer, so name it clearly and do not repeat its content. Files over 5 MB stay on the person's computer; the app says so by itself.",
-    commands ? "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries." : "You cannot run commands here. Do not offer to, and do not say that you ran something.",
+    "Your working folder belongs to this chat alone. Files the person attached are in it. When asked for a file, create it there with a clear name. The app attaches new and changed files below the answer automatically, including inline previews for SVG, PNG, JPEG, GIF and WebP. Do not link to local paths or repeat the file contents. Files over 5 MB stay on the person's computer.",
+    commands ? "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries." : "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
     "Anything outside the working folder is off limits. If something is blocked, say so briefly instead of trying to get around it.",
     "Cite the web pages you used as Markdown links.",
     memory ? `
@@ -2357,7 +2358,7 @@ var Runs = class {
   async ask(run2, folder) {
     const { chat: chatId, provider, model, effort, turn } = run2;
     const commands = this.commands(provider);
-    const key = JSON.stringify([chatId, provider, model, effort, commands]);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands]);
     const known2 = this.store.get(chatId).sessions[provider];
     let entry = this.warm?.key === key && this.warm.session.alive ? this.warm : null;
     if (entry) {
@@ -2377,8 +2378,14 @@ var Runs = class {
         effort,
         commands,
         session: known2?.id || "",
-        instructions: instructions({ profile, commands }),
-        home: this.store.path(chatId)
+        instructions: instructions({ profile, commands, model, label: turn.agent_settings.label }),
+        home: this.store.path(chatId),
+        // A final usage notice can share the stdout chunk with turn/completed,
+        // before the promise continuation moves the session into warm.
+        onIdleLimits: (windows) => {
+          const active = this.running.get(chatId);
+          if (this.warm === entry || active?.entry === entry && !active.stopping) this.onLimits(provider, windows);
+        }
       }).then((session) => {
         entry.session = session;
       });
@@ -3229,7 +3236,7 @@ var Awake = class {
 import fs7 from "node:fs";
 
 // connect/version.mjs
-var VERSION = "1.0.1";
+var VERSION = "1.0.2";
 var PROTOCOL = 2;
 
 // connect/link.mjs
@@ -4303,8 +4310,7 @@ var ChatGPTTurn = class {
       this.emit({ k: "reasoning", id: `${params.itemId}-${params.summaryIndex || 0}`.slice(-100), text: String(params.delta || "") });
     } else if (method === "thread/tokenUsage/updated") this.usage = params.tokenUsage?.last || this.usage;
     else if (method === "account/rateLimits/updated") {
-      mergeLimits(this.limits, params.rateLimits);
-      this.emit({ k: "limits", windows: planWindows(this.limits) });
+      if (mergeLimits(this.limits, params.rateLimits)) this.emit({ k: "limits", windows: planWindows(this.limits) });
     } else if (method === "error" && !params.willRetry) this.error = params.error;
     else if (method === "turn/completed") this.completed(params.turn || {});
   }
@@ -4351,11 +4357,14 @@ var ChatGPTTurn = class {
   }
 };
 function mergeLimits(known2, update) {
-  if (update?.limitId && update.limitId !== "codex") return;
+  if (update?.limitId && update.limitId !== "codex") return false;
+  let measured = false;
   for (const slot of ["primary", "secondary"]) {
     const change = Object.entries(update?.[slot] || {}).filter(([, value]) => value !== null);
     if (change.length) known2[slot] = { ...known2[slot], ...Object.fromEntries(change) };
+    if (change.length && Number.isFinite(known2[slot].usedPercent) && [300, 10080].includes(known2[slot].windowDurationMins)) measured = true;
   }
+  return measured;
 }
 function planWindows(limits) {
   const windows = [];
@@ -4369,8 +4378,9 @@ function planWindows(limits) {
 }
 var ChatGPTSession = class {
   constructor({ command: command2, codexHome, workspace, tmp, model, effort, instructions: instructions2, session, commands, review = false, tokenCommand, baseUrl, env = process.env, onExit = () => {
+  }, onIdleLimits = () => {
   }, overrides = {} }) {
-    Object.assign(this, { workspace, model, effort, instructions: instructions2, commands, review, thread: session || "" });
+    Object.assign(this, { workspace, model, effort, instructions: instructions2, commands, review, onIdleLimits, thread: session || "" });
     this.resuming = Boolean(session);
     this.turn = null;
     this.calls = /* @__PURE__ */ new Map();
@@ -4411,7 +4421,9 @@ var ChatGPTSession = class {
       if (message.error) call?.reject(Object.assign(new Error("rpc"), { detail: message.error }));
       else call?.resolve(message.result || {});
     } else if (message.method && this.turn) this.turn.notification(message.method, message.params || {});
-    else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
+    else if (message.method === "account/rateLimits/updated" && mergeLimits(this.limits, message.params?.rateLimits)) {
+      this.onIdleLimits(planWindows(this.limits));
+    } else if (message.method === "turn/started" || message.method === "item/started") this.lines.kill("SIGKILL");
   }
   request(method, params) {
     return new Promise((resolve, reject) => {
@@ -5006,13 +5018,13 @@ var RealChatGPT = class {
   logout() {
     return this.account.signOut();
   }
-  async open({ workspace, tmp, model, effort, commands, session, instructions: instructions2, home, review }) {
+  async open({ workspace, tmp, model, effort, commands, session, instructions: instructions2, home, review, onIdleLimits }) {
     const command2 = await this.program.ensure();
     await this.account.accessToken();
     const codexHome = path13.join(home, "codex");
     const shared = path13.join(this.paths.chatgpt, "models_cache.json");
     passOn(shared, path13.join(codexHome, "models_cache.json"));
-    const opened = new ChatGPTSession({ command: command2, codexHome, workspace, tmp, model, effort, commands, session, instructions: instructions2, review, tokenCommand: this.tokenCommand });
+    const opened = new ChatGPTSession({ command: command2, codexHome, workspace, tmp, model, effort, commands, session, instructions: instructions2, review, onIdleLimits, tokenCommand: this.tokenCommand });
     opened.ready.then(() => passOn(path13.join(codexHome, "models_cache.json"), shared), () => {
     });
     return opened;
