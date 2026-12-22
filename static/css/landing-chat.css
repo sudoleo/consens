@@ -2,6 +2,7 @@
 @import url('./public-nav.css');
 @import url('./product-base.css');
 @import url('./landing-scenes.css');
+@import url('./landing-plan.css');
 
 .lc-page { background: var(--ground); }
 

@@ -1,0 +1,254 @@
+/* The visitor's own ChatGPT plan (partials/landing_own_plan.html). One picture
+   unit (--u) carries every size, so the scene scales as one drawing. */
+.pl {
+  overflow: hidden;
+  margin-top: clamp(96px, 11vw, 160px);
+  padding-top: clamp(76px, 8.4vw, 124px);
+  background: var(--side);
+}
+.pl + .lc-end { margin-top: clamp(96px, 11vw, 160px); }
+.pl-words { padding-inline: var(--page-gutter); text-align: center; }
+/* Two even lines at the desk, one thought in each. */
+.pl .lc-lede { max-width: 66ch; }
+/* Only the way to a question is filled: this button leads aside. */
+.pl .pl-connect {
+  padding-inline: 24px;
+  background: var(--selected);
+  color: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .pl .pl-connect:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+}
+.pl-note {
+  max-width: 74ch;
+  margin: 18px auto 0;
+  color: var(--ink-3);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.pl-stage {
+  container-type: inline-size;
+  width: min(980px, 100%);
+  margin: clamp(36px, 4.6vw, 64px) auto 0;
+}
+.pl-scene {
+  --u: calc(100cqw / 980);
+  position: relative;
+  height: calc(436 * var(--u));
+  letter-spacing: -.011em;
+}
+.pl-scene :is(p, ul) { margin: 0; }
+.pl-scene svg { display: block; }
+
+.pl-laptop {
+  position: absolute;
+  top: 0;
+  left: calc(216 * var(--u));
+  width: calc(716 * var(--u));
+}
+.pl-laptop > svg { width: 100%; overflow: visible; }
+.pl-metal-top { stop-color: #e9eaec; }
+.pl-metal-foot { stop-color: #b4b6ba; }
+.pl-metal-edge { fill: #b4b6ba; }
+.pl-metal-light { fill: #fff; }
+.pl-shade-in { stop-color: #000; stop-opacity: .3; }
+.pl-shade-out { stop-color: #000; stop-opacity: 0; }
+.dark-mode .pl-metal-top { stop-color: #6b6c70; }
+.dark-mode .pl-metal-foot { stop-color: #3c3d40; }
+.dark-mode .pl-metal-edge { fill: #56575b; }
+.dark-mode .pl-metal-light { fill: #8a8b8f; }
+.dark-mode .pl-shade-in { stop-opacity: .6; }
+
+.pl-screen {
+  position: absolute;
+  top: 4.2%;
+  left: 16.27%;
+  width: 67.46%;
+  height: 82.6%;
+  overflow: hidden;
+  border-radius: calc(11 * var(--u));
+  background: linear-gradient(#f4f4f4, #d9d9da);
+  color: #0a0a0a;
+}
+.dark-mode .pl-screen { background: linear-gradient(#2b2b2c, #141414); color: #f5f5f5; }
+.pl-notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(74 * var(--u));
+  height: calc(15 * var(--u));
+  transform: translateX(-50%);
+  border-radius: 0 0 calc(6 * var(--u)) calc(6 * var(--u));
+  background: #0c0c0d;
+}
+.pl-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: calc(11 * var(--u));
+  height: calc(23 * var(--u));
+  padding-right: calc(13 * var(--u));
+  font-size: calc(10.5 * var(--u));
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.pl-bar > svg { width: calc(15 * var(--u)); }
+.pl-bar > svg + svg { width: calc(20 * var(--u)); }
+.pl-bar-mark {
+  display: grid;
+  place-items: center;
+  width: calc(27 * var(--u));
+  height: calc(18 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.pl-bar-mark svg { width: calc(15 * var(--u)); }
+.pl-menu {
+  position: absolute;
+  top: calc(28 * var(--u));
+  right: calc(13 * var(--u));
+  width: calc(290 * var(--u));
+  padding: calc(5 * var(--u)) 0 calc(9 * var(--u));
+  border-radius: calc(13 * var(--u));
+  background: #fff;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .14), 0 calc(16 * var(--u)) calc(38 * var(--u)) calc(-10 * var(--u)) rgba(0, 0, 0, .28);
+}
+.dark-mode .pl-menu { background: #29292c; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .2), 0 calc(16 * var(--u)) calc(38 * var(--u)) calc(-10 * var(--u)) #000; }
+.pl-work {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: calc(9 * var(--u)) calc(14 * var(--u));
+}
+.pl-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(38 * var(--u));
+  height: calc(38 * var(--u));
+  border-radius: calc(10 * var(--u));
+  background: #fff;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .16), 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(0, 0, 0, .1);
+}
+.pl-tile img { width: calc(23 * var(--u)); height: auto; }
+.pl-work-words { flex: 1; min-width: 0; font-size: calc(12.5 * var(--u)); line-height: 1.35; }
+.pl-work-words > * { display: block; }
+.pl-work-words strong { overflow: hidden; font-size: calc(14 * var(--u)); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.pl-work-words span { opacity: .62; }
+.pl-stop {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.pl-stop::before { content: ""; width: 34%; height: 34%; border-radius: calc(2 * var(--u)); background: currentColor; }
+.pl-items {
+  display: grid;
+  gap: calc(6 * var(--u));
+  margin: calc(3 * var(--u)) calc(16 * var(--u)) 0 calc(31 * var(--u));
+  padding-top: calc(9 * var(--u));
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  font-size: calc(13 * var(--u));
+  line-height: 1.4;
+}
+
+.pl-phone {
+  position: absolute;
+  top: calc(34 * var(--u));
+  left: calc(82 * var(--u));
+  box-sizing: border-box;
+  width: calc(252 * var(--u));
+  height: calc(530 * var(--u));
+  padding: calc(8 * var(--u));
+  border-radius: calc(43 * var(--u));
+  background: #0c0c0d;
+  box-shadow: 0 0 0 calc(1.6 * var(--u)) #b4b6ba, 0 calc(24 * var(--u)) calc(56 * var(--u)) calc(-18 * var(--u)) rgba(0, 0, 0, .38);
+}
+.dark-mode .pl-phone { box-shadow: 0 0 0 calc(1.6 * var(--u)) #56575b, 0 calc(24 * var(--u)) calc(56 * var(--u)) calc(-14 * var(--u)) #000; }
+.pl-glass {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 calc(16 * var(--u));
+  overflow: hidden;
+  border-radius: calc(35 * var(--u));
+  background: var(--ground);
+  color: var(--ink);
+  font-size: calc(14 * var(--u));
+  line-height: 1.5;
+}
+.pl-status {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: calc(38 * var(--u));
+  padding: calc(3 * var(--u)) calc(6 * var(--u)) 0;
+  font-size: calc(11.5 * var(--u));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pl-status i { width: calc(62 * var(--u)); height: calc(18 * var(--u)); border-radius: 99px; background: #0c0c0d; }
+.dark-mode .pl-status i { background: #000; box-shadow: 0 0 0 .5px #ffffff1f; }
+.pl-status svg { justify-self: end; width: calc(20 * var(--u)); }
+.pl-head {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  height: calc(40 * var(--u));
+}
+.pl-head svg { flex: none; width: calc(19 * var(--u)); }
+.pl-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: calc(13 * var(--u)); font-weight: 600; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.pl-question {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: calc(16 * var(--u)) 0 0 auto !important;
+  padding: calc(9 * var(--u)) calc(15 * var(--u));
+  border-radius: calc(20 * var(--u));
+  background: var(--raise);
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+.pl-since {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  padding: calc(20 * var(--u)) 0 calc(10 * var(--u));
+  color: var(--ink-3);
+  font-size: calc(12 * var(--u));
+}
+.pl-since .chevron { --chevron-size: calc(9 * var(--u)); }
+.pl-answer p + p { margin-top: calc(12 * var(--u)); }
+.pl-answer strong { font-weight: 640; }
+.pl-answer ul { padding: calc(5 * var(--u)) 0 0 calc(17 * var(--u)); }
+.pl-answer li { padding-left: calc(2 * var(--u)); line-height: 1.65; }
+
+/* On a phone the picture is redrawn, not shrunk: the words stay readable and
+   the Mac runs out of the frame behind the phone. */
+@media (max-width: 640px) {
+  .pl-scene { --u: calc(100cqw / 390); height: calc(576 * var(--u)); }
+  .pl-laptop { left: calc(4 * var(--u)); width: calc(560 * var(--u)); }
+  .pl-menu { right: auto; left: calc(10 * var(--u)); width: calc(280 * var(--u)); }
+  .pl-phone { top: calc(202 * var(--u)); left: calc(20 * var(--u)); }
+}
+/* It happens once, when the picture comes into view (landing-plan.js): the
+   question on the phone, the Mac starts, the answer on the phone. */
+@media (prefers-reduced-motion: no-preference) {
+  .pl-scene.is-played :is(.pl-question, .pl-since, .pl-menu, .pl-answer > *) {
+    transition: opacity var(--dur-light) var(--ease-out) calc(var(--step, 0) * var(--dur-light)), transform var(--dur-light) var(--ease-out) calc(var(--step, 0) * var(--dur-light));
+  }
+  .pl-scene.is-waiting :is(.pl-question, .pl-since, .pl-menu, .pl-answer > *) { opacity: 0; transform: translateY(calc(8 * var(--u))); }
+  .pl-scene.is-waiting .pl-menu { transform: translateY(calc(-6 * var(--u))); }
+  .pl-since { --step: 1; }
+  .pl-menu { --step: 1.5; }
+  .pl-answer > :nth-child(1) { --step: 3.5; }
+  .pl-answer > :nth-child(2) { --step: 4; }
+  .pl-answer > :nth-child(3) { --step: 4.4; }
+}
+@media (forced-colors: active) {
+  .pl-connect { border: 1px solid; }
+  .pl-phone, .pl-menu { border: 1px solid; }
+}

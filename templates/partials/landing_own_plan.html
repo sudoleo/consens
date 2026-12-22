@@ -1,0 +1,69 @@
+{#- The visitor's own ChatGPT plan, after the models of consens. Its answers
+    are not reviewed, so the section stands on its own ground and says so. The
+    laptop is the one of the set-up (static/js/connect-scene.js), the menu is
+    the one of the program on the Mac, the phone is /app at phone width. -#}
+{% from "partials/brand.html" import brand_mark %}
+<section class="pl" id="own-plan" aria-labelledby="own-plan-title">
+  <div class="pl-words">
+    <h2 class="lc-h2" id="own-plan-title">Already paying for ChatGPT?</h2>
+    <p class="lc-lede">Then use your plan in consens too. A small app on your computer gets the answers from ChatGPT, even when you write on your phone.</p>
+    <div class="lc-actions">
+      <a class="lc-action pl-connect" href="/app#connect" data-umami-event="landing_connect_plan">Connect your ChatGPT plan</a>
+      <a class="lp-link" href="/help/connect" data-umami-event="landing_connect_help">How it works</a>
+    </div>
+    <p class="pl-note">Your computer has to be on for this. Other AIs don’t check these answers. They do that for the models from consens.</p>
+  </div>
+  <div class="pl-stage" role="img" aria-label="A question is written in consens on a phone. The menu of the Mac at home shows that ChatGPT is working on it, and the answer appears on the phone.">
+    <div class="pl-scene" aria-hidden="true">
+      <div class="pl-laptop">
+        <svg viewBox="0 0 252 137" focusable="false">
+          <defs>
+            <linearGradient id="plMetal" x1="0" y1="0" x2="0" y2="1"><stop class="pl-metal-top"/><stop class="pl-metal-foot" offset="1"/></linearGradient>
+            <radialGradient id="plShade"><stop class="pl-shade-in"/><stop class="pl-shade-out" offset="1"/></radialGradient>
+          </defs>
+          <ellipse cx="126" cy="133.4" rx="121" ry="3.4" fill="url(#plShade)"/>
+          <rect class="pl-metal-edge" x="35.7" y=".5" width="180.6" height="124" rx="8.6"/>
+          <rect x="36.2" y="1" width="179.6" height="124" rx="8.1" fill="#0c0c0d"/>
+          <path d="M12 122.5h228v3.6c0 4.4-5.6 6.9-13 6.9H25c-7.4 0-13-2.5-13-6.9z" fill="url(#plMetal)"/>
+          <path class="pl-metal-light" d="M12 122.5h228v.5H12z"/>
+          <path d="M108 122.5h36c0 2.2-1.5 3.2-3.8 3.2h-28.4c-2.3 0-3.8-1-3.8-3.2z" fill="#000" opacity=".16"/>
+        </svg>
+        <div class="pl-screen">
+          <span class="pl-notch"></span>
+          <div class="pl-bar">
+            <span class="pl-bar-mark">{{ brand_mark() }}</span>
+            <svg viewBox="0 0 20 14" focusable="false"><path d="M1.6 5.2a12 12 0 0 1 16.8 0M4.6 8.2a7.7 7.7 0 0 1 10.8 0M7.6 11.1a3.4 3.4 0 0 1 4.8 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 26 14" focusable="false"><rect x=".7" y="1.2" width="21.6" height="11.6" rx="3.4" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="2.5" y="3" width="18" height="8" rx="1.9" fill="currentColor"/><path d="M24 5v4a2.2 2.2 0 0 0 0-4z" fill="currentColor" opacity=".5"/></svg>
+            <span data-i18n-skip>18:12</span>
+          </div>
+          <div class="pl-menu">
+            <div class="pl-work">
+              <span class="pl-tile"><img src="{{ providers.openai.icon_url }}" width="22" height="22" alt="" loading="lazy"></span>
+              <span class="pl-work-words"><strong>What goes with feta?</strong><span>ChatGPT is working</span></span>
+              <span class="pl-stop"></span>
+            </div>
+            <div class="pl-items"><span>Open folder</span><span>Open consens</span><span>Pause</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="pl-phone">
+        <div class="pl-glass">
+          <div class="pl-status"><span data-i18n-skip>18:12</span><i></i><svg viewBox="0 0 26 14" focusable="false"><rect x=".7" y="1.2" width="21.6" height="11.6" rx="3.4" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><rect x="2.5" y="3" width="13" height="8" rx="1.9" fill="currentColor"/><path d="M24 5v4a2.2 2.2 0 0 0 0-4z" fill="currentColor" opacity=".5"/></svg></div>
+          <div class="pl-head">
+            <svg viewBox="0 0 24 24" focusable="false"><path d="M3.5 8.5h17M3.5 15.5H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <strong>What goes with feta?</strong>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M17.4 3.6a1.8 1.8 0 0 1 2.6 2.6L11.6 14.6 8 16l1.4-3.6Z"/></svg>
+          </div>
+          <p class="pl-question">What goes with feta?</p>
+          <p class="pl-since">Working for 8s <span class="chevron"></span></p>
+          <div class="pl-answer">
+            <p>Make a <strong>zucchini and chickpea pan</strong>. It’s ready in 20 minutes.</p>
+            <p>You also need:</p>
+            <ul><li>two zucchini</li><li>a can of chickpeas</li><li>a lemon</li></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script defer src="{{ asset_url('/static/js/landing-plan.js') }}"></script>

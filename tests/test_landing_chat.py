@@ -152,3 +152,29 @@ def test_localized_examples_and_sample_site(home, prefix, route):
     assert sample.status_code == 200 and route in sample.text
     assert "/i18n/" not in sample.text
     assert 'name="robots" content="noindex"' in sample.text
+
+
+@pytest.fixture
+def switches(monkeypatch):
+    def turn(main, chatgpt, claude="all"):
+        for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CHATGPT", chatgpt), ("CONNECT_CLAUDE", claude)):
+            monkeypatch.setenv(name, value)
+    return turn
+
+
+@pytest.mark.parametrize("main,chatgpt", [("", ""), ("admin", "all"), ("all", "admin"), ("all", "off"), ("off", "all")])
+def test_the_own_plan_is_absent_until_it_is_open_to_everyone(home, switches, main, chatgpt):
+    switches(main, chatgpt)
+    page = home.get("/").text
+    assert 'id="own-plan"' not in page and "landing-plan.js" not in page and "#connect" not in page
+
+
+@pytest.mark.parametrize("prefix,unchecked", [("", "Other AIs don’t check these answers."),
+                                              ("/de", "Andere KIs prüfen diese Antworten nicht mit.")])
+def test_the_own_plan_says_that_nobody_reviews_it_and_names_chatgpt_alone(home, switches, prefix, unchecked):
+    switches("all", "all")
+    page = home.get(prefix + "/").text
+    section = page.split('id="own-plan"', 1)[1].split("</section>", 1)[0]
+    assert page.index('id="models"') < page.index('id="own-plan"') < page.index('class="lc-end"')
+    assert unchecked in section and 'href="/app#connect"' in section
+    assert "claude" not in section.lower() and "anthropic" not in section.lower()
