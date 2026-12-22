@@ -170,7 +170,7 @@ class Program:
         """As a person does it: in a terminal, which asks for a yes."""
         done = subprocess.run(
             [sys.executable, str(ROOT / "tests/connect/terminal.py"), shutil.which("node"), str(self.entry), "pair", code],
-            input=b"j\n", capture_output=True, env=self.env, timeout=60, check=False)
+            input=b"j\n3\n", capture_output=True, env=self.env, timeout=60, check=False)
         assert (self.home / "device.json").exists(), done.stdout.decode(errors="replace")[-600:]
 
     def start(self):
