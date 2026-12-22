@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from app.api.routers import bookmarks
-from app.services import connect_paths
+from app.services import connect_hub, connect_paths
 from app.services.agent_live import AgentLiveBuffers
 from app.services.chat_store import _idempotent_turn_id, chat_metadata, turn_detail
 from app.services.llm.agent_client import AgentCompletion
@@ -78,3 +78,16 @@ def test_the_program_knows_every_route_the_server_lets_through_and_no_other():
         assert any(verb == method and known_path.fullmatch(path) for verb, known_path in known), (method, path)
     for verb, known_path in known:
         assert any(verb == method and known_path.fullmatch(path) for method, path in paths), (verb, known_path.pattern)
+
+
+def test_contract_program_and_server_know_the_same_failures():
+    """What an answer can end with. A refusal of a request (409 folder_needed, chat_unsigned and the like) passes
+    through as its body, unread, so the server lists none of those."""
+    root = Path(__file__).parents[1]
+    contract = (root / "docs" / "connect.md").read_text(encoding="utf-8")
+    listed = re.search(r"Fehler als `\{error, code\}`, Codes: `([a-z_|\s]+)`", contract)[1]
+    program = re.search(r"FAILURES = \{(.+?)\n\};", (root / "connect" / "frames.mjs").read_text(encoding="utf-8"), re.S)[1]
+    codes = {code.strip() for code in listed.split("|")}
+    assert codes == set(re.findall(r"^  (\w+):", program, re.M))
+    # Only a review ends with this one, and never the line itself.
+    assert codes == connect_hub.ERROR_CODES | {"review_unreadable"}

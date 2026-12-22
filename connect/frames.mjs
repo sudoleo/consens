@@ -31,6 +31,7 @@ export const FAILURES = {
   update_required: "The program on this computer needs an update.",
   too_large: "This is too large.",
   disk_full: "There is no space left on this computer.",
+  folder_gone: "This folder cannot be used any more.",
   review_unreadable: "The review could not be read.",
 };
 

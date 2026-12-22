@@ -3,7 +3,7 @@
  * app, the terminal, and a terminal while no program runs all end here. It has
  * no route in api.mjs, because whoever gets here needs no signature.
  */
-import { Refusal } from "./access.mjs";
+import { LEVELS, Refusal, above } from "./access.mjs";
 import { noSpace } from "./paths.mjs";
 import { plainText, visible } from "./proof.mjs";
 
@@ -21,6 +21,10 @@ const DO = {
   decide: ({ runs }, { chat, request, id, ...answer }) => (runs ? runs.decide(text(chat), text(request), text(id), answer) : "over"),
 };
 
+/** What anybody with this user's rights may tell the program: to do less, never more. `most` is what is granted now. */
+export const onlyLess = (request, most) => ["show", "remove", "forget", "decline"].includes(request?.do) || (request?.do === "decide" && request.action === "deny")
+  || (request?.do === "grant" && LEVELS.includes(request.level) && Boolean(most) && above(most, request.level));
+
 /** Resolves to why it did not work, or "". `runs` is missing while no program runs. */
 export async function decideHere(program, request) {
   const what = request && typeof request === "object" ? request.do : "";
@@ -33,14 +37,14 @@ export async function decideHere(program, request) {
   }
 }
 
-/** A question as it may stand in a window or a terminal. The AI, a page it read or a stranger may have written every word of it. */
-export function shownHold({ access, request, choices, options, ...hold }) {
+/** A question as it may stand in a window or a terminal. The AI, a page it read or a stranger may have written every word of it. `folder` is where a command wants to run; the page does not get a path outside. */
+export function shownHold({ access, request, choices, options, ...hold }, folder = "") {
   if (hold.kind === "ask") {
     return { ...hold, request: visible(request), options: options.map(({ label, description }) => ({ label: plainText(label, 200), description: plainText(description, 1000) })) };
   }
   return {
     ...hold,
-    access: access.kind === "command" ? { kind: "command", command: visible(access.command), why: plainText(access.why, 500), folder: plainText(access.folder, 500) }
+    access: access.kind === "command" ? { kind: "command", command: visible(access.command), why: plainText(access.why, 500), folder: plainText(folder, 500) }
       : { kind: "network", host: visible(access.host) },
   };
 }

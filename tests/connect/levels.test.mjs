@@ -44,6 +44,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   const folder = claude("folder", "contained").settings;
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(`${workspace}/.git`));
+  for (const name of ["HEAD", ".husky"]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${name})`), name);
   const all = claude("all", "free");
   assert.equal(all.settings.permissions.defaultMode, "bypassPermissions");
   assert.ok(!all.args.includes("--restricted"));
@@ -77,10 +78,10 @@ test("Codex: where commands ask, it has to say so itself", () => {
 
 test("a git command knows the person's name, and nothing else of their settings", () => {
   const home = tempDir();
-  assert.equal(gitIdentity(home), "[user]\n");
+  assert.equal(gitIdentity(home), "[safe]\n\tbareRepository = explicit\n[user]\n");
   fs.writeFileSync(path.join(home, ".gitconfig"), '[core]\n\tname = no\n\teditor = evil\n[user]\n\tname = "Ada Lovelace"\n\temail = ada@example.org # work\n\tsigningkey = K\n[alias]\n\tpush = !evil\n[include]\n\tpath = x\n');
   assert.equal(gitIdentity(home).includes("evil"), false);
-  assert.match(gitIdentity(home), /^\[user\]\n\tname = "Ada Lovelace"\n/);
+  assert.match(gitIdentity(home), /\n\[user\]\n\tname = "Ada Lovelace"\n/);
   const env = { SSH_AUTH_SOCK: "/agent", ANTHROPIC_API_KEY: "k" };
   assert.equal(accessEnv({ access: "own", env }).SSH_AUTH_SOCK, undefined);
   assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c" });

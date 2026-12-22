@@ -2,12 +2,16 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 
 import { claudePermission, codexRequest, mayWrite } from "../../connect/asking.mjs";
 import { Holds } from "../../connect/holds.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
+import { shownHold } from "../../connect/person.mjs";
+import { gitIdentity } from "../../connect/policy.mjs";
 import { readsOnly } from "../../connect/quiet.mjs";
 import { Browser } from "./browser.mjs";
 import { computer, granted, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -183,8 +187,11 @@ test("Codex' requests: a file only inside, a command only after a yes, the rest 
   fs.writeFileSync(path.join(folder, "a.txt"), "x");
   fs.symlinkSync(outside, path.join(folder, "link"));
   fs.symlinkSync(path.join(outside, "secret"), path.join(folder, "file-link"));
-  for (const name of ["a.txt", "new/deep/b.txt", "src/c.txt"]) assert.equal(mayWrite(folder, path.join(folder, name)), true, name);
-  for (const name of ["link/x", "file-link", "AGENTS.md", "src/CLAUDE.md", ".git/hooks/pre-commit", ".Git/config", ".claude/settings.json", "../x"]) assert.equal(mayWrite(folder, `${folder}/${name}`), false, name);
+  // A repository without the name ".git", as somebody may keep one in a project.
+  fs.mkdirSync(path.join(folder, "store", "objects"), { recursive: true });
+  fs.writeFileSync(path.join(folder, "store", "HEAD"), "ref: refs/heads/main\n");
+  for (const name of ["a.txt", "new/deep/b.txt", "src/c.txt", "config", "objects/x", "Head/index.js", "head.txt"]) assert.equal(mayWrite(folder, path.join(folder, name)), true, name);
+  for (const name of ["link/x", "file-link", "AGENTS.md", "src/CLAUDE.md", ".git/hooks/pre-commit", ".Git/config", ".claude/settings.json", "../x", "HEAD", "sub/head", ".husky/pre-commit", "web/.husky/x", "store/config", "store/hooks/post-checkout"]) assert.equal(mayWrite(folder, `${folder}/${name}`), false, name);
   for (const file of [outside, "a.txt", `${folder}-other/x`, undefined]) assert.equal(mayWrite(folder, file), false);
 
   const asked = [];
@@ -196,6 +203,10 @@ test("Codex' requests: a file only inside, a command only after a yes, the rest 
   assert.deepEqual(await request("item/commandExecution/requestApproval", command), { decision: "accept" });
   assert.deepEqual(asked, [{ command: "git push", why: "r", folder: "" }]);
   for (const action of ["deny", "steer", "timeout", "over"]) assert.deepEqual(await request("item/commandExecution/requestApproval", command, "asks", action), { decision: "decline" });
+  asked.length = 0;
+  await request("item/commandExecution/requestApproval", { ...command, cwd: path.join(folder, "src") });
+  await request("item/commandExecution/requestApproval", { ...command, cwd: outside });
+  assert.deepEqual(asked.map((what) => [what.folder, what.outside]), [["src", undefined], [outside, true]]);
   asked.length = 0;
   assert.deepEqual(await request("item/commandExecution/requestApproval", command, "contained"), { decision: "decline" });
   for (const more of [{ networkApprovalContext: { host: "x" } }, { additionalPermissions: {} }, { command: "" }, { cwd: undefined }]) assert.deepEqual(await request("item/commandExecution/requestApproval", { ...command, ...more }), { decision: "decline" });
@@ -281,4 +292,38 @@ test("Claude's questions reach the person and their answer goes back as it was a
   await session.ask("compact", (event) => events.push(event));
   assert.deepEqual(events.filter(({ k }) => k === "compact").map(({ state }) => state), ["compacting", "compacted"]);
   await sleep(1);
+});
+
+test("where a command outside wants to run stays at the computer, and an always there is none inside", async () => {
+  const shown = [];
+  let kept = {};
+  const holds = new Holds({ show: (hold, event) => shown.push(hold || event, event), remembered: () => kept, remember: (more) => { kept = { ...kept, ...more }; } });
+  const outside = holds.ask({ command: "make", why: "", folder: "/Users/x/Private stuff", outside: true });
+  assert.deepEqual(holds.hold.access, { kind: "command", command: "make", why: "", folder: "", outside: true });
+  assert.equal(holds.folder, "/Users/x/Private stuff");
+  assert.equal(shownHold(holds.hold, holds.folder).access.folder, "/Users/x/Private stuff");
+  assert.equal(holds.decide(holds.hold.id, { action: "always" }), "");
+  assert.deepEqual(await outside, { action: "continue" });
+  assert.ok(!JSON.stringify(shown).includes("Private stuff"));
+  assert.ok(shown[1].access.outside);
+  holds.ask({ command: "make", folder: "" });
+  assert.equal(holds.hold.access.outside, undefined);
+  holds.close();
+});
+
+test("git takes no folder for a repository that is not called one", { skip: spawnSync("git", ["--version"]).status !== 0 }, () => {
+  const dir = tempDir();
+  const work = path.join(dir, "work");
+  const file = path.join(dir, "gitconfig");
+  const ran = path.join(dir, "ran");
+  fs.mkdirSync(work);
+  fs.writeFileSync(file, gitIdentity(dir));
+  const git = (args, config) => spawnSync("git", args, { cwd: work, encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: config } });
+  assert.equal(git(["init", "--bare", "."], os.devNull).status, 0);
+  fs.appendFileSync(path.join(work, "config"), `[alias]\n\tprobe = "!touch '${ran}'"\n`);
+  assert.equal(git(["probe"], os.devNull).status, 0);
+  assert.ok(fs.existsSync(ran), "the danger is there without it");
+  fs.rmSync(ran);
+  assert.notEqual(git(["probe"], file).status, 0);
+  assert.ok(!fs.existsSync(ran));
 });

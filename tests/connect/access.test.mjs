@@ -1,6 +1,7 @@
 /** Who may do what on this computer. Every test here is a way in that must stay closed, or the one that must stay open. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -197,8 +198,8 @@ test("places with keys, programs or everything in them are no folder for a chat,
   const link = path.join(user, "Projekte", "link");
   fs.symlinkSync(make(".ssh"), link);
   make("Backup", ".aws");
-  const refused = ["/", user, path.dirname(user), "/etc", "/usr", make(".ssh"), make(".config", "x"), link, path.join(user, "Backup"), make("Projekte", "a", ".git"), make("snap", "x"), make("Dropbox"), paths.home, paths.files];
-  if (process.platform === "darwin") refused.push(make("Library", "Keychains"), make("LIBRARY", "Mail"), make("Library", "Mobile Documents", "com~apple~CloudDocs"), "/Volumes", "/System");
+  const refused = ["/", user, path.dirname(user), "/etc", "/usr", make(".ssh"), make(".config", "x"), link, path.join(user, "Backup"), make("Projekte", "a", ".git"), make("snap", "x"), make("Dropbox"), paths.home, paths.files, os.tmpdir(), "/tmp", "/var/tmp"];
+  if (process.platform === "darwin") refused.push(make("Library", "Keychains"), make("LIBRARY", "Mail"), make("Library", "Mobile Documents", "com~apple~CloudDocs"), "/Volumes", "/System", make("Library"), "/private", "/private/var", "/private/tmp", "/Users", "/Users/Shared");
   for (const place of refused) {
     fs.mkdirSync(place, { recursive: true });
     assert.equal(await app.access.addFolder(place), "blocked", place);
@@ -209,6 +210,65 @@ test("places with keys, programs or everything in them are no folder for a chat,
   if (process.platform === "darwin") good.push(make("Library", "Mobile Documents", "com~apple~CloudDocs", "Buch"));
   for (const place of good) assert.equal(await app.access.addFolder(place), "", place);
   assert.equal(blocked("/home", { home: "/home/me" }), true);
+});
+
+test("Windows: no folder of the system, of all users or of programs, and none that holds one", { skip: process.platform !== "win32" }, () => {
+  const home = os.homedir();
+  const users = path.dirname(process.env.PUBLIC);
+  for (const place of [users, process.env.PUBLIC, home, process.env.ProgramData, process.env.SystemRoot, path.join(home, "AppData"), path.join(home, "AppData", "Local"), path.parse(home).root]) assert.equal(blocked(place), true, place);
+  assert.equal(blocked(path.join(home, "Projekte")), false);
+});
+
+test("a program that still works for the connection before can write and grant nothing", async (t) => {
+  const { app, server, browser, folder, paths } = await granted(t);
+  const chat = await newChat(server);
+  const slow = server.request("POST", "/agent", await browser.sign("POST /agent", inFolder(chat, "slow", folder)));
+  await until(() => slow.text().includes("event: delta"));
+  const file = path.join(paths.accounts, "a", "access.json");
+  const next = await Browser.make("New");
+  const anew = new Access({ file, device: "ffeeddccbbaa9988" });
+  assert.deepEqual([anew.most, anew.state.devices, anew.state.folders.length], ["", [], 1], "nothing of before counts even without begin");
+  anew.begin("own", next);
+  const written = fs.readFileSync(file, "utf8");
+  assert.throws(() => app.access.grant("all"), { code: "access_denied" });
+  assert.throws(() => app.access.removeFolder(folder), { status: 404 });
+  assert.equal((await app.person({ do: "grant", level: "all" })).error, "over");
+  assert.notEqual((await browser.send(server, "POST /agent", inFolder(await newChat(server), "hi", folder))).status, 200);
+  assert.equal(fs.readFileSync(file, "utf8"), written);
+  assert.equal((await slow.finish()).frames.at(-1).data.code, "cancelled", "what still ran with the old rights ends");
+  assert.deepEqual([app.access.most, app.access.state.devices], ["", []]);
+  anew.grant("folder");
+  assert.equal(new Access({ file, device: "ffeeddccbbaa9988" }).most, "folder");
+});
+
+test("a folder that is exchanged between the question and the start is not worked in", { skip: process.platform === "win32" }, async (t) => {
+  const { server, app, browser, folder, project, user, drivers } = await granted(t);
+  const foreign = path.join(user, "Foreign");
+  fs.mkdirSync(foreign);
+  const swap = () => { fs.renameSync(project, `${project}-old`); fs.symlinkSync(foreign, project); };
+  const back = () => { fs.unlinkSync(project); fs.renameSync(`${project}-old`, project); };
+  const send = async (text, more) => (await browser.send(server, "POST /agent", inFolder(await newChat(server), text, folder, more))).frames.at(-1).data.code;
+  const { begin } = app.undo;
+  let opened = 0;
+  const { open } = drivers.claude;
+  drivers.claude.open = (...args) => { opened += 1; return open.apply(drivers.claude, args); };
+  // While the copy is made, and with an attachment that would lie there.
+  app.undo.begin = async (...args) => { const job = await begin.apply(app.undo, args); swap(); return job; };
+  const chat = await newChat(server);
+  const file = "ab".repeat(16);
+  assert.equal((await server.ask("PUT", `/files/${chat}/${file}?name=a.txt`, Buffer.from("hello"))).status, 200);
+  const answer = await browser.send(server, "POST /agent", inFolder(chat, "hi", folder, { file_ids: [file] }));
+  assert.equal(answer.frames.at(-1).data.code, "folder_gone", answer.text);
+  assert.deepEqual([fs.readdirSync(foreign), drivers.claude.log.length, opened], [[], 0, 0]);
+  app.undo.begin = begin;
+  back();
+  // While the provider program opens, which can mean a download or a sign-in: nothing is asked in it.
+  drivers.claude.open = async (...args) => { const session = await open.apply(drivers.claude, args); swap(); return session; };
+  assert.equal(await send("hi"), "folder_gone");
+  assert.deepEqual([fs.readdirSync(foreign), drivers.claude.log.length], [[], 0]);
+  drivers.claude.open = open;
+  back();
+  assert.equal(await send("hi"), undefined);
 });
 
 test("going down is at once: what runs with more rights ends", async (t) => {

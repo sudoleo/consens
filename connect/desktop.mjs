@@ -8,8 +8,9 @@
  *                    "power mains|battery" and "person <JSON>" (person.mjs)
  *
  * These lines run over the pipes between the two, not over the socket in
- * ~/.consens, because "confirm" is the person's yes and nobody else's. When the
- * app is gone its pipe closes, and this program ends as well.
+ * ~/.consens, because a yes is the person's and nobody else's: the socket
+ * answers every program of this user, so over it things are only shown and
+ * taken away. When the app is gone its pipe closes, and this program ends as well.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +21,7 @@ import { Arrival } from "./arrival.mjs";
 import { listen, tell } from "./control.mjs";
 import { logger, survive } from "./log.mjs";
 import { PAIR_ERRORS, checkBase, forgetToken, leaving, pair, readDevice, release } from "./pair.mjs";
-import { decideHere } from "./person.mjs";
+import { decideHere, onlyLess } from "./person.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -78,9 +79,9 @@ export class Desktop {
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },
       // `consens-connect pair` in a terminal has written another connection.
-      reload: async () => { await this.close(); this.begin(); return {}; },
+      reload: async () => { await this.then(() => this.again()); return {}; },
       show: () => { this.shown += 1; this.tell(); return {}; },
-      person: (request) => this.person(request),
+      person: (request) => this.asked(request),
       stop: () => { setTimeout(() => this.finish(0), 50); return {}; },
     });
     if (!this.door) return false;
@@ -261,7 +262,25 @@ export class Desktop {
     return undefined;
   }
 
-  /** `request` as in person.mjs, from the window or from a terminal. A pause takes nothing of this away. */
+  /** The connection was made elsewhere. What it may do is asked in the window, whatever the file says. */
+  async again() {
+    await this.close();
+    const device = readDevice(this.paths);
+    if (device) accessOf(this.paths, device).begin("", null);
+    this.begin();
+  }
+
+  get access() { return this.app?.access || (this.device ? accessOf(this.paths, this.device) : null); }
+
+  /** Over the socket. */
+  async asked(request) {
+    const { access } = this;
+    if (!access) return { error: "over" };
+    const answer = onlyLess(request, access.most) ? await this.person(request) : { ...await this.person({ do: "show" }), error: "window" };
+    return { ...answer, window: true };
+  }
+
+  /** `request` as in person.mjs, from the window. A pause takes nothing of this away. */
   async person(request) {
     const { app, device } = this;
     if (!device) return { error: "over" };

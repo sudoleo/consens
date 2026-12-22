@@ -135,8 +135,8 @@ zahl = (die ersten 6 Bytes von hash als Zahl, höchstwertiges zuerst) % 10000000
 
 Probe: Code `K7QXM-3PRTA`, `key` `00112233445566778899aabbccddeeff` → `9470 9092`.
 
-- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann niemand
-  einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
+- Den Code würfelt der Server erst, nachdem er den Schlüssel hat. Deshalb kann kein
+  Außenstehender einen Schlüssel passend zu einer Zahl suchen, und acht Ziffern genügen.
 - Die Seite rechnet selbst und zeigt dazu den Satz: „Am Computer steht dieselbe Zahl.
   Gib diesen Browser dort nur frei, wenn sie übereinstimmt.“ Ohne `key` (kein WebCrypto) zeigt
   sie keine.
@@ -913,8 +913,7 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 **Die Frist** steht in `timeout_seconds`, gerechnet ab `at`, und nur dort: 40 Minuten
 (`HOLD_SECONDS` in `connect/holds.mjs`). Sie liegt unter dem, was gemessen ist (2026-12-22,
 Mac, Claude Code 2.1.355 und Codex 0.179.0, nachgestellte Schnittstelle): Beide hielten
-eine offene Rückfrage 46 Minuten, dann endete die Messung, nicht die Rückfrage; ein Ja
-nach 12 Minuten führte den Befehl bei beiden aus. Danach
+eine offene Rückfrage 45 Minuten, und das Ja danach führte den Befehl bei beiden aus. Danach
 `timeout`: ein Nein bzw. „keine Antwort“, die KI macht mit dem fertig, was ohne geht. Wartet eine Antwort, belegt sie keinen Platz, die Regel
 „Stille“ und „eine Stunde ohne Leitung“ ruhen, und der Computer darf schlafen. Stopp geht immer. Startet das Programm
 neu, endet die Antwort als `interrupted`. Was das Programm nicht kennt, ist ein Nein.
@@ -950,7 +949,7 @@ pairing: {step: "confirm", account, browser, error}   // browser: Name des Brows
 running: [{…, waiting: true | false}]                 // wartet auf einen Menschen
 person: null | {most, question: "" | "access" | "folder",
   folders: [{id, path}], devices: [{id, name}], waiting: [{id, name, code}],
-  holds: [{chat, request, provider, title, hold}]}    // hold wie oben
+  holds: [{chat, request, provider, title, hold}]}    // hold wie oben, `folder` außerhalb mit ganzem Pfad statt `outside`
 decided: null | {do, error, count}                    // wie die letzte Entscheidung ausging
 ```
 
