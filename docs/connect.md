@@ -39,7 +39,7 @@ Quellen (gelesen am 2026-12-22):
 
 | | Eigener Computer | Cloud-Rechner von consens |
 |---|---|---|
-| ChatGPT | Open-Source-Weg, ohne Freigabe | braucht OpenAIs Freigabe, deshalb nur Betreiber |
+| ChatGPT | Open-Source-Weg | braucht OpenAIs Freigabe, deshalb nur Betreiber |
 | Claude | eigenes Claude Code des Nutzers | erlaubt unter Bedingungen, nur Betreiber bis zur Klärung |
 
 Ob consens ein Claude Code des Nutzers fernsteuern darf, sagen Anthropics
@@ -172,7 +172,7 @@ Besitzer, nur mit `Authorization`, nie mit dem Cookie). Beide Seiten haben diese
 Positivliste aus Methode und Pfad (`app/services/connect_paths.py`), alles andere
 ist 404. Kopfzeilen des Browsers, vor allem `Authorization`, gehen nie weiter; aus
 der Antwort kommen nur Status und Typ, dazu setzt der Server `no-store`, `nosniff`
-und für Dateien `Content-Disposition: attachment`. JSON höchstens 1 MiB, Dateien
+und für Dateien `Content-Disposition: attachment`. JSON hin höchstens 1 MiB, zurück 4 MiB, Dateien
 wie bei Anhängen (5 MB), 16 offene Anfragen je Rechner (die 17. ist 429 `busy`).
 Logs: Rechner, Pfadmuster ohne IDs, Status, Dauer. Rechner nicht verbunden: 503
 `device_offline`, sofort. Ein fremder Rechner ist 404 `not_found` wie ein
@@ -197,8 +197,9 @@ unbekannter.
 neu, dann mit wachsendem Abstand bis 15 s und Zufallsanteil, nach dem Aufwachen
 sofort. Reißt die Leitung, enden offene Anfragen mit `device_offline`, und die
 Oberfläche holt die Antwort über `/live?after=` lückenlos nach. Ein Neustart des
-Servers kostet also keine Arbeit. `revoked` und `disabled` beenden laufende Läufe
-und verbinden nicht neu; die Chats bleiben auf dem Rechner.
+Servers kostet also keine Arbeit. `revoked` und `disabled` beenden laufende Läufe,
+die Chats bleiben auf dem Rechner. Nach `disabled` fragt er alle 10 Minuten wieder
+an, nach `revoked` nie.
 
 ## Schnittstelle des Programms
 

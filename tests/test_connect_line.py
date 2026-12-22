@@ -618,17 +618,31 @@ def test_a_computer_that_ignores_the_limits_loses_the_request_not_the_server(ser
     line = server.hub.get(UID, computer.id)
     until(lambda: line.exchanges[request["id"]].ended)
     asked.cancel()
-    # More than a megabyte of JSON is no answer either.
+    # Endless JSON is no answer either.
     asked = server.ask(computer, "GET", "bookmarks")
     request, _ = computer.request()
     computer.send(t="res", id=request["id"], status=200, type="application/json")
-    for _ in range(20):
+    for _ in range(80):
         computer.send(t="chunk", id=request["id"], data="x" * 60_000)
         time.sleep(0.01)
     assert asked.result(5).status_code in {413, 502}
     # A malformed part ends the line: the two no longer agree on what was said.
     computer.send(t="chunk", id=10_000, data="x")
     assert computer.bye() == "protocol"
+
+
+def test_a_chat_with_a_long_answer_opens():
+    """One turn of 400,000 characters outside Latin is more than a megabyte."""
+    import asyncio
+    turn = json.dumps({"turns": [{"consensus": "漢" * 400_000}]}, ensure_ascii=False).encode()
+    parts = [turn[start:start + 60_000] for start in range(0, len(turn), 60_000)] + [None]
+
+    class Answer:
+        async def read(self, seconds):
+            return parts.pop(0)
+
+    assert len(turn) > 1024 * 1024
+    assert asyncio.run(connect_relay.collected(Answer(), 200)).body == turn
 
 
 async def time_forever():

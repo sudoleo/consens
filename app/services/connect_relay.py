@@ -57,7 +57,7 @@ def refusal(code: str) -> Response:
                     media_type=connect_paths.JSON_TYPE, headers={**HEADERS, **refusal_headers(code)})
 
 
-async def collected(exchange: Exchange, status: int, limit: int = connect_paths.JSON_BYTES) -> Response:
+async def collected(exchange: Exchange, status: int, limit: int = FRAME_BYTES) -> Response:
     """The whole JSON answer. LineError when it does not come whole."""
     body, until = bytearray(), time.monotonic() + ANSWER_SECONDS
     while True:
