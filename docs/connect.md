@@ -313,11 +313,14 @@ dieselbe abgesicherte Vorschau.
 ## Gegenprüfung
 
 Eine Antwort aus einem Abo-Chat liest auf Klick ein anderes Modell gegen. Es gibt
-zwei Wege und einen Platz für den Knopf, sichtbar im Fuß der Antwort:
+zwei Wege und einen Platz für den Knopf: in der Zeile mit „Kopieren“, dort, wo danach
+das Ergebnis steht, damit vom Knopf über „Antwort wird geprüft…“ bis zum Ergebnis
+nichts springt.
 
 | | Zweites eigenes Abo | Modelle von consens |
 |---|---|---|
 | Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“ | „Von anderen KIs prüfen lassen“ |
+| Englisch | „Have Claude check this“ / „Have ChatGPT check this“ | „Have other AIs check this“ |
 | Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen | sonst |
 | Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
 | Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
@@ -330,6 +333,7 @@ Für beide gilt:
 - **Kein Wechsel von selbst.** Ist das zweite Abo am Limit, sagt der Knopf, wann es
   wieder geht. Der Weg über consens steht dann als eigener, benannter Klick daneben.
 - Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
+- Ohne Befund steht dort „Keine Einwände“, auch am Handy in Worten.
 - **Das Ergebnis liegt beim Chat auf dem Rechner**, im Turn unter `agent_review`, in
   der Form der vorhandenen Prüfer (`mode: "audit"`). Dieselben Bausteine zeichnen es,
   auf jedem Gerät. Es gehört zu genau diesem Text (`answer_hash`); eine neu erzeugte
@@ -368,8 +372,10 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 `interrupted` (Programm endete mittendrin), `provider_error` (auch nach 10 Minuten) und
 `review_unreadable` (die Ausgabe des Prüfers war nicht zu lesen).
 
-- **Eine Prüfung zählt wie ein Lauf:** höchstens zwei zugleich auf dem Rechner, sie hält
-  ihn wach, und Trennen, Pause und ein geschlossener Anbieter beenden sie.
+- **Eine Prüfung zählt wie jeder andere Lauf:** Wie viele zugleich laufen dürfen,
+  entscheidet allein `runs.mjs` (`refusal`, `launch`); eine eigene Grenze oder
+  Warteschlange hat sie nicht. Sie hält den Rechner wach, und Trennen, Pause und ein
+  geschlossener Anbieter beenden sie.
 - **Was der Prüfer bekommt:** ein JSON-Objekt mit Frage, Antwort, früherem Gespräch
   (bis 60.000 Zeichen, das Älteste fällt zuerst weg), den Seiten der Antwort und den
   Namen ihrer Dateien. Die Dateien selbst und die Ausgaben von Befehlen sieht er
@@ -396,39 +402,53 @@ ist leer), 409 `busy`, `cancelled`, `signed_out`, `not_eligible` …, 413 `too_l
 ### Durch die Modelle von consens (noch nicht gebaut)
 
 Vor dem ersten Mal muss die Zustimmung zu den KI-Anbietern vorliegen (`ai-consent`).
-Am Knopf steht ein Satz: Frage und Antwort gehen dafür an consens, und es nutzt das
-Tageskontingent.
+Nur beim ersten Mal steht unter dem Knopf „Frage und Antwort gehen dafür an consens.
+Die Prüfung nutzt dein Tageskontingent.“ („Your question and the answer go to consens
+for this. The check uses your daily allowance.“). Der Satz bleibt während dieser
+Prüfung stehen und kommt danach nie wieder; gemerkt wird das am Konto. Ist das
+Kontingent leer, steht statt des Knopfs „Ab {time} kannst du diese Antwort von anderen
+KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.“).
 
-1. Der Browser legt die Prüfung zuerst beim Chat ab:
-   `PATCH /agent/chats/{chat}/turns/{turn}/review {review}` mit `status: "running"`,
-   `source: "consens"` und einer gewürfelten `request_id`. Scheitert das, geht nichts
-   an consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist.
-2. `POST /agent/connect/reviews {review_id, question, earlier, answer, web_pages,
-   files, comparison_models, reviewer_instructions, timezone}` → 202
-   `{review_id, status: "running"}`. `review_id` ist die `request_id`. Der Körper hat
-   höchstens 512 KiB, die Antwort höchstens 100.000 Zeichen.
-3. `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit den Marken
-   der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
-4. Ist sie zu Ende, legt der Browser das Ergebnis mit demselben `PATCH` ab.
+1. **Beim Chat vormerken:** `PATCH /agent/chats/{chat}/turns/{turn}/review {request_id}`
+   → `{chat_id, turn_id, review, request}`. Der Rechner legt die Prüfung als `running`
+   mit `source: "consens"` ab und baut `request` = `{earlier, question, answer,
+   web_pages, files}`, gekürzt wie für das eigene Abo. Scheitert das, geht nichts an
+   consens. So findet jedes Gerät eine Prüfung wieder, die schon gebucht ist. Läuft
+   schon eine andere oder ist eine fertig, kommt nur deren `review` ohne `request`.
+2. **Starten:** `POST /agent/connect/reviews {review_id, written_by, request,
+   comparison_models?, reviewer_instructions?, timezone?}` → 202 `{review}`.
+   `review_id` ist die `request_id`, `written_by` der Verfasser (`claude | chatgpt`).
+   Der Körper hat höchstens 512 KiB.
+3. **Abholen:** `GET /agent/connect/reviews/{review_id}` → `{review}`: der Stand, mit
+   den Marken der Prüfer, die schon fertig sind. `POST …/{review_id}/stop` bricht ab.
+4. **Ablegen:** dasselbe `PATCH` mit `{request_id, review}`. Danach räumt
+   `DELETE /agent/connect/reviews/{review_id}` den Server sofort auf.
 
-- **Besetzung:** die Vergleichsmodelle aus der Auswahl des Nutzers, sonst das Preset.
-  Fällt eines aus, steht das an seinem Namen, und die anderen zählen. `failed` ist die
-  Prüfung nur, wenn keines fertig wird.
-- **Buchung:** auf das Tageskonto wie jeder andere Lauf, reservieren und abrechnen
-  unter `review_id`. Ist das Kontingent leer, kommt vor jedem Modellaufruf die
-  bekannte Karte.
+- **Besetzung:** die Vergleichsmodelle aus der Auswahl des Nutzers, sonst das Preset,
+  ohne die Familie der Antwort: Eine Antwort von ChatGPT prüft kein Modell von OpenAI,
+  eine von Claude keines von Anthropic, sonst stimmt „andere KIs“ nicht. Bleibt niemand
+  übrig, kommt der erste passende Prüfer aus dem Preset. Fällt einer aus, steht das an
+  seinem Namen, und die anderen zählen. `failed` ist die Prüfung nur, wenn keiner fertig
+  wird. Niemand wird ein zweites Mal gefragt.
+- **Buchung:** auf das Tageskonto wie jeder andere Lauf, unter `review_id`: vorab
+  zugelassen, je Prüfer mit den gemessenen Kosten gebucht. Reicht das Kontingent nicht,
+  kommt vor jedem Modellaufruf 403 `token_budget_exhausted` wie sonst auch.
 - **Kein doppeltes Bezahlen:** Dieselbe `review_id` startet nie zweimal. Die Prüfung
-  läuft weiter, wenn die Leitung zum Browser reißt. Der Server hält sie nach dem Ende
-  15 Minuten im Arbeitsspeicher, nur für dieses Konto; bis dahin holt sie jedes Gerät
-  ab. Ist sie dort weg (Neustart, Zeit vorbei), antwortet er 404, die Oberfläche
-  legt `interrupted` ab, und erst ein neuer Klick kostet wieder etwas.
-- **Grenze:** eine Prüfung je Konto zugleich, sonst 409 `busy`.
-- **Inhalt:** nie in Datenbank, Logs oder Ausnahmen. Gespeichert wird die Buchung wie bei
-  jedem Lauf: Modell, Verbrauch, Zeit.
-- **`PATCH` prüft der Rechner** wie jede fremde Eingabe: nur `source: "consens"`,
-  bekannte Felder und Größen, Adressen nur http/https. Passt `answer_hash` nicht zur
-  Antwort, läuft eine Prüfung durch ein Abo oder ist schon eine andere fertig, ist
-  es 409.
+  läuft weiter, wenn die Leitung zum Browser reißt. Der Server hält das Ergebnis nach
+  dem Ende bis zu eine Stunde im Arbeitsspeicher, nur für dieses Konto; bis dahin holt
+  es jedes Gerät ab. Ist es dort weg (Neustart, Zeit vorbei), antwortet er 404
+  `interrupted`. Dann legt die Oberfläche mit `PATCH {request_id, code: "interrupted"}`
+  den Fehler ab, und erst ein neuer Klick mit neuer Kennung kostet wieder etwas.
+- **Grenzen:** Eine Prüfung belegt einen Platz wie eine Agent-Antwort
+  (`AGENT_MAX_CONCURRENT_RUNS`); ist keiner frei, kommt 429 `busy`. Keine eigene
+  Warteschlange. Jeder Prüfer hat 10 Minuten.
+- **Inhalt:** nie in Datenbank, Logs oder Ausnahmen, auch nicht als Prüfsumme. Frage und
+  Antwort hält der Server nur, solange die Prüfer lesen, danach nur noch das Ergebnis.
+  Gespeichert wird die Buchung: Kennung, Anbieter, Kosten, Zeit.
+- **Der Rechner prüft das Ergebnis** wie jede fremde Eingabe: nur zur vorgemerkten
+  `request_id`, nur bekannte Felder in begrenzter Länge, Adressen nur http/https. Passt
+  `answer_hash` nicht zur Antwort oder ist die Prüfung nicht mehr vorgemerkt, ist es 409
+  `answer_unavailable`.
 
 ## Was auf dem Rechner erlaubt ist
 
