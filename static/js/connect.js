@@ -667,7 +667,7 @@
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
       if (sent.recover_only) delete sent.project;
-      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, sent.project),
+      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, { ...projects.get(body.chat_id), ...sent.project }),
         options: { ...options, body: JSON.stringify(sent) } };
     }
     const segment = path.split("/").map(part => { try { return decodeURIComponent(part); } catch (_) { return part; } })

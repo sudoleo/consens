@@ -12623,7 +12623,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit
   der Uhr des Computers (`proof_expired`) oder weil doch eine Unterschrift nötig ist.
-  Was eine braucht, sagt `connect.js` `route()` (`sign`). Abmelden löscht den Schlüssel
+  Was eine bekommt, sagt `connect.js` `route()` (`signs`): alles, sobald der Browser am
+  Computer freigegeben ist, sonst was auf echten Dateien arbeitet. Ein Chat, der dort
+  einmal war, trägt `project.keyed` und nimmt auf keiner Stufe mehr Unsigniertes: Ein
+  unbekannter Browser liest ihn, schreibt nach der Freigabe oder nimmt seinen Text in
+  einen neuen Chat mit (`connectAccess.without`, `holdsBack`). Abmelden löscht den Schlüssel
   und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
   vor `signOut`, höchstens 3 s).
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
