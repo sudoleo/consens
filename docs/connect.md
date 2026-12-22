@@ -916,7 +916,7 @@ der Seite. Schließt jemand ein Fenster zu `question` oder `waiting`, ist das `d
 | Fenster | öffnet sich | Schließen heißt |
 |---|---|---|
 | Verbinden mit Stufe | nach dem Browser | nicht verbinden |
-| Zugriff | bei `question: "access"`, einmal bei leerem `most`, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
+| Zugriff | bei `question: "access"`, bei leerem `most` einmal je Verbindung, im Menü | nein; bei leerem `most` `grant own`, also wie bisher; aus dem Menü nichts |
 | Ordner (Dialog des Systems) | bei `question: "folder"`; nach einem Fehler noch einmal, mit dem Grund darüber | nein |
 | Gerät mit Name und Zahl | bei `waiting` | nein |
 | Befehl oder Adresse | nur aus dem Menü | nichts, die Frage bleibt offen |

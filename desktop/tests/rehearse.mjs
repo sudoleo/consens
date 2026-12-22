@@ -9,7 +9,7 @@
  *                                                               "look" nobody clicks: three windows, a few seconds each.
  *   node desktop/tests/rehearse.mjs package <id> <pictures>     the same with an installed Windows package
  *   node desktop/tests/rehearse.mjs move <consens.app>          a first start from a disk image, an update and a broken update.
- *                                                               Writes to /Applications, so only on a Mac that is thrown away.
+ *                                                               Writes to /Applications and ~/.consens, so only on a Mac that is thrown away.
  *
  * Exit code 1 when something is not as docs/connect.md promises.
  */
@@ -56,7 +56,7 @@ async function stage({ port = 0, ownHome = true } = {}) {
   const home = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "consens-"))), "Jörg Müller");
   fs.mkdirSync(home, { recursive: true });
   const more = { CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), CONSENS_BASE: server.base };
-  return { server, home, more, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
+  return { server, home, paths: locate(more), env: { ...process.env, ...more, ...(ownHome ? { HOME: home } : {}), ...(WINDOWS ? {} : { PATH: "/usr/bin:/bin" }) } };
 }
 
 /** Connected, and asked already how far the chats may go: no window opens. */
@@ -260,10 +260,11 @@ async function pairPackage(id, pictures) {
 /** Each version comes on a disk image of its own, which asks nobody for the downloads folder. */
 async function move(app) {
   if (WINDOWS || !process.env.CI) throw new Error("Only in the CI: this replaces the app of whoever sits here.");
-  const { server, home, paths, more } = await stage({ ownHome: false });
+  const { server, home } = await stage({ ownHome: false });
+  // Where the app looks by itself: what `open` starts, and what that opens in turn, gets no environment of ours.
+  const paths = locate({});
+  if (fs.existsSync(paths.device)) throw new Error("This Mac is connected already.");
   connected({ server, paths });
-  // For every app that is opened from now on: the one that moves opens the next one by itself.
-  for (const [key, value] of Object.entries(more)) run("/bin/launchctl", ["setenv", key, value]);
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
@@ -301,7 +302,7 @@ async function move(app) {
   } finally {
     try { run("/usr/bin/pkill", ["-x", "consens"]); } catch { /* none was left */ }
     await sleep(3000);
-    for (const key of Object.keys(more)) run("/bin/launchctl", ["unsetenv", key]);
+    fs.rmSync(paths.home, { recursive: true, force: true });
     fs.rmSync(there, { recursive: true, force: true });
     for (const volume of volumes) run("/usr/bin/hdiutil", ["detach", "-quiet", "-force", volume]);
     server.close();

@@ -43,7 +43,7 @@ struct Stay {
     windows: u64,
     /// Closed by the person; the state that no longer asks is still on its way.
     closed: Option<Shown>,
-    /// The question after an update has not been shown yet.
+    /// How far the chats may go has not been asked yet: after an update, or for a new connection.
     first: bool,
     /// The one the system may be showing right now must not go away under it.
     menus: [Option<Menu>; 2],
@@ -81,6 +81,7 @@ impl Stay {
         let Ok(state) = serde_json::from_str::<State>(line) else { return };
         let before = std::mem::replace(&mut self.state, state);
         self.state.autostart = system::autostart();
+        self.first |= questions::anew(&before, &self.state);
         // Somebody started the app a second time and wants to see it.
         let show = self.begun && self.state.shown > before.shown;
         if !self.begun {

@@ -96,6 +96,12 @@ pub fn person(decision: serde_json::Value) -> String {
     format!("person {decision}")
 }
 
+/// Whether nobody has said yet how far the chats of this connection may go. Another connection, also one made in a terminal, begins without an answer.
+pub fn anew(before: &State, now: &State) -> bool {
+    let open = |state: &State| state.person.as_ref().is_some_and(|person| person.most.is_empty());
+    open(now) && !open(before)
+}
+
 /// What has to be asked now, the most urgent first.
 pub fn due(state: &State, first: bool) -> Option<Shown> {
     if state.asks() {
@@ -133,6 +139,14 @@ mod tests {
         assert_eq!(kind(r#"{"person":{"most":"all","holds":[{"hold":{"id":"h1"}}]}}"#, true), None);
         assert_eq!(kind(r#"{"person":null}"#, true), None);
         assert_eq!(kind(r#"{"pairing":{"step":"confirm"},"person":null}"#, true), Some((PAIR, Why::Asked)));
+    }
+
+    #[test]
+    fn a_new_connection_is_asked_about_again() {
+        let (none, all, open) = (state(r#"{"person":null}"#), state(r#"{"person":{"most":"all"}}"#), state(r#"{"person":{"most":""}}"#));
+        assert!(anew(&none, &open) && anew(&all, &open));
+        // A choice that could not be saved must not bring the window back again and again.
+        assert!(!anew(&open, &open) && !anew(&open, &all) && !anew(&open, &none));
     }
 
     #[test]

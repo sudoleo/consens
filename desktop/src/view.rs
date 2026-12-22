@@ -302,7 +302,9 @@ fn hold(state: &State) -> Question {
 /// Why, for which chat and where: beside the command, never instead of it.
 fn around(words: &Words, provider: &str, asked: &Asked, wanted: &Wanted) -> Vec<Fact> {
     let why = if wanted.why.is_empty() { String::new() } else { words.says(provider, &wanted.why) };
-    [("chat", asked.title.clone()), ("folder", wanted.folder.clone()), ("why", why)].into_iter().filter(|(_, text)| !text.is_empty()).map(|(icon, text)| Fact { icon, text }).collect()
+    let outside = wanted.folder.starts_with('/') || std::path::Path::new(&wanted.folder).is_absolute();
+    let folder = if outside { words.outside(&wanted.folder) } else { wanted.folder.clone() };
+    [("chat", asked.title.clone()), ("folder", folder), ("why", why)].into_iter().filter(|(_, text)| !text.is_empty()).map(|(icon, text)| Fact { icon, text }).collect()
 }
 
 /// Above the folders in the system's own window: what is asked, or why the last one did not do.
@@ -434,7 +436,7 @@ mod tests {
     fn a_command_is_shown_whole_and_every_answer_names_exactly_this_question() {
         let view = question(HOLD, &state(ASKED));
         assert_eq!(view.quote, "rm -rf <b>x</b>\n\"y\"");
-        assert_eq!(view.facts.iter().map(|fact| fact.text.as_str()).collect::<Vec<_>>(), ["Kontaktseite", "/Users/max/seite", "Claude: „Damit läuft es.“"]);
+        assert_eq!(view.facts.iter().map(|fact| fact.text.as_str()).collect::<Vec<_>>(), ["Kontaktseite", "Außerhalb des Ordners: /Users/max/seite", "Claude: „Damit läuft es.“"]);
         for (action, command) in [("continue", &view.button.command), ("always", &view.more.as_ref().unwrap().command), ("deny", &view.cancel.command)] {
             let decision: serde_json::Value = serde_json::from_str(command.strip_prefix("person ").unwrap()).unwrap();
             assert_eq!(decision, json!({ "do": "decide", "chat": "c1", "request": "r1", "id": "h1", "action": action }));

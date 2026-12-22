@@ -72,6 +72,7 @@ pub struct Wanted {
     pub kind: String,
     pub command: String,
     pub why: String,
+    /// Inside the chat's folder relative to it, outside the whole path.
     pub folder: String,
     pub host: String,
 }

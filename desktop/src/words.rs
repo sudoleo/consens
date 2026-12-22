@@ -126,6 +126,10 @@ impl Words {
         if self.german { format!("Darf {provider} diese\nAdresse öffnen?") } else { format!("May {provider} open\nthis address?") }
     }
 
+    pub fn outside(&self, path: &str) -> String {
+        if self.german { format!("Außerhalb des Ordners: {path}") } else { format!("Outside the folder: {path}") }
+    }
+
     /// The AI's own reason, marked as its words.
     pub fn says(&self, provider: &str, why: &str) -> String {
         if self.german { format!("{provider}: „{why}“") } else { format!("{provider}: “{why}”") }
