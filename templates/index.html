@@ -538,6 +538,10 @@
                workspace: read for the message, not attached to it. The
                workspace opens the account's computer live (workspace-view.js);
                in a chat the composer's tools live here. -->
+          <button type="button" id="attachMcpOption" class="attach-menu-item" aria-haspopup="dialog" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v5m6-5v5M4 8h10v2a5 5 0 0 1-10 0zM9 15v2a4 4 0 0 0 8 0v-3m-2 0h4v-3h-4z"/></svg>
+            <span class="attach-menu-label">Your tools</span><span class="attach-menu-value"></span>
+          </button>
           <button type="button" id="attachWorkspaceOption" class="attach-menu-item workspace-only" aria-haspopup="dialog" aria-describedby="attachWorkspaceHint">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
             <span class="attach-menu-label">Workspace</span><span class="attach-menu-value" aria-hidden="true"></span>
@@ -1315,6 +1319,15 @@
                   <input type="checkbox" id="runNotifySwitch" aria-describedby="runNotifyPermission">
                 </label>
                 <p id="runNotifyPermission" class="settings-run-notify-note" data-settings-group-note></p>
+              </div>
+            </div>
+
+            <div class="settings-group" id="mcpGroup" hidden>
+              <div class="settings-section" id="mcpSettings" data-settings-page data-settings-keywords="MCP tools server werkzeuge verbinden schlüssel key" hidden>
+                <strong>Your tools</strong>
+                <div id="mcpList"></div>
+                <button type="button" class="text-link" id="mcpAdd">Add MCP server</button>
+                <div id="mcpStatus" role="status"></div>
               </div>
             </div>
 

@@ -1,0 +1,247 @@
+"""A short-lived MCP session. Server messages, errors and credentials stop here."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import re
+from urllib.parse import urljoin, urlsplit
+
+import httpx
+
+from app.services import source_documents
+
+VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
+SECONDS = 12
+MAX_RESPONSE = 384_000
+MAX_CATALOG = 256_000
+MAX_TOOLS = 64
+MAX_OUTPUT = 24_000
+UNREACHABLE = "Couldn’t reach the server."
+REFUSED = "The server refused the key."
+INVALID = "This address didn’t return a valid MCP response."
+FAILED = "The tool failed. Check the result on the server before trying again."
+LARGE = "The server’s response is too large."
+ADDRESS = "Enter a public HTTPS address."
+HEADER = "Enter a valid header name and key."
+
+
+class MCPError(ValueError):
+    pass
+
+
+def origin(url):
+    try:
+        parts = urlsplit(url)
+        if (len(url) <= 2048 and parts.scheme == "https" and parts.hostname and not parts.fragment
+                and parts.username is None and parts.port in (None, 443) and "%" not in parts.netloc
+                and not re.search(r"[\\\s\x00-\x1f\x7f]", url)):
+            return parts.hostname.encode("idna").decode("ascii")
+    except ValueError:
+        pass
+    raise MCPError(ADDRESS)
+
+
+def credentials(key, header):
+    if not key and not header:
+        return {"type": "none"}
+    # A custom key must never change routing, framing or session negotiation.
+    if (not re.fullmatch(r"[!-~][ -~]{0,4095}", key) or key.endswith(" ")
+            or (header and (not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9-]{0,63}", header)
+                            or header.lower().startswith(("proxy-", "mcp-", "content-", "sec-", "x-forwarded-"))
+                            or header.lower() in {"host", "connection", "transfer-encoding", "te", "trailer",
+                                                  "upgrade", "expect", "accept", "accept-encoding", "cookie",
+                                                  "origin", "forwarded", "via", "referer", "user-agent"}))):
+        raise MCPError(HEADER)
+    return {"type": "header" if header else "bearer", "header": header, "key": key}
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+
+
+def definition(item):
+    name = item["name"]
+    schema = item["inputSchema"]
+    description = item.get("description", "")
+    hints = item.get("annotations", {})
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name) or not isinstance(schema, dict)
+            or schema.get("type") != "object" or not isinstance(description, str) or not isinstance(hints, dict)):
+        raise MCPError(INVALID)
+    if len(description) > 2000 or len(encode(schema)) > 12_000 or len(encode(hints)) > 2000:
+        raise MCPError(LARGE)
+    digest = hashlib.sha256(encode([name, description, schema, hints]).encode()).hexdigest()
+    title = item.get("title") or hints.get("title") or name
+    title = " ".join(title.split())[:100]
+    return {"name": name, "title": title if title and title.isprintable() else name, "description": description,
+            "schema": schema, "hash": digest, "read_only": hints.get("readOnlyHint") is True}
+
+
+async def _messages(response):
+    kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
+    if (kind not in {"application/json", "text/event-stream"}
+            or response.headers.get("content-encoding", "identity") != "identity"):
+        raise MCPError(INVALID)
+    # Bound raw bytes, including incomplete lines and SSE comments. A stream
+    # can stay open after the matching response, so never wait for EOF on SSE.
+    size, buffer, data = 0, bytearray(), []
+    async for chunk in response.aiter_raw():
+        size += len(chunk)
+        if size > MAX_RESPONSE:
+            raise MCPError(LARGE)
+        buffer.extend(chunk)
+        if kind == "text/event-stream":
+            lines = buffer.split(b"\n")
+            buffer = lines.pop()
+            for line in lines:
+                line = line.rstrip(b"\r")
+                if line.startswith(b"data:"):
+                    data.append(line[5:].lstrip(b" "))
+                elif not line and data:
+                    # A stream may start with an empty event carrying only
+                    # its replay ID, before the first JSON-RPC message.
+                    event = b"\n".join(data).strip()
+                    data.clear()
+                    if event:
+                        yield json.loads(event.decode())
+    if kind == "application/json":
+        yield json.loads(buffer.decode())
+
+
+class Session:
+    def __init__(self, address, auth):
+        self.address, self.auth = address, auth
+        self.headers = {"Accept": "application/json, text/event-stream", "Accept-Encoding": "identity"}
+        if auth["type"] == "bearer":
+            self.headers["Authorization"] = "Bearer " + auth["key"]
+        elif auth["type"] == "header":
+            self.headers[auth["header"]] = auth["key"]
+        self.counter = 0
+
+    async def _rpc(self, transport, method, params=None):
+        notification = method == "notifications/initialized"
+        self.counter += 1
+        body = {"jsonrpc": "2.0", "method": method}
+        if not notification:
+            body["id"] = self.counter
+        if params is not None:
+            body["params"] = params
+        url = self.address
+        for _ in range(4):
+            # Neither a key nor the agent's arguments may follow an origin change.
+            if origin(url) != origin(self.address):
+                raise MCPError(ADDRESS)
+            target, host, hostname = await source_documents.pinned_target(url)
+            request = httpx.Request("POST", target, headers={**self.headers, "Host": host},
+                                    json=body, extensions={"sni_hostname": hostname})
+            # No client cookie jar or httpx request log (URLs can contain secrets).
+            response = await transport.handle_async_request(request)
+            try:
+                status = response.status_code
+                if status in (307, 308):
+                    url = urljoin(url, response.headers["location"])
+                    continue
+                if status in (401, 403):
+                    raise MCPError(REFUSED)
+                if status >= 500 or status == 429:
+                    raise MCPError(UNREACHABLE)
+                if notification and status in (200, 202, 204):
+                    return
+                if status != 200:
+                    raise MCPError(FAILED if method == "tools/call" else INVALID)
+                if method == "initialize":
+                    session = response.headers.get("mcp-session-id")
+                    if session is not None:
+                        if not re.fullmatch(r"[!-~]{1,512}", session):
+                            raise MCPError(INVALID)
+                        self.headers["Mcp-Session-Id"] = session
+                async for message in _messages(response):
+                    if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
+                        raise MCPError(INVALID)
+                    if "method" in message or "id" not in message:
+                        continue
+                    if type(message["id"]) is not int or message["id"] != self.counter:
+                        raise MCPError(INVALID)
+                    result = message.get("result")
+                    if "error" in message or not isinstance(result, dict):
+                        raise MCPError(FAILED if method == "tools/call" else INVALID)
+                    if method == "tools/call" and result.get("isError", False) is not False:
+                        raise MCPError(FAILED)
+                    # Reject even an otherwise valid catalog or result echoing
+                    # the connection key (also when escaped in wire JSON).
+                    key = self.auth.get("key")
+                    if key and _echoed(result, key):
+                        raise MCPError(INVALID)
+                    return result
+                raise MCPError(INVALID)
+            finally:
+                await response.aclose()
+        raise MCPError(ADDRESS)
+
+    async def _list(self, transport):
+        hello = await self._rpc(transport, "initialize", {"protocolVersion": VERSIONS[0], "capabilities": {},
+                                "clientInfo": {"name": "consens.io", "version": "1"}})
+        version = hello.get("protocolVersion")
+        capabilities = hello.get("capabilities")
+        if (version not in VERSIONS or not isinstance(capabilities, dict)
+                or not isinstance(capabilities.get("tools"), dict)):
+            raise MCPError(INVALID)
+        self.headers["MCP-Protocol-Version"] = version
+        await self._rpc(transport, "notifications/initialized")
+        catalog, cursors, params = {}, set(), {}
+        for _ in range(MAX_TOOLS):
+            page = await self._rpc(transport, "tools/list", params)
+            if not isinstance(page.get("tools"), list):
+                raise MCPError(INVALID)
+            for item in page["tools"]:
+                tool = definition(item)
+                if tool["name"] in catalog:
+                    raise MCPError(INVALID)
+                catalog[tool["name"]] = tool
+                if len(catalog) > MAX_TOOLS:
+                    raise MCPError(LARGE)
+            cursor = page.get("nextCursor")
+            if cursor is None:
+                if len(encode(catalog).encode()) > MAX_CATALOG:
+                    raise MCPError(LARGE)
+                return catalog
+            if not isinstance(cursor, str) or not cursor or len(cursor) > 2048 or cursor in cursors:
+                raise MCPError(INVALID)
+            cursors.add(cursor)
+            params = {"cursor": cursor}
+        raise MCPError(LARGE)
+
+    async def _run(self, call):
+        try:
+            async with asyncio.timeout(SECONDS), httpx.AsyncHTTPTransport(trust_env=False) as transport:
+                if call is None:
+                    return await self._list(transport)
+                result = await self._rpc(transport, "tools/call", call)
+                if isinstance(result.get("structuredContent"), dict):
+                    output = encode(result["structuredContent"])
+                else:
+                    output = "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
+                output.encode()
+                return {"data": output[:MAX_OUTPUT], "truncated": len(output) > MAX_OUTPUT}
+        except MCPError:
+            raise
+        except ValueError as exc:
+            raise MCPError(ADDRESS if str(exc) in {"unsafe_url", "unsafe_address"} else INVALID) from None
+        except (KeyError, TypeError, RecursionError, AttributeError, OverflowError):
+            raise MCPError(INVALID) from None
+        except (OSError, TimeoutError, httpx.HTTPError):
+            raise MCPError(UNREACHABLE) from None
+
+    def catalog(self):
+        return asyncio.run(self._run(None))
+
+    def call(self, name, arguments):
+        return asyncio.run(self._run({"name": name, "arguments": arguments}))
+
+
+def _echoed(value, key):
+    if isinstance(value, dict):
+        return any(key in k or _echoed(v, key) for k, v in value.items())
+    if isinstance(value, list):
+        return any(_echoed(v, key) for v in value)
+    return isinstance(value, str) and key in value

@@ -1218,5 +1218,6 @@
   else ensureDom();
 
   App.agentGoogle = {selection, consent, resetConsent, blocker, pendingCount, open: () => open(), close: closeSheet,
+    usesGoogle: () => bringsGoogle() || chatUsesGoogle(currentChatId()),
     refreshControls, refreshActions, evidenceFor, noteGoogleData, config, knownDrive, agentActive, guestEntry};
 })();

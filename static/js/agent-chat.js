@@ -1575,7 +1575,7 @@
         bookmarkId: context.metadata.requestSent ? context.bookmark.id : null,
         fileIds: context.metadata.fileIds || [], attachmentMeta: context.attachmentMeta || [],
         googleSelection: context.config.googleSelection || null, googleDataConsent: context.config.googleDataConsent === true,
-        projectId: context.config.projectId || null,
+        projectId: context.config.projectId || null, mcpServers: context.config.mcpServers,
       } });
     }
     // A saved failed turn (reopened chat, or a run that ended with a saved
@@ -2817,6 +2817,16 @@
       what.textContent = String(hold.request || "");
     }
     alert.append(what);
+    if (hold.mcp && kind === "confirm") {
+      const details = document.createElement("pre");
+      details.className = "mcp-arguments";
+      details.dataset.i18nSkip = "";
+      details.dir = "ltr";
+      details.tabIndex = 0;
+      details.textContent = hold.mcp.arguments;
+      what.textContent += " · " + hold.mcp.host;
+      alert.append(details);
+    }
     let actions;
     if (kind === "confirm") {
       actions = cardActions(
@@ -3830,6 +3840,7 @@
           config: { executionMode: "agent", agentMode: true, autoConsensus: false,
             deepSearch: false, useOwnKeys: false, providers: [], agentSettings: settings,
             comparisonModels: own ? {} : comparisonModels,
+            mcpServers: own || home ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary),
             googleSelection: own ? null : retry ? retry.googleSelection : App.agentGoogle?.selection() || null,
             googleDataConsent: !own && (retry ? retry.googleDataConsent : App.agentGoogle?.consent() === true),
             temporary, projectId, ...(own ? { planDevice: own.device_id } : {}) },
@@ -3854,6 +3865,7 @@
         if (failed) failed.bookmark.uiReady = true;
         document.querySelector(`.bookmark.run-entry[data-run-id="${cssId(replaced)}"]`)?.remove();
       }
+      if (!home && !own && !retry) App.agentMcp?.sent(temporary);
       if (context.config.googleDataConsent) App.agentGoogle?.resetConsent();
       context.controllers.query = new AbortController();
       signal = context.controllers.query.signal;
@@ -3894,6 +3906,7 @@
           const response = await fetch("/chats", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: requestSignal,
             body: JSON.stringify({ title: question.slice(0, 120), execution_mode: "agent",
+              ...(context.config.mcpServers ? { mcp_servers: context.config.mcpServers } : {}),
               ...(temporary ? { temporary: true } : {}) }),
           });
           return { response, data: await App.readJson(response) };

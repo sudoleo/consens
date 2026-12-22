@@ -443,7 +443,7 @@ class DelegationLoop(AgentLoop):
                  file_context=None, google_selection=None, google_data_consent=False,
                  agent_preferences=None, memory=None, google_data=None, chat_sources=None, workspace_closed=False,
                  reviewers="always", temporary=False, watch_run=None, history_summary=None,
-                 findings_to_agent=False, reviewer_instructions=None, side=False, **kwargs):
+                 findings_to_agent=False, reviewer_instructions=None, side=False, mcp_servers=None, **kwargs):
         super().__init__(**kwargs)
         # A question beside a chat (chat_branches.py): it answers in words,
         # read in a narrow panel. What ends in a card or a file of its own
@@ -793,6 +793,15 @@ class DelegationLoop(AgentLoop):
         if self.comparison is not None and self.policy.account_budget_only:
             from app.services.agent_chat_search import ChatSearch
             self.registry = ToolRegistry([*self.registry.tools.values(), *ChatSearch(self).tools()],
+                                         argument_limit=self.registry.argument_limit)
+        self.remote_tools = None
+        if (mcp_servers and self.comparison is not None and self.policy.account_budget_only
+                and not (side or watch_run or google_selection or google_data)):
+            from app.services import agent_mcp
+            self.remote_tools = agent_mcp.RemoteTools(self, mcp_servers)
+            self.messages[0]["content"] += "\n\n" + agent_mcp.AUDIT_PROMPT
+            self._app_context(agent_mcp.context(mcp_servers))
+            self.registry = ToolRegistry([*self.registry.tools.values(), *self.remote_tools.tools()],
                                          argument_limit=self.registry.argument_limit)
         # The agent's own Linux VM (Agent VM, admins; agent_vm_tools.py): on
         # account-mode turns, never with Google data (it would leave the
@@ -2693,12 +2702,14 @@ class DelegationLoop(AgentLoop):
 
     def _start_call(self, value, call, registry=None):
         """Run one call in a thread of its own: (thread, result queue)."""
+        return self._start_job(lambda: self._execute(registry or self.registry, value, self.cancellation, call))
+
+    def _start_job(self, job):
         from contextvars import copy_context
         result = queue.Queue(maxsize=1)
-        registry = registry or self.registry
         def work():
             try:
-                result.put((self._execute(registry, value, self.cancellation, call), None))
+                result.put((job(), None))
             except BaseException as exc:
                 result.put((None, exc))
         worker = threading.Thread(target=copy_context().run, args=(work,), daemon=True)
@@ -4221,6 +4232,10 @@ class DelegationLoop(AgentLoop):
                                 if asked != "run":
                                     # "run": arguments the tool refuses, no card.
                                     stopped = HOLD_STEERED if asked == "steer" else CALL_AFTER_ASK
+                            elif name == "call_mcp_tool" and self.remote_tools is not None:
+                                decision = yield from self.remote_tools.before_call(call)
+                                if decision == "steer":
+                                    stopped = HOLD_STEERED
                             elif name in self.workspace_tools:
                                 taken = yield from self._takeover_wait()
                                 if taken in {"steer", "timeout"}:

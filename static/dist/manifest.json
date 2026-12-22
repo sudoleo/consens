@@ -1,5 +1,5 @@
 {
-  "sources": "92a74c11a277",
+  "sources": "b61c304838c2",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -12,6 +12,7 @@
     "static/css/admin.css",
     "static/css/agent-chat.css",
     "static/css/agent-google.css",
+    "static/css/agent-mcp.css",
     "static/css/agent-workspace.css",
     "static/css/answer-shapes.css",
     "static/css/auth-modal.css",
@@ -85,6 +86,7 @@
     "static/js/agent-github.js",
     "static/js/agent-google.js",
     "static/js/agent-live.js",
+    "static/js/agent-mcp.js",
     "static/js/agent-memory.js",
     "static/js/agent-mode.js",
     "static/js/agent-review.js",
@@ -643,7 +645,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.518378cb93d5.js",
+      "src": "/static/dist/firebase.c3795a5db248.js",
       "module": true,
       "defer": false
     },
@@ -655,13 +657,13 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.91da9583ef95.js",
+      "src": "/static/dist/app.7cb2fb8f55dc.js",
       "module": false,
       "defer": true
     }
   ],
   "styles": {
-    "app": "/static/dist/app.c52de002ee1f.css",
+    "app": "/static/dist/app.21d9505ccba8.css",
     "home": "/static/dist/home.387e9047b076.css",
     "landing": "/static/dist/landing.9de411c0a92d.css",
     "public": "/static/dist/public.d792af7c50b8.css"
@@ -669,10 +671,11 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "001f148ae13d",
+      "hash": "aa541757520d",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
+        "static/css/agent-mcp.css",
         "static/css/agent-workspace.css",
         "static/css/answer-shapes.css",
         "static/css/auth-modal.css",
@@ -773,16 +776,16 @@
     }
   },
   "previous_assets": [
+    "app.c52de002ee1f.css",
     "app.b003cf6f26eb.css",
-    "app.f669759abd2d.css",
+    "app.91da9583ef95.js",
     "app.b5f8de7ceba7.js",
-    "app.00404604c294.js",
     "auth.00ddbeb088bf.js",
     "auth.bff52ed7bc12.js",
     "demo.042e9c330d52.js",
     "demo.5c9a47c21662.js",
+    "firebase.518378cb93d5.js",
     "firebase.8e95099e7fc2.js",
-    "firebase.262b8abef43d.js",
     "head.713d5c452642.js",
     "head.905bcc47fe4e.js",
     "home.a7f7720c222c.css",

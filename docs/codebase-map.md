@@ -12483,6 +12483,43 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   `publisher_active_limit`, Fehlercode `publisher_capacity`) ist entfernt; ein
   noch vorhandenes Zähler-Dokument in Prod ist verwaist und wird nie gelesen.
 
+### Eigene Werkzeuge im Agenten (MCP-Client)
+
+- Der Agent ist hier Client eines externen Servers. Der Abschnitt darunter
+  beschreibt die Gegenrichtung. `MCP_TOKEN_KEYS` schaltet die Funktion frei
+  (Einrichtung und Grenzen in [agent-integrations.md](agent-integrations.md)).
+  `/user_status.mcp_enabled` → `static/firebase.js` → `App.mcpAccount`.
+- `agent-mcp.js` (`App.agentMcp`, nach `agent-google.js`) lädt den Bestand
+  erst beim Öffnen. `#mcpSettings` unter Agent ist am Handy eine eigene Seite
+  von `settings-phone.js`. `#attachMcpOption` öffnet die Schalter des Chats.
+  Die Auswahl für den ersten Entwurf hält die Seite getrennt für normale
+  und temporäre Chats. `agent-chat.js` gibt sie an `POST /chats` weiter.
+  Fehlt `mcp_servers`, übernimmt `chat_history.py` die Kontovorgabe. Eine
+  leere Liste schaltet alle aus. Der Chat hält die IDs in `mcp_servers`.
+- `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
+  (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
+  GET/PATCH/DELETE `/{id}` liest die Werkzeuge, setzt eine Vorgabe oder ein
+  Recht bzw. trennt den Server. POST `/{id}/test` prüft und aktualisiert.
+  PUT `/chats/{chat}` speichert die Auswahl. Alle nur für den Kontoinhaber.
+  `mcp_connections.py` schreibt in `users/{uid}/mcp_connections` den kleinen
+  Index `index` und je Server ein Dokument mit versiegelter Adresse und
+  Anmeldung und dem Katalog als JSON-Text. Änderungen laufen gemeinsam in
+  einer Transaktion mit der Kontolöschsperre. `account_deletion.py` löscht beides.
+- `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
+  `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
+  und registriert `list_mcp_tools` und `call_mcp_tool` beim Hauptagenten.
+  Ohne Auswahl, bei Google-Daten, im Seitenchat, bei Helfern und geplanten
+  Watch-Läufen fehlen beide. `mcp_client.py` nutzt Streamable HTTP über HTTPS
+  und `source_documents.pinned_target` für jeden einzelnen Request.
+- `DelegationLoop` prüft vor dem Aufruf live den Definitionshash. Für
+  „Vorher fragen“ wartet `RemoteTools.before_call` auf `_user_hold` mit
+  `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große
+  Zahlen exakt anzeigt. Dieselbe Karte kommt nach einem Reload aus dem
+  laufenden Turn zurück. Eine Freigabe deckt einen Aufruf, nach der Pause
+  werden Definition, Chat und Rechte erneut geprüft. `agent_work_log.py`
+  ordnet beide Werkzeuge den nicht vertrauenswürdigen Webdaten zu.
+  `agent-activity.js` zeigt Server und Werkzeugtitel.
+
 ### Gedächtnis für andere KI-Tools (MCP, seit 2026-12-10)
 - Wozu: Claude Code, Codex, Cursor und andere MCP-Clients lesen das Gedächtnis
   des Kontos (Profil, Notiz, Einzel-Erinnerungen) über einen Remote-MCP-Server

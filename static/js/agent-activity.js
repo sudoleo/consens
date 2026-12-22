@@ -65,6 +65,8 @@
     note_sign_in: ['Logins', 'Updating the logins…', 'Updated the logins'],
     request_domain: ['Network', 'Asking for access…', 'Got access'],
     // The user's turn (agent_ask.py): the card above the field says what for.
+    list_mcp_tools: ['Your tools', 'Checking your tools…', 'Checked your tools'],
+    call_mcp_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // A call the model has named and still writes (the "tool_call" status'
@@ -176,6 +178,13 @@
     }
     if (item.status === 'succeeded' && item.name === 'prepare_settings_change' && settingsOutcomes[item.outcome]) {
       return settingsOutcomes[item.outcome];
+    }
+    if (item.name === 'call_mcp_tool' && item.mcp_server) {
+      if (item.mcp_declined) return 'Permission declined';
+      const action = [item.mcp_server, item.mcp_title].filter(Boolean).join(' · ');
+      if (item.status === 'running') return App.t('Using {tool}…', {tool: action});
+      if (item.status === 'succeeded') return App.t('Used {tool}', {tool: action});
+      if (item.status === 'failed') return App.t('Couldn’t use {tool}', {tool: action});
     }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);

@@ -649,7 +649,8 @@ class ChatStore:
         self._transaction_runner = transaction_runner
 
     def create_chat(self, uid: str, *, title: str = "", execution_mode: str = "consensus",
-                    temporary: bool = False, side_of: str | None = None) -> dict:
+                    temporary: bool = False, side_of: str | None = None,
+                    mcp_servers: list[str] | None = None) -> dict:
         """``side_of``: the chat a temporary one is asked beside (chat_branches.py)."""
         if execution_mode not in {"consensus", "agent"}:
             raise ValueError("Invalid execution mode")
@@ -675,6 +676,8 @@ class ChatStore:
             document["temporary"] = True
         if side_of:
             document["side_of"] = side_of
+        elif mcp_servers and execution_mode == "agent":
+            document["mcp_servers"] = mcp_servers
 
         def operation(transaction):
             tombstone, counter_snapshot, existing_snapshot = read_together(

@@ -31,10 +31,11 @@ def _reviewer():
 
 
 def _audit_blocks():
-    from app.services import agent_files, agent_memory, agent_settings, agent_watch
+    from app.services import agent_files, agent_mcp, agent_memory, agent_settings, agent_watch
     return "\n\n".join((agent_watch.AUDIT_PROMPT,
                         agent_settings.AUDIT_PROMPT, agent_memory.AUDIT_MEMORY_USE_PROMPT,
-                        agent_memory.AUDIT_MEMORY_WRITE_PROMPT, agent_files.AUDIT_UNTRUSTED))
+                        agent_memory.AUDIT_MEMORY_WRITE_PROMPT, agent_files.AUDIT_UNTRUSTED,
+                        agent_mcp.AUDIT_PROMPT))
 
 
 def _watch_run():
@@ -124,10 +125,10 @@ _ENTRIES = (
      "agent_comparison.py:comparison_system_prompt()", _comparison),
     ("agent_audit_blocks", "Agent: tool blocks",
      "Appended to \"Agent: instructions\" with their tools: Watch, settings, memory (relevance and, when the user "
-     "lets the agent update memory, the update facts) and files. Without recipes for when to read, ask or "
+     "lets the agent update memory, the update facts) and files, plus connected tools. Without recipes for when to read, ask or "
      "remember. Since 2026-10-28 source reading and pictures (read_source, find_pictures, show_image) have no "
      "block: their descriptions say what they do.",
-     "agent_watch.py/agent_settings.py:AUDIT_PROMPT, "
+     "agent_watch.py/agent_settings.py/agent_mcp.py:AUDIT_PROMPT, "
      "agent_memory.py:AUDIT_MEMORY_*, agent_files.py:AUDIT_UNTRUSTED", _audit_blocks),
     ("agent_watch_run", "Agent: Watch run",
      "Appended to \"Agent: instructions\" in a Watch's scheduled run (since 2026-11-03), in place of the Watch "

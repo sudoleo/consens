@@ -28,6 +28,7 @@ from app.services.agent_comparison import AgentPreferences, comparison_selection
 from app.services.agent_runs import AgentRunStore, get_agent_turn_context
 from app.services.agent_sessions import HoldActionRefused, NotesFull
 from app.services.agent_policy import AgentPolicy
+from app.services import agent_mcp, mcp_connections
 from app.services.agent_delegation import DelegationLoop
 from app.services.agent_provider_limits import AgentProviderCooldown, agent_failure, provider_cooldowns
 from app.services.agent_tools import configured_model
@@ -642,6 +643,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
         reads["recover"].result()
         sweep = sweep_after(store, uid, payload.chat_id, reads["recover"])
         bookmark = reads["bookmark"].result()
+        if (chat_data.get("mcp_servers") and not (beside or watch_run or payload.google_selection
+                                                  or chat_data.get("google_data")) and mcp_connections.configured()):
+            reads["mcp"] = _TURN_READS.submit(mcp_connections.Connections(db_firestore, uid).index)
         # A temporary chat has no bookmark: its id is the page's and unused.
         if not temporary and bookmark.exists and (bookmark.to_dict() or {}).get("chat_id") != payload.chat_id:
             raise TurnStatusConflict("Bookmark belongs to another conversation")
@@ -774,7 +778,14 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None):
                                   summary=history_summary, corrected=turn.get("chat_answer_corrected"),
                                   before=beside.turns if beside else None)
         cancellation = ProviderCancellation()
+        servers = {}
+        if not (beside or watch_run or google_data) and chat_data.get("mcp_servers") and "mcp" in reads:
+            try:
+                servers = agent_mcp.enabled(reads["mcp"].result(), chat_data["mcp_servers"])
+            except Exception:
+                logging.warning("MCP index unavailable")
         loop = DelegationLoop(store=store, uid=uid, chat_id=payload.chat_id, turn_id=turn["id"],
+                         mcp_servers=servers,
                          model=model, messages=messages, api_key=key or "", cancellation=cancellation,
                          completion_factory=AgentCompletion, policy=policy, file_context=file_context,
                          google_selection=payload.google_selection,
