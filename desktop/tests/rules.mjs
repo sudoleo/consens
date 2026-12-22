@@ -1,6 +1,6 @@
 /**
  * Does the installed Claude Code keep to the rules connect/policy.mjs gives it
- * for "Dein Ordner", on this system and with its way of writing paths? It gets
+ * for "Deine Ordner", on this system and with its way of writing paths? It gets
  * them as an answer does. Nobody is signed in and no model is asked: a server
  * in here plays the model and asks for one tool after the other.
  */
