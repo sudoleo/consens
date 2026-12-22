@@ -42,7 +42,7 @@ from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
 from app.services.connect_hub import (
-    DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, Line, LineError, Pace, hub, parse,
+    DEAD_SECONDS, HEARTBEAT_SECONDS, PROTOCOL, Line, LineError, Pace, hub, most_lines, parse,
 )
 from app.services.connect_relay import REFUSALS, RelayResponse, collected, failure, refusal, refusal_headers, until_gone
 from app.services.memory_mcp import memory_view
@@ -59,6 +59,10 @@ HELLO_SECONDS = 10
 ACCESS_SECONDS = 5
 RECHECK_SECONDS = SEEN_WRITE_INTERVAL.total_seconds()
 REFRESH_SECONDS = 10
+# Computers are let in one after the other: after a restart all of them come
+# back at once, and their checks must not slow down anybody's page. The longest
+# wait ends before the program gives up on a silent server (link.mjs HANDSHAKE).
+ADMIT_SECONDS, ADMIT_WAIT_SECONDS = 0.04, 12
 # How long an open line's last check also speaks for the computer's own requests.
 CHECKED_SECONDS = 60
 # While somebody uses a line, its account's status is read ahead of the 30 s
@@ -70,6 +74,11 @@ _saved = TTLCache(maxsize=4096, ttl=60)
 # What nobody waits for. Its own few threads, so that a slow database fills
 # neither those of the requests nor asyncio's pool, which on one CPU has five.
 _background = ThreadPoolExecutor(max_workers=4, thread_name_prefix="connect-background")
+# The checks of a line that opens or stays open. Not the threads of the
+# ordinary requests: many lines and a slow database would take all of those.
+_checks = ThreadPoolExecutor(max_workers=8, thread_name_prefix="connect-checks")
+# The operator hears of a full server, once an hour.
+_full_told = TTLCache(maxsize=1, ttl=3600)
 _PLAN_MODEL = re.compile(r"plan:(claude|chatgpt):[^\s]{1,140}")
 
 
@@ -211,8 +220,8 @@ def list_computers(request: Request):
             hub.tell(uid, row["id"], {"t": "refresh"})
     return {"enabled": bool(providers), "providers": list(providers), "devices": rows,
             "apps": _app_downloads(), "mail": mailer.is_configured(),
-            # The guide /help/connect opens with the same switches.
-            **({"help": True} if connect_access.open_to_everyone("chatgpt") else {})}
+            # Whoever may use the plan may read its guide /help/connect, also before it is public (pages.py).
+            **({"help": True} if "chatgpt" in providers else {})}
 
 
 @router.post("/agent/connect/setup-mail")
@@ -470,9 +479,9 @@ def _memory(uid: str) -> str:
 async def _admit(token: str):
     """``(device, open providers, None)`` or ``(None, (), reason)`` for ``bye``."""
     try:
-        device = await run_sync(devices.authenticate, token)
-        _, providers = await asyncio.gather(run_sync(account_status.ensure_active, device.uid),
-                                            run_sync(connect_access.open_providers, device.uid))
+        device = await _checked(devices.authenticate, token)
+        _, providers = await asyncio.gather(_checked(account_status.ensure_active, device.uid),
+                                            _checked(connect_access.open_providers, device.uid))
     except (InvalidToken, ApiAccountInactive):
         return None, (), "revoked"
     except Exception as exc:
@@ -480,6 +489,25 @@ async def _admit(token: str):
         logging.warning("Connect line check failed category=%s", safe_exception(exc))
         return None, (), "shutdown"
     return (device, providers, None) if providers else (None, (), "disabled")
+
+
+async def _let_in(token: str) -> bool:
+    """Whether there is room for this computer, once it is its turn."""
+    try:
+        token_hash = hash_token(token)
+    except InvalidToken:
+        # ``_admit`` says so without reading anything.
+        return True
+    if not hub.has_room(token_hash):
+        if not _full_told:
+            _full_told["told"] = True
+            logging.error("Connect lines full limit=%d", most_lines())
+        return False
+    wait = hub.turn(ADMIT_SECONDS, ADMIT_WAIT_SECONDS)
+    if wait is None:
+        return False
+    await asyncio.sleep(wait)
+    return True
 
 
 async def _refuse_line(websocket: WebSocket, reason: str) -> None:
@@ -506,8 +534,12 @@ async def computer_line(websocket: WebSocket):
     if hub.closing:
         await _refuse_line(websocket, "shutdown")
         return
+    token = _bearer(websocket.headers.get("authorization"))
+    if not await _let_in(token):
+        await _refuse_line(websocket, "busy")
+        return
     since = time.monotonic()
-    device, providers, refused = await _admit(_bearer(websocket.headers.get("authorization")))
+    device, providers, refused = await _admit(token)
     if refused:
         await _refuse_line(websocket, refused)
         return
@@ -602,7 +634,10 @@ async def _watch(line: Line, providers) -> None:
     """Whether the account may still use its plans, and which."""
     try:
         while not line.closed.is_set():
-            open_now = await run_sync(_providers_now, line.device.uid, providers)
+            # Without a thread where the switch alone decides: closing must not
+            # queue behind checks that hang.
+            open_now = (await _checked(_providers_now, line.device.uid, providers) if connect_access.reads_account()
+                        else connect_access.open_providers(line.device.uid))
             if not open_now:
                 await line.end("disabled")
                 return
@@ -636,6 +671,10 @@ async def _keep(line: Line) -> None:
             fields, line.unsaved = {**line.unsaved, "providers": line.providers}, {}
             await _save(line.device, fields)
         await asyncio.sleep(ACCESS_SECONDS)
+
+
+def _checked(function, *args):
+    return asyncio.get_running_loop().run_in_executor(_checks, function, *args)
 
 
 def _in_background(function, *args):

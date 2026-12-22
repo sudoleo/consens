@@ -51,8 +51,16 @@ Seiten nicht ausdrücklich. Deshalb hat **jeder Anbieter einen eigenen Schalter*
 Beide stehen zuerst auf `admin`. ChatGPT öffnet der Betreiber nach bestandenem
 Test für alle, Claude bleibt vorerst bei ihm:
 
-- `CONNECT_ACCESS` = `off` | `admin` | `all` (Standard `admin`), Hauptschalter
-- `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = `off` | `admin` | `all` (Standard `admin`)
+- `CONNECT_ACCESS` = `off` | `admin` | `testers` | `all` (Standard `admin`), Hauptschalter
+- `CONNECT_CLAUDE` / `CONNECT_CHATGPT` = dieselben Werte (Standard `admin`)
+- `testers` heißt: der Betreiber und die Konten, die er einzeln freigeschaltet hat.
+  Das geschieht auf der Admin-Seite **Accounts** (Konto suchen, „Test group for their
+  own AI plans“; `PUT /api/admin/connect-tester {identifier, tester, note}`) und steht
+  als `connect_tester` in `users/{uid}`, dem Dokument, aus dem Stufe und Rolle ohnehin
+  gelesen werden: kein weiterer Lesezugriff. Kein anderer Weg schreibt das Feld. Die
+  Stufe (Free, Plus, Pro) spielt keine Rolle, auch Testern gehören höchstens fünf
+  Rechner. Entziehen trennt offene Leitungen so schnell wie der Schalter; nur ein
+  zweiter Prozess während eines Deploys braucht bis zu 60 s.
 - Es gilt jeweils der engere Wert. Der Server prüft ihn in jeder Route, beim
   Verbinden des Rechners und beim Durchreichen jeder Nachricht. Der Rechner kennt
   die erlaubten Anbieter aus `welcome` und startet keinen anderen. Ein unbekannter
@@ -119,8 +127,8 @@ devices: [Device], apps: {mac?, mac_intel?, windows?}, mail, help?: true}`; `DEL
 `POST /agent/connect/devices/{id}/providers/chatgpt/login` und `/logout`
 (für `claude` 404). `GET /agent/connect` schickt verbundenen Rechnern `refresh`,
 höchstens alle 10 s: Wer hinsieht, sieht eine eben im Terminal gemachte Anmeldung.
-`help` steht nur da, solange die Anleitung `/help/connect` für alle offen ist
-(`CONNECT_ACCESS` und `CONNECT_CHATGPT` = `all`).
+`help` steht da, wenn ChatGPT für dieses Konto offen ist: Dieselben Konten dürfen die
+Anleitung `/help/connect` lesen, auch bevor sie öffentlich ist.
 `apps` nennt die Downloadadresse des Programms je System, aus `CONNECT_APP_MAC_URL`,
 `CONNECT_APP_MAC_INTEL_URL` und `CONNECT_APP_WINDOWS_URL`, nur `https`. Fehlt eine
 Adresse, wird die App dort nicht angeboten.
@@ -267,9 +275,10 @@ Server → Rechner
 - `cancel {id}`: Der Browser ist weg. Beendet nur diese Anfrage, nie den Lauf
 - `login {provider: "chatgpt"}` / `logout {provider: "chatgpt"}` / `refresh`
 - `ping {n}`; kommt 45 s nichts, gilt die Leitung für beide als tot
-- `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol`.
+- `bye {reason}`: `replaced | revoked | disabled | update_required | shutdown | protocol | busy`.
   Nach `shutdown` und `protocol` verbindet der Rechner neu; `shutdown` kommt auch,
-  wenn der Server das Token gerade nicht prüfen kann
+  wenn der Server das Token gerade nicht prüfen kann. `busy`: kein Platz („Obergrenze“);
+  der Rechner versucht es mit wachsendem Abstand und Zufall wieder
 
 Genauer:
 - `id` ist eine Zahl, die der Server je Leitung hochzählt. `path` beginnt mit `/`,
@@ -815,11 +824,46 @@ Die Leitungen leben im Speicher des einen Serverprozesses
 (`app/services/connect_hub.py`). Ein zweiter Prozess kennt sie nicht; bei einem
 Neustart verbinden die Rechner nach `bye shutdown` mit dem neuen.
 
+**Obergrenze.** Ein Prozess hält höchstens `CONNECT_MAX_LINES` Rechner zugleich
+(Standard 300; leer, null oder kein Zahlwert zählt als Standard). Der nächste bekommt `bye busy`,
+bevor irgendetwas für ihn gelesen wird. Ein Rechner, der noch eingetragen ist, bekommt
+seinen eigenen Platz zurück. Steht der erste vor der Tür, meldet es ein
+`logging.error` („Connect lines full“) höchstens stündlich.
+
+Eingelassen wird einer nach dem anderen, alle 40 ms (`ADMIT_SECONDS`), denn nach einem
+Neustart kommen alle in derselben halben Sekunde zurück. Wer länger als 12 s warten
+müsste, bekommt ebenfalls `busy`. Die Prüfungen laufen auf acht eigenen Threads
+(`connect-checks`), nicht auf denen der normalen Seitenaufrufe.
+
+Gemessen auf einem Mac (Apple M6, ein Kern, nachgestellte Rechner, 30 ms je
+Datenbankzugriff):
+
+| | Aufwand |
+|---|---|
+| ruhende Leitung | rund 55 KB Speicher, 1 offene Verbindung, 0,002 % eines Kerns |
+| laufende Antwort (20 Stücke/s) | 0,2 % eines Kerns, 1 weitere Verbindung |
+| Verbinden | rund 1–2 ms Rechenzeit, 4 Prüfungen |
+| Absage | 0,3 ms Rechenzeit, keine Prüfung |
+| Startseite und `/about`, Median/95 % bei 0, 100, 500, 1000 ruhenden | 5/11, 4/7, 4/6, 4/8 ms |
+| dieselben Seiten, während 200 zurückkommen | 95 % unter 9 ms, ohne Einlass nacheinander 425 ms (bei 300) |
+
+Ruhende Leitungen sind also billig, teuer sind laufende Antworten und die Rückkehr
+aller. Die Render-Instanz hat 512 MB und einen halben, langsameren Kern; gerechnet ist
+mit einem Sechstel des Macs (Schätzung, dort nicht gemessen). 300 Rechner brauchen dann
+etwa 20 MB und 3 bis 4 % ihrer Rechenzeit, 30 gleichzeitige Antworten rund 35 % dazu. Vor
+einem höheren Wert dort nachmessen.
+
+Das Programm (`connect/link.mjs`) verdoppelt den Abstand bei `busy` von 0,5 auf
+höchstens 15 s, davon zufällig die Hälfte bis alles. Bei weit mehr Rechnern als
+Plätzen sollte es bis auf Minuten gehen: 1000 Abgewiesene klopfen sonst rund 90-mal je Sekunde.
+
 **Anleitung** (`/help/connect`, `templates/help_connect.html`). Sie, der Footer-Link,
 der Sitemap-Eintrag und der Absatz `#own-plan` in `/privacy` erscheinen erst, wenn
 `connect_access.open_to_everyone("chatgpt")` gilt, sonst 404. Wem der Anbieter schon
-vorher offen steht (Stufe `admin`), der sieht die Seite mit dem Sitzungs-Cookie der App,
-`noindex` und ohne Cache. Sprungadressen sind die Fehlercodes selbst
+vorher offen steht (Stufe `admin`, freigeschaltete Konten bei `testers`), der sieht die
+Seite mit dem Sitzungs-Cookie der App, `noindex` und ohne Cache, und die App verlinkt sie
+ihm (`help`). Der Link vom Handy zum Computer führt dann nach `/app#connect`, weil die
+Seite auf einem Computer ohne Anmeldung nicht zu finden ist. Sprungadressen sind die Fehlercodes selbst
 (`/help/connect#device_offline`), dazu `#not_found`, `#disabled`, `#connect`, `#phone`,
 `#help`, `#remove`; ein neuer Code in `connect_hub.ERROR_CODES` braucht dort einen Fall
 (`tests/test_connect_guide.py`) und öffnet beim Sprung seine Aufklappzeile, auch ohne

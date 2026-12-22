@@ -114,6 +114,8 @@
                     <input id="accountTierNote" type="text" maxlength="300" autocomplete="off" placeholder="Note (optional)" aria-label="Note for the change log">
                     <button id="saveAccountTierBtn" type="button" class="admin-btn" disabled>Save plan</button>
                 </div>
+                <label class="account-tester"><input type="checkbox" id="accountConnectTester"> <span>Test group for their own AI plans</span></label>
+                <p class="admin-muted account-plan-hint">Works on any plan and is saved at once. It counts while CONNECT_ACCESS and the provider’s own switch are at least “testers”.</p>
                 <p id="accountTierFacts" class="admin-muted"></p>
             </div>
 
@@ -125,8 +127,14 @@
                 </div>
                 <div id="accountTiersContainer" class="admin-list"></div>
             </div>
+            <div class="admin-block">
+                <div class="admin-block-head">
+                    <h2>Test group for own AI plans</h2>
+                </div>
+                <div id="connectTestersContainer" class="admin-list"></div>
+            </div>
             <details class="admin-fold">
-                <summary>Recent plan changes</summary>
+                <summary>Recent changes</summary>
                 <div id="accountTierChangesContainer" class="admin-list"></div>
             </details>
         </section>

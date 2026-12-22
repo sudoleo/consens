@@ -25,7 +25,7 @@
     const send = document.querySelector(".guide-send");
     if (!send || !(navigator.share || navigator.clipboard)) return;
     const button = send.querySelector("button");
-    const url = new URL("/help/connect", location.origin).href;
+    const url = new URL(send.dataset.link, location.origin).href;
     send.hidden = false;
     button.addEventListener("click", async () => {
       try {

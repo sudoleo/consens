@@ -253,31 +253,34 @@ def _guide_picture(name: str) -> dict | None:
     return {"src": f"/{(_GUIDE_PICTURES / name).as_posix()}.avif", "width": size[0], "height": size[1]} if size else None
 
 
-def _may_preview_guide(request: Request) -> bool:
-    """The account the feature is open for before everyone else: the session
-    cookie of the app says who it is."""
+def _own_plans(request: Request) -> tuple[str, ...]:
+    """The plans open for the reader before they are for everyone (operator,
+    test group): the session cookie of the app says who it is."""
     token = extract_id_token(request, {})
     if not token:
-        return False
+        return ()
     try:
-        return "chatgpt" in connect_access.open_providers(verify_user_token(token))
+        return connect_access.open_providers(verify_user_token(token))
     except (AuthenticationUnavailable, TierStatusUnavailable):
         raise
     except Exception:
-        return False
+        return ()
 
 
 @router.get("/help/connect", response_class=HTMLResponse)
 def connect_guide(request: Request):
     public = connect_access.open_to_everyone("chatgpt")
+    second_plan = connect_access.open_to_everyone("claude")
     if not public:
         try:
-            if not _may_preview_guide(request):
-                raise HTTPException(status_code=404)
+            plans = _own_plans(request)
         except (AuthenticationUnavailable, TierStatusUnavailable):
             raise auth_unavailable_error() from None
+        if "chatgpt" not in plans:
+            raise HTTPException(status_code=404)
+        second_plan = "claude" in plans
     response = templates.TemplateResponse(request=request, name="help_connect.html",
-                                          context={"picture": _guide_picture, "public": public})
+                                          context={"picture": _guide_picture, "public": public, "second_plan": second_plan})
     if not public:
         response.headers["X-Robots-Tag"] = "noindex, noarchive"
         response.headers["Cache-Control"] = "private, no-store"

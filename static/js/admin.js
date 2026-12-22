@@ -1775,6 +1775,7 @@ function renderAccountTierDetail(account) {
     factLine.title = `Provider cost ${money(measured)}, estimated ${money(Math.max(0, Number(agentUsage.estimated_cost_nano_usd || 0) - measured))}; `
         + `${Number(agentUsage.input_tokens || 0).toLocaleString()} input and ${Number(agentUsage.output_tokens || 0).toLocaleString()} output tokens`
         + (agentUsage.unsettled_calls ? `; ${agentUsage.unsettled_calls} not settled yet` : '');
+    document.getElementById('accountConnectTester').checked = account.connect_tester === true;
     document.getElementById('accountTierNote').value = '';
     panel.hidden = false;
     syncAccountTierSave();
@@ -1819,19 +1820,39 @@ async function saveAccountTier() {
     }
 }
 
+async function saveConnectTester() {
+    if (!shownAccount) return;
+    const box = document.getElementById('accountConnectTester');
+    const tester = box.checked;
+    const note = document.getElementById('accountTierNote').value.trim();
+    box.disabled = true;
+    accountTierStatus('Saving…', false);
+    try {
+        const { account } = await shareAdminRequest('PUT', '/api/admin/connect-tester', { identifier: shownAccount.uid, tester, note });
+        renderAccountTierDetail(account);
+        accountTierStatus(`${account.email || account.uid} is ${account.connect_tester ? 'now in' : 'no longer in'} the test group.`, false);
+        await loadAccountTiers();
+    } catch (err) {
+        box.checked = !tester;
+        accountTierStatus(err.message, true);
+    } finally {
+        box.disabled = false;
+    }
+}
+
 function openAccount(identifier) {
     activateTab('accounts');
     document.getElementById('accountTierIdentifier').value = identifier;
     lookupAccountTier();
 }
 
-function renderAccountTiers(accounts) {
-    const container = document.getElementById('accountTiersContainer');
+function renderAccountTiers(accounts, containerId = 'accountTiersContainer', nobody = 'Everyone is on Free.') {
+    const container = document.getElementById(containerId);
     container.innerHTML = '';
     if (!accounts.length) {
         const empty = document.createElement('p');
         empty.className = 'admin-empty';
-        empty.textContent = 'Everyone is on Free.';
+        empty.textContent = nobody;
         container.appendChild(empty);
         return;
     }
@@ -1864,7 +1885,7 @@ function renderAccountTierChanges(changes) {
     if (!changes.length) {
         const empty = document.createElement('p');
         empty.className = 'admin-empty';
-        empty.textContent = 'No plan change yet.';
+        empty.textContent = 'No change yet.';
         container.appendChild(empty);
         return;
     }
@@ -1875,7 +1896,10 @@ function renderAccountTierChanges(changes) {
         main.className = 'admin-row-main';
         const what = document.createElement('span');
         what.className = 'admin-row-title';
-        what.textContent = `${entry.email || entry.uid}: ${TIER_LABELS[entry.from_tier] || entry.from_tier} → ${TIER_LABELS[entry.to_tier] || entry.to_tier}`;
+        const change = typeof entry.connect_tester === 'boolean'
+            ? `test group for own AI plans, ${entry.connect_tester ? 'added' : 'removed'}`
+            : `${TIER_LABELS[entry.from_tier] || entry.from_tier} → ${TIER_LABELS[entry.to_tier] || entry.to_tier}`;
+        what.textContent = `${entry.email || entry.uid}: ${change}`;
         what.title = entry.uid;
         const meta = document.createElement('span');
         meta.className = 'admin-row-meta';
@@ -1892,6 +1916,9 @@ async function loadAccountTiers() {
         const data = await shareAdminRequest('GET', '/api/admin/account-tiers');
         elevatedAccounts = data.accounts || [];
         renderAccountTiers(elevatedAccounts);
+        // Day and note belong to the plan, not to the test group.
+        renderAccountTiers((data.testers || []).map(account => ({ ...account, tier_updated_at: '', tier_note: '' })),
+            'connectTestersContainer', 'Nobody yet.');
         renderAccountTierChanges(data.changes || []);
         accountTiersStatus('', false);
     } catch (err) {
@@ -1906,6 +1933,7 @@ document.getElementById('accountTierForm').addEventListener('submit', event => {
 });
 document.getElementById('accountTierChoice').addEventListener('change', syncAccountTierSave);
 document.getElementById('saveAccountTierBtn').addEventListener('click', saveAccountTier);
+document.getElementById('accountConnectTester').addEventListener('change', saveConnectTester);
 document.getElementById('reloadAccountTiersBtn').addEventListener('click', loadAccountTiers);
 
 // === Consensus API keys ===

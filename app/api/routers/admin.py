@@ -157,6 +157,14 @@ class AdminAccountTierRequest(BaseModel):
     note: str = Field(default="", max_length=account_tier.MAX_NOTE_CHARS)
 
 
+class AdminConnectTesterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    identifier: str = Field(min_length=1, max_length=320)
+    tester: bool
+    note: str = Field(default="", max_length=account_tier.MAX_NOTE_CHARS)
+
+
 def _require_admin(request, data):
     id_token = extract_id_token(request, data)
     if not id_token:
@@ -606,14 +614,34 @@ def admin_set_account_tier(
     return {"status": "success", "account": account}
 
 
+@router.put("/api/admin/connect-tester")
+@limiter.limit("20/minute")
+def admin_set_connect_tester(
+    request: Request, data: AdminConnectTesterRequest = Body(...)
+):
+    """The test group of the own AI plans (docs/connect.md): one account in or out."""
+    admin_uid = _require_admin(request, {})
+    try:
+        account = account_tier.set_connect_tester(data.identifier, data.tester, admin_uid=admin_uid, note=data.note)
+    except account_tier.AccountTierError as exc:
+        _raise_account_tier_error(exc)
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=409, detail="This account is being deleted.") from None
+    except Exception as exc:
+        logging.error("admin_set_connect_tester failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Failed to update the test group")
+    return {"status": "success", "account": account}
+
+
 @router.get("/api/admin/account-tiers")
 @limiter.limit("20/minute")
 def admin_list_account_tiers(request: Request, changes: int = 25):
-    """Alle Konten oberhalb von Free plus die letzten Aenderungen."""
+    """Alle Konten oberhalb von Free, die Testgruppe und die letzten Aenderungen."""
     _require_admin(request, {})
     try:
         return {
             "accounts": account_tier.list_elevated_accounts(),
+            "testers": account_tier.list_connect_testers(),
             "changes": account_tier.list_recent_changes(changes),
         }
     except Exception as exc:

@@ -67,6 +67,20 @@ describe("guide to the own plan", () => {
     }
   });
 
+  it("sends the address the page names: before the guide is public, that is the app", async () => {
+    for (const link of ["/help/connect", "/app#connect"]) {
+      const { window } = new JSDOM(`<!doctype html><body><p class="guide-send" hidden data-copied="Copied" data-link="${link}"><button></button></p></body>`,
+        { url: "https://consens.io/help/connect", runScripts: "outside-only" });
+      const sent = [];
+      window.navigator.share = async ({ url }) => { sent.push(url); };
+      window.eval(SCRIPT);
+      window.document.dispatchEvent(new window.Event("DOMContentLoaded"));
+      expect(window.document.querySelector(".guide-send").hidden).toBe(false);
+      window.document.querySelector("button").click();
+      expect(new Set(sent)).toEqual(new Set([`https://consens.io${link}`]));
+    }
+  });
+
   it("starts with the steps for the reader's computer", () => {
     const chosen = platform => guide({ platform }).document.querySelector("input:checked").value;
     expect(chosen("Win32")).toBe("windows");
