@@ -5133,6 +5133,29 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it("follows an answer whose computer lost its line, and says so where nothing follows", async () => {
+    // The line's own end is a frame of the stream (connect_relay.py), so the
+    // stream ends as it should, but the computer works on.
+    const gone = more => ({ ok: true, status: 200, streamed: true, data: { error: "x", code: "device_offline", ...more } });
+    for (const [end, status, text] of [[gone({ recoverable: true, recovery_state: "running" }), "succeeded", "Partial answer"], [gone({}), "failed", ""]]) {
+      const { window: w, dom } = bootFollow({ pages: [
+        new TypeError("Failed to fetch"),
+        { known: true, done: true, last_seq: 4, events: [
+          { seq: 3, type: "delta", data: { text: "answer" } }, { seq: 4, type: "final", data: finalData("Partial answer") }] }] });
+      await selectAgent(w);
+      w.streamSSERequest.mockImplementationOnce(async (_url, _body, _signal, handlers, options) => {
+        options.onProgress();
+        handlers.accepted.receive({ chat_id: CHAT, turn_id: TURN }, "1");
+        handlers.delta.receive({ text: "Partial " }, "2");
+        return end;
+      });
+      w.document.querySelector("#questionInput").value = "Question";
+      await w.App.agentChat.send();
+      expect([w.App.runRegistry.visible().status, w.App.runRegistry.visible().consensus.text || ""]).toEqual([status, text]);
+      dom.window.close();
+    }
+  });
+
   it("follows the turn by polling when the stream breaks and ends with its answer", async () => {
     const { window: w, document: d, dom } = bootFollow({ pages: [
       { known: true, done: true, last_seq: 4, events: [
